@@ -80,6 +80,8 @@ release configuration.
   issue and stored only in a private server-side contact mapping.
 - Server storage: contact files use directory mode `0700`, file mode `0600`, and
   a maximum 365-day retention period on `/mnt/storage/daily-analytics`.
+- Analytics per-item files (`analytics-events/`, `error-report-events/`) are
+  kept 90 days by the date in the file name (UTC), then deleted automatically.
 - Abuse control: each verified Google subject is limited to five reports per
   hour; only a SHA-256 digest of the Google subject is stored with the contact.
 - GitHub credential: a fine-grained token owned by `littlebit0`, restricted to
