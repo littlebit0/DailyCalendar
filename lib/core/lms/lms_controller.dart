@@ -49,6 +49,7 @@ class LmsController extends ChangeNotifier {
         if (active == null) {
           throw const LmsWebSessionException(
             LmsWebSessionError.authenticationRequired,
+            failure: LmsLoginFailure.controllerSessionMissing,
           );
         }
         return active.fetchHtml(uri);
@@ -58,6 +59,12 @@ class LmsController extends ChangeNotifier {
       isAuthenticationError: (error) =>
           error is LmsWebSessionException &&
           error.code == LmsWebSessionError.authenticationRequired,
+      onAuthenticationLost: (stage, error) => _loginReporter.report(
+        method: AnalyticsLmsMethod.sync,
+        stage: stage,
+        result: AnalyticsLmsResult.failed,
+        cause: LmsLoginFailure.fromSyncError(error),
+      ),
     );
     sync.addListener(_notify);
   }
@@ -592,6 +599,14 @@ class LmsController extends ChangeNotifier {
   }
 
   final LmsLoginReporter _loginReporter;
+
+  /// A saved or live school session that could not be restored or kept.
+  void _reportSessionLost(LmsLoginFailure cause) => _loginReporter.report(
+    method: AnalyticsLmsMethod.sync,
+    stage: AnalyticsLmsStage.syncRestore,
+    result: AnalyticsLmsResult.failed,
+    cause: cause,
+  );
   final Set<String> _reportedAutomaticSkips = {};
 
   /// The error whose automatic attempt already has its terminal outcome, so the
@@ -680,7 +695,10 @@ class LmsController extends ChangeNotifier {
         _stored = false;
         _restoredPrincipal = _configuredLmsUserId;
         await current.close();
-        if (valid()) sync.markRestoreFailed(authenticationRequired: true);
+        if (valid()) {
+          _reportSessionLost(LmsLoginFailure.accountMismatch);
+          sync.markRestoreFailed(authenticationRequired: true);
+        }
         return;
       }
       if (!current.isAuthenticated) {
@@ -691,6 +709,7 @@ class LmsController extends ChangeNotifier {
         if (!_matchesSelectedPrincipal(_restoredPrincipal)) {
           _stored = false;
           _restoredPrincipal = _configuredLmsUserId;
+          if (stored) _reportSessionLost(LmsLoginFailure.accountMismatch);
           sync.markRestoreFailed(authenticationRequired: true);
           if (!stored) await _tryAutomaticLogin(current, valid);
           return;
@@ -721,7 +740,12 @@ class LmsController extends ChangeNotifier {
         final expired =
             error is LmsWebSessionException &&
             error.code == LmsWebSessionError.authenticationRequired;
-        if (expired) _stored = false;
+        if (expired) {
+          _stored = false;
+          if (!identical(error, _reportedAutomaticError)) {
+            _reportSessionLost(LmsLoginFailure.fromError(error));
+          }
+        }
         sync.markRestoreFailed(authenticationRequired: expired);
         if (expired && !identical(error, _reportedAutomaticError)) {
           try {

@@ -42,6 +42,12 @@
   Play-installed Android device, Android build, App Store button on a release
   build (debug builds skip the check), Windows/Linux.
 
+## #1254 LMS 실패 사유 코드 — 2026-11-30
+
+- 서버로 가는 LMS 실패 사유 목록과 지점 표: `docs/LMS_FAILURE_CAUSES.md`
+  (`LmsLoginFailure`가 기준). #1255 화면 문구는 이 이름에 붙인다. 배포는 수신기
+  허용 목록 먼저, 앱 나중. iOS·macOS·Android·Windows 실기기 로그인 실패 확인은 미수행.
+
 ## #838 LMS 학교 설정 목록과 6개 대학 추가 — 2026-11-12
 
 - LMS support is one list: `LmsSchool.all` (`lib/core/lms/lms_school.dart`).
