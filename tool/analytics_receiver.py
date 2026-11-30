@@ -32,6 +32,9 @@ DEDUPE_RETENTION_DAYS = 7
 ANALYTICS_EVENT_DIRECTORY = "analytics-events"
 ERROR_REPORT_EVENT_DIRECTORY = "error-report-events"
 REPORT_EXPORT_INTERVAL_SECONDS = 60
+# Per-item files older than this (by the UTC date in the file name) are deleted.
+EVENT_FILE_RETENTION_DAYS = 90
+EVENT_FILE_NAME_PATTERN = re.compile(r"^(\d{4}-\d{2}-\d{2})_\d{6}(?:_\d+)?\.json$")
 MAX_ERROR_REPORT_BYTES = 32 * 1024
 MAX_ERROR_REPORTS_PER_HOUR = 30
 # Bounds storage when a crash loop hits many devices at once.
@@ -1422,6 +1425,41 @@ class ReceiverHandler(BaseHTTPRequestHandler):
 REPORT_EXPIRY_INTERVAL_SECONDS = 6 * 60 * 60
 
 
+def event_retention_days():
+    try:
+        days = int(os.environ.get("DAILY_ANALYTICS_EVENT_RETENTION_DAYS", ""))
+    except ValueError:
+        return EVENT_FILE_RETENTION_DAYS
+    return days if days > 0 else EVENT_FILE_RETENTION_DAYS
+
+
+def expire_event_files(directory, now=None, retention_days=None):
+    """Delete per-item files whose name date is over the retention. Names that
+    do not parse as a date are kept. Summaries and sqlite state are never read."""
+    today = (now or datetime.now(timezone.utc)).date()
+    days = retention_days or event_retention_days()
+    deleted = 0
+    for folder in (ANALYTICS_EVENT_DIRECTORY, ERROR_REPORT_EVENT_DIRECTORY):
+        try:
+            names = os.listdir(Path(directory) / folder)
+        except OSError:
+            continue
+        for name in names:
+            match = EVENT_FILE_NAME_PATTERN.fullmatch(name)
+            if not match:
+                continue
+            try:
+                date = datetime.strptime(match.group(1), "%Y-%m-%d").date()
+                if today - date > timedelta(days=days):
+                    (Path(directory) / folder / name).unlink()
+                    deleted += 1
+            except (ValueError, OSError):
+                continue
+    if deleted:
+        print(f"expired {deleted} per-item files older than {days} days", flush=True)
+    return deleted
+
+
 def expire_stored_reports():
     """Retention must hold even when no new report arrives."""
     for store in (ReceiverHandler.bug_reports, ReceiverHandler.error_reports):
@@ -1430,6 +1468,7 @@ def expire_stored_reports():
         except (OSError, sqlite3.Error):
             # Retried on the next interval and on every submission.
             pass
+    expire_event_files(ReceiverHandler.aggregator.directory)
 
 
 def _expire_periodically():

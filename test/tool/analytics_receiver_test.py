@@ -13,6 +13,7 @@ from tool.analytics_receiver import (
     InvalidGoogleToken,
     MAX_BUG_REPORT_BYTES,
     normalize_bug_report,
+    expire_event_files,
     valid_batch,
 )
 
@@ -51,6 +52,42 @@ class AnalyticsEventFileTests(unittest.TestCase):
             later = Aggregator(directory, now=lambda: now + timedelta(days=200))
             later.accept(self.batch('dddddddd-dddd-4ddd-8ddd-dddddddddddd'))
             self.assertEqual(len(list(folder.glob('*.json'))), 3)
+
+
+class EventFileRetentionTests(unittest.TestCase):
+    def test_only_old_dated_item_files_are_deleted(self):
+        now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder in ('analytics-events', 'error-report-events'):
+                (root / folder).mkdir()
+                for name in (
+                    '2026-09-02_010101.json',  # 89 days
+                    '2026-08-31_010101.json',  # 91 days
+                    '2026-08-31_010101_2.json',
+                    'notes.json',
+                    '2026-13-45_010101.json',
+                ):
+                    (root / folder / name).write_text('{}')
+            summaries = ['analytics-2020-01-01.json', 'error-reports-2020-01-01.json', 'analytics-state.sqlite']
+            for name in summaries:
+                (root / name).write_text('x')
+            self.assertEqual(expire_event_files(directory, now=now), 4)
+            for folder in ('analytics-events', 'error-report-events'):
+                self.assertEqual(
+                    sorted(p.name for p in (root / folder).iterdir()),
+                    ['2026-09-02_010101.json', '2026-13-45_010101.json', 'notes.json'],
+                )
+            for name in summaries:
+                self.assertTrue((root / name).exists())
+
+    def test_retention_days_can_be_changed(self):
+        now = datetime(2026, 11, 30, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory) / 'analytics-events'
+            folder.mkdir()
+            (folder / '2026-11-20_000000.json').write_text('{}')
+            self.assertEqual(expire_event_files(directory, now=now, retention_days=5), 1)
 
 
 class AnalyticsVersionTests(unittest.TestCase):

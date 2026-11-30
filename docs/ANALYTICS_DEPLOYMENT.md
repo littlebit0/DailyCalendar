@@ -47,8 +47,11 @@ file in the same second gets `_2`, `_3`...); add 9 hours for Korean time. A
 file holds the server receive time, build/platform/OS major and the event
 attributes (or the masked report); never the event ID, session ID or account.
 Retried or duplicate deliveries create no second file. The day files and
-`*.sqlite` state stay as they were. No retention is applied to these folders
-yet (undecided). **Deploy order: receiver first, then the app** (an older
+`*.sqlite` state stay as they were. Per-item files are kept 90 days: at start
+and every 6 hours the receiver deletes files whose name date (UTC) is more
+than 90 days old (`DAILY_ANALYTICS_EVENT_RETENTION_DAYS` changes the number).
+Names that are not a date are kept, and the day files and sqlite state are not
+touched. The log shows only the number deleted. **Deploy order: receiver first, then the app** (an older
 receiver rejects batches with fields it does not know).
 
 ## Authenticated Bug Reports
