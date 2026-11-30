@@ -77,7 +77,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  hintText: context.tr('일정을 입력하세요'),
+                  hintText: context.tr('일정을 입력해 주세요'),
                   prefixIcon: const Icon(Icons.chat_bubble_outline),
                 ),
               ),
@@ -126,7 +126,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
           SnackBar(
             // Fixed parser notices are translation keys; ones that quote the
             // user's own input are shown as written.
-            content: Text(context.tr(result.question ?? '일정을 해석하지 못했습니다.')),
+            content: Text(context.tr(result.question ?? '일정을 이해하지 못했어요.')),
           ),
         );
         return;
@@ -152,7 +152,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(context.tr('요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')),
+            content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
           ),
         );
       }

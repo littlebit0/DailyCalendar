@@ -75,7 +75,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('해당 대학의 학교 시간표는 현재 미지원입니다.'), findsOneWidget);
+    expect(find.text('이 대학의 학교 시간표는 아직 지원하지 않아요.'), findsOneWidget);
     expect(loaded, isFalse);
     expect(added, isFalse);
     expect(store.classes.single.id, 'existing-syu-course');

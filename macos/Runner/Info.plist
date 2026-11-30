@@ -78,9 +78,9 @@
 	<key>NSLocationUsageDescription</key>
 	<string>Use your approximate location to show the nearby KMA weather forecast. You can select a region without location access.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Daily 시그널에 음성으로 일정 명령을 전달하기 위해 마이크를 사용합니다.</string>
+	<string>Signal에 캘린더 명령을 말할 때만 마이크를 사용해요.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Daily 시그널이 사용자의 일정 명령을 이해하기 위해 음성을 텍스트로 변환합니다.</string>
+	<string>Signal에 말한 캘린더 명령을 실행하기 위해 음성을 텍스트로 바꿔요.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

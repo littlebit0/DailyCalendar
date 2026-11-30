@@ -72,7 +72,7 @@ void main() {
             isA<GoogleDriveSyncException>().having(
               (error) => error.message,
               'message',
-              contains('요청이 너무 많습니다'),
+              contains('요청이 너무 많아요'),
             ),
           ),
         );
@@ -2416,7 +2416,7 @@ void main() {
         final local = await repository.findById('bad');
         expect(local?.title, '로컬 원본');
         expect(local?.syncStatus, 'synced');
-        expect(service.statusNotifier.value.message, contains('1개 건너뜀'));
+        expect(service.statusNotifier.value.message, contains('1개는 건너뛰었어요'));
         expect(service.statusNotifier.value.error, isNull);
       });
     }
@@ -2431,7 +2431,7 @@ void main() {
 
       expect((await repository.findById('good'))?.title, '다른 기기 수정');
       expect((await repository.findById('bad'))?.title, '로컬 원본');
-      expect(service.statusNotifier.value.message, contains('1개 건너뜀'));
+      expect(service.statusNotifier.value.message, contains('1개는 건너뛰었어요'));
       expect(
         SettingsRepository(
           preferences: preferences,
@@ -4897,7 +4897,7 @@ void _latestMergeTests() {
           isA<GoogleDriveSyncException>().having(
             (error) => error.message,
             'message',
-            'Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.',
+            'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.',
           ),
         ),
       );

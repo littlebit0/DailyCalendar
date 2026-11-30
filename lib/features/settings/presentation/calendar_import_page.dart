@@ -59,7 +59,7 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
               DailyInfoCallout(
                 icon: Icons.move_to_inbox_outlined,
                 title: context.tr('캘린더 데이터 옮기기'),
-                text: context.tr('가져올 캘린더를 선택하면 일정과 기존 분류 색상을 Daily에 복사합니다.'),
+                text: context.tr('가져올 캘린더를 선택하면 일정과 기존 분류 색상을 Daily에 복사해요.'),
               ),
               if (nativeProvider != null) ...[
                 const SizedBox(height: 8),
@@ -196,7 +196,7 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
       );
       _message = values.isEmpty
           ? context.tr(
-              '가져올 수 있는 {provider}가 없습니다.',
+              '가져올 수 있는 {provider}가 없어요.',
               args: {'provider': _providerLabel(context, provider)},
             )
           : null;
@@ -238,7 +238,7 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
       }
       setState(() {
         final summary = context.tr(
-          '가져오기 완료: {imported}개 추가, {skipped}개 중복 제외, {failed}개 실패',
+          '가져오기를 마쳤어요. {imported}개를 추가했고, {skipped}개는 이미 있어 건너뛰었어요. {failed}개는 가져오지 못했어요.',
           args: {
             'imported': result.imported,
             'skipped': result.skipped,
@@ -247,7 +247,7 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
         );
         _message = result.unsupportedRecurrence == 0
             ? summary
-            : '$summary\n${context.tr('{count}개 일정은 지원하지 않는 반복 조건이 있어 한 번만 가져왔고 원래 규칙은 보존했습니다.', args: {'count': result.unsupportedRecurrence})}';
+            : '$summary\n${context.tr('{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.', args: {'count': result.unsupportedRecurrence})}';
       });
     } on CalendarImportCancelled {
       _recordImportUsage(analytics, AnalyticsOutcome.canceled);
@@ -294,7 +294,7 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
         ),
         _ =>
           message == null
-              ? context.tr('캘린더 권한 또는 연결 상태를 확인해 주세요.')
+              ? context.tr('캘린더 권한이나 연결 상태를 확인해 주세요.')
               : context.tr(message),
       },
       _ =>

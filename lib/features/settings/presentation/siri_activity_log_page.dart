@@ -97,9 +97,9 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
           ? DailyAdaptiveBody(
               child: DailyInfoCallout(
                 icon: Icons.record_voice_over_outlined,
-                title: context.tr('기록된 Siri 작업이 없습니다.'),
+                title: context.tr('기록된 Siri 작업이 없어요.'),
                 text: context.tr(
-                  'Siri 또는 단축어로 Daily 작업을 실행하면 날짜별 기록이 여기에 표시됩니다.',
+                  'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.',
                 ),
               ),
             )
@@ -154,7 +154,7 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('Siri 작업 기록 삭제')),
-        content: Text(context.tr('저장된 Siri 작업 기록을 모두 삭제하시겠습니까?')),
+        content: Text(context.tr('저장된 Siri 작업 기록을 모두 지울까요?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -390,12 +390,12 @@ String _actionLabel(String action) =>
       'update' => '일정 수정',
       'delete' => '일정 삭제',
       'search' => '일정 검색',
-      'yesterday' => '어제 일정 조회',
-      'today' => '오늘 일정 조회',
-      'tomorrow' => '내일 일정 조회',
-      'date' => '날짜별 일정 조회',
-      'next' => '다음 일정 조회',
-      'dday' => 'D-day 조회',
+      'yesterday' => '어제 일정 보기',
+      'today' => '오늘 일정 보기',
+      'tomorrow' => '내일 일정 보기',
+      'date' => '날짜별 일정 보기',
+      'next' => '다음 일정 보기',
+      'dday' => 'D-day 보기',
       'open' => '달력 열기',
       _ => 'Siri 작업',
     };

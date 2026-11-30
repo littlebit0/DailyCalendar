@@ -127,17 +127,17 @@ void main() {
       );
       await tester.pumpWidget(_app(repo));
       await tester.pumpAndSettle();
-      expect(find.text('시간표는 Google Drive로 동기화됩니다.'), findsOneWidget);
+      expect(find.text('시간표는 Google Drive에 저장돼요.'), findsOneWidget);
       await repo.timetableStore.renameActive('클라우드 학기');
       await tester.pumpAndSettle();
-      expect(find.text('시간표 Google Drive 동기화 대기 중'), findsOneWidget);
+      expect(find.text('시간표를 Google Drive에 맞추는 중이에요.'), findsOneWidget);
 
       // This exercises the store notification only; no live Drive upload occurs.
       await repo.timetableStore.acknowledgeSyncDocument(
         repo.timetableStore.syncDocument(),
       );
       await tester.pumpAndSettle();
-      expect(find.text('시간표는 Google Drive로 동기화됩니다.'), findsOneWidget);
+      expect(find.text('시간표는 Google Drive에 저장돼요.'), findsOneWidget);
       expect(find.text('동기화 완료'), findsNothing);
       expect(tester.takeException(), isNull);
     },

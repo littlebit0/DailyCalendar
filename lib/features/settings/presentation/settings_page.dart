@@ -436,7 +436,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           title: Text(context.tr('Siri 단축어 설정')),
                           subtitle: _SettingsDescription(
-                            context.tr('시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용합니다.'),
+                            context.tr('시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.'),
                           ),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: _showSiriShortcutSetup,
@@ -450,7 +450,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                           title: Text(context.tr('Siri 작업 기록')),
                           subtitle: _SettingsDescription(
-                            context.tr('Siri와 자동화로 실행한 Daily 작업을 날짜별로 확인합니다.'),
+                            context.tr('Siri와 자동화로 실행한 Daily 작업을 날짜별로 확인해요.'),
                           ),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => Navigator.of(context).push(
@@ -473,7 +473,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         title: Text(context.tr('화면 및 달력')),
                         subtitle: _SettingsDescription(
-                          context.tr('언어, 테마, 글자 크기와 달력 표시 방식을 설정합니다.'),
+                          context.tr('언어, 테마, 글자 크기와 달력 표시 방식을 정해요.'),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () =>
@@ -497,8 +497,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     content: Text(
                                       error is PlatformException
                                           ? error.message ??
-                                                context.tr('잠금화면 설정을 열지 못했습니다.')
-                                          : context.tr('잠금화면 설정을 열지 못했습니다.'),
+                                                context.tr('잠금화면 설정을 열지 못했어요.')
+                                          : context.tr('잠금화면 설정을 열지 못했어요.'),
                                     ),
                                   ),
                                 );
@@ -516,7 +516,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         title: Text(context.tr('분류')),
                         subtitle: _SettingsDescription(
-                          context.tr('색상, 표시 여부와 일정 정렬 순서를 관리합니다.'),
+                          context.tr('색상, 표시 여부, 일정 정렬 순서를 관리해요.'),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () =>
@@ -535,7 +535,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         title: Text(context.tr('개인정보 및 잠금')),
                         subtitle: _SettingsDescription(
-                          context.tr('익명 분석 데이터와 앱 잠금을 관리합니다.'),
+                          context.tr('익명 분석 데이터와 앱 잠금을 관리해요.'),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () =>
@@ -550,7 +550,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         title: Text(context.tr('AI 설정')),
                         subtitle: _SettingsDescription(
-                          context.tr('Daily의 AI 기능 준비 상태를 확인합니다.'),
+                          context.tr('Daily의 AI 기능이 준비됐는지 확인해요.'),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => _openDestination(_SettingsDestination.ai),
@@ -564,7 +564,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         title: Text(context.tr('앱 정보 및 지원')),
                         subtitle: _SettingsDescription(
-                          context.tr('버전 정보, GitHub와 버그 제보를 확인합니다.'),
+                          context.tr('버전 정보, GitHub, 버그 제보를 확인해요.'),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () =>
@@ -651,7 +651,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         value: settings.morningBriefingEnabled,
                         title: Text(context.tr('아침 브리핑')),
                         subtitle: _SettingsDescription(
-                          context.tr('매일 지정한 시간에 오늘 일정을 알려줍니다.'),
+                          context.tr('매일 정한 시간에 오늘 일정을 알려줘요.'),
                         ),
                         onChanged: (value) async {
                           final updated = settings.copyWith(
@@ -805,8 +805,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           subtitle: _SettingsDescription(
                             context.tr(
                               defaultTargetPlatform == TargetPlatform.android
-                                  ? 'Samsung 캘린더 또는 Google 캘린더에서 가져옵니다.'
-                                  : 'Apple 캘린더 또는 Google 캘린더에서 가져옵니다.',
+                                  ? 'Samsung 캘린더 또는 Google 캘린더에서 가져와요.'
+                                  : 'Apple 캘린더 또는 Google 캘린더에서 가져와요.',
                             ),
                           ),
                           trailing: const Icon(Icons.chevron_right),
@@ -859,7 +859,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         title: Text(context.tr('일정 템플릿')),
                         subtitle: _SettingsDescription(
-                          context.tr('일정 추가 화면에서 한 번에 등록할 일정을 관리합니다.'),
+                          context.tr('일정 추가 화면에서 한 번에 등록할 일정을 관리해요.'),
                         ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.of(context).push<void>(
@@ -878,7 +878,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         value: settings.showLunarDates,
                         title: Text(context.tr('음력 표시')),
                         subtitle: _SettingsDescription(
-                          context.tr('월 달력의 각 날짜에 음력 날짜를 함께 표시합니다.'),
+                          context.tr('월 달력의 각 날짜에 음력 날짜를 함께 표시해요.'),
                         ),
                         onChanged: (value) => _saveSetting(
                           settings.copyWith(showLunarDates: value),
@@ -907,10 +907,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             settings.monthNavigationMode ==
                                     MonthNavigationMode.vertical
                                 ? context.tr(
-                                    '상하 스크롤에서는 월 경계를 명확히 구분하기 위해 사용할 수 없습니다.',
+                                    '위아래 스크롤에서는 월 경계가 분명하지 않아 쓸 수 없어요.',
                                   )
                                 : context.tr(
-                                    '월간 달력의 첫주와 마지막 주에 이전·다음 달을 표시합니다.',
+                                    '월간 달력의 첫 주와 마지막 주에 이전·다음 달 날짜를 표시해요.',
                                   ),
                           ),
                           onChanged:
@@ -1070,7 +1070,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               title: Text(context.tr('익명 사용성 분석 허용')),
                               subtitle: _SettingsDescription(
                                 context.tr(
-                                  '일정 내용, 검색어, 계정 정보 없이 화면과 기능 사용, 오류 범주, 성능 정보만 수집합니다.',
+                                  '일정 내용, 검색어, 계정 정보 없이 화면과 기능 사용, 오류 범주, 성능 정보만 수집해요.',
                                 ),
                               ),
                               onChanged: _setAnalyticsEnabled,
@@ -1085,7 +1085,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ),
                         title: Text(context.tr('분석 데이터 삭제')),
                         subtitle: _SettingsDescription(
-                          context.tr('이 기기에 전송 대기 중인 익명 분석 데이터를 삭제합니다.'),
+                          context.tr('이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.'),
                         ),
                         onTap: _deleteAnalyticsData,
                       ),
@@ -1105,7 +1105,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 title: Text(context.tr('자동 오류 보고')),
                                 subtitle: _SettingsDescription(
                                   context.tr(
-                                    '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인합니다. 일정 내용과 계정 정보는 보내지 않습니다.',
+                                    '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인해요. 일정 내용과 계정 정보는 보내지 않아요.',
                                   ),
                                 ),
                                 onChanged: errorReports.setEnabled,
@@ -1122,8 +1122,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         title: Text(context.tr('앱 잠금')),
                         subtitle: _SettingsDescription(
                           settings.appLockEnabled
-                              ? '앱 실행 시 ${settings.appLockMethod.label}으로 확인합니다.'
-                              : context.tr('앱을 다시 열 때 사용자를 확인합니다.'),
+                              ? '앱을 열 때 ${settings.appLockMethod.label}으로 확인해요.'
+                              : context.tr('앱을 다시 열 때 본인인지 확인해요.'),
                         ),
                         onChanged: (value) => _runLockChange(
                           () => value
@@ -1154,9 +1154,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               _biometricAuthenticationAvailable
                                   ? defaultTargetPlatform ==
                                             TargetPlatform.macOS
-                                        ? 'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있습니다.'
-                                        : 'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있습니다.'
-                                  : '이 기기에서 사용할 수 있는 생체인식이 없습니다.',
+                                        ? context.tr('PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.')
+                                        : context.tr('PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.')
+                                  : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
                             ),
                             onChanged: _biometricAuthenticationAvailable
                                 ? (value) => _runLockChange(
@@ -1239,7 +1239,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         value: settings.calendarHolidayBackgroundEnabled,
                         title: Text(context.tr('공휴일 날짜 배경')),
                         subtitle: _SettingsDescription(
-                          context.tr('공휴일 분류 색상을 날짜 배경에 표시합니다.'),
+                          context.tr('공휴일 분류 색상을 날짜 배경에 표시해요.'),
                         ),
                         onChanged: (value) => _saveSetting(
                           settings.copyWith(
@@ -1275,7 +1275,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 ),
                                 title: Text(context.tr('AI 기능')),
                                 subtitle: _SettingsDescription(
-                                  context.tr('개발 중입니다.'),
+                                  context.tr('개발 중이에요.'),
                                 ),
                               ),
                               _AnimatedSettingsSwitchListTile(
@@ -1373,7 +1373,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         title: Text(context.tr('버그 제보')),
                         subtitle: _SettingsDescription(
                           context.tr(
-                            'Google 로그인 사용자만 Daily 서버에 비공개로 제보할 수 있습니다.',
+                            'Google로 로그인한 경우에만 Daily에 비공개로 제보할 수 있어요.',
                           ),
                         ),
                         trailing: _bugReportBusy
@@ -1408,7 +1408,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final opened = await SiriShortcutInstaller.openSignalInstaller();
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('시그널 단축어 추가 화면을 열 수 없습니다.'))),
+        SnackBar(content: Text(context.tr('시그널 단축어 추가 화면을 열지 못했어요.'))),
       );
     }
   }
@@ -1430,7 +1430,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('GitHub Repository를 열 수 없습니다.'))),
+        SnackBar(content: Text(context.tr('GitHub 페이지를 열지 못했어요.'))),
       );
     }
   }
@@ -1446,8 +1446,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           content: Text(
             context.tr(
               value
-                  ? '분석 동의 설정을 저장하지 못했습니다. 다시 시도해 주세요.'
-                  : '현재 분석 수집은 중단했습니다. 저장에 실패했으니 앱 종료 전에 다시 시도해 주세요.',
+                  ? '분석 동의 설정을 저장하지 못했어요. 다시 시도해 주세요.'
+                  : '분석 수집을 잠시 멈췄어요. 저장하지 못했으니 앱을 닫기 전에 다시 시도해 주세요.',
             ),
           ),
           action: SnackBarAction(
@@ -1466,7 +1466,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         title: Text(context.tr('분석 데이터 삭제')),
         content: Text(
           context.tr(
-            '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없습니다.',
+            '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없어요.',
           ),
         ),
         actions: [
@@ -1488,7 +1488,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(context.tr('전송 대기 분석 데이터를 삭제하지 못했습니다. 다시 시도해 주세요.')),
+            content: Text(context.tr('전송 대기 분석 데이터를 삭제하지 못했어요. 다시 시도해 주세요.')),
           ),
         );
       }
@@ -1496,7 +1496,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.tr('전송 대기 분석 데이터를 삭제했습니다.'))),
+      SnackBar(content: Text(context.tr('전송 대기 분석 데이터를 삭제했어요.'))),
     );
   }
 
@@ -1509,10 +1509,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(context.tr('Google 로그인이 필요합니다.')),
+          title: Text(context.tr('Google 로그인이 필요해요.')),
           content: Text(
             context.tr(
-              '버그 제보는 Google 로그인으로 Daily를 사용 중인 경우에만 등록할 수 있습니다. 계정 설정에서 Google 계정을 연결해 주세요.',
+              '버그 제보는 Google로 로그인한 경우에만 보낼 수 있어요. 계정 설정에서 Google 계정을 연결해 주세요.',
             ),
           ),
           actions: [
@@ -1556,7 +1556,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (authorizationHeaders == null) {
         throw const BugReportException(
           'google_auth_required',
-          'Google 로그인 정보를 확인할 수 없습니다.',
+          'Google 로그인 정보를 확인하지 못했어요.',
         );
       }
       final submission = await ref
@@ -1572,10 +1572,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(context.tr('버그 제보를 보냈습니다.')),
+          title: Text(context.tr('버그 제보를 보냈어요.')),
           content: Text(
             context.tr(
-              'Daily 서버에 제보를 받았습니다. 제보 ID: {id}',
+              '제보를 받았어요. 제보 번호: {id}',
               args: {'id': submission.reportId},
             ),
           ),
@@ -1602,7 +1602,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.tr('요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')),
+          content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
         ),
       );
     } finally {
@@ -1624,7 +1624,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Future<void> _connectApple() async {
     setState(() {
       _appleBusy = true;
-      _appleMessage = context.tr('Apple 로그인 창을 여는 중입니다.');
+      _appleMessage = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
     try {
       final account = await ref.read(appleSignInServiceProvider).signIn();
@@ -1632,20 +1632,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return;
       }
       if (account == null) {
-        setState(() => _appleMessage = context.tr('Apple 로그인이 취소되었습니다.'));
+        setState(() => _appleMessage = context.tr('Apple 로그인을 취소했어요.'));
         return;
       }
       setState(() {
         _appleAccount = account;
         _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-        _appleMessage = context.tr('Apple 로그인이 완료되었습니다.');
+        _appleMessage = context.tr('Apple 로그인을 마쳤어요.');
       });
       final restoredGoogleSync = await _restoreLinkedGoogleDriveSync();
       if (mounted) {
         setState(() {
           _appleMessage = restoredGoogleSync
-              ? context.tr('Apple 로그인이 완료되었습니다. 연결된 Google Drive 동기화를 복원했습니다.')
-              : context.tr('Apple 로그인이 완료되었습니다.');
+              ? context.tr('Apple 로그인을 마쳤어요. 연결된 Google Drive 동기화를 복원했어요.')
+              : context.tr('Apple 로그인을 마쳤어요.');
         });
       }
     } on AppleSignInException catch (error) {
@@ -1668,8 +1668,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('Apple 연동 해지')),
-        content: const Text(
-          'Apple 계정 연결을 해제할까요? iCloud 저장 기능은 아직 제공되지 않아 저장 내용 초기화는 사용할 수 없습니다.',
+        content: Text(
+          context.tr(
+            'Apple 계정 연결을 해제할까요? iCloud 저장 기능은 아직 제공되지 않아 저장 내용 초기화는 사용할 수 없어요.',
+          ),
         ),
         actions: [
           TextButton(
@@ -1677,7 +1679,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             child: Text(context.tr('취소')),
           ),
           Tooltip(
-            message: 'iCloud 저장 기능이 추가된 후 사용할 수 있습니다.',
+            message: context.tr('iCloud 저장 기능이 추가되면 사용할 수 있어요.'),
             child: FilledButton(
               onPressed: null,
               child: Text(context.tr('저장 내용 초기화')),
@@ -1705,7 +1707,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         setState(() {
           _appleAccount = null;
           _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-          _appleMessage = context.tr('Apple 연동을 해지했습니다.');
+          _appleMessage = context.tr('Apple 연동을 해지했어요.');
         });
       }
     } on Object catch (error) {
@@ -1818,7 +1820,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         setState(() => _pendingWindowsSettings = null);
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('선택을 저장하지 못했습니다. 다시 시도해 주세요.'))),
+        SnackBar(content: Text(context.tr('선택을 저장하지 못했어요. 다시 시도해 주세요.'))),
       );
       return false;
     }
@@ -1837,7 +1839,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            context.tr('아침 브리핑 알림 예약을 바꾸지 못했습니다. 알림 권한을 확인한 뒤 다시 시도해 주세요.'),
+            context.tr('아침 브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.'),
           ),
         ),
       );
@@ -1920,7 +1922,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         if (_deviceAuthenticationAvailable) {
           return AppLockPrivacyService().duringConfigurationAuthentication(
             () => BiometricAuthService().authenticate(
-              localizedReason: '시스템 잠금 방식으로 Daily 앱 잠금을 활성화합니다.',
+              localizedReason: '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.',
               allowDeviceCredentials: true,
             ),
           );
@@ -1928,7 +1930,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(context.tr('이 기기에서 시스템 잠금 인증을 사용할 수 없습니다.')),
+              content: Text(context.tr('이 기기에서는 시스템 잠금을 사용할 수 없어요.')),
             ),
           );
         }
@@ -1972,12 +1974,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   String _lockMethodDescription(AppLockMethod method) => switch (method) {
-    AppLockMethod.noPin => context.tr('앱을 벗어난 동안 화면만 가리고 복귀하면 자동으로 해제합니다.'),
+    AppLockMethod.noPin => context.tr('앱을 벗어난 동안 화면만 가리고, 돌아오면 자동으로 해제해요.'),
     AppLockMethod.appPin => context.tr(
-      'Daily 전용 PIN으로 잠그며 생체인식을 선택해서 함께 사용할 수 있습니다.',
+      'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.',
     ),
     AppLockMethod.system => context.tr(
-      '기기의 Face ID, Touch ID 또는 시스템 비밀번호로 인증합니다.',
+      '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.',
     ),
   };
 
@@ -1990,10 +1992,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             () => defaultTargetPlatform == TargetPlatform.macOS
                 ? BiometricAuthService().authenticateWithBiometricsOrCompanion(
                     localizedReason:
-                        'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용합니다.',
+                        'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.',
                   )
                 : BiometricAuthService().authenticate(
-                    localizedReason: 'Daily PIN 잠금에 생체인식 잠금 해제를 사용합니다.',
+                    localizedReason: 'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.',
                   ),
           )
         : await _confirmCurrentLockMethod(AppLockMethod.appPin);
@@ -2045,7 +2047,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       case AppLockMethod.system:
         return AppLockPrivacyService().duringConfigurationAuthentication(
           () => BiometricAuthService().authenticate(
-            localizedReason: 'Daily 앱 잠금을 해제하려면 인증이 필요합니다.',
+            localizedReason: 'Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.',
             allowDeviceCredentials: true,
           ),
         );
@@ -2072,7 +2074,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              context.tr('Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜세요.'),
+              context.tr('Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜 주세요.'),
             ),
           ),
         );
@@ -2090,7 +2092,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            context.tr('시스템 알림 설정을 열 수 없습니다. OS 설정에서 Daily 알림을 허용하세요.'),
+            context.tr('시스템 알림 설정을 열지 못했어요. 기기 설정에서 Daily 알림을 허용해 주세요.'),
           ),
         ),
       );
@@ -2167,7 +2169,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settingsState = ref.read(appSettingsProvider.notifier);
     final syncService = ref.read(googleDriveSyncServiceProvider);
     final messenger = ScaffoldMessenger.of(context);
-    final failureMessage = context.tr('선택을 저장하지 못했습니다. 다시 시도해 주세요.');
+    final failureMessage = context.tr('선택을 저장하지 못했어요. 다시 시도해 주세요.');
     _categoryReorderSaveQueue = _categoryReorderSaveQueue.then((_) async {
       try {
         // Reorder the list as stored now; a category merged since this screen
@@ -2253,7 +2255,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('선택을 저장하지 못했습니다. 다시 시도해 주세요.'))),
+          SnackBar(content: Text(context.tr('선택을 저장하지 못했어요. 다시 시도해 주세요.'))),
         );
       }
       return;
@@ -2388,7 +2390,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       setState(() {
         _googleDriveAccount = account;
         _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-        _syncMessage = context.tr('Google Drive 연결이 완료되었습니다.');
+        _syncMessage = context.tr('Google Drive에 연결했어요.');
       });
       await offerAcademicProfile(context, ref);
     } on Object catch (error) {
@@ -2466,7 +2468,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       setState(() {
         _activeGoogleDriveConnectAttempt = null;
         _syncBusy = false;
-        _syncMessage = context.tr('Google Drive 연결이 취소되었습니다. 다시 연결할 수 있습니다.');
+        _syncMessage = context.tr('Google Drive 연결을 취소했어요. 다시 연결할 수 있어요.');
       });
     }
   }
@@ -2516,7 +2518,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         title: Text(context.tr('Google 연동 해지')),
         content: Text(
           context.tr(
-            'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 유지하거나 함께 삭제할 수 있습니다. 로컬 일정과 설정은 유지됩니다.',
+            'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.',
           ),
         ),
         actions: [
@@ -2572,8 +2574,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _googleDriveAccount = null;
           _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
           _syncMessage = deleteBackup
-              ? 'Google 연동과 Drive 백업을 삭제했습니다.'
-              : 'Google 연동을 해지했습니다. Drive 백업은 유지됩니다.';
+              ? 'Google 연동과 Drive 백업을 삭제했어요.'
+              : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.';
         });
       }
     } on Object catch (error) {
@@ -2594,7 +2596,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         title: Text(context.tr('로그아웃')),
         content: Text(
           context.tr(
-            '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아갑니다. Google Drive AppData의 백업은 삭제하지 않습니다.',
+            '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive AppData의 백업은 삭제하지 않아요.',
           ),
         ),
         actions: [
@@ -2680,10 +2682,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text(context.tr('백업을 완료하지 못했습니다')),
+            title: Text(context.tr('백업하지 못했어요')),
             content: Text(
               context.tr(
-                '아직 Google Drive에 백업되지 않은 변경이 있을 수 있습니다. 그래도 이 기기의 데이터를 삭제하고 로그아웃할까요?',
+                '아직 Google Drive에 백업되지 않은 변경이 있을 수 있어요. 그래도 이 기기의 데이터를 삭제하고 로그아웃할까요?',
               ),
             ),
             actions: [
@@ -2710,9 +2712,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final title = context.tr(hasDailyAccount ? 'Daily 계정 탈퇴' : '로컬 데이터 초기화');
     final content = hasDailyAccount
         ? context.tr(
-            'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아갑니다. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.',
+            'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.',
           )
-        : context.tr('이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아갑니다.');
+        : context.tr('이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요.');
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -2771,8 +2773,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _googleDriveAccount = null;
           _dailyAccount = null;
           _syncMessage = hasDailyAccount
-              ? 'Daily 계정 탈퇴가 완료되었습니다.'
-              : '로컬 데이터 초기화가 완료되었습니다.';
+              ? 'Daily 계정 탈퇴가 끝났어요.'
+              : '로컬 데이터 초기화가 끝났어요.';
         });
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
@@ -2806,7 +2808,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         SnackBar(
           content: Text(
             context.tr(
-              '일부 이전 알림을 정리하지 못했습니다. 다음 실행에서 다시 시도합니다. 정리 전까지 새 알림 예약이 보류됩니다.',
+              '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.',
             ),
           ),
         ),
@@ -2843,7 +2845,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     final text = error.toString().trim();
     if (text.isEmpty) {
-      return context.tr('요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      return context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
     }
     final lower = text.toLowerCase();
     if (lower.contains('socketexception') ||
@@ -2855,18 +2857,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (lower.contains('invalid_grant') ||
         lower.contains('invalid_token') ||
         text.contains('HTTP 401')) {
-      return context.tr('Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.');
+      return context.tr('Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.');
     }
     if (lower.contains('permission') ||
         lower.contains('insufficient') ||
         text.contains('HTTP 403')) {
-      return context.tr('Google Drive 권한이 부족합니다. 다시 연결해 권한을 승인해 주세요.');
+      return context.tr('Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.');
     }
     if (text.contains('HTTP 429')) {
-      return context.tr('Google Drive 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
+      return context.tr('Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.');
     }
     if (RegExp(r'HTTP 5\d\d').hasMatch(text)) {
-      return context.tr('Google Drive 서버 응답이 불안정합니다. 잠시 후 다시 시도해 주세요.');
+      return context.tr('Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.');
     }
     return text;
   }
@@ -3872,7 +3874,7 @@ class _BugReportDialogState extends State<_BugReportDialog> {
                   icon: Icons.lock_outline_rounded,
                   title: context.tr('연락처 보호'),
                   text: context.tr(
-                    'Google 계정 이메일 {email}을 제보 연락처로 수집합니다. 이메일은 제보와 함께 Daily 서버에 비공개로 저장되고 90일 뒤 삭제됩니다.',
+                    'Google 계정 이메일 {email}을 제보 연락처로 수집해요. 이메일은 제보와 함께 Daily 서버에 비공개로 저장되고 90일 뒤 삭제돼요.',
                     args: {'email': widget.email},
                   ),
                 ),
@@ -3881,7 +3883,7 @@ class _BugReportDialogState extends State<_BugReportDialog> {
                   icon: Icons.public_outlined,
                   color: DailyUi.warning,
                   text: context.tr(
-                    '작성한 제보 내용은 공개되지 않고 Daily 서버에 비공개로 저장됩니다. 토큰·이메일·전화번호와 따옴표 안의 글은 저장 전에 가려집니다.',
+                    '작성한 제보 내용은 공개되지 않고 Daily 서버에 비공개로 저장돼요. 로그인 정보·이메일·전화번호와 따옴표 안의 글은 저장 전에 가려져요.',
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -4023,7 +4025,7 @@ class _BugReportDialogState extends State<_BugReportDialog> {
         ),
       ),
       validator: (value) => value == null || value.trim().isEmpty
-          ? context.tr('필수 입력 항목입니다.')
+          ? context.tr('필수 입력 항목이에요.')
           : null,
     );
   }
@@ -4119,7 +4121,7 @@ class _AppVersionTile extends StatelessWidget {
             ),
             subtitle: _SettingsDescription(
               context.tr(
-                '버전 {version} · 더블 클릭하여 Github 확인하기',
+                '버전 {version} · 더블 클릭해서 GitHub 보기',
                 args: {'version': versionLabel},
               ),
             ),
@@ -4150,7 +4152,7 @@ class _DefaultRemindersTile extends StatelessWidget {
     final selected = values.toSet();
     final options = normalizeReminderMinutes([...presets, ...values]);
     final summary = values.isEmpty
-        ? context.tr('새 일정에 알림을 자동으로 추가하지 않습니다.')
+        ? context.tr('새 일정에 알림을 자동으로 추가하지 않아요.')
         : values.map((minutes) => _minutesLabel(context, minutes)).join(', ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -4272,7 +4274,7 @@ class _TimeFormatTile extends StatelessWidget {
     return _ResponsiveSettingsControlRow(
       icon: Icons.access_time_outlined,
       title: context.tr('시간 표시 방식'),
-      description: context.tr('시간 선택 화면의 기본 표시 방식을 정합니다.'),
+      description: context.tr('시간 선택 화면의 기본 표시 방식을 정해요.'),
       controlWidth: 116,
       optionCount: 2,
       control: _ThreeWayCapsule<bool>(
@@ -4326,7 +4328,7 @@ class _DdayOffsetsTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'D-day 표시가 켜진 일정에 적용합니다.',
+                  context.tr('D-day 표시가 켜진 일정에 적용해요.'),
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
                 const SizedBox(height: 8),
@@ -4496,7 +4498,7 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
           leading: const _SettingsLeadingIcon(Icons.account_circle_outlined),
           title: Text(context.tr('Google 계정')),
           subtitle: _SettingsDescription(
-            linked ? email! : context.tr('Google 로그인 시 Daily 계정에 연결됩니다.'),
+            linked ? email! : context.tr('Google로 로그인하면 Daily 계정에 연결돼요.'),
           ),
         ),
         ListTile(
@@ -4506,11 +4508,11 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
           subtitle: _SettingsDescription(
             sessionConnected
                 ? context.tr(
-                    '이 계정의 Google Drive에 일정, 설정, 시간표를 백업한 뒤 다른 기기의 변경을 가져옵니다.',
+                    '이 계정의 Google Drive에 일정, 설정, 시간표를 백업하고 다른 기기의 변경을 가져와요.',
                   )
                 : linked
-                ? context.tr('Google 인증 세션이 없습니다. 다시 연결하면 자동 동기화가 재개됩니다.')
-                : context.tr('Google 로그인 시 Drive AppData 권한도 함께 승인합니다.'),
+                ? context.tr('Google 로그인 기록이 없어요. 다시 연결하면 자동 동기화를 이어가요.')
+                : context.tr('Google로 로그인하면 Drive AppData 권한도 함께 승인해요.'),
           ),
         ),
         _SettingsActionButton(
@@ -4589,9 +4591,9 @@ class _AppleSignInSettings extends StatelessWidget {
     final subtitle = connected
         ? [
             if (account!.email != null) account!.email!,
-            context.tr('Daily 계정에 연결된 Apple 로그인입니다.'),
+            context.tr('Daily 계정에 연결된 Apple 로그인이에요.'),
           ].join('\n')
-        : context.tr('Apple 로그인만으로 Daily를 사용할 수 있습니다.');
+        : context.tr('Apple 로그인만으로 Daily를 사용할 수 있어요.');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4656,7 +4658,7 @@ class _DailyAccountStatus extends StatelessWidget {
       title: Text(context.tr('Daily 계정')),
       subtitle: _SettingsDescription(
         providers.isEmpty
-            ? context.tr('Apple 또는 Google 계정을 연결할 수 있습니다.')
+            ? context.tr('Apple 또는 Google 계정을 연결할 수 있어요.')
             : context.tr(
                 '{providers} 로그인 연결됨',
                 args: {'providers': providers.join(' · ')},
@@ -4825,7 +4827,7 @@ class _SyncStatusTile extends StatelessWidget {
           ),
           title: Text(context.tr('동기화 상태')),
           subtitle: _SettingsDescription(
-            subtitle.isEmpty ? context.tr('아직 동기화 기록이 없습니다.') : subtitle,
+            subtitle.isEmpty ? context.tr('아직 동기화 기록이 없어요.') : subtitle,
           ),
         );
       },
@@ -5072,7 +5074,7 @@ class _NumberDialogState extends State<_NumberDialog> {
     if (value == null || value < range.min || value > range.max) {
       setState(() {
         _error = context.tr(
-          '{min}~{max} 사이의 숫자를 입력하세요',
+          '{min}~{max} 사이의 숫자를 입력해 주세요',
           args: {'min': range.min, 'max': range.max},
         );
       });
@@ -5174,7 +5176,7 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
   void _continue() {
     if (!_confirming) {
       if (_pin.length < 4) {
-        setState(() => _error = context.tr('PIN은 4자리 이상이어야 합니다.'));
+        setState(() => _error = context.tr('PIN은 4자리 이상이어야 해요.'));
         return;
       }
       setState(() {
@@ -5187,7 +5189,7 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
     if (_pin != _firstPin) {
       setState(() {
         _pin = '';
-        _error = context.tr('PIN이 일치하지 않습니다. 다시 입력하세요.');
+        _error = context.tr('PIN이 일치하지 않아요. 다시 입력해 주세요.');
       });
       return;
     }
@@ -5211,7 +5213,9 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _confirming ? 'PIN을 한 번 더 입력하세요.' : '4자리 이상의 PIN을 입력하세요.',
+              _confirming
+                  ? context.tr('PIN을 한 번 더 입력해 주세요.')
+                  : context.tr('PIN을 4자리 이상 입력해 주세요.'),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 18),
@@ -5317,13 +5321,13 @@ class _PinVerificationDialogState extends State<_PinVerificationDialog> {
       }
       setState(() {
         _pin = '';
-        _error = context.tr('PIN이 일치하지 않습니다.');
+        _error = context.tr('PIN이 일치하지 않아요.');
       });
     } on Object {
       if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
       setState(() {
         _pin = '';
-        _error = context.tr('보안 저장소를 확인하지 못했습니다. 다시 입력해 주세요.');
+        _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
       });
     } finally {
       if (mounted) setState(() => _checking = false);
@@ -5346,7 +5350,7 @@ class _PinVerificationDialogState extends State<_PinVerificationDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(context.tr('앱 잠금을 해제하려면 PIN을 입력하세요.')),
+            Text(context.tr('앱 잠금을 해제하려면 PIN을 입력해 주세요.')),
             const SizedBox(height: 18),
             _PinEntryDots(
               filledCount: _pin.length,

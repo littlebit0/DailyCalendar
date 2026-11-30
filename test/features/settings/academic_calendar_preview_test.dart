@@ -214,7 +214,7 @@ void main() {
 
     updateVersion.value = '4.1.0';
     await tester.pumpAndSettle();
-    expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+    expect(find.text('업데이트가 필요해요'), findsOneWidget);
     expect(find.text('상명대학교 · 2026'), findsNothing);
     expect(find.byIcon(Icons.refresh), findsNothing);
 
@@ -297,7 +297,7 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '가져온 일정 제거').last);
     await tester.pumpAndSettle();
     expect(service.removals, 0);
-    expect(find.text('업데이트가 필요합니다'), findsWidgets);
+    expect(find.text('업데이트가 필요해요'), findsWidgets);
   });
 
   testWidgets('removal warns that removed events never come back', (
@@ -310,7 +310,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.delete_outline));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('다시 가져오거나 다시 연결해도 돌아오지 않습니다'),
+      find.textContaining('다시 가져오거나 연결해도 돌아오지 않아요'),
       findsOneWidget,
     );
     await tester.tap(find.widgetWithText(TextButton, '가져온 일정 제거').last);
@@ -318,7 +318,7 @@ void main() {
     expect(service.removals, 1);
     expect(find.byKey(const ValueKey('academic-removed')), findsOneWidget);
     expect(
-      find.text('가져온 일정을 제거했습니다. 다시 가져오거나 다시 연결해도 돌아오지 않습니다.'),
+      find.text('가져온 일정을 지웠어요. 다시 가져오거나 다시 연결해도 돌아오지 않아요.'),
       findsOneWidget,
     );
   });

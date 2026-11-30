@@ -35,7 +35,7 @@ class RecoverableNotificationService implements NotificationService {
         data['events'] is! Map ||
         data['briefing'] is! bool ||
         data['dday'] is! List) {
-      throw StateError('알림 정리 기록을 읽지 못했습니다. 다시 시도해 주세요.');
+      throw StateError('알림 정리 기록을 읽지 못했어요. 다시 시도해 주세요.');
     }
     return data;
   }
@@ -138,7 +138,7 @@ class RecoverableNotificationService implements NotificationService {
     return _serialize(() async {
       if (generation != _generation) return;
       if (!await _recover()) {
-        throw StateError('이전 계정 알림을 정리하지 못했습니다. 알림 설정을 다시 시도해 주세요.');
+        throw StateError('이전 계정 알림을 정리하지 못했어요. 알림 설정을 다시 시도해 주세요.');
       }
       if (generation == _generation) await action();
     }).timeout(operationTimeout);

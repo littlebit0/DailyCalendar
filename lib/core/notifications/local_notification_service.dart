@@ -317,9 +317,9 @@ class LocalNotificationService implements NotificationService {
         id: await _settingsRepository.notificationId(key),
         title: title,
         body: reminderMinutes == 0 || plan.deliverAt == base
-            ? l10n.text('일정이 시작됩니다.')
+            ? l10n.text('일정이 시작돼요.')
             : l10n.text(
-                '일정 시작 {time}입니다.',
+                '일정 시작 {time}이에요.',
                 args: {'time': _minutesLabel(reminderMinutes, l10n)},
               ),
         plan: plan,
@@ -335,7 +335,7 @@ class LocalNotificationService implements NotificationService {
           '${event.id}:dday:$offset',
         ),
         title: '${_ddayLabel(offset)} $title',
-        body: l10n.text('D-day 일정 알림입니다.'),
+        body: l10n.text('D-day 일정 알림이에요.'),
         plan: scheduled.isAfter(DateTime.now())
             ? ReminderDeliveryPlan.scheduled(scheduled)
             : const ReminderDeliveryPlan.none(),
@@ -556,9 +556,9 @@ class LocalNotificationService implements NotificationService {
         id: await _settingsRepository.notificationId(key),
         title: title,
         body: reminderMinutes == 0 || request.plan.deliverAt == request.base
-            ? l10n.text('일정이 시작됩니다.')
+            ? l10n.text('일정이 시작돼요.')
             : l10n.text(
-                '일정 시작 {time}입니다.',
+                '일정 시작 {time}이에요.',
                 args: {'time': _minutesLabel(reminderMinutes, l10n)},
               ),
         plan: request.plan,
@@ -799,7 +799,7 @@ class LocalNotificationService implements NotificationService {
             return a.startAt.compareTo(b.startAt);
           });
     if (events.isEmpty) {
-      return l10n.text('오늘 등록된 일정이 없습니다.');
+      return l10n.text('오늘 등록된 일정이 없어요.');
     }
 
     const maxItems = 4;
@@ -808,7 +808,7 @@ class LocalNotificationService implements NotificationService {
         .map((event) => _briefingEventLabel(event, settings));
     final hiddenCount = events.length - maxItems;
     final suffix = hiddenCount > 0
-        ? l10n.text(' 외 {count}개 더 있습니다.', args: {'count': hiddenCount})
+        ? l10n.text(' 외 {count}개 더 있어요.', args: {'count': hiddenCount})
         : '';
     return '${visible.join(' · ')}$suffix';
   }

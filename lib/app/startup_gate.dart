@@ -79,14 +79,14 @@ class _StartupGateState extends State<StartupGate> {
                         ),
                         const SizedBox(height: 24),
                         Text(
-                          context.tr('앱을 시작하지 못했습니다'),
+                          context.tr('앱을 시작하지 못했어요'),
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.headlineSmall,
                         ),
                         const SizedBox(height: 16),
                         Text(
                           context.tr(
-                            '저장된 설정을 불러오거나 앱을 준비하지 못했습니다. 기존 설정과 일정은 초기화하지 않았습니다. 문제가 계속되면 지원을 요청해 주세요.',
+                            '저장된 설정을 불러오지 못했어요. 기존 설정과 일정은 그대로예요. 문제가 계속되면 문의해 주세요.',
                           ),
                           textAlign: TextAlign.center,
                         ),

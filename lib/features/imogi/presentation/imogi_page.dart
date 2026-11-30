@@ -38,7 +38,7 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('잊모기를 저장하지 못했습니다. 다시 시도해 주세요.'))),
+          SnackBar(content: Text(context.tr('잊모기를 저장하지 못했어요. 다시 시도해 주세요.'))),
         );
       }
       return false;
@@ -70,7 +70,7 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                context.tr('저장된 잊모기를 읽지 못했습니다. 기존 데이터는 그대로 보존됩니다.'),
+                context.tr('저장된 잊모기를 읽지 못했어요. 기존 데이터는 그대로 남아 있어요.'),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -83,7 +83,7 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
             Text(
-              context.tr('잊지 말고 메모해서 기억하자'),
+              context.tr('잊지 않게 메모해 두세요.'),
               style: TextStyle(color: DailyUi.secondaryText(context)),
             ),
             const SizedBox(height: 10),
@@ -111,7 +111,7 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
-                  context.tr('남은 잊모기가 없습니다.'),
+                  context.tr('남은 잊모기가 없어요.'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: DailyUi.secondaryText(context)),
                 ),
@@ -255,7 +255,7 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
   void _showConverted() {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.tr('일정으로 전환했습니다. 잊모기는 완료 목록에 남겨 두었습니다.'))),
+      SnackBar(content: Text(context.tr('일정으로 바꿨어요. 잊모기는 완료 목록에 남겨 뒀어요.'))),
     );
   }
 }

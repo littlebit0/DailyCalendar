@@ -19,7 +19,7 @@ internal class CalendarImportWorker(
 
     fun submit(result: MethodChannel.Result, query: (CancellationSignal) -> Any?) {
         if (closed || active != null) {
-            result.error("calendar_import_busy", "캘린더 가져오기를 시작할 수 없습니다.", null)
+            result.error("calendar_import_busy", "캘린더 가져오기를 시작하지 못했어요.", null)
             return
         }
         val request = Request(result, CancellationSignal())
@@ -37,7 +37,7 @@ internal class CalendarImportWorker(
                     else -> "calendar_import_failed"
                 }
                 main.post {
-                    finish(request) { result.error(code, "캘린더를 가져오지 못했습니다. 다시 시도해 주세요.", null) }
+                    finish(request) { result.error(code, "캘린더를 가져오지 못했어요. 다시 시도해 주세요.", null) }
                 }
             }
         }
@@ -55,7 +55,7 @@ internal class CalendarImportWorker(
         val request = active
         active = null
         request?.signal?.cancel()
-        request?.result?.error("calendar_import_cancelled", "캘린더 가져오기가 취소됐습니다.", null)
+        request?.result?.error("calendar_import_cancelled", "캘린더 가져오기가 취소됐어요.", null)
         executor.shutdownNow()
     }
 }

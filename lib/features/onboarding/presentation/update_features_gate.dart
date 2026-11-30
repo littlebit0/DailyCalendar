@@ -98,12 +98,12 @@ class _UpdateFeaturesGateState extends ConsumerState<UpdateFeaturesGate> {
     final (title, description, icon) = switch (_pending!.first.feature) {
       AnnouncementFeature.wallpaper => (
         '잠금화면 월간 캘린더',
-        '잠금화면에서 이번 달 일정을 확인하세요. 설정은 나중에도 할 수 있습니다.',
+        '잠금화면에서 이번 달 일정을 확인하세요. 설정은 나중에도 할 수 있어요.',
         Icons.calendar_month,
       ),
       AnnouncementFeature.weather => (
         '날씨 예보',
-        '캘린더에서 선택한 지역의 날씨를 확인하세요. 기존 설정은 그대로 유지됩니다.',
+        '캘린더에서 선택한 지역의 날씨를 확인하세요. 기존 설정은 그대로 유지돼요.',
         Icons.cloud_outlined,
       ),
     };

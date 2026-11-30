@@ -194,7 +194,7 @@ void main() {
               .position;
           expect(position.maxScrollExtent, 0);
           expect(find.text('메모'), findsNothing);
-          expect(find.text('추가 상세정보가 없습니다.'), findsOneWidget);
+          expect(find.text('더 볼 내용이 없어요.'), findsOneWidget);
           await tester.drag(scroll, const Offset(0, 650));
           await tester.pumpAndSettle();
           expect(scroll, findsNothing);
@@ -341,14 +341,14 @@ void main() {
       await tester.tap(find.byKey(ValueKey('event-edit-${event.id}')));
       await tester.pumpAndSettle();
       expect(find.byType(EventEditorDialog), findsNothing);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
       await tester.tap(find.text('닫기'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(ValueKey('event-delete-${event.id}')));
       await tester.pumpAndSettle();
       expect(find.text('일정 삭제'), findsNothing);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
 
     group('found while an atomic write is reading its rows', () {
@@ -592,7 +592,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.writes, 0);
       expect(repository.event.completed, isFalse);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
 
     testWidgets('refuses the double-tap completion, also after the lookup', (
@@ -616,7 +616,7 @@ void main() {
       toggle!();
       await tester.pumpAndSettle();
       expect(repository.writes, 0);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
       await tester.tap(find.text('닫기'));
       await tester.pumpAndSettle();
 
@@ -656,7 +656,7 @@ void main() {
       await tester.tap(find.text('저장').last);
       await tester.pumpAndSettle();
       expect(repository.event.title, event.title);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
 
     testWidgets('an edit of an event deleted meanwhile only shows a notice', (
@@ -674,7 +674,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.event, same(deleted));
-      expect(find.text('일정이 변경되었습니다. 다시 확인해 주세요.'), findsOneWidget);
+      expect(find.text('일정이 바뀌었어요. 다시 확인해 주세요.'), findsOneWidget);
     });
 
     final repeating = _event().copyWith(
@@ -696,7 +696,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
       expect(repository.writes, 0);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
 
     Future<_SingleEventRepository> openRepeatingDelete(
@@ -737,7 +737,7 @@ void main() {
       await tester.tap(find.text('전체 삭제'));
       await tester.pumpAndSettle();
       expect(repository.writes, 0);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
 
     testWidgets('is rechecked after the slow lookup of a repeating delete', (
@@ -753,7 +753,7 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
       expect(repository.writes, 0);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
 
     Future<(BuildContext, WidgetRef, _SingleEventRepository)> pumpDropHost(
@@ -1026,7 +1026,7 @@ void main() {
       unawaited(debugDropCalendarEventOnDate(context, ref, _event(), target));
       await tester.pumpAndSettle();
       expect(repository.writes, 0);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
 
     testWidgets('is rechecked before a plain drop writes', (tester) async {
@@ -1042,7 +1042,7 @@ void main() {
       await tester.pumpAndSettle();
       await drop;
       expect(repository.writes, 0);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
 
     for (final (name, drop)
@@ -1072,7 +1072,7 @@ void main() {
         await tester.tap(find.text('이 일정만'));
         await tester.pumpAndSettle();
         expect(repository.writes, 0);
-        expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+        expect(find.text('업데이트가 필요해요'), findsOneWidget);
       });
 
       testWidgets('is rechecked after the slow lookup of a $name drop', (
@@ -1094,7 +1094,7 @@ void main() {
         gate.complete();
         await tester.pumpAndSettle();
         expect(repository.writes, 0);
-        expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+        expect(find.text('업데이트가 필요해요'), findsOneWidget);
       });
     }
 
@@ -1113,7 +1113,7 @@ void main() {
       action();
       await tester.pumpAndSettle();
       expect(opened, 1);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
     });
   });
 
@@ -1293,7 +1293,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('일정이 없습니다.'), findsOneWidget);
+    expect(find.text('일정이 없어요.'), findsOneWidget);
     final source = find.byType(CalendarEventDraggable).first;
     final target = find.byKey(const ValueKey('event-details-date-drop-target'));
     final gesture = await tester.startGesture(tester.getCenter(source));

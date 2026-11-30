@@ -28,7 +28,7 @@ private final class DailyAppleWidgets {
       case "updateSnapshot":
         guard let snapshot = call.arguments as? [String: Any],
               JSONSerialization.isValidJSONObject(snapshot) else {
-          result(FlutterError(code: "invalid_widget_snapshot", message: "위젯 데이터 형식이 올바르지 않습니다.", details: nil))
+          result(FlutterError(code: "invalid_widget_snapshot", message: "위젯 데이터를 읽지 못했어요.", details: nil))
           return
         }
         snapshotQueue.async {
@@ -100,7 +100,7 @@ private final class DailyAppleWidgets {
       throw NSError(
         domain: "DailyWidgets",
         code: 1,
-        userInfo: [NSLocalizedDescriptionKey: "위젯 공유 저장소를 열 수 없습니다."]
+        userInfo: [NSLocalizedDescriptionKey: "위젯 데이터를 열지 못했어요."]
       )
     }
     return url
@@ -131,7 +131,7 @@ private final class DailyAppleWidgets {
       throw NSError(
         domain: "DailyWidgets",
         code: 2,
-        userInfo: [NSLocalizedDescriptionKey: "위젯 작업 잠금을 열 수 없습니다."]
+        userInfo: [NSLocalizedDescriptionKey: "위젯 작업을 시작하지 못했어요."]
       )
     }
     defer { close(descriptor) }
@@ -142,7 +142,7 @@ private final class DailyAppleWidgets {
         throw NSError(
           domain: "DailyWidgets",
           code: 3,
-          userInfo: [NSLocalizedDescriptionKey: "위젯 작업 잠금을 얻지 못했습니다."]
+          userInfo: [NSLocalizedDescriptionKey: "위젯 작업을 시작하지 못했어요."]
         )
       }
       usleep(10_000)
@@ -453,7 +453,7 @@ private final class DailyMacAlarms {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = memo.flatMap { $0.isEmpty ? nil : String($0.prefix(160)) }
-          ?? "일정이 시작되었습니다."
+          ?? "일정이 시작됐어요."
         content.sound = .default
         content.categoryIdentifier = categoryIdentifier
         content.threadIdentifier = "daily-event-alarms"

@@ -248,7 +248,7 @@ class EventDetailsPanel extends ConsumerWidget {
                 )
               else
                 Text(
-                  context.tr('일정이 없습니다.'),
+                  context.tr('일정이 없어요.'),
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
             ],
@@ -502,7 +502,7 @@ class EventDetailsPanel extends ConsumerWidget {
       } on EventEditTargetGone {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.tr('일정이 변경되었습니다. 다시 확인해 주세요.'))),
+            SnackBar(content: Text(context.tr('일정이 바뀌었어요. 다시 확인해 주세요.'))),
           );
         }
       }
@@ -537,7 +537,7 @@ class EventDetailsPanel extends ConsumerWidget {
     if (result.followUpFailed && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.tr('일정은 저장했습니다. 알림 또는 동기화 처리를 다시 시도해 주세요.')),
+          content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.')),
         ),
       );
     }
@@ -1425,7 +1425,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(context.tr('학교 연결을 확인하고 있습니다.')),
+              Text(context.tr('학교 연결을 확인하고 있어요.')),
               TextButton(
                 onPressed: () => Navigator.pop(context),
                 child: Text(context.tr('닫기')),
@@ -1572,7 +1572,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 child: Text(
-                  context.tr('추가 상세정보가 없습니다.'),
+                  context.tr('더 볼 내용이 없어요.'),
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
               ),
@@ -1645,7 +1645,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
         setState(() => _completed = previous);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
-            content: Text(context.tr('요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')),
+            content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
           ),
         );
       }
@@ -1739,7 +1739,7 @@ Future<void> _openMap(BuildContext context, String location) async {
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      content: Text(context.tr('지도를 열지 못했습니다.')),
+      content: Text(context.tr('지도를 열지 못했어요.')),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),

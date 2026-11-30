@@ -236,7 +236,7 @@ class GoogleDriveSyncService implements SyncService {
       if (generation != _sessionGeneration ||
           account?.id != current?.id ||
           account?.googleAccount?.email != current?.googleAccount?.email) {
-        throw const GoogleDriveAuthException('Google Drive 계정이 변경되었습니다.');
+        throw const GoogleDriveAuthException('Google Drive 계정이 바뀌었어요.');
       }
     }
 
@@ -549,7 +549,7 @@ class GoogleDriveSyncService implements SyncService {
       for (final completer in request.completers) {
         if (!completer.isCompleted) {
           completer.completeError(
-            const GoogleDriveAuthException('동기화 요청이 취소되었습니다.'),
+            const GoogleDriveAuthException('동기화를 취소했어요.'),
           );
         }
       }
@@ -678,7 +678,7 @@ class GoogleDriveSyncService implements SyncService {
     var identity = _accountIdentity;
     void validateSession() {
       if (generation != _sessionGeneration || identity != _accountIdentity) {
-        throw const GoogleDriveAuthException('Google Drive 계정이 변경되었습니다.');
+        throw const GoogleDriveAuthException('Google Drive 계정이 바뀌었어요.');
       }
     }
 
@@ -741,7 +741,7 @@ class GoogleDriveSyncService implements SyncService {
       if (linkedEmail != null &&
           authenticatedEmail != null &&
           linkedEmail != authenticatedEmail) {
-        throw const GoogleDriveAuthException('Google Drive 계정이 변경되었습니다.');
+        throw const GoogleDriveAuthException('Google Drive 계정이 바뀌었어요.');
       }
 
       switch (request.kind) {
@@ -755,32 +755,32 @@ class GoogleDriveSyncService implements SyncService {
           );
           if (conflicts > 0) {
             throw const GoogleDriveSyncException(
-              '더 최신인 원격 변경이 있어 일부 백업이 보류되었습니다. 복원 후 다시 백업해 주세요.',
+              '다른 기기에 더 새로운 변경이 있어 일부 백업을 미뤘어요. 복원한 뒤 다시 백업해 주세요.',
             );
           }
           if (request.includeSettings &&
               _settingsRepository.hasPendingSettingsSync) {
             throw const GoogleDriveSyncException(
-              '아직 병합되지 않은 설정 변경이 남아 있습니다. 복원 후 다시 백업해 주세요.',
+              '아직 합쳐지지 않은 설정 변경이 남아 있어요. 복원한 뒤 다시 백업해 주세요.',
             );
           }
           if (request.includeTimetable &&
               _timetableStore.hasPendingSync &&
               _timetableStore.loadError == null) {
             throw const GoogleDriveSyncException(
-              '아직 동기화되지 않은 시간표 변경이 남아 있습니다. 다시 시도해 주세요.',
+              '아직 동기화되지 않은 시간표 변경이 남아 있어요. 다시 시도해 주세요.',
             );
           }
           if (request.includeTimetable &&
               _imogiStore.hasPendingSync &&
               _imogiStore.loadError == null) {
             throw const GoogleDriveSyncException(
-              '아직 동기화되지 않은 잊모기 변경이 남아 있습니다. 다시 시도해 주세요.',
+              '아직 동기화되지 않은 잊모기 변경이 남아 있어요. 다시 시도해 주세요.',
             );
           }
           if (request.includeTimetable && _templateStore.hasPendingSync) {
             throw const GoogleDriveSyncException(
-              '아직 동기화되지 않은 일정 템플릿 변경이 남아 있습니다. 다시 시도해 주세요.',
+              '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.',
             );
           }
           break;
@@ -874,19 +874,18 @@ class GoogleDriveSyncService implements SyncService {
             _uploadableDocumentsPending ||
             await _eventsOrSettingsPending()) {
           throw const GoogleDriveSyncException(
-            '아직 동기화되지 않은 변경이 남아 있습니다. 다시 시도해 주세요.',
+            '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.',
           );
         }
       }
       if (_skippedUnreadableDocuments.isNotEmpty) {
         completionMessage =
-            '$completionMessage · 읽을 수 없는 '
-            '${_skippedUnreadableDocuments.join('·')} 동기화 건너뜀';
+            '$completionMessage · 읽을 수 없는 ${_skippedUnreadableDocuments.join('·')} 데이터는 건너뛰었어요';
       }
       _resetAutomaticRetry(request.kind);
       if (_skippedCorruptEventFiles > 0) {
         completionMessage =
-            '$completionMessage · 손상된 일정 파일 $_skippedCorruptEventFiles개 건너뜀';
+            '$completionMessage · 읽을 수 없는 일정 파일 $_skippedCorruptEventFiles개는 건너뛰었어요';
       }
       statusNotifier.value = statusNotifier.value.copyWith(
         syncing: false,
@@ -1058,10 +1057,12 @@ class GoogleDriveSyncService implements SyncService {
         text.contains('socket') ||
         text.contains('host lookup') ||
         text.contains('시간이 초과') ||
+        text.contains('너무 오래 걸렸') ||
+        text.contains('연결이 느려서') ||
         text.contains('요청이 너무 많') ||
         text.contains('동시에 변경된') ||
         text.contains('아직 동기화되지 않은') ||
-        text.contains('서버 응답이 불안정');
+        text.contains('잠시 불안정해요');
   }
 
   String _syncErrorMessage(Object error) {
@@ -1072,11 +1073,11 @@ class GoogleDriveSyncService implements SyncService {
       return error.message;
     }
     if (error is TimeoutException) {
-      return '네트워크 응답 시간이 초과되었습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.';
+      return '네트워크 연결이 느려서 마치지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.';
     }
     final text = error.toString().trim();
     if (text.isEmpty) {
-      return '동기화를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      return '동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.';
     }
     final lower = text.toLowerCase();
     if (lower.contains('socketexception') ||
@@ -1247,7 +1248,7 @@ class GoogleDriveSyncService implements SyncService {
     }
     if (deletions.isNotEmpty && _maintenance == null) {
       throw const GoogleDriveSyncException(
-        '삭제 기록을 처리할 수 없는 데이터베이스입니다. 업데이트가 필요합니다.',
+        '이 기기의 저장 방식이 삭제 기록을 지원하지 않아요. 앱을 업데이트해 주세요.',
       );
     }
     final mutations = _maintenance == null
@@ -1294,7 +1295,7 @@ class GoogleDriveSyncService implements SyncService {
         _authService.currentAccount?.email ??
         _settingsRepository.dailyAccount()?.googleAccount?.email;
     if (accountEmail == null || accountEmail.trim().isEmpty) {
-      throw const GoogleDriveAuthException('Google Drive 계정 정보를 확인하지 못했습니다.');
+      throw const GoogleDriveAuthException('Google Drive 계정 정보를 확인하지 못했어요.');
     }
 
     _remoteMergeSkipped = false;
@@ -1458,7 +1459,7 @@ class GoogleDriveSyncService implements SyncService {
     final token = decoded['startPageToken'] as String?;
     if (token == null || token.isEmpty) {
       throw const GoogleDriveSyncException(
-        'Google Drive 변경 감지 토큰을 확인하지 못했습니다.',
+        'Google Drive 변경 확인 정보를 가져오지 못했어요.',
       );
     }
     return token;
@@ -1505,7 +1506,7 @@ class GoogleDriveSyncService implements SyncService {
 
     if (newStartPageToken == null || newStartPageToken.isEmpty) {
       throw const GoogleDriveSyncException(
-        'Google Drive 변경 감지 상태를 갱신하지 못했습니다.',
+        'Google Drive 변경 확인 정보를 갱신하지 못했어요.',
       );
     }
     return _DriveChangeBatch(
@@ -1549,11 +1550,11 @@ class GoogleDriveSyncService implements SyncService {
       );
     } on FormatException {
       throw const GoogleDriveSyncException(
-        'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식입니다. 기존 데이터는 보존됩니다.',
+        'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
       );
     } on TypeError {
       throw const GoogleDriveSyncException(
-        'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식입니다. 기존 데이터는 보존됩니다.',
+        'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
       );
     }
   }
@@ -1639,7 +1640,7 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 시간표가 있어 동기화를 다시 시도해야 합니다.');
+    throw const GoogleDriveSyncException('동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.');
   }
 
   Future<List<_DriveFile>> _listImogiFiles(Map<String, String> headers) =>
@@ -1669,11 +1670,11 @@ class GoogleDriveSyncService implements SyncService {
       );
     } on FormatException {
       throw const GoogleDriveSyncException(
-        'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식입니다. 기존 데이터는 보존됩니다.',
+        'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
       );
     } on TypeError {
       throw const GoogleDriveSyncException(
-        'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식입니다. 기존 데이터는 보존됩니다.',
+        'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
       );
     }
   }
@@ -1753,7 +1754,7 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 잊모기가 있어 동기화를 다시 시도해야 합니다.');
+    throw const GoogleDriveSyncException('동시에 변경된 잊모기가 있어요. 다시 동기화해 주세요.');
   }
 
   Future<List<_DriveFile>> _listTemplateFiles(Map<String, String> headers) =>
@@ -1783,11 +1784,11 @@ class GoogleDriveSyncService implements SyncService {
       );
     } on FormatException {
       throw const GoogleDriveSyncException(
-        'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식입니다. 기존 데이터는 보존됩니다.',
+        'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
       );
     } on TypeError {
       throw const GoogleDriveSyncException(
-        'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식입니다. 기존 데이터는 보존됩니다.',
+        'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
       );
     }
   }
@@ -1871,7 +1872,7 @@ class GoogleDriveSyncService implements SyncService {
       return;
     }
     throw const GoogleDriveSyncException(
-      '동시에 변경된 일정 템플릿이 있어 동기화를 다시 시도해야 합니다.',
+      '동시에 변경된 일정 템플릿이 있어요. 다시 동기화해 주세요.',
     );
   }
 
@@ -1930,7 +1931,7 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 설정이 있어 동기화를 다시 시도해야 합니다.');
+    throw const GoogleDriveSyncException('동시에 변경된 설정이 있어요. 다시 동기화해 주세요.');
   }
 
   Future<List<_DriveFile>> _listSettingsFiles(Map<String, String> headers) =>
@@ -2113,7 +2114,7 @@ class GoogleDriveSyncService implements SyncService {
           if (item.event?.lms != null && !_canSyncEvent(item.event!) ||
               item.deletion?.lmsOwnerId != null &&
                   !_canSyncDeletion(item.deletion!)) {
-            throw const GoogleDriveSyncException('LMS 일정의 계정 정보를 확인할 수 없습니다.');
+            throw const GoogleDriveSyncException('LMS 일정의 계정 정보를 확인하지 못했어요.');
           }
           if (item.compareTo(candidate) > 0) {
             conflicts?.add(eventId);
@@ -2173,7 +2174,7 @@ class GoogleDriveSyncService implements SyncService {
         }
         return 0;
       }
-      throw const GoogleDriveSyncException('동시에 변경된 일정이 있어 동기화를 다시 시도해야 합니다.');
+      throw const GoogleDriveSyncException('동시에 변경된 일정이 있어요. 다시 동기화해 주세요.');
     }, progressMessage: '백업 중');
     var conflictCount = 0;
     for (final count in conflictCounts) {
@@ -2418,7 +2419,7 @@ class GoogleDriveSyncService implements SyncService {
     final etag = data['etag'] as String?;
     if (etag == null || etag.isEmpty || data['md5Checksum'] == null) {
       throw const GoogleDriveSyncException(
-        'Google Drive 파일의 변경 확인 정보를 받지 못했습니다. 기존 데이터는 덮어쓰지 않았습니다.',
+        'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.',
       );
     }
     if (data['md5Checksum'] != item.md5Checksum) {
@@ -2500,7 +2501,7 @@ class GoogleDriveSyncService implements SyncService {
     final decoded = jsonDecode(response.body) as Map<String, Object?>;
     final settings = decoded['settings'];
     if (settings is! Map) {
-      throw const GoogleDriveSyncException('Google Drive 설정 백업 데이터가 손상되었습니다.');
+      throw const GoogleDriveSyncException('Google Drive 설정 백업이 손상되었어요.');
     }
     final revisions = decoded['fieldRevisions'];
     final document = revisions is Map
@@ -2536,14 +2537,14 @@ class GoogleDriveSyncService implements SyncService {
       final etag = data['etag'] as String?;
       if (etag == null || etag.isEmpty || data['md5Checksum'] == null) {
         throw const GoogleDriveSyncException(
-          'Google Drive 파일의 변경 확인 정보를 받지 못했습니다. 기존 데이터는 덮어쓰지 않았습니다.',
+          'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.',
         );
       }
       if (data['md5Checksum'] == md5.convert(body.bodyBytes).toString()) {
         return (body, etag);
       }
     }
-    throw const GoogleDriveSyncException('동시에 변경된 파일이 있어 동기화를 다시 시도해야 합니다.');
+    throw const GoogleDriveSyncException('동시에 변경된 파일이 있어요. 다시 동기화해 주세요.');
   }
 
   /// Returns Drive's `id` and `md5Checksum` for the stored file.
@@ -2558,7 +2559,7 @@ class GoogleDriveSyncService implements SyncService {
     if (fileId != null) {
       if (expectedEtag == null || expectedEtag.isEmpty) {
         throw const GoogleDriveSyncException(
-          'Google Drive 파일의 변경 확인 정보를 받지 못했습니다. 기존 데이터는 덮어쓰지 않았습니다.',
+          'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.',
         );
       }
       final response = await _httpClient.put(
@@ -2633,7 +2634,7 @@ class GoogleDriveSyncService implements SyncService {
     if (response.statusCode == 401 ||
         body.contains('invalid_grant') ||
         body.contains('invalid_token')) {
-      return 'Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.';
+      return 'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.';
     }
     // Drive reports request throttling with both 403 and 429. It does not
     // require reconnecting the account; preserve the automatic retry path.
@@ -2641,23 +2642,23 @@ class GoogleDriveSyncService implements SyncService {
         (response.statusCode == 403 &&
             (body.contains('userratelimitexceeded') ||
                 body.contains('ratelimitexceeded')))) {
-      return 'Google Drive 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+      return 'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.';
     }
     if (response.statusCode == 403 ||
         body.contains('insufficient') ||
         body.contains('permission')) {
-      return 'Google Drive 권한이 부족합니다. 다시 연결해 권한을 승인해 주세요.';
+      return 'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.';
     }
     if (response.statusCode == 404) {
-      return 'Google Drive 백업 파일을 찾지 못했습니다. 다시 동기화해 주세요.';
+      return 'Google Drive에서 백업 파일을 찾지 못했어요. 다시 동기화해 주세요.';
     }
     if (response.statusCode == 409) {
-      return 'Google Drive 백업 상태가 바뀌었습니다. 다시 동기화해 주세요.';
+      return 'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.';
     }
     if (response.statusCode >= 500) {
-      return 'Google Drive 서버 응답이 불안정합니다. 잠시 후 다시 시도해 주세요.';
+      return 'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.';
     }
-    return 'Google Drive 동기화를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    return 'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.';
   }
 
   String _encodeEventFile(
@@ -3238,7 +3239,7 @@ class _ConcurrentDriveWrite implements Exception {
 
 /// A Drive event file whose JSON or fields cannot be read.
 class _CorruptEventFile extends GoogleDriveSyncException {
-  const _CorruptEventFile() : super('Google Drive 일정 백업 데이터가 손상되었습니다.');
+  const _CorruptEventFile() : super('Google Drive 일정 백업이 손상되었어요.');
 }
 
 /// Zone key carrying the attempt number of a request made by the retry timer.

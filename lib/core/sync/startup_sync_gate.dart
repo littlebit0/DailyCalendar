@@ -207,7 +207,7 @@ class _StartupSyncGateState extends State<StartupSyncGate> {
                                 child: Text(
                                   strings.text(
                                     _failure?.message ??
-                                        'Google Drive 동기화 중 · 저장된 일정을 사용할 수 있습니다.',
+                                        'Google Drive와 동기화 중 · 저장된 일정을 쓸 수 있어요.',
                                   ),
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
@@ -248,10 +248,10 @@ class _StartupSyncGateState extends State<StartupSyncGate> {
                     child: Text(
                       strings.text(
                         failure != null
-                            ? '최신 데이터를 확인하지 못했습니다.'
+                            ? '최신 데이터를 확인하지 못했어요.'
                             : _slow
-                            ? '최신 데이터를 확인하는 데 시간이 걸리고 있습니다.'
-                            : '최신 일정을 확인하고 있습니다.',
+                            ? '최신 데이터를 확인하는 데 시간이 걸리고 있어요.'
+                            : '최신 일정을 확인하고 있어요.',
                       ),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleLarge,
@@ -262,14 +262,14 @@ class _StartupSyncGateState extends State<StartupSyncGate> {
                     Text(
                       strings.text(
                         failure?.message ??
-                            '동기화를 계속 진행하고 있습니다. 완료되면 캘린더가 자동으로 열립니다.',
+                            '동기화를 계속하고 있어요. 끝나면 캘린더가 자동으로 열려요.',
                       ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
                     Text(
                       strings.text(
-                        '기기에 저장된 데이터로 계속할 수 있습니다. 아직 다른 기기의 변경사항이 반영되지 않았을 수 있습니다.',
+                        '기기에 저장된 데이터로 계속할 수 있어요. 다른 기기의 변경은 아직 반영되지 않았을 수 있어요.',
                       ),
                       textAlign: TextAlign.center,
                     ),
@@ -281,7 +281,7 @@ class _StartupSyncGateState extends State<StartupSyncGate> {
                     ),
                     TextButton(
                       onPressed: _continue,
-                      child: Text(strings.text('기기에 저장된 데이터로 계속')),
+                      child: Text(strings.text('이 기기로 계속')),
                     ),
                   ],
                 ],
@@ -296,17 +296,17 @@ class _StartupSyncGateState extends State<StartupSyncGate> {
 
 enum _StartupFailure {
   network('network', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.'),
-  expiredAuth('expired_auth', 'Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.'),
-  permission('permission', 'Google Drive 권한이 부족합니다. 다시 연결해 권한을 승인해 주세요.'),
+  expiredAuth('expired_auth', 'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.'),
+  permission('permission', 'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.'),
   auth(
     'auth',
-    'Google Drive 연결을 확인해야 합니다. 기기에 저장된 데이터로 계속한 뒤 설정에서 연결 상태를 확인해 주세요.',
+    'Google Drive 연결을 확인해야 해요. 먼저 기기에 저장된 데이터로 계속해 주세요. 그다음 설정에서 연결 상태를 확인해 주세요.',
   ),
-  changedAccount('changed_account', '동기화 중 연결된 계정이 변경되었습니다. 다시 시도해 주세요.'),
-  malformedData('malformed_data', '동기화 데이터의 형식을 확인하지 못했습니다. 다시 시도해 주세요.'),
-  rateLimited('rate_limited', 'Google Drive 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.'),
-  server('server', 'Google Drive 서버 응답이 불안정합니다. 잠시 후 다시 시도해 주세요.'),
-  unknown('unknown', '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  changedAccount('changed_account', '동기화 중에 연결된 계정이 바뀌었어요. 다시 시도해 주세요.'),
+  malformedData('malformed_data', '동기화 데이터의 형식을 확인하지 못했어요. 다시 시도해 주세요.'),
+  rateLimited('rate_limited', 'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.'),
+  server('server', 'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.'),
+  unknown('unknown', '처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
 
   const _StartupFailure(this.code, this.message);
 
@@ -328,17 +328,17 @@ enum _StartupFailure {
       _ => null,
     };
     return switch (message) {
-      'Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.' => expiredAuth,
-      'Google Drive 권한이 부족합니다. 다시 연결해 권한을 승인해 주세요.' => permission,
-      '계정이 변경되었습니다.' || 'Google Drive 계정이 변경되었습니다.' => changedAccount,
-      'Google 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' ||
-      'Google Drive 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' => rateLimited,
-      'Google Drive 연결 서버 응답이 불안정합니다. 잠시 후 다시 시도해 주세요.' ||
-      'Google Drive 서버 응답이 불안정합니다. 잠시 후 다시 시도해 주세요.' => server,
-      'Google Drive 연결 응답 시간이 초과되었습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.' => network,
-      'Google Drive 일정 백업 데이터가 손상되었습니다.' ||
-      'Google Drive 설정 백업 데이터가 손상되었습니다.' ||
-      'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식입니다. 기존 데이터는 보존됩니다.' =>
+      'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.' => expiredAuth,
+      'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.' => permission,
+      '계정이 변경되었습니다.' || 'Google Drive 계정이 바뀌었어요.' => changedAccount,
+      'Google 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' ||
+      'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' => rateLimited,
+      'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.' ||
+      'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.' => server,
+      'Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.' => network,
+      'Google Drive 일정 백업이 손상되었어요.' ||
+      'Google Drive 설정 백업이 손상되었어요.' ||
+      'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.' =>
         malformedData,
       _ => error is GoogleDriveAuthException ? auth : unknown,
     };

@@ -448,7 +448,7 @@ void main() {
         'LH',
       ]) {
         await search(tester, query);
-        expect(find.text('검색 결과가 없습니다.'), findsOneWidget);
+        expect(find.text('검색 결과가 없어요.'), findsOneWidget);
         expect(
           tester
               .widget<FilledButton>(
@@ -496,7 +496,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('검색 결과가 없습니다.'), findsOneWidget);
+        expect(find.text('검색 결과가 없어요.'), findsOneWidget);
         expect(
           find.byKey(ValueKey('university-${institution.id}')),
           findsNothing,
@@ -531,7 +531,7 @@ void main() {
           .singleWhere((school) => school.name == '중앙대학교');
       await tester.tap(find.byKey(ValueKey('university-${institution.id}')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('이 대학의 학사일정·시간표 연동은 준비 중입니다.'), findsNothing);
+      expect(find.textContaining('이 대학의 학사일정·시간표 연동은 준비 중이에요.'), findsNothing);
     },
   );
 
@@ -549,7 +549,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey('university-${institution.id}')));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('이 대학의 학사일정·시간표 연동은 준비 중입니다.'),
+        find.textContaining('이 대학의 학사일정·시간표 연동은 준비 중이에요.'),
         findsOneWidget,
       );
       await save(tester);
@@ -566,7 +566,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('supported-feature'), findsNothing);
-      expect(find.text('이 대학의 학사일정·시간표 연동은 준비 중입니다.'), findsOneWidget);
+      expect(find.text('이 대학의 학사일정·시간표 연동은 준비 중이에요.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -628,7 +628,7 @@ void main() {
       );
       await save(tester);
       expect(
-        find.text('학사 정보를 저장하지 못했습니다. 계정 연결을 확인하고 다시 시도해 주세요.'),
+        find.text('학사 정보를 저장하지 못했어요. 계정 연결을 확인하고 다시 시도해 주세요.'),
         findsOneWidget,
       );
       expect(repo.load().academicProfile, isNull);

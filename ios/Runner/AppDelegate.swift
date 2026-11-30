@@ -59,7 +59,7 @@ private final class DailyAppleWidgets {
       case "updateSnapshot":
         guard let snapshot = call.arguments as? [String: Any],
               JSONSerialization.isValidJSONObject(snapshot) else {
-          result(FlutterError(code: "invalid_widget_snapshot", message: "위젯 데이터 형식이 올바르지 않습니다.", details: nil))
+          result(FlutterError(code: "invalid_widget_snapshot", message: "위젯 데이터를 읽지 못했어요.", details: nil))
           return
         }
         snapshotQueue.async {
@@ -129,7 +129,7 @@ private final class DailyAppleWidgets {
       throw NSError(
         domain: "DailyWidgets",
         code: 1,
-        userInfo: [NSLocalizedDescriptionKey: "위젯 공유 저장소를 열 수 없습니다."]
+        userInfo: [NSLocalizedDescriptionKey: "위젯 데이터를 열지 못했어요."]
       )
     }
     return url
@@ -160,7 +160,7 @@ private final class DailyAppleWidgets {
       throw NSError(
         domain: "DailyWidgets",
         code: 2,
-        userInfo: [NSLocalizedDescriptionKey: "위젯 작업 잠금을 열 수 없습니다."]
+        userInfo: [NSLocalizedDescriptionKey: "위젯 작업을 시작하지 못했어요."]
       )
     }
     defer { close(descriptor) }
@@ -171,7 +171,7 @@ private final class DailyAppleWidgets {
         throw NSError(
           domain: "DailyWidgets",
           code: 3,
-          userInfo: [NSLocalizedDescriptionKey: "위젯 작업 잠금을 얻지 못했습니다."]
+          userInfo: [NSLocalizedDescriptionKey: "위젯 작업을 시작하지 못했어요."]
         )
       }
       usleep(10_000)
@@ -565,7 +565,7 @@ private final class DailyGoogleOAuthSession: NSObject, ASWebAuthenticationPresen
 
   private func authorize(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard flutterResult == nil else {
-      result(FlutterError(code: "busy", message: "Google 인증이 이미 진행 중입니다.", details: nil))
+      result(FlutterError(code: "busy", message: "Google 로그인이 이미 진행 중이에요.", details: nil))
       return
     }
     guard let arguments = call.arguments as? [String: Any],
@@ -627,7 +627,7 @@ private final class DailyGoogleOAuthSession: NSObject, ASWebAuthenticationPresen
       }
       pendingResult?(FlutterError(
         code: "failed",
-        message: error?.localizedDescription ?? "Google 인증 창을 완료하지 못했습니다.",
+        message: error?.localizedDescription ?? "Google 로그인 창을 마치지 못했어요.",
         details: nil
       ))
     }
@@ -646,7 +646,7 @@ private final class DailyGoogleOAuthSession: NSObject, ASWebAuthenticationPresen
       self.fallbackPresentationWindow?.isHidden = true
       self.fallbackPresentationWindow = nil
       pendingResult?(
-        FlutterError(code: "failed", message: "Google 인증 창을 열 수 없습니다.", details: nil)
+        FlutterError(code: "failed", message: "Google 로그인 창을 열지 못했어요.", details: nil)
       )
     }
   }
@@ -886,7 +886,7 @@ private final class DailyAlarmKit {
 
   private static func schedule(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard #available(iOS 26.0, *) else {
-      result(FlutterError(code: "unsupported", message: "이 iOS 버전에서는 일정 알람을 사용할 수 없습니다.", details: nil))
+      result(FlutterError(code: "unsupported", message: "이 iOS 버전에서는 일정 알람을 쓸 수 없어요.", details: nil))
       return
     }
     guard let arguments = call.arguments as? [String: Any],
@@ -895,16 +895,16 @@ private final class DailyAlarmKit {
           let title = arguments["title"] as? String,
           let rawFireTimes = arguments["fireAtMillisecondsList"] as? [Any],
           let snoozeMinutes = intValue(arguments["snoozeMinutes"]) else {
-      result(FlutterError(code: "bad_arguments", message: "일정 알람 정보가 올바르지 않습니다.", details: nil))
+      result(FlutterError(code: "bad_arguments", message: "일정 알람 정보를 확인해 주세요.", details: nil))
       return
     }
     let fireTimes = rawFireTimes.compactMap { int64Value($0) }
     guard fireTimes.count == rawFireTimes.count else {
-      result(FlutterError(code: "bad_arguments", message: "일정 알람 정보가 올바르지 않습니다.", details: nil))
+      result(FlutterError(code: "bad_arguments", message: "일정 알람 정보를 확인해 주세요.", details: nil))
       return
     }
     guard AlarmManager.shared.authorizationState == .authorized else {
-      result(FlutterError(code: "alarm_permission_denied", message: "Daily의 알람 권한이 허용되지 않았습니다.", details: nil))
+      result(FlutterError(code: "alarm_permission_denied", message: "Daily의 알람 권한이 허용되지 않았어요.", details: nil))
       return
     }
 
@@ -1040,7 +1040,7 @@ private final class DailyAlarmKit {
     guard let arguments = call.arguments as? [String: Any],
           let eventID = arguments["eventId"] as? String,
           !eventID.isEmpty else {
-      result(FlutterError(code: "bad_arguments", message: "일정 알람 ID가 올바르지 않습니다.", details: nil))
+      result(FlutterError(code: "bad_arguments", message: "일정 알람을 찾지 못했어요.", details: nil))
       return
     }
     // AlarmKit removes completed one-shot alarms, so an absent ID is already cancelled.

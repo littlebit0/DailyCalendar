@@ -78,7 +78,7 @@ void main() {
       save.complete();
       await tester.pumpAndSettle();
       expect(closed, isTrue);
-      expect(find.text('\'운동\' 일정을 추가했습니다.'), findsOneWidget);
+      expect(find.text('\'운동\' 일정을 추가했어요.'), findsOneWidget);
     },
   );
 

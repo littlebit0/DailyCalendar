@@ -132,7 +132,7 @@ class BugReportService {
     if (authorization == null || !authorization.startsWith('Bearer ')) {
       throw const BugReportException(
         'google_auth_required',
-        'Google 로그인 정보를 확인할 수 없습니다.',
+        'Google 로그인 정보를 확인하지 못했어요.',
       );
     }
 
@@ -144,7 +144,7 @@ class BugReportService {
     if (utf8.encode(requestBody).length > bugReportMaxRequestBytes) {
       throw const BugReportException(
         'invalid_size',
-        '제보 내용이 너무 깁니다. 내용을 줄여 다시 시도해 주세요.',
+        '제보 내용이 너무 길어요. 내용을 줄여 다시 시도해 주세요.',
       );
     }
     final requestId = _requestIdFor(draft, environment);
@@ -164,7 +164,7 @@ class BugReportService {
           // Covers the receiver's Google check and storage.
           .timeout(const Duration(seconds: 40));
     } on Object {
-      throw const BugReportException('network', '버그 제보 서버에 연결할 수 없습니다.');
+      throw const BugReportException('network', '버그 제보를 보내지 못했어요. 네트워크를 확인한 뒤 다시 시도해 주세요.');
     }
 
     Map<String, Object?> body = const {};
@@ -183,7 +183,7 @@ class BugReportService {
         !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(reportId)) {
       throw const BugReportException(
         'invalid_response',
-        '버그 제보 결과를 확인할 수 없습니다.',
+        '버그 제보 결과를 확인하지 못했어요.',
       );
     }
     _requestIds.removeWhere((_, id) => id == requestId);
@@ -197,9 +197,9 @@ class BugReportService {
   static String _messageFor(String code) => switch (code) {
     'google_auth_required' ||
     'invalid_google_token' => 'Google 로그인 상태를 확인한 뒤 다시 시도해 주세요.',
-    'rate_limited' => '버그 제보 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+    'rate_limited' => '버그 제보 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
     'invalid_report' => '버그 제보 내용을 다시 확인해 주세요.',
-    'invalid_size' => '제보 내용이 너무 깁니다. 내용을 줄여 다시 시도해 주세요.',
-    _ => '버그 제보를 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    'invalid_size' => '제보 내용이 너무 길어요. 내용을 줄여 다시 시도해 주세요.',
+    _ => '버그 제보를 보내지 못했어요. 잠시 후 다시 시도해 주세요.',
   };
 }

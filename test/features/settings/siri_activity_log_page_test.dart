@@ -102,7 +102,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(cleared, isTrue);
-    expect(find.text('No Siri activity recorded.'), findsOneWidget);
+    expect(find.text('No Siri activity yet.'), findsOneWidget);
   });
 }
 

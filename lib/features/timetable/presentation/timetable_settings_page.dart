@@ -41,7 +41,7 @@ class TimetableSettingsPage extends ConsumerWidget {
                   key: const ValueKey('timetable-settings-list'),
                   children: [
                     if (!readable) ...[
-                      Text(context.tr('시간표 데이터를 읽지 못했습니다. 기존 데이터는 보존됩니다.')),
+                      Text(context.tr('시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.')),
                       const SizedBox(height: 16),
                     ],
                     DailyGroupedSection(
@@ -99,7 +99,7 @@ class TimetableSettingsPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      context.tr('기간을 설정하면 주·일간 스케줄에 수업이 표시됩니다.'),
+                      context.tr('기간을 설정하면 주·일간 일정에 수업이 보여요.'),
                       style: TextStyle(color: DailyUi.secondaryText(context)),
                     ),
                     const SizedBox(height: 24),
@@ -107,7 +107,7 @@ class TimetableSettingsPage extends ConsumerWidget {
                       children: [
                         DailySettingsRow(
                           key: const ValueKey('timetable-settings-reset'),
-                          title: context.tr('시간표 전체 초기화'),
+                          title: context.tr('시간표 모두 지우기'),
                           subtitle: context.tr(
                             '수업 {count}개',
                             args: {'count': store.activeClasses.length},
@@ -126,8 +126,8 @@ class TimetableSettingsPage extends ConsumerWidget {
                     Text(
                       context.tr(
                         store.hasPendingSync
-                            ? '시간표 Google Drive 동기화 대기 중'
-                            : '시간표는 Google Drive로 동기화됩니다.',
+                            ? '시간표를 Google Drive에 맞추는 중이에요.'
+                            : '시간표는 Google Drive에 저장돼요.',
                       ),
                       style: TextStyle(color: DailyUi.secondaryText(context)),
                     ),
@@ -160,7 +160,7 @@ class TimetableSettingsPage extends ConsumerWidget {
             maxLength: 60,
             decoration: InputDecoration(labelText: context.tr('시간표 이름')),
             validator: (value) => value == null || value.trim().isEmpty
-                ? context.tr('필수 항목입니다.')
+                ? context.tr('꼭 입력해 주세요.')
                 : null,
           ),
         ),
@@ -192,8 +192,8 @@ class TimetableSettingsPage extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(context.tr('시간표 전체 초기화')),
-        content: Text(context.tr('현재 학기의 모든 수업과 회차 변경을 삭제할까요?')),
+        title: Text(context.tr('시간표 모두 지우기')),
+        content: Text(context.tr('이번 학기의 모든 수업과 회차별 변경을 삭제할까요?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -219,7 +219,7 @@ Future<void> _save(BuildContext context, Future<void> Function() action) async {
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('시간표를 저장하지 못했습니다. 다시 시도해 주세요.'))),
+        SnackBar(content: Text(context.tr('시간표를 저장하지 못했어요. 다시 시도해 주세요.'))),
       );
     }
   }

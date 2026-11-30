@@ -386,7 +386,7 @@ void main() {
       version.value = '4.1.0';
       await tester.pump();
       expect(find.text('timetable'), findsNothing);
-      expect(find.text('업데이트가 필요합니다'), findsOneWidget);
+      expect(find.text('업데이트가 필요해요'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('update-required-open')),
         findsOneWidget,

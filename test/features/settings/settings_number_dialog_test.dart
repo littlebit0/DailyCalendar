@@ -81,7 +81,7 @@ void main() {
     for (final invalid in ['abc', '', '99999999', '-366', '366', '1.5']) {
       await apply(tester, invalid);
       expect(find.byType(AlertDialog), findsOneWidget, reason: invalid);
-      expect(find.text('-365~365 사이의 숫자를 입력하세요'), findsOneWidget);
+      expect(find.text('-365~365 사이의 숫자를 입력해 주세요'), findsOneWidget);
     }
     expect(results, isEmpty);
 

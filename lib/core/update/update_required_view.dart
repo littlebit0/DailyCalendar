@@ -47,10 +47,10 @@ Future<void> _openUpdatePage() async {
 String _updateMessage(BuildContext context, String version) =>
     updateSourceFor(defaultTargetPlatform) == UpdateSource.play
     ? context.tr(
-        '새 버전이 나왔습니다. 업데이트하기 전까지는 일정 확인만 사용할 수 있고, 학사일정·LMS·시간표와 일정 추가·수정은 사용할 수 없습니다.',
+        '새 버전이 나왔어요. 업데이트하기 전에는 일정 보기만 할 수 있어요. 학사일정·LMS·시간표 사용과 일정 추가·수정은 업데이트 뒤에 할 수 있어요.',
       )
     : context.tr(
-        '새 버전({version})이 나왔습니다. 업데이트하기 전까지는 일정 확인만 사용할 수 있고, 학사일정·LMS·시간표와 일정 추가·수정은 사용할 수 없습니다.',
+        '새 버전({version})이 나왔어요. 업데이트하기 전에는 일정 보기만 할 수 있어요. 학사일정·LMS·시간표 사용과 일정 추가·수정은 업데이트 뒤에 할 수 있어요.',
         args: {'version': version},
       );
 
@@ -110,7 +110,7 @@ class UpdateRequiredView extends StatelessWidget {
             const Icon(Icons.system_update_alt_rounded, size: 36),
             const SizedBox(height: 16),
             Text(
-              context.tr('업데이트가 필요합니다'),
+              context.tr('업데이트가 필요해요'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
@@ -161,7 +161,7 @@ void _showNotice(BuildContext context, String version) {
   showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text(dialogContext.tr('업데이트가 필요합니다')),
+      title: Text(dialogContext.tr('업데이트가 필요해요')),
       content: Text(_updateMessage(dialogContext, version)),
       actions: [
         TextButton(

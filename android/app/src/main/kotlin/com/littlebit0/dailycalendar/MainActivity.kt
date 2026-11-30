@@ -99,7 +99,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         pendingCalendarOperation = null
-        pendingCalendarResult?.error("calendar_import_cancelled", "캘린더 가져오기가 취소됐습니다.", null)
+        pendingCalendarResult?.error("calendar_import_cancelled", "캘린더 가져오기가 취소됐어요.", null)
         pendingCalendarResult = null
         calendarImportWorker.close()
         alarmBridge.dispose()
@@ -137,7 +137,7 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
         if (pendingCalendarOperation != null) {
-            result.error("calendar_permission_busy", "캘린더 권한 요청이 진행 중입니다.", null)
+            result.error("calendar_permission_busy", "캘린더 권한 요청이 진행 중이에요.", null)
             return
         }
         pendingCalendarOperation = operation

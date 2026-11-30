@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1259 앱 문구를 쉬운 말로 — 2026-11-30
+
+- 기준은 `docs/COPY_TONE_GUIDE.md`. 한국어 원문이 사전 키라서 원문을 바꾸면 en·ja·zh_Hant 키도 같이 바꿨다. 바뀐 목록은 `docs/COPY_TONE_CHANGES.md`·`COPY_TONE_NATIVE_CHANGES.md`, 전수 근거는 `COPY_TONE_INVENTORY.md`.
+- 서버로 가는 값, 저장 키, 학교·학과 이름은 건드리지 않았다. 동기화 자동 재시도 판정은 문구 조각(`잠시 불안정해요` 등)을 보므로 해당 문구를 바꿀 때 `_isRetryableSyncError`도 같이 본다.
+- 새 테스트 `test/core/localization/copy_completeness_test.dart`: 네 언어 키·자리표시자 일치, 정적 `tr` 키 번역 존재, 금지 용어.
+- 남은 일: 번역 함수를 거치지 않는 한국어 전용 문구(목록은 인벤토리 문서 끝), Android·macOS 네이티브 문구 빌드 확인, 실기기 확인.
+
 ## #1256 iPhone LMS 로그인을 PC 화면으로 — 2026-11-30
 
 - `LmsWebSession.buildLmsWebViewSettings`: iOS·Android에 `preferredContentMode: DESKTOP`(Android는 UA의 Mobile·Android 표기를 지우고 wide viewport 켬). 수동·자동 로그인 공용. 모바일 폼 분기·인증 판별·저장 세션은 그대로.

@@ -129,7 +129,7 @@ class _LmsLoginPageState extends State<LmsLoginPage> {
       widget.session.recordLoginNavigation(uri);
       return NavigationActionPolicy.ALLOW;
     }
-    if (mounted) setState(() => _message = '이 인증 경로는 앱에서 아직 지원하지 않습니다.');
+    if (mounted) setState(() => _message = '이 로그인 방법은 앱에서 아직 지원하지 않아요.');
     return NavigationActionPolicy.CANCEL;
   }
 
@@ -137,7 +137,7 @@ class _LmsLoginPageState extends State<LmsLoginPage> {
     if (!mounted) return false;
     final uri = request.request.url?.uriValue;
     if (uri != null && !widget.session.policy.allowsLoginNavigation(uri)) {
-      setState(() => _message = '이 인증 경로는 앱에서 아직 지원하지 않습니다.');
+      setState(() => _message = '이 로그인 방법은 앱에서 아직 지원하지 않아요.');
       return false;
     }
     // Keep windowId: loading the popup URL into the parent breaks SSO opener
@@ -338,7 +338,7 @@ class _LmsLoginPopupState extends State<_LmsLoginPopup> {
   Widget build(BuildContext context) => Dialog.fullscreen(
     child: Scaffold(
       appBar: AppBar(
-        title: Text(AppLocalizations.of(context).text('학교 인증')),
+        title: Text(AppLocalizations.of(context).text('학교 로그인')),
         leading: IconButton(
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),

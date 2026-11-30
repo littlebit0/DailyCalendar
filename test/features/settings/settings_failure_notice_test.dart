@@ -17,9 +17,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _email = 'student@example.com';
-const _saveFailure = '선택을 저장하지 못했습니다. 다시 시도해 주세요.';
+const _saveFailure = '선택을 저장하지 못했어요. 다시 시도해 주세요.';
 const _briefingFailure =
-    '아침 브리핑 알림 예약을 바꾸지 못했습니다. 알림 권한을 확인한 뒤 다시 시도해 주세요.';
+    '아침 브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.';
 
 class _Settings extends SettingsRepository {
   _Settings({required super.preferences});
@@ -50,7 +50,7 @@ class _Auth extends GoogleDriveAuthService {
   Future<Map<String, String>?> authorizationHeaders({
     bool promptIfNecessary = false,
   }) async => throw const GoogleDriveAuthException(
-    'Google Drive 연결 응답 시간이 초과되었습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+    'Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.',
     timedOut: true,
   );
 }
@@ -181,7 +181,7 @@ void main() {
 
     expect(
       find.text(
-        'Google Drive 연결 응답 시간이 초과되었습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+        'Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.',
       ),
       findsOneWidget,
     );

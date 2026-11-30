@@ -12,8 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
-const _failure = '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.';
-const _opening = 'Google 로그인 창을 여는 중입니다.';
+const _failure = '처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+const _opening = 'Google 로그인 창을 여는 중이에요.';
 
 class _Auth extends GoogleDriveAuthService {
   Object? connectError;

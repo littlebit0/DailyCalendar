@@ -434,7 +434,7 @@ class _TermFormState extends State<_TermForm> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           child: _period == null
-                              ? Text(context.tr('시작일과 종료일 선택'))
+                              ? Text(context.tr('시작일과 종료일 고르기'))
                               : Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -451,12 +451,12 @@ class _TermFormState extends State<_TermForm> {
                       ),
                       if (_loading) ...[
                         const SizedBox(height: 8),
-                        Text(context.tr('학기 기간을 확인하는 중…')),
+                        Text(context.tr('학기 기간을 확인하는 중이에요…')),
                       ],
                       if (_periodError) ...[
                         const SizedBox(height: 8),
                         Text(
-                          context.tr('시작일과 종료일을 선택해 주세요.'),
+                          context.tr('시작일과 종료일을 골라 주세요.'),
                           key: const ValueKey('timetable-period-error'),
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.error,
@@ -466,7 +466,7 @@ class _TermFormState extends State<_TermForm> {
                       const SizedBox(height: 8),
                       Text(
                         context.tr(
-                          '시작일과 종료일을 포함한 이 기간에만 주간·일간 캘린더에 수업이 표시됩니다.',
+                          '시작일과 종료일을 포함한 이 기간에만 수업이 주간·일간 캘린더에 보여요.',
                         ),
                       ),
                       if (_saveError != null) ...[
@@ -539,7 +539,7 @@ class _TermFormState extends State<_TermForm> {
         widget.store.terms.any(
           (term) => term.year == _year && term.semester == _semester,
         )) {
-      setState(() => _saveError = '이미 저장된 학기입니다. 시간표 목록에서 선택해 주세요.');
+      setState(() => _saveError = '이미 저장된 학기예요. 시간표 목록에서 골라 주세요.');
       return;
     }
     setState(() {
@@ -562,7 +562,7 @@ class _TermFormState extends State<_TermForm> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _saveError = '시간표를 저장하지 못했습니다. 다시 시도해 주세요.';
+          _saveError = '시간표를 저장하지 못했어요. 다시 시도해 주세요.';
         });
       }
     }
@@ -571,6 +571,6 @@ class _TermFormState extends State<_TermForm> {
 
 void _showSaveError(BuildContext context) {
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(context.tr('시간표를 저장하지 못했습니다. 다시 시도해 주세요.'))),
+    SnackBar(content: Text(context.tr('시간표를 저장하지 못했어요. 다시 시도해 주세요.'))),
   );
 }

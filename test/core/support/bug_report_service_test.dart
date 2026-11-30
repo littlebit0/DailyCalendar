@@ -227,7 +227,7 @@ void main() {
         isA<BugReportException>().having(
           (e) => e.message,
           'message',
-          contains('너무 깁니다'),
+          contains('너무 길어요'),
         ),
       ),
     );

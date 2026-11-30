@@ -1262,7 +1262,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     ),
                     const SizedBox(height: 18),
                     if (groups.isEmpty)
-                      _QuickTodoEmptyState(message: context.tr('일정이 없습니다.'))
+                      _QuickTodoEmptyState(message: context.tr('일정이 없어요.'))
                     else
                       LayoutBuilder(
                         builder: (context, constraints) {
@@ -1349,7 +1349,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                 icon: Icons.error_outline_rounded,
                 color: DailyUi.destructive,
                 text: context.tr(
-                  '일정을 불러오지 못했습니다. ({error})',
+                  '일정을 불러오지 못했어요. ({error})',
                   args: {'error': error},
                 ),
               ),
@@ -2324,7 +2324,7 @@ class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
       unawaited(_voice.cancelListening().catchError((_) {}));
       if (mounted) {
         setState(() {
-          _response = context.tr('음성 듣기가 중단되었습니다.');
+          _response = context.tr('음성 듣기가 멈췄어요.');
           _state = _SignalVoiceState.failed;
         });
       }
@@ -2357,7 +2357,7 @@ class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
       _nativeListening = false;
       if (!mounted || _closing || generation != _listenGeneration) return;
       setState(() {
-        _response = context.tr('음성 명령을 처리하지 못했습니다.');
+        _response = context.tr('음성 명령을 처리하지 못했어요.');
         _state = _SignalVoiceState.failed;
       });
     } finally {
@@ -2407,7 +2407,7 @@ class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
     } catch (_) {
       if (!mounted || _closing) return;
       setState(() {
-        _response = context.tr('음성 명령을 처리하지 못했습니다.');
+        _response = context.tr('음성 명령을 처리하지 못했어요.');
         _state = _SignalVoiceState.failed;
       });
     }
@@ -2428,12 +2428,12 @@ class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
     final needsMoreInformation = error.code == 'signal_needs_input';
     final message = switch (error.code) {
       'signal_auth_cancelled' ||
-      'signal_cancelled' => context.tr('인증 또는 작업이 취소되었습니다.'),
-      'signal_auth_failed' => context.tr('기기 인증을 완료하지 못했습니다.'),
+      'signal_cancelled' => context.tr('잠금 해제나 작업이 취소됐어요.'),
+      'signal_auth_failed' => context.tr('기기 잠금 해제를 마치지 못했어요.'),
       'signal_execution_failed' =>
-        error.message ?? context.tr('음성 명령을 처리하지 못했습니다.'),
+        error.message ?? context.tr('음성 명령을 처리하지 못했어요.'),
       _ when needsMoreInformation => context.tr('필요한 정보를 이어서 말씀해 주세요.'),
-      _ => error.message ?? context.tr('음성 명령을 처리하지 못했습니다.'),
+      _ => error.message ?? context.tr('음성 명령을 처리하지 못했어요.'),
     };
     setState(() {
       if (needsMoreInformation && (command ?? _transcript).trim().isNotEmpty) {
@@ -2461,7 +2461,7 @@ class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
     setState(() {
       _pendingCommand = '';
       _conversation = '';
-      _response = context.tr('작업을 취소했습니다.');
+      _response = context.tr('작업을 취소했어요.');
       _state = _SignalVoiceState.failed;
     });
   }
@@ -2637,7 +2637,7 @@ class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
                       textInputAction: TextInputAction.send,
                       onSubmitted: _submitTyped,
                       decoration: InputDecoration(
-                        hintText: context.tr('Daily에 요청할 내용을 입력하세요.'),
+                        hintText: context.tr('Daily에 요청할 내용을 입력해 주세요.'),
                         prefixIcon: const Icon(Icons.keyboard_alt_outlined),
                         suffixIcon: DailyIconAction(
                           tooltip: context.tr('실행'),
@@ -2778,7 +2778,7 @@ class _InlineSearchPanel extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          context.tr('검색하지 못했습니다. 다시 시도해 주세요.'),
+                          context.tr('검색하지 못했어요. 다시 시도해 주세요.'),
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
                       ),
@@ -2799,7 +2799,7 @@ class _InlineSearchPanel extends ConsumerWidget {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      context.tr('검색 결과가 없습니다.'),
+                      context.tr('검색 결과가 없어요.'),
                       style: Theme.of(context).textTheme.labelMedium,
                     ),
                   ),
@@ -5050,7 +5050,7 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
         ScaffoldMessenger.of(ref.context).showSnackBar(
           SnackBar(
             content: Text(
-              ref.context.tr('일정은 이동했습니다. 알림 또는 동기화 처리를 다시 시도해 주세요.'),
+              ref.context.tr('일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.'),
             ),
             action: SnackBarAction(
               label: ref.context.tr('다시 시도'),
@@ -5797,17 +5797,17 @@ class _CalendarHeader extends ConsumerWidget {
       GoogleDriveAuthException(:final message) => message,
       GoogleDriveSyncException(:final message) => message,
       null => null,
-      _ => '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      _ => '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
     };
     final message = failed
         ? (controller.lastLoginFailure?.message ??
-              '학교 연결을 확인하지 못했습니다. 다시 시도해 주세요.')
+              '학교에 연결하지 못했어요. 다시 시도해 주세요.')
         : driveMessage ??
               (partial
-                  ? '학교 데이터를 동기화했습니다. 일부 학교 정보는 확인하지 못했습니다.'
+                  ? '학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'
                   : driveLinked
                   ? '동기화 완료'
-                  : '학교 데이터 동기화 완료');
+                  : '학교 정보를 동기화했어요.');
     ScaffoldMessenger.maybeOf(
       context,
     )?.showSnackBar(SnackBar(content: Text(context.tr(message))));
