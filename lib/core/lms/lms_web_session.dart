@@ -33,8 +33,11 @@ enum LmsWebSessionError {
 
 /// Deliberately contains no response body, URL query, cookie, or platform error.
 class LmsWebSessionException implements Exception {
-  const LmsWebSessionException(this.code);
+  const LmsWebSessionException(this.code, {this.failure});
   final LmsWebSessionError code;
+
+  /// The exact failure point, when the coarse [code] would merge distinct ones.
+  final LmsLoginFailure? failure;
   @override
   String toString() => 'LmsWebSessionException(${code.name})';
 }
@@ -58,9 +61,104 @@ enum LmsLoginFailure {
   secureStorage,
   certificate,
   serverRejected,
+  // Distinct failure points that used to merge into the codes above (#1254).
+  // Codes are sent to the server and must stay stable; add, never rename.
+  sessionClosed,
+  sessionGenerationChanged,
+  sessionReplaced,
+  sessionNotAuthenticated,
+  loginSessionMissing,
+  controllerSessionMissing,
+  restoreRootPrincipalMismatch,
+  restoredSessionRejected,
+  noStoredCookies,
+  readRedirect,
+  readUnauthorized,
+  readOriginChanged,
+  readLoginForm,
+  readPrincipalMismatch,
+  parsedLoginForm,
+  persistPrincipalMissing,
+  persistCookiesMissing,
+  unsupportedSchool,
+  webviewRuntimeMissing,
+  requestNotAllowed,
+  nativeViewMissing,
+  nativeMarkerMissing,
+  nativeViewAmbiguous,
+  nativeStoreError,
+  bindViewMissing,
+  bindOriginChanged,
+  bindScriptResultInvalid,
+  cookieStoreNotBound,
+  cookieWriteRejected,
+  verifyViewMissing,
+  verifyUrlMissing,
+  rootOriginChanged,
+  rootUnrecognized,
+  rootRejectionUnclear,
+  readRejectedRootValid,
+  readResultInvalid,
+  readReasonUnknown,
+  readStatusInvalid,
+  readUrlInvalid,
+  quizPasswordPrompt,
+  readPageUnrecognized,
+  busyAutomatic,
+  automaticLoginPaused,
+  loginBlockedByRejectedIdentity,
   unknown;
 
-  String get message => switch (this) {
+  /// Failure points that keep the message of the code they used to merge into.
+  LmsLoginFailure get _messageFamily => switch (this) {
+    sessionClosed ||
+    sessionGenerationChanged ||
+    sessionReplaced ||
+    sessionNotAuthenticated ||
+    loginSessionMissing ||
+    controllerSessionMissing ||
+    restoreRootPrincipalMismatch ||
+    restoredSessionRejected ||
+    noStoredCookies ||
+    readRedirect ||
+    readUnauthorized ||
+    readOriginChanged ||
+    readLoginForm ||
+    readPrincipalMismatch ||
+    parsedLoginForm ||
+    persistPrincipalMissing => authenticationUnconfirmed,
+    unsupportedSchool ||
+    webviewRuntimeMissing ||
+    requestNotAllowed ||
+    automaticLoginPaused ||
+    loginBlockedByRejectedIdentity => unsupportedForm,
+    nativeViewMissing ||
+    nativeMarkerMissing ||
+    nativeViewAmbiguous ||
+    bindViewMissing ||
+    cookieStoreNotBound ||
+    verifyViewMissing ||
+    verifyUrlMissing => viewUnavailable,
+    persistCookiesMissing ||
+    nativeStoreError ||
+    bindOriginChanged ||
+    bindScriptResultInvalid ||
+    cookieWriteRejected ||
+    rootOriginChanged ||
+    rootUnrecognized ||
+    rootRejectionUnclear ||
+    readRejectedRootValid ||
+    readResultInvalid ||
+    readReasonUnknown ||
+    readStatusInvalid ||
+    readUrlInvalid ||
+    quizPasswordPrompt ||
+    readPageUnrecognized => invalidResponse,
+    busyAutomatic => busy,
+    _ => this,
+  };
+
+  String get message => switch (_messageFamily) {
     network => '학교 서버에 연결하지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
     timedOut => '제한 시간 안에 학교 로그인 확인이 끝나지 않았습니다. 잠시 후 다시 시도해 주세요.',
     additionalAuthentication =>
@@ -85,7 +183,7 @@ enum LmsLoginFailure {
       '이 기기의 보안 저장소에서 로그인 정보를 읽거나 저장하지 못했습니다. 기기 잠금을 해제한 뒤 다시 시도해 주세요.',
     certificate => '학교 서버의 보안 인증서를 확인하지 못했습니다. 네트워크와 기기 날짜를 확인해 주세요.',
     serverRejected => '학교 서버가 로그인 화면 요청을 거부했거나 서버 오류를 반환했습니다. 잠시 후 다시 시도해 주세요.',
-    unknown => '로그인 처리 중 오류가 발생했지만 원인을 확인하지 못했습니다. 다시 시도해 주세요.',
+    _ => '로그인 처리 중 오류가 발생했지만 원인을 확인하지 못했습니다. 다시 시도해 주세요.',
   };
 
   static LmsLoginFailure fromError(Object error) {
@@ -109,21 +207,28 @@ enum LmsLoginFailure {
     if (error is HandshakeException) return certificate;
     if (error is SocketException || error is HttpException) return network;
     if (error is! LmsWebSessionException) return unknown;
-    return switch (error.code) {
-      LmsWebSessionError.network => network,
-      LmsWebSessionError.secureStorage => secureStorage,
-      LmsWebSessionError.authenticationRequired => authenticationUnconfirmed,
-      LmsWebSessionError.invalidResponse => invalidResponse,
-      LmsWebSessionError.unsupported ||
-      LmsWebSessionError.disallowedRequest => unsupportedForm,
-      LmsWebSessionError.busy => busy,
-      LmsWebSessionError.hostUnavailable => hostUnavailable,
-      LmsWebSessionError.scriptUnavailable => scriptUnavailable,
-      LmsWebSessionError.viewUnavailable ||
-      LmsWebSessionError.viewMismatch ||
-      LmsWebSessionError.viewAmbiguous => viewUnavailable,
-    };
+    return error.failure ??
+        switch (error.code) {
+          LmsWebSessionError.network => network,
+          LmsWebSessionError.secureStorage => secureStorage,
+          LmsWebSessionError.authenticationRequired =>
+            authenticationUnconfirmed,
+          LmsWebSessionError.invalidResponse => invalidResponse,
+          LmsWebSessionError.unsupported ||
+          LmsWebSessionError.disallowedRequest => unsupportedForm,
+          LmsWebSessionError.busy => busy,
+          LmsWebSessionError.hostUnavailable => hostUnavailable,
+          LmsWebSessionError.scriptUnavailable => scriptUnavailable,
+          LmsWebSessionError.viewUnavailable ||
+          LmsWebSessionError.viewMismatch ||
+          LmsWebSessionError.viewAmbiguous => viewUnavailable,
+        };
   }
+
+  /// A sync error that ended in `needsLogin`; a school page that turned into a
+  /// login form is its own point, not a session error.
+  static LmsLoginFailure fromSyncError(Object error) =>
+      error is LmsWebSessionException ? fromError(error) : parsedLoginForm;
 
   static LmsLoginFailure fromSchoolCode(Object? code) => switch (code) {
     'additionalAuthentication' => additionalAuthentication,
@@ -242,7 +347,10 @@ class LmsWebSession extends ChangeNotifier {
   }) : ownerId = ownerId.trim().toLowerCase(),
        _storage = secureStorage ?? const FlutterSecureStorage() {
     if (this.ownerId.isEmpty || LmsSchool.of(schoolId) == null) {
-      throw const LmsWebSessionException(LmsWebSessionError.unsupported);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.unsupported,
+        failure: LmsLoginFailure.unsupportedSchool,
+      );
     }
   }
 
@@ -383,8 +491,11 @@ class LmsWebSession extends ChangeNotifier {
     await previous;
     try {
       if (_disposed || startingGeneration != _generation) {
-        throw const LmsWebSessionException(
+        throw LmsWebSessionException(
           LmsWebSessionError.authenticationRequired,
+          failure: _disposed
+              ? LmsLoginFailure.sessionClosed
+              : LmsLoginFailure.sessionGenerationChanged,
         );
       }
       if (identical(_active, this)) return;
@@ -394,7 +505,10 @@ class LmsWebSession extends ChangeNotifier {
         final version = await WebViewEnvironment.getAvailableVersion();
         _checkLifecycle(startingGeneration);
         if (version == null) {
-          throw const LmsWebSessionException(LmsWebSessionError.unsupported);
+          throw const LmsWebSessionException(
+            LmsWebSessionError.unsupported,
+            failure: LmsLoginFailure.webviewRuntimeMissing,
+          );
         }
         final directory = await getApplicationSupportDirectory();
         _checkLifecycle(startingGeneration);
@@ -407,8 +521,11 @@ class LmsWebSession extends ChangeNotifier {
       if (_disposed || startingGeneration != _generation) {
         await _environment?.dispose();
         _environment = null;
-        throw const LmsWebSessionException(
+        throw LmsWebSessionException(
           LmsWebSessionError.authenticationRequired,
+          failure: _disposed
+              ? LmsLoginFailure.sessionClosed
+              : LmsLoginFailure.sessionGenerationChanged,
         );
       }
       _active = this;
@@ -448,6 +565,7 @@ class LmsWebSession extends ChangeNotifier {
           await _discardAuthentication();
           throw const LmsWebSessionException(
             LmsWebSessionError.authenticationRequired,
+            failure: LmsLoginFailure.restoreRootPrincipalMismatch,
           );
         }
       }
@@ -471,6 +589,7 @@ class LmsWebSession extends ChangeNotifier {
         }
         throw const LmsWebSessionException(
           LmsWebSessionError.authenticationRequired,
+          failure: LmsLoginFailure.restoredSessionRejected,
         );
       }
     } on LmsWebSessionException {
@@ -522,13 +641,17 @@ class LmsWebSession extends ChangeNotifier {
         _authenticationRejectedGeneration != _generation) {
       throw const LmsWebSessionException(
         LmsWebSessionError.authenticationRequired,
+        failure: LmsLoginFailure.sessionGenerationChanged,
       );
     }
     if (_authenticationRejectedReason !=
             LmsAuthenticationReason.rootLoginForm &&
         _authenticationRejectedReason !=
             LmsAuthenticationReason.rootPrincipalMismatch) {
-      throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.invalidResponse,
+        failure: LmsLoginFailure.rootRejectionUnclear,
+      );
     }
     return false;
   }
@@ -563,7 +686,10 @@ class LmsWebSession extends ChangeNotifier {
         // A specific endpoint can reject access while the school root still
         // verifies this account. Stop this read without another activity retry
         // or deleting the independently validated session.
-        throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+        throw const LmsWebSessionException(
+          LmsWebSessionError.invalidResponse,
+          failure: LmsLoginFailure.readRejectedRootValid,
+        );
       }
       // The current root has explicitly rejected login or the expected user.
       // Unknown/network responses throw above and preserve stored material.
@@ -598,8 +724,13 @@ class LmsWebSession extends ChangeNotifier {
 
   void _checkGeneration(int expected) {
     if (expected != _generation || _disposed || !identical(_active, this)) {
-      throw const LmsWebSessionException(
+      throw LmsWebSessionException(
         LmsWebSessionError.authenticationRequired,
+        failure: _disposed
+            ? LmsLoginFailure.sessionClosed
+            : expected != _generation
+            ? LmsLoginFailure.sessionGenerationChanged
+            : LmsLoginFailure.sessionReplaced,
       );
     }
   }
@@ -608,6 +739,7 @@ class LmsWebSession extends ChangeNotifier {
     if (_disposed) {
       throw const LmsWebSessionException(
         LmsWebSessionError.authenticationRequired,
+        failure: LmsLoginFailure.sessionClosed,
       );
     }
   }
@@ -617,6 +749,7 @@ class LmsWebSession extends ChangeNotifier {
     if (expected != _generation) {
       throw const LmsWebSessionException(
         LmsWebSessionError.authenticationRequired,
+        failure: LmsLoginFailure.sessionGenerationChanged,
       );
     }
   }
@@ -745,14 +878,28 @@ class LmsWebSession extends ChangeNotifier {
   }
 
   static LmsWebSessionException _cookieStoreError(PlatformException error) =>
-      LmsWebSessionException(switch (error.code) {
-        'school_view_missing' => LmsWebSessionError.viewUnavailable,
-        'school_marker_missing' => LmsWebSessionError.viewMismatch,
-        'school_view_ambiguous' => LmsWebSessionError.viewAmbiguous,
-        'school_script_unavailable' => LmsWebSessionError.scriptUnavailable,
+      switch (error.code) {
+        'school_view_missing' => const LmsWebSessionException(
+          LmsWebSessionError.viewUnavailable,
+          failure: LmsLoginFailure.nativeViewMissing,
+        ),
+        'school_marker_missing' => const LmsWebSessionException(
+          LmsWebSessionError.viewMismatch,
+          failure: LmsLoginFailure.nativeMarkerMissing,
+        ),
+        'school_view_ambiguous' => const LmsWebSessionException(
+          LmsWebSessionError.viewAmbiguous,
+          failure: LmsLoginFailure.nativeViewAmbiguous,
+        ),
+        'school_script_unavailable' => const LmsWebSessionException(
+          LmsWebSessionError.scriptUnavailable,
+        ),
         // Never include native messages/details, cookies, or the marker.
-        _ => LmsWebSessionError.invalidResponse,
-      });
+        _ => const LmsWebSessionException(
+          LmsWebSessionError.invalidResponse,
+          failure: LmsLoginFailure.nativeStoreError,
+        ),
+      };
 
   /// The visible login view can outlive its Flutter route through keepAlive.
   /// Its callbacks must still settle restoration loads after the route closes.
@@ -811,10 +958,16 @@ class LmsWebSession extends ChangeNotifier {
         : (await _bounded(controller.getUrl()))?.uriValue;
     _checkGeneration(startedGeneration);
     if (controller == null || uri == null) {
-      throw const LmsWebSessionException(LmsWebSessionError.viewUnavailable);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.viewUnavailable,
+        failure: LmsLoginFailure.bindViewMissing,
+      );
     }
     if (!policy.isSchoolOrigin(uri)) {
-      throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.invalidResponse,
+        failure: LmsLoginFailure.bindOriginChanged,
+      );
     }
     final marker = 'daily-lms-${const Uuid().v4()}';
     final result = await _bounded(
@@ -829,7 +982,10 @@ class LmsWebSession extends ChangeNotifier {
       throw const LmsWebSessionException(LmsWebSessionError.scriptUnavailable);
     }
     if (originalName is! String) {
-      throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.invalidResponse,
+        failure: LmsLoginFailure.bindScriptResultInvalid,
+      );
     }
     try {
       _checkGeneration(startedGeneration);
@@ -854,7 +1010,10 @@ class LmsWebSession extends ChangeNotifier {
       // close awaits this operation, then clears that exact dedicated store.
       _checkGeneration(startedGeneration);
       if (!_nativeCookieBound) {
-        throw const LmsWebSessionException(LmsWebSessionError.viewUnavailable);
+        throw const LmsWebSessionException(
+          LmsWebSessionError.viewUnavailable,
+          failure: LmsLoginFailure.cookieStoreNotBound,
+        );
       }
     } on PlatformException catch (error) {
       throw _cookieStoreError(error);
@@ -946,6 +1105,7 @@ class LmsWebSession extends ChangeNotifier {
       await _discardAuthentication();
       throw const LmsWebSessionException(
         LmsWebSessionError.authenticationRequired,
+        failure: LmsLoginFailure.noStoredCookies,
       );
     }
     if (_usesAppleStore) {
@@ -955,7 +1115,10 @@ class LmsWebSession extends ChangeNotifier {
       });
       _checkGeneration(startedGeneration);
       if (restored != true) {
-        throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+        throw const LmsWebSessionException(
+          LmsWebSessionError.invalidResponse,
+          failure: LmsLoginFailure.cookieWriteRejected,
+        );
       }
       return;
     }
@@ -1011,9 +1174,13 @@ class LmsWebSession extends ChangeNotifier {
       return fail(
         hasPrincipalMismatch
             ? LmsLoginFailure.accountMismatch
-            : _loginVisible || _automaticLogin
+            : _loginVisible
             ? LmsLoginFailure.busy
-            : LmsLoginFailure.unsupportedForm,
+            : _automaticLogin
+            ? LmsLoginFailure.busyAutomatic
+            : credentials.paused
+            ? LmsLoginFailure.automaticLoginPaused
+            : LmsLoginFailure.loginBlockedByRejectedIdentity,
       );
     }
     await _activate();
@@ -1314,17 +1481,26 @@ class LmsWebSession extends ChangeNotifier {
     final startedGeneration = _generation;
     final controller = _controller;
     if (controller == null) {
-      throw const LmsWebSessionException(LmsWebSessionError.viewUnavailable);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.viewUnavailable,
+        failure: LmsLoginFailure.verifyViewMissing,
+      );
     }
     _checkGeneration(startedGeneration);
     final at = (await _bounded(controller.getUrl()))?.uriValue;
     _checkGeneration(startedGeneration);
     if (at == null) {
-      throw const LmsWebSessionException(LmsWebSessionError.viewUnavailable);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.viewUnavailable,
+        failure: LmsLoginFailure.verifyUrlMissing,
+      );
     }
     if (!policy.isSchoolOrigin(at)) {
       _recordAuthentication(LmsAuthenticationReason.rootOriginChanged);
-      throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.invalidResponse,
+        failure: LmsLoginFailure.rootOriginChanged,
+      );
     }
     await _bindCookieStore();
     _checkGeneration(startedGeneration);
@@ -1337,7 +1513,10 @@ class LmsWebSession extends ChangeNotifier {
     _checkGeneration(startedGeneration);
     if (value == null || value.error != null) {
       _recordAuthentication(LmsAuthenticationReason.rootUnrecognized);
-      throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.invalidResponse,
+        failure: LmsLoginFailure.rootUnrecognized,
+      );
     }
     final verified = value.value;
     if (verified is Map && verified['network'] == true) {
@@ -1361,12 +1540,18 @@ class LmsWebSession extends ChangeNotifier {
       return null;
     }
     if (id is! String) {
+      final originChanged = id is Map && id['unexpectedOrigin'] == true;
       _recordAuthentication(
-        id is Map && id['unexpectedOrigin'] == true
+        originChanged
             ? LmsAuthenticationReason.rootOriginChanged
             : LmsAuthenticationReason.rootUnrecognized,
       );
-      throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+      throw LmsWebSessionException(
+        LmsWebSessionError.invalidResponse,
+        failure: originChanged
+            ? LmsLoginFailure.rootOriginChanged
+            : LmsLoginFailure.rootUnrecognized,
+      );
     }
     _authenticationRejectedGeneration = null;
     _authenticationRejectedReason = null;
@@ -1422,6 +1607,7 @@ class LmsWebSession extends ChangeNotifier {
       if (!isAuthenticated) {
         throw const LmsWebSessionException(
           LmsWebSessionError.authenticationRequired,
+          failure: LmsLoginFailure.loginSessionMissing,
         );
       }
     }
@@ -1437,7 +1623,10 @@ class LmsWebSession extends ChangeNotifier {
 
   Future<LmsHtmlPage> fetchHtml(Uri uri) async {
     if (!policy.allowsRead(uri)) {
-      throw const LmsWebSessionException(LmsWebSessionError.disallowedRequest);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.disallowedRequest,
+        failure: LmsLoginFailure.requestNotAllowed,
+      );
     }
     final before = _readTail;
     final done = Completer<void>();
@@ -1450,6 +1639,7 @@ class LmsWebSession extends ChangeNotifier {
       if (!isAuthenticated || _controller == null) {
         throw const LmsWebSessionException(
           LmsWebSessionError.authenticationRequired,
+          failure: LmsLoginFailure.sessionNotAuthenticated,
         );
       }
       final startedGeneration = _generation;
@@ -1500,11 +1690,15 @@ class LmsWebSession extends ChangeNotifier {
       if (startedGeneration != _generation || !isAuthenticated) {
         throw const LmsWebSessionException(
           LmsWebSessionError.authenticationRequired,
+          failure: LmsLoginFailure.sessionGenerationChanged,
         );
       }
       final data = nativeReport ?? result?.value;
       if (data is! Map) {
-        throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+        throw const LmsWebSessionException(
+          LmsWebSessionError.invalidResponse,
+          failure: LmsLoginFailure.readResultInvalid,
+        );
       }
       if (data['status'] == 'auth') {
         final reason = switch (data['reason']) {
@@ -1516,18 +1710,28 @@ class LmsWebSession extends ChangeNotifier {
         if (reason == null) {
           throw const LmsWebSessionException(
             LmsWebSessionError.invalidResponse,
+            failure: LmsLoginFailure.readReasonUnknown,
           );
         }
         await _rejectReadAuthentication(reason);
-        throw const LmsWebSessionException(
+        throw LmsWebSessionException(
           LmsWebSessionError.authenticationRequired,
+          failure: switch (reason) {
+            LmsAuthenticationReason.readOriginChanged =>
+              LmsLoginFailure.readOriginChanged,
+            LmsAuthenticationReason.readRedirect =>
+              LmsLoginFailure.readRedirect,
+            _ => LmsLoginFailure.readUnauthorized,
+          },
         );
       }
       if (data['status'] != 'ok') {
+        final invalid = data['status'] == 'invalid';
         throw LmsWebSessionException(
-          data['status'] == 'invalid'
+          invalid
               ? LmsWebSessionError.invalidResponse
               : LmsWebSessionError.network,
+          failure: invalid ? LmsLoginFailure.readStatusInvalid : null,
         );
       }
       final finalUrl = Uri.tryParse(data['url'] as String? ?? '');
@@ -1535,7 +1739,10 @@ class LmsWebSession extends ChangeNotifier {
       if (finalUrl == null ||
           !policy.allowsRead(finalUrl) ||
           source is! String) {
-        throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+        throw const LmsWebSessionException(
+          LmsWebSessionError.invalidResponse,
+          failure: LmsLoginFailure.readUrlInvalid,
+        );
       }
       // A quiz access-password prompt is not a revoked school login. Leave
       // such a detail unresolved without discarding the authenticated session.
@@ -1545,6 +1752,7 @@ class LmsWebSession extends ChangeNotifier {
             document.querySelector('input[type="password"]') != null) {
           throw const LmsWebSessionException(
             LmsWebSessionError.invalidResponse,
+            failure: LmsLoginFailure.quizPasswordPrompt,
           );
         }
       }
@@ -1562,9 +1770,15 @@ class LmsWebSession extends ChangeNotifier {
       if (pagePrincipal == null &&
           html.parse(source).querySelector('input[type="password"]') == null) {
         // A changed/error page is not proof that the school session expired.
-        throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+        throw const LmsWebSessionException(
+          LmsWebSessionError.invalidResponse,
+          failure: LmsLoginFailure.readPageUnrecognized,
+        );
       }
       if (pagePrincipal != _principalId) {
+        final readFailure = pagePrincipal == null
+            ? LmsLoginFailure.readLoginForm
+            : LmsLoginFailure.readPrincipalMismatch;
         if (pagePrincipal == null) {
           await _rejectReadAuthentication(
             LmsAuthenticationReason.readLoginForm,
@@ -1575,8 +1789,9 @@ class LmsWebSession extends ChangeNotifier {
           _recordAuthentication(LmsAuthenticationReason.readPrincipalMismatch);
           await _discardAuthentication();
         }
-        throw const LmsWebSessionException(
+        throw LmsWebSessionException(
           LmsWebSessionError.authenticationRequired,
+          failure: readFailure,
         );
       }
       final rotated = data['rotatedCookies'];
@@ -1612,12 +1827,16 @@ class LmsWebSession extends ChangeNotifier {
     if (principal == null) {
       throw const LmsWebSessionException(
         LmsWebSessionError.authenticationRequired,
+        failure: LmsLoginFailure.persistPrincipalMissing,
       );
     }
     final authentication = await _authenticationCookies();
     _checkGeneration(startedGeneration);
     if (authentication.isEmpty) {
-      throw const LmsWebSessionException(LmsWebSessionError.invalidResponse);
+      throw const LmsWebSessionException(
+        LmsWebSessionError.invalidResponse,
+        failure: LmsLoginFailure.persistCookiesMissing,
+      );
     }
     final encoded = jsonEncode({
       'owner': ownerId,

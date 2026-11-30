@@ -837,3 +837,24 @@ REQUEST_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LmsLoginCauseTests(unittest.TestCase):
+    def _batch(self, attributes):
+        return {
+            'schemaVersion': 1,
+            'sessionId': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+            'environment': {'appVersion': '4.3.1', 'platform': 'ios', 'osMajor': 27},
+            'events': [{
+                'eventId': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                'name': 'lms_login',
+                'occurredAt': '2026-10-13T00:00:00Z',
+                'attributes': attributes,
+            }],
+        }
+
+    def test_sync_failure_points_are_accepted_and_unknown_codes_rejected(self):
+        ok = {'method': 'sync', 'stage': 'syncQuiz', 'result': 'failed', 'cause': 'readRedirect'}
+        self.assertTrue(valid_batch(self._batch(ok)))
+        self.assertFalse(valid_batch(self._batch({**ok, 'cause': 'madeUp'})))
+        self.assertFalse(valid_batch(self._batch({**ok, 'stage': 'syncMadeUp'})))

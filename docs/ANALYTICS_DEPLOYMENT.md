@@ -245,6 +245,10 @@ stay in `sync_failed`. `cause` such as `timedOut` or `authenticationUnconfirmed`
 not mean the password is wrong; only `credentialsRejected` reports the school's own
 wrong-credentials message. Deploy the receiver before the app.
 
+#1254 adds `method` `sync`, the `sync*` stages and the finer `cause` codes listed in
+`docs/LMS_FAILURE_CAUSES.md`; a receiver that does not know them rejects the whole
+batch, so **deploy the receiver allow-list first and release the app afterwards**.
+
 ## Automatic Error Reports
 
 `POST /v1/error-reports` takes the app's sanitized error reports. It verifies

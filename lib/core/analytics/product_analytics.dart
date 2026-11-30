@@ -44,11 +44,25 @@ enum AnalyticsSyncAbandonReason { sessionChanged }
 
 /// How a school (LMS) login was started. `manual` is the official login screen,
 /// including the screen's own automatic completion check; `automatic` is the
-/// stored-account login.
-enum AnalyticsLmsMethod { manual, automatic }
+/// stored-account login; `sync` is a signed-in session lost while restoring or
+/// syncing schedules.
+enum AnalyticsLmsMethod { manual, automatic, sync }
 
 /// The real boundary where a login attempt ended.
-enum AnalyticsLmsStage { credentials, prepare, authentication, session }
+enum AnalyticsLmsStage {
+  credentials,
+  prepare,
+  authentication,
+  session,
+
+  /// `sync` method only: where a signed-in school session was lost.
+  syncRestore,
+  syncDashboard,
+  syncCourse,
+  syncAssignment,
+  syncQuiz,
+  syncLearning,
+}
 
 enum AnalyticsLmsResult { succeeded, failed, skipped, canceled }
 
@@ -75,6 +89,50 @@ const analyticsLmsCauseValues = <String>{
   'secureStorage',
   'certificate',
   'serverRejected',
+  'sessionClosed',
+  'sessionGenerationChanged',
+  'sessionReplaced',
+  'sessionNotAuthenticated',
+  'loginSessionMissing',
+  'controllerSessionMissing',
+  'restoreRootPrincipalMismatch',
+  'restoredSessionRejected',
+  'noStoredCookies',
+  'readRedirect',
+  'readUnauthorized',
+  'readOriginChanged',
+  'readLoginForm',
+  'readPrincipalMismatch',
+  'parsedLoginForm',
+  'persistPrincipalMissing',
+  'persistCookiesMissing',
+  'unsupportedSchool',
+  'webviewRuntimeMissing',
+  'requestNotAllowed',
+  'nativeViewMissing',
+  'nativeMarkerMissing',
+  'nativeViewAmbiguous',
+  'nativeStoreError',
+  'bindViewMissing',
+  'bindOriginChanged',
+  'bindScriptResultInvalid',
+  'cookieStoreNotBound',
+  'cookieWriteRejected',
+  'verifyViewMissing',
+  'verifyUrlMissing',
+  'rootOriginChanged',
+  'rootUnrecognized',
+  'rootRejectionUnclear',
+  'readRejectedRootValid',
+  'readResultInvalid',
+  'readReasonUnknown',
+  'readStatusInvalid',
+  'readUrlInvalid',
+  'quizPasswordPrompt',
+  'readPageUnrecognized',
+  'busyAutomatic',
+  'automaticLoginPaused',
+  'loginBlockedByRejectedIdentity',
   'unknown',
 };
 
@@ -318,7 +376,10 @@ class AnalyticsRecord {
   }) {
     return AnalyticsRecord._(AnalyticsEventName.frameSummary, {
       'frameCount': frameCount.clamp(1, maxFrameCount),
-      'slowFrameCount': slowFrameCount.clamp(0, frameCount.clamp(1, maxFrameCount)),
+      'slowFrameCount': slowFrameCount.clamp(
+        0,
+        frameCount.clamp(1, maxFrameCount),
+      ),
       ..._durationAttributes(maxFrameMs),
       'refreshRateHz': refreshRateHz.clamp(minRefreshRateHz, maxRefreshRateHz),
       'buildMode': buildMode.name,
