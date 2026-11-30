@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FramePhase;
+import 'dart:ui' show Display, FramePhase;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -531,10 +531,14 @@ class PrivacyAnalyticsService implements ProductAnalytics {
   static const _frameWindowFrames = 3600;
   static const _frameWindowAge = Duration(minutes: 10);
 
-  static double _displayRefreshRate() {
-    final views = PlatformDispatcher.instance.views;
-    return views.isEmpty ? 60 : views.first.display.refreshRate;
-  }
+  // FlutterView.display force-unwraps a display lookup that is empty while
+  // the app is hidden, so read the dispatcher's display list instead.
+  static double _displayRefreshRate() =>
+      displayRefreshRateOf(PlatformDispatcher.instance.displays);
+
+  @visibleForTesting
+  static double displayRefreshRateOf(Iterable<Display> displays) =>
+      displays.isEmpty ? 60 : displays.first.refreshRate;
 
   static bool _appInForeground() {
     final state = WidgetsBinding.instance.lifecycleState;
