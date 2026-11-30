@@ -1358,6 +1358,7 @@ void main() {
     addTearDown(service.dispose);
     await service.refresh();
     expect(service.state, LmsSyncState.needsLogin);
+    expect(service.needsLoginFailure, LmsLoginFailure.readRedirect);
     expect(lost, [
       (AnalyticsLmsStage.syncAssignment, LmsLoginFailure.readRedirect),
     ]);

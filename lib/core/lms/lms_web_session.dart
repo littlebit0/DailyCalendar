@@ -109,42 +109,34 @@ enum LmsLoginFailure {
   loginBlockedByRejectedIdentity,
   unknown;
 
-  /// Failure points that keep the message of the code they used to merge into.
-  LmsLoginFailure get _messageFamily => switch (this) {
-    sessionClosed ||
-    sessionGenerationChanged ||
-    sessionReplaced ||
-    sessionNotAuthenticated ||
-    loginSessionMissing ||
-    controllerSessionMissing ||
-    restoreRootPrincipalMismatch ||
-    restoredSessionRejected ||
-    noStoredCookies ||
-    readRedirect ||
-    readUnauthorized ||
-    readOriginChanged ||
-    readLoginForm ||
-    readPrincipalMismatch ||
-    parsedLoginForm ||
-    persistPrincipalMissing => authenticationUnconfirmed,
-    unsupportedSchool ||
-    webviewRuntimeMissing ||
-    requestNotAllowed ||
-    automaticLoginPaused ||
-    loginBlockedByRejectedIdentity => unsupportedForm,
-    nativeViewMissing ||
-    nativeMarkerMissing ||
-    nativeViewAmbiguous ||
-    bindViewMissing ||
-    cookieStoreNotBound ||
-    verifyViewMissing ||
-    verifyUrlMissing => viewUnavailable,
-    persistCookiesMissing ||
-    nativeStoreError ||
-    bindOriginChanged ||
-    bindScriptResultInvalid ||
-    cookieWriteRejected ||
-    rootOriginChanged ||
+  /// Plain-language text shown to people (#1255). The switch has no default, so
+  /// a new failure code does not compile until it has a sentence. It is a
+  /// translation key: show it through `tr`/`text`. Never put account values or
+  /// school text in it; the code name sent to the server is separate.
+  String get message => switch (this) {
+    network => '학교 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+    timedOut => '학교 로그인 확인이 너무 오래 걸렸어요. 잠시 후 다시 시도해 주세요.',
+    additionalAuthentication =>
+      '학교에서 추가 확인을 요구했어요. 학교 로그인 화면에서 직접 로그인해 확인을 마쳐 주세요.',
+    credentialsRejected =>
+      '아이디나 비밀번호가 맞지 않는다고 학교에서 알려 왔어요. 저장된 로그인 정보를 확인해 고쳐 주세요.',
+    accountLocked =>
+      '학교에서 로그인이 잠시 제한됐다고 알려 왔어요. 학교 안내에 따라 제한을 푼 뒤에 다시 로그인해 주세요.',
+    passwordExpired =>
+      '학교에서 비밀번호를 바꿔 달라고 해요. 학교 사이트에서 바꾼 뒤 저장된 로그인 정보도 고쳐 주세요.',
+    accountMismatch => '연결해 둔 학교 계정과 다른 계정으로 로그인했어요. 연결해 둔 계정으로 로그인해 주세요.',
+    unsupportedForm =>
+      '이 학교의 로그인 방식은 앱에서 자동으로 처리할 수 없어요. 학교 로그인 화면에서 직접 로그인해 주세요.',
+    authenticationUnconfirmed =>
+      '학교에서 로그인이 끝났다는 확인을 받지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
+    hostUnavailable =>
+      '앱 화면이 아직 준비되지 않아 로그인 화면을 열지 못했어요. 앱을 화면에 띄운 뒤 다시 시도해 주세요.',
+    scriptUnavailable => '학교 로그인 화면을 확인하지 못했어요. 로그인 화면을 다시 열어 주세요.',
+    busy || busyAutomatic => '다른 학교 로그인이 진행 중이에요. 끝난 뒤에 다시 시도해 주세요.',
+    secureStorage => '이 기기에서 저장된 로그인 정보를 읽거나 저장하지 못했어요. 기기 잠금을 풀고 다시 시도해 주세요.',
+    certificate => '학교 서버의 보안 정보를 확인하지 못했어요. 인터넷 연결과 기기 날짜를 확인해 주세요.',
+    serverRejected => '학교 서버가 요청을 받아 주지 않았어요. 잠시 후 다시 시도해 주세요.',
+    invalidResponse ||
     rootUnrecognized ||
     rootRejectionUnclear ||
     readRejectedRootValid ||
@@ -152,39 +144,57 @@ enum LmsLoginFailure {
     readReasonUnknown ||
     readStatusInvalid ||
     readUrlInvalid ||
-    quizPasswordPrompt ||
-    readPageUnrecognized => invalidResponse,
-    busyAutomatic => busy,
-    _ => this,
+    readPageUnrecognized ||
+    bindScriptResultInvalid =>
+      '학교 화면이 예상과 달라 로그인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
+    bindOriginChanged ||
+    rootOriginChanged => '학교가 다른 주소로 안내해서 로그인을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
+    nativeStoreError ||
+    cookieWriteRejected => '이 기기에서 학교 로그인 정보를 다루지 못했어요. 앱을 다시 켠 뒤 로그인해 주세요.',
+    viewUnavailable ||
+    nativeViewMissing ||
+    nativeMarkerMissing ||
+    nativeViewAmbiguous ||
+    bindViewMissing ||
+    cookieStoreNotBound ||
+    verifyViewMissing ||
+    verifyUrlMissing => '학교 로그인 화면과 연결하지 못했어요. 로그인 화면을 닫고 다시 열어 주세요.',
+    readRedirect ||
+    readUnauthorized ||
+    readLoginForm ||
+    parsedLoginForm => '일정을 가져오는 중에 학교 로그인이 풀렸어요. 학교 계정으로 다시 로그인해 주세요.',
+    sessionNotAuthenticated ||
+    controllerSessionMissing => '학교에 로그인되어 있지 않아요. 학교 계정으로 로그인해 주세요.',
+    sessionClosed => '학교 로그인이 이미 끝난 상태예요. 학교 계정으로 다시 로그인해 주세요.',
+    sessionGenerationChanged =>
+      '로그아웃했거나 계정이 바뀌어서 학교 로그인이 풀렸어요. 학교 계정으로 다시 로그인해 주세요.',
+    sessionReplaced => '다른 로그인이 새로 시작되어 이전 로그인이 닫혔어요. 학교 계정으로 다시 로그인해 주세요.',
+    loginSessionMissing => '로그인은 마쳤지만 학교 로그인 상태를 찾지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
+    restoreRootPrincipalMismatch =>
+      '저장해 둔 로그인이 다른 학교 계정의 것이라 쓰지 않았어요. 연결해 둔 계정으로 다시 로그인해 주세요.',
+    restoredSessionRejected =>
+      '저장해 둔 학교 로그인을 학교에서 받아 주지 않았어요. 학교 계정으로 다시 로그인해 주세요.',
+    noStoredCookies => '저장된 학교 로그인 기록이 없어요. 학교 계정으로 로그인해 주세요.',
+    readOriginChanged => '학교가 다른 주소로 안내해서 일정을 가져오지 않았어요. 학교 계정으로 다시 로그인해 주세요.',
+    readPrincipalMismatch =>
+      '다른 학교 계정으로 로그인되어 있어서 일정을 가져오지 않았어요. 연결해 둔 계정으로 다시 로그인해 주세요.',
+    persistPrincipalMissing =>
+      '로그인한 계정을 확인하지 못해서 로그인을 저장하지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
+    persistCookiesMissing => '로그인은 됐지만 로그인 상태를 저장하지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
+    unsupportedSchool => '이 학교 계정 정보는 앱에서 쓸 수 없는 값이에요. 학교를 다시 선택해 로그인해 주세요.',
+    webviewRuntimeMissing =>
+      '이 컴퓨터에는 로그인 화면을 보여 줄 구성 요소가 없어요. 필요한 구성 요소를 설치한 뒤 다시 열어 주세요.',
+    requestNotAllowed => '앱이 열 수 없는 학교 페이지라서 불러오지 않았어요. 같은 일이 계속되면 문의해 주세요.',
+    automaticLoginPaused =>
+      '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 여부를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.',
+    loginBlockedByRejectedIdentity =>
+      '이전에 학교에서 받아 주지 않은 로그인 정보라서 자동 로그인을 하지 않았어요. 로그인 정보를 고쳐 다시 저장해 주세요.',
+    quizPasswordPrompt => '퀴즈에 별도 비밀번호가 필요해서 불러오지 못했어요. 학교 사이트에서 직접 확인해 주세요.',
+    unknown => '로그인 중 문제가 생겼는데 원인은 알 수 없어요. 잠시 후 다시 시도해 주세요.',
   };
 
-  String get message => switch (_messageFamily) {
-    network => '학교 서버에 연결하지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
-    timedOut => '제한 시간 안에 학교 로그인 확인이 끝나지 않았습니다. 잠시 후 다시 시도해 주세요.',
-    additionalAuthentication =>
-      '인증 절차가 필요하여 거부되었습니다. 수동 로그인으로 추가 인증 또는 보안문자 입력을 완료해 주세요.',
-    credentialsRejected => '아이디 또는 비밀번호가 틀렸습니다. 저장된 로그인 정보를 확인해 주세요.',
-    accountLocked =>
-      '학교에서 계정 잠금 또는 로그인 시도 제한을 안내했습니다. 학교 안내에 따라 해제한 뒤 다시 시도해 주세요.',
-    passwordExpired =>
-      '학교에서 비밀번호 만료 또는 변경을 요구합니다. 학교 사이트에서 변경한 뒤 저장된 정보도 수정해 주세요.',
-    accountMismatch => '연결된 학교 계정과 로그인한 학교 계정이 다릅니다. 연결된 계정으로 로그인해 주세요.',
-    unsupportedForm =>
-      '현재 학교 인증 경로 또는 로그인 양식은 자동 처리할 수 없습니다. 수동 로그인으로 진행해 주세요.',
-    authenticationUnconfirmed =>
-      '학교에서 로그인 완료를 확인하지 못했습니다. 로그인 정보와 추가 인증 여부를 확인해 주세요.',
-    invalidResponse =>
-      '학교 응답에서 로그인 상태를 확인할 수 없습니다. 학교 화면이 변경됐거나 예상과 다른 응답을 받았습니다.',
-    hostUnavailable => '학교 로그인창을 실행할 앱 화면이 활성화되지 않았습니다. 앱을 화면에 연 뒤 다시 시도해 주세요.',
-    viewUnavailable => '학교 로그인창과 연결하지 못했습니다. 로그인창을 닫고 다시 열어 주세요.',
-    scriptUnavailable => '학교 로그인 화면 확인 기능을 실행하지 못했습니다. 로그인창을 다시 열어 주세요.',
-    busy => '다른 학교 로그인 작업이 진행 중입니다. 해당 작업을 마친 뒤 다시 시도해 주세요.',
-    secureStorage =>
-      '이 기기의 보안 저장소에서 로그인 정보를 읽거나 저장하지 못했습니다. 기기 잠금을 해제한 뒤 다시 시도해 주세요.',
-    certificate => '학교 서버의 보안 인증서를 확인하지 못했습니다. 네트워크와 기기 날짜를 확인해 주세요.',
-    serverRejected => '학교 서버가 로그인 화면 요청을 거부했거나 서버 오류를 반환했습니다. 잠시 후 다시 시도해 주세요.',
-    _ => '로그인 처리 중 오류가 발생했지만 원인을 확인하지 못했습니다. 다시 시도해 주세요.',
-  };
+  /// Shown when sync needs a new sign-in but no reason was recorded.
+  static const needsLoginDefaultMessage = '학교 로그인이 풀렸어요. 학교 계정으로 다시 로그인해 주세요.';
 
   static LmsLoginFailure fromError(Object error) {
     if (error is WebResourceError) {

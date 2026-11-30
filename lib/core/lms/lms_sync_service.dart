@@ -15,6 +15,7 @@ import '../settings/settings_repository.dart';
 import 'coursemos_parser.dart';
 import 'lms_models.dart';
 import 'lms_school.dart';
+import 'lms_web_session.dart';
 
 class LmsSyncSession {
   LmsSyncSession({
@@ -171,6 +172,10 @@ class LmsSyncService extends ChangeNotifier {
   static const syncDeadline = refreshInterval;
   LmsSyncState _state = LmsSyncState.idle;
   LmsSyncState get state => _state;
+
+  /// Why the last sync ended in [LmsSyncState.needsLogin]; null when unknown.
+  /// Only a fixed code, never school text, so it can be shown as plain words.
+  LmsLoginFailure? needsLoginFailure;
   String? errorCode;
   DateTime? lastSuccess;
   DateTime? retryAfter;
@@ -360,6 +365,7 @@ class LmsSyncService extends ChangeNotifier {
     _state = _readSession() == null
         ? LmsSyncState.needsLogin
         : LmsSyncState.idle;
+    needsLoginFailure = null;
     _displaySession = null;
     _lastSession = null;
     _activities = const [];
@@ -455,6 +461,7 @@ class LmsSyncService extends ChangeNotifier {
     _inFlight = completer.future;
     _activeSession = session;
     _activeEpoch = epoch;
+    needsLoginFailure = null;
     _state = LmsSyncState.loading;
     errorCode = null;
     _notify();
@@ -797,6 +804,7 @@ class LmsSyncService extends ChangeNotifier {
       _activities = List.unmodifiable(fetched);
       _displaySession = session;
       _state = LmsSyncState.ready;
+      needsLoginFailure = null;
       _failures = 0;
       retryAfter = null;
       lastResult = result;
@@ -823,6 +831,9 @@ class LmsSyncService extends ChangeNotifier {
           // Reporting must never change the sync result.
         }
       }
+      needsLoginFailure = authentication
+          ? LmsLoginFailure.fromSyncError(error)
+          : null;
       _state = authentication ? LmsSyncState.needsLogin : LmsSyncState.fallback;
       _displaySession = authentication ? null : session;
       errorCode = authentication
