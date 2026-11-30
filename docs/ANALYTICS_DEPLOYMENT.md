@@ -38,6 +38,19 @@ counters. Counters expire after 90 days and dedupe hashes after seven days.
 Earlier `analytics-*.json` / `dedupe-*.json` files are imported once on the
 first request after the upgrade.
 
+### Per-item files
+
+Each newly counted analytics event also gets its own file in
+`analytics-events/`, and each error report that adds occurrences gets one in
+`error-report-events/`. Names are `YYYY-MM-DD_HHMMSS.json` in UTC (a second
+file in the same second gets `_2`, `_3`...); add 9 hours for Korean time. A
+file holds the server receive time, build/platform/OS major and the event
+attributes (or the masked report); never the event ID, session ID or account.
+Retried or duplicate deliveries create no second file. The day files and
+`*.sqlite` state stay as they were. No retention is applied to these folders
+yet (undecided). **Deploy order: receiver first, then the app** (an older
+receiver rejects batches with fields it does not know).
+
 ## Authenticated Bug Reports
 
 The bug-report endpoint is separate from anonymous analytics. It runs only when

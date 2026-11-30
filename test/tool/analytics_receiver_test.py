@@ -17,6 +17,42 @@ from tool.analytics_receiver import (
 )
 
 
+class AnalyticsEventFileTests(unittest.TestCase):
+    def batch(self, *ids):
+        return {
+            'schemaVersion': 1,
+            'sessionId': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+            'environment': {'appVersion': '4.1.2', 'platform': 'ios', 'osMajor': 27},
+            'events': [{
+                'eventId': event_id,
+                'name': 'app_load_completed',
+                'occurredAt': '2026-11-30T00:00:00Z',
+                'attributes': {'durationMs': 25},
+            } for event_id in ids],
+        }
+
+    def test_one_file_per_new_event_and_none_for_retries(self):
+        first = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+        second = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+        now = datetime(2026, 11, 30, 5, 6, 7, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            aggregator = Aggregator(directory, now=lambda: now)
+            self.assertEqual(aggregator.accept(self.batch(first, second)), 2)
+            self.assertEqual(aggregator.accept(self.batch(first, second)), 0)
+            folder = Path(directory) / 'analytics-events'
+            names = sorted(path.name for path in folder.glob('*.json'))
+            self.assertEqual(names, ['2026-11-30_050607.json', '2026-11-30_050607_2.json'])
+            text = (folder / names[0]).read_text()
+            self.assertNotIn(first, text)
+            self.assertNotIn('bbbbbbbb', text)
+            self.assertEqual(json.loads(text)['name'], 'app_load_completed')
+            self.assertTrue((Path(directory) / 'analytics-2026-11-30.json').exists())
+            # Retention cleanup must not touch the per-event folder.
+            later = Aggregator(directory, now=lambda: now + timedelta(days=200))
+            later.accept(self.batch('dddddddd-dddd-4ddd-8ddd-dddddddddddd'))
+            self.assertEqual(len(list(folder.glob('*.json'))), 3)
+
+
 class AnalyticsVersionTests(unittest.TestCase):
     def test_test_and_production_versions_are_valid_and_separate(self):
         batch = {
