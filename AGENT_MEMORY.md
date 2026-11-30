@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1256 iPhone LMS 로그인을 PC 화면으로 — 2026-11-30
+
+- `LmsWebSession.buildLmsWebViewSettings`: iOS만 `preferredContentMode: DESKTOP`. 수동·자동 로그인 공용. 모바일 폼 분기·인증 판별·저장 세션은 그대로.
+- 전남대 서버(sel.jnu.ac.kr)는 User-Agent로 테마를 고른다(iPhone UA는 `coursemos_mobile`, Mac UA는 `coursemosv2`). iOS 시뮬레이터에서 DESKTOP 모드만으로 PC 테마가 열림을 확인(UA 지정 불필요).
+- macOS는 WKWebView 기본이 데스크톱이라 변경 없음. Android·Windows는 범위 밖(필요 여부 미확인).
+- 남은 일: iPhone 실기기에서 수동·자동 로그인, 로그인 후 동기화 확인(시뮬레이터에서는 계정 입력 안 함).
+
 ## #968 Android 보안 저장소 키 유실과 PIN 재설정 — 2026-11-19
 
 - Android 플러그인: Keystore 키가 사라지면 새 키를 만들지 않고 `DailySecureStorageKeyLost` 오류를 낸다. 그 상태에서도 `delete`는 해당 값만, `deleteAll`은 데이터와 감싼 키를 함께 지운다(`third_party/flutter_secure_storage/DAILY_PATCH.md`).

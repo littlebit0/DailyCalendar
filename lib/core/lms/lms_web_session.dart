@@ -329,9 +329,19 @@ class LmsWebSession extends ChangeNotifier {
   CookieManager get _cookies =>
       CookieManager.instance(webViewEnvironment: _environment);
 
-  InAppWebViewSettings get webViewSettings => InAppWebViewSettings(
+  InAppWebViewSettings get webViewSettings =>
+      buildLmsWebViewSettings(isAndroid: Platform.isAndroid, isIOS: Platform.isIOS);
+
+  /// iPhone WKWebView는 기본(recommended)이 모바일이라 학교 모바일 로그인 화면이 열린다.
+  /// macOS WKWebView는 기본이 데스크톱이고 Android·Windows는 이번 범위 밖이다.
+  @visibleForTesting
+  static InAppWebViewSettings buildLmsWebViewSettings({
+    required bool isAndroid,
+    required bool isIOS,
+  }) => InAppWebViewSettings(
+    preferredContentMode: isIOS ? UserPreferredContentMode.DESKTOP : null,
     javaScriptEnabled: true,
-    incognito: !Platform.isAndroid,
+    incognito: !isAndroid,
     useShouldOverrideUrlLoading: true,
     supportMultipleWindows: true,
     javaScriptCanOpenWindowsAutomatically: true,
