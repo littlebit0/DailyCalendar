@@ -151,7 +151,7 @@ class _MigrationScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    context.tr(hasError ? '업데이트를 완료하지 못했습니다' : '업데이트 중입니다'),
+                    context.tr(hasError ? '업데이트를 완료하지 못했어요' : '업데이트하고 있어요'),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -160,7 +160,7 @@ class _MigrationScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     context.tr(
-                      error?.message ?? progress?.message ?? '업데이트 확인 중',
+                      error?.message ?? progress?.message ?? '업데이트를 확인하고 있어요',
                     ),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(

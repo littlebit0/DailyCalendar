@@ -451,7 +451,7 @@ void main() {
       await repo.timetableStore.remove(course.id);
       await renameAndSave(tester);
       expect(repo.timetableStore.classes, isEmpty);
-      expect(find.text('다른 기기에서 삭제된 수업이라 저장하지 않았습니다.'), findsWidgets);
+      expect(find.text('다른 기기에서 지운 수업이라 저장하지 않았어요.'), findsWidgets);
       expect(find.byKey(const ValueKey('class-editor-popup')), findsOneWidget);
     });
 
@@ -825,7 +825,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('시간표에 추가'));
       await tester.pumpAndSettle();
-      expect(find.text('강의 방식을 직접 선택해 주세요.'), findsOneWidget);
+      expect(find.text('강의 방식을 직접 골라 주세요.'), findsOneWidget);
       await tester.ensureVisible(
         find.byType(DropdownButtonFormField<LectureMode>),
       );

@@ -92,7 +92,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     return Center(
                       child: DailyInfoCallout(
                         icon: Icons.search_off_rounded,
-                        text: context.tr('검색 결과가 없습니다.'),
+                        text: context.tr('검색 결과가 없어요.'),
                       ),
                     );
                   }

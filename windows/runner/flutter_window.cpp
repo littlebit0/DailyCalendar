@@ -133,7 +133,7 @@ void FlutterWindow::OpenMapChooser(
   config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
   config.pszWindowTitle = daily::app_identity::kDisplayName;
   config.pszMainInstruction = L"지도에서 열기";
-  config.pszContent = L"선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열립니다.";
+  config.pszContent = L"선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열려요.";
   config.cButtons = ARRAYSIZE(buttons);
   config.pButtons = buttons;
   config.nDefaultButton = IDCANCEL;

@@ -29,7 +29,7 @@ class GeminiScheduleParser implements ScheduleParser {
   }) async {
     final apiKey = await _settingsRepository.geminiApiKey();
     if (apiKey == null || apiKey.isEmpty) {
-      return const EventParseResult(question: 'Gemini API 키가 설정되어 있지 않습니다.');
+      return const EventParseResult(question: 'Gemini API 키가 아직 설정되지 않았어요.');
     }
 
     final model = GenerativeModel(
@@ -51,7 +51,7 @@ class GeminiScheduleParser implements ScheduleParser {
 
     final jsonText = response.text;
     if (jsonText == null || jsonText.trim().isEmpty) {
-      return const EventParseResult(question: '일정을 해석하지 못했습니다.');
+      return const EventParseResult(question: '일정을 이해하지 못했어요.');
     }
 
     final decoded = jsonDecode(_stripFences(jsonText)) as Map<String, Object?>;
@@ -60,7 +60,7 @@ class GeminiScheduleParser implements ScheduleParser {
     final endAt = DateTime.tryParse(decoded['endAt'] as String? ?? '');
 
     if (title == null || title.trim().isEmpty || startAt == null) {
-      return const EventParseResult(question: '제목과 날짜를 다시 알려주세요.');
+      return const EventParseResult(question: '제목과 날짜를 다시 알려 주세요.');
     }
 
     final allDay = decoded['allDay'] as bool? ?? false;

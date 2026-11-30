@@ -146,7 +146,7 @@ void main() {
         'Course A',
       );
       await tester.pumpAndSettle();
-      expect(find.text('검색 결과가 없습니다.'), findsOneWidget);
+      expect(find.text('검색 결과가 없어요.'), findsOneWidget);
       await tester.tap(find.text('검색 조건 지우기'));
       await tester.pumpAndSettle();
       expect(find.text('수업 4개'), findsOneWidget);
@@ -233,7 +233,7 @@ void main() {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('No search results.'), findsOneWidget);
+      expect(find.text('No results found.'), findsOneWidget);
       expect(
         tester.getTopLeft(find.byKey(const ValueKey('course-search'))).dy,
         closeTo(searchTop, .01),

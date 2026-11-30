@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _notice = '업데이트가 필요합니다';
+const _notice = '업데이트가 필요해요';
 
 EventTemplate _template() => EventTemplate(
   id: 't',

@@ -431,16 +431,16 @@ class GoogleDriveAuthService {
         throw GoogleDriveAuthException(_platformAuthMessage(error));
       } on TimeoutException {
         throw const GoogleDriveAuthException(
-          'Google Drive 연결 응답 시간이 초과되었습니다. 브라우저 창을 닫고 다시 시도해 주세요.',
+          'Google Drive 연결이 너무 오래 걸렸어요. 브라우저 창을 닫고 다시 시도해 주세요.',
         );
       }
     }
     await initialization;
     if (!_isAvailable) {
-      throw UnsupportedError('현재 플랫폼에서는 Google Drive 연결을 지원하지 않습니다.');
+      throw UnsupportedError('이 기기에서는 Google Drive 연결을 지원하지 않아요.');
     }
     if (!GoogleSignIn.instance.supportsAuthenticate()) {
-      throw UnsupportedError('현재 플랫폼에서는 Google Drive 연결을 지원하지 않습니다.');
+      throw UnsupportedError('이 기기에서는 Google Drive 연결을 지원하지 않아요.');
     }
 
     if (_usesAndroidAuthorization) {
@@ -479,7 +479,7 @@ class GoogleDriveAuthService {
       } on TimeoutException {
         _setCurrentUser(null);
         throw const GoogleDriveAuthException(
-          'Google Drive 연결 승인이 완료되지 않았습니다. 연결 창을 닫았다면 다시 연결 버튼을 눌러 주세요.',
+          'Google Drive 연결이 끝나지 않았어요. 연결 창을 닫았다면 연결 버튼을 다시 눌러 주세요.',
         );
       }
     });
@@ -495,7 +495,7 @@ class GoogleDriveAuthService {
     if (!_usesDesktopOAuth) return signIn(forceAccountSelection: true);
     if (_configuredOAuthClientId.isEmpty) {
       throw UnsupportedError(
-        'Google Drive 연결 설정이 아직 완료되지 않았습니다. 앱 업데이트 후 다시 시도해 주세요.',
+        'Google Drive 연결 설정이 아직 준비되지 않았어요. 앱을 업데이트한 뒤 다시 시도해 주세요.',
       );
     }
     try {
@@ -509,7 +509,7 @@ class GoogleDriveAuthService {
       throw GoogleDriveAuthException(_platformAuthMessage(error));
     } on TimeoutException {
       throw const GoogleDriveAuthException(
-        'Google 계정 확인 응답 시간이 초과되었습니다. 다시 시도해 주세요.',
+        'Google 계정 확인이 너무 오래 걸렸어요. 다시 시도해 주세요.',
       );
     }
   }
@@ -525,7 +525,7 @@ class GoogleDriveAuthService {
     if (account == null) return null;
     if (await authorizationHeaders(promptIfNecessary: true) == null) {
       throw const GoogleDriveAuthException(
-        'Google Drive 권한 승인이 완료되지 않았습니다. 다시 연결해 주세요.',
+        'Google Drive 권한 승인이 끝나지 않았어요. 다시 연결해 주세요.',
       );
     }
     return account;
@@ -543,11 +543,11 @@ class GoogleDriveAuthService {
       bool isCurrent() => generation == _mobileSessionGeneration;
       try {
         if (!_isAvailable || !GoogleSignIn.instance.supportsAuthenticate()) {
-          throw UnsupportedError('현재 플랫폼에서는 Google Drive 연결을 지원하지 않습니다.');
+          throw UnsupportedError('이 기기에서는 Google Drive 연결을 지원하지 않아요.');
         }
         if (_pendingAndroidInteractiveOperations.isNotEmpty) {
           throw const GoogleDriveAuthException(
-            'Google 로그인 창의 응답을 기다리고 있습니다. 열려 있는 창을 닫은 뒤 다시 시도해 주세요.',
+            'Google 로그인 창이 아직 열려 있어요. 창을 닫고 다시 시도해 주세요.',
           );
         }
         await _settleAndroidBackgroundOperations();
@@ -590,7 +590,7 @@ class GoogleDriveAuthService {
           // A null token without an explicit SDK cancellation is a real failure.
           if (headers == null) {
             throw const GoogleDriveAuthException(
-              'Google Drive 권한 승인이 완료되지 않았습니다. 다시 연결해 주세요.',
+              'Google Drive 권한 승인이 끝나지 않았어요. 다시 연결해 주세요.',
             );
           }
         }
@@ -622,7 +622,7 @@ class GoogleDriveAuthService {
         if (!isCurrent()) return null;
         debugPrint('GoogleAuthResult.FAILURE');
         throw const GoogleDriveAuthException(
-          'Google Drive 연결 승인이 완료되지 않았습니다. 연결 창을 닫았다면 다시 연결 버튼을 눌러 주세요.',
+          'Google Drive 연결이 끝나지 않았어요. 연결 창을 닫았다면 연결 버튼을 다시 눌러 주세요.',
         );
       } on Object {
         if (!isCurrent()) return null;
@@ -827,7 +827,7 @@ class GoogleDriveAuthService {
         );
       } on TimeoutException {
         throw const GoogleDriveAuthException(
-          'Google Drive 연결 응답 시간이 초과되었습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+          'Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.',
           timedOut: true,
         );
       }
@@ -866,7 +866,7 @@ class GoogleDriveAuthService {
         throw GoogleDriveAuthException(_platformAuthMessage(error));
       } on TimeoutException {
         throw const GoogleDriveAuthException(
-          'Google Drive 연결 응답 시간이 초과되었습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+          'Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.',
           timedOut: true,
         );
       }
@@ -906,7 +906,7 @@ class GoogleDriveAuthService {
       if (headers == null && promptIfNecessary) {
         _setCurrentUser(null);
         throw const GoogleDriveAuthException(
-          'Google Drive 권한 승인이 완료되지 않았습니다. 다시 연결해 주세요.',
+          'Google Drive 권한 승인이 끝나지 않았어요. 다시 연결해 주세요.',
         );
       }
       return headers;
@@ -916,7 +916,7 @@ class GoogleDriveAuthService {
       throw GoogleDriveAuthException(_platformAuthMessage(error));
     } on TimeoutException {
       throw const GoogleDriveAuthException(
-        'Google Drive 권한 승인이 완료되지 않았습니다. 승인 창을 닫았다면 다시 연결해 주세요.',
+        'Google Drive 권한 승인이 끝나지 않았어요. 승인 창을 닫았다면 다시 연결해 주세요.',
         timedOut: true,
       );
     }
@@ -1071,7 +1071,7 @@ class GoogleDriveAuthService {
         .timeout(_desktopNetworkTimeout);
     if (response.statusCode != HttpStatus.ok) {
       throw const GoogleDriveAuthException(
-        'Google Drive 권한을 확인하지 못했습니다. 다시 연결해 주세요.',
+        'Google Drive 권한을 확인하지 못했어요. 다시 연결해 주세요.',
       );
     }
     Object? identity;
@@ -1079,12 +1079,12 @@ class GoogleDriveAuthService {
       identity = jsonDecode(response.body);
     } on FormatException {
       throw const GoogleDriveAuthException(
-        'Google Drive 계정 확인 응답이 올바르지 않습니다. 다시 연결해 주세요.',
+        'Google Drive 계정 정보를 확인하지 못했어요. 다시 연결해 주세요.',
       );
     }
     if (user.id.isEmpty || identity is! Map || identity['sub'] != user.id) {
       throw const GoogleDriveAuthException(
-        '로그인한 Google 계정과 Drive 권한을 승인한 계정이 다릅니다. 같은 계정으로 다시 연결해 주세요.',
+        '로그인한 Google 계정과 Drive 권한을 허용한 계정이 달라요. 같은 계정으로 다시 연결해 주세요.',
       );
     }
     if (connectionGeneration != null
@@ -1219,21 +1219,16 @@ class GoogleDriveAuthService {
 
   String get _appleClientConfigurationMessage {
     if (Platform.isIOS) {
-      return 'iOS Google Drive 연결을 사용하려면 GIDClientID plist 설정 또는 '
-          'GOOGLE_IOS_CLIENT_ID 빌드 인자와 reversed client ID URL scheme이 필요합니다. '
-          '지금은 로컬 모드로 사용할 수 있습니다.';
+      return 'iOS에서 Google Drive 연결 설정이 아직 준비되지 않았어요. 지금은 이 기기에만 저장해서 쓸 수 있어요.';
     }
     if (Platform.isMacOS) {
-      return 'macOS Google Drive 연결을 사용하려면 GIDClientID plist 설정 또는 '
-          'GOOGLE_MACOS_CLIENT_ID 빌드 인자와 reversed client ID URL scheme이 필요합니다. '
-          '지금은 로컬 모드로 사용할 수 있습니다.';
+      return 'macOS에서 Google Drive 연결 설정이 아직 준비되지 않았어요. 지금은 이 기기에만 저장해서 쓸 수 있어요.';
     }
-    return 'Google Drive 연결 클라이언트 설정이 필요합니다.';
+    return 'Google Drive 연결 설정이 아직 준비되지 않았어요.';
   }
 
   String get _macosKeychainConfigurationMessage =>
-      'macOS Google Drive 연결을 사용하려면 keychain sharing entitlement가 필요합니다. '
-      '새 빌드에서도 같은 오류가 나면 Apple 개발 팀 서명 설정을 확인해 주세요.';
+      'macOS에서 Google 로그인 정보를 저장하지 못했어요. 앱을 업데이트한 뒤 다시 연결해 주세요.';
 
   Future<GoogleDriveAccount?> _signInWithDesktopOAuth({
     List<String> requestedScopes = _desktopScopes,
@@ -1241,7 +1236,7 @@ class GoogleDriveAuthService {
   }) async {
     if (_configuredOAuthClientId.isEmpty) {
       throw UnsupportedError(
-        'Google Drive 연결 설정이 아직 완료되지 않았습니다. 앱 업데이트 후 다시 시도해 주세요.',
+        'Google Drive 연결 설정이 아직 준비되지 않았어요. 앱을 업데이트한 뒤 다시 시도해 주세요.',
       );
     }
 
@@ -1277,7 +1272,7 @@ class GoogleDriveAuthService {
   void _checkDesktopGeneration(int generation) {
     if (generation != _desktopGeneration) {
       throw const GoogleDriveAuthException(
-        'Google 계정 연결 작업이 취소되었거나 계정이 변경되었습니다.',
+        'Google 계정 연결이 취소됐거나 계정이 바뀌었어요.',
       );
     }
   }
@@ -1305,7 +1300,7 @@ class GoogleDriveAuthService {
                 error is IOException ||
                 error is http.ClientException)) {
           throw const GoogleDriveAuthException(
-            'Google Drive 연결 응답 시간이 초과되었습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+            'Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.',
             timedOut: true,
           );
         }
@@ -1383,12 +1378,12 @@ class GoogleDriveAuthService {
         cancelCompleter.future.then((_) => null),
         Future<HttpRequest?>.delayed(
           _desktopUserApprovalTimeout,
-          () => throw TimeoutException('Google Drive 연결이 시간 초과되었습니다.'),
+          () => throw TimeoutException('Google Drive 연결이 너무 오래 걸렸어요.'),
         ),
       ]);
       if (request == null) {
         throw const GoogleDriveAuthException(
-          'Google Drive 연결이 취소되었습니다. 다시 연결할 수 있습니다.',
+          'Google Drive 연결을 취소했어요. 다시 연결할 수 있어요.',
         );
       }
       final params = request.uri.queryParameters;
@@ -1399,7 +1394,7 @@ class GoogleDriveAuthService {
       if (error != null) {
         await _writeBrowserResponse(
           request,
-          'Google Drive 연결이 취소되었습니다. 이 창을 닫고 Daily로 돌아가세요.',
+          'Google Drive 연결을 취소했어요. 이 창을 닫고 Daily로 돌아가 주세요.',
         );
         throw GoogleDriveAuthException(
           _desktopAuthorizationErrorMessage(error),
@@ -1408,14 +1403,14 @@ class GoogleDriveAuthService {
       if (requestState != state || code == null || code.isEmpty) {
         await _writeBrowserResponse(
           request,
-          'Google Drive 연결 응답을 확인할 수 없습니다. 이 창을 닫고 다시 시도하세요.',
+          'Google Drive 연결 결과를 확인하지 못했어요. 이 창을 닫고 다시 시도해 주세요.',
         );
-        throw const GoogleDriveAuthException('Google Drive 연결 응답이 올바르지 않습니다.');
+        throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
       }
 
       await _writeBrowserResponse(
         request,
-        'Google Drive 연결이 완료되었습니다. 이 창을 닫고 Daily로 돌아가세요.',
+        'Google Drive에 연결됐어요. 이 창을 닫고 Daily로 돌아가 주세요.',
       );
       return _DesktopCodeResponse(
         code: code,
@@ -1436,7 +1431,7 @@ class GoogleDriveAuthService {
     final redirectScheme = _configuredIosRedirectScheme;
     if (redirectScheme.isEmpty) {
       throw const GoogleDriveAuthException(
-        'iOS Google Drive 연결 리디렉션 설정이 올바르지 않습니다. OAuth 클라이언트 설정을 확인해 주세요.',
+        'iOS Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.',
       );
     }
     final redirectUri = '$redirectScheme:/oauth2redirect/google';
@@ -1464,7 +1459,7 @@ class GoogleDriveAuthService {
         .timeout(_desktopUserApprovalTimeout);
     final callbackUri = Uri.tryParse(callbackUrl ?? '');
     if (callbackUri == null) {
-      throw const GoogleDriveAuthException('Google Drive 연결 응답이 올바르지 않습니다.');
+      throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
     }
     final params = callbackUri.queryParameters;
     final requestState = params['state'];
@@ -1474,7 +1469,7 @@ class GoogleDriveAuthService {
       throw GoogleDriveAuthException(_desktopAuthorizationErrorMessage(error));
     }
     if (requestState != state || code == null || code.isEmpty) {
-      throw const GoogleDriveAuthException('Google Drive 연결 응답이 올바르지 않습니다.');
+      throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
     }
     return _DesktopCodeResponse(
       code: code,
@@ -1503,7 +1498,7 @@ class GoogleDriveAuthService {
     final refreshToken = decoded['refresh_token'] as String?;
     if (refreshToken == null || refreshToken.isEmpty) {
       throw const GoogleDriveAuthException(
-        'Google Drive 연결을 완료하지 못했습니다. 다시 연결해 주세요.',
+        'Google Drive 연결을 마치지 못했어요. 다시 연결해 주세요.',
       );
     }
     return _tokensFromJson(decoded, refreshToken: refreshToken);
@@ -1526,7 +1521,7 @@ class GoogleDriveAuthService {
     final accountAtStart = _desktopAccount;
     final refreshToken = _desktopTokens?.refreshToken;
     if (refreshToken == null || refreshToken.isEmpty) {
-      throw const GoogleDriveAuthException('저장된 Google Drive 갱신 토큰이 없습니다.');
+      throw const GoogleDriveAuthException('Google Drive 연결 정보가 저장되어 있지 않아요. 다시 연결해 주세요.');
     }
     final response = await _httpClient
         .post(
@@ -1573,7 +1568,7 @@ class GoogleDriveAuthService {
     final accessToken = json['access_token'] as String?;
     if (accessToken == null || accessToken.isEmpty) {
       throw const GoogleDriveAuthException(
-        'Google Drive 연결을 완료하지 못했습니다. 다시 연결해 주세요.',
+        'Google Drive 연결을 마치지 못했어요. 다시 연결해 주세요.',
       );
     }
     final expiresIn = json['expires_in'] as int? ?? 3600;
@@ -1601,7 +1596,7 @@ class GoogleDriveAuthService {
     final decoded = jsonDecode(response.body) as Map<String, Object?>;
     final email = decoded['email'] as String?;
     if (email == null || email.isEmpty) {
-      throw const GoogleDriveAuthException('Google 계정 이메일을 확인하지 못했습니다.');
+      throw const GoogleDriveAuthException('Google 계정 이메일을 확인하지 못했어요.');
     }
     return GoogleDriveAccount(
       email: email,
@@ -1624,13 +1619,13 @@ class GoogleDriveAuthService {
   String _desktopAuthorizationErrorMessage(String error) {
     final normalized = error.trim().toLowerCase();
     if (normalized == 'access_denied') {
-      return 'Google Drive 연결이 취소되었습니다.';
+      return 'Google Drive 연결을 취소했어요.';
     }
     if (normalized.contains('temporarily_unavailable') ||
         normalized.contains('server_error')) {
-      return 'Google Drive 연결 서버 응답이 불안정합니다. 잠시 후 다시 시도해 주세요.';
+      return 'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.';
     }
-    return 'Google Drive 연결을 완료하지 못했습니다. 다시 시도해 주세요.';
+    return 'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.';
   }
 
   String get _desktopPlatformLabel {
@@ -1655,42 +1650,42 @@ class GoogleDriveAuthService {
     final detail = '$error $description';
 
     if (detail.contains('invalid_client')) {
-      return '$_desktopPlatformLabel Google Drive 연결 클라이언트 설정이 올바르지 않습니다. OAuth 클라이언트 정보를 확인해 주세요.';
+      return '$_desktopPlatformLabel Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.';
     }
     if (detail.contains('redirect_uri')) {
-      return '$_desktopPlatformLabel Google Drive 연결 리디렉션 설정이 올바르지 않습니다. OAuth 클라이언트 설정을 확인해 주세요.';
+      return '$_desktopPlatformLabel Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.';
     }
     if (statusCode == 401 ||
         detail.contains('invalid_grant') ||
         detail.contains('invalid_token')) {
-      return 'Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.';
+      return 'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.';
     }
     if (statusCode == 403 || detail.contains('access_denied')) {
-      return 'Google Drive 권한이 부족합니다. 다시 연결해 권한을 승인해 주세요.';
+      return 'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.';
     }
     if (statusCode == 429) {
-      return 'Google 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+      return 'Google 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.';
     }
     if (statusCode >= 500) {
-      return 'Google Drive 연결 서버 응답이 불안정합니다. 잠시 후 다시 시도해 주세요.';
+      return 'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.';
     }
-    return 'Google Drive 연결 정보를 확인하지 못했습니다. 다시 연결해 주세요.';
+    return 'Google Drive 연결 정보를 확인하지 못했어요. 다시 연결해 주세요.';
   }
 
   String _desktopAccountRequestMessage(int statusCode) {
     if (statusCode == 401) {
-      return 'Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.';
+      return 'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.';
     }
     if (statusCode == 403) {
-      return 'Google 계정 정보를 확인할 권한이 없습니다. 다시 연결해 주세요.';
+      return 'Google 계정 정보를 볼 권한이 없어요. 다시 연결해 주세요.';
     }
     if (statusCode == 429) {
-      return 'Google 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+      return 'Google 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.';
     }
     if (statusCode >= 500) {
-      return 'Google 계정 서버 응답이 불안정합니다. 잠시 후 다시 시도해 주세요.';
+      return 'Google 계정이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.';
     }
-    return 'Google 계정 정보를 확인하지 못했습니다. 다시 연결해 주세요.';
+    return 'Google 계정 정보를 확인하지 못했어요. 다시 연결해 주세요.';
   }
 
   Future<T> _withDesktopStorage<T>(Future<T> Function() operation) {
@@ -1770,7 +1765,7 @@ class GoogleDriveAuthService {
       _checkDesktopGeneration(generation);
       if (stored != encoded) {
         throw const GoogleDriveAuthException(
-          'Google 로그인 정보를 안전하게 저장하지 못했습니다. 기기의 보안 저장소 설정을 확인한 뒤 다시 시도해 주세요.',
+          'Google 로그인 정보를 안전하게 저장하지 못했어요. 기기 보안 설정을 확인한 뒤 다시 시도해 주세요.',
         );
       }
     } on Object {
@@ -1808,12 +1803,12 @@ class GoogleDriveAuthService {
 
   String get _secureStorageConfigurationMessage {
     if (Platform.isIOS) {
-      return 'iOS Google 로그인 정보를 저장하려면 Keychain Sharing 설정이 필요합니다. 앱을 업데이트한 뒤 다시 연결해 주세요.';
+      return 'iOS에서 Google 로그인 정보를 저장하지 못했어요. 앱을 업데이트한 뒤 다시 연결해 주세요.';
     }
     if (Platform.isMacOS) {
       return _macosKeychainConfigurationMessage;
     }
-    return 'Google 로그인 정보를 기기의 보안 저장소에 저장하지 못했습니다. 앱을 업데이트한 뒤 다시 연결해 주세요.';
+    return 'Google 로그인 정보를 기기에 안전하게 저장하지 못했어요. 앱을 업데이트한 뒤 다시 연결해 주세요.';
   }
 
   Future<void> _deleteDesktopStorage(String key) async {
@@ -1837,7 +1832,7 @@ class GoogleDriveAuthService {
       await _writeDesktopStorage(_sessionKey, cleared);
       if (await _readDesktopStorage(_sessionKey) != cleared) {
         throw const GoogleDriveAuthException(
-          'Google 로그아웃 정보를 저장하지 못했습니다. 다시 시도해 주세요.',
+          'Google 로그아웃 기록을 저장하지 못했어요. 다시 시도해 주세요.',
         );
       }
       for (final key in [
@@ -1927,14 +1922,11 @@ class GoogleDriveAuthService {
   }
 
   String _androidClientConfigurationMessage(String detailText) =>
-      'Google Drive 연결 클라이언트 설정이 올바르지 않습니다. '
-      'Android 패키지명과 앱 서명 SHA-1이 Google Cloud OAuth 클라이언트에 등록되어 있는지 확인해 주세요.'
-      '${detailText.isEmpty ? '' : ' ($detailText)'}';
+      'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.${detailText.isEmpty ? '' : ' ($detailText)'}';
 
   String _googleSignInMessage(GoogleSignInException error) {
     if (_isMissingAuthorizationCredential(error)) {
-      return '기기에 저장된 Google 계정의 Drive 권한을 확인하지 못했습니다. '
-          'Google 계정 상태를 확인한 뒤 다시 연결해 주세요.';
+      return '기기에 저장된 Google 계정의 Drive 권한을 확인하지 못했어요. 계정 상태를 확인한 뒤 다시 연결해 주세요.';
     }
     final detailText = _googleSignInDetailText(error);
 
@@ -1951,7 +1943,7 @@ class GoogleDriveAuthService {
     }
 
     return switch (error.code) {
-      GoogleSignInExceptionCode.canceled => 'Google Drive 연결이 취소되었습니다.',
+      GoogleSignInExceptionCode.canceled => 'Google Drive 연결을 취소했어요.',
       GoogleSignInExceptionCode.clientConfigurationError =>
         Platform.isIOS || Platform.isMacOS
             ? _appleClientConfigurationMessage
@@ -1960,10 +1952,10 @@ class GoogleDriveAuthService {
         Platform.isMacOS && hasKeychainError
             ? '$_macosKeychainConfigurationMessage'
                   '${detailText.isEmpty ? '' : ' ($detailText)'}'
-            : '기기의 Google 연결 설정 문제로 연결할 수 없습니다. Google Play 서비스와 Google 계정 상태를 확인해 주세요.',
+            : '기기의 Google 설정 문제로 연결하지 못했어요. Google Play 서비스와 계정 상태를 확인해 주세요.',
       GoogleSignInExceptionCode.uiUnavailable =>
-        'Google Drive 연결 화면을 열 수 없습니다. 앱을 다시 열고 연결 버튼을 다시 눌러 주세요.',
-      _ => 'Google Drive 연결을 완료하지 못했습니다. 다시 시도해 주세요.',
+        'Google Drive 연결 화면을 열지 못했어요. 앱을 다시 열고 연결 버튼을 눌러 주세요.',
+      _ => 'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.',
     };
   }
 
@@ -1985,7 +1977,7 @@ class GoogleDriveAuthService {
 
   String _platformAuthMessage(PlatformException error) {
     if (_isCredentialClearFailure(error)) {
-      return 'Google 계정 상태를 초기화하지 못했습니다. 앱을 다시 열고 연결 버튼을 다시 눌러 주세요.';
+      return 'Google 계정 상태를 준비하지 못했어요. 앱을 다시 열고 연결 버튼을 눌러 주세요.';
     }
     final detail = [
       if (error.code.trim().isNotEmpty) error.code,
@@ -2002,8 +1994,7 @@ class GoogleDriveAuthService {
       return '$_appleClientConfigurationMessage'
           '${detail.isEmpty ? '' : ' ($detail)'}';
     }
-    return 'Google Drive 연결 처리 중 문제가 발생했습니다.'
-        '${detail.isEmpty ? '' : ' ($detail)'}';
+    return 'Google Drive를 연결하는 중 문제가 생겼어요.${detail.isEmpty ? '' : ' ($detail)'}';
   }
 }
 

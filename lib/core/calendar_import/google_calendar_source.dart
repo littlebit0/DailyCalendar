@@ -495,7 +495,7 @@ class GoogleCalendarSource {
         _scope,
       ], promptIfNecessary: promptIfNecessary);
       if (headers == null || headers.isEmpty) {
-        throw const CalendarImportException('Google 계정 로그인이 필요합니다.');
+        throw const CalendarImportException('Google 계정으로 로그인해 주세요.');
       }
       return headers;
     } on GoogleDriveAuthException catch (error) {
@@ -708,7 +708,7 @@ class GoogleCalendarSource {
   void _ensureSuccess(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CalendarImportException(
-        'Google Calendar 데이터를 가져오지 못했습니다. (${response.statusCode})',
+        'Google 캘린더를 연결하지 못했어요. 다시 시도해 주세요. (${response.statusCode})',
       );
     }
   }
@@ -716,7 +716,7 @@ class GoogleCalendarSource {
   Map<String, dynamic> _jsonMap(String value) {
     final decoded = jsonDecode(value);
     if (decoded is! Map<String, dynamic>) {
-      throw const CalendarImportException('Google Calendar 응답 형식이 올바르지 않습니다.');
+      throw const CalendarImportException('Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.');
     }
     return decoded;
   }

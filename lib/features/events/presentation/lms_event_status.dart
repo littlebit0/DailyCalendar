@@ -62,7 +62,7 @@ class LmsEventStatus extends ConsumerWidget {
               metadata.requiredLearningSeconds != null)
             Text(
               context.tr(
-                '학습시간: {learned} / 출석 요구시간: {required}',
+                '학습 시간: {learned} / 출석에 필요한 시간: {required}',
                 args: {
                   'learned': _learningTime(context, metadata.learnedSeconds!),
                   'required': _learningTime(
@@ -80,12 +80,12 @@ class LmsEventStatus extends ConsumerWidget {
               ),
             ),
           if (sync.state == LmsSyncState.fallback)
-            Text(context.tr('학교에 연결하지 못해 마지막으로 확인한 데이터를 표시합니다.')),
+            Text(context.tr('학교에 연결하지 못했어요. 마지막으로 확인한 정보를 보여 드려요.')),
           if (hasLearningValues && learningStale)
             // The last sync kept the earlier learning values for what it could
             // not read; the time below is when this item was last confirmed.
             Text(
-              context.tr('일부 학습 정보를 이번에 확인하지 못해 위 학습 정보는 이전에 확인한 값일 수 있습니다.'),
+              context.tr('일부 학습 정보를 확인하지 못했어요. 위 정보는 이전 값일 수 있어요.'),
               style: Theme.of(context).textTheme.labelSmall,
             ),
           if (shown != null)

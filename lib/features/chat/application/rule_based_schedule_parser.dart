@@ -221,7 +221,7 @@ class RuleBasedScheduleParser implements ScheduleParser {
       final month = DateTime(today.year, today.month + offset);
       return _exactDate(month.year, month.month, day) ??
           (throw _InvalidScheduleInput(
-            '${month.month}월 $day일은 올바른 날짜가 아닙니다. 날짜를 확인해 주세요.',
+            '${month.month}월 $day일은 없는 날짜예요. 날짜를 다시 확인해 주세요.',
           ));
     }
 
@@ -269,19 +269,19 @@ class RuleBasedScheduleParser implements ScheduleParser {
       final date = _exactDate(year, month, day);
       if (date != null && !date.isBefore(earliest)) return date;
     }
-    throw _InvalidScheduleInput('$month월 $day일은 올바른 날짜가 아닙니다. 날짜를 확인해 주세요.');
+    throw _InvalidScheduleInput('$month월 $day일은 없는 날짜예요. 날짜를 다시 확인해 주세요.');
   }
 
   DateTime _resolveRangeEnd(DateTime start, int month, int day) {
     final end =
         _exactDate(start.year, month, day) ??
         (throw _InvalidScheduleInput(
-          '$month월 $day일은 올바른 날짜가 아닙니다. 날짜를 확인해 주세요.',
+          '$month월 $day일은 없는 날짜예요. 날짜를 다시 확인해 주세요.',
         ));
     if (!end.isBefore(start)) return end;
     return _exactDate(start.year + 1, month, day) ??
         (throw _InvalidScheduleInput(
-          '$month월 $day일은 올바른 날짜가 아닙니다. 날짜를 확인해 주세요.',
+          '$month월 $day일은 없는 날짜예요. 날짜를 다시 확인해 주세요.',
         ));
   }
 
@@ -330,7 +330,7 @@ class RuleBasedScheduleParser implements ScheduleParser {
     }
     if (hour > 23 || minute > 59) {
       throw _InvalidScheduleInput(
-        '${match.group(0)!.trim()}은 올바른 시각이 아닙니다. 시각을 확인해 주세요.',
+        '입력한 시각이 맞지 않아요. 시각을 다시 확인해 주세요.',
       );
     }
     return _ParsedTime(hour, minute, dayOffset: endOfDay ? 1 : 0);

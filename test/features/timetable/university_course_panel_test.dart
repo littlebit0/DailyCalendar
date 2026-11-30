@@ -821,7 +821,7 @@ void main() {
       expect(find.text('상명대학교'), findsNothing);
       expect(find.text('단국 시간 미지정 강의'), findsOneWidget);
       expect(find.text('천안 수업'), findsNothing);
-      expect(find.text('시간 확인 필요'), findsOneWidget);
+      expect(find.text('시간 확인이 필요해요'), findsOneWidget);
       await _tapVisible(tester, find.byKey(const ValueKey('dku-untimed')));
       expect(find.text('공식 시간 미지정'), findsOneWidget);
       expect(find.text('공학관 101'), findsOneWidget);
@@ -1029,7 +1029,7 @@ void main() {
         tester,
         find.byKey(const ValueKey('course-add-scroll-20')),
       );
-      expect(find.text('강의 방식을 직접 선택해 주세요.'), findsOneWidget);
+      expect(find.text('강의 방식을 직접 골라 주세요.'), findsOneWidget);
       expect(tester.getTopLeft(search).dy, closeTo(originalTop, .01));
       expect(search.hitTestable(), findsOneWidget);
       expect(
@@ -1090,7 +1090,7 @@ void main() {
         same(ModalRoute.of(tester.element(find.byType(UniversityCoursePanel)))),
       );
       await _tapVisible(tester, find.byKey(const ValueKey('course-add-alpha')));
-      expect(find.text('강의 방식을 직접 선택해 주세요.'), findsOneWidget);
+      expect(find.text('강의 방식을 직접 골라 주세요.'), findsOneWidget);
       expect(receivedModes, isEmpty);
       await _tapVisible(
         tester,
@@ -1154,7 +1154,7 @@ void main() {
       await tester.tap(find.text('대면 강의').last);
       await tester.pumpAndSettle();
       await _tapVisible(tester, find.byKey(const ValueKey('course-add-alpha')));
-      expect(find.text('강의를 추가하지 못했습니다. 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.text('강의를 추가하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
       expect(store.classes, isEmpty);
       expect(previews.length, 1);
       expect(find.text('대면 강의'), findsOneWidget);
@@ -1214,7 +1214,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(previews.last, isNull);
       expect(
-        find.text('선택한 학기의 학교 데이터가 없습니다. 직접 수업을 추가할 수 있습니다.'),
+        find.text('이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -1252,7 +1252,7 @@ void main() {
         tester,
         find.byKey(const ValueKey('course-add-boundary')),
       );
-      expect(find.text('강의 방식을 직접 선택해 주세요.'), findsOneWidget);
+      expect(find.text('강의 방식을 직접 골라 주세요.'), findsOneWidget);
       await _tapVisible(tester, find.byKey(const ValueKey('boundary')));
       expect(
         find.byKey(const ValueKey('course-details-boundary')),
@@ -1312,7 +1312,7 @@ void main() {
       await tester.tap(find.text('대면 강의').last);
       await tester.pumpAndSettle();
       await _tapVisible(tester, find.byKey(const ValueKey('course-add-alpha')));
-      expect(find.text('강의를 추가하지 못했습니다. 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.text('강의를 추가하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
       expect(find.text('대면 강의'), findsOneWidget);
       await _tapVisible(tester, find.byKey(const ValueKey('course-add-alpha')));
       expect(attempts, 2);
@@ -1529,7 +1529,7 @@ void main() {
       expect(find.byKey(const ValueKey('boundary')), findsOneWidget);
       expect(find.byKey(const ValueKey('video')), findsOneWidget);
       await _tapVisible(tester, find.byKey(const ValueKey('cross')));
-      expect(find.text('학과별 학점이 다릅니다. 원문을 확인해 주세요.'), findsOneWidget);
+      expect(find.text('학과마다 학점이 달라요. 학교 원문을 확인해 주세요.'), findsOneWidget);
       expect(find.text('컴퓨터과학과: 2'), findsOneWidget);
       expect(find.text('미디어학과: 3'), findsOneWidget);
       expect(find.textContaining('컴퓨터과학과 수강 안내'), findsOneWidget);
@@ -1562,7 +1562,7 @@ void main() {
       await tester.pumpAndSettle();
       await _tapVisible(tester, find.byKey(const ValueKey('alpha')));
       await _tapVisible(tester, find.byKey(const ValueKey('course-add-alpha')));
-      expect(find.text('강의 방식을 직접 선택해 주세요.'), findsOneWidget);
+      expect(find.text('강의 방식을 직접 골라 주세요.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1587,7 +1587,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('강의 목록을 불러오지 못했습니다.'), findsOneWidget);
+      expect(find.text('강의 목록을 불러오지 못했어요.'), findsOneWidget);
       await tester.tap(find.text('다시 시도'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('alpha')), findsOneWidget);

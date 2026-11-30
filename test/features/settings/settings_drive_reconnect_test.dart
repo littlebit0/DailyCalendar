@@ -15,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _email = 'student@example.com';
 const _syncFailure = '네트워크 연결을 확인한 뒤 다시 시도해 주세요.';
-const _noSession = 'Google 인증 세션이 없습니다. 다시 연결하면 자동 동기화가 재개됩니다.';
+const _noSession = 'Google 로그인 기록이 없어요. 다시 연결하면 자동 동기화를 이어가요.';
 
 class _Auth extends GoogleDriveAuthService {
   _Auth({required this.connectFails});

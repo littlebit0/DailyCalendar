@@ -176,7 +176,7 @@ void main() {
       university: 'smu',
       mismatchedCalendarSource: true,
     );
-    expect(find.text('학사일정을 불러오거나 저장하지 못했습니다. 기존 일정은 유지됩니다.'), findsOneWidget);
+    expect(find.text('학사일정을 불러오거나 저장하지 못했어요. 기존 일정은 그대로예요.'), findsOneWidget);
     expect(find.text('학사일정 확인'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -272,7 +272,7 @@ void main() {
       await back(tester);
       await open(tester, 'academic-lms-connection');
       expect(find.byType(LmsSettingsPage), findsOneWidget);
-      expect(find.text('Google 계정 로그인이 필요합니다.'), findsOneWidget);
+      expect(find.text('Google 계정으로 로그인해 주세요.'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('lms-local-login-configure')),
         findsNothing,
@@ -314,7 +314,7 @@ void main() {
           university == 'smu' ? findsOneWidget : findsNothing,
         );
         if (university == 'inje') {
-          expect(find.text('해당 대학의 LMS 연결은 아직 지원하지 않습니다.'), findsOneWidget);
+          expect(find.text('이 대학의 LMS 연결은 아직 지원하지 않아요.'), findsOneWidget);
         }
         expect(settings.load().academicProfile, before);
         expect(tester.takeException(), isNull);

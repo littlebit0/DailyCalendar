@@ -217,7 +217,7 @@ void main() {
       }),
     );
     await tester.pump(const Duration(seconds: 2));
-    expect(find.text('최신 데이터를 확인하지 못했습니다.'), findsNothing);
+    expect(find.text('최신 데이터를 확인하지 못했어요.'), findsNothing);
     expect(find.text('계속 기다리기'), findsOneWidget);
     await tester.tap(find.text('계속 기다리기'));
     await tester.pump();
@@ -240,7 +240,7 @@ void main() {
       }, onContinue: () => entered++),
     );
     await tester.pump(const Duration(seconds: 2));
-    expect(find.text('최신 데이터를 확인하는 데 시간이 걸리고 있습니다.'), findsOneWidget);
+    expect(find.text('최신 데이터를 확인하는 데 시간이 걸리고 있어요.'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('calendar'), findsNothing);
     operation.complete();
@@ -265,7 +265,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     operation.completeError(const SocketException('private.example.test'));
     await tester.pump();
-    expect(find.text('최신 데이터를 확인하지 못했습니다.'), findsOneWidget);
+    expect(find.text('최신 데이터를 확인하지 못했어요.'), findsOneWidget);
     expect(find.text('네트워크 연결을 확인한 뒤 다시 시도해 주세요.'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.textContaining('private.example.test'), findsNothing);
@@ -280,33 +280,33 @@ void main() {
   ) async {
     await tester.pumpWidget(app(() async => throw TimeoutException('private')));
     await tester.pump();
-    expect(find.text('최신 데이터를 확인하지 못했습니다.'), findsOneWidget);
+    expect(find.text('최신 데이터를 확인하지 못했어요.'), findsOneWidget);
     expect(find.text('네트워크 연결을 확인한 뒤 다시 시도해 주세요.'), findsOneWidget);
     expect(find.text('계속 기다리기'), findsNothing);
   });
 
   final categorizedErrors = <String, (Object, String)>{
     'expired authorization': (
-      const GoogleDriveAuthException('Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.'),
-      'Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.',
+      const GoogleDriveAuthException('Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.'),
+      'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.',
     ),
     'malformed data': (
       const FormatException('private source', 'private calendar JSON'),
-      '동기화 데이터의 형식을 확인하지 못했습니다. 다시 시도해 주세요.',
+      '동기화 데이터의 형식을 확인하지 못했어요. 다시 시도해 주세요.',
     ),
     'malformed timetable': (
       const GoogleDriveSyncException(
-        'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식입니다. 기존 데이터는 보존됩니다.',
+        'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
       ),
-      '동기화 데이터의 형식을 확인하지 못했습니다. 다시 시도해 주세요.',
+      '동기화 데이터의 형식을 확인하지 못했어요. 다시 시도해 주세요.',
     ),
     'unknown auth detail': (
       const GoogleDriveAuthException('private account@example.test'),
-      'Google Drive 연결을 확인해야 합니다. 기기에 저장된 데이터로 계속한 뒤 설정에서 연결 상태를 확인해 주세요.',
+      'Google Drive 연결을 확인해야 해요. 먼저 기기에 저장된 데이터로 계속해 주세요. 그다음 설정에서 연결 상태를 확인해 주세요.',
     ),
     'unknown error detail': (
       StateError('private event title'),
-      '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
     ),
   };
   for (final entry in categorizedErrors.entries) {
@@ -328,7 +328,7 @@ void main() {
         app(() => operation.future, onContinue: () => entered++),
       );
       await tester.pump(const Duration(seconds: 2));
-      await tester.tap(find.text('기기에 저장된 데이터로 계속'));
+      await tester.tap(find.text('이 기기로 계속'));
       await tester.pump();
       operation.complete();
       await tester.pump();
@@ -346,7 +346,7 @@ void main() {
     final widget = app(() => operation.future, onContinue: () => entered++);
     await tester.pumpWidget(widget);
     await tester.pump(const Duration(seconds: 2));
-    await tester.tap(find.text('기기에 저장된 데이터로 계속'));
+    await tester.tap(find.text('이 기기로 계속'));
     await tester.pump();
     operation.completeError(StateError('late network failure'));
     await tester.pump();

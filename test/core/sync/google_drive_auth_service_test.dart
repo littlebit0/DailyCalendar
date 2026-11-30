@@ -285,7 +285,7 @@ void main() {
           isA<GoogleDriveAuthException>().having(
             (error) => error.message,
             'message',
-            allOf(contains('SHA-1'), contains('Account reauth failed')),
+            allOf(contains('연결 설정이 맞지 않아요'), contains('Account reauth failed')),
           ),
         ),
       );
@@ -886,7 +886,7 @@ void main() {
         isA<GoogleDriveAuthException>().having(
           (error) => error.message,
           'message',
-          contains('계정이 다릅니다'),
+          contains('계정이 달라요'),
         ),
       ),
     );

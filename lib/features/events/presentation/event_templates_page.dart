@@ -30,7 +30,7 @@ class EventTemplatesPage extends ConsumerWidget {
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   context.tr(
-                    '저장된 템플릿이 없습니다. 일정 추가·수정 화면에서 \'템플릿으로 저장\'을 누르세요.',
+                    '저장된 템플릿이 없어요. 일정 추가·수정 화면에서 \'템플릿으로 저장\'을 눌러 주세요.',
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -178,7 +178,7 @@ class EventTemplatesPage extends ConsumerWidget {
         title: Text(context.tr('템플릿 삭제')),
         content: Text(
           context.tr(
-            '\'{name}\' 템플릿을 삭제할까요? 이미 추가한 일정은 그대로 남습니다.',
+            '\'{name}\' 템플릿을 삭제할까요? 이미 추가한 일정은 그대로 남아요.',
             args: {'name': template.name},
           ),
         ),
@@ -222,7 +222,7 @@ class EventTemplatesPage extends ConsumerWidget {
               context.tr(
                 error is EventTemplateUnavailable
                     ? error.message
-                    : '템플릿을 저장하지 못했습니다. 다시 시도해 주세요.',
+                    : '템플릿을 저장하지 못했어요. 다시 시도해 주세요.',
               ),
             ),
           ),

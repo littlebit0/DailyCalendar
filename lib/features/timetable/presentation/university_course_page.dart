@@ -274,7 +274,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
           if (!UniversitySupportPolicy.timetableAvailable(widget.university)) {
             return _CatalogMessage(
               icon: Icons.school_outlined,
-              message: context.tr('해당 대학의 학교 시간표는 현재 미지원입니다.'),
+              message: context.tr('이 대학의 학교 시간표는 아직 지원하지 않아요.'),
             );
           }
           // A replacement future can retain the previous school snapshot.
@@ -285,7 +285,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
           if (snapshot.hasError) {
             return _CatalogMessage(
               icon: Icons.cloud_off_outlined,
-              message: context.tr('강의 목록을 불러오지 못했습니다.'),
+              message: context.tr('강의 목록을 불러오지 못했어요.'),
               action: TextButton.icon(
                 onPressed: () {
                   final catalog = _loadCatalog();
@@ -779,7 +779,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                                   group.departments.any(
                                     (unit) => unit.affiliationUnconfirmed,
                                   )
-                                  ? Text(context.tr('소속 미확인 · 이름 기준 분류'))
+                                  ? Text(context.tr('소속을 확인하지 못해 이름으로 나눴어요'))
                                   : null,
                               expansionAnimationStyle:
                                   MediaQuery.disableAnimationsOf(context)
@@ -807,7 +807,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                               ],
                             ),
                         ] else
-                          Text(context.tr('공개된 학과 주관 정보가 없습니다.')),
+                          Text(context.tr('학교가 공개한 주관 학과 정보가 없어요.')),
                         CheckboxListTile(
                           key: const ValueKey('course-hide-conflicts'),
                           value: _hideConflicts,
@@ -833,8 +833,8 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         : Icons.search_off,
                     message: context.tr(
                       all.isEmpty
-                          ? '선택한 학기의 학교 데이터가 없습니다. 직접 수업을 추가할 수 있습니다.'
-                          : '검색 결과가 없습니다.',
+                          ? '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.'
+                          : '검색 결과가 없어요.',
                     ),
                     action: all.isEmpty
                         ? null
@@ -990,7 +990,7 @@ class _CourseDetailsState extends State<_CourseDetails>
             )
           else ...[
             Text(
-              context.tr('학과별 학점이 다릅니다. 원문을 확인해 주세요.'),
+              context.tr('학과마다 학점이 달라요. 학교 원문을 확인해 주세요.'),
               style: theme.textTheme.bodySmall,
             ),
             for (final entry in course.departmentCredits.entries)
@@ -1013,7 +1013,7 @@ class _CourseDetailsState extends State<_CourseDetails>
             const SizedBox(height: 10),
             Text(
               context.tr(
-                '시간표에 배치할 수 있는 시간 정보가 없습니다. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.',
+                '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.',
               ),
               key: ValueKey('course-schedule-unavailable-${course.sourceId}'),
               style: theme.textTheme.bodySmall,
@@ -1022,7 +1022,7 @@ class _CourseDetailsState extends State<_CourseDetails>
           if (course.canAddToTimetable && !course.hasSchedulableMeetings) ...[
             const SizedBox(height: 10),
             Text(
-              context.tr('요일·시각이 없는 강좌입니다. 추가하면 시간표 아래 원격·시간 미정 강좌에 표시됩니다.'),
+              context.tr('요일·시각이 없는 강좌예요. 추가하면 시간표 아래 원격·시간 미정 강좌에 보여요.'),
               key: ValueKey('course-untimed-${course.sourceId}'),
               style: theme.textTheme.bodySmall,
             ),
@@ -1057,7 +1057,7 @@ class _CourseDetailsState extends State<_CourseDetails>
                 labelText: context.tr('기본 강의 방식'),
                 border: const OutlineInputBorder(),
                 errorText: _modeRequired
-                    ? context.tr('강의 방식을 직접 선택해 주세요.')
+                    ? context.tr('강의 방식을 직접 골라 주세요.')
                     : null,
                 errorMaxLines: 2,
                 contentPadding: const EdgeInsets.all(12),
@@ -1081,14 +1081,14 @@ class _CourseDetailsState extends State<_CourseDetails>
             ),
             const SizedBox(height: 10),
             Text(
-              context.tr('추가 전 실제 수강 내역과 시간을 확인해 주세요.'),
+              context.tr('추가하기 전에 실제 수강 내역과 시간을 확인해 주세요.'),
               style: theme.textTheme.bodySmall,
             ),
           ],
           if (_addFailed && !widget.added) ...[
             const SizedBox(height: 8),
             Text(
-              context.tr('강의를 추가하지 못했습니다. 다시 시도해 주세요.'),
+              context.tr('강의를 추가하지 못했어요. 다시 시도해 주세요.'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.error,
               ),
@@ -1206,7 +1206,7 @@ class _CourseCard extends StatelessWidget {
                         ),
                       if (!course.hasSchedulableMeetings)
                         Text(
-                          context.tr('시간 확인 필요'),
+                          context.tr('시간 확인이 필요해요'),
                           style: theme.textTheme.bodySmall,
                         ),
                       if (added || conflicting)

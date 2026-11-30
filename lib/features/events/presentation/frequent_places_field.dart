@@ -99,7 +99,7 @@ class _FrequentPlacesFieldState extends State<FrequentPlacesField> {
         if (_failed)
           TextButton(
             onPressed: _load,
-            child: Text(context.tr('장소 추천을 불러오지 못했습니다. 다시 시도')),
+            child: Text(context.tr('장소 추천을 불러오지 못했어요. 다시 시도')),
           ),
       ],
     );

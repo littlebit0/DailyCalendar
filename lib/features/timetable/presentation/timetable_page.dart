@@ -29,7 +29,7 @@ Future<bool> _save(BuildContext context, Future<void> Function() action) async {
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('시간표를 저장하지 못했습니다. 다시 시도해 주세요.'))),
+        SnackBar(content: Text(context.tr('시간표를 저장하지 못했어요. 다시 시도해 주세요.'))),
       );
     }
     return false;
@@ -233,7 +233,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                           ),
                                         },
                                       )
-                                    : '${context.tr('학기 기간 설정')} · ${context.tr('기간을 설정하면 주·일간 스케줄에 수업이 표시됩니다.')}',
+                                    : '${context.tr('학기 기간 설정')} · ${context.tr('기간을 설정하면 주·일간 일정에 수업이 보여요.')}',
                                 style: theme.textTheme.bodySmall,
                               ),
                             ),
@@ -298,7 +298,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             ? Center(
                                 child: Text(
                                   context.tr(
-                                    '시간표 데이터를 읽지 못했습니다. 기존 데이터는 보존됩니다.',
+                                    '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.',
                                   ),
                                 ),
                               )
@@ -330,10 +330,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             child: Text(
                               context.tr(
                                 showWeekChanges
-                                    ? '수업을 눌러 해당 날짜의 강의 방식이나 휴강을 변경하세요.'
+                                    ? '수업을 눌러 그날의 강의 방식이나 휴강을 바꿔요.'
                                     : store.hasPendingSync
-                                    ? '시간표 Google Drive 동기화 대기 중'
-                                    : '시간표는 Google Drive로 동기화됩니다.',
+                                    ? '시간표를 Google Drive에 맞추는 중이에요.'
+                                    : '시간표는 Google Drive에 저장돼요.',
                               ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -912,7 +912,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                 controller: _title,
                 decoration: InputDecoration(labelText: context.tr('과목명')),
                 validator: (s) => s == null || s.trim().isEmpty
-                    ? context.tr('필수 항목입니다.')
+                    ? context.tr('꼭 입력해 주세요.')
                     : null,
               ),
               TextFormField(
@@ -1057,7 +1057,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                 FormField<void>(
                   validator: (_) => start < end
                       ? null
-                      : context.tr('종료 시간은 시작 시간보다 늦어야 합니다.'),
+                      : context.tr('종료 시간은 시작 시간보다 늦어야 해요.'),
                   builder: (state) => state.hasError
                       ? Text(
                           state.errorText!,
@@ -1133,7 +1133,7 @@ class _ClassEditorState extends State<_ClassEditor> {
         : previous?.overrides ?? const {};
     void reportDeleted() {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('다른 기기에서 삭제된 수업이라 저장하지 않았습니다.'))),
+        SnackBar(content: Text(context.tr('다른 기기에서 지운 수업이라 저장하지 않았어요.'))),
       );
       setState(() => _busy = false);
     }
@@ -1154,7 +1154,7 @@ class _ClassEditorState extends State<_ClassEditor> {
           title: Text(context.tr('요일 변경')),
           content: Text(
             context.tr(
-              '요일을 바꾸면 이 수업의 휴강·수업 방식 변경 {count}건을 새 요일에 적용할 수 없어 삭제됩니다. 계속할까요?',
+              '요일을 바꾸면 이 수업의 휴강·수업 방식 변경 {count}건이 지워져요. 새 요일에는 적용할 수 없어요. 계속할까요?',
               args: {'count': '${lost.length}'},
             ),
           ),
@@ -1208,7 +1208,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('수업 삭제')),
-        content: Text(context.tr('이 수업과 회차 변경을 삭제할까요?')),
+        content: Text(context.tr('이 수업과 회차별 변경을 삭제할까요?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

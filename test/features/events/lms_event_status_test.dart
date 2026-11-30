@@ -37,7 +37,7 @@ LmsEventMetadata _lecture() => LmsEventMetadata(
   requiredLearningSeconds: 3000,
 );
 
-const _note = '일부 학습 정보를 이번에 확인하지 못해 위 학습 정보는 이전에 확인한 값일 수 있습니다.';
+const _note = '일부 학습 정보를 확인하지 못했어요. 위 정보는 이전 값일 수 있어요.';
 
 void main() {
   setUpAll(initializeDateFormatting);

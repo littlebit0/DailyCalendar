@@ -210,7 +210,7 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
           SnackBar(
             content: Text(
               context.tr(
-                '저장된 학교 로그인 정보나 Siri 작업 기록을 모두 지우지 못했습니다. 다음 실행에서 다시 시도합니다.',
+                '저장된 학교 로그인 정보나 Siri 작업 기록을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
               ),
             ),
           ),
@@ -371,14 +371,14 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                         Text(
                           switch (lockMethod) {
                             AppLockMethod.noPin => context.tr(
-                              '잠금 상태에서는 화면을 볼 수 없습니다.',
+                              '잠금 상태에서는 화면을 볼 수 없어요.',
                             ),
                             AppLockMethod.appPin when _pinRecoveryRequired =>
                               context.tr('PIN 재설정'),
                             AppLockMethod.appPin when !_pinEntryVisible =>
-                              context.tr('잠금 상태입니다.'),
+                              context.tr('잠겨 있어요.'),
                             AppLockMethod.appPin => context.tr('PIN 입력'),
-                            AppLockMethod.system => context.tr('잠금 상태입니다.'),
+                            AppLockMethod.system => context.tr('잠겨 있어요.'),
                           },
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.titleLarge,
@@ -393,7 +393,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                               key: const ValueKey('show-pin-entry-button'),
                               onPressed: _checking ? null : _showPinEntry,
                               icon: const Icon(Icons.password_outlined),
-                              label: Text(context.tr('비밀번호를 통해 잠금해제')),
+                              label: Text(context.tr('PIN으로 잠금 풀기')),
                             ),
                             if (_error.isNotEmpty) ...[
                               const SizedBox(height: 12),
@@ -428,7 +428,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                         ] else if (lockMethod == AppLockMethod.system) ...[
                           Text(
                             context.tr(
-                              '기기의 Face ID, Touch ID 또는 시스템 비밀번호로 확인합니다.',
+                              '기기의 Face ID, Touch ID, 암호로 확인해요.',
                             ),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
@@ -439,7 +439,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                                 ? null
                                 : _trySystemAuthentication,
                             icon: const Icon(Icons.lock_open_outlined),
-                            label: Text(context.tr('시스템 잠금으로 해제')),
+                            label: Text(context.tr('기기 잠금으로 풀기')),
                           ),
                           if (_error.isNotEmpty) ...[
                             const SizedBox(height: 12),
@@ -509,7 +509,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
         if (SettingsRepository.isSecureStorageKeyLost(error)) {
           _pinRecoveryRequired = true;
         } else {
-          _error = context.tr('보안 저장소를 확인하지 못했습니다. 다시 입력해 주세요.');
+          _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
         }
       });
     }
@@ -629,8 +629,8 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       } else {
         setState(() {
           _error = keepInputOnFailure
-              ? context.tr('PIN을 계속 입력하거나 지워서 다시 입력하세요.')
-              : context.tr('PIN이 일치하지 않습니다.');
+              ? context.tr('PIN을 계속 입력하거나 지운 뒤 다시 입력해 주세요.')
+              : context.tr('PIN이 일치하지 않아요.');
           if (!keepInputOnFailure) _pin = '';
         });
       }
@@ -645,8 +645,8 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
           return;
         }
         _error = updatingMetadata
-            ? context.tr('PIN 설정을 저장하지 못했습니다. 다시 입력해 주세요.')
-            : context.tr('보안 저장소를 확인하지 못했습니다. 다시 입력해 주세요.');
+            ? context.tr('PIN 설정을 저장하지 못했어요. 다시 입력해 주세요.')
+            : context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
       });
     } finally {
       if (isCurrent()) {
@@ -672,7 +672,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       }
     });
     final authenticated = await _biometricAuth.authenticate(
-      localizedReason: context.tr('Daily 잠금을 해제하려면 인증이 필요합니다.'),
+      localizedReason: context.tr('Daily 잠금을 풀려면 본인 확인이 필요해요.'),
       allowDeviceCredentials: true,
     );
     if (!mounted) {
@@ -683,7 +683,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       if (authenticated) {
         _unlocked = true;
       } else {
-        _error = context.tr('시스템 인증을 완료하지 못했습니다.');
+        _error = context.tr('기기 잠금 확인을 완료하지 못했어요.');
       }
     });
   }
@@ -700,11 +700,11 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     final authenticated = defaultTargetPlatform == TargetPlatform.macOS
         ? await _biometricAuth.authenticateWithBiometricsOrCompanion(
             localizedReason: context.tr(
-              'Touch ID 또는 Apple Watch로 Daily PIN 잠금을 해제합니다.',
+              'Touch ID 또는 Apple Watch로 Daily PIN 잠금을 풀어요.',
             ),
           )
         : await _biometricAuth.authenticate(
-            localizedReason: context.tr('Daily PIN 잠금을 생체인식으로 해제합니다.'),
+            localizedReason: context.tr('생체인식으로 Daily PIN 잠금을 풀어요.'),
           );
     if (!mounted) {
       return;
@@ -714,7 +714,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       if (authenticated) {
         _unlocked = true;
       } else {
-        _error = context.tr('생체인식을 완료하지 못했습니다. PIN을 입력해 주세요.');
+        _error = context.tr('생체인식을 완료하지 못했어요. PIN을 입력해 주세요.');
         _pinEntryVisible = true;
       }
     });
@@ -738,7 +738,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       return [
         Text(
           context.tr(
-            confirming ? 'PIN을 한 번 더 입력하세요.' : '4자리 이상의 새 PIN을 입력하세요.',
+            confirming ? 'PIN을 한 번 더 입력해 주세요.' : '4자리 이상의 새 PIN을 입력해 주세요.',
           ),
           textAlign: TextAlign.center,
         ),
@@ -778,7 +778,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
         .isSupportedPlatform;
     return [
       Text(
-        context.tr('저장된 PIN을 읽을 수 없습니다. 본인 확인 후 새 PIN을 설정하세요.'),
+        context.tr('저장된 PIN을 읽지 못했어요. 본인 확인 후 새 PIN을 설정해 주세요.'),
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodyMedium,
       ),
@@ -820,7 +820,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
   /// Unlocks nothing: a verified identity only opens the new-PIN entry.
   Future<void> _verifyPinRecovery(_PinRecoveryMethod method) async {
     if (_checking || _unlocked) return;
-    final deviceReason = context.tr('Daily PIN을 다시 설정하려면 인증이 필요합니다.');
+    final deviceReason = context.tr('Daily PIN을 다시 설정하려면 본인 확인이 필요해요.');
     setState(() {
       _checking = true;
       _error = '';
@@ -865,8 +865,8 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       } else if (verified == false) {
         _error = context.tr(
           method == _PinRecoveryMethod.device
-              ? '시스템 인증을 완료하지 못했습니다.'
-              : '연결된 계정으로 확인하지 못했습니다.',
+              ? '기기 잠금 확인을 완료하지 못했어요.'
+              : '연결된 계정으로 확인하지 못했어요.',
         );
       }
     });
@@ -908,7 +908,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     if (firstPin == null) {
       setState(() {
         if (_pin.length < 4) {
-          _error = context.tr('PIN은 4자리 이상이어야 합니다.');
+          _error = context.tr('PIN은 4자리 이상이어야 해요.');
         } else {
           _recoveryFirstPin = _pin;
           _pin = '';
@@ -920,7 +920,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     if (_pin != firstPin) {
       setState(() {
         _pin = '';
-        _error = context.tr('PIN이 일치하지 않습니다. 다시 입력하세요.');
+        _error = context.tr('PIN이 일치하지 않아요. 다시 입력해 주세요.');
       });
       return;
     }
@@ -949,7 +949,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       if (!mounted || generation != _pinVerificationGeneration) return;
       setState(() {
         _pin = '';
-        _error = context.tr('PIN 설정을 저장하지 못했습니다. 다시 입력해 주세요.');
+        _error = context.tr('PIN 설정을 저장하지 못했어요. 다시 입력해 주세요.');
       });
     } finally {
       if (mounted && generation == _pinVerificationGeneration) {
@@ -1258,7 +1258,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            context.tr('이전 위젯 작업의 반복 회차를 확인할 수 없습니다. 새로고침된 위젯에서 다시 선택해 주세요.'),
+            context.tr('이전 위젯 작업의 반복 일정을 찾지 못했어요. 새로 고친 위젯에서 다시 선택해 주세요.'),
           ),
         ),
       );
@@ -1335,7 +1335,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
         if (showFailure && mounted) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(
-              content: Text(context.tr('일정은 저장했으며 클라우드 동기화는 연결 후 재시도됩니다.')),
+              content: Text(context.tr('일정은 저장했어요. 연결되면 기기 간 맞추기를 다시 시도해요.')),
             ),
           );
         }
@@ -1345,7 +1345,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       if (showFailure && mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
-            content: Text(context.tr('일정은 저장했지만 알림 또는 동기화 처리가 보류되었습니다.')),
+            content: Text(context.tr('일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.')),
           ),
         );
       }
@@ -1429,7 +1429,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            context.tr('일정 변경은 저장됐습니다. 알림·동기화 등 일부 후속 처리를 완료하지 못했습니다.'),
+            context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
           ),
           action: SnackBarAction(
             label: context.tr('다시 시도'),

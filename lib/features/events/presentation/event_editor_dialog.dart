@@ -320,7 +320,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                           const SizedBox(height: 8),
                           Text(
                             context.tr(
-                              '제목·마감·제출 상태는 학교에서 갱신됩니다. Daily의 메모·분류·알림·완료 표시는 별도로 유지됩니다.',
+                              '제목·마감·제출 상태는 학교에서 새로 가져와요. Daily의 메모·분류·알림·완료 표시는 따로 보관돼요.',
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -334,7 +334,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                               prefixIcon: const Icon(Icons.title_rounded),
                               errorText:
                                   _validationTarget == _ValidationTarget.title
-                                  ? context.tr('제목을 입력하세요.')
+                                  ? context.tr('제목을 입력해 주세요.')
                                   : null,
                             ),
                             autofocus: false,
@@ -415,7 +415,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                           decoration: InputDecoration(
                             labelText: context.tr('분류'),
                             errorText: _selectedCategory == null
-                                ? context.tr('기존 분류가 없습니다. 분류를 다시 선택해 주세요.')
+                                ? context.tr('기존 분류가 없어요. 분류를 다시 선택해 주세요.')
                                 : null,
                             prefixIcon: const Icon(Icons.category_outlined),
                           ),
@@ -497,7 +497,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             child: Padding(
                               padding: const EdgeInsets.only(top: 6),
                               child: Text(
-                                context.tr('종일 일정은 설정의 종일 알림 시간을 기준으로 예약됩니다.'),
+                                context.tr('종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.'),
                                 style: Theme.of(context).textTheme.labelSmall,
                               ),
                             ),
@@ -660,7 +660,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                           },
                           title: Text(context.tr('D-day 표시')),
                           subtitle: Text(
-                            context.tr('달력과 일정 목록에 D-day를 함께 표시합니다.'),
+                            context.tr('달력과 일정 목록에 D-day를 함께 보여 줘요.'),
                           ),
                           contentPadding: EdgeInsets.zero,
                         ),
@@ -694,7 +694,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             title: Text(context.tr('다음 날에도 표시')),
                             subtitle: Text(
                               context.tr(
-                                '월간 캘린더와 목록에서 이 일정이 걸친 날짜마다 표시합니다. 끄면 시작 날짜에만 표시하고, 스케줄 보기는 바뀌지 않습니다.',
+                                '월간 캘린더와 목록에서 이 일정이 걸친 날짜마다 보여 줘요. 끄면 시작 날짜에만 보여 주고, 스케줄 보기는 바뀌지 않아요.',
                               ),
                             ),
                             contentPadding: EdgeInsets.zero,
@@ -1062,7 +1062,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       _showValidation(
         error is EventTemplateUnavailable
             ? context.tr(error.message)
-            : context.tr('템플릿으로 일정을 추가하지 못했습니다. 다시 시도해 주세요.'),
+            : context.tr('템플릿으로 일정을 추가하지 못했어요. 다시 시도해 주세요.'),
         target: _ValidationTarget.title,
       );
       return;
@@ -1070,7 +1070,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final message = context.tr(
-      '\'{name}\' 일정을 추가했습니다.',
+      '\'{name}\' 일정을 추가했어요.',
       args: {'name': template.title},
     );
     Navigator.of(context).pop();
@@ -1088,7 +1088,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
         _showValidation(
           error is EventTemplateUnavailable
               ? context.tr(error.message)
-              : context.tr('템플릿을 저장하지 못했습니다. 다시 시도해 주세요.'),
+              : context.tr('템플릿을 저장하지 못했어요. 다시 시도해 주세요.'),
           target: _ValidationTarget.title,
         );
       }
@@ -1107,7 +1107,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     final category = _selectedCategory;
     if (category == null) {
       _showValidation(
-        context.tr('기존 분류가 없습니다. 분류를 다시 선택해 주세요.'),
+        context.tr('기존 분류가 없어요. 분류를 다시 선택해 주세요.'),
         target: _ValidationTarget.category,
       );
       return null;
@@ -1115,14 +1115,14 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       _showValidation(
-        context.tr('제목을 입력해야 일정을 저장할 수 있습니다.'),
+        context.tr('제목을 입력해야 일정을 저장할 수 있어요.'),
         target: _ValidationTarget.title,
       );
       return null;
     }
     if (_endDate.isBefore(_startDate)) {
       _showValidation(
-        context.tr('종료일은 시작일과 같거나 이후여야 합니다.'),
+        context.tr('종료일은 시작일과 같거나 이후여야 해요.'),
         target: _ValidationTarget.date,
       );
       return null;
@@ -1151,14 +1151,14 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
           );
     if (!_isLms && !endAt.isAfter(startAt)) {
       _showValidation(
-        context.tr('종료 시간은 시작 시간보다 늦어야 합니다.'),
+        context.tr('종료 시간은 시작 시간보다 늦어야 해요.'),
         target: _ValidationTarget.time,
       );
       return null;
     }
     if (_frequency != RecurrenceFrequency.none && _recurrenceInterval < 1) {
       _showValidation(
-        context.tr('반복 간격은 1 이상이어야 합니다.'),
+        context.tr('반복 간격은 1 이상이어야 해요.'),
         target: _ValidationTarget.recurrence,
       );
       return null;
@@ -1269,31 +1269,31 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
 
   String get _alarmSubtitle {
     if (_frequency != RecurrenceFrequency.none) {
-      return context.tr('반복 알람은 추후 루틴 기능에서 사용할 수 있습니다.');
+      return context.tr('반복 알람은 나중에 루틴 기능에서 쓸 수 있어요.');
     }
     if (_alarmStateLoading) {
-      return context.tr('알람 지원 상태를 확인하고 있습니다.');
+      return context.tr('알람 지원 상태를 확인하고 있어요.');
     }
     final isMacOS = defaultTargetPlatform == TargetPlatform.macOS;
     return switch (_alarmState) {
       AlarmAuthorizationState.unsupported => context.tr(
-        '이 운영체제에서는 일정 알람을 사용할 수 없습니다.',
+        '이 기기에서는 일정 알람을 쓸 수 없어요.',
       ),
       AlarmAuthorizationState.denied => context.tr(
-        '시스템 설정에서 Daily의 알람 권한을 허용해야 합니다.',
+        '시스템 설정에서 Daily의 알람 권한을 허용해 주세요.',
       ),
       AlarmAuthorizationState.notDetermined =>
         isMacOS
-            ? context.tr('켜면 macOS 알림 권한을 요청하고 시작 시각에 시스템 알림을 전달합니다.')
-            : context.tr('켜면 시스템 알람 권한을 요청하고 정시 알림을 알람으로 대체합니다.'),
+            ? context.tr('켜면 macOS 알림 권한을 묻고, 시작 시각에 알림을 보내요.')
+            : context.tr('켜면 알람 권한을 묻고, 정시 알림을 알람으로 바꿔요.'),
       AlarmAuthorizationState.authorized =>
         isMacOS
             ? (_allDay || _alarmCustomTimes.isNotEmpty || !_onlyBaseAlarm
-                  ? context.tr('선택한 시각에 소리와 다시 알림이 있는 macOS 시스템 알림을 전달합니다.')
-                  : context.tr('시작 시각에 소리와 다시 알림이 있는 macOS 시스템 알림을 전달합니다.'))
+                  ? context.tr('선택한 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.')
+                  : context.tr('시작 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.'))
             : (_allDay || _alarmCustomTimes.isNotEmpty || !_onlyBaseAlarm
-                  ? context.tr('선택한 시각에 시스템 알람이 울립니다.')
-                  : context.tr('시작 시각의 정시 알림을 시스템 알람으로 대체합니다.')),
+                  ? context.tr('선택한 시각에 시스템 알람이 울려요.')
+                  : context.tr('시작 시각 알림을 시스템 알람으로 바꿔요.')),
     };
   }
 
@@ -1442,14 +1442,14 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             ),
           if (_alarmCustomTimes.isNotEmpty)
             Text(
-              context.tr('일정 시각을 바꿔도 지정한 알람 시각은 유지됩니다.'),
+              context.tr('일정 시각을 바꿔도 정한 알람 시각은 그대로예요.'),
               style: Theme.of(context).textTheme.labelSmall,
             ),
           if (passed > 0)
             Text(
               passed == fireTimes.length
-                  ? context.tr('지난 시각이라 알람이 울리지 않습니다.')
-                  : context.tr('지난 시각의 알람은 울리지 않습니다.'),
+                  ? context.tr('지난 시각이라 알람이 울리지 않아요.')
+                  : context.tr('지난 시각의 알람은 울리지 않아요.'),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: Theme.of(context).colorScheme.error,
               ),
@@ -1708,9 +1708,9 @@ Future<int?> _showNumberDialog({
           if (value == null || value < minValue) {
             setState(() {
               errorText = minValue == 0
-                  ? context.tr('0 이상의 숫자를 입력하세요.')
+                  ? context.tr('0 이상의 숫자를 입력해 주세요.')
                   : context.tr(
-                      '{count} 이상의 숫자를 입력하세요.',
+                      '{count} 이상의 숫자를 입력해 주세요.',
                       args: {'count': minValue},
                     );
             });

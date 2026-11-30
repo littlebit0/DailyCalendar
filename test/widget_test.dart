@@ -558,14 +558,14 @@ void main() {
     // Typing starts the (debounced) search.
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.text('검색하지 못했습니다. 다시 시도해 주세요.'), findsOneWidget);
-    expect(find.text('검색 결과가 없습니다.'), findsNothing);
+    expect(find.text('검색하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    expect(find.text('검색 결과가 없어요.'), findsNothing);
 
     await tester.tap(find.text('다시 시도'));
     await tester.pumpAndSettle();
     expect(repository.searchCalls, greaterThanOrEqualTo(2));
-    expect(find.text('검색하지 못했습니다. 다시 시도해 주세요.'), findsNothing);
-    expect(find.text('검색 결과가 없습니다.'), findsOneWidget);
+    expect(find.text('검색하지 못했어요. 다시 시도해 주세요.'), findsNothing);
+    expect(find.text('검색 결과가 없어요.'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -2242,7 +2242,7 @@ void main() {
           attempts[attempt].complete(null);
           await tester.pumpAndSettle();
           expect(find.text('Google 연결 중'), findsNothing);
-          expect(find.text('Google 로그인 창을 여는 중입니다.'), findsNothing);
+          expect(find.text('Google 로그인 창을 여는 중이에요.'), findsNothing);
           expect(find.textContaining('취소되었습니다'), findsNothing);
           final button = find.ancestor(
             of: find.text(label),
@@ -2604,7 +2604,7 @@ void main() {
 
       expect(authService.cancelPendingSignInCalls, 1);
       expect(
-        find.text('Google Drive 연결이 취소되었습니다. 다시 연결할 수 있습니다.'),
+        find.text('Google Drive 연결을 취소했어요. 다시 연결할 수 있어요.'),
         findsOneWidget,
       );
       expect(
@@ -4931,7 +4931,7 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
-    expect(find.text('PIN 설정을 저장하지 못했습니다. 다시 입력해 주세요.'), findsOneWidget);
+    expect(find.text('PIN 설정을 저장하지 못했어요. 다시 입력해 주세요.'), findsOneWidget);
     expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
     secureStorage.failWrite = false;
     for (final digit in ['1', '3', '5', '7', '9']) {
@@ -5082,7 +5082,7 @@ void main() {
       await tester.pump();
     }
     await tester.pumpAndSettle();
-    expect(find.text('보안 저장소를 확인하지 못했습니다. 다시 입력해 주세요.'), findsOneWidget);
+    expect(find.text('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.'), findsOneWidget);
     expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
     expect(tester.takeException(), isNull);
     secureStorage.failRead = false;
@@ -5179,7 +5179,7 @@ void main() {
       await tester.tap(deviceButton);
       await tester.pumpAndSettle();
       expect(deviceAuth.calls, 1);
-      expect(find.text('시스템 인증을 완료하지 못했습니다.'), findsOneWidget);
+      expect(find.text('기기 잠금 확인을 완료하지 못했어요.'), findsOneWidget);
       expect(lockScreen, findsOneWidget);
       expect(
         find.byKey(const ValueKey('pin-recovery-continue-button')),
@@ -5204,7 +5204,7 @@ void main() {
         find.byKey(const ValueKey('pin-recovery-continue-button')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('PIN은 4자리 이상이어야 합니다.'), findsOneWidget);
+      expect(find.text('PIN은 4자리 이상이어야 해요.'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.backspace_outlined));
       await tester.pump();
       expect(storage.deleteAllCalls, 0);
@@ -5300,13 +5300,13 @@ void main() {
 
       await tester.tap(googleButton);
       await tester.pumpAndSettle();
-      expect(find.text('연결된 계정으로 확인하지 못했습니다.'), findsOneWidget);
+      expect(find.text('연결된 계정으로 확인하지 못했어요.'), findsOneWidget);
       expect(lockScreen, findsOneWidget);
 
       chosen = null; // cancelled
       await tester.tap(googleButton);
       await tester.pumpAndSettle();
-      expect(find.text('연결된 계정으로 확인하지 못했습니다.'), findsNothing);
+      expect(find.text('연결된 계정으로 확인하지 못했어요.'), findsNothing);
       expect(googleButton, findsOneWidget);
 
       chosen = const GoogleDriveAccount(email: 'Owner@Example.com');
@@ -5385,7 +5385,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
-    expect(find.text('잠금 상태입니다.'), findsOneWidget);
+    expect(find.text('잠겨 있어요.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
     await tester.pump();
     for (final digit in ['1', '3', '5', '7', '9']) {
@@ -5452,7 +5452,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
     expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
-    expect(find.text('잠금 상태에서는 화면을 볼 수 없습니다.'), findsOneWidget);
+    expect(find.text('잠금 상태에서는 화면을 볼 수 없어요.'), findsOneWidget);
     expect(find.text('잠금 해제'), findsNothing);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -5497,7 +5497,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('잠금 상태입니다.'), findsOneWidget);
+    expect(find.text('잠겨 있어요.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
     await tester.pump();
     for (final key in [
@@ -5782,7 +5782,7 @@ void main() {
     (
       false,
       const GoogleDriveAuthException(
-        'Google Drive 권한 승인이 완료되지 않았습니다. 승인 창을 닫았다면 다시 연결해 주세요.',
+        'Google Drive 권한 승인이 끝나지 않았어요. 승인 창을 닫았다면 다시 연결해 주세요.',
         timedOut: true,
       ),
     ),
@@ -5864,7 +5864,7 @@ void main() {
         startupCompletion: completion.future,
         startErrors: [
           const GoogleDriveAuthException(
-            'Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.',
+            'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.',
           ),
         ],
       );
@@ -5889,7 +5889,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(
-        find.text('Google Drive 연결이 만료되었습니다. 다시 연결해 주세요.'),
+        find.text('Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.'),
         findsOneWidget,
       );
       expect(find.text('다시 시도'), findsOneWidget);
@@ -6056,9 +6056,9 @@ void main() {
           find.byWidgetPredicate(
             (widget) =>
                 widget is Text &&
-                (widget.data == '버전 2.7.1 (1) · 더블 클릭하여 Github 확인하기' ||
+                (widget.data == '버전 2.7.1 (1) · 더블 클릭해서 GitHub 보기' ||
                     widget.semanticsLabel ==
-                        '버전 2.7.1 (1) · 더블 클릭하여 Github 확인하기'),
+                        '버전 2.7.1 (1) · 더블 클릭해서 GitHub 보기'),
           ),
           findsOneWidget,
         );
@@ -6439,7 +6439,7 @@ void main() {
       // The failed save is reported on screen (#916), not thrown out of the control.
       expect(saveError, isNull);
       await tester.pumpAndSettle();
-      expect(find.text('선택을 저장하지 못했습니다. 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.text('선택을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
       expect(container.read(appSettingsProvider).weekStartsOnMonday, isFalse);
       expect(settingsRepository.load().weekStartsOnMonday, isFalse);
       expect(tester.widget<SwitchListTile>(lunarToggle).value, isFalse);
@@ -6519,7 +6519,7 @@ void main() {
       settingsRepository.releasePendingSave();
       await tester.pump();
       await tester.pump();
-      expect(find.text('선택을 저장하지 못했습니다. 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.text('선택을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
       // The newer lunar choice is still saving and must not flip back.
       expect(tester.widget<SwitchListTile>(lunarToggle).value, isFalse);
 
@@ -6956,7 +6956,7 @@ void main() {
     expect(find.byIcon(Icons.notifications_outlined), findsOneWidget);
     expect(find.byIcon(Icons.account_circle_outlined), findsOneWidget);
     expect(find.byKey(const ValueKey('siri-shortcut-setup')), findsOneWidget);
-    const siriDescription = '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용합니다.';
+    const siriDescription = '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.';
     final responsiveDescription = find.byWidgetPredicate(
       (widget) => widget is Text && widget.semanticsLabel == siriDescription,
     );
@@ -7081,7 +7081,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '삭제'));
     await tester.pumpAndSettle();
     expect(analytics.deleteCalls, 1);
-    expect(find.text('전송 대기 분석 데이터를 삭제했습니다.'), findsOneWidget);
+    expect(find.text('전송 대기 분석 데이터를 삭제했어요.'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -7215,7 +7215,7 @@ void main() {
       await tester.pump();
     }
     await tester.pumpAndSettle();
-    expect(find.text('보안 저장소를 확인하지 못했습니다. 다시 입력해 주세요.'), findsOneWidget);
+    expect(find.text('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.'), findsOneWidget);
     expect(tester.takeException(), isNull);
     secureStorage.failRead = false;
     for (final digit in ['1', '3', '5', '7', '9']) {
@@ -7286,7 +7286,7 @@ void main() {
         await tester.pump();
       }
       await tester.pumpAndSettle();
-      expect(find.text('선택을 저장하지 못했습니다. 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.text('선택을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
       expect(settingsRepository.load().appLockEnabled, isTrue);
       expect(await settingsRepository.verifyAppLockPin('13579'), isTrue);
       expect(tester.takeException(), isNull);
@@ -7364,7 +7364,7 @@ void main() {
         await tester.pump();
       }
       await tester.pumpAndSettle();
-      expect(find.text('선택을 저장하지 못했습니다. 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.text('선택을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
       expect(settingsRepository.load().appLockEnabled, isTrue);
       expect(await settingsRepository.verifyAppLockPin('13579'), isTrue);
       expect(tester.takeException(), isNull);
@@ -7793,7 +7793,7 @@ void main() {
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
 
-    expect(find.text('선택을 저장하지 못했습니다. 다시 시도해 주세요.'), findsOneWidget);
+    expect(find.text('선택을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
     expect(
       settingsRepository.load().categories.map((c) => (c.id, c.label)),
       before.map((c) => (c.id, c.label)),
@@ -9232,7 +9232,7 @@ void main() {
       expect(settingsRepository.deviceSecretCleanupPending, cleanupFails);
       // Shown on the welcome screen, after the settings screen is gone.
       expect(
-        find.textContaining('다음 실행에서 다시 시도합니다'),
+        find.textContaining('다음에 앱을 열 때 다시 시도해요'),
         cleanupFails ? findsOneWidget : findsNothing,
       );
       expect(siriLogCalls, cleanupFails ? ['clearLogs'] : isEmpty);
@@ -9492,7 +9492,7 @@ void main() {
       }
       expect(inPanel('월말 일정'), findsNothing);
       expect(inPanel('월초 일정'), findsNothing);
-      expect(inPanel('일정이 없습니다.'), findsOneWidget);
+      expect(inPanel('일정이 없어요.'), findsOneWidget);
 
       // A short horizontal nudge below both thresholds keeps the date.
       await tester.timedDrag(
@@ -9890,7 +9890,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('동기화 완료'), findsNothing);
       expect(
-        find.text('학교 데이터를 동기화했습니다. 일부 학교 정보는 확인하지 못했습니다.'),
+        find.text('학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'),
         findsOneWidget,
       );
       await finish(tester);
@@ -10033,7 +10033,7 @@ void main() {
         // The old result would describe the next account's state.
         wait.complete();
         await tester.pumpAndSettle();
-        expect(find.text('학교 연결을 확인하지 못했습니다. 다시 시도해 주세요.'), findsNothing);
+        expect(find.text('학교에 연결하지 못했어요. 다시 시도해 주세요.'), findsNothing);
         expect(syncButton(tester).onPressed, isNotNull);
         await finish(tester);
       },
@@ -10252,7 +10252,7 @@ void main() {
 
       expect(authService.cancelPendingSignInCalls, 1);
       expect(
-        find.text('Google Drive 연결이 취소되었습니다. 다시 연결할 수 있습니다.'),
+        find.text('Google Drive 연결을 취소했어요. 다시 연결할 수 있어요.'),
         findsOneWidget,
       );
       expect(
@@ -10474,7 +10474,7 @@ void main() {
           find.byKey(const ValueKey('quick-todo-open-work-todo')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('추가 상세정보가 없습니다.'), findsOneWidget);
+        expect(find.text('더 볼 내용이 없어요.'), findsOneWidget);
 
         debugDefaultTargetPlatformOverride = null;
         await tester.pumpWidget(const SizedBox.shrink());

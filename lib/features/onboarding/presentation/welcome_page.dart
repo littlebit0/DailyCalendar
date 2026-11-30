@@ -263,7 +263,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         kicker: context.tr('필요한 순간 놓치지 않기'),
         title: context.tr('알림과 알람을\n준비할까요?'),
         description: context.tr(
-          '일정 알림과 아침 브리핑을 받으려면 알림 권한이 필요합니다. 지원되는 기기에서는 일정별 알람도 사용할 수 있어요.',
+          '일정 알림과 아침 브리핑을 받으려면 알림 권한이 필요해요. 지원되는 기기에서는 일정별 알람도 쓸 수 있어요.',
         ),
         primaryLabel: context.tr('알림 및 알람 허용'),
         primaryIcon: Icons.notifications_active_outlined,
@@ -300,7 +300,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             const SizedBox(height: 14),
             DailyInfoCallout(
               icon: Icons.tune_rounded,
-              text: context.tr('권한은 나중에 설정에서 다시 요청하거나 변경할 수 있습니다.'),
+              text: context.tr('권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.'),
             ),
             if (_message.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -332,7 +332,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         kicker: context.tr('마지막 단계'),
         title: context.tr('Daily를 어떻게\n시작할까요?'),
         description: context.tr(
-          '계정을 연결하면 기기 간 동기화를 사용할 수 있고, 계정 없이 이 기기에서만 시작할 수도 있어요.',
+          '계정을 연결하면 기기 간에 맞출 수 있어요. 계정 없이 이 기기에서만 시작할 수도 있어요.',
         ),
         primaryLabel: context.tr('로컬로 시작'),
         primaryIcon: Icons.calendar_today_outlined,
@@ -378,7 +378,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             DailyInfoCallout(
               icon: Icons.cloud_outlined,
               text: context.tr(
-                'Google 연결은 앱 전용 Drive AppData 백업과 동기화에만 사용하며 일반 Drive 파일은 읽거나 수정하지 않습니다.',
+                'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.',
               ),
             ),
             if (_message.isNotEmpty) ...[
@@ -411,7 +411,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       _advance();
     } else {
       setState(() {
-        _message = context.tr('시그널 단축어 추가 화면을 열 수 없습니다.');
+        _message = context.tr('시그널 단축어 추가 화면을 열지 못했어요.');
       });
     }
   }
@@ -431,7 +431,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         setState(() {
           _busyAction = null;
           _message = context.tr(
-            '권한 설정을 완료하지 못했습니다. 나중에 설정에서 다시 시도할 수 있습니다.',
+            '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.',
           );
         });
       }
@@ -441,13 +441,13 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   Future<void> _startWithApple() async {
     setState(() {
       _busyAction = _WelcomeAction.apple;
-      _message = context.tr('Apple 로그인 창을 여는 중입니다.');
+      _message = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
     try {
       final account = await ref.read(appleSignInServiceProvider).signIn();
       if (account == null) {
         if (mounted) {
-          setState(() => _message = context.tr('Apple 로그인이 취소되었습니다.'));
+          setState(() => _message = context.tr('Apple 로그인을 취소했어요.'));
         }
         return;
       }
@@ -460,8 +460,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       }
       setState(() {
         _message = restoredGoogleSync
-            ? 'Apple 로그인이 완료되었습니다. 연결된 Google Drive 동기화를 복원했습니다.'
-            : 'Apple 로그인이 완료되었습니다.';
+            ? 'Apple 로그인을 마쳤어요. 연결된 Google Drive 동기화를 복원했어요.'
+            : 'Apple 로그인을 마쳤어요.';
       });
       await _completeOnboarding(offerProfile: !restoredGoogleSync);
     } on AppleSignInException catch (error, stack) {
@@ -481,7 +481,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   Future<void> _connectAndRestore() async {
     setState(() {
       _busyAction = _WelcomeAction.googleDrive;
-      _message = context.tr('Google 로그인 창을 여는 중입니다.');
+      _message = context.tr('Google 로그인 창을 여는 중이에요.');
     });
     try {
       final connected = await _connectGoogleDriveAndRestore();
@@ -600,7 +600,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     if (mounted) {
       setState(() {
         _busyAction = null;
-        _message = context.tr('Google Drive 연결이 취소되었습니다. 다시 연결할 수 있습니다.');
+        _message = context.tr('Google Drive 연결을 취소했어요. 다시 연결할 수 있어요.');
       });
     }
   }
@@ -626,7 +626,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     if (!mounted) return;
     _report(error, stack);
     setState(() {
-      _message = context.tr('요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      _message = context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
     });
   }
 

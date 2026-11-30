@@ -50,7 +50,7 @@
       "extractionState": "manual",
       "localizations": {
         "en": {"stringUnit": {"state": "translated", "value": "Shows setup guidance in Shortcuts and asks before testing wallpaper updates."}},
-        "ko": {"stringUnit": {"state": "translated", "value": "단축어 안에서 설정을 안내하고 배경 업데이트 테스트 전에 확인합니다."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "단축어 안에서 설정을 안내하고, 배경 업데이트를 테스트하기 전에 확인해요."}},
         "ja": {"stringUnit": {"state": "translated", "value": "ショートカット内で設定を案内し、壁紙更新のテスト前に確認します。"}},
         "zh-Hant": {"stringUnit": {"state": "translated", "value": "在捷徑內提供設定指南，並在測試背景更新前確認。"}}
       }
@@ -68,7 +68,7 @@
       "extractionState": "manual",
       "localizations": {
         "en": {"stringUnit": {"state": "translated", "value": "Returns whether Daily may generate a Lock Screen calendar."}},
-        "ko": {"stringUnit": {"state": "translated", "value": "Daily 잠금화면 캘린더 이미지 생성 허용 여부를 확인합니다."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "Daily 잠금화면 캘린더 이미지를 만들 수 있는지 확인해요."}},
         "ja": {"stringUnit": {"state": "translated", "value": "Dailyがロック画面のカレンダー画像を生成できるか確認します。"}},
         "zh-Hant": {"stringUnit": {"state": "translated", "value": "確認 Daily 是否允許產生鎖定畫面月曆圖片。"}}
       }
@@ -86,7 +86,7 @@
       "extractionState": "manual",
       "localizations": {
         "en": {"stringUnit": {"state": "translated", "value": "Creates a current-month calendar image. Does not change wallpaper by itself."}},
-        "ko": {"stringUnit": {"state": "translated", "value": "현재 월 캘린더 이미지를 생성합니다. 이 동작 자체는 배경화면을 변경하지 않습니다."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "이번 달 캘린더 이미지를 만들어요. 이 동작만으로 배경화면이 바뀌지는 않아요."}},
         "ja": {"stringUnit": {"state": "translated", "value": "今月のカレンダー画像を生成します。このアクション自体は壁紙を変更しません。"}},
         "zh-Hant": {"stringUnit": {"state": "translated", "value": "產生本月月曆圖片，此動作本身不會變更背景圖片。"}}
       }

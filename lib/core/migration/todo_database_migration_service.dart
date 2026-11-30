@@ -89,7 +89,7 @@ class TodoDatabaseMigrationService {
   final bool Function() _legacyShowOvernightOnFollowingDays;
 
   final progress = ValueNotifier<TodoMigrationProgress>(
-    const TodoMigrationProgress(TodoMigrationStage.checking, '업데이트 확인 중'),
+    const TodoMigrationProgress(TodoMigrationStage.checking, '업데이트를 확인하고 있어요'),
   );
 
   Future<TodoMigrationResult> migrateIfNeeded() async {
@@ -98,7 +98,7 @@ class TodoDatabaseMigrationService {
     Database? lockedOriginal;
     var stage = TodoMigrationStage.checking;
     try {
-      _report(stage, '업데이트 확인 중');
+      _report(stage, '업데이트를 확인하고 있어요');
       final databaseFile = await _databaseFile();
       await _recoverInterruptedReplacement(databaseFile);
       if (!await databaseFile.exists()) {
@@ -165,14 +165,14 @@ class TodoDatabaseMigrationService {
       List<CalendarEvent>? remoteEvents = const <CalendarEvent>[];
       if (requiresLegacyCloudMigration) {
         stage = TodoMigrationStage.restoring;
-        _report(stage, '최신 백업을 복원하고 있습니다.');
+        _report(stage, '최신 백업을 복원하고 있어요.');
         remoteEvents = _hasLinkedGoogleAccount()
             ? await _loadRemoteEvents()
             : const <CalendarEvent>[];
         if (_hasLinkedGoogleAccount() && remoteEvents == null) {
           throw const TodoMigrationException(
             stage: TodoMigrationStage.restoring,
-            message: 'Google Drive 복원 정보를 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.',
+            message: 'Google Drive의 복원 정보를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
           );
         }
       }
@@ -195,7 +195,7 @@ class TodoDatabaseMigrationService {
         remoteEvents ?? const <CalendarEvent>[],
       );
       stage = TodoMigrationStage.snapshotting;
-      _report(stage, '안전 스냅샷을 만들고 있습니다.');
+      _report(stage, '안전하게 보관할 사본을 만들고 있어요.');
       final migrationDirectory = Directory(
         p.join(databaseFile.parent.path, 'Daily Migration Backups'),
       );
@@ -217,7 +217,7 @@ class TodoDatabaseMigrationService {
       await snapshotFile.copy(workingFile.path);
 
       stage = TodoMigrationStage.migrating;
-      _report(stage, '일정을 Todo 형식으로 업데이트하고 있습니다.');
+      _report(stage, '일정을 Todo 형식으로 업데이트하고 있어요.');
       // Use the same schema implementation as normal Drift upgrades. All work
       // is confined to the snapshot copy, including already-mislabeled v9 DBs.
       final driftWorking = AppDatabase.forMigration(
@@ -295,7 +295,7 @@ class TodoDatabaseMigrationService {
         }
 
         stage = TodoMigrationStage.validating;
-        _report(stage, '업데이트 결과를 확인하고 있습니다.');
+        _report(stage, '업데이트 결과를 확인하고 있어요.');
         _validateMigratedDatabase(
           working,
           expectedColumns: expectedColumns,
@@ -322,7 +322,7 @@ class TodoDatabaseMigrationService {
       var backupPending = false;
       if (requiresLegacyCloudMigration && _hasLinkedGoogleAccount()) {
         stage = TodoMigrationStage.backingUp;
-        _report(stage, '업데이트된 일정을 백업하고 있습니다.');
+        _report(stage, '업데이트한 일정을 백업하고 있어요.');
         try {
           await _backupMigratedEvents();
         } on Object {
@@ -331,20 +331,20 @@ class TodoDatabaseMigrationService {
         }
       }
 
-      _report(TodoMigrationStage.complete, '업데이트가 완료되었습니다.');
+      _report(TodoMigrationStage.complete, '업데이트를 마쳤어요.');
       return TodoMigrationResult(
         migrated: true,
         backupPending: backupPending,
         snapshotPath: snapshotPath,
       );
     } on TodoMigrationException {
-      _report(TodoMigrationStage.failed, '업데이트를 완료하지 못했습니다.');
+      _report(TodoMigrationStage.failed, '업데이트를 완료하지 못했어요.');
       rethrow;
     } on Object catch (error) {
-      _report(TodoMigrationStage.failed, '업데이트를 완료하지 못했습니다.');
+      _report(TodoMigrationStage.failed, '업데이트를 완료하지 못했어요.');
       throw TodoMigrationException(
         stage: stage,
-        message: '데이터 업데이트 중 문제가 발생했습니다. 기존 데이터는 변경하지 않았습니다.',
+        message: '데이터를 업데이트하지 못했어요. 기존 데이터는 그대로예요.',
         cause: error,
         snapshotPath: snapshotPath,
       );
@@ -675,7 +675,7 @@ class TodoDatabaseMigrationService {
           await File('${databaseFile.path}.todo-migration').exists()) {
         throw const TodoMigrationException(
           stage: TodoMigrationStage.checking,
-          message: '중단된 데이터 업데이트의 복구 확인이 필요합니다. 기존 파일은 보존했습니다.',
+          message: '중단된 데이터 업데이트를 확인해야 해요. 기존 파일은 그대로 두었어요.',
         );
       }
       return;
@@ -690,7 +690,7 @@ class TodoDatabaseMigrationService {
         await File('${previous.path}-journal').exists()) {
       throw const TodoMigrationException(
         stage: TodoMigrationStage.checking,
-        message: '중단된 데이터 업데이트의 복구 확인이 필요합니다. 기존 파일은 보존했습니다.',
+        message: '중단된 데이터 업데이트를 확인해야 해요. 기존 파일은 그대로 두었어요.',
       );
     }
     final candidate = sqlite3.open(previous.path, mode: OpenMode.readOnly);

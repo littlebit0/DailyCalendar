@@ -238,18 +238,18 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
     final result = sync.lastResult;
     final last = sync.lastSuccess;
     final status = controller.restoring
-        ? '학교 연결을 확인하고 있습니다.'
+        ? '학교 연결을 확인하고 있어요.'
         : switch (sync.state) {
-            LmsSyncState.loading => '학교에서 최신 과제·퀴즈·학습 일정을 가져오고 있습니다.',
+            LmsSyncState.loading => '학교에서 최신 과제·퀴즈·학습 일정을 가져오고 있어요.',
             LmsSyncState.ready =>
               result?.hasUnverifiedInformation == true
-                  ? '학교 데이터를 동기화했습니다. 일부 학교 정보는 확인하지 못했습니다.'
-                  : '학교 데이터 동기화 완료',
-            LmsSyncState.fallback => '학교에 연결하지 못해 마지막으로 확인한 데이터를 표시합니다.',
+                  ? '학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'
+                  : '학교 정보를 동기화했어요.',
+            LmsSyncState.fallback => '학교에 연결하지 못했어요. 마지막으로 확인한 정보를 보여 드려요.',
             LmsSyncState.needsLogin =>
               sync.needsLoginFailure?.message ??
                   LmsLoginFailure.needsLoginDefaultMessage,
-            LmsSyncState.unsupported => '이 학교의 LMS 연결은 아직 지원하지 않습니다.',
+            LmsSyncState.unsupported => '이 학교의 LMS 연결은 아직 지원하지 않아요.',
             LmsSyncState.idle => '학교 계정으로 로그인해 연결하세요.',
           };
     return UpdateRequiredPageGate(
@@ -281,25 +281,25 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                   ),
                   const SizedBox(height: 12),
                   if (!hasGoogle)
-                    Text(context.tr('Google 계정 로그인이 필요합니다.'))
+                    Text(context.tr('Google 계정으로 로그인해 주세요.'))
                   else if (!controller.supported)
-                    Text(context.tr('해당 대학의 LMS 연결은 아직 지원하지 않습니다.'))
+                    Text(context.tr('이 대학의 LMS 연결은 아직 지원하지 않아요.'))
                   else ...[
                     Text(
                       context.tr(
-                        '학교의 공식 로그인 화면에서 인증하면 과제·퀴즈 마감과 출석 조건이 확인된 학습 일정을 자동으로 가져옵니다.',
+                        '학교 공식 로그인 화면에서 로그인하면 과제·퀴즈 마감을 자동으로 가져와요. 출석 조건을 확인한 학습 일정도 함께 가져와요.',
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       context.tr(
-                        '연결하면 학교 LMS에서 수업명과 과제·퀴즈·학습 콘텐츠의 제목, 마감, 제출·학습 진행 상태를 읽어 일정으로 만듭니다. Google Drive 동기화를 사용하면 가져온 일정과 학교 사용자 번호, 연결 여부가 Google 계정의 앱 전용 저장 영역에 함께 저장됩니다. 학교 비밀번호·쿠키·세션은 Drive로 보내지 않습니다.',
+                        '연결하면 학교 LMS에서 수업명과 과제·퀴즈·학습 콘텐츠의 제목, 마감, 제출·학습 진행 상태를 읽어 일정으로 만들어요. Google Drive 동기화를 쓰면 가져온 일정과 학교 계정 번호, 연결 여부가 Google 계정의 앱 전용 저장 영역에 함께 저장돼요. 학교 비밀번호와 로그인 기록은 Drive로 보내지 않아요.',
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       context.tr(
-                        '앱 시작·복귀 시와 사용 중 5분 간격으로 확인합니다. 학교 인증이 만료되면 다시 로그인해야 합니다.',
+                        '앱을 켜거나 돌아올 때, 그리고 쓰는 동안 5분마다 확인해요. 학교 로그인이 끝나면 다시 로그인해야 해요.',
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -333,14 +333,14 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                         const SizedBox(height: 4),
                                         Text(
                                           controller.localLoginLoading
-                                              ? context.tr('로그인 정보를 확인하고 있습니다.')
+                                              ? context.tr('로그인 정보를 확인하고 있어요.')
                                               : controller.localLoginReadFailed
                                               ? context.tr(
-                                                  '저장된 로그인 정보를 확인하지 못했습니다.',
+                                                  '저장된 로그인 정보를 확인하지 못했어요.',
                                                 )
                                               : controller.localLoginUsername ??
                                                     context.tr(
-                                                      '저장된 로그인 정보가 없습니다.',
+                                                      '저장된 로그인 정보가 없어요.',
                                                     ),
                                           key: const ValueKey(
                                             'lms-local-login-username',
@@ -369,7 +369,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                 const SizedBox(height: 12),
                                 Text(
                                   context.tr(
-                                    '자동 로그인을 일시 중지했습니다. 비밀번호나 추가 인증을 확인한 뒤 로그인 정보를 다시 저장해 주세요.',
+                                    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.',
                                   ),
                                 ),
                               ],
@@ -451,7 +451,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                               const SizedBox(height: 8),
                               Text(
                                 context.tr(
-                                  '선택한 분류로 LMS 일정을 자동 추가하고 동기화합니다. 기존 연결 일정에도 적용됩니다.',
+                                  '선택한 분류로 LMS 일정을 자동으로 추가하고 동기화해요. 기존 연결 일정에도 적용돼요.',
                                 ),
                               ),
                             ],
@@ -505,7 +505,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                               if (result != null && result.unscheduled > 0)
                                 Text(
                                   context.tr(
-                                    '마감일이 없는 항목 {count}개는 달력에 표시하지 않습니다.',
+                                    '마감일이 없는 항목 {count}개는 달력에 표시하지 않아요.',
                                     args: {'count': result.unscheduled},
                                   ),
                                 ),
@@ -541,7 +541,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                             0)
                                           Text(
                                             context.tr(
-                                              '학습 정보가 충분하지 않은 항목 {count}개는 추가하지 않았습니다.',
+                                              '학습 정보가 부족한 항목 {count}개는 추가하지 않았어요.',
                                               args: {
                                                 'count': result
                                                     .unresolvedLearningActivities,
@@ -551,7 +551,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                         if (result.unresolvedQuizStatuses > 0)
                                           Text(
                                             context.tr(
-                                              '퀴즈 {count}개의 응시 상태를 확인하지 못했습니다. 기존 완료 상태는 유지됩니다.',
+                                              '퀴즈 {count}개의 응시 상태를 확인하지 못했어요. 기존 완료 상태는 그대로 둬요.',
                                               args: {
                                                 'count': result
                                                     .unresolvedQuizStatuses,
@@ -561,7 +561,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                         if (result.failedLearningCourses > 0)
                                           Text(
                                             context.tr(
-                                              '강좌 {count}개의 학습 정보를 확인하지 못했습니다. 기존 학습 일정은 유지됩니다.',
+                                              '강좌 {count}개의 학습 정보를 확인하지 못했어요. 기존 학습 일정은 그대로 둬요.',
                                               args: {
                                                 'count': result
                                                     .failedLearningCourses,
@@ -579,7 +579,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                     (controller.lastLoginFailure ??
                                                 _failureReason)
                                             ?.message ??
-                                        '학교 연결을 확인하지 못했습니다. 다시 시도해 주세요.',
+                                        '학교에 연결하지 못했어요. 다시 시도해 주세요.',
                                   ),
                                 ),
                               const SizedBox(height: 20),
@@ -615,13 +615,13 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                     const SizedBox(height: 16),
                     Text(
                       context.tr(
-                        '연결을 해제하면 이 기기에 저장된 로그인 정보와 학교 세션이 삭제되고 새 항목을 가져오지 않습니다. 이미 가져온 일정은 삭제되지 않으며, 학교 사용자 번호는 다시 연결할 때까지 설정에 남습니다. Drive에 저장된 데이터는 Google 계정의 앱 데이터 관리에서 삭제할 수 있습니다.',
+                        '연결을 해제하면 이 기기에 저장된 로그인 정보와 학교 로그인 기록이 삭제되고, 새 항목을 가져오지 않아요. 이미 가져온 일정은 삭제되지 않아요. 학교 계정 번호는 다시 연결할 때까지 설정에 남아요. Drive에 저장된 데이터는 Google 계정의 앱 데이터 관리에서 삭제할 수 있어요.',
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       context.tr(
-                        '제목·마감·제출 상태는 학교에서 갱신됩니다. 직접 완료한 일정은 학교의 미완료 상태로 변경되지 않습니다. 메모·분류·알림은 별도로 유지됩니다.',
+                        '제목·마감·제출 상태는 학교 기준으로 바뀌어요. 직접 완료한 일정은 학교에서 미완료여도 완료로 남아요. 메모·분류·알림은 따로 유지돼요.',
                       ),
                     ),
                   ],
@@ -675,7 +675,7 @@ class _LmsDueReminderSection extends StatelessWidget {
         SwitchListTile(
           title: Text(context.tr('과제 마감 알림')),
           subtitle: Text(
-            context.tr('Daily에서 완료 처리한 과제는 알리지 않습니다.'),
+            context.tr('Daily에서 완료한 과제는 알리지 않아요.'),
           ),
           value: value.enabled,
           onChanged: (enabled) => onChanged(value.copyWith(enabled: enabled)),
@@ -728,7 +728,7 @@ class _LmsDueReminderSection extends StatelessWidget {
 }
 
 const _localLoginNotice =
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장되며 다른 기기로 동기화되지 않습니다. 자동 로그인은 해당 기기에만 적용됩니다. LMS에서 가져온 일정만 Google 계정으로 동기화됩니다. 자동 로그인 시 다른 기기나 브라우저의 LMS 세션이 종료되어 로그아웃될 수 있습니다.';
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정만 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.';
 
 class _LocalLmsLoginDialog extends StatefulWidget {
   const _LocalLmsLoginDialog();
@@ -917,7 +917,7 @@ class _UndatedLearningList extends StatelessWidget {
             style: theme.textTheme.titleSmall,
           ),
           Text(
-            context.tr('학교가 학습 기간을 정하지 않아 달력 대신 여기에 표시합니다.'),
+            context.tr('학교가 학습 기간을 정하지 않아 달력 대신 여기에 보여 줘요.'),
             style: theme.textTheme.bodySmall,
           ),
           for (final item in items)
@@ -932,7 +932,7 @@ class _UndatedLearningList extends StatelessWidget {
                       context.tr(item.completed ? '완료' : '미완료'),
                       if (item.learnedSeconds != null)
                         context.tr(
-                          '학습시간: {learned} / 출석 요구시간: {required}',
+                          '학습 시간: {learned} / 출석에 필요한 시간: {required}',
                           args: {
                             'learned': _time(context, item.learnedSeconds!),
                             'required': _time(

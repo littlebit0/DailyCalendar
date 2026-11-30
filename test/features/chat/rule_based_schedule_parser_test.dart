@@ -151,7 +151,7 @@ void main() {
         for (final text in ['2월 30일 회의', '4월 31일 회의', '13월 1일 회의']) {
           final result = await parse(text, at: DateTime(2026, 1, 1));
           expect(result.draft, isNull, reason: text);
-          expect(result.question, contains('올바른 날짜가 아닙니다'), reason: text);
+          expect(result.question, contains('없는 날짜예요'), reason: text);
         }
         final range = await parse(
           '2월 27일부터 2월 30일까지 출장',
@@ -175,7 +175,7 @@ void main() {
         for (final text in ['내일 25시 회의', '내일 9시 75분 회의']) {
           final result = await parse(text);
           expect(result.draft, isNull, reason: text);
-          expect(result.question, contains('올바른 시각이 아닙니다'), reason: text);
+          expect(result.question, contains('입력한 시각이 맞지 않아요'), reason: text);
         }
         final draft = (await parse('내일 회의')).draft!;
         expect(draft.allDay, isTrue);

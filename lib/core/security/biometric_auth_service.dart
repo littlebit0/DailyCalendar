@@ -83,7 +83,7 @@ class BiometricAuthService {
   }
 
   Future<bool> authenticate({
-    String localizedReason = 'Daily 잠금을 해제하려면 생체 인증이 필요합니다.',
+    String localizedReason = 'Daily 잠금을 풀려면 생체 인증이 필요해요.',
     bool allowDeviceCredentials = false,
   }) async {
     final biometricOnly =
@@ -112,7 +112,7 @@ class BiometricAuthService {
   }
 
   Future<bool> authenticateWithBiometricsOrCompanion({
-    String localizedReason = 'Daily 잠금을 해제하려면 인증이 필요합니다.',
+    String localizedReason = 'Daily 잠금을 풀려면 본인 확인이 필요해요.',
   }) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) {
       return authenticate(localizedReason: localizedReason);

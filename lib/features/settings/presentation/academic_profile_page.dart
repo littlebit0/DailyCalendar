@@ -169,7 +169,7 @@ class _AcademicProfilePageState extends ConsumerState<AcademicProfilePage> {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(context.tr('대학 목록을 불러오지 못했습니다.')),
+        Text(context.tr('대학 목록을 불러오지 못했어요.')),
         TextButton(
           onPressed: () {
             ref.invalidate(universityDirectoryProvider);
@@ -380,7 +380,7 @@ class _AcademicProfilePageState extends ConsumerState<AcademicProfilePage> {
             child: KeyedSubtree(
               key: ValueKey(_region ?? 'all'),
               child: schools.isEmpty
-                  ? Center(child: Text(context.tr('검색 결과가 없습니다.')))
+                  ? Center(child: Text(context.tr('검색 결과가 없어요.')))
                   : _SmoothUniversityList(
                       itemCount: schools.length,
                       itemBuilder: (context, index) {
@@ -646,7 +646,7 @@ class _AcademicProfilePageState extends ConsumerState<AcademicProfilePage> {
                                       ),
                                     Text(
                                       context.tr(
-                                        'Google 계정을 연결하면 학사 정보를 저장하고 다른 기기에서도 사용할 수 있습니다.',
+                                        'Google 계정을 연결하면 학사 정보를 저장하고 다른 기기에서도 쓸 수 있어요.',
                                       ),
                                     ),
                                     const SizedBox(height: 16),
@@ -784,7 +784,7 @@ class _AcademicProfilePageState extends ConsumerState<AcademicProfilePage> {
                                                 false)
                                               Text(
                                                 context.tr(
-                                                  '학사 정보는 저장할 수 있습니다. 이 대학의 학사일정·시간표 연동은 준비 중입니다.',
+                                                  '학사 정보는 저장할 수 있어요. 이 대학의 학사일정·시간표 연동은 준비 중이에요.',
                                                 ),
                                                 style: Theme.of(
                                                   context,
@@ -795,7 +795,7 @@ class _AcademicProfilePageState extends ConsumerState<AcademicProfilePage> {
                                           if (_error)
                                             Text(
                                               context.tr(
-                                                '학사 정보를 저장하지 못했습니다. 계정 연결을 확인하고 다시 시도해 주세요.',
+                                                '학사 정보를 저장하지 못했어요. 계정 연결을 확인하고 다시 시도해 주세요.',
                                               ),
                                               style: TextStyle(
                                                 color: Theme.of(
@@ -913,8 +913,8 @@ class AcademicFeatureGate extends ConsumerWidget {
               Text(
                 context.tr(
                   profile == null
-                      ? '학사 정보를 설정하면 지원되는 대학의 학사일정과 시간표를 사용할 수 있습니다.'
-                      : '이 대학의 학사일정·시간표 연동은 준비 중입니다.',
+                      ? '학사 정보를 설정하면 지원되는 대학의 학사일정과 시간표를 쓸 수 있어요.'
+                      : '이 대학의 학사일정·시간표 연동은 준비 중이에요.',
                 ),
               ),
               const SizedBox(height: 12),

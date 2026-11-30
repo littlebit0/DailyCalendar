@@ -196,7 +196,7 @@ void main() {
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
     expect(saved, isNull);
-    expect(find.textContaining('기존 분류가 없습니다.'), findsWidgets);
+    expect(find.textContaining('기존 분류가 없어요.'), findsWidgets);
     await tester.tap(find.byType(DropdownButtonFormField<EventCategory>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('기본').last);
@@ -333,7 +333,7 @@ void main() {
       expect(saved!.showDday, isTrue);
       expect(saved!.alarmEnabled, isTrue);
       expect(saved!.recurrence.isRepeating, isFalse);
-      expect(find.text('종료 시간은 시작 시간보다 늦어야 합니다.'), findsNothing);
+      expect(find.text('종료 시간은 시작 시간보다 늦어야 해요.'), findsNothing);
     },
   );
   for (final platform in [
@@ -449,8 +449,8 @@ void main() {
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
 
-    expect(find.text('제목을 입력해야 일정을 저장할 수 있습니다.'), findsOneWidget);
-    expect(find.text('제목을 입력하세요.'), findsOneWidget);
+    expect(find.text('제목을 입력해야 일정을 저장할 수 있어요.'), findsOneWidget);
+    expect(find.text('제목을 입력해 주세요.'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
     expect(savedDraft, isNull);
     expect(tester.testTextInput.isVisible, isFalse);
@@ -475,7 +475,7 @@ void main() {
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
 
-    expect(find.text('종료 시간은 시작 시간보다 늦어야 합니다.'), findsOneWidget);
+    expect(find.text('종료 시간은 시작 시간보다 늦어야 해요.'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
     expect(savedDraft, isNull);
   });
@@ -510,7 +510,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('반복 간격'), findsWidgets);
-    expect(find.text('1 이상의 숫자를 입력하세요.'), findsOneWidget);
+    expect(find.text('1 이상의 숫자를 입력해 주세요.'), findsOneWidget);
   });
 
   testWidgets('saves multiple selected reminders from the event dialog', (
@@ -800,7 +800,7 @@ void main() {
 
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
-    expect(find.text('일정 시각을 바꿔도 지정한 알람 시각은 유지됩니다.'), findsOneWidget);
+    expect(find.text('일정 시각을 바꿔도 정한 알람 시각은 그대로예요.'), findsOneWidget);
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
 
@@ -852,7 +852,7 @@ void main() {
 
       expect(find.text('일정 알람'), findsOneWidget);
       expect(
-        find.text('시작 시각에 소리와 다시 알림이 있는 macOS 시스템 알림을 전달합니다.'),
+        find.text('시작 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.'),
         findsOneWidget,
       );
     } finally {

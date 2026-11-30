@@ -47,7 +47,7 @@ void main() {
     final plist = await _readNormalized('ios/Runner/Info.plist');
 
     expect(plist, contains('<key>NSFaceIDUsageDescription</key>'));
-    expect(plist, contains('Daily 앱 잠금을 안전하게 해제하기 위해 Face ID를 사용합니다.'));
+    expect(plist, contains('Daily 앱 잠금을 안전하게 풀기 위해 Face ID를 사용해요.'));
   });
 
   test('iOS unlocks the full dynamic ProMotion refresh-rate range', () async {

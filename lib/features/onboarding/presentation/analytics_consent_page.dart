@@ -35,7 +35,7 @@ class _AnalyticsConsentPageState extends ConsumerState<AnalyticsConsentPage> {
         kicker: context.tr('Daily 개선 참여'),
         title: context.tr('더 완벽한 Daily를\n함께 만들어요.'),
         description: context.tr(
-          '동의해주시면 실제 사용 흐름과 성능 문제를 익명으로 분석해 더 빠르고 안정적인 Daily를 만들 수 있어요.',
+          '동의하면 사용 흐름과 성능 문제를 익명으로 살펴봐요. 더 빠르고 안정적인 Daily를 만드는 데 써요.',
         ),
         primaryLabel: context.tr('익명 분석 허용'),
         onPrimary: _busy ? null : () => _complete(enabled: true),
@@ -62,7 +62,7 @@ class _AnalyticsConsentPageState extends ConsumerState<AnalyticsConsentPage> {
                     child: DailyFeatureCard(
                       icon: Icons.speed_outlined,
                       title: context.tr('성능 개선'),
-                      description: context.tr('오류 범주와 응답 시간'),
+                      description: context.tr('오류 종류와 걸리는 시간'),
                       color: DailyUi.purple,
                     ),
                   ),
@@ -72,7 +72,7 @@ class _AnalyticsConsentPageState extends ConsumerState<AnalyticsConsentPage> {
             const SizedBox(height: 14),
             DailyInfoCallout(
               text: context.tr(
-                '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않습니다. 언제든 설정에서 변경할 수 있어요.',
+                '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않아요. 언제든 설정에서 바꿀 수 있어요.',
               ),
             ),
             if (_error != null) ...[
@@ -108,7 +108,7 @@ class _AnalyticsConsentPageState extends ConsumerState<AnalyticsConsentPage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = context.tr('선택을 저장하지 못했습니다. 다시 시도해 주세요.');
+          _error = context.tr('선택을 저장하지 못했어요. 다시 시도해 주세요.');
         });
       }
     }

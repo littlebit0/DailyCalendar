@@ -612,8 +612,8 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(configure);
           await tester.pumpAndSettle();
-          expect(find.textContaining('자동 로그인은 해당 기기에만 적용됩니다.'), findsWidgets);
-          expect(find.textContaining('로그아웃될 수 있습니다.'), findsWidgets);
+          expect(find.textContaining('자동 로그인은 이 기기에만 적용돼요.'), findsWidgets);
+          expect(find.textContaining('로그아웃될 수 있어요.'), findsWidgets);
           expect(
             tester
                 .widget<TextField>(
@@ -738,11 +738,11 @@ void main() {
           );
           await tester.scrollUntilVisible(notice, -180);
           expect(
-            find.text('학습 정보가 충분하지 않은 항목 4개는 추가하지 않았습니다.'),
+            find.text('학습 정보가 부족한 항목 4개는 추가하지 않았어요.'),
             findsOneWidget,
           );
           expect(
-            find.text('강좌 2개의 학습 정보를 확인하지 못했습니다. 기존 학습 일정은 유지됩니다.'),
+            find.text('강좌 2개의 학습 정보를 확인하지 못했어요. 기존 학습 일정은 그대로 둬요.'),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
@@ -763,7 +763,7 @@ void main() {
         } else {
           expect(find.byKey(const ValueKey('lms-connect')), findsNothing);
           expect(sessions, isEmpty);
-          expect(find.text('해당 대학의 LMS 연결은 아직 지원하지 않습니다.'), findsOneWidget);
+          expect(find.text('이 대학의 LMS 연결은 아직 지원하지 않아요.'), findsOneWidget);
           expect(find.textContaining('현재 상명대학교 LMS'), findsNothing);
         }
         // Closing the page without connecting changes neither Google nor profile.

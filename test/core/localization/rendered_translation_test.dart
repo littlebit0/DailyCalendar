@@ -18,7 +18,7 @@ void main() {
       for (final provider in ['Apple 캘린더', 'Samsung 캘린더', 'Google 캘린더']) {
         final label = l10n.text(provider);
         final sentence = l10n.text(
-          '가져올 수 있는 {provider}가 없습니다.',
+          '가져올 수 있는 {provider}가 없어요.',
           args: {'provider': label},
         );
         expect(sentence, contains(label));
@@ -40,7 +40,7 @@ void main() {
 
   test('reminder body says the event starts after the offset', () {
     String body(AppLocalizations l10n) => l10n.text(
-      '일정 시작 {time}입니다.',
+      '일정 시작 {time}이에요.',
       args: {
         'time': l10n.text('{count}분 전', args: {'count': 10}),
       },
@@ -86,7 +86,7 @@ void main() {
     expect(zh.text('종일 일정 표시'), contains('全天'));
     expect(zh.text('종일 일정 숨기기'), contains('全天'));
     expect(
-      zh.text('대학교를 선택하세요. 학사 정보는 Google Drive로 동기화됩니다.'),
+      zh.text('대학교를 선택해 주세요. 학사 정보는 Google Drive로 기기 간에 맞춰져요.'),
       contains(zh.text('학사 정보')),
     );
   });

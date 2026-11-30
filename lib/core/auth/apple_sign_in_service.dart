@@ -67,12 +67,12 @@ class AppleSignInService {
   Future<AppleAccount?> signIn() async {
     if (!isSupportedPlatform) {
       throw const AppleSignInException(
-        'Apple 로그인은 iPhone, iPad, macOS에서 사용할 수 있습니다.',
+        'Apple 로그인은 iPhone, iPad, macOS에서 쓸 수 있어요.',
       );
     }
     if (!await isAvailable()) {
       throw const AppleSignInException(
-        '이 기기에서 Apple 로그인을 사용할 수 없습니다. Apple ID 설정과 앱 권한을 확인해 주세요.',
+        '이 기기에서는 Apple 로그인을 쓸 수 없어요. Apple ID 설정과 앱 권한을 확인해 주세요.',
       );
     }
 
@@ -86,7 +86,7 @@ class AppleSignInService {
       final userIdentifier = credential.userIdentifier?.trim();
       if (userIdentifier == null || userIdentifier.isEmpty) {
         throw const AppleSignInException(
-          'Apple 인증 응답에 사용자 식별자가 없습니다. 다시 시도해 주세요.',
+          'Apple 로그인 정보에 계정이 없어요. 다시 시도해 주세요.',
         );
       }
 
@@ -111,14 +111,14 @@ class AppleSignInService {
       throw AppleSignInException(_messageForAuthorizationError(error));
     } on SignInWithAppleNotSupportedException catch (_) {
       throw const AppleSignInException(
-        '이 기기에서 Apple 로그인을 사용할 수 없습니다. OS 버전과 Apple ID 설정을 확인해 주세요.',
+        '이 기기에서는 Apple 로그인을 쓸 수 없어요. OS 버전과 Apple ID 설정을 확인해 주세요.',
       );
     } on AppleSignInException {
       rethrow;
     } on Object catch (error, stack) {
       // The page shows only the message; keep the cause for the error report.
       Error.throwWithStackTrace(
-        AppleSignInException('Apple 로그인 요청을 완료하지 못했습니다.', cause: error),
+        AppleSignInException('Apple 로그인을 완료하지 못했어요. 다시 시도해 주세요.', cause: error),
         stack,
       );
     }
@@ -170,22 +170,20 @@ class AppleSignInService {
   ) {
     return switch (error.code) {
       AuthorizationErrorCode.failed =>
-        'Apple 로그인에 실패했습니다. Apple ID 상태와 네트워크를 확인해 주세요.',
+        'Apple 로그인에 실패했어요. Apple ID 상태와 인터넷 연결을 확인해 주세요.',
       AuthorizationErrorCode.invalidResponse =>
-        'Apple 로그인 응답이 올바르지 않습니다. 다시 시도해 주세요.',
+        'Apple 로그인 결과가 올바르지 않아요. 다시 시도해 주세요.',
       AuthorizationErrorCode.notHandled =>
-        'Apple 로그인 요청을 처리하지 못했습니다. 앱의 Sign in with Apple 권한을 확인해 주세요.',
+        'Apple 로그인을 처리하지 못했어요. 앱의 Sign in with Apple 권한을 확인해 주세요.',
       AuthorizationErrorCode.notInteractive =>
-        '현재 상태에서는 Apple 로그인 창을 열 수 없습니다. 앱을 다시 열고 시도해 주세요.',
+        '지금은 Apple 로그인 창을 열 수 없어요. 앱을 다시 열고 시도해 주세요.',
       AuthorizationErrorCode.credentialImport ||
       AuthorizationErrorCode.credentialExport =>
-        'Apple 자격 증명 처리 중 오류가 발생했습니다. 다시 시도해 주세요.',
+        'Apple 로그인 정보를 처리하지 못했어요. 다시 시도해 주세요.',
       AuthorizationErrorCode.matchedExcludedCredential ||
       AuthorizationErrorCode.unknown =>
-        'Apple 로그인을 완료하지 못했습니다. SideStore 등으로 재서명한 IPA에서는 '
-            'Sign in with Apple 권한이 제거될 수 있습니다. 이 경우 Google로 계속을 '
-            '사용하거나 TestFlight/App Store 빌드에서 Apple 로그인을 사용해 주세요.',
-      AuthorizationErrorCode.canceled => 'Apple 로그인이 취소되었습니다.',
+        'Apple 로그인을 완료하지 못했어요. SideStore 등으로 다시 서명한 IPA에서는 Sign in with Apple 권한이 빠질 수 있어요. 이럴 땐 Google로 계속하거나 TestFlight/App Store 앱에서 Apple 로그인을 써 주세요.',
+      AuthorizationErrorCode.canceled => 'Apple 로그인을 취소했어요.',
     };
   }
 

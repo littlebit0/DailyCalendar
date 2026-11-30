@@ -1219,7 +1219,7 @@ void main() {
         await uploadEvent(other, 'resume');
         await device.service.syncOnResume();
         expect(await device.events.findById('resume'), isNotNull);
-        expect(device.service.statusNotifier.value.message, contains('건너뜀'));
+        expect(device.service.statusNotifier.value.message, contains('건너뛰었어요'));
 
         await uploadEvent(other, 'manual');
         await device.service.syncPendingChangesNow(restoreAfterBackup: true);

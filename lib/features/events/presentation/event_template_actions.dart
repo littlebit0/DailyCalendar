@@ -20,7 +20,7 @@ Future<void> createEventFromTemplate(
   DateTime date,
 ) async {
   if (updateRequired(ref)) {
-    throw const EventTemplateUnavailable('앱 업데이트가 필요해 일정을 추가할 수 없습니다.');
+    throw const EventTemplateUnavailable('앱 업데이트가 필요해서 일정을 추가할 수 없어요.');
   }
   final category = ref
       .read(settingsRepositoryProvider)
@@ -30,7 +30,7 @@ Future<void> createEventFromTemplate(
       .firstOrNull;
   if (category == null) {
     throw const EventTemplateUnavailable(
-      '템플릿의 분류가 삭제되었습니다. 템플릿을 수정한 뒤 다시 시도해 주세요.',
+      '템플릿의 분류가 삭제됐어요. 템플릿을 수정한 뒤 다시 시도해 주세요.',
     );
   }
   if (template.alarmEnabled) {
@@ -41,14 +41,14 @@ Future<void> createEventFromTemplate(
     }
     if (state != AlarmAuthorizationState.authorized) {
       throw const EventTemplateUnavailable(
-        '일정 알람을 사용할 수 없어 바로 추가하지 않았습니다. 알람 권한을 확인하거나 일정을 직접 추가해 주세요.',
+        '일정 알람을 쓸 수 없어서 바로 추가하지 않았어요. 알람 권한을 확인하거나 일정을 직접 추가해 주세요.',
       );
     }
   }
   final draft = template.validDraftOn(date, category);
   if (draft == null) {
     throw const EventTemplateUnavailable(
-      '이 날짜에는 템플릿 시간이 존재하지 않아 바로 추가하지 않았습니다. 일정을 직접 추가해 주세요.',
+      '이 날짜에는 템플릿 시간이 없어서 바로 추가하지 않았어요. 일정을 직접 추가해 주세요.',
     );
   }
   await ref.read(eventCommandServiceProvider).create(draft);
@@ -58,7 +58,7 @@ Future<void> createEventFromTemplate(
 void checkTemplateSpan(EventTemplate template) {
   if (template.endDayOffset > EventTemplate.maxDaySpan) {
     throw const EventTemplateUnavailable(
-      '템플릿은 최대 367일 기간까지만 저장할 수 있습니다. 기간을 줄여 주세요.',
+      '템플릿은 최대 367일 기간까지만 저장할 수 있어요. 기간을 줄여 주세요.',
     );
   }
 }
@@ -82,7 +82,7 @@ Future<void> saveDraftAsTemplate(
   if (context.mounted) {
     ScaffoldMessenger.maybeOf(
       context,
-    )?.showSnackBar(SnackBar(content: Text(context.tr('템플릿을 저장했습니다.'))));
+    )?.showSnackBar(SnackBar(content: Text(context.tr('템플릿을 저장했어요.'))));
   }
 }
 
