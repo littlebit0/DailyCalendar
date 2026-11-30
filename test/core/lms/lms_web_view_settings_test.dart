@@ -14,17 +14,20 @@ void main() {
     expect(s.incognito, isTrue);
   });
 
-  test('iOS 외 플랫폼은 화면 모드를 바꾸지 않는다', () {
-    final android = LmsWebSession.buildLmsWebViewSettings(
+  test('Android 웹뷰도 데스크톱 화면을 요청하고 incognito는 쓰지 않는다', () {
+    final s = LmsWebSession.buildLmsWebViewSettings(
       isAndroid: true,
       isIOS: false,
     );
-    final other = LmsWebSession.buildLmsWebViewSettings(
+    expect(s.preferredContentMode, UserPreferredContentMode.DESKTOP);
+    expect(s.incognito, isFalse);
+  });
+
+  test('macOS·Windows는 화면 모드를 바꾸지 않는다', () {
+    final s = LmsWebSession.buildLmsWebViewSettings(
       isAndroid: false,
       isIOS: false,
     );
-    expect(android.preferredContentMode, isNull);
-    expect(android.incognito, isFalse);
-    expect(other.preferredContentMode, isNull);
+    expect(s.preferredContentMode, isNull);
   });
 }
