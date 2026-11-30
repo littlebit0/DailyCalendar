@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1256 iPhone LMS 로그인을 PC 화면으로 — 2026-11-30
+
+- `LmsWebSession.buildLmsWebViewSettings`: iOS·Android에 `preferredContentMode: DESKTOP`(Android는 UA의 Mobile·Android 표기를 지우고 wide viewport 켬). 수동·자동 로그인 공용. 모바일 폼 분기·인증 판별·저장 세션은 그대로.
+- 전남대 서버(sel.jnu.ac.kr)는 User-Agent로 테마를 고른다(iPhone UA는 `coursemos_mobile`, Mac UA는 `coursemosv2`). iOS 시뮬레이터에서 DESKTOP 모드만으로 PC 테마가 열림을 확인(UA 지정 불필요).
+- macOS·Windows는 기본이 데스크톱이라 변경 없음.
+- 남은 일: Android 에뮬레이터·실기기 LMS 화면(에뮬레이터는 대학 선택에 Google 로그인이 필요해 못 감), iPhone 실기기에서 수동·자동 로그인, 로그인 후 동기화 확인(시뮬레이터에서는 계정 입력 안 함).
+
 ## #1253 수신기 건당 파일 저장 — 2026-11-30
 
 - `tool/analytics_receiver.py`: 새로 센 분석 이벤트는 `analytics-events/`, 오류 리포트(늘어난 건수가 있을 때)는 `error-report-events/`에 `YYYY-MM-DD_HHMMSS[_N].json`(UTC)으로 추가 저장한다. 하루 합본·sqlite·정리 로직은 그대로.
