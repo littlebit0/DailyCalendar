@@ -95,6 +95,24 @@ class ErrorReportTests(unittest.TestCase):
         self.assertEqual(counts[("6.1.0", "100")], 2)
         self.assertTrue(all("driveLinked" in e for e in environments))
 
+    def event_files(self):
+        return sorted((Path(self.directory.name) / "error-report-events").glob("*.json"))
+
+    def test_each_accepted_report_gets_one_timestamped_file(self):
+        self.submit(payload())
+        self.submit(payload())
+        names = [path.name for path in self.event_files()]
+        self.assertEqual(names, ["2026-11-05_030000.json", "2026-11-05_030000_2.json"])
+        value = json.loads(self.event_files()[0].read_text())
+        self.assertEqual(value["report"]["fingerprint"], "0123456789abcdef")
+        self.assertEqual(value["receivedAt"], "2026-11-05T03:00:00Z")
+        self.assertEqual(len(self.export()["reports"]), 1)
+
+    def test_retried_delivery_writes_no_second_event_file(self):
+        self.submit(payload(), DELIVERY)
+        self.submit(payload(), DELIVERY)
+        self.assertEqual(len(self.event_files()), 1)
+
     def test_retried_delivery_adds_only_new_occurrences(self):
         self.submit(payload(), DELIVERY)
         self.submit(payload(), DELIVERY)

@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1253 수신기 건당 파일 저장 — 2026-11-30
+
+- `tool/analytics_receiver.py`: 새로 센 분석 이벤트는 `analytics-events/`, 오류 리포트(늘어난 건수가 있을 때)는 `error-report-events/`에 `YYYY-MM-DD_HHMMSS[_N].json`(UTC)으로 추가 저장한다. 하루 합본·sqlite·정리 로직은 그대로.
+- 앱·요청 형식은 바뀌지 않았다. 앱 전송 제한(25건 묶음, 6시간 fingerprint, 하루 10건, nonFatal 3회, 최근 중복 제거)은 미변경, 후속 결정.
+- 배포: 서버(수신기) 먼저. 운영 서버에는 배포하지 않았다. 미결: 시간대 표기(UTC 권장안), 합본 유지/대체, 건당 파일 보관 기간, 시각 정밀도 정책.
+
 ## #968 Android 보안 저장소 키 유실과 PIN 재설정 — 2026-11-19
 
 - Android 플러그인: Keystore 키가 사라지면 새 키를 만들지 않고 `DailySecureStorageKeyLost` 오류를 낸다. 그 상태에서도 `delete`는 해당 값만, `deleteAll`은 데이터와 감싼 키를 함께 지운다(`third_party/flutter_secure_storage/DAILY_PATCH.md`).
