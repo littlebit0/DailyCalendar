@@ -532,9 +532,15 @@ class PrivacyAnalyticsService implements ProductAnalytics {
   static const _frameWindowAge = Duration(minutes: 10);
 
   // FlutterView.display force-unwraps a display lookup that is empty while
-  // the app is hidden, so read the dispatcher's display list instead.
-  static double _displayRefreshRate() =>
-      displayRefreshRateOf(PlatformDispatcher.instance.displays);
+  // the app is hidden, so only read it once the dispatcher lists a display.
+  static double _displayRefreshRate() {
+    final dispatcher = PlatformDispatcher.instance;
+    if (dispatcher.displays.isEmpty) return 60;
+    final views = dispatcher.views;
+    return displayRefreshRateOf(
+      views.isEmpty ? dispatcher.displays : [views.first.display],
+    );
+  }
 
   @visibleForTesting
   static double displayRefreshRateOf(Iterable<Display> displays) =>
