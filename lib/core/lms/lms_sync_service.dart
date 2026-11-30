@@ -10,10 +10,12 @@ import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../../features/events/domain/recurrence_rule.dart';
+import '../analytics/product_analytics.dart';
 import '../settings/settings_repository.dart';
 import 'coursemos_parser.dart';
 import 'lms_models.dart';
 import 'lms_school.dart';
+import 'lms_web_session.dart';
 
 class LmsSyncSession {
   LmsSyncSession({
@@ -125,6 +127,7 @@ class LmsSyncService extends ChangeNotifier {
     required LmsSyncSession? Function() readSession,
     bool Function()? blocked,
     bool Function(Object error)? isAuthenticationError,
+    void Function(AnalyticsLmsStage stage, Object error)? onAuthenticationLost,
     DateTime Function()? now,
     Future<void> Function(Duration duration)? wait,
     Future<void> Function(Duration duration)? deadlineTimer,
@@ -137,6 +140,7 @@ class LmsSyncService extends ChangeNotifier {
        _readSession = readSession,
        _blocked = blocked,
        _isAuthenticationError = isAuthenticationError ?? ((_) => false),
+       _onAuthenticationLost = onAuthenticationLost,
        _now = now ?? DateTime.now,
        _wait = wait ?? Future<void>.delayed,
        _deadlineTimer = deadlineTimer ?? Future<void>.delayed,
@@ -150,6 +154,11 @@ class LmsSyncService extends ChangeNotifier {
   final LmsSyncSession? Function() _readSession;
   final bool Function()? _blocked;
   final bool Function(Object) _isAuthenticationError;
+
+  /// Reports the fixed stage and the error whose mapping gives the cause when a
+  /// sync turns into `needsLogin`; must never affect the sync.
+  final void Function(AnalyticsLmsStage, Object)? _onAuthenticationLost;
+  AnalyticsLmsStage _readStage = AnalyticsLmsStage.syncDashboard;
   final DateTime Function() _now;
   final Future<void> Function(Duration) _wait;
   final Future<void> Function(Duration) _deadlineTimer;
@@ -163,6 +172,10 @@ class LmsSyncService extends ChangeNotifier {
   static const syncDeadline = refreshInterval;
   LmsSyncState _state = LmsSyncState.idle;
   LmsSyncState get state => _state;
+
+  /// Why the last sync ended in [LmsSyncState.needsLogin]; null when unknown.
+  /// Only a fixed code, never school text, so it can be shown as plain words.
+  LmsLoginFailure? needsLoginFailure;
   String? errorCode;
   DateTime? lastSuccess;
   DateTime? retryAfter;
@@ -352,6 +365,7 @@ class LmsSyncService extends ChangeNotifier {
     _state = _readSession() == null
         ? LmsSyncState.needsLogin
         : LmsSyncState.idle;
+    needsLoginFailure = null;
     _displaySession = null;
     _lastSession = null;
     _activities = const [];
@@ -447,6 +461,7 @@ class LmsSyncService extends ChangeNotifier {
     _inFlight = completer.future;
     _activeSession = session;
     _activeEpoch = epoch;
+    needsLoginFailure = null;
     _state = LmsSyncState.loading;
     errorCode = null;
     _notify();
@@ -474,6 +489,15 @@ class LmsSyncService extends ChangeNotifier {
     // Pace request starts, not responses: a slow server already provides the
     // required separation. Reads remain strictly sequential.
     _lastRequestAt = _now();
+    _readStage = switch (url.path) {
+      '/course/view.php' => AnalyticsLmsStage.syncCourse,
+      '/mod/quiz/view.php' ||
+      '/mod/quiz/index.php' => AnalyticsLmsStage.syncQuiz,
+      '/mod/assign/index.php' => AnalyticsLmsStage.syncAssignment,
+      '/report/ubcompletion/user_progress.php' =>
+        AnalyticsLmsStage.syncLearning,
+      _ => AnalyticsLmsStage.syncDashboard,
+    };
     final clock = Stopwatch()..start();
     try {
       final page = await _fetchHtml(url);
@@ -780,6 +804,7 @@ class LmsSyncService extends ChangeNotifier {
       _activities = List.unmodifiable(fetched);
       _displaySession = session;
       _state = LmsSyncState.ready;
+      needsLoginFailure = null;
       _failures = 0;
       retryAfter = null;
       lastResult = result;
@@ -799,6 +824,16 @@ class LmsSyncService extends ChangeNotifier {
         return null;
       }
       final authentication = _authenticationFailure(error);
+      if (authentication) {
+        try {
+          _onAuthenticationLost?.call(_readStage, error);
+        } on Object {
+          // Reporting must never change the sync result.
+        }
+      }
+      needsLoginFailure = authentication
+          ? LmsLoginFailure.fromSyncError(error)
+          : null;
       _state = authentication ? LmsSyncState.needsLogin : LmsSyncState.fallback;
       _displaySession = authentication ? null : session;
       errorCode = authentication

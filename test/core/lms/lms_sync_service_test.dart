@@ -5,7 +5,9 @@ import 'dart:io';
 
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/academic/academic_profile.dart';
+import 'package:daily/core/analytics/product_analytics.dart';
 import 'package:daily/core/lms/lms_models.dart';
+import 'package:daily/core/lms/lms_web_session.dart';
 import 'package:daily/core/lms/lms_sync_service.dart';
 import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/settings/settings_repository.dart';
@@ -1330,6 +1332,37 @@ void main() {
       expect(h.sync.deletes, isEmpty);
     },
   );
+
+  test('a lost session reports its stage and fixed cause (#1254)', () async {
+    final lost = <(AnalyticsLmsStage, LmsLoginFailure)>[];
+    final service = LmsSyncService(
+      settings: h.settings,
+      repository: h.repository,
+      commands: h.commands,
+      fetchHtml: (url) async {
+        if (url.path == '/mod/assign/index.php') {
+          throw const LmsWebSessionException(
+            LmsWebSessionError.authenticationRequired,
+            failure: LmsLoginFailure.readRedirect,
+          );
+        }
+        return LmsHtmlPage(url: url, html: h.pages[url.path]!);
+      },
+      readSession: () => h.session,
+      isAuthenticationError: (error) => error is LmsWebSessionException,
+      onAuthenticationLost: (stage, error) =>
+          lost.add((stage, LmsLoginFailure.fromSyncError(error))),
+      now: () => h.now,
+      wait: (_) async {},
+    );
+    addTearDown(service.dispose);
+    await service.refresh();
+    expect(service.state, LmsSyncState.needsLogin);
+    expect(service.needsLoginFailure, LmsLoginFailure.readRedirect);
+    expect(lost, [
+      (AnalyticsLmsStage.syncAssignment, LmsLoginFailure.readRedirect),
+    ]);
+  });
 
   test(
     'Google owner changes cannot read or apply the old LMS connection',

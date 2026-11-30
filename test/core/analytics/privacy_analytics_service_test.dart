@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:daily/core/analytics/privacy_analytics_service.dart';
 import 'package:daily/core/analytics/product_analytics.dart';
 import 'dart:async';
+import 'dart:ui' show Display;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -17,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  _displayRefreshRateTests();
 
   const environment = AnalyticsEnvironment(
     appVersion: '3.1.0',
@@ -542,4 +544,27 @@ class _SlowFailureStore extends PersistenceFailureStore {
     }
     return super.remove(key);
   }
+}
+
+class _FakeDisplay implements Display {
+  _FakeDisplay(this.refreshRate);
+
+  @override
+  final double refreshRate;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void _displayRefreshRateTests() {
+  test('refresh rate falls back to 60 Hz when no display is available', () {
+    expect(PrivacyAnalyticsService.displayRefreshRateOf(const []), 60);
+  });
+
+  test('refresh rate uses the reported display', () {
+    expect(
+      PrivacyAnalyticsService.displayRefreshRateOf([_FakeDisplay(120)]),
+      120,
+    );
+  });
 }

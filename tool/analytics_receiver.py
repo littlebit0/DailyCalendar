@@ -29,6 +29,8 @@ BUG_REPORT_RETENTION_DAYS = 90
 # expired now, on their original 365-day schedule.
 LEGACY_BUG_REPORT_RETENTION_DAYS = 365
 DEDUPE_RETENTION_DAYS = 7
+ANALYTICS_EVENT_DIRECTORY = "analytics-events"
+ERROR_REPORT_EVENT_DIRECTORY = "error-report-events"
 REPORT_EXPORT_INTERVAL_SECONDS = 60
 MAX_ERROR_REPORT_BYTES = 32 * 1024
 MAX_ERROR_REPORTS_PER_HOUR = 30
@@ -78,8 +80,11 @@ ENUMS = {
     "buildMode": {"debug", "profile", "release"},
     "milestone": {"firstCalendarFrame", "localCalendarReady"},
     "abandonReason": {"sessionChanged"},
-    "lmsMethod": {"manual", "automatic"},
-    "lmsStage": {"credentials", "prepare", "authentication", "session"},
+    "lmsMethod": {"manual", "automatic", "sync"},
+    "lmsStage": {
+        "credentials", "prepare", "authentication", "session", "syncRestore",
+        "syncDashboard", "syncCourse", "syncAssignment", "syncQuiz", "syncLearning",
+    },
     "lmsResult": {"succeeded", "failed", "skipped", "canceled"},
     "lmsSkipReason": {"noCredentials", "paused", "attemptLimit"},
     "lmsCause": {
@@ -87,7 +92,52 @@ ENUMS = {
         "accountLocked", "passwordExpired", "accountMismatch", "unsupportedForm",
         "authenticationUnconfirmed", "invalidResponse", "hostUnavailable",
         "viewUnavailable", "scriptUnavailable", "busy", "secureStorage",
-        "certificate", "serverRejected", "unknown",
+        "certificate", "serverRejected",
+        "sessionClosed",
+        "sessionGenerationChanged",
+        "sessionReplaced",
+        "sessionNotAuthenticated",
+        "loginSessionMissing",
+        "controllerSessionMissing",
+        "restoreRootPrincipalMismatch",
+        "restoredSessionRejected",
+        "noStoredCookies",
+        "readRedirect",
+        "readUnauthorized",
+        "readOriginChanged",
+        "readLoginForm",
+        "readPrincipalMismatch",
+        "parsedLoginForm",
+        "persistPrincipalMissing",
+        "persistCookiesMissing",
+        "unsupportedSchool",
+        "webviewRuntimeMissing",
+        "requestNotAllowed",
+        "nativeViewMissing",
+        "nativeMarkerMissing",
+        "nativeViewAmbiguous",
+        "nativeStoreError",
+        "bindViewMissing",
+        "bindOriginChanged",
+        "bindScriptResultInvalid",
+        "cookieStoreNotBound",
+        "cookieWriteRejected",
+        "verifyViewMissing",
+        "verifyUrlMissing",
+        "rootOriginChanged",
+        "rootUnrecognized",
+        "rootRejectionUnclear",
+        "readRejectedRootValid",
+        "readResultInvalid",
+        "readReasonUnknown",
+        "readStatusInvalid",
+        "readUrlInvalid",
+        "quizPasswordPrompt",
+        "readPageUnrecognized",
+        "busyAutomatic",
+        "automaticLoginPaused",
+        "loginBlockedByRejectedIdentity",
+        "unknown",
     },
     "feature": {"search", "filter", "widget", "calendarImport", "siri", "map"},
     "trigger": {"automatic", "manual", "startup", "resume", "localChange"},
@@ -500,6 +550,7 @@ class Aggregator:
                 self._delete_expired(connection, now)
                 environment = batch["environment"]
                 accepted = 0
+                new_events = []
                 connection.execute("BEGIN IMMEDIATE")
                 try:
                     for event in batch["events"]:
@@ -511,6 +562,7 @@ class Aggregator:
                         if not inserted:
                             continue
                         accepted += 1
+                        new_events.append(event)
                         self._count(connection, day, environment, event)
                     if accepted:
                         connection.execute(
@@ -520,11 +572,35 @@ class Aggregator:
                 except BaseException:
                     connection.execute("ROLLBACK")
                     raise
+                self._write_event_files(environment, new_events, now)
                 if self._export_due(day, now):
                     self._export_pending(connection, now)
                 return accepted
             finally:
                 connection.close()
+
+    def _write_event_files(self, environment, events, now):
+        """One file per newly counted event; never the event or session ID.
+
+        Best effort after the counters commit: a failed write keeps the count and
+        the dedupe hash, so a retry cannot create a second file for the event.
+        """
+        for event in events:
+            try:
+                write_event_file(
+                    self.directory,
+                    ANALYTICS_EVENT_DIRECTORY,
+                    now,
+                    {
+                        "schemaVersion": 1,
+                        "receivedAt": now.isoformat().replace("+00:00", "Z"),
+                        "environment": environment,
+                        "name": event["name"],
+                        "attributes": event["attributes"],
+                    },
+                )
+            except OSError:
+                return
 
     def _export_due(self, day, now):
         return (
@@ -913,6 +989,35 @@ class BugReportStore:
             connection.execute("DELETE FROM export_pending WHERE day = ?", (day,))
 
 
+def write_event_file(directory, subdirectory, now, value):
+    """Writes one private JSON file per accepted item, named `YYYY-MM-DD_HHMMSS[_N].json` (UTC).
+
+    `os.link` fails when the name exists, so two items in the same second get
+    `_2`, `_3`... instead of one overwriting the other.
+    """
+    target_directory = Path(directory) / subdirectory
+    Aggregator._make_private(target_directory, directory=True)
+    stem = now.strftime("%Y-%m-%d_%H%M%S")
+    fd, temporary = tempfile.mkstemp(prefix=".event.", dir=target_directory)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as output:
+            json.dump(value, output, ensure_ascii=False, sort_keys=True, indent=2)
+            output.flush()
+            os.fsync(output.fileno())
+        suffix = 1
+        while True:
+            name = f"{stem}.json" if suffix == 1 else f"{stem}_{suffix}.json"
+            try:
+                os.link(temporary, target_directory / name)
+                return
+            except FileExistsError:
+                suffix += 1
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 def write_private_json(directory, path, value):
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=directory)
     try:
@@ -1043,11 +1148,33 @@ class ErrorReportStore:
                     connection.execute("ROLLBACK")
                 raise
             try:
+                if added > 0:
+                    # A retried delivery adds 0 occurrences, so it writes no second file.
+                    self._write_event_file(now, report, environment, integrations, added)
                 # Under the same lock, so an older snapshot never replaces a newer one.
                 self._export_pending(connection)
             finally:
                 connection.close()
         return {"status": "stored"}
+
+    def _write_event_file(self, now, report, environment, integrations, added):
+        try:
+            write_event_file(
+                self.directory,
+                ERROR_REPORT_EVENT_DIRECTORY,
+                now,
+                {
+                    "schemaVersion": 1,
+                    "receivedAt": now.isoformat().replace("+00:00", "Z"),
+                    "newOccurrences": added,
+                    "report": report,
+                    "environment": environment,
+                    "integrations": integrations,
+                },
+            )
+        except OSError:
+            # Stored in the state file and day report; only the per-report copy is lost.
+            pass
 
     def _export_pending(self, connection):
         days = [row[0] for row in connection.execute("SELECT day FROM export_pending ORDER BY day")]

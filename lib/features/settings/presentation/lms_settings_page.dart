@@ -247,7 +247,8 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                   : '학교 데이터 동기화 완료',
             LmsSyncState.fallback => '학교에 연결하지 못해 마지막으로 확인한 데이터를 표시합니다.',
             LmsSyncState.needsLogin =>
-              '학교에 다시 로그인해 주세요. 기존 일정은 마지막으로 확인한 상태로 유지됩니다.',
+              sync.needsLoginFailure?.message ??
+                  LmsLoginFailure.needsLoginDefaultMessage,
             LmsSyncState.unsupported => '이 학교의 LMS 연결은 아직 지원하지 않습니다.',
             LmsSyncState.idle => '학교 계정으로 로그인해 연결하세요.',
           };

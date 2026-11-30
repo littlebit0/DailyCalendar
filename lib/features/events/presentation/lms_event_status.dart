@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/lms/lms_models.dart';
 import '../../../core/lms/lms_sync_service.dart';
+import '../../../core/lms/lms_web_session.dart';
 import '../../../core/localization/app_localizations.dart';
 
 class LmsEventStatus extends ConsumerWidget {
@@ -72,7 +73,12 @@ class LmsEventStatus extends ConsumerWidget {
               ),
             ),
           if (sync.state == LmsSyncState.needsLogin)
-            Text(context.tr('학교에 다시 로그인해 주세요. 기존 일정은 마지막으로 확인한 상태로 유지됩니다.')),
+            Text(
+              context.tr(
+                sync.needsLoginFailure?.message ??
+                    LmsLoginFailure.needsLoginDefaultMessage,
+              ),
+            ),
           if (sync.state == LmsSyncState.fallback)
             Text(context.tr('학교에 연결하지 못해 마지막으로 확인한 데이터를 표시합니다.')),
           if (hasLearningValues && learningStale)

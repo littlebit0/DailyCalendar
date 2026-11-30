@@ -580,7 +580,7 @@ void main() {
     expect(controller.lastLoginFailure, LmsLoginFailure.credentialsRejected);
     expect(
       controller.lastLoginFailure!.message,
-      startsWith('아이디 또는 비밀번호가 틀렸습니다.'),
+      startsWith('아이디나 비밀번호가 맞지 않는다고'),
     );
   });
 
@@ -596,7 +596,7 @@ void main() {
       expect(sessions.single.automaticLogins, 1);
       expect(
         controller.lastLoginFailure!.message,
-        startsWith('인증 절차가 필요하여 거부되었습니다.'),
+        startsWith('학교에서 추가 확인을 요구했어요.'),
       );
     },
   );

@@ -56,7 +56,10 @@ before public distribution.
 - Server boundary: the receiver repeats strict schema validation, stores daily
   aggregate groups for 90 days, and never persists request bodies, session IDs,
   event IDs, accounts, or network addresses. Dedupe hashes expire after seven
-  days.
+  days. Since issue 1253 it also writes one file per accepted event holding the
+  server receive time (to the second), build, platform, OS major and the
+  allowlisted attributes. Retention of these files is not decided yet and the
+  time precision needs a policy decision.
 - Transport: production builds must set an HTTPS `DAILY_ANALYTICS_ENDPOINT`.
   HTTP is accepted only for localhost debug tests.
 
