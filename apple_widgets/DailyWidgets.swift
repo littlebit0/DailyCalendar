@@ -363,7 +363,10 @@ enum DailyWidgetReminderCanceller {
       center.removePendingNotificationRequests(withIdentifiers: identifiers)
     }
   }
+}
 
+// BEGIN WIDGET REMINDER MATCH
+extension DailyWidgetReminderCanceller {
   static func matchingIdentifiers(targets: [[Any]], pending: [(String, Date?)]) -> [String] {
     var expected: [String: Double] = [:]
     for pair in targets where pair.count == 2 {
@@ -380,13 +383,14 @@ enum DailyWidgetReminderCanceller {
 
   /// iOS schedules with a calendar trigger; macOS uses a time-interval
   /// trigger and records the time in `scheduledAtMillis`.
-  private static func fireDate(_ request: UNNotificationRequest) -> Date? {
+  static func fireDate(_ request: UNNotificationRequest) -> Date? {
     if let millis = (request.content.userInfo["scheduledAtMillis"] as? NSNumber)?.doubleValue {
       return Date(timeIntervalSince1970: millis / 1000)
     }
     return (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
   }
 }
+// END WIDGET REMINDER MATCH
 
 struct DailyWidgetDay: Codable, Identifiable {
   let date: String
