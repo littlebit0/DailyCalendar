@@ -383,16 +383,17 @@ class TimetableSyncDocument {
     for (final key in {
       ...oldExams.keys,
       ...nextExams.keys,
-      // A course added again may meet exams that arrived after it was deleted.
+      // A course added again after its deletion starts a new exam history, so
+      // exams of the deleted course, here or still on another device, stay out.
       for (final key in nextCourses.keys)
-        if (!oldCourses.containsKey(key) && courseExams[key]?.value != null)
+        if (!oldCourses.containsKey(key) &&
+            (courses.containsKey(key) || courseExams.containsKey(key)))
           key,
     }) {
       if (canonicalSyncJson(oldExams[key]) !=
               canonicalSyncJson(nextExams[key]) ||
           (!oldCourses.containsKey(key) &&
-              canonicalSyncJson(courseExams[key]?.value) !=
-                  canonicalSyncJson(nextExams[key]))) {
+              (courses.containsKey(key) || courseExams.containsKey(key)))) {
         changedExams[key] = TimetableSyncValue(
           nextExams[key],
           changedAt,

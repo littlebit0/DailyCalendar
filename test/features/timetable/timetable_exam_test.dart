@@ -333,6 +333,31 @@ void main() {
       },
     );
 
+    test('an exam arriving after the course was added again stays out', () {
+      final base = change(
+        const TimetableSyncDocument(),
+        [],
+        [_course()],
+        1,
+        'a',
+      );
+      final exam = change(base, [_course()], [withExam], 2, 'a');
+      final deleted = change(base, [_course()], [], 3, 'b');
+      final readded = change(deleted, [], [_course()], 4, 'b');
+      expect(readded.courseExams.values.single.value, isNull);
+      expect(only(readded.merge(exam)).exams, isEmpty);
+      expect(only(exam.merge(readded)).exams, isEmpty);
+      // A course added for the first time leaves documents without exams alone.
+      final fresh = change(
+        const TimetableSyncDocument(),
+        [],
+        [_course()],
+        1,
+        'c',
+      );
+      expect(fresh.courseExams, isEmpty);
+    });
+
     test('a block moved on another device keeps its exam as an added one', () {
       final base = change(
         const TimetableSyncDocument(),
