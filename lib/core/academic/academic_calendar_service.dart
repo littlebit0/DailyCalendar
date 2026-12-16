@@ -79,6 +79,9 @@ class AcademicCalendarService extends ChangeNotifier {
 
   static String categoryId(String universityId) => 'academic_$universityId';
 
+  /// Whether [id] is a category this service creates for imported rows.
+  static bool isCategoryId(String id) => id.startsWith('academic_');
+
   Future<void> setCategoryColor(String universityId, int colorValue) => _run((
     generation,
   ) async {

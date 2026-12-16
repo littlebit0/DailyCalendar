@@ -27,6 +27,7 @@ import 'package:daily/core/calendar/calendar_event_ordering.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:daily/features/timetable/domain/timetable_term.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -278,6 +279,61 @@ void main() {
     expect(find.text('준비물 확인'), findsWidgets);
     expect(find.text('수정'), findsOneWidget);
     expect(find.text('삭제'), findsOneWidget);
+  });
+
+  // Issue #1273: academic rows show a short label instead of the address.
+  testWidgets('academic event links show only the details label', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final launched = <String>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'launch') {
+        launched.add((call.arguments as Map)['url'] as String);
+      }
+      return true;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    const category = EventCategory(
+      id: 'academic_gachon',
+      label: '가천대학교 학사일정',
+      colorValue: 0xff2563eb,
+    );
+    const url = 'https://www.gachon.ac.kr/kor/1075/subview.do';
+    final event = _event().copyWith(url: url, category: category);
+    final semantics = tester.ensureSemantics();
+    await _pumpPanel(tester, event: event);
+
+    expect(find.text(url), findsNothing);
+    expect(find.text('자세히 보기'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('자세히 보기, www.gachon.ac.kr'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('자세히 보기'));
+    // The card's double-tap completion holds the gesture until it times out.
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(launched, [url]);
+
+    await tester.tap(find.text('비밀 회의').first);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(find.text(url), findsNothing);
+    expect(find.text('URI'), findsNothing);
+    await tester.tap(find.text('자세히 보기').last);
+    await tester.pumpAndSettle();
+    expect(launched, [url, url]);
+    semantics.dispose();
   });
 
   // Issue #378: run with TZ=America/New_York to cross real DST days.

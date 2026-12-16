@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/academic/academic_calendar_service.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
@@ -1265,11 +1266,13 @@ class _EventTile extends StatelessWidget {
                               TextButton.icon(
                                 onPressed: () => _openUrl(event.url!),
                                 icon: const Icon(Icons.link, size: 16),
-                                label: Text(
-                                  event.url!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                label: _isAcademicEvent(event)
+                                    ? _AcademicLinkLabel(url: event.url!)
+                                    : Text(
+                                        event.url!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                 style: TextButton.styleFrom(
                                   padding: EdgeInsets.zero,
                                   minimumSize: const Size(0, 28),
@@ -1542,7 +1545,27 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 label: context.tr('날씨'),
                 value: event.weather!,
               ),
-            if (event.url != null && event.url!.isNotEmpty)
+            if (event.url != null &&
+                event.url!.isNotEmpty &&
+                _isAcademicEvent(event))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.link,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    TextButton(
+                      onPressed: () => _openUrl(event.url!),
+                      child: _AcademicLinkLabel(url: event.url!),
+                    ),
+                  ],
+                ),
+              )
+            else if (event.url != null && event.url!.isNotEmpty)
               _DetailActionRow(
                 icon: Icons.link,
                 label: 'URI',
@@ -1785,6 +1808,32 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Imported academic rows link to a long school page address, so they show a
+/// short label instead (#1273); typed URIs keep showing the address.
+bool _isAcademicEvent(CalendarEvent event) =>
+    AcademicCalendarService.isCategoryId(event.category.id);
+
+class _AcademicLinkLabel extends StatelessWidget {
+  const _AcademicLinkLabel({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.tr('자세히 보기');
+    final host = Uri.tryParse(url.trim())?.host ?? '';
+    return Semantics(
+      link: true,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        semanticsLabel: host.isEmpty ? label : '$label, $host',
       ),
     );
   }
