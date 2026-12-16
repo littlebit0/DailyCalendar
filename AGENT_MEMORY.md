@@ -7,6 +7,14 @@
 - 표시: 캘린더 수업 제목 `강의명 3-1주차[ 방식]`(월·주·일·일정 패널 공통 `timetableOccurrenceEvent`), 시간표 주간 보기 머리 `날짜 범위 · N주차`, 회차 상세 창. 위젯·배경화면은 수업을 그리지 않아 변경 없음.
 - 시험 날짜 이동(#1268)과의 관계는 미정: 지금은 실제 회차 날짜 기준.
 
+## #1266 위젯에서 완료한 일정의 예정 알림 취소 — 2026-12-16
+
+- 알림을 예약할 때 `notificationTargets.v1`(SharedPreferences)에 `알림 ID → [회차 키, 울릴 시각 ms]`를 남긴다. 회차 키는 일반 일정은 일정 ID, 반복 회차는 `eventId@시작`이다. 위젯 스냅샷 `pendingReminders`에 회차별 `[[id, ms]]`로 실린다.
+- 위젯 완료 탭(앱 꺼짐 포함): iOS·macOS `DailyWidgetReminderCanceller`(apple_widgets), Android `DailyWidgetReminderCanceller.kt`가 그 회차의 대기 알림 중 기록과 같은 시각인 것만 지운다(오래된 스냅샷이 다른 회차 알림을 지우지 않게). macOS 앱 알림은 시간 간격 트리거라 `userInfo.scheduledAtMillis`를 함께 저장한다. Windows 트레이 위젯은 앱 안에서 바로 처리돼 변경 없음.
+- 앱이 대기열을 적용한 뒤 완료 동작이 반영되지 않았거나 해제된 일정은 `restoreRemindersAfterWidgetCompletions`가 다시 예약한다. 위젯에서 완료 해제한 알림은 앱이 대기열을 처리할 때(실행·복귀) 다시 예약된다.
+- 미구현: 다른 기기에서 완료한 일정(이슈에서 보류), 알람(AlarmService)도 같은 빈틈이 있음(후속).
+- 확인: iOS 시뮬레이터에서 앱 종료 후 위젯 완료 → 해당 대기 알림만 사라짐. Android 실기기·Mac 위젯 실화면은 아래 PR 참고.
+
 ## #1259 앱 문구를 쉬운 말로 — 2026-11-30
 
 - 기준은 `docs/COPY_TONE_GUIDE.md`. 한국어 원문이 사전 키라서 원문을 바꾸면 en·ja·zh_Hant 키도 같이 바꿨다. 바뀐 목록은 `docs/COPY_TONE_CHANGES.md`·`COPY_TONE_NATIVE_CHANGES.md`, 전수 근거는 `COPY_TONE_INVENTORY.md`.
