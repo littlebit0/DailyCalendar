@@ -584,6 +584,24 @@ void main() {
       },
     );
 
+    test(
+      'a legacy lecture title stored with a NEW course badge still matches',
+      () async {
+        final original = await storeRecovered();
+        h.repository.events[original.id] = original.copyWith(
+          title: '[수업 8001 NEW] 미학습 자료',
+          lms: original.lms!.copyWith(courseTitle: '수업 8001 NEW'),
+        );
+        h.pages['/report/ubcompletion/user_progress.php'] = _learning
+            .replaceFirst('</tbody>', '${learnedRow('9999')}</tbody>');
+        await h.service.refresh(force: true);
+        final kept = lectures('미학습 자료');
+        expect(kept, hasLength(1));
+        expect(kept.single.id, original.id);
+        expect(kept.single.memo, '개인 메모');
+      },
+    );
+
     test('two same-titled lectures in this sync stay separate', () async {
       final original = await storeRecovered();
       h.pages['/report/ubcompletion/user_progress.php'] = _learning.replaceFirst(

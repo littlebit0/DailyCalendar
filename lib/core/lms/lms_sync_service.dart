@@ -1000,12 +1000,13 @@ class LmsSyncService extends ChangeNotifier {
       var activityId = activity.id;
       if (activity.type == 'lecture') {
         final title = lmsEventTitle(activity.course.title, activity.title);
-        // Events saved before the short title format (#1276) still match.
-        final legacyTitle = '[${activity.course.title}] ${activity.title}';
         final sameTitle = previous.where((event) {
           final source = event.lms;
-          return source != null &&
-              !event.isDeleted &&
+          if (source == null) return false;
+          // Events saved before the short title format (#1276) still match,
+          // built from the stored course name: it may still carry `NEW`.
+          final legacyTitle = '[${source.courseTitle}] ${activity.title}';
+          return !event.isDeleted &&
               source.schoolId == session.schoolId &&
               source.ownerId == session.ownerId &&
               source.lmsUserId == session.lmsUserId &&
@@ -1123,7 +1124,10 @@ class LmsSyncService extends ChangeNotifier {
           final activity = incoming.title.substring(
             lmsShortCourseTitle(course).length + 1,
           );
-          if (!local.isDeleted && local.title == '[$course] $activity') {
+          final stored = local.lms?.courseTitle ?? course;
+          if (!local.isDeleted &&
+              (local.title == '[$course] $activity' ||
+                  local.title == '[$stored] $activity')) {
             return local.copyWith(title: incoming.title);
           }
           frozen.add(incoming.id);
