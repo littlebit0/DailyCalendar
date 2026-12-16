@@ -29,20 +29,25 @@ let snapshotFileName = "snapshot.json"
 let todoActionsFileName = "actions.json"
 let first = "series@2026-10-15T09:00:00.000"
 let second = "series@2026-10-16T09:00:00.000"
-let rows: [[String: Any]] = [first, second].map { ["id": $0, "eventId": "series", "completed": false] }
+let rows: [[String: Any]] = [(first, 1_792_026_000_000), (second, 1_792_112_400_000)].map {
+  ["id": $0.0, "eventId": "series", "completed": false, "allDay": false, "startAt": $0.1]
+}
 let url = testDirectory.appendingPathComponent(snapshotFileName)
 try JSONSerialization.data(withJSONObject: ["todayEvents": rows, "scheduleEvents": rows]).write(to: url)
 try DailyWidgetTodoActionStore.append(eventId: "series", completed: true, occurrenceId: first)
 let snapshot = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
 let events = snapshot["todayEvents"] as! [[String: Any]]
-assert(events[0]["completed"] as? Bool == true)
-assert(events[1]["completed"] as? Bool == false)
+// The completed occurrence moves below the open one (#1270).
+assert(events[0]["id"] as? String == second && events[0]["completed"] as? Bool == false)
+assert(events[1]["id"] as? String == first && events[1]["completed"] as? Bool == true)
 let actions = try JSONSerialization.jsonObject(with: Data(contentsOf: testDirectory.appendingPathComponent(todoActionsFileName))) as! [[String: Any]]
 assert(actions[0]["eventId"] as? String == "series")
 assert(actions[0]["occurrenceId"] as? String == first)
 try DailyWidgetTodoActionStore.append(eventId: "series", completed: false, occurrenceId: first)
 let undone = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-assert((undone["todayEvents"] as! [[String: Any]])[0]["completed"] as? Bool == false)
+let reopened = undone["todayEvents"] as! [[String: Any]]
+// Reopened, it returns to its start-time place.
+assert(reopened[0]["id"] as? String == first && reopened[0]["completed"] as? Bool == false)
 print("widget occurrence checks passed")
 '''
         with tempfile.TemporaryDirectory() as d:
