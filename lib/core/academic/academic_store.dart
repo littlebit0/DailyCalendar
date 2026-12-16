@@ -113,6 +113,25 @@ class AcademicStore extends ChangeNotifier {
     );
   }
 
+  String? _managedRaw;
+  Set<String> _managedIds = const {};
+
+  /// Local IDs of every imported academic row, decoded again only when the
+  /// stored subscriptions change. Unreadable data yields none, so the
+  /// display just falls back to the plain link.
+  Set<String> managedEventIds() {
+    final raw = _preferences.getString(key);
+    if (raw == _managedRaw) return _managedIds;
+    Set<String> ids;
+    try {
+      ids = {for (final s in load().values) ...s.managedIds};
+    } on Object {
+      ids = const {};
+    }
+    _managedRaw = raw;
+    return _managedIds = ids;
+  }
+
   Future<void> save(
     Map<String, AcademicSubscription> subscriptions,
     int expectedGeneration,

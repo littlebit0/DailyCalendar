@@ -537,9 +537,7 @@ class EventDetailsPanel extends ConsumerWidget {
     );
     if (result.followUpFailed && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.')),
-        ),
+        SnackBar(content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.'))),
       );
     }
   }
@@ -1278,10 +1276,15 @@ class _EventTile extends StatelessWidget {
                               TextButton.icon(
                                 onPressed: () => _openUrl(event.url!),
                                 icon: const Icon(Icons.link, size: 16),
-                                label: Text(
-                                  event.url!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                label: Consumer(
+                                  builder: (context, ref, _) =>
+                                      _isAcademicEvent(ref, event)
+                                      ? _AcademicLinkLabel(url: event.url!)
+                                      : Text(
+                                          event.url!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                 ),
                                 style: TextButton.styleFrom(
                                   padding: EdgeInsets.zero,
@@ -1555,7 +1558,27 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 label: context.tr('날씨'),
                 value: event.weather!,
               ),
-            if (event.url != null && event.url!.isNotEmpty)
+            if (event.url != null &&
+                event.url!.isNotEmpty &&
+                _isAcademicEvent(ref, event))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.link,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    TextButton(
+                      onPressed: () => _openUrl(event.url!),
+                      child: _AcademicLinkLabel(url: event.url!),
+                    ),
+                  ],
+                ),
+              )
+            else if (event.url != null && event.url!.isNotEmpty)
               _DetailActionRow(
                 icon: Icons.link,
                 label: 'URI',
@@ -1657,9 +1680,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       if (mounted) {
         setState(() => _completed = previous);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
-          ),
+          SnackBar(content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.'))),
         );
       }
     } finally {
@@ -1798,6 +1819,36 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Imported academic rows link to a long school page address, so they show a
+/// short label instead (#1273); typed URIs keep showing the address. Stored
+/// rows lose the academic category ID, so the subscription's row IDs decide.
+bool _isAcademicEvent(WidgetRef ref, CalendarEvent event) => ref
+    .watch(settingsRepositoryProvider)
+    .academicStore
+    .managedEventIds()
+    .contains(event.id);
+
+class _AcademicLinkLabel extends StatelessWidget {
+  const _AcademicLinkLabel({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.tr('자세히 보기');
+    final host = Uri.tryParse(url.trim())?.host ?? '';
+    return Semantics(
+      link: true,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        semanticsLabel: host.isEmpty ? label : '$label, $host',
       ),
     );
   }
