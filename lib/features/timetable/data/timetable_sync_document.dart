@@ -168,11 +168,12 @@ class TimetableSyncDocument {
         entry.value.changedAt,
         entry.value.deviceId,
       );
-      if (exams is Map && exams.isNotEmpty) {
+      // An empty map was an explicit removal: keep it as a deletion record.
+      if (exams is Map) {
         courseExams.putIfAbsent(
           entry.key,
           () => TimetableSyncValue(
-            exams,
+            exams.isEmpty ? null : exams,
             entry.value.changedAt,
             entry.value.deviceId,
           ),

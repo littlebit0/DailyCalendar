@@ -354,6 +354,29 @@ void main() {
       );
       expect(only(doc).exams.keys, ['mon/2026-10-19']);
     });
+
+    test('an empty exams field of an earlier draft stays a deletion', () {
+      Map<String, Object?> draft(TimetableClass course, int day) => {
+        'schemaVersion': 3,
+        'courses': {
+          timetableCourseSyncKey(course): TimetableSyncValue(
+            {
+              ...course.toJson(),
+              'exams': course.exams.map((k, v) => MapEntry(k, v.toJson())),
+            },
+            DateTime.utc(2026, 10, day),
+            'a',
+          ).toJson(),
+        },
+        'termNames': {},
+        'activeTerm': null,
+      };
+      final removed = TimetableSyncDocument.fromJson(draft(_course(), 2));
+      final older = TimetableSyncDocument.fromJson(draft(withExam, 1));
+      expect(removed.courseExams.values.single.value, isNull);
+      expect(only(older.merge(removed)).exams, isEmpty);
+      expect(only(removed.merge(older)).exams, isEmpty);
+    });
   });
 
   group('store', () {
@@ -374,6 +397,24 @@ void main() {
 
       await restarted.setExam('course', 'mon/2026-10-19', null);
       expect(TimetableStore(prefs).classes.single.exams, isEmpty);
+    });
+
+    test('filling in a default term period keeps the exams', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final store = TimetableStore(prefs);
+      await store.save(_course());
+      await store.setExam('course', 'mon/2026-10-19', _exam);
+      await store.seedTermPeriods({
+        timetableTermSyncKey(2026, '2'): TimetablePeriod(
+          start: DateTime(2026, 9, 1),
+          end: DateTime(2026, 12, 20),
+        ),
+      });
+      expect(store.syncDocument().termPeriods, isNotEmpty);
+      expect(store.syncDocument().courseExams, hasLength(1));
+      final restarted = TimetableStore(prefs);
+      expect(restarted.loadError, isNull);
+      expect(restarted.classes.single.exams.keys, ['mon/2026-10-19']);
     });
 
     test('an invalid exam is not saved', () async {
