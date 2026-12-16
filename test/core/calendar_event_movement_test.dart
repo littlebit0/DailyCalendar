@@ -32,6 +32,25 @@ void main() {
       expect(calendarEventCanMove(personal.copyWith(readOnly: true)), isFalse);
     },
   );
+  test('fixed events drop only on a day they are listed on (#1275)', () {
+    final personal = _event(
+      start: DateTime(2026, 9, 26, 9),
+      end: DateTime(2026, 9, 26, 10),
+    );
+    final fixed = personal.copyWith(readOnly: true);
+    final holiday = _event(
+      start: DateTime(2026, 9, 26),
+      end: DateTime(2026, 9, 28),
+      allDay: true,
+    ).copyWith(holiday: true);
+
+    expect(calendarEventCanDropOnDate(personal, DateTime(2026, 9, 27)), isTrue);
+    expect(calendarEventCanDropOnDate(fixed, DateTime(2026, 9, 26)), isTrue);
+    expect(calendarEventCanDropOnDate(fixed, DateTime(2026, 9, 27)), isFalse);
+    expect(calendarEventCanDropOnDate(holiday, DateTime(2026, 9, 27)), isTrue);
+    expect(calendarEventCanDropOnDate(holiday, DateTime(2026, 9, 28)), isFalse);
+  });
+
   test('timed move preserves wall-clock time and duration', () {
     final event = _event(
       start: DateTime(2026, 8, 21, 9, 35),

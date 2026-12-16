@@ -58,7 +58,7 @@ void main() {
 
   for (final locale in locales) {
     testWidgets(
-      're-login reason is shown per cause in ${locale.toLanguageTag()}',
+      're-login and connection notices stay off the event in ${locale.toLanguageTag()}',
       (tester) async {
         final settings = SettingsRepository(
           preferences: await SharedPreferences.getInstance(),
@@ -89,7 +89,6 @@ void main() {
           ),
         );
         final l10n = AppLocalizations(locale);
-        final seen = <String>{};
         for (final reason in reasons) {
           controller.sync.needsLoginFailure = reason;
           controller.sync.markRestoreFailed(authenticationRequired: true);
@@ -97,10 +96,13 @@ void main() {
           final expected = l10n.text(
             reason?.message ?? LmsLoginFailure.needsLoginDefaultMessage,
           );
-          expect(find.text(expected), findsOneWidget);
-          seen.add(expected);
+          // Shown once on the LMS settings page, not on every event.
+          expect(find.textContaining(expected), findsNothing);
+          expect(
+            find.bySemanticsLabel(RegExp(RegExp.escape(expected))),
+            findsNothing,
+          );
         }
-        expect(seen, hasLength(4));
         expect(tester.takeException(), isNull);
       },
     );

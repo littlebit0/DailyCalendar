@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:daily/core/academic/academic_store.dart';
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/lms/lms_models.dart';
@@ -27,6 +29,7 @@ import 'package:daily/core/calendar/calendar_event_ordering.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:daily/features/timetable/domain/timetable_term.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -278,6 +281,70 @@ void main() {
     expect(find.text('준비물 확인'), findsWidgets);
     expect(find.text('수정'), findsOneWidget);
     expect(find.text('삭제'), findsOneWidget);
+  });
+
+  // Issue #1273: academic rows show a short label instead of the address.
+  testWidgets('academic event links show only the details label', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final launched = <String>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'launch') {
+        launched.add((call.arguments as Map)['url'] as String);
+      }
+      return true;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    const url = 'https://www.gachon.ac.kr/kor/1075/subview.do';
+    // Stored rows come back with a hashed category ID, not the academic one.
+    final event = _event().copyWith(
+      url: url,
+      category: EventCategory.fromStored('academic_gachon'),
+    );
+    final subscriptions = {
+      'gachon': AcademicSubscription(
+        universityId: 'gachon',
+        year: 2026,
+        managedIds: {event.id},
+      ).toJson(),
+    };
+    final semantics = tester.ensureSemantics();
+    await _pumpPanel(
+      tester,
+      event: event,
+      initialPreferences: {
+        'flutter.${AcademicStore.key}': jsonEncode(subscriptions),
+      },
+    );
+
+    expect(find.text(url), findsNothing);
+    expect(find.text('자세히 보기'), findsOneWidget);
+    expect(find.bySemanticsLabel('자세히 보기, www.gachon.ac.kr'), findsOneWidget);
+    await tester.tap(find.text('자세히 보기'));
+    // The card's double-tap completion holds the gesture until it times out.
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(launched, [url]);
+
+    await tester.tap(find.text('비밀 회의').first);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(find.text(url), findsNothing);
+    expect(find.text('URI'), findsNothing);
+    await tester.tap(find.text('자세히 보기').last);
+    await tester.pumpAndSettle();
+    expect(launched, [url, url]);
+    semantics.dispose();
   });
 
   // Issue #378: run with TZ=America/New_York to cross real DST days.
@@ -871,7 +938,11 @@ void main() {
           .read(appSettingsProvider)
           .calendarManualEventOrders[calendarDateKey(day)]!
           .eventKeys;
-      expect(keys, [a, c, b].map(calendarEventOrderKey).toList());
+      // The lecture-mode row keeps its place too (#1275).
+      expect(keys, [
+        'timetable/class/m/2026-07-20',
+        ...[a, c, b].map(calendarEventOrderKey),
+      ]);
     });
 
     /// A host whose view [show] can remove while the scope stays alive.
@@ -957,6 +1028,39 @@ void main() {
         [calendarEventOrderKey(repository.event)],
       );
       expect(sync.settingsBackups, 1);
+    });
+
+    testWidgets('a fixed event reorders its own day but never moves (#1275)', (
+      tester,
+    ) async {
+      final event = _event().copyWith(readOnly: true);
+      final repository = _SingleEventRepository(event);
+      final (context, ref, settings) = await pumpRemovableHost(
+        tester,
+        repository,
+        ValueNotifier(true),
+        _NoopSyncService(),
+      );
+      final day = DateUtils.dateOnly(event.startAt);
+      final next = DateTime(day.year, day.month, day.day + 1);
+
+      await debugDropCalendarEventOnDate(context, ref, event, next);
+      await tester.pumpAndSettle();
+      expect(repository.writes, 0);
+      expect(
+        settings.load().calendarManualEventOrders[calendarDateKey(next)],
+        isNull,
+      );
+
+      await debugDropCalendarEventOnDate(context, ref, event, day);
+      await tester.pumpAndSettle();
+      expect(repository.writes, 0);
+      expect(
+        settings.load().calendarManualEventOrders[calendarDateKey(day)]
+            ?.eventKeys
+            .first,
+        calendarEventOrderKey(event),
+      );
     });
 
     testWidgets('a range editor saves after its page is removed (#966)', (
@@ -1525,8 +1629,9 @@ Future<_SingleEventRepository> _pumpPanel(
   ValueListenable<String?>? requiredUpdate,
   Widget? body,
   CalendarEvent? shown,
+  Map<String, Object> initialPreferences = const {},
 }) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(initialPreferences);
   final preferences = await SharedPreferences.getInstance();
   final settingsRepository = SettingsRepository(preferences: preferences);
   final repository = _SingleEventRepository(event)..shown = shown;

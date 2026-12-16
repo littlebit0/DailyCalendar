@@ -575,6 +575,57 @@ void main() {
     );
   });
 
+  testWidgets('a completed bar slides below open bars that start later', (
+    tester,
+  ) async {
+    CalendarEvent event(String id, int startDay, int endDay) => CalendarEvent(
+      id: id,
+      title: id,
+      startAt: DateTime(2026, 5, startDay),
+      endAt: DateTime(2026, 5, endDay),
+      allDay: true,
+      category: EventCategory.basic,
+      colorValue: EventCategory.basic.colorValue,
+      createdAt: DateTime(2026, 5, 1),
+      updatedAt: DateTime(2026, 5, 1),
+    );
+    // Monday to Wednesday, and an open bar starting on Tuesday (#1270).
+    final trip = event('trip', 4, 7);
+    final exam = event('exam', 5, 6);
+
+    Future<void> pump(CalendarEvent tripState) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 700,
+            height: 420,
+            child: CalendarMonthGrid(
+              month: DateTime(2026, 5),
+              selectedDate: DateTime(2026, 5, 4),
+              events: [tripState, exam],
+              weekStartsOnMonday: true,
+              showLunarDates: false,
+              onDateSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    double top(String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('event-span-$id-2026-5-4'))).dy;
+
+    await pump(trip);
+    expect(top('trip'), lessThan(top('exam')));
+
+    await pump(trip.copyWith(completed: true));
+    await tester.pumpAndSettle();
+    expect(top('trip'), greaterThan(top('exam')));
+
+    await pump(trip);
+    await tester.pumpAndSettle();
+    expect(top('trip'), lessThan(top('exam')));
+  });
+
   testWidgets('month event lanes update to the date-specific manual order', (
     tester,
   ) async {

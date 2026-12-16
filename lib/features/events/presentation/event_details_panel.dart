@@ -22,6 +22,7 @@ import '../../../core/theme/calendar_date_color.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/time/calendar_clock.dart';
+import '../../../core/widgets/reorder_slide.dart';
 import '../../calendar/widgets/calendar_event_drag_layer.dart';
 import '../application/event_command_service.dart';
 import '../domain/calendar_event.dart';
@@ -536,9 +537,7 @@ class EventDetailsPanel extends ConsumerWidget {
     );
     if (result.followUpFailed && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.')),
-        ),
+        SnackBar(content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.'))),
       );
     }
   }
@@ -885,24 +884,34 @@ class _DraggableEventListState extends State<_DraggableEventList> {
         ),
       ),
     );
-    if (_settlingAcceptedDrop) {
-      return entry;
-    }
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('event-reorder-entry-$eventKey'),
-      duration: _reorderAnimationDuration,
-      curve: Curves.easeOutCubic,
-      tween: Tween<double>(end: isDraggedEvent ? 0 : 1),
-      child: entry,
-      builder: (context, factor, child) => ClipRect(
-        child: Align(
-          alignment: Alignment.topCenter,
-          heightFactor: factor,
-          child: child,
-        ),
-      ),
+    // Completing an event moves it to the end of the list (#1270); slide it
+    // there. Only a change of the completed set animates, not drag-and-drop.
+    return ReorderSlide(
+      key: ValueKey('event-reorder-slide-$eventKey'),
+      index: itemIndex,
+      trigger: _completedSignature,
+      child: _settlingAcceptedDrop
+          ? entry
+          : TweenAnimationBuilder<double>(
+              key: ValueKey('event-reorder-entry-$eventKey'),
+              duration: _reorderAnimationDuration,
+              curve: Curves.easeOutCubic,
+              tween: Tween<double>(end: isDraggedEvent ? 0 : 1),
+              child: entry,
+              builder: (context, factor, child) => ClipRect(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: factor,
+                  child: child,
+                ),
+              ),
+            ),
     );
   }
+
+  int get _completedSignature => Object.hashAll(
+    widget.events.where((event) => event.completed).map(calendarEventOrderKey),
+  );
 
   void _setEventDragging(CalendarEvent event, bool dragging) {
     final eventKey = calendarEventOrderKey(event);
@@ -1002,7 +1011,9 @@ class _EventOrderDropTargetState extends State<_EventOrderDropTarget> {
     }
     return DragTarget<CalendarEventDragPayload>(
       onWillAcceptWithDetails: (details) {
-        if (!calendarEventCanMove(details.data.event)) return false;
+        if (!calendarEventCanDropOnDate(details.data.event, widget.date)) {
+          return false;
+        }
         _updateHover(details.data.event, details.offset);
         return true;
       },
@@ -1089,7 +1100,7 @@ class _EventInsertionGap extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: DragTarget<CalendarEventDragPayload>(
                 onWillAcceptWithDetails: (details) =>
-                    calendarEventCanMove(details.data.event),
+                    calendarEventCanDropOnDate(details.data.event, date),
                 onAcceptWithDetails: (details) {
                   onEventDropAccepted(details.data.event);
                   unawaited(
@@ -1219,7 +1230,10 @@ class _EventTile extends StatelessWidget {
                               style: Theme.of(context).textTheme.labelMedium,
                             ),
                             if (event.lms != null)
-                              LmsEventStatus(metadata: event.lms!),
+                              LmsEventStatus(
+                                metadata: event.lms!,
+                                compact: true,
+                              ),
                             if (event.showDday)
                               Text(
                                 _formatDday(
@@ -1264,12 +1278,30 @@ class _EventTile extends StatelessWidget {
                             if (event.url != null && event.url!.isNotEmpty)
                               TextButton.icon(
                                 onPressed: () => _openUrl(event.url!),
-                                icon: const Icon(Icons.link, size: 16),
-                                label: Text(
-                                  event.url!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                icon: Icon(
+                                  event.lms != null
+                                      ? Icons.open_in_new
+                                      : Icons.link,
+                                  size: 16,
                                 ),
+                                label: event.lms != null
+                                    ? Text(
+                                        context.tr('LMS에서 열기'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      )
+                                    : Consumer(
+                                        builder: (context, ref, _) =>
+                                            _isAcademicEvent(ref, event)
+                                            ? _AcademicLinkLabel(
+                                                url: event.url!,
+                                              )
+                                            : Text(
+                                                event.url!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                      ),
                                 style: TextButton.styleFrom(
                                   padding: EdgeInsets.zero,
                                   minimumSize: const Size(0, 28),
@@ -1542,7 +1574,37 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 label: context.tr('날씨'),
                 value: event.weather!,
               ),
-            if (event.url != null && event.url!.isNotEmpty)
+            if (event.lms != null && event.url != null && event.url!.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const ValueKey('event-detail-open-lms'),
+                  onPressed: () => _openUrl(event.url!),
+                  icon: const Icon(Icons.open_in_new),
+                  label: Text(context.tr('LMS에서 열기')),
+                ),
+              )
+            else if (event.url != null &&
+                event.url!.isNotEmpty &&
+                _isAcademicEvent(ref, event))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.link,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    TextButton(
+                      onPressed: () => _openUrl(event.url!),
+                      child: _AcademicLinkLabel(url: event.url!),
+                    ),
+                  ],
+                ),
+              )
+            else if (event.url != null && event.url!.isNotEmpty)
               _DetailActionRow(
                 icon: Icons.link,
                 label: 'URI',
@@ -1644,9 +1706,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       if (mounted) {
         setState(() => _completed = previous);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
-          ),
+          SnackBar(content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.'))),
         );
       }
     } finally {
@@ -1785,6 +1845,36 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Imported academic rows link to a long school page address, so they show a
+/// short label instead (#1273); typed URIs keep showing the address. Stored
+/// rows lose the academic category ID, so the subscription's row IDs decide.
+bool _isAcademicEvent(WidgetRef ref, CalendarEvent event) => ref
+    .watch(settingsRepositoryProvider)
+    .academicStore
+    .managedEventIds()
+    .contains(event.id);
+
+class _AcademicLinkLabel extends StatelessWidget {
+  const _AcademicLinkLabel({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.tr('자세히 보기');
+    final host = Uri.tryParse(url.trim())?.host ?? '';
+    return Semantics(
+      link: true,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        semanticsLabel: host.isEmpty ? label : '$label, $host',
       ),
     );
   }

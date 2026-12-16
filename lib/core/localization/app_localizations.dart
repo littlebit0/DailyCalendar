@@ -287,6 +287,8 @@ const Map<String, Map<String, String>> _translations = {
     '학습 시간: {learned} / 출석에 필요한 시간: {required}':
         'Learning time: {learned} / Required attendance time: {required}',
     '{minutes}분 {seconds}초': '{minutes} min {seconds} sec',
+    '{minutes}분': '{minutes} min',
+    'LMS에서 열기': 'Open in LMS',
     '학사 관리': 'Academic management',
     '학사 정보, LMS, 학사일정 및 시간표 설정':
         'Academic profile, LMS, university calendar and timetable settings',
@@ -899,6 +901,7 @@ const Map<String, Map<String, String>> _translations = {
     '등록': 'Add',
     '이 일정으로 등록할까요?': 'Add this event?',
     '열기': 'Open',
+    '자세히 보기': 'View details',
     '더 볼 내용이 없어요.': 'No more details.',
     '주': 'week',
     '개월': 'month',
@@ -1699,6 +1702,8 @@ const Map<String, Map<String, String>> _translations = {
     '학습 시간: {learned} / 출석에 필요한 시간: {required}':
         '学習時間：{learned} / 出席に必要な時間：{required}',
     '{minutes}분 {seconds}초': '{minutes}分{seconds}秒',
+    '{minutes}분': '{minutes}分',
+    'LMS에서 열기': 'LMSで開く',
     '학사 관리': '学事管理',
     '학사 정보, LMS, 학사일정 및 시간표 설정': '学籍情報、LMS、学年暦、時間割の設定',
     '시간표 설정': '時間割設定',
@@ -2240,6 +2245,7 @@ const Map<String, Map<String, String>> _translations = {
     '등록': '登録',
     '이 일정으로 등록할까요?': 'この予定を登録しますか？',
     '열기': '開く',
+    '자세히 보기': '詳細を見る',
     '더 볼 내용이 없어요.': 'これ以上の情報はありません。',
     '주': '週',
     '개월': 'か月',
@@ -2974,6 +2980,8 @@ const Map<String, Map<String, String>> _translations = {
     '학습 시간: {learned} / 출석에 필요한 시간: {required}':
         '學習時間：{learned} / 出席所需時間：{required}',
     '{minutes}분 {seconds}초': '{minutes} 分 {seconds} 秒',
+    '{minutes}분': '{minutes} 分',
+    'LMS에서 열기': '在 LMS 中開啟',
     '학사 관리': '學務管理',
     '학사 정보, LMS, 학사일정 및 시간표 설정': '學籍資訊、LMS、大學行事曆與課表設定',
     '시간표 설정': '課表設定',
@@ -3502,6 +3510,7 @@ const Map<String, Map<String, String>> _translations = {
     '등록': '新增',
     '이 일정으로 등록할까요?': '要新增此行程嗎？',
     '열기': '開啟',
+    '자세히 보기': '查看詳情',
     '더 볼 내용이 없어요.': '沒有更多資訊。',
     '주': '週',
     '개월': '個月',

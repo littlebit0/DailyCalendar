@@ -32,6 +32,7 @@ import '../../../core/siri/signal_voice_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
 import '../../../core/widgets/smooth_mouse_wheel_scroll_controller.dart';
+import '../../../core/widgets/reorder_slide.dart';
 import '../../../core/theme/calendar_date_color.dart';
 import '../../chat/presentation/chat_input_bar.dart';
 import '../../events/application/event_command_service.dart';
@@ -4809,14 +4810,17 @@ Future<void> _handleCalendarEventDrop(
   // so the drop index is read against what the user saw.
   ({List<CalendarEvent> events, AppSettings settings})? shown,
 }) async {
-  if (!calendarEventCanMove(event)) {
+  if (!calendarEventCanDropOnDate(event, targetDate)) {
     return;
   }
   if (blockedByRequiredUpdate(context, ref)) return;
   // The order save runs after awaits the dropping view can be removed during.
   final container = ProviderScope.containerOf(context, listen: false);
-  final sourceDate = _dateOnly(event.startAt);
   final normalizedTarget = _dateOnly(targetDate);
+  // A fixed event only reorders the day it was dropped on.
+  final sourceDate = calendarEventCanMove(event)
+      ? _dateOnly(event.startAt)
+      : normalizedTarget;
   final AppSettings settings = shown?.settings ?? ref.read(appSettingsProvider);
   final visibleEvents =
       shown?.events ??
@@ -6982,6 +6986,9 @@ class _QuickTodoCategoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final categoryColor = Color(group.category.colorValue);
+    final completedSignature = Object.hashAll(
+      group.events.where((event) => event.completed).map(calendarEventOrderKey),
+    );
     return Material(
       key: ValueKey('quick-todo-category-${group.category.id}'),
       color: DailyUi.groupedSurface(context),
@@ -7045,10 +7052,18 @@ class _QuickTodoCategoryCard extends StatelessWidget {
               ),
             ),
             for (var index = 0; index < group.events.length; index++) ...[
-              _QuickTodoRow(
-                event: group.events[index],
-                onCompletedChanged: onCompletedChanged,
-                onOpen: onOpen,
+              // A completed row moves to the end of its card (#1270).
+              ReorderSlide(
+                key: ValueKey(
+                  'quick-todo-slide-${calendarEventOrderKey(group.events[index])}',
+                ),
+                index: index,
+                trigger: completedSignature,
+                child: _QuickTodoRow(
+                  event: group.events[index],
+                  onCompletedChanged: onCompletedChanged,
+                  onOpen: onOpen,
+                ),
               ),
               if (index != group.events.length - 1)
                 Divider(
@@ -8142,7 +8157,11 @@ class _WeekDayPanel extends ConsumerWidget {
         : null;
     final children = <Widget>[];
     var remainingIndex = 0;
-    for (final event in visibleEvents) {
+    final completedSignature = Object.hashAll(
+      visibleEvents.where((event) => event.completed).map(calendarEventOrderKey),
+    );
+    for (var index = 0; index < visibleEvents.length; index++) {
+      final event = visibleEvents[index];
       final eventKey = calendarEventOrderKey(event);
       final dragged = eventKey == draggedKey;
       if (!dragged) {
@@ -8205,23 +8224,29 @@ class _WeekDayPanel extends ConsumerWidget {
           ),
         ),
       );
+      // A completed event slides to the end of the day (#1270).
       children.add(
-        settlingAcceptedDrop
-            ? entry
-            : TweenAnimationBuilder<double>(
-                key: ValueKey('week-event-entry-$eventKey'),
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                tween: Tween<double>(end: dragged ? 0 : 1),
-                child: entry,
-                builder: (context, factor, child) => ClipRect(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    heightFactor: factor,
-                    child: child,
+        ReorderSlide(
+          key: ValueKey('week-event-slide-$eventKey'),
+          index: index,
+          trigger: completedSignature,
+          child: settlingAcceptedDrop
+              ? entry
+              : TweenAnimationBuilder<double>(
+                  key: ValueKey('week-event-entry-$eventKey'),
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  tween: Tween<double>(end: dragged ? 0 : 1),
+                  child: entry,
+                  builder: (context, factor, child) => ClipRect(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: factor,
+                      child: child,
+                    ),
                   ),
                 ),
-              ),
+        ),
       );
       if (!dragged) {
         remainingIndex += 1;
@@ -8286,7 +8311,9 @@ class _WeekDayDropTarget extends StatelessWidget {
   Widget build(BuildContext context) {
     return DragTarget<CalendarEventDragPayload>(
       onWillAcceptWithDetails: (details) {
-        if (!calendarEventCanMove(details.data.event)) return false;
+        if (!calendarEventCanDropOnDate(details.data.event, date)) {
+          return false;
+        }
         onDropHoverChanged(date, _targetIndex(details.offset));
         return true;
       },
@@ -8522,8 +8549,7 @@ CalendarRange _dayRangeFor(DateTime date) {
 /// Manual order keys for stored events; timetable projections are positional
 /// only and never persisted (#771).
 List<String> _storedOrderKeys(Iterable<CalendarEvent> events) => [
-  for (final event in events)
-    if (!isTimetableProjection(event)) calendarEventOrderKey(event),
+  for (final event in events) calendarEventOrderKey(event),
 ];
 
 List<DateTime> _calendarDaysIn(CalendarRange range) => [

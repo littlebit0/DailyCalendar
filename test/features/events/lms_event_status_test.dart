@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Repository extends Fake implements EventRepository {}
@@ -37,7 +38,21 @@ LmsEventMetadata _lecture() => LmsEventMetadata(
   requiredLearningSeconds: 3000,
 );
 
-const _note = '일부 학습 정보를 확인하지 못했어요. 위 정보는 이전 값일 수 있어요.';
+LmsEventMetadata _assignment() => LmsEventMetadata(
+  schoolId: 'smu',
+  ownerId: 'student@example.com',
+  lmsUserId: '70001',
+  courseId: '1',
+  courseTitle: '강좌',
+  activityType: 'assignment',
+  activityId: '11',
+  sourceUrl: 'https://example.com/mod/assign/view.php?id=11',
+  dueAt: DateTime.utc(2026, 10, 20),
+  submissionStatus: '미제출',
+);
+
+String _shortTime(DateTime value) =>
+    DateFormat.Md('ko').add_Hm().format(value.toLocal());
 
 void main() {
   setUpAll(initializeDateFormatting);
@@ -49,8 +64,9 @@ void main() {
   Future<LmsController> pump(
     WidgetTester tester,
     LmsEventMetadata metadata,
-    LmsSyncResult? result,
-  ) async {
+    LmsSyncResult? result, {
+    bool compact = false,
+  }) async {
     final settings = SettingsRepository(
       preferences: await SharedPreferences.getInstance(),
     );
@@ -68,39 +84,14 @@ void main() {
           lmsControllerProvider.overrideWith((ref) => controller),
         ],
         child: MaterialApp(
-          home: Scaffold(body: LmsEventStatus(metadata: metadata)),
+          home: Scaffold(
+            body: LmsEventStatus(metadata: metadata, compact: compact),
+          ),
         ),
       ),
     );
     return controller;
   }
-
-  const partial = LmsSyncResult(
-    courses: 2,
-    activities: 5,
-    unscheduled: 0,
-    added: 0,
-    updated: 1,
-    deleted: 0,
-    unchanged: 4,
-    failedLearningCourses: 1,
-  );
-  const complete = LmsSyncResult(
-    courses: 2,
-    activities: 5,
-    unscheduled: 0,
-    added: 0,
-    updated: 1,
-    deleted: 0,
-    unchanged: 4,
-  );
-
-  testWidgets('a lecture shows that its learning values may be earlier ones', (
-    tester,
-  ) async {
-    await pump(tester, _lecture(), partial);
-    expect(find.text(_note), findsOneWidget);
-  });
 
   Future<void> stamp(
     WidgetTester tester,
@@ -121,11 +112,82 @@ void main() {
     controller.sync.lastSuccess = syncSuccess;
   }
 
+  testWidgets('detail shows an assignment on one line', (tester) async {
+    final controller = await pump(tester, _assignment(), null);
+    controller.sync.lastSuccess = DateTime.utc(2026, 12, 11, 5, 30);
+    controller.sync.notifyListeners();
+    await tester.pump();
+    expect(
+      find.text(
+        '과제 · 미제출 · 최근 확인: ${_shortTime(DateTime.utc(2026, 12, 11, 5, 30))}',
+      ),
+      findsOneWidget,
+    );
+    final text = tester.widget<Text>(find.byType(Text));
+    expect(text.maxLines, 1);
+  });
+
+  testWidgets('quick view shows only the kind and submission status', (
+    tester,
+  ) async {
+    final controller = await pump(tester, _assignment(), null, compact: true);
+    controller.sync.lastSuccess = DateTime.utc(2026, 12, 11, 5, 30);
+    controller.sync.notifyListeners();
+    await tester.pump();
+    expect(find.text('과제 · 미제출'), findsOneWidget);
+  });
+
   testWidgets(
-    'this lecture older than the latest sync is flagged even after a restart',
+    'a lecture shows progress and learning time; quick view progress only',
+    (tester) async {
+      final lecture = LmsEventMetadata.fromJson({
+        ..._lecture().toJson(),
+        'progressPercent': 72,
+        'learnedSeconds': 1500,
+      });
+      await pump(tester, lecture, null);
+      expect(find.text('강의 · 72% · 25분/50분'), findsOneWidget);
+      await pump(tester, lecture, null, compact: true);
+      expect(find.text('강의 · 72%'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a lecture without progress keeps its learning time in quick view',
+    (tester) async {
+      await pump(tester, _lecture(), null, compact: true);
+      expect(find.text('강의 · 5분/50분'), findsOneWidget);
+    },
+  );
+
+  testWidgets('empty values leave only the kind', (tester) async {
+    await pump(
+      tester,
+      LmsEventMetadata.fromJson({
+        ..._assignment().toJson(),
+        'activityType': 'quiz',
+        'submissionStatus': null,
+      }),
+      null,
+    );
+    expect(find.text('퀴즈'), findsOneWidget);
+  });
+
+  testWidgets('screen readers hear the full status', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(tester, _lecture(), null, compact: true);
+    expect(
+      find.bySemanticsLabel('LMS · 강의, 학습 시간: 5분 17초 / 출석에 필요한 시간: 50분 0초'),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
+  testWidgets(
+    'an older lecture shows its own confirmation time, no extra note',
     (tester) async {
       final lecture = _lecture();
-      final controller = await pump(tester, lecture, null); // no lastResult
+      final controller = await pump(tester, lecture, null);
       await stamp(
         tester,
         controller,
@@ -135,52 +197,13 @@ void main() {
       );
       controller.sync.notifyListeners();
       await tester.pump();
-      expect(find.text(_note), findsOneWidget);
-      // The shown time is this lecture's, not the whole sync's.
-      expect(find.textContaining('2026. 10. 1.'), findsOneWidget);
-      expect(find.textContaining('2026. 10. 5.'), findsNothing);
-    },
-  );
-
-  testWidgets(
-    'a lecture confirmed in the latest sync is not flagged when another course failed',
-    (tester) async {
-      final lecture = _lecture();
-      final controller = await pump(tester, lecture, partial);
-      await stamp(
-        tester,
-        controller,
-        lecture,
-        DateTime.utc(2026, 10, 5, 12),
-        DateTime.utc(2026, 10, 5, 12),
+      expect(
+        find.text(
+          '강의 · 5분/50분 · 최근 확인: ${_shortTime(DateTime.utc(2026, 10, 1, 12))}',
+        ),
+        findsOneWidget,
       );
-      controller.sync.notifyListeners();
-      await tester.pump();
-      expect(find.text(_note), findsNothing);
-      expect(find.textContaining('2026. 10. 5.'), findsOneWidget);
+      expect(find.textContaining('일부 학습 정보'), findsNothing);
     },
   );
-
-  testWidgets('a fully read sync shows no extra note', (tester) async {
-    await pump(tester, _lecture(), complete);
-    expect(find.text(_note), findsNothing);
-  });
-
-  testWidgets('assignments and quizzes never get the learning note', (
-    tester,
-  ) async {
-    final assignment = LmsEventMetadata(
-      schoolId: 'smu',
-      ownerId: 'student@example.com',
-      lmsUserId: '70001',
-      courseId: '1',
-      courseTitle: '강좌',
-      activityType: 'assignment',
-      activityId: '11',
-      sourceUrl: 'https://example.com/mod/assign/view.php?id=11',
-      dueAt: DateTime.utc(2026, 10, 20),
-    );
-    await pump(tester, assignment, partial);
-    expect(find.text(_note), findsNothing);
-  });
 }
