@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/academic/academic_calendar_service.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
@@ -537,9 +536,7 @@ class EventDetailsPanel extends ConsumerWidget {
     );
     if (result.followUpFailed && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.')),
-        ),
+        SnackBar(content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.'))),
       );
     }
   }
@@ -1266,13 +1263,16 @@ class _EventTile extends StatelessWidget {
                               TextButton.icon(
                                 onPressed: () => _openUrl(event.url!),
                                 icon: const Icon(Icons.link, size: 16),
-                                label: _isAcademicEvent(event)
-                                    ? _AcademicLinkLabel(url: event.url!)
-                                    : Text(
-                                        event.url!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                                label: Consumer(
+                                  builder: (context, ref, _) =>
+                                      _isAcademicEvent(ref, event)
+                                      ? _AcademicLinkLabel(url: event.url!)
+                                      : Text(
+                                          event.url!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                ),
                                 style: TextButton.styleFrom(
                                   padding: EdgeInsets.zero,
                                   minimumSize: const Size(0, 28),
@@ -1547,7 +1547,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
               ),
             if (event.url != null &&
                 event.url!.isNotEmpty &&
-                _isAcademicEvent(event))
+                _isAcademicEvent(ref, event))
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(
@@ -1667,9 +1667,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       if (mounted) {
         setState(() => _completed = previous);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
-          ),
+          SnackBar(content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.'))),
         );
       }
     } finally {
@@ -1814,9 +1812,13 @@ class _DetailRow extends StatelessWidget {
 }
 
 /// Imported academic rows link to a long school page address, so they show a
-/// short label instead (#1273); typed URIs keep showing the address.
-bool _isAcademicEvent(CalendarEvent event) =>
-    AcademicCalendarService.isCategoryId(event.category.id);
+/// short label instead (#1273); typed URIs keep showing the address. Stored
+/// rows lose the academic category ID, so the subscription's row IDs decide.
+bool _isAcademicEvent(WidgetRef ref, CalendarEvent event) => ref
+    .watch(settingsRepositoryProvider)
+    .academicStore
+    .managedEventIds()
+    .contains(event.id);
 
 class _AcademicLinkLabel extends StatelessWidget {
   const _AcademicLinkLabel({required this.url});

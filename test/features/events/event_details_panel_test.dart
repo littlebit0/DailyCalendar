@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:daily/core/academic/academic_store.dart';
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/lms/lms_models.dart';
@@ -303,22 +305,31 @@ void main() {
         null,
       ),
     );
-    const category = EventCategory(
-      id: 'academic_gachon',
-      label: '가천대학교 학사일정',
-      colorValue: 0xff2563eb,
-    );
     const url = 'https://www.gachon.ac.kr/kor/1075/subview.do';
-    final event = _event().copyWith(url: url, category: category);
+    // Stored rows come back with a hashed category ID, not the academic one.
+    final event = _event().copyWith(
+      url: url,
+      category: EventCategory.fromStored('academic_gachon'),
+    );
+    final subscriptions = {
+      'gachon': AcademicSubscription(
+        universityId: 'gachon',
+        year: 2026,
+        managedIds: {event.id},
+      ).toJson(),
+    };
     final semantics = tester.ensureSemantics();
-    await _pumpPanel(tester, event: event);
+    await _pumpPanel(
+      tester,
+      event: event,
+      initialPreferences: {
+        'flutter.${AcademicStore.key}': jsonEncode(subscriptions),
+      },
+    );
 
     expect(find.text(url), findsNothing);
     expect(find.text('자세히 보기'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('자세히 보기, www.gachon.ac.kr'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('자세히 보기, www.gachon.ac.kr'), findsOneWidget);
     await tester.tap(find.text('자세히 보기'));
     // The card's double-tap completion holds the gesture until it times out.
     await tester.pump(kDoubleTapTimeout);
@@ -1581,8 +1592,9 @@ Future<_SingleEventRepository> _pumpPanel(
   ValueListenable<String?>? requiredUpdate,
   Widget? body,
   CalendarEvent? shown,
+  Map<String, Object> initialPreferences = const {},
 }) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(initialPreferences);
   final preferences = await SharedPreferences.getInstance();
   final settingsRepository = SettingsRepository(preferences: preferences);
   final repository = _SingleEventRepository(event)..shown = shown;
