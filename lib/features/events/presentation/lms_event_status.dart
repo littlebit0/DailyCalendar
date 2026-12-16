@@ -44,6 +44,9 @@ class LmsEventStatus extends ConsumerWidget {
             'LMS · ${context.tr(type)}',
             style: Theme.of(context).textTheme.labelMedium,
           ),
+          // The title shows a shortened course name; keep the school's full one.
+          if (metadata.courseTitle.trim().isNotEmpty)
+            Text(metadata.courseTitle),
           if (metadata.submissionStatus != null)
             Text(
               context.tr(

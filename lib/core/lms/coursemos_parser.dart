@@ -115,7 +115,7 @@ class CoursemosParser {
       final id = _numericId(url);
       referencedIds.add(id);
       final titleElement = anchor.querySelector('.course-title h3');
-      final title = titleElement == null ? '' : _text(titleElement);
+      final title = titleElement == null ? '' : _courseTitleText(titleElement);
       if (title.isEmpty) {
         continue; // Course image and title may be separate links.
       }
@@ -365,6 +365,17 @@ void _checkPagination(Document document) {
       null) {
     throw const CoursemosParseException('partial_paginated_listing');
   }
+}
+
+// The dashboard marks new courses with a `NEW` badge inside the title.
+String _courseTitleText(Element title) {
+  final copy = title.clone(true);
+  for (final badge in copy.querySelectorAll('*').toList()) {
+    if (badge.parent != null && _text(badge).toUpperCase() == 'NEW') {
+      badge.remove();
+    }
+  }
+  return _text(copy);
 }
 
 String _text(Element element) =>

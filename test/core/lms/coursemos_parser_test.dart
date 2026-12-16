@@ -41,6 +41,24 @@ void main() {
     },
   );
 
+  test('a NEW badge inside the course title is not part of the name', () {
+    final html = fixture('dashboard')
+        .replaceFirst(
+          '<h3>수업 8001</h3>',
+          '<h3>[천안] 회로망론Ⅰ (HBJN2149 (1)) [2학기]<span class="new">NEW</span></h3>',
+        )
+        .replaceFirst(
+          '<h3>수업 8002</h3>',
+          '<h3>알고리즘(PBL) <img alt="">  <em> NEW </em></h3>',
+        );
+    final courses = {
+      for (final course in parser.courses(page('/', html))) course.id: course,
+    };
+    expect(courses['8001']!.title, '[천안] 회로망론Ⅰ (HBJN2149 (1)) [2학기]');
+    expect(courses['8002']!.title, '알고리즘(PBL)');
+    expect(courses['8003']!.title, '수업 8003');
+  });
+
   test(
     'verified assignment table parses three tasks and two week dividers',
     () {

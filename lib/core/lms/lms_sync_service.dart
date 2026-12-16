@@ -999,7 +999,9 @@ class LmsSyncService extends ChangeNotifier {
       if (due == null) continue;
       var activityId = activity.id;
       if (activity.type == 'lecture') {
-        final title = '[${activity.course.title}] ${activity.title}';
+        final title = lmsEventTitle(activity.course.title, activity.title);
+        // Events saved before the short title format (#1276) still match.
+        final legacyTitle = '[${activity.course.title}] ${activity.title}';
         final sameTitle = previous.where((event) {
           final source = event.lms;
           return source != null &&
@@ -1009,7 +1011,7 @@ class LmsSyncService extends ChangeNotifier {
               source.lmsUserId == session.lmsUserId &&
               source.courseId == activity.course.id &&
               source.activityType == 'lecture' &&
-              event.title == title;
+              (event.title == title || event.title == legacyTitle);
         }).toList();
         final aliases = sameTitle.where((event) {
           final source = event.lms!;
@@ -1069,7 +1071,7 @@ class LmsSyncService extends ChangeNotifier {
       candidates.add(
         CalendarEvent(
           id: eventId(metadata),
-          title: '[${activity.course.title}] ${activity.title}',
+          title: lmsEventTitle(activity.course.title, activity.title),
           startAt: due.toLocal(),
           endAt: due.toLocal(),
           allDay: false,

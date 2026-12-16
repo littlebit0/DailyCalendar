@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/update/update_required_view.dart';
 import '../../../core/di/app_providers.dart';
+import '../../../core/lms/lms_models.dart';
 import '../../../core/lms/lms_sync_service.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/lms/lms_web_session.dart';
@@ -926,7 +927,7 @@ class _UndatedLearningList extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('[${item.courseTitle}] ${item.title}'),
+                  Text(lmsEventTitle(item.courseTitle, item.title)),
                   Text(
                     [
                       context.tr(item.completed ? '완료' : '미완료'),
