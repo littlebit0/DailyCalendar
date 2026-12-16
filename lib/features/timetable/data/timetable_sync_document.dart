@@ -100,18 +100,22 @@ class TimetableSyncDocument {
   final int _minimumSchemaVersion;
 
   // Older clients reject version 2 rather than silently repeating dated classes
-  // every week or uploading a copy that dropped their date constraints.
+  // every week or uploading a copy that dropped their date constraints, and
+  // version 3 rather than showing a replaced class and dropping its exam.
   int get schemaVersion =>
-      _minimumSchemaVersion == 2 ||
-          courses.values.any(
-            (record) =>
-                record.value is Map &&
-                ((record.value as Map)['period'] != null ||
-                    ((record.value as Map)['meetings'] as List).isEmpty ||
-                    ((record.value as Map)['meetings'] as List).any(
-                      (meeting) => (meeting as Map)['date'] != null,
-                    )),
-          )
+      _minimumSchemaVersion == 3 ||
+          courses.values.any((record) => _hasExams(record.value))
+      ? 3
+      : _minimumSchemaVersion == 2 ||
+            courses.values.any(
+              (record) =>
+                  record.value is Map &&
+                  ((record.value as Map)['period'] != null ||
+                      ((record.value as Map)['meetings'] as List).isEmpty ||
+                      ((record.value as Map)['meetings'] as List).any(
+                        (meeting) => (meeting as Map)['date'] != null,
+                      )),
+            )
       ? 2
       : 1;
 
@@ -130,7 +134,7 @@ class TimetableSyncDocument {
 
   factory TimetableSyncDocument.fromJson(Map<String, dynamic> json) {
     final version = json['schemaVersion'];
-    if (version != 1 && version != 2) {
+    if (version != 1 && version != 2 && version != 3) {
       throw const FormatException('Unsupported timetable sync version');
     }
     Map<String, TimetableSyncValue> read(String key) =>
@@ -165,6 +169,10 @@ class TimetableSyncDocument {
       throw const FormatException(
         'Dated or untimed classes require timetable sync version 2',
       );
+    }
+    if (version != 3 &&
+        document.courses.values.any((record) => _hasExams(record.value))) {
+      throw const FormatException('Exams require timetable sync version 3');
     }
     return document;
   }
@@ -224,9 +232,9 @@ class TimetableSyncDocument {
 
   TimetableSyncDocument merge(TimetableSyncDocument other) {
     final mergedCourses = _mergeValues(courses, other.courses);
-    for (final key in mergedCourses.keys) {
+    for (final key in mergedCourses.keys.toList()) {
       final ours = courses[key], theirs = other.courses[key];
-      final winner = mergedCourses[key]!;
+      var winner = mergedCourses[key]!;
       if (ours?.value == null ||
           theirs?.value == null ||
           winner.value == null) {
@@ -251,6 +259,31 @@ class TimetableSyncDocument {
         throw const FormatException(
           'An older timetable edit would remove published teaching dates or period',
         );
+      }
+      // A writer that never had version 3 did not know the other side's
+      // exams, so its edit keeps them instead of deleting them.
+      final (loser, writerVersion) = identical(winner, ours)
+          ? (theirs!, _minimumSchemaVersion)
+          : (ours!, other._minimumSchemaVersion);
+      if (writerVersion < 3 && _hasExams(loser.value)) {
+        final course = TimetableClass.fromJson(
+          Map<String, dynamic>.from(winner.value as Map),
+        );
+        final lost = TimetableClass.fromJson(
+          Map<String, dynamic>.from(loser.value as Map),
+        ).exams;
+        winner = TimetableSyncValue(
+          {
+            ...winner.value as Map<String, Object?>,
+            'exams': examsForMeetings(course.meetings, {
+              ...lost,
+              ...course.exams,
+            }).map((k, v) => MapEntry(k, v.toJson())),
+          },
+          winner.changedAt,
+          winner.deviceId,
+        );
+        mergedCourses[key] = winner;
       }
     }
     return TimetableSyncDocument.records(
@@ -398,7 +431,7 @@ class TimetableSyncDocument {
       (activeTerm?.value as Map?)?['semester'] as String?;
 
   void _validate() {
-    if (_minimumSchemaVersion != 1 && _minimumSchemaVersion != 2) {
+    if (_minimumSchemaVersion < 1 || _minimumSchemaVersion > 3) {
       throw const FormatException('Unsupported timetable sync version');
     }
     for (final entry in courses.entries) {
@@ -498,6 +531,9 @@ void _validateTerm(Object? year, Object? semester) {
     throw const FormatException('Invalid timetable term');
   }
 }
+
+bool _hasExams(Object? course) =>
+    course is Map && (course['exams'] as Map?)?.isNotEmpty == true;
 
 TimetableSyncValue? _winner(TimetableSyncValue? a, TimetableSyncValue? b) =>
     a == null

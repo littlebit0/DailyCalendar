@@ -467,6 +467,7 @@ class _ClassBlock extends StatelessWidget {
                     LectureMode.liveOnline => Icons.videocam_outlined,
                     LectureMode.video => Icons.play_circle_outline,
                     LectureMode.cancelled => Icons.block,
+                    LectureMode.exam => Icons.edit_note,
                   };
                   final showRoom = room.isNotEmpty && lines >= 3;
                   final showMode =

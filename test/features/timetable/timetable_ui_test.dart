@@ -708,6 +708,113 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('weekly view replaces one occurrence with an exam', (
+    tester,
+  ) async {
+    final repo = await settings();
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final course = TimetableClass(
+      id: 'exam',
+      title: '자료구조',
+      academicYear: now.year,
+      semester: now.month < 7 ? '1' : '2',
+      meetings: const [
+        ClassMeeting(id: 'm', weekday: 1, startMinute: 540, endMinute: 600),
+      ],
+    );
+    await repo.timetableStore.save(course);
+    await repo.timetableStore.setTermPeriod(
+      course.academicYear,
+      course.semester,
+      TimetablePeriod(start: monday, end: monday.add(const Duration(days: 6))),
+    );
+    await tester.pumpWidget(app(repo, const TimetablePage()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
+    await tester.pumpAndSettle();
+    Future<void> openMode() async {
+      final grid = tester.widget<WeeklyTimetableGrid>(
+        find.byType(WeeklyTimetableGrid),
+      );
+      await tester.tap(
+        find.byKey(
+          ValueKey('timetable-occurrence-${grid.occurrences.single.id}'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('이번 수업 방식'));
+      await tester.pumpAndSettle();
+    }
+
+    // Cancelling the dialog changes nothing.
+    await openMode();
+    await tester.tap(find.byKey(const ValueKey('occurrence-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('시험').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(repo.timetableStore.classes.single.exams, isEmpty);
+
+    await openMode();
+    await tester.tap(find.byKey(const ValueKey('occurrence-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('시험').last);
+    await tester.pumpAndSettle();
+    // An end time not after the start blocks saving.
+    await tester.tap(find.byKey(const ValueKey('exam-end')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('class-time-540')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-time-error')), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('occurrence-mode-save')),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byKey(const ValueKey('exam-end')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('class-time-660')));
+    await tester.tap(find.byKey(const ValueKey('class-time-660')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('exam-room')), '대강당');
+    await tester.tap(find.byKey(const ValueKey('occurrence-mode-save')));
+    await tester.pumpAndSettle();
+
+    final exam = repo.timetableStore.classes.single.exams.values.single;
+    expect(exam.date, timetableDateKey(monday));
+    expect((exam.startMinute, exam.endMinute), (540, 660));
+    expect(exam.classroom, '대강당');
+    final shown = tester
+        .widget<WeeklyTimetableGrid>(find.byType(WeeklyTimetableGrid))
+        .occurrences
+        .single;
+    expect(shown.mode, LectureMode.exam);
+    expect(shown.end.hour, 11);
+
+    // Restoring the default brings the class back.
+    await openMode();
+    await tester.tap(find.byKey(const ValueKey('occurrence-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('기본값 사용 (대면 강의)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('occurrence-mode-save')));
+    await tester.pumpAndSettle();
+    expect(repo.timetableStore.classes.single.exams, isEmpty);
+    expect(
+      tester
+          .widget<WeeklyTimetableGrid>(find.byType(WeeklyTimetableGrid))
+          .occurrences
+          .single
+          .mode,
+      LectureMode.inPerson,
+    );
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'overlapping class and personal event share lanes; cancelled class shows as 휴강',
     (tester) async {

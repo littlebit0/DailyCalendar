@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1268 시간표 시험 — 2026-12-16
+
+- 공통 Dart(전 플랫폼): `LectureMode.exam`은 회차 변경에서만 고른다(기본 방식·`overrides` 값으로는 무효). 시험은 `TimetableClass.exams`(`ClassExam`: 날짜·시작·종료·장소)에 저장한다. 키는 대체한 회차 `meetingId/yyyy-MM-dd`, 대체할 회차가 없으면(시간 미정 강좌·삭제/요일 변경된 블록) `/시험날짜`.
+- `classOccurrences`가 대체된 회차를 빼고 시험을 그 날짜에 넣으므로(학기 기간 밖도) 캘린더·주간 시간표·일정 패널이 모두 따른다. 위젯·Siri·배경화면은 시간표를 읽지 않는다.
+- 동기화: 시험이 하나라도 있으면 시간표 문서 `schemaVersion` 3(로컬 저장 `version` 3). 3을 본 문서는 시험을 다 지워도 3 유지. 구버전 앱은 3을 거부하고 로컬 데이터를 그대로 둔다(기존 미지원 형식 처리). 3 미만 작성자의 더 새 편집이 이겨도 상대 쪽 시험은 보존한다.
+- 남은 일: Windows·Android 실기기 확인.
+
 ## #1259 앱 문구를 쉬운 말로 — 2026-11-30
 
 - 기준은 `docs/COPY_TONE_GUIDE.md`. 한국어 원문이 사전 키라서 원문을 바꾸면 en·ja·zh_Hant 키도 같이 바꿨다. 바뀐 목록은 `docs/COPY_TONE_CHANGES.md`·`COPY_TONE_NATIVE_CHANGES.md`, 전수 근거는 `COPY_TONE_INVENTORY.md`.

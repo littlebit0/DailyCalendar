@@ -1065,7 +1065,8 @@ class _CourseDetailsState extends State<_CourseDetails>
               isExpanded: true,
               items: [
                 for (final mode in LectureMode.values.where(
-                  (mode) => mode != LectureMode.cancelled,
+                  (mode) =>
+                      mode != LectureMode.cancelled && mode != LectureMode.exam,
                 ))
                   DropdownMenuItem(
                     value: mode,

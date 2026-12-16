@@ -1,12 +1,15 @@
 import 'timetable_term.dart';
 
-enum LectureMode { inPerson, liveOnline, video, cancelled }
+/// [exam] is only an occurrence change (see [ClassExam]), never a default mode
+/// or an [TimetableClass.overrides] value.
+enum LectureMode { inPerson, liveOnline, video, cancelled, exam }
 
 String lectureModeLabel(LectureMode mode) => switch (mode) {
   LectureMode.inPerson => '대면 강의',
   LectureMode.liveOnline => '실시간 비대면 강의',
   LectureMode.video => '영상 강의',
   LectureMode.cancelled => '휴강',
+  LectureMode.exam => '시험',
 };
 
 String timetableDateKey(DateTime date) =>
@@ -97,6 +100,50 @@ class ClassMeeting {
   );
 }
 
+/// A user-chosen exam that replaces one class occurrence, or for a course
+/// without meetings is only added. Its own date may fall in another week or
+/// outside the term.
+class ClassExam {
+  const ClassExam({
+    required this.date,
+    required this.startMinute,
+    required this.endMinute,
+    this.classroom = '',
+  });
+  final String date;
+  final int startMinute;
+  final int endMinute;
+  final String classroom;
+  DateTime? get day => DateTime.tryParse(date);
+  bool get isValid {
+    final value = day;
+    return RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) &&
+        value != null &&
+        value.year >= 1900 &&
+        value.year <= 9999 &&
+        timetableDateKey(value) == date &&
+        startMinute >= 0 &&
+        endMinute <= 1440 &&
+        startMinute < endMinute;
+  }
+
+  Map<String, Object?> toJson() => {
+    'date': date,
+    'startMinute': startMinute,
+    'endMinute': endMinute,
+    'classroom': classroom,
+  };
+  factory ClassExam.fromJson(Map<String, dynamic> json) => ClassExam(
+    date: json['date'] as String,
+    startMinute: json['startMinute'] as int,
+    endMinute: json['endMinute'] as int,
+    classroom: json['classroom'] as String? ?? '',
+  );
+}
+
+/// Key of an exam that replaces no occurrence (`/yyyy-MM-dd`, its own date).
+String addedExamKey(ClassExam exam) => '/${exam.date}';
+
 class TimetableClass {
   TimetableClass({
     required this.id,
@@ -112,8 +159,10 @@ class TimetableClass {
     this.sourceType = 'manual',
     this.period,
     Map<String, LectureMode> overrides = const {},
+    Map<String, ClassExam> exams = const {},
   }) : meetings = List.unmodifiable(meetings),
-       overrides = Map.unmodifiable(overrides);
+       overrides = Map.unmodifiable(overrides),
+       exams = Map.unmodifiable(exams);
   final String id;
   final String title;
   final List<ClassMeeting> meetings;
@@ -130,6 +179,10 @@ class TimetableClass {
   final TimetablePeriod? period;
   // Meeting identity avoids applying one block's exception to another on the same day.
   final Map<String, LectureMode> overrides;
+
+  /// Keyed like [overrides] for the occurrence an exam replaces, or by
+  /// [addedExamKey] for an exam that replaces nothing.
+  final Map<String, ClassExam> exams;
   bool get isValid =>
       id.isNotEmpty &&
       title.trim().isNotEmpty &&
@@ -145,7 +198,17 @@ class TimetableClass {
                 period!.contains(m.teachingDate!)),
       ) &&
       meetings.map((m) => m.id).toSet().length == meetings.length &&
-      defaultMode != LectureMode.cancelled;
+      defaultMode != LectureMode.cancelled &&
+      defaultMode != LectureMode.exam &&
+      !overrides.values.contains(LectureMode.exam) &&
+      exams.entries.every(
+        (e) =>
+            e.value.isValid &&
+            (e.key == addedExamKey(e.value) ||
+                occurrenceOverridesForMeetings(meetings, {
+                  e.key: LectureMode.exam,
+                }).isNotEmpty),
+      );
 
   /// A school course whose source publishes no weekday or time. It has no
   /// meetings, so it is listed apart from the weekly grid. Manual classes
@@ -154,8 +217,14 @@ class TimetableClass {
       meetings.isEmpty && sourceType == 'universityDataset' && sourceId != null;
   String overrideKey(ClassMeeting meeting, DateTime date) =>
       '${meeting.id}/${timetableDateKey(date)}';
-  LectureMode modeOn(ClassMeeting meeting, DateTime date) =>
-      overrides[overrideKey(meeting, date)] ?? defaultMode;
+  LectureMode modeOn(ClassMeeting meeting, DateTime date) {
+    final key = overrideKey(meeting, date);
+    return exams.containsKey(key)
+        ? LectureMode.exam
+        : overrides[key] ?? defaultMode;
+  }
+
+  /// Sets the plain mode of one occurrence, ending an exam that replaced it.
   TimetableClass withOverride(
     ClassMeeting meeting,
     DateTime date,
@@ -171,7 +240,43 @@ class TimetableClass {
     return TimetableClass.fromJson({
       ...toJson(),
       'overrides': next.map((k, v) => MapEntry(k, v.name)),
+      'exams': _examsJson({...exams}..remove(key)),
     });
+  }
+
+  /// Replaces the occurrence [key] by [exam] (null restores it). An added
+  /// exam ([addedExamKey]) is re-keyed by its new date.
+  TimetableClass withExam(String key, ClassExam? exam) {
+    final next = {...exams}..remove(key);
+    if (exam != null) {
+      next[key.startsWith('/') ? addedExamKey(exam) : key] = exam;
+    }
+    return TimetableClass.fromJson({
+      ...toJson(),
+      'overrides': ({
+        ...overrides,
+      }..remove(key)).map((k, v) => MapEntry(k, v.name)),
+      'exams': _examsJson(next),
+    });
+  }
+
+  /// The occurrence shown for exam [key] on its own date.
+  ClassOccurrence examOccurrence(String key) {
+    final exam = exams[key]!;
+    final day = exam.day!;
+    return ClassOccurrence(
+      this,
+      ClassMeeting(
+        id: key.substring(0, key.lastIndexOf('/')),
+        weekday: day.weekday,
+        startMinute: exam.startMinute,
+        endMinute: exam.endMinute,
+        classroom: exam.classroom,
+      ),
+      day,
+      LectureMode.exam,
+      examKey: key,
+    );
   }
 
   Map<String, Object?> toJson() => {
@@ -188,6 +293,8 @@ class TimetableClass {
     'sourceId': sourceId,
     if (period != null) 'period': period!.toJson(),
     'overrides': overrides.map((k, v) => MapEntry(k, v.name)),
+    // Absent when empty, so classes without exams keep their earlier form.
+    if (exams.isNotEmpty) 'exams': _examsJson(exams),
   };
   factory TimetableClass.fromJson(Map<String, dynamic> json) => TimetableClass(
     id: json['id'] as String,
@@ -211,17 +318,57 @@ class TimetableClass {
     overrides: (json['overrides'] as Map? ?? {}).map(
       (k, v) => MapEntry(k as String, LectureMode.values.byName(v as String)),
     ),
+    exams: (json['exams'] as Map? ?? {}).map(
+      (k, v) => MapEntry(
+        k as String,
+        ClassExam.fromJson(Map<String, dynamic>.from(v as Map)),
+      ),
+    ),
   );
 }
 
+Map<String, Object?> _examsJson(Map<String, ClassExam> exams) =>
+    exams.map((k, v) => MapEntry(k, v.toJson()));
+
+/// [exams] kept for [meetings]. An exam whose replaced block was removed or
+/// moved to another weekday stays as an added exam rather than being lost.
+Map<String, ClassExam> examsForMeetings(
+  Iterable<ClassMeeting> meetings,
+  Map<String, ClassExam> exams,
+) {
+  final kept = <String, ClassExam>{};
+  for (final entry in exams.entries) {
+    final replaces =
+        !entry.key.startsWith('/') &&
+        occurrenceOverridesForMeetings(meetings, {
+          entry.key: LectureMode.exam,
+        }).isNotEmpty;
+    kept.putIfAbsent(
+      replaces ? entry.key : addedExamKey(entry.value),
+      () => entry.value,
+    );
+  }
+  return kept;
+}
+
 class ClassOccurrence {
-  const ClassOccurrence(this.course, this.meeting, this.date, this.mode);
+  const ClassOccurrence(
+    this.course,
+    this.meeting,
+    this.date,
+    this.mode, {
+    this.examKey,
+  });
   final TimetableClass course;
   final ClassMeeting meeting;
   final DateTime date;
   final LectureMode mode;
-  String get id =>
-      'timetable/${course.id}/${meeting.id}/${timetableDateKey(date)}';
+
+  /// The [TimetableClass.exams] key of an exam occurrence.
+  final String? examKey;
+  String get id => examKey != null
+      ? 'timetable/${course.id}/exam/$examKey'
+      : 'timetable/${course.id}/${meeting.id}/${timetableDateKey(date)}';
   DateTime get start => DateTime(
     date.year,
     date.month,
@@ -272,15 +419,22 @@ List<ClassOccurrence> classOccurrences(
   TimetablePeriod? Function(TimetableClass)? periodFor,
 }) => [
   for (final date in days)
-    for (final course in classes)
+    for (final course in classes) ...[
       for (final meeting in course.meetings)
         if ((meeting.date != null ||
                 periodFor == null ||
                 periodFor(course)?.contains(date) == true) &&
             (course.period == null || course.period!.contains(date)) &&
             meeting.occursOn(date) &&
+            // An exam replaces this occurrence and is listed on its own date.
+            !course.exams.containsKey(course.overrideKey(meeting, date)) &&
             (includeUnscheduled ||
                 (course.modeOn(meeting, date) != LectureMode.cancelled &&
                     course.modeOn(meeting, date) != LectureMode.video)))
           ClassOccurrence(course, meeting, date, course.modeOn(meeting, date)),
+      // Exams keep their user-chosen date, even outside the term.
+      for (final entry in course.exams.entries)
+        if (entry.value.date == timetableDateKey(date))
+          course.examOccurrence(entry.key),
+    ],
 ];

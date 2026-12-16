@@ -571,6 +571,47 @@ void main() {
   );
 
   test(
+    'an exam and its removal sync between devices as timetable version 3',
+    () async {
+      final drive = _TimetableDrive();
+      final source = await _Device.create(drive);
+      await source.store.save(_course('exam'));
+      await source.store.setExam(
+        'exam',
+        'meeting/2026-10-19',
+        const ClassExam(
+          date: '2026-10-22',
+          startMinute: 600,
+          endMinute: 720,
+          classroom: '대강당',
+        ),
+      );
+      await source.service.syncPendingChangesNow();
+      expect(
+        (drive.payload(_timetableFile)['document'] as Map)['schemaVersion'],
+        3,
+      );
+
+      final target = await _Device.create(drive);
+      await target.service.restoreNow();
+      final course = target.store.classes.single;
+      expect(course.exams['meeting/2026-10-19']?.classroom, '대강당');
+      expect(
+        classOccurrences(
+          [course],
+          [DateTime(2026, 10, 19), DateTime(2026, 10, 22)],
+        ).map((o) => o.mode),
+        [LectureMode.exam],
+      );
+
+      await target.store.setExam('exam', 'meeting/2026-10-19', null);
+      await target.service.syncPendingChangesNow();
+      await source.service.checkForRemoteChangesNow();
+      expect(source.store.classes.single.exams, isEmpty);
+    },
+  );
+
+  test(
     'pending timetable changes survive restart and join lifecycle flush',
     () async {
       final drive = _TimetableDrive();
