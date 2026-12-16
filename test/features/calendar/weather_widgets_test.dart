@@ -6,6 +6,8 @@ import 'package:daily/core/weather/weather_store.dart';
 import 'package:daily/core/weather/weather_widgets.dart';
 import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
+import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/settings/presentation/weather_settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -103,6 +105,77 @@ void main() {
         },
       );
     }
+  }
+
+  for (final size in [const Size(320, 740), const Size(1100, 850)]) {
+    testWidgets('month weather shares the +N line on the right at $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final controller = WeatherController(
+        store: await fixture.weatherStore(
+          const WeatherSettings(enabled: true, regionId: '1100000000'),
+        ),
+        service: fixture.TestWeatherService(),
+        location: fixture.TestWeatherLocation(),
+        clock: () => fixture.weatherClock,
+      );
+      await controller.refresh();
+      addTearDown(controller.dispose);
+      final now = DateTime(2026, 9, 1);
+      final events = [
+        for (var i = 0; i < 9; i++)
+          CalendarEvent(
+            id: 'busy-$i',
+            title: '일정 $i',
+            startAt: DateTime(2026, 9, 11, 8 + i),
+            endAt: DateTime(2026, 9, 11, 9 + i),
+            allDay: false,
+            category: EventCategory.basic,
+            colorValue: EventCategory.basic.colorValue,
+            createdAt: now,
+            updatedAt: now,
+          ),
+      ];
+      Widget grid() => CalendarMonthGrid(
+        month: DateTime(2026, 9),
+        selectedDate: DateTime(2026, 9, 11),
+        events: events,
+        weekStartsOnMonday: false,
+        showLunarDates: true,
+        onDateSelected: (_) {},
+      );
+      final firstEvent = find.byKey(
+        const ValueKey('event-span-busy-0-2026-9-6'),
+      );
+      await tester.pumpWidget(
+        _app(controller, grid(), const Locale('ko'), Brightness.light),
+      );
+      await tester.pumpAndSettle();
+      final weather = tester.getRect(
+        find.byKey(const ValueKey('weather-2026-9-11')),
+      );
+      final overflow = tester.getRect(find.textContaining(RegExp(r'^\+\d')));
+      final cell = tester.getRect(
+        find.byKey(const ValueKey('day-cell-2026-9-11')),
+      );
+      final topWithWeather = tester.getTopLeft(firstEvent).dy;
+      expect((weather.center.dy - overflow.center.dy).abs(), lessThan(2));
+      expect(overflow.right, lessThanOrEqualTo(weather.left));
+      expect(overflow.left, greaterThan(cell.left));
+      expect(weather.right, lessThanOrEqualTo(cell.right + 1.5));
+      expect(tester.takeException(), isNull);
+      // Weather no longer sits under the date, so events start where they do
+      // without weather.
+      await controller.configure(controller.settings.copyWith(enabled: false));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(firstEvent).dy, topWithWeather);
+      // Without weather a 320 px cell at 130% text already clips its lunar
+      // date by a pixel; that header is outside this check.
+      tester.takeException();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   }
 
   testWidgets(

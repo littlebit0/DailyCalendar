@@ -1,5 +1,6 @@
 import '../../features/events/domain/calendar_event.dart';
 import '../settings/app_settings.dart';
+import 'korean_holiday_service.dart';
 
 Comparator<CalendarEvent> calendarEventComparator({
   required CalendarEventSortPriority priority,
@@ -108,10 +109,20 @@ String calendarDateKey(DateTime date) {
 String calendarEventOrderKey(CalendarEvent event) =>
     event.occurrenceId ?? event.id;
 
-Map<String, int> _manualRanks(List<String> manualOrder) => <String, int>{
-  for (var index = 0; index < manualOrder.length; index++)
-    manualOrder[index]: index,
-};
+Map<String, int> _manualRanks(List<String> manualOrder) {
+  final ranks = <String, int>{};
+  for (var index = 0; index < manualOrder.length; index++) {
+    final key = manualOrder[index];
+    ranks[key] = index;
+    // Orders saved (or synced from older versions) with a renamed holiday id
+    // still rank the holiday; an explicitly stored current id wins.
+    final current = KoreanHolidayService.currentEventId(key);
+    if (current != key) {
+      ranks.putIfAbsent(current, () => index);
+    }
+  }
+  return ranks;
+}
 
 int _categoryRank(CalendarEvent event, Map<String, int> categoryRanks) {
   return categoryRanks[event.category.id] ?? categoryRanks.length;
