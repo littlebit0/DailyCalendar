@@ -313,6 +313,26 @@ void main() {
       }
     });
 
+    test(
+      'a course added again drops exams left from before it was deleted',
+      () {
+        final base = change(
+          const TimetableSyncDocument(),
+          [],
+          [_course()],
+          1,
+          'a',
+        );
+        final exam = change(base, [_course()], [withExam], 3, 'a');
+        final deleted = change(base, [_course()], [], 2, 'b');
+        final merged = deleted.merge(exam);
+        expect(merged.materializeClasses(), isEmpty);
+        final readded = change(merged, [], [_course()], 4, 'b');
+        expect(readded.courseExams.values.single.value, isNull);
+        expect(only(readded).exams, isEmpty);
+      },
+    );
+
     test('a block moved on another device keeps its exam as an added one', () {
       final base = change(
         const TimetableSyncDocument(),

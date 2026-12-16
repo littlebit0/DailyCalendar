@@ -380,9 +380,19 @@ class TimetableSyncDocument {
           timetableCourseSyncKey(course): _examsValue(course),
     };
     final changedExams = {...courseExams};
-    for (final key in {...oldExams.keys, ...nextExams.keys}) {
+    for (final key in {
+      ...oldExams.keys,
+      ...nextExams.keys,
+      // A course added again may meet exams that arrived after it was deleted.
+      for (final key in nextCourses.keys)
+        if (!oldCourses.containsKey(key) && courseExams[key]?.value != null)
+          key,
+    }) {
       if (canonicalSyncJson(oldExams[key]) !=
-          canonicalSyncJson(nextExams[key])) {
+              canonicalSyncJson(nextExams[key]) ||
+          (!oldCourses.containsKey(key) &&
+              canonicalSyncJson(courseExams[key]?.value) !=
+                  canonicalSyncJson(nextExams[key]))) {
         changedExams[key] = TimetableSyncValue(
           nextExams[key],
           changedAt,
