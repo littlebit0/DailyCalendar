@@ -1013,7 +1013,9 @@ class _EventOrderDropTargetState extends State<_EventOrderDropTarget> {
     }
     return DragTarget<CalendarEventDragPayload>(
       onWillAcceptWithDetails: (details) {
-        if (!calendarEventCanMove(details.data.event)) return false;
+        if (!calendarEventCanDropOnDate(details.data.event, widget.date)) {
+          return false;
+        }
         _updateHover(details.data.event, details.offset);
         return true;
       },
@@ -1100,7 +1102,7 @@ class _EventInsertionGap extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: DragTarget<CalendarEventDragPayload>(
                 onWillAcceptWithDetails: (details) =>
-                    calendarEventCanMove(details.data.event),
+                    calendarEventCanDropOnDate(details.data.event, date),
                 onAcceptWithDetails: (details) {
                   onEventDropAccepted(details.data.event);
                   unawaited(

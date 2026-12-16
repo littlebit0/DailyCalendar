@@ -4810,14 +4810,17 @@ Future<void> _handleCalendarEventDrop(
   // so the drop index is read against what the user saw.
   ({List<CalendarEvent> events, AppSettings settings})? shown,
 }) async {
-  if (!calendarEventCanMove(event)) {
+  if (!calendarEventCanDropOnDate(event, targetDate)) {
     return;
   }
   if (blockedByRequiredUpdate(context, ref)) return;
   // The order save runs after awaits the dropping view can be removed during.
   final container = ProviderScope.containerOf(context, listen: false);
-  final sourceDate = _dateOnly(event.startAt);
   final normalizedTarget = _dateOnly(targetDate);
+  // A fixed event only reorders the day it was dropped on.
+  final sourceDate = calendarEventCanMove(event)
+      ? _dateOnly(event.startAt)
+      : normalizedTarget;
   final AppSettings settings = shown?.settings ?? ref.read(appSettingsProvider);
   final visibleEvents =
       shown?.events ??
@@ -8308,7 +8311,9 @@ class _WeekDayDropTarget extends StatelessWidget {
   Widget build(BuildContext context) {
     return DragTarget<CalendarEventDragPayload>(
       onWillAcceptWithDetails: (details) {
-        if (!calendarEventCanMove(details.data.event)) return false;
+        if (!calendarEventCanDropOnDate(details.data.event, date)) {
+          return false;
+        }
         onDropHoverChanged(date, _targetIndex(details.offset));
         return true;
       },
@@ -8544,8 +8549,7 @@ CalendarRange _dayRangeFor(DateTime date) {
 /// Manual order keys for stored events; timetable projections are positional
 /// only and never persisted (#771).
 List<String> _storedOrderKeys(Iterable<CalendarEvent> events) => [
-  for (final event in events)
-    if (!isTimetableProjection(event)) calendarEventOrderKey(event),
+  for (final event in events) calendarEventOrderKey(event),
 ];
 
 List<DateTime> _calendarDaysIn(CalendarRange range) => [
