@@ -119,18 +119,25 @@ void main() {
       final untimed = _course(
         meetings: const [],
         sourceId: 'X-1',
-      ).withExam('/', _exam);
+      ).withExam('/a', _exam);
       expect(untimed.isValid, isTrue);
-      expect(untimed.exams.keys, ['/2026-12-24']);
-      final moved = untimed.withExam(
-        '/2026-12-24',
+      // Two exams on one date keep their own entries.
+      final two = untimed.withExam(
+        '/b',
+        const ClassExam(date: '2026-12-24', startMinute: 840, endMinute: 900),
+      );
+      expect(two.isValid, isTrue);
+      expect(classOccurrences([two], [DateTime(2026, 12, 24)]), hasLength(2));
+      final moved = two.withExam(
+        '/a',
         const ClassExam(date: '2026-12-21', startMinute: 540, endMinute: 600),
       );
-      expect(moved.exams.keys, ['/2026-12-21']);
+      expect(moved.exams.keys, ['/b', '/a']);
       expect(
         classOccurrences([moved], [DateTime(2026, 12, 21)]).single.examKey,
-        '/2026-12-21',
+        '/a',
       );
+      expect(untimed.withExam('/', _exam).isValid, isFalse);
     });
 
     test('invalid exams and exam as a plain mode are rejected', () {
@@ -156,7 +163,21 @@ void main() {
       final kept = examsForMeetings(const [
         ClassMeeting(id: 'mon', weekday: 2, startMinute: 540, endMinute: 600),
       ], course.exams);
-      expect(kept, {'/2026-12-24': isA<ClassExam>()});
+      expect(kept, {'/mon/2026-10-19': isA<ClassExam>()});
+      // Exams of two removed occurrences on the same date both survive.
+      final twice = course.withExam(
+        'wed/2026-10-21',
+        const ClassExam(date: '2026-12-24', startMinute: 840, endMinute: 900),
+      );
+      final both = examsForMeetings(const [], twice.exams);
+      expect(both.keys.toSet(), {'/mon/2026-10-19', '/wed/2026-10-21'});
+      expect(
+        _course(
+          meetings: const [],
+          sourceId: 'X-1',
+        ).withExam('/x', _exam).isValid,
+        isTrue,
+      );
       expect(examsForMeetings(const [_mon], course.exams).keys, [
         'mon/2026-10-19',
       ]);
@@ -214,6 +235,45 @@ void main() {
       expect(removed.schemaVersion, 3);
     });
 
+    test('merge order does not decide whether an exam survives', () {
+      final withExam = _course().withExam('mon/2026-10-19', _exam);
+      final other = _course(id: 'other').withExam('mon/2026-10-26', _exam);
+      TimetableSyncDocument docOf(
+        List<TimetableClass> courses,
+        DateTime at,
+        String device,
+        int version,
+      ) => TimetableSyncDocument.records(
+        schemaVersion: version,
+        courses: {
+          for (final c in courses)
+            timetableCourseSyncKey(c): TimetableSyncValue(
+              c.toJson(),
+              at,
+              device,
+            ),
+        },
+      );
+      final older = docOf([withExam], DateTime.utc(2026, 10, 1), 'a', 3);
+      final unrelated = docOf([other], DateTime.utc(2026, 10, 2), 'c', 3);
+      final renamed = TimetableClass.fromJson({
+        ..._course().toJson(),
+        'title': '새 이름',
+      });
+      final preExam = docOf([renamed], DateTime.utc(2026, 10, 5), 'b', 2);
+      for (final merged in [
+        unrelated.merge(preExam).merge(older),
+        preExam.merge(unrelated).merge(older),
+        older.merge(preExam).merge(unrelated),
+      ]) {
+        final course = merged.materializeClasses().firstWhere(
+          (c) => c.id == 'course',
+        );
+        expect(course.title, '새 이름');
+        expect(course.exams.keys, ['mon/2026-10-19']);
+      }
+    });
+
     test('a newer edit from a pre-exam writer keeps the exams', () {
       final ours = doc(_course().withExam('mon/2026-10-19', _exam), version: 3);
       final renamed = TimetableClass.fromJson({
@@ -232,7 +292,9 @@ void main() {
     test('a version 3 writer that removed the exam is respected', () {
       final ours = doc(_course().withExam('mon/2026-10-19', _exam), version: 3);
       final theirs = doc(
-        _course(),
+        _course()
+            .withExam('mon/2026-10-19', _exam)
+            .withExam('mon/2026-10-19', null),
         at: DateTime.utc(2026, 10, 5),
         device: 'b',
         version: 3,

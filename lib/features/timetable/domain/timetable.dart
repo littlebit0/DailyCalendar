@@ -141,9 +141,6 @@ class ClassExam {
   );
 }
 
-/// Key of an exam that replaces no occurrence (`/yyyy-MM-dd`, its own date).
-String addedExamKey(ClassExam exam) => '/${exam.date}';
-
 class TimetableClass {
   TimetableClass({
     required this.id,
@@ -159,10 +156,11 @@ class TimetableClass {
     this.sourceType = 'manual',
     this.period,
     Map<String, LectureMode> overrides = const {},
-    Map<String, ClassExam> exams = const {},
+    Map<String, ClassExam>? exams,
   }) : meetings = List.unmodifiable(meetings),
        overrides = Map.unmodifiable(overrides),
-       exams = Map.unmodifiable(exams);
+       exams = Map.unmodifiable(exams ?? const {}),
+       examsRecorded = exams != null;
   final String id;
   final String title;
   final List<ClassMeeting> meetings;
@@ -181,8 +179,12 @@ class TimetableClass {
   final Map<String, LectureMode> overrides;
 
   /// Keyed like [overrides] for the occurrence an exam replaces, or by
-  /// [addedExamKey] for an exam that replaces nothing.
+  /// any other key starting with `/` for an exam that replaces nothing.
   final Map<String, ClassExam> exams;
+
+  /// Whether this record was written by a client that knows exams, even when
+  /// it holds none: a sync merge keeps the other side's exams otherwise.
+  final bool examsRecorded;
   bool get isValid =>
       id.isNotEmpty &&
       title.trim().isNotEmpty &&
@@ -204,10 +206,11 @@ class TimetableClass {
       exams.entries.every(
         (e) =>
             e.value.isValid &&
-            (e.key == addedExamKey(e.value) ||
-                occurrenceOverridesForMeetings(meetings, {
-                  e.key: LectureMode.exam,
-                }).isNotEmpty),
+            (e.key.startsWith('/')
+                ? e.key.length > 1
+                : occurrenceOverridesForMeetings(meetings, {
+                    e.key: LectureMode.exam,
+                  }).isNotEmpty),
       );
 
   /// A school course whose source publishes no weekday or time. It has no
@@ -240,17 +243,15 @@ class TimetableClass {
     return TimetableClass.fromJson({
       ...toJson(),
       'overrides': next.map((k, v) => MapEntry(k, v.name)),
-      'exams': _examsJson({...exams}..remove(key)),
+      if (exams.containsKey(key)) 'exams': _examsJson({...exams}..remove(key)),
     });
   }
 
-  /// Replaces the occurrence [key] by [exam] (null restores it). An added
-  /// exam ([addedExamKey]) is re-keyed by its new date.
+  /// Replaces the occurrence [key] by [exam] (null restores it), or for a
+  /// key starting with `/` sets or removes an exam that replaces nothing.
   TimetableClass withExam(String key, ClassExam? exam) {
     final next = {...exams}..remove(key);
-    if (exam != null) {
-      next[key.startsWith('/') ? addedExamKey(exam) : key] = exam;
-    }
+    if (exam != null) next[key] = exam;
     return TimetableClass.fromJson({
       ...toJson(),
       'overrides': ({
@@ -267,7 +268,7 @@ class TimetableClass {
     return ClassOccurrence(
       this,
       ClassMeeting(
-        id: key.substring(0, key.lastIndexOf('/')),
+        id: key.startsWith('/') ? '' : key.substring(0, key.lastIndexOf('/')),
         weekday: day.weekday,
         startMinute: exam.startMinute,
         endMinute: exam.endMinute,
@@ -293,8 +294,8 @@ class TimetableClass {
     'sourceId': sourceId,
     if (period != null) 'period': period!.toJson(),
     'overrides': overrides.map((k, v) => MapEntry(k, v.name)),
-    // Absent when empty, so classes without exams keep their earlier form.
-    if (exams.isNotEmpty) 'exams': _examsJson(exams),
+    // Absent until a class first has an exam, so others keep their earlier form.
+    if (examsRecorded) 'exams': _examsJson(exams),
   };
   factory TimetableClass.fromJson(Map<String, dynamic> json) => TimetableClass(
     id: json['id'] as String,
@@ -318,7 +319,7 @@ class TimetableClass {
     overrides: (json['overrides'] as Map? ?? {}).map(
       (k, v) => MapEntry(k as String, LectureMode.values.byName(v as String)),
     ),
-    exams: (json['exams'] as Map? ?? {}).map(
+    exams: (json['exams'] as Map?)?.map(
       (k, v) => MapEntry(
         k as String,
         ClassExam.fromJson(Map<String, dynamic>.from(v as Map)),
@@ -337,16 +338,24 @@ Map<String, ClassExam> examsForMeetings(
   Map<String, ClassExam> exams,
 ) {
   final kept = <String, ClassExam>{};
+  final orphans = <MapEntry<String, ClassExam>>[];
   for (final entry in exams.entries) {
-    final replaces =
-        !entry.key.startsWith('/') &&
+    if (entry.key.startsWith('/') ||
         occurrenceOverridesForMeetings(meetings, {
           entry.key: LectureMode.exam,
-        }).isNotEmpty;
-    kept.putIfAbsent(
-      replaces ? entry.key : addedExamKey(entry.value),
-      () => entry.value,
-    );
+        }).isNotEmpty) {
+      kept[entry.key] = entry.value;
+    } else {
+      orphans.add(entry);
+    }
+  }
+  // The old key is unique, so each orphan keeps its own entry.
+  for (final entry in orphans) {
+    var key = '/${entry.key}';
+    for (var n = 2; kept.containsKey(key); n++) {
+      key = '/${entry.key}#$n';
+    }
+    kept[key] = entry.value;
   }
   return kept;
 }

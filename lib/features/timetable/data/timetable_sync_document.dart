@@ -104,7 +104,7 @@ class TimetableSyncDocument {
   // version 3 rather than showing a replaced class and dropping its exam.
   int get schemaVersion =>
       _minimumSchemaVersion == 3 ||
-          courses.values.any((record) => _hasExams(record.value))
+          courses.values.any((record) => _knowsExams(record.value))
       ? 3
       : _minimumSchemaVersion == 2 ||
             courses.values.any(
@@ -171,7 +171,7 @@ class TimetableSyncDocument {
       );
     }
     if (version != 3 &&
-        document.courses.values.any((record) => _hasExams(record.value))) {
+        document.courses.values.any((record) => _knowsExams(record.value))) {
       throw const FormatException('Exams require timetable sync version 3');
     }
     return document;
@@ -260,12 +260,12 @@ class TimetableSyncDocument {
           'An older timetable edit would remove published teaching dates or period',
         );
       }
-      // A writer that never had version 3 did not know the other side's
-      // exams, so its edit keeps them instead of deleting them.
-      final (loser, writerVersion) = identical(winner, ours)
-          ? (theirs!, _minimumSchemaVersion)
-          : (ours!, other._minimumSchemaVersion);
-      if (writerVersion < 3 && _hasExams(loser.value)) {
+      // A register written without the exams field (an older client, or a
+      // device that never saw this course's exams) did not delete them, so
+      // its edit keeps the other side's exams. Judged per register, the
+      // result does not depend on the order documents are merged in.
+      final loser = identical(winner, ours) ? theirs! : ours!;
+      if (!_knowsExams(winner.value) && _hasExams(loser.value)) {
         final course = TimetableClass.fromJson(
           Map<String, dynamic>.from(winner.value as Map),
         );
@@ -531,6 +531,9 @@ void _validateTerm(Object? year, Object? semester) {
     throw const FormatException('Invalid timetable term');
   }
 }
+
+bool _knowsExams(Object? course) =>
+    course is Map && course.containsKey('exams');
 
 bool _hasExams(Object? course) =>
     course is Map && (course['exams'] as Map?)?.isNotEmpty == true;

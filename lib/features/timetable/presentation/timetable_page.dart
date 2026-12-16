@@ -302,9 +302,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         child: store.loadError != null
                             ? Center(
                                 child: Text(
-                                  context.tr(
-                                    '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.',
-                                  ),
+                                  context.tr('시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.'),
                                 ),
                               )
                             : grid(),
@@ -722,10 +720,13 @@ Future<void> _showOccurrenceModeFor(
     return;
   }
   // An exam occurrence edits the class occurrence it replaced, if any.
-  final slash = examKey.lastIndexOf('/');
-  final replaced = course.meetings
-      .where((m) => m.id == examKey.substring(0, slash))
-      .firstOrNull;
+  // Keys starting with `/` replace no occurrence.
+  final slash = examKey.startsWith('/') ? -1 : examKey.lastIndexOf('/');
+  final replaced = slash < 0
+      ? null
+      : course.meetings
+            .where((m) => m.id == examKey.substring(0, slash))
+            .firstOrNull;
   await showOccurrenceMode(
     context,
     store,
@@ -815,7 +816,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
       if (_selected == LectureMode.exam.name && !delete) {
         await store.setExam(
           course.id,
-          widget.examKey ?? '/',
+          widget.examKey ?? '/${const Uuid().v4()}',
           ClassExam(
             date: timetableDateKey(_examDate),
             startMinute: _start,
@@ -1312,9 +1313,8 @@ class _ClassEditorState extends State<_ClassEditor> {
                   child: Text('${context.tr('종료 시간')} ${_time(end)}'),
                 ),
                 FormField<void>(
-                  validator: (_) => start < end
-                      ? null
-                      : context.tr('종료 시간은 시작 시간보다 늦어야 해요.'),
+                  validator: (_) =>
+                      start < end ? null : context.tr('종료 시간은 시작 시간보다 늦어야 해요.'),
                   builder: (state) => state.hasError
                       ? Text(
                           state.errorText!,
@@ -1450,7 +1450,10 @@ class _ClassEditorState extends State<_ClassEditor> {
       period: previous?.period,
       overrides: kept,
       // Exams survive a moved or removed block as exams that replace nothing.
-      exams: examsForMeetings(_meetings, stored()?.exams ?? const {}),
+      // A class that never had an exam keeps its record without the field.
+      exams: stored()?.examsRecorded == true
+          ? examsForMeetings(_meetings, stored()!.exams)
+          : null,
     );
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;
