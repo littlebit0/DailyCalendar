@@ -516,9 +516,11 @@ class _AllDayEventStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = days.length > 1;
+    // Schedule mode places events by time, not by list order (#1270).
     final eventComparator = calendarEventComparator(
       priority: eventSortPriority,
       categoryOrder: categoryOrder,
+      completedLast: false,
     );
     final displayedEvents =
         eventDropAccepted &&
@@ -894,9 +896,11 @@ class _ScheduleTimeGrid extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final compact = days.length > 1;
     final gutterWidth = compact ? 42.0 : 54.0;
+    // Schedule mode places events by time, not by list order (#1270).
     final eventComparator = calendarEventComparator(
       priority: eventSortPriority,
       categoryOrder: categoryOrder,
+      completedLast: false,
     );
     final originalLayouts = <int, List<_TimelineSegmentLayout>>{
       for (var index = 0; index < days.length; index++)

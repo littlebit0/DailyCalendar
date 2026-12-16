@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -767,6 +768,9 @@ class _WeekRow extends StatefulWidget {
 
 class _WeekRowState extends State<_WeekRow> {
   late List<_EventSegment> _segments;
+  // True for the frame in which an event was completed or reopened, so its
+  // bar slides to its new lane instead of jumping (#1270).
+  bool _completionMoved = false;
 
   @override
   void initState() {
@@ -777,6 +781,16 @@ class _WeekRowState extends State<_WeekRow> {
   @override
   void didUpdateWidget(covariant _WeekRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.events, widget.events) &&
+        !setEquals(
+          _completedKeys(oldWidget.events),
+          _completedKeys(widget.events),
+        )) {
+      _completionMoved = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _completionMoved = false,
+      );
+    }
     if (oldWidget.month != widget.month ||
         oldWidget.showAdjacentMonthDates != widget.showAdjacentMonthDates ||
         oldWidget.eventSortPriority != widget.eventSortPriority ||
@@ -790,6 +804,11 @@ class _WeekRowState extends State<_WeekRow> {
       _rebuildSegments();
     }
   }
+
+  static Set<String> _completedKeys(List<CalendarEvent> events) => {
+    for (final event in events)
+      if (event.completed) calendarEventOrderKey(event),
+  };
 
   void _rebuildSegments() {
     final weekStart = widget.weekDays.first;
@@ -1027,9 +1046,12 @@ class _WeekRowState extends State<_WeekRow> {
                       key: ValueKey(
                         'event-span-${segment.event.occurrenceId ?? segment.event.id}-${weekStart.year}-${weekStart.month}-${weekStart.day}${_sameDraggedEvent(segment.event, widget.draggedEvent) ? '-preview' : ''}',
                       ),
-                      duration: widget.draggedEvent == null
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
+                      duration: widget.draggedEvent != null
+                          ? const Duration(milliseconds: 180)
+                          : _completionMoved &&
+                                !MediaQuery.disableAnimationsOf(context)
+                          ? const Duration(milliseconds: 280)
+                          : Duration.zero,
                       curve: Curves.easeOutCubic,
                       left: segment.startCol * cellWidth + flagInset,
                       top:
@@ -1313,6 +1335,11 @@ class _WeekRowState extends State<_WeekRow> {
             .cast<_EventSegment>()
             .toList()
           ..sort((a, b) {
+            // Completed bars go below every open bar of the week, even one
+            // that starts later, so they never hold an upper lane (#1270).
+            if (a.event.completed != b.event.completed) {
+              return a.event.completed ? 1 : -1;
+            }
             // A bar that starts earlier keeps the upper lane. Only bars starting
             // on the same column are ordered by that date's manual order, so the
             // reference date never depends on which pair is compared (a pairwise

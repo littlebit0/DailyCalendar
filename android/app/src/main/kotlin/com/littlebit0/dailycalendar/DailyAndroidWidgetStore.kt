@@ -152,6 +152,7 @@ object DailyAndroidWidgetStore {
 
     private fun updateCompletion(snapshot: JSONObject, eventId: String, completed: Boolean, occurrenceId: String?) {
         updateCompletionInEvents(snapshot.optJSONArray("todayEvents"), eventId, completed, occurrenceId)
+        sortCompletedLast(snapshot.optJSONArray("todayEvents"))
         updateCompletionInEvents(snapshot.optJSONArray("scheduleEvents"), eventId, completed, occurrenceId)
         updateCompletionInEvents(snapshot.optJSONArray("ddays"), eventId, completed, occurrenceId)
 
@@ -159,6 +160,7 @@ object DailyAndroidWidgetStore {
             for (viewIndex in 0 until views.length()) {
                 val view = views.optJSONObject(viewIndex)
                 updateCompletionInEvents(view?.optJSONArray("todayEvents"), eventId, completed, occurrenceId)
+                sortCompletedLast(view?.optJSONArray("todayEvents"))
                 updateCompletionInEvents(view?.optJSONArray("ddays"), eventId, completed, occurrenceId)
             }
         }
@@ -172,6 +174,23 @@ object DailyAndroidWidgetStore {
                 occurrenceId,
             )
         }
+    }
+
+    // Same order as Flutter's widget snapshot: open before completed, then
+    // all-day first, then start time, so a toggle moves the row at once.
+    private fun sortCompletedLast(events: JSONArray?) {
+        if (events == null) return
+        val sorted = (0 until events.length())
+            .mapNotNull { events.optJSONObject(it) }
+            .sortedWith(
+                compareBy<JSONObject>(
+                    { it.optBoolean("completed") },
+                    { !it.optBoolean("allDay") },
+                    { it.optLong("startAt") },
+                ),
+            )
+        if (sorted.size != events.length()) return
+        sorted.forEachIndexed { index, event -> events.put(index, event) }
     }
 
     private fun updateCompletionInEvents(
