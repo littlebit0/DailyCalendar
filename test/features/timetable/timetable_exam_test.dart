@@ -356,7 +356,10 @@ void main() {
         final merged = deleted.merge(exam);
         expect(merged.materializeClasses(), isEmpty);
         final readded = change(merged, [], [_course()], 4, 'b');
-        expect(readded.courseExams.values.single.value, isNull);
+        expect(
+          readded.examResets.values.single.changedAt,
+          DateTime.utc(2026, 10, 4),
+        );
         expect(only(readded).exams, isEmpty);
       },
     );
@@ -372,7 +375,10 @@ void main() {
       final exam = change(base, [_course()], [withExam], 2, 'a');
       final deleted = change(base, [_course()], [], 3, 'b');
       final readded = change(deleted, [], [_course()], 4, 'b');
-      expect(readded.courseExams.values.single.value, isNull);
+      expect(
+        readded.examResets.values.single.changedAt,
+        DateTime.utc(2026, 10, 4),
+      );
       expect(only(readded.merge(exam)).exams, isEmpty);
       expect(only(exam.merge(readded)).exams, isEmpty);
       // A course added for the first time leaves documents without exams alone.
@@ -384,6 +390,7 @@ void main() {
         'c',
       );
       expect(fresh.courseExams, isEmpty);
+      expect(fresh.examResets, isEmpty);
     });
 
     // Every time order of one device adding an exam, another deleting the
@@ -497,7 +504,7 @@ void main() {
       final deleted = change(base, [_course()], [], 2, 'a');
       final readded = change(deleted, [], [_course()], 3, 'a');
       for (final doc in [deleted, readded]) {
-        expect(doc.courseExams, isNotEmpty);
+        expect(doc.examResets, isNotEmpty);
         expect(doc.schemaVersion, lessThan(3));
         final json = doc.toJson();
         expect(TimetableSyncDocument.fromJson(json).sameAs(doc), isTrue);
@@ -569,6 +576,55 @@ void main() {
       }
     });
 
+    test('two devices changing different exams keep both changes', () {
+      final base = change(
+        const TimetableSyncDocument(),
+        [],
+        [withExam],
+        1,
+        'a',
+      );
+      final other = withExam.withExam('/x', _exam);
+      // a adds another exam while b, unaware, removes the first one.
+      final a = change(base, [withExam], [other], 2, 'a');
+      final b = change(base, [withExam], [_course()], 3, 'b');
+      for (final merged in [a.merge(b), b.merge(a)]) {
+        expect(only(merged).exams.keys, ['/x']);
+      }
+    });
+
+    test('a single exams record of an earlier build becomes one per exam', () {
+      final at = DateTime.utc(2026, 10, 2);
+      final doc = TimetableSyncDocument.fromJson({
+        ...change(
+          const TimetableSyncDocument(),
+          [],
+          [_course()],
+          1,
+          'a',
+        ).toJson(),
+        'schemaVersion': 3,
+        'courseExams': {
+          timetableCourseSyncKey(_course()): TimetableSyncValue(
+            json(withExam.exams),
+            at,
+            'a',
+          ).toJson(),
+        },
+      });
+      expect(only(doc).exams.keys, ['mon/2026-10-19']);
+      expect(doc.examResets.values.single.changedAt, at);
+      // An exam written earlier elsewhere stays out: that record held them all.
+      final older = change(
+        change(const TimetableSyncDocument(), [], [_course()], 1, 'b'),
+        [_course()],
+        [_course().withExam('/y', _exam)],
+        1,
+        'b',
+      );
+      expect(only(doc.merge(older)).exams.keys, ['mon/2026-10-19']);
+    });
+
     test('exams inside a course record of an earlier draft are moved out', () {
       final record = TimetableSyncValue(
         withExam.toJson(),
@@ -606,7 +662,11 @@ void main() {
       };
       final removed = TimetableSyncDocument.fromJson(draft(_course(), 2));
       final older = TimetableSyncDocument.fromJson(draft(withExam, 1));
-      expect(removed.courseExams.values.single.value, isNull);
+      expect(removed.courseExams, isEmpty);
+      expect(
+        removed.examResets.values.single.changedAt,
+        DateTime.utc(2026, 10, 2),
+      );
       expect(only(older.merge(removed)).exams, isEmpty);
       expect(only(removed.merge(older)).exams, isEmpty);
     });

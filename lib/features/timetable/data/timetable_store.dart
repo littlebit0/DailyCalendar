@@ -570,6 +570,7 @@ class TimetableStore extends ChangeNotifier {
       termNames: document.termNames,
       termPeriods: records,
       courseExams: document.courseExams,
+      examResets: document.examResets,
       activeTerm: document.activeTerm,
     );
   }

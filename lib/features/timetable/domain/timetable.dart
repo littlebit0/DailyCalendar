@@ -198,11 +198,7 @@ class TimetableClass {
       defaultMode != LectureMode.cancelled &&
       defaultMode != LectureMode.exam &&
       !overrides.values.contains(LectureMode.exam) &&
-      exams.entries.every(
-        (e) =>
-            e.value.isValid &&
-            RegExp(r'^(/.+|[^/]+/\d{4}-\d{2}-\d{2})$').hasMatch(e.key),
-      );
+      exams.entries.every((e) => e.value.isValid && isClassExamKey(e.key));
 
   /// Whether the exam under [key] takes the place of a class occurrence. A key
   /// starting with `/`, or one whose block was since removed or moved to
@@ -331,6 +327,11 @@ class TimetableClass {
 
 Map<String, Object?> _examsJson(Map<String, ClassExam> exams) =>
     exams.map((k, v) => MapEntry(k, v.toJson()));
+
+/// An exam key: `meetingId/yyyy-MM-dd` for the occurrence it replaces, or one
+/// starting with `/` for an exam that replaces none.
+bool isClassExamKey(String key) =>
+    RegExp(r'^(/.+|[^/]+/\d{4}-\d{2}-\d{2})$').hasMatch(key);
 
 class ClassOccurrence {
   const ClassOccurrence(
