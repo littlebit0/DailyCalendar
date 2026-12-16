@@ -92,6 +92,8 @@ class RunnerTests: XCTestCase {
     XCTAssertTrue(identifiers.contains("kr-holiday-2026-05-25-대체공휴일"))
     XCTAssertTrue(identifiers.contains("kr-holiday-2026-08-15-광복절"))
     XCTAssertTrue(identifiers.contains("kr-holiday-2026-08-17-대체공휴일"))
+    XCTAssertTrue(identifiers.contains("kr-holiday-2026-12-25-성탄절"))
+    XCTAssertFalse(identifiers.contains("kr-holiday-2026-12-25-기독탄신일"))
   }
 
   func testSubstituteHolidaysFollowEnforcementDates() throws {
