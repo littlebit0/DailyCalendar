@@ -1233,7 +1233,8 @@ private enum DailySiriText {
     case "광복절": ["광복절", "Liberation Day", "光復節", "光復節"]
     case "개천절": ["개천절", "National Foundation Day", "開天節", "開天節"]
     case "한글날": ["한글날", "Hangeul Day", "ハングルの日", "韓文日"]
-    case "기독탄신일": ["기독탄신일", "Christmas Day", "クリスマス", "聖誕節"]
+    // Index 4 keeps the former name searchable; holidayPart reads only 0...3.
+    case "성탄절": ["성탄절", "Christmas Day", "クリスマス", "聖誕節", "기독탄신일"]
     case "설날 연휴": ["설날 연휴", "Seollal Holiday", "旧正月連休", "春節連假"]
     case "설날": ["설날", "Seollal", "旧正月", "春節"]
     case "부처님 오신 날": ["부처님 오신 날", "Buddha's Birthday", "釈迦誕生日", "佛誕日"]
@@ -2187,7 +2188,7 @@ enum DailyKoreanHolidayService {
     fixed(8, 15, "광복절", substituteSince: nationalDaySince)
     fixed(10, 3, "개천절", substituteSince: nationalDaySince)
     fixed(10, 9, "한글날", substituteSince: nationalDaySince)
-    fixed(12, 25, "기독탄신일", substituteSince: buddhaAndChristmasSince)
+    fixed(12, 25, "성탄절", substituteSince: buddhaAndChristmasSince)
 
     if let lunarNewYear = lunarDate(in: year, month: 1, day: 1),
        let previous = calendar.date(byAdding: .day, value: -1, to: lunarNewYear),

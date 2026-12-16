@@ -45,4 +45,29 @@ void main() {
       expect(isSubstitute(DateTime(2027, 12, 27)), isTrue);
     });
   });
+
+  test('12-25 is titled 성탄절 and its substitute keeps the shared name', () {
+    final events = KoreanHolidayService().holidayEventsInRange(
+      DateTime(2027, 12, 25),
+      DateTime(2027, 12, 28),
+    );
+
+    expect(events.map((event) => event.id), [
+      'kr-holiday-2027-12-25-성탄절',
+      'kr-holiday-2027-12-27-대체공휴일',
+    ]);
+    expect(events.first.title, '성탄절');
+  });
+
+  test('legacy 기독탄신일 ids map to the current holiday id', () {
+    expect(
+      KoreanHolidayService.currentEventId('kr-holiday-2026-12-25-기독탄신일'),
+      'kr-holiday-2026-12-25-성탄절',
+    );
+    expect(
+      KoreanHolidayService.currentEventId('kr-holiday-2026-8-15-광복절'),
+      'kr-holiday-2026-8-15-광복절',
+    );
+    expect(KoreanHolidayService.currentEventId('기독탄신일'), '기독탄신일');
+  });
 }
