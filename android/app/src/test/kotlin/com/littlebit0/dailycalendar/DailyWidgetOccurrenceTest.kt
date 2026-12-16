@@ -27,8 +27,11 @@ class DailyWidgetOccurrenceTest {
         // A fresh Flutter snapshot must replay only the selected occurrence.
         DailyAndroidWidgetStore.updateSnapshot(context, snapshot)
         val rows = DailyAndroidWidgetStore.snapshot(context)!!.getJSONArray("todayEvents")
-        assertTrue(rows.getJSONObject(0).getBoolean("completed"))
-        assertFalse(rows.getJSONObject(1).getBoolean("completed"))
+        // The completed occurrence moves below the open one (#1270).
+        assertEquals(second, rows.getJSONObject(0).getString("id"))
+        assertFalse(rows.getJSONObject(0).getBoolean("completed"))
+        assertEquals(first, rows.getJSONObject(1).getString("id"))
+        assertTrue(rows.getJSONObject(1).getBoolean("completed"))
         assertTrue(DailyAndroidWidgetStore.acknowledgeTodoActions(context, setOf(token)))
         assertTrue(DailyAndroidWidgetStore.pendingTodoActions(context).isEmpty())
     }
