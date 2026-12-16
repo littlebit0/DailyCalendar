@@ -1,4 +1,5 @@
 import 'package:daily/core/calendar/calendar_event_ordering.dart';
+import 'package:daily/core/calendar/korean_holiday_service.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
@@ -90,6 +91,46 @@ void main() {
     expect(sorted.map(calendarEventOrderKey), [
       calendarEventOrderKey(second),
       calendarEventOrderKey(first),
+    ]);
+  });
+
+  test('manual order saved with the legacy Christmas id still applies', () {
+    final christmas = KoreanHolidayService()
+        .holidayEventsInRange(DateTime(2026, 12, 25), DateTime(2026, 12, 26))
+        .single;
+    final morning = _event(
+      id: 'morning',
+      title: '아침 일정',
+      hour: 9,
+      category: work,
+    );
+    const legacyOrder = ['morning', 'kr-holiday-2026-12-25-기독탄신일'];
+
+    final sorted = sortedCalendarEvents(
+      [christmas, morning],
+      priority: CalendarEventSortPriority.category,
+      categoryOrder: const ['holiday', 'work'],
+      manualOrder: legacyOrder,
+    );
+    expect(sorted.map((event) => event.id), [
+      'morning',
+      'kr-holiday-2026-12-25-성탄절',
+    ]);
+
+    // A current id stored alongside the legacy one keeps its own position.
+    final reordered = sortedCalendarEvents(
+      [morning, christmas],
+      priority: CalendarEventSortPriority.category,
+      categoryOrder: const ['holiday', 'work'],
+      manualOrder: const [
+        'kr-holiday-2026-12-25-기독탄신일',
+        'morning',
+        'kr-holiday-2026-12-25-성탄절',
+      ],
+    );
+    expect(reordered.map((event) => event.id), [
+      'morning',
+      'kr-holiday-2026-12-25-성탄절',
     ]);
   });
 }

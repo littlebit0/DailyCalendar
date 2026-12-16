@@ -28,6 +28,7 @@ import '../features/settings/presentation/academic_profile_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/onboarding/presentation/update_features_gate.dart';
 import '../core/weather/weather_widgets.dart';
+import '../core/widgets/calendar_widget_service.dart';
 import '../core/time/calendar_clock.dart';
 import '../core/sync/startup_sync_gate.dart';
 import '../core/diagnostics/startup_timing.dart';
@@ -1246,6 +1247,12 @@ class _AppHomeState extends ConsumerState<_AppHome>
         break;
       }
     }
+    await restoreRemindersAfterWidgetCompletions(
+      actions: actions,
+      acknowledged: acknowledged,
+      findEvent: repository.findById,
+      notificationService: ref.read(notificationServiceProvider),
+    );
     if (appliedNow.isNotEmpty) {
       try {
         await settingsRepository.rememberAppliedWidgetActionTokens(appliedNow);
@@ -1353,8 +1360,11 @@ class _AppHomeState extends ConsumerState<_AppHome>
   }
 
   // One reconciliation shares the app-wide reminder snapshot across events.
-  Future<void> _reconcileAllEventSchedules() =>
-      runNotificationReconciliation(_reconcileEachEventSchedule);
+  Future<void> _reconcileAllEventSchedules() async {
+    await runNotificationReconciliation(_reconcileEachEventSchedule);
+    // Widgets cancel reminders by the ids and times just recorded (#1266).
+    if (mounted) _refreshCalendarWidgets();
+  }
 
   Future<void> _reconcileEachEventSchedule() async {
     final events = await ref.read(eventRepositoryProvider).allEventsForSync();
