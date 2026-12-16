@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1272 LMS 일정 상태 한 줄 — 2026-12-16
+
+- `LmsEventStatus`: 상세는 `종류 · 제출 상태 · 진도% · 학습/필요 분 · 최근 확인: 월/일 시:분` 한 줄(넘치면 말줄임), 빠른 보기(`compact`)는 종류·제출 상태·진도만(진도 없는 강의는 학습 시간). 화면 읽기는 전체 문장(초 단위·연도 포함)을 읽는다.
+- 연결 실패·재로그인·일부 학습 정보 누락 안내는 일정에서 뺐다. LMS 설정 화면(상태 문구·`lms-learning-coverage-notice`)에만 나온다. 이전 값인 강의는 그 강의의 확인 시각이 그대로 보여 구분된다.
+- LMS 일정 주소는 빠른 보기·상세 모두 `LMS에서 열기` 버튼. 표시만 바뀌고 데이터는 그대로.
+
 ## #1259 앱 문구를 쉬운 말로 — 2026-11-30
 
 - 기준은 `docs/COPY_TONE_GUIDE.md`. 한국어 원문이 사전 키라서 원문을 바꾸면 en·ja·zh_Hant 키도 같이 바꿨다. 바뀐 목록은 `docs/COPY_TONE_CHANGES.md`·`COPY_TONE_NATIVE_CHANGES.md`, 전수 근거는 `COPY_TONE_INVENTORY.md`.

@@ -536,9 +536,7 @@ class EventDetailsPanel extends ConsumerWidget {
     );
     if (result.followUpFailed && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.')),
-        ),
+        SnackBar(content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.'))),
       );
     }
   }
@@ -1219,7 +1217,10 @@ class _EventTile extends StatelessWidget {
                               style: Theme.of(context).textTheme.labelMedium,
                             ),
                             if (event.lms != null)
-                              LmsEventStatus(metadata: event.lms!),
+                              LmsEventStatus(
+                                metadata: event.lms!,
+                                compact: true,
+                              ),
                             if (event.showDday)
                               Text(
                                 _formatDday(
@@ -1264,9 +1265,16 @@ class _EventTile extends StatelessWidget {
                             if (event.url != null && event.url!.isNotEmpty)
                               TextButton.icon(
                                 onPressed: () => _openUrl(event.url!),
-                                icon: const Icon(Icons.link, size: 16),
+                                icon: Icon(
+                                  event.lms != null
+                                      ? Icons.open_in_new
+                                      : Icons.link,
+                                  size: 16,
+                                ),
                                 label: Text(
-                                  event.url!,
+                                  event.lms != null
+                                      ? context.tr('LMS에서 열기')
+                                      : event.url!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -1542,7 +1550,17 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 label: context.tr('날씨'),
                 value: event.weather!,
               ),
-            if (event.url != null && event.url!.isNotEmpty)
+            if (event.lms != null && event.url != null && event.url!.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const ValueKey('event-detail-open-lms'),
+                  onPressed: () => _openUrl(event.url!),
+                  icon: const Icon(Icons.open_in_new),
+                  label: Text(context.tr('LMS에서 열기')),
+                ),
+              )
+            else if (event.url != null && event.url!.isNotEmpty)
               _DetailActionRow(
                 icon: Icons.link,
                 label: 'URI',
@@ -1644,9 +1662,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       if (mounted) {
         setState(() => _completed = previous);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
-          ),
+          SnackBar(content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.'))),
         );
       }
     } finally {
