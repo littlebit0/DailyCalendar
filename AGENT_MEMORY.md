@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1269 수업 주차 표시 — 2026-12-16
+
+- 학기 기간(시작일·종료일)을 개강일·종강일로 써서 주차를 센다. 저장 형식 변경 없음. 학교별 기본 날짜 제안은 사용자 결정으로 유지.
+- 규칙(`timetableWeekNumber`·`classWeekLabel`, `lib/features/timetable/domain/timetable.dart`): 개강일이 든 월~일 주가 1주차. 그 주의 회차가 2개 이상이면 `N-M`(요일·시각·meeting id 순). 개강 전 요일·휴강 회차도 순번에 센다(수요일 개강이면 화·목 수업의 목요일이 `1-2`). 학기 기간 밖·기간 없음은 표시 없음.
+- 표시: 캘린더 수업 제목 `강의명 3-1주차[ 방식]`(월·주·일·일정 패널 공통 `timetableOccurrenceEvent`), 시간표 주간 보기 머리 `날짜 범위 · N주차`, 회차 상세 창. 위젯·배경화면은 수업을 그리지 않아 변경 없음.
+- 시험 날짜 이동(#1268)과의 관계는 미정: 지금은 실제 회차 날짜 기준.
+
 ## #1259 앱 문구를 쉬운 말로 — 2026-11-30
 
 - 기준은 `docs/COPY_TONE_GUIDE.md`. 한국어 원문이 사전 키라서 원문을 바꾸면 en·ja·zh_Hant 키도 같이 바꿨다. 바뀐 목록은 `docs/COPY_TONE_CHANGES.md`·`COPY_TONE_NATIVE_CHANGES.md`, 전수 근거는 `COPY_TONE_INVENTORY.md`.

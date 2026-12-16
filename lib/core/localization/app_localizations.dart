@@ -465,6 +465,7 @@ const Map<String, Map<String, String>> _translations = {
     '기본 시간표': 'Weekly timetable',
     '주간 변경': 'Weekly changes',
     '이번 주': 'This week',
+    '{week}주차': 'Week {week}',
     '수업을 눌러 그날의 강의 방식이나 휴강을 바꿔요.':
         'Tap a class to change its mode or cancel it for that day.',
     '빈칸을 눌러 추가하고, 수업을 눌러 수정해요.':
@@ -1859,6 +1860,7 @@ const Map<String, Map<String, String>> _translations = {
     '기본 시간표': '基本の時間割',
     '주간 변경': '週ごとの変更',
     '이번 주': '今週',
+    '{week}주차': '第{week}週',
     '수업을 눌러 그날의 강의 방식이나 휴강을 바꿔요.': '授業をタップすると、その日の授業形式や休講を変えられます。',
     '빈칸을 눌러 추가하고, 수업을 눌러 수정해요.': '空き枠をタップして追加し、授業をタップして編集します。',
     '강의 검색': '授業を検索',
@@ -3127,6 +3129,7 @@ const Map<String, Map<String, String>> _translations = {
     '기본 시간표': '基本課表',
     '주간 변경': '每週變更',
     '이번 주': '本週',
+    '{week}주차': '第{week}週',
     '수업을 눌러 그날의 강의 방식이나 휴강을 바꿔요.': '點選課程，就能變更當天的授課方式或停課。',
     '빈칸을 눌러 추가하고, 수업을 눌러 수정해요.': '點選空白時段新增課程，點選課程就能編輯。',
     '강의 검색': '搜尋課程',

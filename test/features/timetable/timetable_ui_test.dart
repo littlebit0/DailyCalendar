@@ -789,7 +789,7 @@ void main() {
       expect(rendered, hasLength(2));
       expect(
         rendered.singleWhere((e) => e.id.startsWith('timetable/')).title,
-        '자료구조 휴강',
+        '자료구조 4주차 휴강',
       );
       await store.setOverride('class', 'm', date, null);
       await tester.pumpAndSettle();

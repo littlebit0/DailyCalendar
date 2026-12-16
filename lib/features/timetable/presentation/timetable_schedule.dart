@@ -35,17 +35,22 @@ List<ClassOccurrence> lectureModeChangeOccurrences(
     if (isLectureModeChange(o)) o,
 ];
 
-/// Read-only render projection of a class occurrence. A changed mode is shown
-/// in the title ('강의명 영상 강의') so the change is visible without opening it.
+/// Read-only render projection of a class occurrence. The week and a changed
+/// mode are shown in the title ('강의명 3-1주차 영상 강의') so both are visible
+/// without opening it.
 CalendarEvent timetableOccurrenceEvent(
   BuildContext context,
+  TimetableStore store,
   ClassOccurrence o, {
   bool showChange = true,
 }) => CalendarEvent(
   id: o.id,
-  title: showChange && isLectureModeChange(o)
-      ? '${o.course.title} ${context.tr(lectureModeLabel(o.mode))}'
-      : o.course.title,
+  title: [
+    o.course.title,
+    ?classWeekText(context, store, o),
+    if (showChange && isLectureModeChange(o))
+      context.tr(lectureModeLabel(o.mode)),
+  ].join(' '),
   startAt: o.start,
   endAt: o.end,
   allDay: false,
@@ -78,7 +83,7 @@ List<CalendarEvent> withLectureModeChanges(
   for (final event in events)
     if (!isTimetableProjection(event)) event,
   for (final o in lectureModeChangeOccurrences(store, days))
-    timetableOccurrenceEvent(context, o),
+    timetableOccurrenceEvent(context, store, o),
 ];
 
 /// Opens the occurrence behind a timetable projection. Returns false when
@@ -176,6 +181,7 @@ class TimetableSchedule extends ConsumerWidget {
             for (final o in occurrences)
               timetableOccurrenceEvent(
                 context,
+                store,
                 o,
                 showChange: showLectureModeChanges,
               ),

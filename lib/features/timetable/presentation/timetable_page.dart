@@ -273,7 +273,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             child: TextButton(
                               onPressed: _pickWeek,
                               child: Text(
-                                '${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(monday)} – ${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(days.last)}',
+                                [
+                                  '${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(monday)} – ${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(days.last)}',
+                                  ?_weekText(context, store, monday),
+                                ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -297,9 +300,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         child: store.loadError != null
                             ? Center(
                                 child: Text(
-                                  context.tr(
-                                    '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.',
-                                  ),
+                                  context.tr('시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.'),
                                 ),
                               )
                             : grid(),
@@ -368,6 +369,26 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         );
       },
     );
+  }
+
+  /// The term week shown, from its first day inside the saved term.
+  String? _weekText(
+    BuildContext context,
+    TimetableStore store,
+    DateTime monday,
+  ) {
+    final period = store.activePeriod;
+    if (period == null) return null;
+    for (var i = 0; i < 7; i++) {
+      final week = timetableWeekNumber(
+        period,
+        DateTime(monday.year, monday.month, monday.day + i),
+      );
+      if (week != null) {
+        return context.tr('{week}주차', args: {'week': '$week'});
+      }
+    }
+    return null;
   }
 
   void _moveWeek(int days) => setState(() {
@@ -594,6 +615,19 @@ Future<void> showTimetableClassDetails(
   }
 }
 
+/// '3주차' or '3-1주차' for [o] in its saved term, null without a term.
+String? classWeekText(
+  BuildContext context,
+  TimetableStore store,
+  ClassOccurrence o,
+) {
+  final week = classWeekLabel(
+    o,
+    store.periodFor(o.course.academicYear, o.course.semester),
+  );
+  return week == null ? null : context.tr('{week}주차', args: {'week': week});
+}
+
 Future<void> showClassOccurrence(
   BuildContext context,
   TimetableStore store,
@@ -613,6 +647,8 @@ Future<void> showClassOccurrence(
               Localizations.localeOf(context).toLanguageTag(),
             ).format(occurrence.date),
           ),
+          if (classWeekText(context, store, occurrence) case final week?)
+            Text(week),
           Text(
             '${_detailTime(context, occurrence.meeting.startMinute)} – ${_detailTime(context, occurrence.meeting.endMinute)}',
           ),
@@ -1055,9 +1091,8 @@ class _ClassEditorState extends State<_ClassEditor> {
                   child: Text('${context.tr('종료 시간')} ${_time(end)}'),
                 ),
                 FormField<void>(
-                  validator: (_) => start < end
-                      ? null
-                      : context.tr('종료 시간은 시작 시간보다 늦어야 해요.'),
+                  validator: (_) =>
+                      start < end ? null : context.tr('종료 시간은 시작 시간보다 늦어야 해요.'),
                   builder: (state) => state.hasError
                       ? Text(
                           state.errorText!,

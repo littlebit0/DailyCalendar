@@ -284,3 +284,48 @@ List<ClassOccurrence> classOccurrences(
                     course.modeOn(meeting, date) != LectureMode.video)))
           ClassOccurrence(course, meeting, date, course.modeOn(meeting, date)),
 ];
+
+/// Week number in [period] counted by Monday–Sunday weeks, the week holding
+/// the first day being week 1. Null when [date] is outside [period].
+int? timetableWeekNumber(TimetablePeriod period, DateTime date) {
+  if (!period.contains(date)) return null;
+  // UTC days keep the count exact across daylight-saving changes.
+  int mondayIndex(DateTime d) {
+    final day = DateTime.utc(d.year, d.month, d.day);
+    return day.millisecondsSinceEpoch ~/ Duration.millisecondsPerDay -
+        (d.weekday - 1);
+  }
+
+  return (mondayIndex(date) - mondayIndex(period.start)) ~/ 7 + 1;
+}
+
+/// '3' for a once-a-week class or '3-2' for its second meeting that week.
+/// Every meeting of the full Monday–Sunday week counts, including cancelled
+/// ones and days before the term starts, so the order stays fixed.
+String? classWeekLabel(ClassOccurrence occurrence, TimetablePeriod? period) {
+  if (period == null) return null;
+  final week = timetableWeekNumber(period, occurrence.date);
+  if (week == null) return null;
+  final date = occurrence.date;
+  final slots =
+      <(int, int, String)>[
+        for (var i = 0; i < 7; i++)
+          for (final meeting in occurrence.course.meetings)
+            if (meeting.occursOn(
+              DateTime(date.year, date.month, date.day - date.weekday + 1 + i),
+            ))
+              (i, meeting.startMinute, meeting.id),
+      ]..sort((a, b) {
+        final day = a.$1.compareTo(b.$1);
+        if (day != 0) return day;
+        final start = a.$2.compareTo(b.$2);
+        return start != 0 ? start : a.$3.compareTo(b.$3);
+      });
+  if (slots.length < 2) return '$week';
+  final index = slots.indexOf((
+    date.weekday - 1,
+    occurrence.meeting.startMinute,
+    occurrence.meeting.id,
+  ));
+  return '$week-${index + 1}';
+}
