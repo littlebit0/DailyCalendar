@@ -141,6 +141,71 @@ class SettingsRepository {
       if (entry.key.startsWith(prefix)) entry.key: entry.value,
   };
 
+  static const _notificationTargetsKey = 'notificationTargets.v1';
+
+  /// Scheduled notification id -> `[occurrence key, fire time ms]`. Widgets
+  /// cancel a completed occurrence's pending reminders with it (#1266).
+  Map<String, List<Object?>> _notificationTargets() {
+    final raw = _preferences.getString(_notificationTargetsKey);
+    if (raw == null) return {};
+    try {
+      return {
+        for (final entry in (jsonDecode(raw) as Map).entries)
+          if (entry.value is List &&
+              (entry.value as List).length == 2 &&
+              (entry.value as List)[0] is String &&
+              (entry.value as List)[1] is int)
+            '${entry.key}': List<Object?>.from(entry.value as List),
+      };
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Upcoming pending reminders grouped by occurrence key (an event id, or
+  /// `eventId@start` for a repeating occurrence): `[[id, fireAtMs], ...]`.
+  Map<String, List<List<int>>> pendingNotificationTargets(DateTime now) {
+    final result = <String, List<List<int>>>{};
+    for (final entry in _notificationTargets().entries) {
+      final id = int.tryParse(entry.key);
+      final at = entry.value[1] as int;
+      if (id == null || at <= now.millisecondsSinceEpoch) continue;
+      result.putIfAbsent(entry.value[0] as String, () => []).add([id, at]);
+    }
+    return result;
+  }
+
+  /// Records which occurrence notification [id] is scheduled for. Writes
+  /// only on change and drops entries whose time has passed.
+  Future<void> recordNotificationTarget(int id, String target, DateTime at) {
+    final prior = _notificationIdTails[_preferences] ?? Future<void>.value();
+    final operation = prior.then((_) async {
+      final targets = _notificationTargets();
+      final value = [target, at.millisecondsSinceEpoch];
+      final previous = targets['$id'];
+      if (previous != null &&
+          previous[0] == value[0] &&
+          previous[1] == value[1]) {
+        return;
+      }
+      final cutoff = DateTime.now().millisecondsSinceEpoch;
+      targets
+        ..removeWhere((_, entry) => (entry[1] as int) < cutoff)
+        ..['$id'] = value;
+      // Best effort: a missed record only means the app, not the widget,
+      // cancels that reminder.
+      await _preferences.setString(
+        _notificationTargetsKey,
+        jsonEncode(targets),
+      );
+    });
+    _notificationIdTails[_preferences] = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return operation;
+  }
+
   Future<int> notificationId(String key) {
     final prior = _notificationIdTails[_preferences] ?? Future<void>.value();
     final operation = prior.then((_) async {
@@ -1837,6 +1902,7 @@ class SettingsRepository {
     await clearDriveChangePageToken();
     await _preferences.remove(_deviceIdKey);
     await _preferences.remove(_eventFollowUpKey);
+    await _preferences.remove(_notificationTargetsKey);
     // Per-account LMS check times and resume cursor (`daily.lms.*`).
     for (final key in _preferences.getKeys().toList()) {
       if (key.startsWith('daily.lms.')) await _preferences.remove(key);
