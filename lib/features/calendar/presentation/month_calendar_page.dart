@@ -32,6 +32,7 @@ import '../../../core/siri/signal_voice_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
 import '../../../core/widgets/smooth_mouse_wheel_scroll_controller.dart';
+import '../../../core/widgets/reorder_slide.dart';
 import '../../../core/theme/calendar_date_color.dart';
 import '../../chat/presentation/chat_input_bar.dart';
 import '../../events/application/event_command_service.dart';
@@ -6982,6 +6983,9 @@ class _QuickTodoCategoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final categoryColor = Color(group.category.colorValue);
+    final completedSignature = Object.hashAll(
+      group.events.where((event) => event.completed).map(calendarEventOrderKey),
+    );
     return Material(
       key: ValueKey('quick-todo-category-${group.category.id}'),
       color: DailyUi.groupedSurface(context),
@@ -7045,10 +7049,18 @@ class _QuickTodoCategoryCard extends StatelessWidget {
               ),
             ),
             for (var index = 0; index < group.events.length; index++) ...[
-              _QuickTodoRow(
-                event: group.events[index],
-                onCompletedChanged: onCompletedChanged,
-                onOpen: onOpen,
+              // A completed row moves to the end of its card (#1270).
+              ReorderSlide(
+                key: ValueKey(
+                  'quick-todo-slide-${calendarEventOrderKey(group.events[index])}',
+                ),
+                index: index,
+                trigger: completedSignature,
+                child: _QuickTodoRow(
+                  event: group.events[index],
+                  onCompletedChanged: onCompletedChanged,
+                  onOpen: onOpen,
+                ),
               ),
               if (index != group.events.length - 1)
                 Divider(
@@ -8142,7 +8154,11 @@ class _WeekDayPanel extends ConsumerWidget {
         : null;
     final children = <Widget>[];
     var remainingIndex = 0;
-    for (final event in visibleEvents) {
+    final completedSignature = Object.hashAll(
+      visibleEvents.where((event) => event.completed).map(calendarEventOrderKey),
+    );
+    for (var index = 0; index < visibleEvents.length; index++) {
+      final event = visibleEvents[index];
       final eventKey = calendarEventOrderKey(event);
       final dragged = eventKey == draggedKey;
       if (!dragged) {
@@ -8205,23 +8221,29 @@ class _WeekDayPanel extends ConsumerWidget {
           ),
         ),
       );
+      // A completed event slides to the end of the day (#1270).
       children.add(
-        settlingAcceptedDrop
-            ? entry
-            : TweenAnimationBuilder<double>(
-                key: ValueKey('week-event-entry-$eventKey'),
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                tween: Tween<double>(end: dragged ? 0 : 1),
-                child: entry,
-                builder: (context, factor, child) => ClipRect(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    heightFactor: factor,
-                    child: child,
+        ReorderSlide(
+          key: ValueKey('week-event-slide-$eventKey'),
+          index: index,
+          trigger: completedSignature,
+          child: settlingAcceptedDrop
+              ? entry
+              : TweenAnimationBuilder<double>(
+                  key: ValueKey('week-event-entry-$eventKey'),
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  tween: Tween<double>(end: dragged ? 0 : 1),
+                  child: entry,
+                  builder: (context, factor, child) => ClipRect(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: factor,
+                      child: child,
+                    ),
                   ),
                 ),
-              ),
+        ),
       );
       if (!dragged) {
         remainingIndex += 1;

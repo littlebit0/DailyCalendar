@@ -22,6 +22,7 @@ import '../../../core/theme/calendar_date_color.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/time/calendar_clock.dart';
+import '../../../core/widgets/reorder_slide.dart';
 import '../../calendar/widgets/calendar_event_drag_layer.dart';
 import '../application/event_command_service.dart';
 import '../domain/calendar_event.dart';
@@ -885,24 +886,34 @@ class _DraggableEventListState extends State<_DraggableEventList> {
         ),
       ),
     );
-    if (_settlingAcceptedDrop) {
-      return entry;
-    }
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('event-reorder-entry-$eventKey'),
-      duration: _reorderAnimationDuration,
-      curve: Curves.easeOutCubic,
-      tween: Tween<double>(end: isDraggedEvent ? 0 : 1),
-      child: entry,
-      builder: (context, factor, child) => ClipRect(
-        child: Align(
-          alignment: Alignment.topCenter,
-          heightFactor: factor,
-          child: child,
-        ),
-      ),
+    // Completing an event moves it to the end of the list (#1270); slide it
+    // there. Only a change of the completed set animates, not drag-and-drop.
+    return ReorderSlide(
+      key: ValueKey('event-reorder-slide-$eventKey'),
+      index: itemIndex,
+      trigger: _completedSignature,
+      child: _settlingAcceptedDrop
+          ? entry
+          : TweenAnimationBuilder<double>(
+              key: ValueKey('event-reorder-entry-$eventKey'),
+              duration: _reorderAnimationDuration,
+              curve: Curves.easeOutCubic,
+              tween: Tween<double>(end: isDraggedEvent ? 0 : 1),
+              child: entry,
+              builder: (context, factor, child) => ClipRect(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: factor,
+                  child: child,
+                ),
+              ),
+            ),
     );
   }
+
+  int get _completedSignature => Object.hashAll(
+    widget.events.where((event) => event.completed).map(calendarEventOrderKey),
+  );
 
   void _setEventDragging(CalendarEvent event, bool dragging) {
     final eventKey = calendarEventOrderKey(event);

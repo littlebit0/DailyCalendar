@@ -92,6 +92,102 @@ void main() {
       calendarEventOrderKey(first),
     ]);
   });
+
+  group('completed events go last (#1270)', () {
+    final noon = _event(id: 'work-noon', title: '점심', hour: 12, category: work);
+    List<String> ids(
+      List<CalendarEvent> events,
+      CalendarEventSortPriority priority, {
+      List<String> manualOrder = const [],
+      bool completedLast = true,
+    }) => sortedCalendarEvents(
+      events,
+      priority: priority,
+      categoryOrder: const ['work', 'personal'],
+      manualOrder: manualOrder,
+      completedLast: completedLast,
+    ).map(calendarEventOrderKey).toList();
+
+    test('time priority keeps time order inside each group', () {
+      final events = [earlyPersonal.copyWith(completed: true), lateWork, noon];
+      expect(ids(events, CalendarEventSortPriority.time), [
+        'work-noon',
+        'work-late',
+        'personal-early',
+      ]);
+    });
+
+    test('category priority keeps category order inside each group', () {
+      final events = [
+        earlyPersonal,
+        lateWork.copyWith(completed: true),
+        noon.copyWith(completed: true),
+      ];
+      expect(ids(events, CalendarEventSortPriority.category), [
+        'personal-early',
+        'work-noon',
+        'work-late',
+      ]);
+    });
+
+    test('manual order still applies inside each group', () {
+      final events = [earlyPersonal, lateWork.copyWith(completed: true), noon];
+      expect(
+        ids(
+          events,
+          CalendarEventSortPriority.time,
+          manualOrder: const ['work-late', 'work-noon', 'personal-early'],
+        ),
+        ['work-noon', 'personal-early', 'work-late'],
+      );
+    });
+
+    test('reopening returns the event to its place', () {
+      final events = [earlyPersonal, lateWork, noon];
+      expect(ids(events, CalendarEventSortPriority.time), [
+        'personal-early',
+        'work-noon',
+        'work-late',
+      ]);
+    });
+
+    test('all completed keeps the normal order', () {
+      final events = [
+        lateWork.copyWith(completed: true),
+        noon.copyWith(completed: true),
+        earlyPersonal.copyWith(completed: true),
+      ];
+      expect(ids(events, CalendarEventSortPriority.time), [
+        'personal-early',
+        'work-noon',
+        'work-late',
+      ]);
+    });
+
+    test('recurring occurrences use their own completion', () {
+      final done = earlyPersonal.copyWith(
+        occurrenceId: 'personal-early@2026-08-21T09:00:00.000',
+        completed: true,
+      );
+      final open = earlyPersonal.copyWith(
+        occurrenceId: 'personal-early@2026-08-22T09:00:00.000',
+        startAt: DateTime(2026, 8, 22, 9),
+        endAt: DateTime(2026, 8, 22, 10),
+      );
+      expect(ids([done, open], CalendarEventSortPriority.time), [
+        'personal-early@2026-08-22T09:00:00.000',
+        'personal-early@2026-08-21T09:00:00.000',
+      ]);
+    });
+
+    test('schedule mode can keep time order', () {
+      final events = [earlyPersonal.copyWith(completed: true), lateWork];
+      expect(
+        ids(events, CalendarEventSortPriority.time, completedLast: false),
+        ['personal-early', 'work-late'],
+      );
+    });
+  });
 }
 
 CalendarEvent _event({

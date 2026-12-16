@@ -248,6 +248,7 @@ private enum DailyWidgetTodoActionStore {
     for key in ["todayEvents", "scheduleEvents", "ddays"] {
       guard var events = snapshot[key] as? [[String: Any]] else { continue }
       update(&events, eventId: eventId, completed: completed, occurrenceId: occurrenceId)
+      if key == "todayEvents" { sortCompletedLast(&events) }
       snapshot[key] = events
     }
     if var days = snapshot["monthDays"] as? [[String: Any]] {
@@ -263,6 +264,7 @@ private enum DailyWidgetTodoActionStore {
         for key in ["todayEvents", "ddays"] {
           guard var events = views[index][key] as? [[String: Any]] else { continue }
           update(&events, eventId: eventId, completed: completed, occurrenceId: occurrenceId)
+          if key == "todayEvents" { sortCompletedLast(&events) }
           views[index][key] = events
         }
       }
@@ -284,6 +286,23 @@ private enum DailyWidgetTodoActionStore {
       (events[index]["id"] as? String ?? events[index]["eventId"] as? String) == target {
       events[index]["completed"] = completed
     }
+  }
+
+  // Same order as Flutter's widget snapshot: open before completed, then
+  // all-day first, then start time, so a toggle moves the row at once.
+  private static func sortCompletedLast(_ events: inout [[String: Any]]) {
+    func key(_ event: [String: Any]) -> (Int, Int, Int64) {
+      (
+        event["completed"] as? Bool == true ? 1 : 0,
+        event["allDay"] as? Bool == true ? 0 : 1,
+        (event["startAt"] as? NSNumber)?.int64Value ?? 0
+      )
+    }
+    events = events.enumerated().sorted { left, right in
+      let leftKey = key(left.element)
+      let rightKey = key(right.element)
+      return leftKey != rightKey ? leftKey < rightKey : left.offset < right.offset
+    }.map(\.element)
   }
 
   private static func notifyApp() {

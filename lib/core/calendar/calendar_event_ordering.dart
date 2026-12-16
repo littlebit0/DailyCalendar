@@ -5,19 +5,27 @@ Comparator<CalendarEvent> calendarEventComparator({
   required CalendarEventSortPriority priority,
   required List<String> categoryOrder,
   List<String> manualOrder = const <String>[],
+  bool completedLast = true,
 }) {
   final categoryRanks = <String, int>{
     for (var index = 0; index < categoryOrder.length; index++)
       categoryOrder[index]: index,
   };
   final manualRanks = _manualRanks(manualOrder);
-  return (first, second) => _compareCalendarEvents(
-    first,
-    second,
-    priority,
-    categoryRanks,
-    manualRanks,
-  );
+  return (first, second) {
+    // Completed events sink below the open ones; each group keeps its own
+    // manual and category/time order. Stored manual order is not touched.
+    if (completedLast && first.completed != second.completed) {
+      return first.completed ? 1 : -1;
+    }
+    return _compareCalendarEvents(
+      first,
+      second,
+      priority,
+      categoryRanks,
+      manualRanks,
+    );
+  };
 }
 
 int _compareCalendarEvents(
@@ -78,12 +86,14 @@ List<CalendarEvent> sortedCalendarEvents(
   required CalendarEventSortPriority priority,
   required List<String> categoryOrder,
   List<String> manualOrder = const <String>[],
+  bool completedLast = true,
 }) {
   return events.toList()..sort(
     calendarEventComparator(
       priority: priority,
       categoryOrder: categoryOrder,
       manualOrder: manualOrder,
+      completedLast: completedLast,
     ),
   );
 }
