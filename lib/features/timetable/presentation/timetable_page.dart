@@ -1450,10 +1450,8 @@ class _ClassEditorState extends State<_ClassEditor> {
       period: previous?.period,
       overrides: kept,
       // Exams survive a moved or removed block as exams that replace nothing.
-      // A class that never had an exam keeps its record without the field.
-      exams: stored()?.examsRecorded == true
-          ? examsForMeetings(_meetings, stored()!.exams)
-          : null,
+      // Exams survive a moved or removed block as exams that replace nothing.
+      exams: examsForMeetings(_meetings, stored()?.exams ?? const {}),
     );
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;

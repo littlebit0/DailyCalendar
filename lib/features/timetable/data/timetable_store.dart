@@ -689,7 +689,18 @@ bool _sameContent(
       canonicalSyncJson(liveValues(document.termNames)) ==
           canonicalSyncJson(liveValues(legacy.termNames)) &&
       canonicalSyncJson(liveValues(document.termPeriods)) ==
-          canonicalSyncJson(liveValues(legacy.termPeriods));
+          canonicalSyncJson(liveValues(legacy.termPeriods)) &&
+      courses.every(
+        (course) =>
+            canonicalSyncJson(
+              document
+                  .examsOf(course)
+                  .map((key, exam) => MapEntry(key, exam.toJson())),
+            ) ==
+            canonicalSyncJson(
+              course.exams.map((key, exam) => MapEntry(key, exam.toJson())),
+            ),
+      );
 }
 
 void _validateTerm(int year, String semester) {

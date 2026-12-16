@@ -156,11 +156,10 @@ class TimetableClass {
     this.sourceType = 'manual',
     this.period,
     Map<String, LectureMode> overrides = const {},
-    Map<String, ClassExam>? exams,
+    Map<String, ClassExam> exams = const {},
   }) : meetings = List.unmodifiable(meetings),
        overrides = Map.unmodifiable(overrides),
-       exams = Map.unmodifiable(exams ?? const {}),
-       examsRecorded = exams != null;
+       exams = Map.unmodifiable(exams);
   final String id;
   final String title;
   final List<ClassMeeting> meetings;
@@ -181,10 +180,6 @@ class TimetableClass {
   /// Keyed like [overrides] for the occurrence an exam replaces, or by
   /// any other key starting with `/` for an exam that replaces nothing.
   final Map<String, ClassExam> exams;
-
-  /// Whether this record was written by a client that knows exams, even when
-  /// it holds none: a sync merge keeps the other side's exams otherwise.
-  final bool examsRecorded;
   bool get isValid =>
       id.isNotEmpty &&
       title.trim().isNotEmpty &&
@@ -243,7 +238,7 @@ class TimetableClass {
     return TimetableClass.fromJson({
       ...toJson(),
       'overrides': next.map((k, v) => MapEntry(k, v.name)),
-      if (exams.containsKey(key)) 'exams': _examsJson({...exams}..remove(key)),
+      'exams': _examsJson({...exams}..remove(key)),
     });
   }
 
@@ -294,8 +289,8 @@ class TimetableClass {
     'sourceId': sourceId,
     if (period != null) 'period': period!.toJson(),
     'overrides': overrides.map((k, v) => MapEntry(k, v.name)),
-    // Absent until a class first has an exam, so others keep their earlier form.
-    if (examsRecorded) 'exams': _examsJson(exams),
+    // Absent when empty, so classes without exams keep their earlier form.
+    if (exams.isNotEmpty) 'exams': _examsJson(exams),
   };
   factory TimetableClass.fromJson(Map<String, dynamic> json) => TimetableClass(
     id: json['id'] as String,
@@ -319,7 +314,7 @@ class TimetableClass {
     overrides: (json['overrides'] as Map? ?? {}).map(
       (k, v) => MapEntry(k as String, LectureMode.values.byName(v as String)),
     ),
-    exams: (json['exams'] as Map?)?.map(
+    exams: (json['exams'] as Map? ?? {}).map(
       (k, v) => MapEntry(
         k as String,
         ClassExam.fromJson(Map<String, dynamic>.from(v as Map)),

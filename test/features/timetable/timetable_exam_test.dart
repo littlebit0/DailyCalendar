@@ -191,76 +191,115 @@ void main() {
   });
 
   group('sync document', () {
-    TimetableSyncDocument doc(
-      TimetableClass course, {
-      DateTime? at,
-      String device = 'a',
-      int version = 1,
-    }) => TimetableSyncDocument.records(
-      schemaVersion: version,
-      courses: {
-        timetableCourseSyncKey(course): TimetableSyncValue(
-          course.toJson(),
-          at ?? DateTime.utc(2026, 10, 1),
-          device,
-        ),
-      },
+    TimetableSyncDocument change(
+      TimetableSyncDocument doc,
+      List<TimetableClass> before,
+      List<TimetableClass> after,
+      int day,
+      String device,
+    ) => doc.recordChanges(
+      before: before,
+      after: after,
+      beforeNames: const {},
+      afterNames: const {},
+      beforePeriods: const {},
+      afterPeriods: const {},
+      changedAt: DateTime.utc(2026, 10, day),
+      deviceId: device,
     );
+    final withExam = _course().withExam('mon/2026-10-19', _exam);
+    final renamed = TimetableClass.fromJson({
+      ..._course().toJson(),
+      'title': '새 이름',
+    });
+    TimetableClass only(TimetableSyncDocument doc) =>
+        doc.materializeClasses().single;
 
-    test('exams raise the schema to 3 and older versions reject them', () {
-      final withExam = doc(_course().withExam('mon/2026-10-19', _exam));
-      expect(withExam.schemaVersion, 3);
-      final json = withExam.toJson();
-      expect(TimetableSyncDocument.fromJson(json).sameAs(withExam), isTrue);
+    test('exams are their own register and raise the schema to 3', () {
+      final doc = change(const TimetableSyncDocument(), [], [withExam], 1, 'a');
+      expect(doc.schemaVersion, 3);
+      expect(
+        (doc.courses.values.single.value as Map).containsKey('exams'),
+        isFalse,
+      );
+      expect(only(doc).exams.keys, ['mon/2026-10-19']);
+      final json = doc.toJson();
+      expect(TimetableSyncDocument.fromJson(json).sameAs(doc), isTrue);
       expect(
         () => TimetableSyncDocument.fromJson({...json, 'schemaVersion': 2}),
         throwsFormatException,
       );
       // Documents without exams are unchanged for older clients.
-      expect(doc(_course()).schemaVersion, lessThan(3));
+      final plain = change(
+        const TimetableSyncDocument(),
+        [],
+        [_course()],
+        1,
+        'a',
+      );
+      expect(plain.schemaVersion, lessThan(3));
+      expect(plain.toJson().containsKey('courseExams'), isFalse);
     });
 
-    test('a version 3 document stays 3 after its last exam is removed', () {
-      final withExam = doc(_course().withExam('mon/2026-10-19', _exam));
-      final removed = withExam.recordChanges(
-        before: [_course().withExam('mon/2026-10-19', _exam)],
-        after: [_course()],
-        beforeNames: const {},
-        afterNames: const {},
-        beforePeriods: const {},
-        afterPeriods: const {},
-        changedAt: DateTime.utc(2026, 10, 2),
-        deviceId: 'a',
+    test('removing the last exam leaves a deletion and version 3', () {
+      final added = change(
+        const TimetableSyncDocument(),
+        [],
+        [withExam],
+        1,
+        'a',
       );
+      final removed = change(added, [withExam], [_course()], 2, 'a');
       expect(removed.schemaVersion, 3);
+      expect(removed.courseExams.values.single.value, isNull);
+      expect(only(removed).exams, isEmpty);
     });
 
-    test('merge order does not decide whether an exam survives', () {
-      final withExam = _course().withExam('mon/2026-10-19', _exam);
-      final other = _course(id: 'other').withExam('mon/2026-10-26', _exam);
-      TimetableSyncDocument docOf(
-        List<TimetableClass> courses,
-        DateTime at,
-        String device,
-        int version,
-      ) => TimetableSyncDocument.records(
-        schemaVersion: version,
-        courses: {
-          for (final c in courses)
-            timetableCourseSyncKey(c): TimetableSyncValue(
-              c.toJson(),
-              at,
-              device,
-            ),
-        },
+    test('a later deletion wins in every merge order', () {
+      final a = change(const TimetableSyncDocument(), [], [withExam], 1, 'a');
+      final b = change(a, [withExam], [_course()], 2, 'b');
+      // A device that did not know the exam renames the class later.
+      final c = change(
+        change(const TimetableSyncDocument(), [], [_course()], 1, 'c'),
+        [_course()],
+        [renamed],
+        3,
+        'c',
       );
-      final older = docOf([withExam], DateTime.utc(2026, 10, 1), 'a', 3);
-      final unrelated = docOf([other], DateTime.utc(2026, 10, 2), 'c', 3);
-      final renamed = TimetableClass.fromJson({
-        ..._course().toJson(),
-        'title': '새 이름',
-      });
-      final preExam = docOf([renamed], DateTime.utc(2026, 10, 5), 'b', 2);
+      for (final merged in [
+        a.merge(c).merge(b),
+        a.merge(b).merge(c),
+        c.merge(a).merge(b),
+        b.merge(c).merge(a),
+      ]) {
+        expect(only(merged).title, '새 이름');
+        expect(only(merged).exams, isEmpty);
+      }
+    });
+
+    test('a later edit that did not know the exam keeps it in every order', () {
+      final older = change(
+        const TimetableSyncDocument(),
+        [],
+        [withExam],
+        1,
+        'a',
+      );
+      final other = _course(id: 'other').withExam('mon/2026-10-26', _exam);
+      final unrelated = change(
+        const TimetableSyncDocument(),
+        [],
+        [other],
+        2,
+        'c',
+      );
+      final preExam = change(
+        change(const TimetableSyncDocument(), [], [_course()], 1, 'b'),
+        [_course()],
+        [renamed],
+        5,
+        'b',
+      );
       for (final merged in [
         unrelated.merge(preExam).merge(older),
         preExam.merge(unrelated).merge(older),
@@ -274,33 +313,46 @@ void main() {
       }
     });
 
-    test('a newer edit from a pre-exam writer keeps the exams', () {
-      final ours = doc(_course().withExam('mon/2026-10-19', _exam), version: 3);
-      final renamed = TimetableClass.fromJson({
-        ..._course().toJson(),
-        'title': '새 이름',
-      });
-      final theirs = doc(renamed, at: DateTime.utc(2026, 10, 5), device: 'b');
-      for (final merged in [ours.merge(theirs), theirs.merge(ours)]) {
-        final course = merged.materializeClasses().single;
-        expect(course.title, '새 이름');
-        expect(course.exams.keys, ['mon/2026-10-19']);
-        expect(merged.schemaVersion, 3);
-      }
+    test('a block moved on another device keeps its exam as an added one', () {
+      final base = change(
+        const TimetableSyncDocument(),
+        [],
+        [_course()],
+        1,
+        'a',
+      );
+      final exam = change(base, [_course()], [withExam], 2, 'a');
+      const tue = ClassMeeting(
+        id: 'mon',
+        weekday: 2,
+        startMinute: 540,
+        endMinute: 600,
+      );
+      final moved = _course(meetings: const [tue, _wed]);
+      final edit = change(base, [_course()], [moved], 3, 'b');
+      final course = only(exam.merge(edit));
+      expect(course.meetings.first.weekday, 2);
+      expect(course.exams.keys, ['/mon/2026-10-19']);
+      expect(course.isValid, isTrue);
     });
 
-    test('a version 3 writer that removed the exam is respected', () {
-      final ours = doc(_course().withExam('mon/2026-10-19', _exam), version: 3);
-      final theirs = doc(
-        _course()
-            .withExam('mon/2026-10-19', _exam)
-            .withExam('mon/2026-10-19', null),
-        at: DateTime.utc(2026, 10, 5),
-        device: 'b',
-        version: 3,
+    test('exams inside a course record of an earlier draft are moved out', () {
+      final record = TimetableSyncValue(
+        withExam.toJson(),
+        DateTime.utc(2026, 10, 1),
+        'a',
       );
-      expect(ours.merge(theirs).materializeClasses().single.exams, isEmpty);
-      expect(theirs.merge(ours).materializeClasses().single.exams, isEmpty);
+      final doc = TimetableSyncDocument.fromJson({
+        'schemaVersion': 3,
+        'courses': {timetableCourseSyncKey(withExam): record.toJson()},
+        'termNames': {},
+        'activeTerm': null,
+      });
+      expect(
+        (doc.courses.values.single.value as Map).containsKey('exams'),
+        isFalse,
+      );
+      expect(only(doc).exams.keys, ['mon/2026-10-19']);
     });
   });
 

@@ -69,7 +69,8 @@ String timetableTermSyncKey(int year, String semester) =>
     jsonEncode([year, semester]);
 
 Map<String, Object?> _courseValue(TimetableClass course) => {
-  ...course.toJson(),
+  // Exams are their own register (see [TimetableSyncDocument.courseExams]).
+  ...course.toJson()..remove('exams'),
   // Dataset imports on two devices have unrelated editor UUIDs. Their shared
   // record uses a stable ID, while each existing local editor ID is retained.
   if (course.sourceId != null) 'id': timetableCourseSyncKey(course),
@@ -81,6 +82,7 @@ class TimetableSyncDocument {
     : courses = const {},
       termNames = const {},
       termPeriods = const {},
+      courseExams = const {},
       activeTerm = null,
       _minimumSchemaVersion = 1;
 
@@ -88,12 +90,14 @@ class TimetableSyncDocument {
     Map<String, TimetableSyncValue> courses = const {},
     Map<String, TimetableSyncValue> termNames = const {},
     Map<String, TimetableSyncValue> termPeriods = const {},
+    Map<String, TimetableSyncValue> courseExams = const {},
     this.activeTerm,
     int schemaVersion = 1,
   }) : _minimumSchemaVersion = schemaVersion,
        courses = Map.unmodifiable(courses),
        termNames = Map.unmodifiable(termNames),
-       termPeriods = Map.unmodifiable(termPeriods) {
+       termPeriods = Map.unmodifiable(termPeriods),
+       courseExams = Map.unmodifiable(courseExams) {
     _validate();
   }
 
@@ -102,9 +106,7 @@ class TimetableSyncDocument {
   // Older clients reject version 2 rather than silently repeating dated classes
   // every week or uploading a copy that dropped their date constraints, and
   // version 3 rather than showing a replaced class and dropping its exam.
-  int get schemaVersion =>
-      _minimumSchemaVersion == 3 ||
-          courses.values.any((record) => _knowsExams(record.value))
+  int get schemaVersion => _minimumSchemaVersion == 3 || courseExams.isNotEmpty
       ? 3
       : _minimumSchemaVersion == 2 ||
             courses.values.any(
@@ -122,6 +124,11 @@ class TimetableSyncDocument {
   final Map<String, TimetableSyncValue> courses;
   final Map<String, TimetableSyncValue> termNames;
   final Map<String, TimetableSyncValue> termPeriods;
+
+  /// Exams of each course (`timetableCourseSyncKey`), a register apart from
+  /// the course record: an edit of the class by a device that did not know
+  /// its exams neither deletes them nor outdates a later exam change.
+  final Map<String, TimetableSyncValue> courseExams;
   // Kept only to round-trip and merge older documents. The current selection
   // belongs to each device and must not read or modify this legacy register.
   final TimetableSyncValue? activeTerm;
@@ -130,6 +137,7 @@ class TimetableSyncDocument {
       courses.isEmpty &&
       termNames.isEmpty &&
       termPeriods.isEmpty &&
+      courseExams.isEmpty &&
       activeTerm == null;
 
   factory TimetableSyncDocument.fromJson(Map<String, dynamic> json) {
@@ -146,11 +154,37 @@ class TimetableSyncDocument {
             ),
           ),
         );
+    final courses = read('courses');
+    final courseExams = json.containsKey('courseExams')
+        ? read('courseExams')
+        : <String, TimetableSyncValue>{};
+    // An earlier build of version 3 kept exams in the course record.
+    for (final entry in courses.entries.toList()) {
+      final value = entry.value.value;
+      if (value is! Map || !value.containsKey('exams')) continue;
+      final exams = value['exams'];
+      courses[entry.key] = TimetableSyncValue(
+        {...value}..remove('exams'),
+        entry.value.changedAt,
+        entry.value.deviceId,
+      );
+      if (exams is Map && exams.isNotEmpty) {
+        courseExams.putIfAbsent(
+          entry.key,
+          () => TimetableSyncValue(
+            exams,
+            entry.value.changedAt,
+            entry.value.deviceId,
+          ),
+        );
+      }
+    }
     final document = TimetableSyncDocument.records(
       schemaVersion: version as int,
-      courses: read('courses'),
+      courses: courses,
       termNames: read('termNames'),
       termPeriods: json.containsKey('termPeriods') ? read('termPeriods') : {},
+      courseExams: courseExams,
       activeTerm: json['activeTerm'] == null
           ? null
           : TimetableSyncValue.fromJson(
@@ -170,8 +204,7 @@ class TimetableSyncDocument {
         'Dated or untimed classes require timetable sync version 2',
       );
     }
-    if (version != 3 &&
-        document.courses.values.any((record) => _knowsExams(record.value))) {
+    if (version != 3 && document.courseExams.isNotEmpty) {
       throw const FormatException('Exams require timetable sync version 3');
     }
     return document;
@@ -210,6 +243,15 @@ class TimetableSyncDocument {
             '',
           ),
     },
+    courseExams: {
+      for (final course in courses)
+        if (course.exams.isNotEmpty)
+          timetableCourseSyncKey(course): TimetableSyncValue(
+            _examsValue(course),
+            null,
+            '',
+          ),
+    },
     activeTerm: TimetableSyncValue(
       {'academicYear': activeYear, 'semester': activeSemester},
       null,
@@ -224,6 +266,11 @@ class TimetableSyncDocument {
     'termPeriods': termPeriods.map(
       (key, value) => MapEntry(key, value.toJson()),
     ),
+    // Absent when empty, so documents without exams keep their earlier form.
+    if (courseExams.isNotEmpty)
+      'courseExams': courseExams.map(
+        (key, value) => MapEntry(key, value.toJson()),
+      ),
     'activeTerm': activeTerm?.toJson(),
   };
 
@@ -232,9 +279,9 @@ class TimetableSyncDocument {
 
   TimetableSyncDocument merge(TimetableSyncDocument other) {
     final mergedCourses = _mergeValues(courses, other.courses);
-    for (final key in mergedCourses.keys.toList()) {
+    for (final key in mergedCourses.keys) {
       final ours = courses[key], theirs = other.courses[key];
-      var winner = mergedCourses[key]!;
+      final winner = mergedCourses[key]!;
       if (ours?.value == null ||
           theirs?.value == null ||
           winner.value == null) {
@@ -260,31 +307,6 @@ class TimetableSyncDocument {
           'An older timetable edit would remove published teaching dates or period',
         );
       }
-      // A register written without the exams field (an older client, or a
-      // device that never saw this course's exams) did not delete them, so
-      // its edit keeps the other side's exams. Judged per register, the
-      // result does not depend on the order documents are merged in.
-      final loser = identical(winner, ours) ? theirs! : ours!;
-      if (!_knowsExams(winner.value) && _hasExams(loser.value)) {
-        final course = TimetableClass.fromJson(
-          Map<String, dynamic>.from(winner.value as Map),
-        );
-        final lost = TimetableClass.fromJson(
-          Map<String, dynamic>.from(loser.value as Map),
-        ).exams;
-        winner = TimetableSyncValue(
-          {
-            ...winner.value as Map<String, Object?>,
-            'exams': examsForMeetings(course.meetings, {
-              ...lost,
-              ...course.exams,
-            }).map((k, v) => MapEntry(k, v.toJson())),
-          },
-          winner.changedAt,
-          winner.deviceId,
-        );
-        mergedCourses[key] = winner;
-      }
     }
     return TimetableSyncDocument.records(
       schemaVersion: schemaVersion > other.schemaVersion
@@ -293,6 +315,7 @@ class TimetableSyncDocument {
       courses: mergedCourses,
       termNames: _mergeValues(termNames, other.termNames),
       termPeriods: _mergeValues(termPeriods, other.termPeriods),
+      courseExams: _mergeValues(courseExams, other.courseExams),
       activeTerm: _winner(activeTerm, other.activeTerm),
     );
   }
@@ -303,6 +326,7 @@ class TimetableSyncDocument {
       ...courses.values,
       ...termNames.values,
       ...termPeriods.values,
+      ...courseExams.values,
       ?activeTerm,
     ]) {
       final date = record.changedAt;
@@ -337,6 +361,29 @@ class TimetableSyncDocument {
           canonicalSyncJson(nextCourses[key])) {
         changedCourses[key] = TimetableSyncValue(
           nextCourses[key],
+          changedAt,
+          deviceId,
+        );
+      }
+    }
+    // Absent and empty are the same: a course without exams has no register
+    // until it gets one, and a removed course or last exam leaves a deletion.
+    final oldExams = {
+      for (final course in before)
+        if (course.exams.isNotEmpty)
+          timetableCourseSyncKey(course): _examsValue(course),
+    };
+    final nextExams = {
+      for (final course in after)
+        if (course.exams.isNotEmpty)
+          timetableCourseSyncKey(course): _examsValue(course),
+    };
+    final changedExams = {...courseExams};
+    for (final key in {...oldExams.keys, ...nextExams.keys}) {
+      if (canonicalSyncJson(oldExams[key]) !=
+          canonicalSyncJson(nextExams[key])) {
+        changedExams[key] = TimetableSyncValue(
+          nextExams[key],
           changedAt,
           deviceId,
         );
@@ -383,6 +430,7 @@ class TimetableSyncDocument {
       courses: changedCourses,
       termNames: changedNames,
       termPeriods: changedPeriods,
+      courseExams: changedExams,
       activeTerm: activeTerm,
     );
   }
@@ -397,12 +445,19 @@ class TimetableSyncDocument {
     return [
       for (final key in keys)
         if (courses[key]!.value != null)
-          TimetableClass.fromJson({
-            ...Map<String, dynamic>.from(courses[key]!.value as Map),
-            if (ids.containsKey(key)) 'id': ids[key],
-          }),
+          _withSyncedExams(
+            TimetableClass.fromJson({
+              ...Map<String, dynamic>.from(courses[key]!.value as Map),
+              if (ids.containsKey(key)) 'id': ids[key],
+            }),
+            courseExams[key]?.value,
+          ),
     ];
   }
+
+  /// [course]'s exams in this document, fitted to its current meetings.
+  Map<String, ClassExam> examsOf(TimetableClass course) =>
+      _syncedExams(course, courseExams[timetableCourseSyncKey(course)]?.value);
 
   Map<int, Map<String, String>> materializeNames() {
     final result = <int, Map<String, String>>{};
@@ -436,31 +491,14 @@ class TimetableSyncDocument {
     }
     for (final entry in courses.entries) {
       if (entry.value.value == null) {
-        if (entry.key.startsWith('manual/')) {
-          if (entry.key.length <= 'manual/'.length) {
-            throw const FormatException('Invalid deleted course identity');
-          }
-        } else if (entry.key.startsWith('source/')) {
-          final identity =
-              jsonDecode(entry.key.substring('source/'.length)) as List;
-          if (identity.length != 3 ||
-              identity[2] is! String ||
-              (identity[2] as String).isEmpty) {
-            throw const FormatException('Invalid deleted source identity');
-          }
-          _validateTerm(identity[0], identity[1]);
-          if (entry.key != 'source/${jsonEncode(identity)}') {
-            throw const FormatException('Noncanonical source identity');
-          }
-        } else {
-          throw const FormatException('Invalid deleted course identity');
-        }
+        _validateCourseKey(entry.key);
         continue;
       }
       final course = TimetableClass.fromJson(
         Map<String, dynamic>.from(entry.value.value as Map),
       );
       if (!course.isValid ||
+          course.exams.isNotEmpty ||
           course.semester.trim().isEmpty ||
           course.sourceId?.isEmpty == true ||
           entry.key != timetableCourseSyncKey(course) ||
@@ -481,6 +519,18 @@ class TimetableSyncDocument {
             meetings.single.weekday != date.weekday) {
           throw const FormatException('Invalid synced class occurrence');
         }
+      }
+    }
+    for (final entry in courseExams.entries) {
+      _validateCourseKey(entry.key);
+      final value = entry.value.value;
+      if (value != null &&
+          (value is! Map ||
+              value.isEmpty ||
+              _readExams(
+                value,
+              ).entries.any((e) => e.key.isEmpty || !e.value.isValid))) {
+        throw const FormatException('Invalid synced exams');
       }
     }
     for (final entry in termNames.entries) {
@@ -513,6 +563,27 @@ class TimetableSyncDocument {
   }
 }
 
+void _validateCourseKey(String key) {
+  if (key.startsWith('manual/')) {
+    if (key.length <= 'manual/'.length) {
+      throw const FormatException('Invalid deleted course identity');
+    }
+  } else if (key.startsWith('source/')) {
+    final identity = jsonDecode(key.substring('source/'.length)) as List;
+    if (identity.length != 3 ||
+        identity[2] is! String ||
+        (identity[2] as String).isEmpty) {
+      throw const FormatException('Invalid deleted source identity');
+    }
+    _validateTerm(identity[0], identity[1]);
+    if (key != 'source/${jsonEncode(identity)}') {
+      throw const FormatException('Noncanonical source identity');
+    }
+  } else {
+    throw const FormatException('Invalid deleted course identity');
+  }
+}
+
 (int, String) _readTermKey(String key) {
   final term = jsonDecode(key) as List;
   if (term.length != 2 || jsonEncode(term) != key) {
@@ -532,11 +603,29 @@ void _validateTerm(Object? year, Object? semester) {
   }
 }
 
-bool _knowsExams(Object? course) =>
-    course is Map && course.containsKey('exams');
+Map<String, Object?> _examsValue(TimetableClass course) =>
+    course.exams.map((key, exam) => MapEntry(key, exam.toJson()));
 
-bool _hasExams(Object? course) =>
-    course is Map && (course['exams'] as Map?)?.isNotEmpty == true;
+Map<String, ClassExam> _readExams(Object? value) => {
+  for (final entry in ((value as Map?) ?? const {}).entries)
+    entry.key as String: ClassExam.fromJson(
+      Map<String, dynamic>.from(entry.value as Map),
+    ),
+};
+
+// The class may have changed on another device since the exams were written,
+// so exams of moved or removed blocks become exams that replace nothing.
+Map<String, ClassExam> _syncedExams(TimetableClass course, Object? value) =>
+    examsForMeetings(course.meetings, _readExams(value));
+
+TimetableClass _withSyncedExams(TimetableClass course, Object? value) {
+  final exams = _syncedExams(course, value);
+  if (exams.isEmpty && course.exams.isEmpty) return course;
+  return TimetableClass.fromJson({
+    ...course.toJson(),
+    'exams': exams.map((key, exam) => MapEntry(key, exam.toJson())),
+  });
+}
 
 TimetableSyncValue? _winner(TimetableSyncValue? a, TimetableSyncValue? b) =>
     a == null
