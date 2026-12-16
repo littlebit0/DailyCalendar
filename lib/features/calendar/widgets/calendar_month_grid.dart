@@ -1331,6 +1331,11 @@ class _WeekRowState extends State<_WeekRow> {
             .cast<_EventSegment>()
             .toList()
           ..sort((a, b) {
+            // Completed bars go below every open bar of the week, even one
+            // that starts later, so they never hold an upper lane (#1270).
+            if (a.event.completed != b.event.completed) {
+              return a.event.completed ? 1 : -1;
+            }
             // A bar that starts earlier keeps the upper lane. Only bars starting
             // on the same column are ordered by that date's manual order, so the
             // reference date never depends on which pair is compared (a pairwise
