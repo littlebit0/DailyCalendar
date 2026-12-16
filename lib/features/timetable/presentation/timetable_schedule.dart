@@ -103,9 +103,8 @@ bool openTimetableProjection(
     event.startAt.month,
     event.startAt.day,
   );
-  for (final o in mergeClassDays(
-    classOccurrences(store.classes, [day], includeUnscheduled: true),
-  )) {
+  // Same meetings as the projection, so the merged id matches.
+  for (final o in calendarClassDays(store, [day])) {
     if (o.id == event.id) {
       if (!blockedByRequiredUpdate(context, ref)) {
         showClassOccurrence(context, store, o);

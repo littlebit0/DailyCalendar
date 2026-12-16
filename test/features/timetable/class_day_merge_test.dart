@@ -186,4 +186,42 @@ void main() {
       expect(lectureModeChangeOccurrences(store, [_day]), isEmpty);
     },
   );
+
+  test('a dated meeting after the term keeps its own id on that day', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    final store = settings.timetableStore;
+    await store.selectTerm(2026, '2');
+    await store.setTermPeriod(
+      2026,
+      '2',
+      TimetablePeriod(start: DateTime(2026, 9, 1), end: DateTime(2026, 12, 20)),
+    );
+    final makeUp = DateTime(2026, 12, 23); // 수요일, 학기 끝난 뒤 보강
+    await store.save(
+      _course([
+        _block('weekly', 540, 615, '101'),
+        ClassMeeting(
+          id: 'makeup',
+          weekday: makeUp.weekday,
+          startMinute: 780,
+          endMinute: 855,
+          classroom: '202',
+          date: timetableDateKey(makeUp),
+        ),
+      ]),
+    );
+    await store.setOverride('linear', 'makeup', makeUp, LectureMode.video);
+
+    // 일정 열기도 같은 목록을 써야 바뀐 일정의 ID가 맞는다.
+    final days = calendarClassDays(store, [makeUp]);
+    expect(days, hasLength(1));
+    expect(days.single.meeting.id, 'makeup');
+    expect(
+      days.single.id,
+      lectureModeChangeOccurrences(store, [makeUp]).single.id,
+    );
+  });
 }
