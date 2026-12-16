@@ -201,34 +201,33 @@ void main() {
       expect(TimetableStore(prefs).classes, isEmpty);
     },
   );
-  test(
-    'each date and meeting has an independent override; reset restores default',
-    () async {
-      final store = TimetableStore(await SharedPreferences.getInstance());
-      await store.save(course('a'));
-      final monday = DateTime(2026, 9, 21);
-      await store.setOverride('a', 'mon', monday, LectureMode.cancelled);
-      expect(classOccurrences(store.classes, [monday]), hasLength(1));
-      expect(
-        classOccurrences(store.classes, [DateTime(2026, 9, 28)]),
-        hasLength(2),
-      );
-      await store.setOverride('a', 'mon', monday, LectureMode.video);
-      expect(classOccurrences(store.classes, [monday]), hasLength(1));
-      expect(
-        classOccurrences(store.classes, [monday], includeUnscheduled: true),
-        hasLength(2),
-      );
-      await store.setOverride('a', 'mon', monday, LectureMode.liveOnline);
-      expect(classOccurrences(store.classes, [monday]), hasLength(2));
-      await store.setOverride('a', 'mon', monday, null);
-      expect(store.classes.single.overrides, isEmpty);
-      expect(
-        classOccurrences(store.classes, [monday]).first.mode,
-        LectureMode.inPerson,
-      );
-    },
-  );
+  test('each date has an independent override for the whole class day (#1277); '
+      'reset restores default', () async {
+    final store = TimetableStore(await SharedPreferences.getInstance());
+    await store.save(course('a'));
+    final monday = DateTime(2026, 9, 21);
+    await store.setOverride('a', 'mon', monday, LectureMode.cancelled);
+    // Both Monday blocks are cancelled together.
+    expect(classOccurrences(store.classes, [monday]), isEmpty);
+    expect(
+      classOccurrences(store.classes, [DateTime(2026, 9, 28)]),
+      hasLength(2),
+    );
+    await store.setOverride('a', 'mon', monday, LectureMode.video);
+    expect(classOccurrences(store.classes, [monday]), isEmpty);
+    expect(
+      classOccurrences(store.classes, [monday], includeUnscheduled: true),
+      hasLength(2),
+    );
+    await store.setOverride('a', 'mon', monday, LectureMode.liveOnline);
+    expect(classOccurrences(store.classes, [monday]), hasLength(2));
+    await store.setOverride('a', 'mon', monday, null);
+    expect(store.classes.single.overrides, isEmpty);
+    expect(
+      classOccurrences(store.classes, [monday]).first.mode,
+      LectureMode.inPerson,
+    );
+  });
   test(
     'video default is absent from schedule but per-date live class returns',
     () async {
@@ -237,9 +236,14 @@ void main() {
       final date = DateTime(2026, 9, 21);
       expect(classOccurrences(store.classes, [date]), isEmpty);
       await store.setOverride('a', 'mon', date, LectureMode.liveOnline);
-      final occurrence = classOccurrences(store.classes, [date]).single;
-      expect(occurrence.start, DateTime(2026, 9, 21, 9));
-      expect(occurrence.end, DateTime(2026, 9, 21, 10, 30));
+      // The change covers the whole class day, so both Monday blocks return.
+      final occurrences = classOccurrences(store.classes, [date]);
+      expect(occurrences, hasLength(2));
+      expect(occurrences.first.start, DateTime(2026, 9, 21, 9));
+      expect(occurrences.first.end, DateTime(2026, 9, 21, 10, 30));
+      final day = mergeClassDays(occurrences).single;
+      expect(day.start, DateTime(2026, 9, 21, 9));
+      expect(day.end, DateTime(2026, 9, 21, 14));
     },
   );
   test(

@@ -613,11 +613,13 @@ Future<void> showClassOccurrence(
               Localizations.localeOf(context).toLanguageTag(),
             ).format(occurrence.date),
           ),
-          Text(
-            '${_detailTime(context, occurrence.meeting.startMinute)} – ${_detailTime(context, occurrence.meeting.endMinute)}',
-          ),
-          if (occurrence.meeting.classroom.isNotEmpty)
-            Text(occurrence.meeting.classroom),
+          // A merged class day lists each block (#1277).
+          for (final meeting in occurrence.meetings) ...[
+            Text(
+              '${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
+            ),
+            if (meeting.classroom.isNotEmpty) Text(meeting.classroom),
+          ],
           if (occurrence.course.professor.isNotEmpty)
             Text(occurrence.course.professor),
           Text(context.tr(lectureModeLabel(occurrence.mode))),
@@ -648,11 +650,11 @@ Future<void> showClassOccurrence(
     return;
   }
   if (action != 'mode') return;
-  final original =
-      occurrence.course.overrides[occurrence.course.overrideKey(
-        occurrence.meeting,
-        occurrence.date,
-      )];
+  // The change applies to the whole class day (#1277).
+  final original = occurrence.course.dayOverride(
+    occurrence.meeting,
+    occurrence.date,
+  );
   var selected = original?.name ?? 'default';
   var busy = false;
   await showDialog<void>(

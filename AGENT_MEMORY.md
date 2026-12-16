@@ -1,5 +1,13 @@
 # Daily Agent Memory — current handoff
 
+## #1277 같은 날 여러 칸 수업을 하루 하나로 — 2026-12-16
+
+- `TimetableClass.modeOn`은 그날 같은 과목의 모든 칸을 보고 방식 하나를 돌려준다. 칸마다 다르게 저장된 날은 enum 순서(대면 → 실시간 → 영상 → 휴강)로 가장 앞선 값으로 읽는다(휴강으로 잘못 보여 수업을 놓치지 않게). 저장 데이터는 다시 쓰지 않는다.
+- `withOverride`·`setOverride`는 그날 모든 칸의 `칸ID/날짜` 키를 함께 쓰거나 지운다. 저장·동기화 형식은 그대로라 옛 버전도 읽는다.
+- 캘린더(`TimetableSchedule`, 변경 일정, 날짜 목록, 일정 열기)는 `mergeClassDays`로 같은 날 같은 과목을 일정 하나로 합친다: 첫 칸 시작~마지막 칸 끝, 강의실은 쉼표로 모두. 시간표 격자는 칸을 그대로 나눠 보인다. 수업 상세 창은 칸마다 시간·강의실을 나열한다.
+- 위젯·Siri·배경화면은 시간표를 읽지 않아 변경 없음(코드 확인).
+- 남은 일: Android·Windows 빌드 확인, 다른 기기 동기화 실확인.
+
 ## #1259 앱 문구를 쉬운 말로 — 2026-11-30
 
 - 기준은 `docs/COPY_TONE_GUIDE.md`. 한국어 원문이 사전 키라서 원문을 바꾸면 en·ja·zh_Hant 키도 같이 바꿨다. 바뀐 목록은 `docs/COPY_TONE_CHANGES.md`·`COPY_TONE_NATIVE_CHANGES.md`, 전수 근거는 `COPY_TONE_INVENTORY.md`.
