@@ -774,7 +774,13 @@ private final class DailyNativeNotifications {
     content.title = arguments["title"] as? String ?? "Daily"
     content.body = arguments["body"] as? String ?? ""
     content.sound = .default
-    content.userInfo = ["payload": arguments["payload"] as? String ?? ""]
+    var userInfo: [String: Any] = ["payload": arguments["payload"] as? String ?? ""]
+    // A time-interval trigger cannot report its original time; the widget
+    // matches pending reminders by it before cancelling them (#1266).
+    if let scheduledAtMillis = int64Value(arguments["scheduledAtMillis"]) {
+      userInfo["scheduledAtMillis"] = scheduledAtMillis
+    }
+    content.userInfo = userInfo
     if #available(macOS 12.0, *) {
       content.interruptionLevel = .active
     }

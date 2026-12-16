@@ -25,6 +25,16 @@ class KoreanHolidayService {
   static final _nationalDaySubstituteSince = DateTime(2021, 8, 4);
   static final _buddhaAndChristmasSubstituteSince = DateTime(2023, 5, 4);
 
+  static const christmasTitle = '성탄절';
+  static const _legacyChristmasTitle = '기독탄신일';
+
+  /// Maps a holiday event id saved before 12-25 was renamed (기독탄신일 to
+  /// 성탄절) to the id generated now, so stored orders keep matching.
+  static String currentEventId(String id) =>
+      id.startsWith('kr-holiday-') && id.contains(_legacyChristmasTitle)
+      ? id.replaceAll(_legacyChristmasTitle, christmasTitle)
+      : id;
+
   List<KoreanHoliday> holidaysInRange(DateTime start, DateTime end) {
     final startYear = start.year - 1;
     final endYear = end.year + 1;
@@ -114,7 +124,7 @@ class KoreanHolidayService {
     addFixed(
       12,
       25,
-      '기독탄신일',
+      christmasTitle,
       substituteSince: _buddhaAndChristmasSubstituteSince,
     );
 
