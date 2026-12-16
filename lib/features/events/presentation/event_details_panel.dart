@@ -1230,7 +1230,10 @@ class _EventTile extends StatelessWidget {
                               style: Theme.of(context).textTheme.labelMedium,
                             ),
                             if (event.lms != null)
-                              LmsEventStatus(metadata: event.lms!),
+                              LmsEventStatus(
+                                metadata: event.lms!,
+                                compact: true,
+                              ),
                             if (event.showDday)
                               Text(
                                 _formatDday(
@@ -1275,17 +1278,30 @@ class _EventTile extends StatelessWidget {
                             if (event.url != null && event.url!.isNotEmpty)
                               TextButton.icon(
                                 onPressed: () => _openUrl(event.url!),
-                                icon: const Icon(Icons.link, size: 16),
-                                label: Consumer(
-                                  builder: (context, ref, _) =>
-                                      _isAcademicEvent(ref, event)
-                                      ? _AcademicLinkLabel(url: event.url!)
-                                      : Text(
-                                          event.url!,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                icon: Icon(
+                                  event.lms != null
+                                      ? Icons.open_in_new
+                                      : Icons.link,
+                                  size: 16,
                                 ),
+                                label: event.lms != null
+                                    ? Text(
+                                        context.tr('LMS에서 열기'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      )
+                                    : Consumer(
+                                        builder: (context, ref, _) =>
+                                            _isAcademicEvent(ref, event)
+                                            ? _AcademicLinkLabel(
+                                                url: event.url!,
+                                              )
+                                            : Text(
+                                                event.url!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                      ),
                                 style: TextButton.styleFrom(
                                   padding: EdgeInsets.zero,
                                   minimumSize: const Size(0, 28),
@@ -1558,7 +1574,17 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 label: context.tr('날씨'),
                 value: event.weather!,
               ),
-            if (event.url != null &&
+            if (event.lms != null && event.url != null && event.url!.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const ValueKey('event-detail-open-lms'),
+                  onPressed: () => _openUrl(event.url!),
+                  icon: const Icon(Icons.open_in_new),
+                  label: Text(context.tr('LMS에서 열기')),
+                ),
+              )
+            else if (event.url != null &&
                 event.url!.isNotEmpty &&
                 _isAcademicEvent(ref, event))
               Padding(
