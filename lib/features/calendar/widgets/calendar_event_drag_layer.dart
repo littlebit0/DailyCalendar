@@ -131,7 +131,7 @@ class CalendarEventDraggable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled || !calendarEventCanMove(event)) {
+    if (!enabled) {
       return child;
     }
 
@@ -370,10 +370,7 @@ class _CalendarEventDateDropTargetState
     }
     return DragTarget<CalendarEventDragPayload>(
       onWillAcceptWithDetails: (details) {
-        if (!calendarEventCanMove(details.data.event)) {
-          return false;
-        }
-        return true;
+        return calendarEventCanDropOnDate(details.data.event, widget.date);
       },
       onAcceptWithDetails: (details) {
         widget.onDropAccepted?.call(details.data.event);

@@ -596,6 +596,11 @@ class DailyWidgetActionReceiver : BroadcastReceiver() {
                 runCatching {
                     DailyAndroidWidgetStore.enqueueTodoAction(context, eventId, completed, intent.getStringExtra("occurrenceId"))
                 }.onSuccess {
+                    if (completed) {
+                        runCatching {
+                            DailyWidgetReminderCanceller.cancel(context, eventId, intent.getStringExtra("occurrenceId"))
+                        }
+                    }
                     DailyWidgetUpdater.refreshAll(context)
                     DailyAndroidWidgetBridge.notifyTodoActionsChanged()
                 }

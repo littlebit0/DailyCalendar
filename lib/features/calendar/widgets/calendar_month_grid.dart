@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -767,6 +768,9 @@ class _WeekRow extends StatefulWidget {
 
 class _WeekRowState extends State<_WeekRow> {
   late List<_EventSegment> _segments;
+  // True for the frame in which an event was completed or reopened, so its
+  // bar slides to its new lane instead of jumping (#1270).
+  bool _completionMoved = false;
 
   @override
   void initState() {
@@ -777,6 +781,16 @@ class _WeekRowState extends State<_WeekRow> {
   @override
   void didUpdateWidget(covariant _WeekRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.events, widget.events) &&
+        !setEquals(
+          _completedKeys(oldWidget.events),
+          _completedKeys(widget.events),
+        )) {
+      _completionMoved = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _completionMoved = false,
+      );
+    }
     if (oldWidget.month != widget.month ||
         oldWidget.showAdjacentMonthDates != widget.showAdjacentMonthDates ||
         oldWidget.eventSortPriority != widget.eventSortPriority ||
@@ -790,6 +804,11 @@ class _WeekRowState extends State<_WeekRow> {
       _rebuildSegments();
     }
   }
+
+  static Set<String> _completedKeys(List<CalendarEvent> events) => {
+    for (final event in events)
+      if (event.completed) calendarEventOrderKey(event),
+  };
 
   void _rebuildSegments() {
     final weekStart = widget.weekDays.first;
@@ -878,41 +897,55 @@ class _WeekRowState extends State<_WeekRow> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final cellWidth = constraints.maxWidth / 7;
+        final weather = WeatherScope.of(context);
         final showWeather =
-            WeatherScope.of(context)?.settings.enabled == true &&
-            constraints.maxHeight >= 70;
+            weather?.settings.enabled == true && constraints.maxHeight >= 70;
+        final weatherDays = [
+          for (final day in widget.weekDays)
+            showWeather &&
+                (widget.showAdjacentMonthDates ||
+                    (day.year == widget.month.year &&
+                        day.month == widget.month.month)) &&
+                weather!.forDate(day) != null,
+        ];
         var metrics = _MonthFlagMetrics.forLayout(
           compact: widget.compact,
           rowHeight: constraints.maxHeight,
           maxFlags: widget.maxFlags,
           reserveOverflow: false,
-          weatherHeader: showWeather,
         );
         final flagInset = widget.compact ? 1.0 : 5.0;
-        final overflowInset = widget.compact ? 2.0 : 6.0;
         var visibleLanes = metrics.visibleLanes;
-        var overflowCounts = _overflowCounts(segments, visibleLanes);
-        final hasOverflow = overflowCounts.any((count) => count > 0);
-        if (hasOverflow) {
+        var footerLanes = visibleLanes;
+        if (weatherDays.contains(true) ||
+            segments.any((segment) => segment.lane >= visibleLanes)) {
           metrics = _MonthFlagMetrics.forLayout(
             compact: widget.compact,
             rowHeight: constraints.maxHeight,
             maxFlags: widget.maxFlags,
             reserveOverflow: true,
-            weatherHeader: showWeather,
           );
           visibleLanes = metrics.visibleLanes;
-          overflowCounts = _overflowCounts(segments, visibleLanes);
+          footerLanes = metrics.lanesWithoutFooter;
         }
-        final visibleSegments = segments
-            .where((segment) => segment.lane < visibleLanes)
-            .toList();
+        final fitted = _fitFooterLanes(
+          segments,
+          visibleLanes: visibleLanes,
+          footerLanes: footerLanes,
+          weatherDays: weatherDays,
+        );
+        final overflowCounts = fitted.overflowCounts;
+        final visibleSegments = fitted.segments;
         final sourceSegments = widget.draggedEvent == null
             ? const <_EventSegment>[]
-            : originalSegments
+            : _fitFooterLanes(
+                    originalSegments,
+                    visibleLanes: visibleLanes,
+                    footerLanes: footerLanes,
+                    weatherDays: weatherDays,
+                  ).segments
                   .where(
                     (segment) =>
-                        segment.lane < visibleLanes &&
                         _sameDraggedEvent(segment.event, widget.draggedEvent),
                   )
                   .toList();
@@ -921,6 +954,14 @@ class _WeekRowState extends State<_WeekRow> {
               visibleLanes * (metrics.height + metrics.gap) +
               metrics.overflowGap,
           math.max(0.0, constraints.maxHeight - metrics.overflowHeight - 2),
+        );
+        // The weather icon keeps its own 14 px height when the row has room.
+        final footerHeight = math.max(
+          metrics.overflowHeight,
+          math.min(
+            weatherDays.contains(true) ? 14.0 : 0.0,
+            constraints.maxHeight - overflowTop,
+          ),
         );
         final rangeSegment = _rangeHighlightSegment(weekStart);
 
@@ -965,6 +1006,8 @@ class _WeekRowState extends State<_WeekRow> {
                               (day.year == widget.month.year &&
                                   day.month == widget.month.month);
                           return _DayCellBackground(
+                            // Narrow cells keep the tighter padding they used
+                            // when weather sat beside the lunar date.
                             showWeather: showWeather,
                             day: day,
                             inMonth:
@@ -1003,9 +1046,12 @@ class _WeekRowState extends State<_WeekRow> {
                       key: ValueKey(
                         'event-span-${segment.event.occurrenceId ?? segment.event.id}-${weekStart.year}-${weekStart.month}-${weekStart.day}${_sameDraggedEvent(segment.event, widget.draggedEvent) ? '-preview' : ''}',
                       ),
-                      duration: widget.draggedEvent == null
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
+                      duration: widget.draggedEvent != null
+                          ? const Duration(milliseconds: 180)
+                          : _completionMoved &&
+                                !MediaQuery.disableAnimationsOf(context)
+                          ? const Duration(milliseconds: 280)
+                          : Duration.zero,
                       curve: Curves.easeOutCubic,
                       left: segment.startCol * cellWidth + flagInset,
                       top:
@@ -1035,10 +1081,7 @@ class _WeekRowState extends State<_WeekRow> {
                               segment.event,
                               widget.draggedEvent,
                             ) &&
-                            widget.onEventDropped != null &&
-                            !segment.event.readOnly &&
-                            !segment.event.systemEvent &&
-                            !segment.event.holiday,
+                            widget.onEventDropped != null,
                         preview: _sameDraggedEvent(
                           segment.event,
                           widget.draggedEvent,
@@ -1131,39 +1174,19 @@ class _WeekRowState extends State<_WeekRow> {
                       ),
                     ),
                   for (var index = 0; index < overflowCounts.length; index++)
-                    if (overflowCounts[index] > 0)
+                    if (overflowCounts[index] > 0 || weatherDays[index])
                       Positioned(
-                        left: index * cellWidth + overflowInset,
+                        left: index * cellWidth,
                         top: overflowTop,
-                        width: cellWidth - overflowInset * 2,
-                        height: metrics.overflowHeight,
-                        child: IgnorePointer(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHighest
-                                    .withValues(alpha: 0.92),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: widget.compact ? 2 : 4,
-                                ),
-                                child: Text(
-                                  '+${overflowCounts[index]}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: widget.compact ? 9 : 10,
-                                    height: 1.0,
-                                    fontWeight: FontWeight.w800,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                        width: cellWidth,
+                        height: footerHeight,
+                        child: _MonthCellFooter(
+                          overflowCount: overflowCounts[index],
+                          overflowHeight: metrics.overflowHeight,
+                          weatherDay: weatherDays[index]
+                              ? widget.weekDays[index]
+                              : null,
+                          compact: widget.compact,
                         ),
                       ),
                 ],
@@ -1309,6 +1332,11 @@ class _WeekRowState extends State<_WeekRow> {
             .cast<_EventSegment>()
             .toList()
           ..sort((a, b) {
+            // Completed bars go below every open bar of the week, even one
+            // that starts later, so they never hold an upper lane (#1270).
+            if (a.event.completed != b.event.completed) {
+              return a.event.completed ? 1 : -1;
+            }
             // A bar that starts earlier keeps the upper lane. Only bars starting
             // on the same column are ordered by that date's manual order, so the
             // reference date never depends on which pair is compared (a pairwise
@@ -1371,17 +1399,73 @@ class _WeekRowState extends State<_WeekRow> {
     return segment.copyWith(startCol: startCol, endCol: endCol);
   }
 
-  List<int> _overflowCounts(List<_EventSegment> segments, int visibleLanes) {
+  /// Lanes in [visibleLanes, footerLanes) share the footer line (+N and
+  /// weather), so a bar may use them only where every spanned cell leaves that
+  /// line empty. Otherwise it moves to an empty upper lane or joins +N.
+  static ({List<_EventSegment> segments, List<int> overflowCounts})
+  _fitFooterLanes(
+    List<_EventSegment> segments, {
+    required int visibleLanes,
+    required int footerLanes,
+    required List<bool> weatherDays,
+  }) {
     final counts = List.filled(7, 0);
-    for (final segment in segments) {
-      if (segment.lane < visibleLanes) {
-        continue;
-      }
+    final shown = <_EventSegment>[];
+    final footer = <_EventSegment>[];
+    void countOverflow(_EventSegment segment) {
       for (var col = segment.startCol; col <= segment.endCol; col++) {
         counts[col] += 1;
       }
     }
-    return counts;
+
+    for (final segment in segments) {
+      if (segment.lane < visibleLanes) {
+        shown.add(segment);
+      } else if (segment.lane < footerLanes) {
+        footer.add(segment);
+      } else {
+        countOverflow(segment);
+      }
+    }
+    bool blocked(_EventSegment segment) {
+      for (var col = segment.startCol; col <= segment.endCol; col++) {
+        if (weatherDays[col] || counts[col] > 0) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    int? freeUpperLane(_EventSegment segment) {
+      for (var lane = 0; lane < visibleLanes; lane++) {
+        if (shown.every(
+          (other) =>
+              other.lane != lane ||
+              other.endCol < segment.startCol ||
+              other.startCol > segment.endCol,
+        )) {
+          return lane;
+        }
+      }
+      return null;
+    }
+
+    // A bar hidden into +N fills more footers, so repeat until stable.
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (final segment in footer.where(blocked).toList()) {
+        footer.remove(segment);
+        final lane = freeUpperLane(segment);
+        if (lane == null) {
+          countOverflow(segment);
+        } else {
+          shown.add(segment.copyWith(lane: lane));
+        }
+        changed = true;
+      }
+    }
+    return (segments: [...shown, ...footer], overflowCounts: counts);
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -1525,11 +1609,6 @@ class _DayCellBackground extends StatelessWidget {
                       ],
                     ],
                   ),
-                  if (showWeather)
-                    SizedBox(
-                      height: 14,
-                      child: CalendarWeather(date: day, small: true),
-                    ),
                 ],
               ),
       ),
@@ -1635,7 +1714,7 @@ class _CalendarEventDropTargetState extends State<_CalendarEventDropTarget> {
     }
     return DragTarget<CalendarEventDragPayload>(
       onWillAcceptWithDetails: (details) {
-        if (!calendarEventCanMove(details.data.event)) {
+        if (!calendarEventCanDropOnDate(details.data.event, widget.day)) {
           return false;
         }
         _updateHover(details.data.event, details.offset);
@@ -1879,6 +1958,148 @@ class _EventSpanFlag extends StatelessWidget {
   }
 }
 
+/// One cell's bottom line: +N on the left and the weather on the right, each
+/// inset by three spaces of its own text. The insets shrink when both meet.
+class _MonthCellFooter extends StatelessWidget {
+  const _MonthCellFooter({
+    required this.overflowCount,
+    required this.overflowHeight,
+    required this.weatherDay,
+    required this.compact,
+  });
+
+  final int overflowCount;
+  final double overflowHeight;
+  final DateTime? weatherDay;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final overflowStyle = TextStyle(
+      fontSize: compact ? 9 : 10,
+      height: 1.0,
+      fontWeight: FontWeight.w800,
+      color: colorScheme.onSurfaceVariant,
+    );
+    final textScaler = MediaQuery.textScalerOf(context);
+    double threeSpaces(TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: '   ', style: style),
+        textDirection: Directionality.of(context),
+        textScaler: textScaler,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    final day = weatherDay;
+    return CustomMultiChildLayout(
+      delegate: _MonthCellFooterLayout(
+        leftInset: overflowCount > 0 ? threeSpaces(overflowStyle) : 0,
+        // CalendarWeather(small: true) draws its value at 9 px.
+        rightInset: day != null
+            ? threeSpaces(const TextStyle(fontSize: 9, height: 1.0))
+            : 0,
+      ),
+      children: [
+        if (overflowCount > 0)
+          LayoutId(
+            id: _MonthCellFooterLayout.overflow,
+            child: IgnorePointer(
+              child: SizedBox(
+                height: overflowHeight,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.92,
+                    ),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 4),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        '+$overflowCount',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: overflowStyle,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (day != null)
+          LayoutId(
+            id: _MonthCellFooterLayout.weather,
+            child: CalendarWeather(date: day, small: true),
+          ),
+      ],
+    );
+  }
+}
+
+class _MonthCellFooterLayout extends MultiChildLayoutDelegate {
+  _MonthCellFooterLayout({required this.leftInset, required this.rightInset});
+
+  static const overflow = 'overflow';
+  static const weather = 'weather';
+  static const _minimumGap = 2.0;
+
+  final double leftInset;
+  final double rightInset;
+
+  @override
+  void performLayout(Size size) {
+    final hasOverflow = hasChild(overflow);
+    final hasWeather = hasChild(weather);
+    final overflowSize = hasOverflow
+        ? layoutChild(overflow, BoxConstraints.loose(size))
+        : Size.zero;
+    final gap = hasOverflow && hasWeather ? _minimumGap : 0.0;
+    final weatherSize = hasWeather
+        ? layoutChild(
+            weather,
+            BoxConstraints.loose(
+              Size(
+                math.max(0.0, size.width - overflowSize.width - gap),
+                size.height,
+              ),
+            ),
+          )
+        : Size.zero;
+    final free = size.width - overflowSize.width - weatherSize.width - gap;
+    final insets = leftInset + rightInset;
+    final scale = insets <= 0 || free >= insets
+        ? 1.0
+        : math.max(0.0, free) / insets;
+    if (hasOverflow) {
+      positionChild(
+        overflow,
+        Offset(leftInset * scale, (size.height - overflowSize.height) / 2),
+      );
+    }
+    if (hasWeather) {
+      positionChild(
+        weather,
+        Offset(
+          size.width - rightInset * scale - weatherSize.width,
+          (size.height - weatherSize.height) / 2,
+        ),
+      );
+    }
+  }
+
+  @override
+  bool shouldRelayout(_MonthCellFooterLayout oldDelegate) =>
+      leftInset != oldDelegate.leftInset ||
+      rightInset != oldDelegate.rightInset;
+}
+
 class _MonthFlagMetrics {
   const _MonthFlagMetrics({
     required this.top,
@@ -1888,6 +2109,7 @@ class _MonthFlagMetrics {
     required this.denseText,
     required this.overflowHeight,
     required this.overflowGap,
+    required this.lanesWithoutFooter,
   });
 
   final double top;
@@ -1898,14 +2120,16 @@ class _MonthFlagMetrics {
   final double overflowHeight;
   final double overflowGap;
 
+  /// Lanes that fit when a cell leaves its footer line (+N and weather) empty.
+  final int lanesWithoutFooter;
+
   static _MonthFlagMetrics forLayout({
     required bool compact,
     required double rowHeight,
     required int maxFlags,
     required bool reserveOverflow,
-    bool weatherHeader = false,
   }) {
-    var top = weatherHeader ? 41.0 : 27.0;
+    const top = 27.0;
     var bottomReserve = compact ? 3.0 : 10.0;
     final overflowHeight = compact ? 10.0 : 12.0;
     final overflowGap = compact ? 1.0 : 2.0;
@@ -1943,14 +2167,24 @@ class _MonthFlagMetrics {
       denseText = true;
     }
 
+    final lanes = math.max(1, visibleLanes);
     return _MonthFlagMetrics(
       top: top,
       height: height,
       gap: gap,
-      visibleLanes: math.max(1, visibleLanes),
+      visibleLanes: lanes,
       denseText: denseText,
       overflowHeight: overflowHeight,
       overflowGap: overflowGap,
+      lanesWithoutFooter: math.max(
+        lanes,
+        _lanesThatFit(
+          usableHeight: math.max(0.0, rowHeight - top - bottomReserve),
+          height: height,
+          gap: gap,
+          maxFlags: maxFlags,
+        ),
+      ),
     );
   }
 

@@ -312,9 +312,12 @@ void main() {
       final now = DateTime(2026, 8, 26, 9);
       final event = _event(id: 'todo-1', title: 'Ship release', startAt: now);
       final preferences = await SharedPreferences.getInstance();
+      final settings = SettingsRepository(preferences: preferences);
+      final reminderAt = DateTime.now().add(const Duration(hours: 1));
+      await settings.recordNotificationTarget(-7, 'todo-1', reminderAt);
       final service = CalendarWidgetService(
         eventRepository: _FakeEventRepository([event]),
-        settingsRepository: SettingsRepository(preferences: preferences),
+        settingsRepository: settings,
         targetPlatform: entry.key,
         channel: channel,
       );
@@ -336,6 +339,12 @@ void main() {
       expect(snapshot['todayEvents'], hasLength(1));
       expect(snapshot['scheduleEvents'], hasLength(1));
       expect(snapshot['monthDays'], hasLength(42));
+      // Lets the widget cancel these reminders natively (#1266).
+      expect(snapshot['pendingReminders'], {
+        'todo-1': [
+          [-7, reminderAt.millisecondsSinceEpoch],
+        ],
+      });
       final dates = [
         for (final day in snapshot['monthDays'] as List)
           DateTime.parse((day as Map)['date'] as String),

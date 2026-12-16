@@ -8,6 +8,7 @@ import '../calendar/calendar_event_movement.dart';
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_repository.dart';
+import '../notifications/notification_service.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_repository.dart';
 import '../localization/app_localizations.dart';
@@ -223,6 +224,11 @@ class CalendarWidgetService {
           .toList(),
     );
 
+    // Lets a widget completion cancel the occurrence's pending reminders
+    // while the app is not running (#1266). Native code cancels an id only
+    // while it is still pending at the recorded time.
+    snapshot['pendingReminders'] = _settingsRepository
+        .pendingNotificationTargets(DateTime.now());
     final verifiedAt = _lmsVerifiedAt?.call();
     final owner = _settingsRepository.dailyAccount()?.googleAccount?.email;
     snapshot['lmsVisibility'] = {
@@ -290,6 +296,11 @@ class CalendarWidgetSnapshotBuilder {
     List<CalendarEvent> eventsOn(DateTime day) =>
         List<CalendarEvent>.from(monthEventsByDay[_dateKey(day)] ?? const [])
           ..sort((left, right) {
+            // Completed events go last, as in the app's lists. Native
+            // widgets repeat this order when they toggle an event (#1270).
+            if (left.completed != right.completed) {
+              return left.completed ? 1 : -1;
+            }
             if (left.allDay != right.allDay) {
               return left.allDay ? -1 : 1;
             }
@@ -601,5 +612,31 @@ class CalendarWidgetTodoAction {
           ? map['occurrenceId'] as String
           : null,
     );
+  }
+}
+
+/// A widget completion already cancelled its occurrence's pending reminders
+/// natively (#1266). Once the app has applied the queued actions, an event a
+/// completion left incomplete (a no-op, a stale occurrence, a later
+/// un-complete, the other occurrences of a series) gets them back.
+Future<void> restoreRemindersAfterWidgetCompletions({
+  required List<CalendarWidgetTodoAction> actions,
+  required List<String> acknowledged,
+  required Future<CalendarEvent?> Function(String id) findEvent,
+  required NotificationService notificationService,
+}) async {
+  final eventIds = {
+    for (final action in actions)
+      if (action.completed && acknowledged.contains(action.token))
+        action.eventId,
+  };
+  for (final eventId in eventIds) {
+    final event = await findEvent(eventId);
+    if (event == null || event.isDeleted || event.completed) continue;
+    try {
+      await notificationService.scheduleEventReminder(event);
+    } on Object {
+      // The next full reconciliation schedules it again.
+    }
   }
 }

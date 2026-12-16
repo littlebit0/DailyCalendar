@@ -1,6 +1,7 @@
 import SwiftUI
 import WidgetKit
 import AppIntents
+import UserNotifications
 #if os(iOS)
 import UIKit
 import ActivityKit
@@ -248,6 +249,7 @@ private enum DailyWidgetTodoActionStore {
     for key in ["todayEvents", "scheduleEvents", "ddays"] {
       guard var events = snapshot[key] as? [[String: Any]] else { continue }
       update(&events, eventId: eventId, completed: completed, occurrenceId: occurrenceId)
+      if key == "todayEvents" { sortCompletedLast(&events) }
       snapshot[key] = events
     }
     if var days = snapshot["monthDays"] as? [[String: Any]] {
@@ -263,6 +265,7 @@ private enum DailyWidgetTodoActionStore {
         for key in ["todayEvents", "ddays"] {
           guard var events = views[index][key] as? [[String: Any]] else { continue }
           update(&events, eventId: eventId, completed: completed, occurrenceId: occurrenceId)
+          if key == "todayEvents" { sortCompletedLast(&events) }
           views[index][key] = events
         }
       }
@@ -284,6 +287,23 @@ private enum DailyWidgetTodoActionStore {
       (events[index]["id"] as? String ?? events[index]["eventId"] as? String) == target {
       events[index]["completed"] = completed
     }
+  }
+
+  // Same order as Flutter's widget snapshot: open before completed, then
+  // all-day first, then start time, so a toggle moves the row at once.
+  private static func sortCompletedLast(_ events: inout [[String: Any]]) {
+    func key(_ event: [String: Any]) -> (Int, Int, Int64) {
+      (
+        event["completed"] as? Bool == true ? 1 : 0,
+        event["allDay"] as? Bool == true ? 0 : 1,
+        (event["startAt"] as? NSNumber)?.int64Value ?? 0
+      )
+    }
+    events = events.enumerated().sorted { left, right in
+      let leftKey = key(left.element)
+      let rightKey = key(right.element)
+      return leftKey != rightKey ? leftKey < rightKey : left.offset < right.offset
+    }.map(\.element)
   }
 
   private static func notifyApp() {
@@ -329,10 +349,67 @@ struct DailyToggleTodoIntent: AppIntent {
       completed: targetCompleted,
       occurrenceId: occurrenceId
     )
+    if targetCompleted {
+      await DailyWidgetReminderCanceller.cancel(eventId: eventId, occurrenceId: occurrenceId)
+    }
     reloadDailyWidgetTimelines()
     return .result()
   }
 }
+
+/// Cancels the pending reminders of an occurrence completed from the widget
+/// while the app is not running (#1266). The app lists `[id, fireAtMs]` per
+/// occurrence in the snapshot's `pendingReminders`; a request is removed only
+/// while it is still pending for that same time, so a stale snapshot never
+/// removes a reminder that now belongs to another occurrence. The app
+/// schedules them again when the completion is undone.
+enum DailyWidgetReminderCanceller {
+  static func cancel(eventId: String, occurrenceId: String?) async {
+    guard let containerURL = dailySharedStoreDirectory(FileManager.default.containerURL(
+      forSecurityApplicationGroupIdentifier: appGroup
+    )),
+      let data = try? Data(contentsOf: containerURL.appendingPathComponent(snapshotFileName)),
+      let snapshot = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let reminders = snapshot["pendingReminders"] as? [String: Any] else { return }
+    let key = occurrenceId.flatMap { $0.isEmpty ? nil : $0 } ?? eventId
+    let targets = reminders[key] as? [[Any]] ?? []
+    let center = UNUserNotificationCenter.current()
+    let pending = await center.pendingNotificationRequests()
+    let identifiers = matchingIdentifiers(targets: targets, pending: pending.map {
+      ($0.identifier, fireDate($0))
+    })
+    if !identifiers.isEmpty {
+      center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+  }
+}
+
+// BEGIN WIDGET REMINDER MATCH
+extension DailyWidgetReminderCanceller {
+  static func matchingIdentifiers(targets: [[Any]], pending: [(String, Date?)]) -> [String] {
+    var expected: [String: Double] = [:]
+    for pair in targets where pair.count == 2 {
+      guard let id = (pair[0] as? NSNumber)?.int64Value,
+            let at = (pair[1] as? NSNumber)?.doubleValue else { continue }
+      expected[String(id)] = at / 1000
+    }
+    return pending.compactMap { identifier, date in
+      guard let at = expected[identifier], let date,
+            abs(date.timeIntervalSince1970 - at) < 2 else { return nil }
+      return identifier
+    }
+  }
+
+  /// iOS schedules with a calendar trigger; macOS uses a time-interval
+  /// trigger and records the time in `scheduledAtMillis`.
+  static func fireDate(_ request: UNNotificationRequest) -> Date? {
+    if let millis = (request.content.userInfo["scheduledAtMillis"] as? NSNumber)?.doubleValue {
+      return Date(timeIntervalSince1970: millis / 1000)
+    }
+    return (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
+  }
+}
+// END WIDGET REMINDER MATCH
 
 struct DailyWidgetDay: Codable, Identifiable {
   let date: String

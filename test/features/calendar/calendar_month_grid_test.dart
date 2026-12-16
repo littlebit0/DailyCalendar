@@ -575,6 +575,57 @@ void main() {
     );
   });
 
+  testWidgets('a completed bar slides below open bars that start later', (
+    tester,
+  ) async {
+    CalendarEvent event(String id, int startDay, int endDay) => CalendarEvent(
+      id: id,
+      title: id,
+      startAt: DateTime(2026, 5, startDay),
+      endAt: DateTime(2026, 5, endDay),
+      allDay: true,
+      category: EventCategory.basic,
+      colorValue: EventCategory.basic.colorValue,
+      createdAt: DateTime(2026, 5, 1),
+      updatedAt: DateTime(2026, 5, 1),
+    );
+    // Monday to Wednesday, and an open bar starting on Tuesday (#1270).
+    final trip = event('trip', 4, 7);
+    final exam = event('exam', 5, 6);
+
+    Future<void> pump(CalendarEvent tripState) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 700,
+            height: 420,
+            child: CalendarMonthGrid(
+              month: DateTime(2026, 5),
+              selectedDate: DateTime(2026, 5, 4),
+              events: [tripState, exam],
+              weekStartsOnMonday: true,
+              showLunarDates: false,
+              onDateSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    double top(String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('event-span-$id-2026-5-4'))).dy;
+
+    await pump(trip);
+    expect(top('trip'), lessThan(top('exam')));
+
+    await pump(trip.copyWith(completed: true));
+    await tester.pumpAndSettle();
+    expect(top('trip'), greaterThan(top('exam')));
+
+    await pump(trip);
+    await tester.pumpAndSettle();
+    expect(top('trip'), lessThan(top('exam')));
+  });
+
   testWidgets('month event lanes update to the date-specific manual order', (
     tester,
   ) async {
@@ -736,9 +787,8 @@ void main() {
         ),
       );
       await tester.pump();
-      double top(String id) => tester
-          .getTopLeft(find.byKey(ValueKey('event-span-$id-2026-5-4')))
-          .dy;
+      double top(String id) =>
+          tester.getTopLeft(find.byKey(ValueKey('event-span-$id-2026-5-4'))).dy;
       return [for (final item in input) item.id]
         ..sort((a, b) => top(a).compareTo(top(b)));
     }
@@ -858,6 +908,110 @@ void main() {
       width: 440,
       height: 956,
       expectedVisible: 6,
+    );
+  });
+
+  // At 1280x900 a month cell fits five event lanes above a footer line
+  // (+N and weather) and six when that line stays empty.
+  Future<void> pumpWideMonth(
+    WidgetTester tester,
+    List<CalendarEvent> events,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 1280,
+            height: 900,
+            child: CalendarMonthGrid(
+              month: DateTime(2026, 5),
+              selectedDate: DateTime(2026, 5, 4),
+              events: events,
+              weekStartsOnMonday: true,
+              showLunarDates: true,
+              onDateSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  CalendarEvent footerEvent(String id, DateTime start, DateTime end) =>
+      CalendarEvent(
+        id: id,
+        title: id,
+        startAt: start,
+        endAt: end,
+        allDay: end.difference(start).inHours >= 24,
+        category: EventCategory.basic,
+        colorValue: EventCategory.basic.colorValue,
+        createdAt: DateTime(2026, 5, 1),
+        updatedAt: DateTime(2026, 5, 1),
+      );
+  CalendarEvent footerTimed(String id, int day, int hour) => footerEvent(
+    id,
+    DateTime(2026, 5, day, hour),
+    DateTime(2026, 5, day, hour + 1),
+  );
+
+  testWidgets('uses the footer line for events only in cells without +N', (
+    tester,
+  ) async {
+    await pumpWideMonth(tester, [
+      for (var i = 0; i < 8; i++) footerTimed('busy-$i', 4, 8 + i),
+      for (var i = 0; i < 6; i++) footerTimed('free-$i', 5, 8 + i),
+    ]);
+
+    // 5/4 overflows and keeps its footer line for +N; 5/5 uses it.
+    expect(
+      find.byKey(const ValueKey('event-span-busy-4-2026-5-4')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('event-span-busy-5-2026-5-4')),
+      findsNothing,
+    );
+    expect(find.text('+3'), findsOneWidget);
+    final footerFlag = find.byKey(const ValueKey('event-span-free-5-2026-5-4'));
+    expect(footerFlag, findsOneWidget);
+    expect(
+      tester.getTopLeft(footerFlag).dy,
+      greaterThanOrEqualTo(
+        tester
+            .getBottomLeft(
+              find.byKey(const ValueKey('event-span-busy-4-2026-5-4')),
+            )
+            .dy,
+      ),
+    );
+  });
+
+  testWidgets('moves a footer-line bar that meets +N into +N on each day', (
+    tester,
+  ) async {
+    // Five bars fill lanes 0-4 from 5/4 to 5/7, so the 5/7-5/8 bar lands on
+    // the footer line. 5/8 overflows, so that bar joins +N on both days.
+    await pumpWideMonth(tester, [
+      for (var i = 0; i < 5; i++)
+        footerEvent('top-$i', DateTime(2026, 5, 4), DateTime(2026, 5, 8)),
+      footerEvent('footer-bar', DateTime(2026, 5, 7), DateTime(2026, 5, 9)),
+      for (var i = 0; i < 7; i++) footerTimed('busy-$i', 8, 8 + i),
+    ]);
+
+    expect(
+      find.byKey(const ValueKey('event-span-footer-bar-2026-5-4')),
+      findsNothing,
+    );
+    // 5/7: the bar. 5/8: the bar, busy-5 and busy-6.
+    expect(find.text('+1'), findsOneWidget);
+    expect(find.text('+3'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('+1')).dx,
+      lessThan(tester.getCenter(find.text('+3')).dx),
     );
   });
 

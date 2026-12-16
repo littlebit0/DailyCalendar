@@ -1,4 +1,5 @@
 import 'package:daily/core/calendar/calendar_event_ordering.dart';
+import 'package:daily/core/calendar/korean_holiday_service.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
@@ -90,6 +91,142 @@ void main() {
     expect(sorted.map(calendarEventOrderKey), [
       calendarEventOrderKey(second),
       calendarEventOrderKey(first),
+    ]);
+  });
+
+  group('completed events go last (#1270)', () {
+    final noon = _event(id: 'work-noon', title: '점심', hour: 12, category: work);
+    List<String> ids(
+      List<CalendarEvent> events,
+      CalendarEventSortPriority priority, {
+      List<String> manualOrder = const [],
+      bool completedLast = true,
+    }) => sortedCalendarEvents(
+      events,
+      priority: priority,
+      categoryOrder: const ['work', 'personal'],
+      manualOrder: manualOrder,
+      completedLast: completedLast,
+    ).map(calendarEventOrderKey).toList();
+
+    test('time priority keeps time order inside each group', () {
+      final events = [earlyPersonal.copyWith(completed: true), lateWork, noon];
+      expect(ids(events, CalendarEventSortPriority.time), [
+        'work-noon',
+        'work-late',
+        'personal-early',
+      ]);
+    });
+
+    test('category priority keeps category order inside each group', () {
+      final events = [
+        earlyPersonal,
+        lateWork.copyWith(completed: true),
+        noon.copyWith(completed: true),
+      ];
+      expect(ids(events, CalendarEventSortPriority.category), [
+        'personal-early',
+        'work-noon',
+        'work-late',
+      ]);
+    });
+
+    test('manual order still applies inside each group', () {
+      final events = [earlyPersonal, lateWork.copyWith(completed: true), noon];
+      expect(
+        ids(
+          events,
+          CalendarEventSortPriority.time,
+          manualOrder: const ['work-late', 'work-noon', 'personal-early'],
+        ),
+        ['work-noon', 'personal-early', 'work-late'],
+      );
+    });
+
+    test('reopening returns the event to its place', () {
+      final events = [earlyPersonal, lateWork, noon];
+      expect(ids(events, CalendarEventSortPriority.time), [
+        'personal-early',
+        'work-noon',
+        'work-late',
+      ]);
+    });
+
+    test('all completed keeps the normal order', () {
+      final events = [
+        lateWork.copyWith(completed: true),
+        noon.copyWith(completed: true),
+        earlyPersonal.copyWith(completed: true),
+      ];
+      expect(ids(events, CalendarEventSortPriority.time), [
+        'personal-early',
+        'work-noon',
+        'work-late',
+      ]);
+    });
+
+    test('recurring occurrences use their own completion', () {
+      final done = earlyPersonal.copyWith(
+        occurrenceId: 'personal-early@2026-08-21T09:00:00.000',
+        completed: true,
+      );
+      final open = earlyPersonal.copyWith(
+        occurrenceId: 'personal-early@2026-08-22T09:00:00.000',
+        startAt: DateTime(2026, 8, 22, 9),
+        endAt: DateTime(2026, 8, 22, 10),
+      );
+      expect(ids([done, open], CalendarEventSortPriority.time), [
+        'personal-early@2026-08-22T09:00:00.000',
+        'personal-early@2026-08-21T09:00:00.000',
+      ]);
+    });
+
+    test('schedule mode can keep time order', () {
+      final events = [earlyPersonal.copyWith(completed: true), lateWork];
+      expect(
+        ids(events, CalendarEventSortPriority.time, completedLast: false),
+        ['personal-early', 'work-late'],
+      );
+    });
+  });
+
+  test('manual order saved with the legacy Christmas id still applies', () {
+    final christmas = KoreanHolidayService()
+        .holidayEventsInRange(DateTime(2026, 12, 25), DateTime(2026, 12, 26))
+        .single;
+    final morning = _event(
+      id: 'morning',
+      title: '아침 일정',
+      hour: 9,
+      category: work,
+    );
+    const legacyOrder = ['morning', 'kr-holiday-2026-12-25-기독탄신일'];
+
+    final sorted = sortedCalendarEvents(
+      [christmas, morning],
+      priority: CalendarEventSortPriority.category,
+      categoryOrder: const ['holiday', 'work'],
+      manualOrder: legacyOrder,
+    );
+    expect(sorted.map((event) => event.id), [
+      'morning',
+      'kr-holiday-2026-12-25-성탄절',
+    ]);
+
+    // A current id stored alongside the legacy one keeps its own position.
+    final reordered = sortedCalendarEvents(
+      [morning, christmas],
+      priority: CalendarEventSortPriority.category,
+      categoryOrder: const ['holiday', 'work'],
+      manualOrder: const [
+        'kr-holiday-2026-12-25-기독탄신일',
+        'morning',
+        'kr-holiday-2026-12-25-성탄절',
+      ],
+    );
+    expect(reordered.map((event) => event.id), [
+      'morning',
+      'kr-holiday-2026-12-25-성탄절',
     ]);
   });
 }

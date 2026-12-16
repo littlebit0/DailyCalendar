@@ -1,23 +1,32 @@
 import '../../features/events/domain/calendar_event.dart';
 import '../settings/app_settings.dart';
+import 'korean_holiday_service.dart';
 
 Comparator<CalendarEvent> calendarEventComparator({
   required CalendarEventSortPriority priority,
   required List<String> categoryOrder,
   List<String> manualOrder = const <String>[],
+  bool completedLast = true,
 }) {
   final categoryRanks = <String, int>{
     for (var index = 0; index < categoryOrder.length; index++)
       categoryOrder[index]: index,
   };
   final manualRanks = _manualRanks(manualOrder);
-  return (first, second) => _compareCalendarEvents(
-    first,
-    second,
-    priority,
-    categoryRanks,
-    manualRanks,
-  );
+  return (first, second) {
+    // Completed events sink below the open ones; each group keeps its own
+    // manual and category/time order. Stored manual order is not touched.
+    if (completedLast && first.completed != second.completed) {
+      return first.completed ? 1 : -1;
+    }
+    return _compareCalendarEvents(
+      first,
+      second,
+      priority,
+      categoryRanks,
+      manualRanks,
+    );
+  };
 }
 
 int _compareCalendarEvents(
@@ -78,12 +87,14 @@ List<CalendarEvent> sortedCalendarEvents(
   required CalendarEventSortPriority priority,
   required List<String> categoryOrder,
   List<String> manualOrder = const <String>[],
+  bool completedLast = true,
 }) {
   return events.toList()..sort(
     calendarEventComparator(
       priority: priority,
       categoryOrder: categoryOrder,
       manualOrder: manualOrder,
+      completedLast: completedLast,
     ),
   );
 }
@@ -98,10 +109,20 @@ String calendarDateKey(DateTime date) {
 String calendarEventOrderKey(CalendarEvent event) =>
     event.occurrenceId ?? event.id;
 
-Map<String, int> _manualRanks(List<String> manualOrder) => <String, int>{
-  for (var index = 0; index < manualOrder.length; index++)
-    manualOrder[index]: index,
-};
+Map<String, int> _manualRanks(List<String> manualOrder) {
+  final ranks = <String, int>{};
+  for (var index = 0; index < manualOrder.length; index++) {
+    final key = manualOrder[index];
+    ranks[key] = index;
+    // Orders saved (or synced from older versions) with a renamed holiday id
+    // still rank the holiday; an explicitly stored current id wins.
+    final current = KoreanHolidayService.currentEventId(key);
+    if (current != key) {
+      ranks.putIfAbsent(current, () => index);
+    }
+  }
+  return ranks;
+}
 
 int _categoryRank(CalendarEvent event, Map<String, int> categoryRanks) {
   return categoryRanks[event.category.id] ?? categoryRanks.length;
