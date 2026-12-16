@@ -1842,6 +1842,40 @@ void main() {
       },
     );
 
+    test(
+      'a frozen past item under the legacy bracket title gets only the short title once (#1276)',
+      () async {
+        h.now = DateTime.utc(2026, 9, 20);
+        h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+        await h.service.refresh();
+        final assignment = byActivity('assignment', '9001');
+        expect(assignment.lms!.pastFinalSyncCount, 1);
+        h.repository.events[assignment.id] = assignment.copyWith(
+          title: '[수업 8001] 과제 1',
+          memo: '내 메모',
+        );
+        h.now = h.now.add(const Duration(minutes: 6));
+        h.pages['/mod/assign/index.php'] = h.pages['/mod/assign/index.php']!
+            .replaceFirst('미제출', '제출 완료');
+        final saves = h.repository.saves;
+        var result = await h.service.refresh(force: true);
+        expect(result!.updated, 1);
+        expect(h.repository.saves - saves, 1);
+        final renamed = byActivity('assignment', '9001');
+        expect(renamed.id, assignment.id);
+        expect(renamed.title, '수업 8001 과제 1');
+        expect(renamed.memo, '내 메모');
+        // Status stays frozen at the final sync.
+        expect(renamed.lms!.submissionStatus, assignment.lms!.submissionStatus);
+        expect(renamed.completed, assignment.completed);
+
+        h.now = h.now.add(const Duration(minutes: 6));
+        result = await h.service.refresh(force: true);
+        expect(result!.updated, 0);
+        expect(h.repository.saves - saves, 1);
+      },
+    );
+
     test('an unresolved quiz status keeps its final sync pending', () async {
       h.now = DateTime.utc(2026, 9, 20);
       h.intercept = (url) async {

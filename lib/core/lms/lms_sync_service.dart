@@ -1117,6 +1117,15 @@ class LmsSyncService extends ChangeNotifier {
         if (local.lms != null &&
             isFinalizedPast(local.lms!, now) &&
             isPastDay(incoming.lms!.dueAt!, now)) {
+          // A frozen item still under the bracket title from before #1276
+          // takes only the short title, once; its status stays frozen.
+          final course = incoming.lms!.courseTitle;
+          final activity = incoming.title.substring(
+            lmsShortCourseTitle(course).length + 1,
+          );
+          if (!local.isDeleted && local.title == '[$course] $activity') {
+            return local.copyWith(title: incoming.title);
+          }
           frozen.add(incoming.id);
           unchanged.add(incoming.id);
           return null;
