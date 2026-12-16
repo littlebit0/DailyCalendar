@@ -325,6 +325,7 @@ class LocalNotificationService implements NotificationService {
               ),
         plan: plan,
         payload: '${event.id}:reminder:$reminderMinutes',
+        target: event.id,
       );
     }
 
@@ -341,6 +342,7 @@ class LocalNotificationService implements NotificationService {
             ? ReminderDeliveryPlan.scheduled(scheduled)
             : const ReminderDeliveryPlan.none(),
         payload: '${event.id}:dday:$offset',
+        target: event.id,
       );
     }
     if (retireLegacy) {
@@ -564,6 +566,7 @@ class LocalNotificationService implements NotificationService {
               ),
         plan: request.plan,
         payload: baseKey,
+        target: request.occurrence.occurrenceId ?? event.id,
       );
     }
     // Slots past the planned requests (an excluded, deleted or ended occurrence).
@@ -927,6 +930,7 @@ class LocalNotificationService implements NotificationService {
     required String body,
     required ReminderDeliveryPlan plan,
     required String payload,
+    required String target,
   }) async {
     final deliverAt = plan.deliverAt;
     if (deliverAt == null) {
@@ -950,6 +954,15 @@ class LocalNotificationService implements NotificationService {
           scheduled: deliverAt,
           payload: payload,
         );
+        try {
+          await _settingsRepository.recordNotificationTarget(
+            id,
+            target,
+            deliverAt,
+          );
+        } on Object {
+          // Only the widget's direct cancellation depends on this record.
+        }
     }
   }
 
