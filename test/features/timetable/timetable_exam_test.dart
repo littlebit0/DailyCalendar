@@ -150,8 +150,10 @@ void main() {
       ]) {
         expect(_course().withExam('mon/2026-10-19', exam).isValid, isFalse);
       }
-      // A key that is not an occurrence of the class.
-      expect(_course().withExam('mon/2026-10-20', _exam).isValid, isFalse);
+      // Keys that name no occurrence at all.
+      for (final key in ['mon', 'mon/2026-10', '/', 'a/b/2026-10-19']) {
+        expect(_course().withExam(key, _exam).isValid, isFalse, reason: key);
+      }
       expect(_course(mode: LectureMode.exam).isValid, isFalse);
       expect(
         _course()
@@ -162,27 +164,49 @@ void main() {
     });
 
     test('moving or removing a block keeps its exams as added exams', () {
-      final kept = examsForMeetings(const [
-        ClassMeeting(id: 'mon', weekday: 2, startMinute: 540, endMinute: 600),
-      ], course.exams);
-      expect(kept, {'/mon/2026-10-19': isA<ClassExam>()});
-      // Exams of two removed occurrences on the same date both survive.
-      final twice = course.withExam(
-        'wed/2026-10-21',
-        const ClassExam(date: '2026-12-24', startMinute: 840, endMinute: 900),
+      const tue = ClassMeeting(
+        id: 'mon',
+        weekday: 2,
+        startMinute: 540,
+        endMinute: 600,
       );
-      final both = examsForMeetings(const [], twice.exams);
-      expect(both.keys.toSet(), {'/mon/2026-10-19', '/wed/2026-10-21'});
+      final moved = TimetableClass.fromJson({
+        ...course.toJson(),
+        'meetings': [tue.toJson(), _wed.toJson()],
+      });
+      expect(moved.isValid, isTrue);
+      expect(moved.replacesOccurrence('mon/2026-10-19'), isFalse);
+      // The moved class still meets on Tuesday and the exam still shows.
+      final week = classOccurrences([moved], _days(DateTime(2026, 10, 19), 7));
+      expect(week.any((o) => o.date == DateTime(2026, 10, 20)), isTrue);
       expect(
-        _course(
-          meetings: const [],
-          sourceId: 'X-1',
-        ).withExam('/x', _exam).isValid,
-        isTrue,
-      );
-      expect(examsForMeetings(const [_mon], course.exams).keys, [
+        classOccurrences([moved], [DateTime(2026, 12, 24)]).single.examKey,
         'mon/2026-10-19',
-      ]);
+      );
+      // Back on Monday the same key replaces that occurrence again.
+      expect(course.replacesOccurrence('mon/2026-10-19'), isTrue);
+      expect(course.replacesOccurrence('/x'), isFalse);
+      // Exams of two removed occurrences, even on the same date, both show.
+      final untimed = TimetableClass.fromJson({
+        ...course
+            .withExam(
+              'wed/2026-10-21',
+              const ClassExam(
+                date: '2026-12-24',
+                startMinute: 840,
+                endMinute: 900,
+              ),
+            )
+            .toJson(),
+        'meetings': <Object>[],
+        'sourceId': 'X-1',
+        'sourceType': 'universityDataset',
+      });
+      expect(untimed.isValid, isTrue);
+      expect(
+        classOccurrences([untimed], [DateTime(2026, 12, 24)]),
+        hasLength(2),
+      );
     });
 
     test('a class without exams keeps its earlier JSON', () {
@@ -214,6 +238,8 @@ void main() {
       ..._course().toJson(),
       'title': '새 이름',
     });
+    Map<String, Object?> json(Map<String, ClassExam> exams) =>
+        exams.map((k, v) => MapEntry(k, v.toJson()));
     TimetableClass only(TimetableSyncDocument doc) =>
         doc.materializeClasses().single;
 
@@ -497,14 +523,16 @@ void main() {
       final edit = change(base, [_course()], [moved], 3, 'b');
       final course = only(exam.merge(edit));
       expect(course.meetings.first.weekday, 2);
-      expect(course.exams.keys, ['/mon/2026-10-19']);
+      expect(course.exams.keys, ['mon/2026-10-19']);
       expect(course.isValid, isTrue);
 
-      // Every later edit of the class keeps the document and the saved class
-      // in step, also when the block moves back to the original day.
+      expect(course.replacesOccurrence('mon/2026-10-19'), isFalse);
+
+      // Editing the class never rewrites its exams, so moving the block back
+      // makes the exam replace Monday again, and a later rename by a device
+      // that missed an exam deletion does not bring the exam back.
       var doc = exam.merge(edit);
       for (final meetings in [
-        const [_mon, _wed],
         const [tue, _wed],
         const [_mon, _wed],
       ]) {
@@ -514,12 +542,31 @@ void main() {
           'meetings': [for (final m in meetings) m.toJson()],
         });
         doc = change(doc, [before], [after], doc.latestChangedAt!.day + 1, 'b');
-        Map<String, Object?> json(Map<String, ClassExam> exams) =>
-            exams.map((k, v) => MapEntry(k, v.toJson()));
-        expect(json(doc.examsOf(after)), json(after.exams));
+        expect(
+          doc.courseExams.values.single.changedAt,
+          DateTime.utc(2026, 10, 2),
+        );
         expect(json(only(doc).exams), json(after.exams));
       }
-      expect(only(doc).exams.keys, ['/mon/2026-10-19']);
+      expect(only(doc).replacesOccurrence('mon/2026-10-19'), isTrue);
+      final removed = change(exam, [withExam], [_course()], 20, 'a');
+      final renamed = only(doc);
+      final renamedDoc = change(
+        doc,
+        [renamed],
+        [
+          TimetableClass.fromJson({...renamed.toJson(), 'title': '새 이름'}),
+        ],
+        21,
+        'b',
+      );
+      for (final merged in [
+        removed.merge(renamedDoc),
+        renamedDoc.merge(removed),
+      ]) {
+        expect(only(merged).title, '새 이름');
+        expect(only(merged).exams, isEmpty);
+      }
     });
 
     test('exams inside a course record of an earlier draft are moved out', () {

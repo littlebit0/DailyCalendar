@@ -720,8 +720,9 @@ Future<void> _showOccurrenceModeFor(
     return;
   }
   // An exam occurrence edits the class occurrence it replaced, if any.
-  // Keys starting with `/` replace no occurrence.
-  final slash = examKey.startsWith('/') ? -1 : examKey.lastIndexOf('/');
+  final slash = course.replacesOccurrence(examKey)
+      ? examKey.lastIndexOf('/')
+      : -1;
   final replaced = slash < 0
       ? null
       : course.meetings
@@ -1450,8 +1451,8 @@ class _ClassEditorState extends State<_ClassEditor> {
       period: previous?.period,
       overrides: kept,
       // Exams survive a moved or removed block as exams that replace nothing.
-      // Exams survive a moved or removed block as exams that replace nothing.
-      exams: examsForMeetings(_meetings, stored()?.exams ?? const {}),
+      // Exams of a moved or removed block then replace nothing; their keys stay.
+      exams: stored()?.exams ?? const {},
     );
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;

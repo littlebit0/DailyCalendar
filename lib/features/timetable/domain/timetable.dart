@@ -201,12 +201,18 @@ class TimetableClass {
       exams.entries.every(
         (e) =>
             e.value.isValid &&
-            (e.key.startsWith('/')
-                ? e.key.length > 1
-                : occurrenceOverridesForMeetings(meetings, {
-                    e.key: LectureMode.exam,
-                  }).isNotEmpty),
+            RegExp(r'^(/.+|[^/]+/\d{4}-\d{2}-\d{2})$').hasMatch(e.key),
       );
+
+  /// Whether the exam under [key] takes the place of a class occurrence. A key
+  /// starting with `/`, or one whose block was since removed or moved to
+  /// another day, replaces nothing and the exam is only added. Read this way,
+  /// exam keys never need rewriting when the meetings change.
+  bool replacesOccurrence(String key) =>
+      !key.startsWith('/') &&
+      occurrenceOverridesForMeetings(meetings, {
+        key: LectureMode.exam,
+      }).isNotEmpty;
 
   /// A school course whose source publishes no weekday or time. It has no
   /// meetings, so it is listed apart from the weekly grid. Manual classes
@@ -325,35 +331,6 @@ class TimetableClass {
 
 Map<String, Object?> _examsJson(Map<String, ClassExam> exams) =>
     exams.map((k, v) => MapEntry(k, v.toJson()));
-
-/// [exams] kept for [meetings]. An exam whose replaced block was removed or
-/// moved to another weekday stays as an added exam rather than being lost.
-Map<String, ClassExam> examsForMeetings(
-  Iterable<ClassMeeting> meetings,
-  Map<String, ClassExam> exams,
-) {
-  final kept = <String, ClassExam>{};
-  final orphans = <MapEntry<String, ClassExam>>[];
-  for (final entry in exams.entries) {
-    if (entry.key.startsWith('/') ||
-        occurrenceOverridesForMeetings(meetings, {
-          entry.key: LectureMode.exam,
-        }).isNotEmpty) {
-      kept[entry.key] = entry.value;
-    } else {
-      orphans.add(entry);
-    }
-  }
-  // The old key is unique, so each orphan keeps its own entry.
-  for (final entry in orphans) {
-    var key = '/${entry.key}';
-    for (var n = 2; kept.containsKey(key); n++) {
-      key = '/${entry.key}#$n';
-    }
-    kept[key] = entry.value;
-  }
-  return kept;
-}
 
 class ClassOccurrence {
   const ClassOccurrence(

@@ -395,22 +395,9 @@ class TimetableSyncDocument {
             (courses.containsKey(key) || courseExams.containsKey(key)))
           key,
     };
-    // Local exams are fitted to the meetings (see [examsOf]); once the class
-    // itself changes, the stored keys may no longer fit, so store them as kept.
-    bool refitted(String key) =>
-        canonicalSyncJson(oldCourses[key]) !=
-            canonicalSyncJson(nextCourses[key]) &&
-        canonicalSyncJson(courseExams[key]?.value) !=
-            canonicalSyncJson(nextExams[key]);
     final changedExams = {...courseExams};
-    for (final key in {
-      ...oldExams.keys,
-      ...nextExams.keys,
-      ...restarted,
-      ...courseExams.keys,
-    }) {
+    for (final key in {...oldExams.keys, ...nextExams.keys, ...restarted}) {
       if (restarted.contains(key) ||
-          refitted(key) ||
           canonicalSyncJson(oldExams[key]) !=
               canonicalSyncJson(nextExams[key])) {
         changedExams[key] = TimetableSyncValue(
@@ -486,9 +473,9 @@ class TimetableSyncDocument {
     ];
   }
 
-  /// [course]'s exams in this document, fitted to its current meetings.
+  /// [course]'s exams in this document.
   Map<String, ClassExam> examsOf(TimetableClass course) =>
-      _syncedExams(course, courseExams[timetableCourseSyncKey(course)]?.value);
+      _readExams(courseExams[timetableCourseSyncKey(course)]?.value);
 
   Map<int, Map<String, String>> materializeNames() {
     final result = <int, Map<String, String>>{};
@@ -647,13 +634,11 @@ Map<String, ClassExam> _readExams(Object? value) => {
     ),
 };
 
-// The class may have changed on another device since the exams were written,
-// so exams of moved or removed blocks become exams that replace nothing.
-Map<String, ClassExam> _syncedExams(TimetableClass course, Object? value) =>
-    examsForMeetings(course.meetings, _readExams(value));
-
+// The class may have changed on another device since the exams were written;
+// an exam of a moved or removed block then replaces nothing (see
+// [TimetableClass.replacesOccurrence]) under its unchanged key.
 TimetableClass _withSyncedExams(TimetableClass course, Object? value) {
-  final exams = _syncedExams(course, value);
+  final exams = _readExams(value);
   if (exams.isEmpty && course.exams.isEmpty) return course;
   return TimetableClass.fromJson({
     ...course.toJson(),
