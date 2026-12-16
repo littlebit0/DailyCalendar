@@ -16,6 +16,7 @@ import '../settings/settings_repository.dart';
 import '../time/korea_time.dart';
 import 'notification_service.dart';
 import 'linux_notification_scheduler.dart';
+import 'morning_briefing_body.dart';
 import 'reminder_delivery_plan.dart';
 
 @immutable
@@ -787,17 +788,10 @@ class LocalNotificationService implements NotificationService {
     final tomorrow = wallClockOnDay(today, 1, 0, 0);
     final settings = _settingsRepository.load();
     final l10n = _localizations(settings);
-    final events =
-        (await _eventRepository.eventsInRange(
-            today,
-            tomorrow,
-          )).where((event) => !event.isDeleted && !event.completed).toList()
-          ..sort((a, b) {
-            if (a.allDay != b.allDay) {
-              return a.allDay ? -1 : 1;
-            }
-            return a.startAt.compareTo(b.startAt);
-          });
+    final events = remainingBriefingEvents(
+      await _eventRepository.eventsInRange(today, tomorrow),
+      briefingDate,
+    );
     if (events.isEmpty) {
       return l10n.text('오늘 등록된 일정이 없어요.');
     }
@@ -805,7 +799,7 @@ class LocalNotificationService implements NotificationService {
     const maxItems = 4;
     final visible = events
         .take(maxItems)
-        .map((event) => _briefingEventLabel(event, settings));
+        .map((event) => _briefingEventLabel(event, settings, today));
     final hiddenCount = events.length - maxItems;
     final suffix = hiddenCount > 0
         ? l10n.text(' 외 {count}개 더 있어요.', args: {'count': hiddenCount})
@@ -813,16 +807,18 @@ class LocalNotificationService implements NotificationService {
     return '${visible.join(' · ')}$suffix';
   }
 
-  String _briefingEventLabel(CalendarEvent event, AppSettings settings) {
+  String _briefingEventLabel(
+    CalendarEvent event,
+    AppSettings settings,
+    DateTime briefingDay,
+  ) {
     final title = _localizations(
       settings,
     ).eventTitle(event.title, holiday: event.holiday);
     if (event.allDay) {
       return '${_localizations(settings).text('종일')} $title';
     }
-    final hour = event.startAt.hour.toString().padLeft(2, '0');
-    final minute = event.startAt.minute.toString().padLeft(2, '0');
-    return '$hour:$minute $title';
+    return '${briefingTimeRange(event, briefingDay)} $title';
   }
 
   @override
