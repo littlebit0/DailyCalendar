@@ -499,6 +499,27 @@ void main() {
       expect(course.meetings.first.weekday, 2);
       expect(course.exams.keys, ['/mon/2026-10-19']);
       expect(course.isValid, isTrue);
+
+      // Every later edit of the class keeps the document and the saved class
+      // in step, also when the block moves back to the original day.
+      var doc = exam.merge(edit);
+      for (final meetings in [
+        const [_mon, _wed],
+        const [tue, _wed],
+        const [_mon, _wed],
+      ]) {
+        final before = only(doc);
+        final after = TimetableClass.fromJson({
+          ...before.toJson(),
+          'meetings': [for (final m in meetings) m.toJson()],
+        });
+        doc = change(doc, [before], [after], doc.latestChangedAt!.day + 1, 'b');
+        Map<String, Object?> json(Map<String, ClassExam> exams) =>
+            exams.map((k, v) => MapEntry(k, v.toJson()));
+        expect(json(doc.examsOf(after)), json(after.exams));
+        expect(json(only(doc).exams), json(after.exams));
+      }
+      expect(only(doc).exams.keys, ['/mon/2026-10-19']);
     });
 
     test('exams inside a course record of an earlier draft are moved out', () {

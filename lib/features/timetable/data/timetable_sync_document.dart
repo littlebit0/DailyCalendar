@@ -395,9 +395,22 @@ class TimetableSyncDocument {
             (courses.containsKey(key) || courseExams.containsKey(key)))
           key,
     };
+    // Local exams are fitted to the meetings (see [examsOf]); once the class
+    // itself changes, the stored keys may no longer fit, so store them as kept.
+    bool refitted(String key) =>
+        canonicalSyncJson(oldCourses[key]) !=
+            canonicalSyncJson(nextCourses[key]) &&
+        canonicalSyncJson(courseExams[key]?.value) !=
+            canonicalSyncJson(nextExams[key]);
     final changedExams = {...courseExams};
-    for (final key in {...oldExams.keys, ...nextExams.keys, ...restarted}) {
+    for (final key in {
+      ...oldExams.keys,
+      ...nextExams.keys,
+      ...restarted,
+      ...courseExams.keys,
+    }) {
       if (restarted.contains(key) ||
+          refitted(key) ||
           canonicalSyncJson(oldExams[key]) !=
               canonicalSyncJson(nextExams[key])) {
         changedExams[key] = TimetableSyncValue(
