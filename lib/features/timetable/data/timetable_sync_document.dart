@@ -106,7 +106,11 @@ class TimetableSyncDocument {
   // Older clients reject version 2 rather than silently repeating dated classes
   // every week or uploading a copy that dropped their date constraints, and
   // version 3 rather than showing a replaced class and dropping its exam.
-  int get schemaVersion => _minimumSchemaVersion == 3 || courseExams.isNotEmpty
+  // Deletion records alone do not need version 3: an older client that drops
+  // them on rewrite only loses protection against a stale exam, which the
+  // devices that wrote them restore on their next merge.
+  int get schemaVersion =>
+      _minimumSchemaVersion == 3 || _hasLiveExams(courseExams)
       ? 3
       : _minimumSchemaVersion == 2 ||
             courses.values.any(
@@ -205,7 +209,7 @@ class TimetableSyncDocument {
         'Dated or untimed classes require timetable sync version 2',
       );
     }
-    if (version != 3 && document.courseExams.isNotEmpty) {
+    if (version != 3 && _hasLiveExams(document.courseExams)) {
       throw const FormatException('Exams require timetable sync version 3');
     }
     return document;
@@ -379,21 +383,23 @@ class TimetableSyncDocument {
         if (course.exams.isNotEmpty)
           timetableCourseSyncKey(course): _examsValue(course),
     };
-    final changedExams = {...courseExams};
-    for (final key in {
-      ...oldExams.keys,
-      ...nextExams.keys,
-      // A course added again after its deletion starts a new exam history, so
-      // exams of the deleted course, here or still on another device, stay out.
+    // Deleting a course, or adding back one deleted before, starts a new exam
+    // history at this time: exams written before it, here or still on another
+    // device, stay out. A first add writes nothing, so two devices adding the
+    // same class do not erase each other's exams.
+    final restarted = {
+      for (final key in oldCourses.keys)
+        if (!nextCourses.containsKey(key)) key,
       for (final key in nextCourses.keys)
         if (!oldCourses.containsKey(key) &&
             (courses.containsKey(key) || courseExams.containsKey(key)))
           key,
-    }) {
-      if (canonicalSyncJson(oldExams[key]) !=
-              canonicalSyncJson(nextExams[key]) ||
-          (!oldCourses.containsKey(key) &&
-              (courses.containsKey(key) || courseExams.containsKey(key)))) {
+    };
+    final changedExams = {...courseExams};
+    for (final key in {...oldExams.keys, ...nextExams.keys, ...restarted}) {
+      if (restarted.contains(key) ||
+          canonicalSyncJson(oldExams[key]) !=
+              canonicalSyncJson(nextExams[key])) {
         changedExams[key] = TimetableSyncValue(
           nextExams[key],
           changedAt,
@@ -614,6 +620,9 @@ void _validateTerm(Object? year, Object? semester) {
     throw const FormatException('Invalid timetable term');
   }
 }
+
+bool _hasLiveExams(Map<String, TimetableSyncValue> exams) =>
+    exams.values.any((record) => record.value != null);
 
 Map<String, Object?> _examsValue(TimetableClass course) =>
     course.exams.map((key, exam) => MapEntry(key, exam.toJson()));

@@ -18,6 +18,8 @@ const _wed = ClassMeeting(
   endMinute: 600,
 );
 
+final _sourceKey = timetableCourseSyncKey(_course(sourceId: 'smu/1', id: 'x'));
+
 TimetableClass _course({
   String id = 'course',
   List<ClassMeeting> meetings = const [_mon, _wed],
@@ -356,6 +358,124 @@ void main() {
         'c',
       );
       expect(fresh.courseExams, isEmpty);
+    });
+
+    // Every time order of one device adding an exam, another deleting the
+    // class and adding it back, with the deleting device having seen the exam
+    // or not, merged in every order: an exam shows only on a live class and
+    // only when it is newer than the class's last deletion or re-add.
+    test('exam, deletion and re-add converge in every order', () {
+      final base = change(
+        const TimetableSyncDocument(),
+        [],
+        [_course()],
+        1,
+        'a',
+      );
+      List<List<T>> orders<T>(List<T> items) => items.length <= 1
+          ? [items]
+          : [
+              for (final item in items)
+                for (final rest in orders([...items]..remove(item)))
+                  [item, ...rest],
+            ];
+      for (final readd in [false, true]) {
+        for (final sees in [false, true]) {
+          for (final times in orders([2, 3, 4])) {
+            final tExam = times[0], tDelete = times[1], tReadd = times[2];
+            if (readd && tReadd < tDelete) continue;
+            final exam = change(base, [_course()], [withExam], tExam, 'a');
+            // Device b deletes (and maybe adds back) the class, having merged
+            // device a's document first when [sees] and the exam came earlier.
+            var b = base;
+            void act(int time, List<TimetableClass> after) {
+              if (sees && tExam < time) b = b.merge(exam);
+              b = change(b, b.materializeClasses(), after, time, 'b');
+            }
+
+            act(tDelete, []);
+            if (readd) act(tReadd, [_course()]);
+            // Device c never synced and adds the class itself after the deletion.
+            final c = change(
+              const TimetableSyncDocument(),
+              [],
+              [_course()],
+              tReadd,
+              'c',
+            );
+            final restart = readd ? tReadd : tDelete;
+            final label =
+                'readd=$readd sees=$sees exam=$tExam '
+                'delete=$tDelete readd=$tReadd';
+            if (!readd) {
+              // c's first add starts no new history: only the deletion counts.
+              for (final merged in [
+                exam.merge(b).merge(c),
+                c.merge(b).merge(exam),
+                b.merge(c).merge(exam),
+              ]) {
+                if (tReadd < tDelete) continue;
+                expect(
+                  only(merged).exams.isNotEmpty,
+                  tExam > tDelete,
+                  reason: '$label fresh add',
+                );
+              }
+            }
+            for (final merged in [exam.merge(b), b.merge(exam)]) {
+              final classes = merged.materializeClasses();
+              expect(classes.length, readd ? 1 : 0, reason: label);
+              if (readd) {
+                expect(
+                  classes.single.exams.isNotEmpty,
+                  tExam > restart,
+                  reason: label,
+                );
+              }
+              // Older clients never receive a document with a live exam.
+              if (merged.courseExams.values.any((r) => r.value != null)) {
+                expect(merged.schemaVersion, 3, reason: label);
+              }
+            }
+          }
+        }
+      }
+    });
+
+    test('two devices adding the same class keep each other\'s exams', () {
+      const source = 'smu/1';
+      final a0 = _course(id: _sourceKey, sourceId: source);
+      final aExam = a0.withExam('mon/2026-10-19', _exam);
+      final a = change(
+        change(const TimetableSyncDocument(), [], [a0], 1, 'a'),
+        [a0],
+        [aExam],
+        2,
+        'a',
+      );
+      // Device c never synced and adds the same class later.
+      final c = change(const TimetableSyncDocument(), [], [a0], 3, 'c');
+      for (final merged in [a.merge(c), c.merge(a)]) {
+        expect(only(merged).exams.keys, ['mon/2026-10-19']);
+      }
+    });
+
+    test('deleting or adding back a class alone keeps older clients', () {
+      final base = change(
+        const TimetableSyncDocument(),
+        [],
+        [_course()],
+        1,
+        'a',
+      );
+      final deleted = change(base, [_course()], [], 2, 'a');
+      final readded = change(deleted, [], [_course()], 3, 'a');
+      for (final doc in [deleted, readded]) {
+        expect(doc.courseExams, isNotEmpty);
+        expect(doc.schemaVersion, lessThan(3));
+        final json = doc.toJson();
+        expect(TimetableSyncDocument.fromJson(json).sameAs(doc), isTrue);
+      }
     });
 
     test('a block moved on another device keeps its exam as an added one', () {
