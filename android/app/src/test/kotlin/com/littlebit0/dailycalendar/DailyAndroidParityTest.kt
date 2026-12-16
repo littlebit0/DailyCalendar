@@ -190,8 +190,11 @@ class DailyAndroidParityTest {
         ))
         DailyWidgetActionReceiver().onReceive(context, DailyWidgetActionReceiver.toggleFillInIntent("one", true))
         val events = DailyAndroidWidgetStore.snapshot(context)!!.getJSONArray("todayEvents")
-        assertTrue(events.getJSONObject(0).getBoolean("completed"))
-        assertFalse(events.getJSONObject(1).getBoolean("completed"))
+        // The completed row moves below the open one (#1270).
+        assertEquals("two", events.getJSONObject(0).getString("id"))
+        assertFalse(events.getJSONObject(0).getBoolean("completed"))
+        assertEquals("one", events.getJSONObject(1).getString("id"))
+        assertTrue(events.getJSONObject(1).getBoolean("completed"))
         assertEquals(1, DailyAndroidWidgetStore.pendingTodoActions(context).size)
     }
 

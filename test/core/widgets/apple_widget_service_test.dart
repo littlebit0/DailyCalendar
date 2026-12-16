@@ -44,9 +44,10 @@ void main() {
 
     final todayEvents = (snapshot['todayEvents']! as List)
         .cast<Map<String, Object?>>();
-    expect(todayEvents.map((event) => event['title']), ['회의', '노출되면 안 되는 일정']);
-    expect(todayEvents.first['eventId'], 'meeting');
-    expect(todayEvents.first['completed'], isTrue);
+    // A completed event goes last, as in the app's lists (#1270).
+    expect(todayEvents.map((event) => event['title']), ['노출되면 안 되는 일정', '회의']);
+    expect(todayEvents.last['eventId'], 'meeting');
+    expect(todayEvents.last['completed'], isTrue);
     final scheduleEvents = (snapshot['scheduleEvents']! as List)
         .cast<Map<String, Object?>>();
     expect(scheduleEvents, hasLength(3));

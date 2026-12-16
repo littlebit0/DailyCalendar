@@ -1305,9 +1305,11 @@ void main() {
       ['from-another-device'],
     );
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    // #1270: the dragged event is completed, so it stays below the open one.
+    // The saved order above still applies once it is reopened.
     expect(
       tester.getTopLeft(secondDrag).dy,
-      lessThan(tester.getTopLeft(firstDrag).dy),
+      greaterThan(tester.getTopLeft(firstDrag).dy),
     );
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox.shrink());
