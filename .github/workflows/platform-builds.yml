@@ -259,6 +259,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      # windows-latest 이미지에 unzip이 없어 flutter-action의 SDK 압축 해제가 실패한다.
+      - name: Install unzip
+        run: choco install unzip -y --no-progress
+
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
