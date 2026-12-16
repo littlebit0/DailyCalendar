@@ -3,6 +3,7 @@ import 'dart:ui' show Offset;
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/recurrence_rule.dart';
+import 'calendar_event_span.dart';
 
 typedef CalendarEventDropCallback =
     Future<void> Function(
@@ -41,6 +42,19 @@ bool calendarEventCanMove(CalendarEvent event) {
       !event.systemEvent &&
       !event.holiday &&
       event.lms == null;
+}
+
+/// Whether [event] may be dropped on [targetDate]. LMS, holiday and
+/// lecture-mode rows keep their date and time, but can still be reordered
+/// within a day they are listed on.
+bool calendarEventCanDropOnDate(CalendarEvent event, DateTime targetDate) {
+  if (calendarEventCanMove(event)) return true;
+  final dayStart = DateTime(targetDate.year, targetDate.month, targetDate.day);
+  return calendarEventListedOnDay(
+    event,
+    dayStart,
+    shiftCalendarDateByDays(dayStart, 1),
+  );
 }
 
 CalendarEvent shiftCalendarEventToDate(

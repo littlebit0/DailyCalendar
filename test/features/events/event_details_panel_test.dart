@@ -871,7 +871,11 @@ void main() {
           .read(appSettingsProvider)
           .calendarManualEventOrders[calendarDateKey(day)]!
           .eventKeys;
-      expect(keys, [a, c, b].map(calendarEventOrderKey).toList());
+      // The lecture-mode row keeps its place too (#1275).
+      expect(keys, [
+        'timetable/class/m/2026-07-20',
+        ...[a, c, b].map(calendarEventOrderKey),
+      ]);
     });
 
     /// A host whose view [show] can remove while the scope stays alive.
@@ -957,6 +961,39 @@ void main() {
         [calendarEventOrderKey(repository.event)],
       );
       expect(sync.settingsBackups, 1);
+    });
+
+    testWidgets('a fixed event reorders its own day but never moves (#1275)', (
+      tester,
+    ) async {
+      final event = _event().copyWith(readOnly: true);
+      final repository = _SingleEventRepository(event);
+      final (context, ref, settings) = await pumpRemovableHost(
+        tester,
+        repository,
+        ValueNotifier(true),
+        _NoopSyncService(),
+      );
+      final day = DateUtils.dateOnly(event.startAt);
+      final next = DateTime(day.year, day.month, day.day + 1);
+
+      await debugDropCalendarEventOnDate(context, ref, event, next);
+      await tester.pumpAndSettle();
+      expect(repository.writes, 0);
+      expect(
+        settings.load().calendarManualEventOrders[calendarDateKey(next)],
+        isNull,
+      );
+
+      await debugDropCalendarEventOnDate(context, ref, event, day);
+      await tester.pumpAndSettle();
+      expect(repository.writes, 0);
+      expect(
+        settings.load().calendarManualEventOrders[calendarDateKey(day)]
+            ?.eventKeys
+            .first,
+        calendarEventOrderKey(event),
+      );
     });
 
     testWidgets('a range editor saves after its page is removed (#966)', (

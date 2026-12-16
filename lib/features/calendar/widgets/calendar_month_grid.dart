@@ -1035,10 +1035,7 @@ class _WeekRowState extends State<_WeekRow> {
                               segment.event,
                               widget.draggedEvent,
                             ) &&
-                            widget.onEventDropped != null &&
-                            !segment.event.readOnly &&
-                            !segment.event.systemEvent &&
-                            !segment.event.holiday,
+                            widget.onEventDropped != null,
                         preview: _sameDraggedEvent(
                           segment.event,
                           widget.draggedEvent,
@@ -1635,7 +1632,7 @@ class _CalendarEventDropTargetState extends State<_CalendarEventDropTarget> {
     }
     return DragTarget<CalendarEventDragPayload>(
       onWillAcceptWithDetails: (details) {
-        if (!calendarEventCanMove(details.data.event)) {
+        if (!calendarEventCanDropOnDate(details.data.event, widget.day)) {
           return false;
         }
         _updateHover(details.data.event, details.offset);
