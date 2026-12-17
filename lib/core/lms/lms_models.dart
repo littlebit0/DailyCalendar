@@ -12,6 +12,31 @@ class LmsHtmlPage {
 
 String normalizeLmsOwner(String owner) => owner.trim().toLowerCase();
 
+// Only formats verified with real course names; anything else stays as is.
+final _lmsCourseTitlePatterns = [
+  // SMU: `[천안] 회로망론Ⅰ (HBJN2149 (1)) [2학기]`, optionally a trailing `NEW`.
+  RegExp(
+    r'^\[[^\[\]]+\]\s*(.+?)\s*\([A-Z]{2,}\d{3,}\s*\(\d+\)\)\s*\[[^\[\]]*학기\]\s*(?:NEW)?$',
+  ),
+  // Gachon: `드론과 로보틱스 (14189_001)`.
+  RegExp(r'^(.+?)\s*\(\d{4,}_\d{2,}\)$'),
+];
+
+/// The course name without campus, course code/section and semester labels.
+/// Returns [title] unchanged for unrecognized formats or an empty result.
+String lmsShortCourseTitle(String title) {
+  final raw = title.trim();
+  for (final pattern in _lmsCourseTitlePatterns) {
+    final name = pattern.firstMatch(raw)?.group(1)?.trim();
+    if (name != null && name.isNotEmpty) return name;
+  }
+  return raw;
+}
+
+/// Calendar title of an LMS activity: `과목명 활동명`.
+String lmsEventTitle(String courseTitle, String activityTitle) =>
+    '${lmsShortCourseTitle(courseTitle)} $activityTitle';
+
 /// School source data and explicit personal completion travel with the event.
 /// Fetch timestamps and credentials belong only to the device connection.
 class LmsEventMetadata {

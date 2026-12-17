@@ -95,15 +95,25 @@ class LmsEventStatus extends ConsumerWidget {
         : Theme.of(context).textTheme.bodyMedium;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: compact ? 2 : 8),
-      child: Semantics(
-        label: spoken.join(', '),
-        excludeSemantics: true,
-        child: Text(
-          parts.join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: style,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // The title shows a shortened course name; the detail view keeps
+          // the school's full one (#1276).
+          if (!compact && metadata.courseTitle.trim().isNotEmpty)
+            Text(metadata.courseTitle),
+          Semantics(
+            label: spoken.join(', '),
+            excludeSemantics: true,
+            child: Text(
+              parts.join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ],
       ),
     );
   }

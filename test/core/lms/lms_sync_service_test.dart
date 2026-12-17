@@ -215,7 +215,7 @@ class _Harness {
     );
     return CalendarEvent(
       id: LmsSyncService.eventId(metadata),
-      title: '[수업 8001] 과제 1',
+      title: '수업 8001 과제 1',
       startAt: metadata.dueAt!.toLocal(),
       endAt: metadata.dueAt!.toLocal(),
       allDay: false,
@@ -543,7 +543,7 @@ void main() {
     }
 
     List<CalendarEvent> lectures(String title) => h.repository.events.values
-        .where((e) => !e.isDeleted && e.title == '[수업 8001] $title')
+        .where((e) => !e.isDeleted && e.title == '수업 8001 $title')
         .toList();
 
     test(
@@ -563,6 +563,42 @@ void main() {
           kept.single.lms!.dueAt,
           DateTime.fromMillisecondsSinceEpoch(extended * 1000, isUtc: true),
         );
+      },
+    );
+
+    test(
+      'a lecture saved under the legacy bracket title still matches',
+      () async {
+        final original = await storeRecovered();
+        h.repository.events[original.id] = original.copyWith(
+          title: '[수업 8001] 미학습 자료',
+        );
+        h.pages['/report/ubcompletion/user_progress.php'] = _learning
+            .replaceFirst('</tbody>', '${learnedRow('9999')}</tbody>');
+        await h.service.refresh(force: true);
+        final kept = lectures('미학습 자료');
+        expect(kept, hasLength(1));
+        expect(kept.single.id, original.id);
+        expect(kept.single.memo, '개인 메모');
+        expect(kept.single.completed, isTrue);
+      },
+    );
+
+    test(
+      'a legacy lecture title stored with a NEW course badge still matches',
+      () async {
+        final original = await storeRecovered();
+        h.repository.events[original.id] = original.copyWith(
+          title: '[수업 8001 NEW] 미학습 자료',
+          lms: original.lms!.copyWith(courseTitle: '수업 8001 NEW'),
+        );
+        h.pages['/report/ubcompletion/user_progress.php'] = _learning
+            .replaceFirst('</tbody>', '${learnedRow('9999')}</tbody>');
+        await h.service.refresh(force: true);
+        final kept = lectures('미학습 자료');
+        expect(kept, hasLength(1));
+        expect(kept.single.id, original.id);
+        expect(kept.single.memo, '개인 메모');
       },
     );
 
@@ -730,7 +766,7 @@ void main() {
           .replaceFirst('</tbody>', '${learnedRow('9999')}</tbody>');
       await h.service.refresh(force: true);
       final renamed = h.repository.events[other.id]!;
-      expect(renamed.title, '[수업 8001] 미학습 자료');
+      expect(renamed.title, '수업 8001 미학습 자료');
       expect(renamed.memo, isNull);
       final kept = h.repository.events[original.id]!;
       expect(kept.lms!.activityId, 'report:cm:vod:7001');
@@ -750,7 +786,7 @@ void main() {
           );
       await h.service.refresh(force: true);
       final renamed = h.repository.events[original.id]!;
-      expect(renamed.title, '[수업 8001] 개명 자료');
+      expect(renamed.title, '수업 8001 개명 자료');
       expect(renamed.memo, '개인 메모');
       final added = lectures('미학습 자료').single;
       expect(added.id, isNot(original.id));
@@ -1195,7 +1231,7 @@ void main() {
       final result = await h.service.refresh(force: true);
       final updated = h.repository.events[event.id]!;
       expect(result!.updated, 1);
-      expect(updated.title, '[수업 8001] 변경된 과제');
+      expect(updated.title, '수업 8001 변경된 과제');
       expect(updated.lms!.dueAt, DateTime.utc(2026, 9, 8));
       expect(updated.lms!.submissionStatus, '제출 완료');
       expect(updated.memo, '내 메모');
@@ -1204,6 +1240,36 @@ void main() {
       expect(updated.reminderMinutesBeforeList, [15, 60]);
       expect(updated.completed, isTrue);
       expect(updated.showDday, isTrue);
+    },
+  );
+
+  test(
+    'a legacy bracket title is shortened once with the same id (#1276)',
+    () async {
+      await h.service.refresh();
+      final event = h.repository.events.values.singleWhere(
+        (event) => event.lms!.activityType == 'assignment',
+      );
+      await h.commands.setCompleted(event, true);
+      h.repository.events[event.id] = h.repository.events[event.id]!.copyWith(
+        title: '[수업 8001] 과제 1',
+        memo: '내 메모',
+        reminderMinutesBeforeList: [15, 60],
+      );
+      final before = h.repository.saves;
+      var result = await h.service.refresh(force: true);
+      final updated = h.repository.events[event.id]!;
+      expect(result!.updated, 1);
+      expect(h.repository.saves - before, 1);
+      expect(updated.title, '수업 8001 과제 1');
+      expect(updated.lms!.courseTitle, '수업 8001');
+      expect(updated.memo, '내 메모');
+      expect(updated.reminderMinutesBeforeList, [15, 60]);
+      expect(updated.completed, isTrue);
+      final saves = h.repository.saves;
+      result = await h.service.refresh(force: true);
+      expect(result!.updated, 0);
+      expect(h.repository.saves, saves);
     },
   );
 
@@ -1786,11 +1852,70 @@ void main() {
         expect(quizDetails() - before, 1);
         expect(h.repository.saves - saves, 1);
         final frozen = byActivity('assignment', '9001');
-        expect(frozen.title, '[수업 8001] 과제 1');
+        expect(frozen.title, '수업 8001 과제 1');
         expect(frozen.lms!.submissionStatus, '제출 완료');
         expect(frozen.memo, '내 메모');
         expect(byActivity('quiz', '9001').completed, isTrue);
         expect(byActivity('quiz', '9002').completed, isFalse);
+      },
+    );
+
+    test(
+      'a frozen past item under the legacy bracket title gets only the short title once (#1276)',
+      () async {
+        h.now = DateTime.utc(2026, 9, 20);
+        h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+        await h.service.refresh();
+        final assignment = byActivity('assignment', '9001');
+        expect(assignment.lms!.pastFinalSyncCount, 1);
+        h.repository.events[assignment.id] = assignment.copyWith(
+          title: '[수업 8001] 과제 1',
+          memo: '내 메모',
+        );
+        h.now = h.now.add(const Duration(minutes: 6));
+        h.pages['/mod/assign/index.php'] = h.pages['/mod/assign/index.php']!
+            .replaceFirst('미제출', '제출 완료');
+        final saves = h.repository.saves;
+        var result = await h.service.refresh(force: true);
+        expect(result!.updated, 1);
+        expect(h.repository.saves - saves, 1);
+        final renamed = byActivity('assignment', '9001');
+        expect(renamed.id, assignment.id);
+        expect(renamed.title, '수업 8001 과제 1');
+        expect(renamed.memo, '내 메모');
+        // Status stays frozen at the final sync.
+        expect(renamed.lms!.submissionStatus, assignment.lms!.submissionStatus);
+        expect(renamed.completed, assignment.completed);
+
+        h.now = h.now.add(const Duration(minutes: 6));
+        result = await h.service.refresh(force: true);
+        expect(result!.updated, 0);
+        expect(h.repository.saves - saves, 1);
+      },
+    );
+
+    test(
+      'the frozen title change keeps a completed item the user unchecked (#1276)',
+      () async {
+        h.now = DateTime.utc(2026, 9, 20);
+        h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+        await h.service.refresh();
+        final quiz = byActivity('quiz', '9001');
+        expect(quiz.lms!.pastFinalSyncCount, 1);
+        expect(quiz.completed, isTrue);
+        final course = quiz.lms!.courseTitle;
+        h.repository.events[quiz.id] = quiz.copyWith(
+          title: '[$course] ${quiz.title.substring(course.length + 1)}',
+          completed: false,
+          lms: quiz.lms!.copyWith(manuallyCompleted: false),
+        );
+        h.now = h.now.add(const Duration(minutes: 6));
+        final result = await h.service.refresh(force: true);
+        expect(result!.updated, 1);
+        final renamed = byActivity('quiz', '9001');
+        expect(renamed.title, quiz.title);
+        expect(renamed.completed, isFalse);
+        expect(renamed.lms!.sourceCompleted, quiz.lms!.sourceCompleted);
       },
     );
 

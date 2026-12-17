@@ -123,8 +123,10 @@ void main() {
       ),
       findsOneWidget,
     );
-    final text = tester.widget<Text>(find.byType(Text));
+    final text = tester.widget<Text>(find.textContaining('과제 ·'));
     expect(text.maxLines, 1);
+    // The full course name stays in the detail view (#1276).
+    expect(find.text('강좌'), findsOneWidget);
   });
 
   testWidgets('quick view shows only the kind and submission status', (
@@ -135,6 +137,7 @@ void main() {
     controller.sync.notifyListeners();
     await tester.pump();
     expect(find.text('과제 · 미제출'), findsOneWidget);
+    expect(find.text('강좌'), findsNothing);
   });
 
   testWidgets(
