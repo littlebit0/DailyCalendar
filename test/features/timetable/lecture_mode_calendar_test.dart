@@ -149,9 +149,9 @@ void main() {
         expect(find.textContaining('자료구조'), findsNothing);
 
         for (final (mode, title) in [
-          (LectureMode.video, '자료구조 영상 강의'),
-          (LectureMode.cancelled, '자료구조 휴강'),
-          (LectureMode.liveOnline, '자료구조 실시간 비대면 강의'),
+          (LectureMode.video, '자료구조 10주차 영상 강의'),
+          (LectureMode.cancelled, '자료구조 10주차 휴강'),
+          (LectureMode.liveOnline, '자료구조 10주차 실시간 비대면 강의'),
         ]) {
           await store.setOverride('class', 'm', _today, mode);
           await tester.pumpAndSettle();
@@ -159,7 +159,7 @@ void main() {
         }
         expect(tester.takeException(), isNull);
 
-        await tester.tap(find.text('자료구조 실시간 비대면 강의'));
+        await tester.tap(find.text('자료구조 10주차 실시간 비대면 강의'));
         await tester.pumpAndSettle();
         expect(find.text('이번 수업 방식'), findsOneWidget);
         await tester.tap(find.text('닫기'));
@@ -173,7 +173,7 @@ void main() {
         expect(find.textContaining('자료구조'), findsNothing);
         container.read(calendarSearchQueryProvider.notifier).state = '';
         await tester.pumpAndSettle();
-        expect(find.text('자료구조 실시간 비대면 강의'), findsOneWidget);
+        expect(find.text('자료구조 10주차 실시간 비대면 강의'), findsOneWidget);
 
         await store.setOverride('class', 'm', _today, null);
         await tester.pumpAndSettle();
@@ -181,7 +181,7 @@ void main() {
 
         await store.setOverride('class', 'm', _today, LectureMode.video);
         await tester.pumpAndSettle();
-        expect(find.text('자료구조 영상 강의'), findsOneWidget);
+        expect(find.text('자료구조 10주차 영상 강의'), findsOneWidget);
         await store.remove('class');
         await tester.pumpAndSettle();
         expect(find.textContaining('자료구조'), findsNothing);
@@ -217,7 +217,7 @@ void main() {
       ),
     );
     final event = shown.single;
-    expect(event.title, '자료구조 휴강');
+    expect(event.title, '자료구조 10주차 휴강');
     expect(event.readOnly && event.systemEvent, isTrue);
     expect(isTimetableProjection(event), isTrue);
     expect(calendarEventCanMove(event), isFalse);
@@ -250,12 +250,12 @@ void main() {
       ),
     );
     await pump(false);
-    expect(rendered.single.title, '자료구조');
+    expect(rendered.single.title, '자료구조 10주차');
     await store.setOverride('class', 'm', _today, LectureMode.cancelled);
     await tester.pump();
     expect(rendered, isEmpty);
     await pump(true);
-    expect(rendered.single.title, '자료구조 휴강');
+    expect(rendered.single.title, '자료구조 10주차 휴강');
   });
 
   for (final (platform, size) in [
@@ -305,7 +305,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(MonthCalendarPage)),
       );
-      const title = '자료구조 영상 강의';
+      final title = RegExp(r'^자료구조 \d+주차 영상 강의');
 
       Future<void> show(CalendarViewMode mode, WeekDayLayoutMode layout) async {
         container.read(calendarViewModeProvider.notifier).state = mode;
@@ -331,7 +331,7 @@ void main() {
         expect(
           find.descendant(
             of: timeline,
-            matching: find.textContaining(RegExp(r'^자료구조($|\n)')),
+            matching: find.textContaining(RegExp(r'^자료구조 \d+주차($|\n)')),
           ),
           findsNothing,
         );
@@ -339,9 +339,9 @@ void main() {
 
       await store.setOverride('class', 'm', today, null);
       await tester.pumpAndSettle();
-      expect(find.text(title), findsNothing);
+      expect(find.textContaining(title), findsNothing);
       await show(CalendarViewMode.month, WeekDayLayoutMode.list);
-      expect(find.text(title), findsNothing);
+      expect(find.textContaining(title), findsNothing);
       expect(find.textContaining('자료구조'), findsNothing);
       expect(tester.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
