@@ -514,3 +514,47 @@ List<ClassOccurrence> classOccurrences(
           course.examOccurrence(entry.key),
     ],
 ];
+
+/// Week number in [period] counted by Monday–Sunday weeks, the week holding
+/// the first day being week 1. Null when [date] is outside [period].
+int? timetableWeekNumber(TimetablePeriod period, DateTime date) {
+  if (!period.contains(date)) return null;
+  // UTC days keep the count exact across daylight-saving changes.
+  int mondayIndex(DateTime d) {
+    final day = DateTime.utc(d.year, d.month, d.day);
+    return day.millisecondsSinceEpoch ~/ Duration.millisecondsPerDay -
+        (d.weekday - 1);
+  }
+
+  return (mondayIndex(date) - mondayIndex(period.start)) ~/ 7 + 1;
+}
+
+/// '3' for a once-a-week class or '3-2' for its second class day that week.
+/// Every class day of the full Monday–Sunday week counts, including cancelled
+/// ones and days before the term starts, so the order stays fixed.
+String? classWeekLabel(ClassOccurrence occurrence, TimetablePeriod? period) {
+  if (period == null) return null;
+  final week = timetableWeekNumber(period, occurrence.date);
+  if (week == null) return null;
+  final date = occurrence.date;
+  // One class day is one session (#1277 merges a day's blocks in calendars).
+  final days = [
+    for (var i = 0; i < 7; i++)
+      if (occurrence.course
+          .meetingsOn(
+            DateTime(date.year, date.month, date.day - date.weekday + 1 + i),
+          )
+          .isNotEmpty)
+        i,
+  ];
+  final session = days.indexOf(date.weekday - 1);
+  // An exam counts as a session only when it replaces the class day it sits
+  // on; one moved to another day or added apart shows just the week.
+  final examKey = occurrence.examKey;
+  final replacesItsDay =
+      examKey == null ||
+      (!examKey.startsWith('/') &&
+          examKey.endsWith('/${timetableDateKey(date)}'));
+  if (days.length < 2 || session < 0 || !replacesItsDay) return '$week';
+  return '$week-${session + 1}';
+}

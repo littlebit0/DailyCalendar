@@ -285,12 +285,13 @@ void main() {
         .where((event) => event.id != personal.id)
         .toList();
     expect(projected.map((e) => '${e.title}/${timetableDateKey(e.startAt)}'), [
-      'spring/2026-03-03',
-      'spring/2026-06-22',
-      'fall/2026-09-01',
-      'fall/2026-12-21',
-      'winter/2026-12-22',
-      'winter/2027-01-08',
+      // A weekday-daily class: the term's first Tuesday is week 1's 2nd meeting.
+      'spring 1-2주차/2026-03-03',
+      'spring 17-1주차/2026-06-22',
+      'fall 1-2주차/2026-09-01',
+      'fall 17-1주차/2026-12-21',
+      'winter 1-2주차/2026-12-22',
+      'winter 3-5주차/2027-01-08',
     ]);
     expect(rendered.first, same(personal));
     expect(projected.every((e) => e.readOnly && e.systemEvent), isTrue);
