@@ -67,6 +67,45 @@ void main() {
       expect(other.map((o) => o.meeting.id), ['mon', 'wed']);
     });
 
+    test('an exam on one block replaces the whole class day (#1277)', () {
+      const later = ClassMeeting(
+        id: 'mon2',
+        weekday: 1,
+        startMinute: 660,
+        endMinute: 720,
+      );
+      final monday = DateTime(2026, 10, 19);
+      final twoBlocks = _course(
+        meetings: const [_mon, later, _wed],
+      ).withOverride(later, monday, LectureMode.video);
+      final withExam = twoBlocks.withExam(
+        'mon/2026-10-19',
+        const ClassExam(date: '2026-10-19', startMinute: 540, endMinute: 600),
+      );
+      expect(withExam.overrides, isEmpty);
+      expect(withExam.modeOn(later, monday), LectureMode.exam);
+      final day = classOccurrences([withExam], [monday]);
+      expect(day.map((o) => o.examKey), ['mon/2026-10-19']);
+      // An added exam on a class day stays apart from the merged class.
+      final added = twoBlocks
+          .withOverride(later, monday, null)
+          .withExam(
+            '/a',
+            const ClassExam(
+              date: '2026-10-19',
+              startMinute: 800,
+              endMinute: 860,
+            ),
+          );
+      final merged = mergeClassDays(classOccurrences([added], [monday]));
+      expect(merged.map((o) => o.examKey), [null, '/a']);
+      expect(merged.first.meetings.map((m) => m.id), ['mon', 'mon2']);
+      // A mode change on any block ends the day's exam.
+      final restored = withExam.withOverride(later, monday, null);
+      expect(restored.exams, isEmpty);
+      expect(classOccurrences([restored], [monday]).length, 2);
+    });
+
     test('the exam appears on its own date, outside the period', () {
       final exam = classOccurrences([course], [DateTime(2026, 12, 24)]).single;
       expect(exam.mode, LectureMode.exam);

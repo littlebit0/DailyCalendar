@@ -43,6 +43,8 @@ List<CalendarEvent> filterVisibleCalendarEvents(
       event.url,
       event.weather,
       event.category.label,
+      // The title keeps only the short course name (#1276).
+      event.lms?.courseTitle,
     ].whereType<String>().join(' ').toLowerCase();
     return searchable.contains(query);
   });

@@ -664,11 +664,13 @@ Future<void> showClassOccurrence(
               Localizations.localeOf(context).toLanguageTag(),
             ).format(occurrence.date),
           ),
-          Text(
-            '${_detailTime(context, occurrence.meeting.startMinute)} – ${_detailTime(context, occurrence.meeting.endMinute)}',
-          ),
-          if (occurrence.meeting.classroom.isNotEmpty)
-            Text(occurrence.meeting.classroom),
+          // A merged class day lists each block (#1277).
+          for (final meeting in occurrence.meetings) ...[
+            Text(
+              '${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
+            ),
+            if (meeting.classroom.isNotEmpty) Text(meeting.classroom),
+          ],
           if (occurrence.course.professor.isNotEmpty)
             Text(occurrence.course.professor),
           Text(context.tr(lectureModeLabel(occurrence.mode))),
@@ -788,13 +790,8 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
   bool get _replaces => widget.meeting != null && widget.date != null;
   late var _selected = _exam != null || !_replaces
       ? LectureMode.exam.name
-      : widget
-                .course
-                .overrides[widget.course.overrideKey(
-                  widget.meeting!,
-                  widget.date!,
-                )]
-                ?.name ??
+      // The change applies to the whole class day (#1277).
+      : widget.course.dayOverride(widget.meeting!, widget.date!)?.name ??
             'default';
   late var _examDate =
       _exam?.day ?? widget.date ?? DateUtils.dateOnly(DateTime.now());

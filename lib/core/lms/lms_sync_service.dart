@@ -999,17 +999,20 @@ class LmsSyncService extends ChangeNotifier {
       if (due == null) continue;
       var activityId = activity.id;
       if (activity.type == 'lecture') {
-        final title = '[${activity.course.title}] ${activity.title}';
+        final title = lmsEventTitle(activity.course.title, activity.title);
         final sameTitle = previous.where((event) {
           final source = event.lms;
-          return source != null &&
-              !event.isDeleted &&
+          if (source == null) return false;
+          // Events saved before the short title format (#1276) still match,
+          // built from the stored course name: it may still carry `NEW`.
+          final legacyTitle = '[${source.courseTitle}] ${activity.title}';
+          return !event.isDeleted &&
               source.schoolId == session.schoolId &&
               source.ownerId == session.ownerId &&
               source.lmsUserId == session.lmsUserId &&
               source.courseId == activity.course.id &&
               source.activityType == 'lecture' &&
-              event.title == title;
+              (event.title == title || event.title == legacyTitle);
         }).toList();
         final aliases = sameTitle.where((event) {
           final source = event.lms!;
@@ -1069,7 +1072,7 @@ class LmsSyncService extends ChangeNotifier {
       candidates.add(
         CalendarEvent(
           id: eventId(metadata),
-          title: '[${activity.course.title}] ${activity.title}',
+          title: lmsEventTitle(activity.course.title, activity.title),
           startAt: due.toLocal(),
           endAt: due.toLocal(),
           allDay: false,
@@ -1115,6 +1118,21 @@ class LmsSyncService extends ChangeNotifier {
         if (local.lms != null &&
             isFinalizedPast(local.lms!, now) &&
             isPastDay(incoming.lms!.dueAt!, now)) {
+          // A frozen item still under the bracket title from before #1276
+          // takes only the short title, once; its status stays frozen.
+          final course = incoming.lms!.courseTitle;
+          final activity = incoming.title.substring(
+            lmsShortCourseTitle(course).length + 1,
+          );
+          final stored = local.lms?.courseTitle ?? course;
+          if (!local.isDeleted &&
+              (local.title == '[$course] $activity' ||
+                  local.title == '[$stored] $activity')) {
+            // Keep the completion and school status stored at write time, so
+            // a user's unchecked state is not recomputed from the school's.
+            keepStatusIds.add(incoming.id);
+            return local.copyWith(title: incoming.title);
+          }
           frozen.add(incoming.id);
           unchanged.add(incoming.id);
           return null;

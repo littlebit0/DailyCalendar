@@ -217,43 +217,85 @@ class TimetableClass {
       meetings.isEmpty && sourceType == 'universityDataset' && sourceId != null;
   String overrideKey(ClassMeeting meeting, DateTime date) =>
       '${meeting.id}/${timetableDateKey(date)}';
+
+  /// Meetings of this class on [date]; one class day may span several blocks.
+  Iterable<ClassMeeting> meetingsOn(DateTime date) =>
+      meetings.where((m) => m.occursOn(date));
+
+  /// The exam that replaces the class day of [meeting] on [date]: an exam on
+  /// any block replaces the whole day, like a mode change (#1277).
+  String? dayExamKey(ClassMeeting meeting, DateTime date) => {
+    meeting,
+    ...meetingsOn(date),
+  }.map((m) => overrideKey(m, date)).where(exams.containsKey).firstOrNull;
+
+  /// One mode per class day (#1277). Blocks saved apart by older versions or
+  /// published sources are unified to the mode that keeps the class attended:
+  /// enum order (대면 → 실시간 → 영상 → 휴강), so a stray 휴강 never hides a class.
   LectureMode modeOn(ClassMeeting meeting, DateTime date) {
-    final key = overrideKey(meeting, date);
-    return exams.containsKey(key)
-        ? LectureMode.exam
-        : overrides[key] ?? defaultMode;
+    if (dayExamKey(meeting, date) != null) return LectureMode.exam;
+    LectureMode? best;
+    for (final m in {meeting, ...meetingsOn(date)}) {
+      final mode = overrides[overrideKey(m, date)] ?? defaultMode;
+      if (best == null || mode.index < best.index) best = mode;
+    }
+    return best!;
   }
 
-  /// Sets the plain mode of one occurrence, ending an exam that replaced it.
+  /// The day's explicit change, or null when every block uses the default.
+  LectureMode? dayOverride(ClassMeeting meeting, DateTime date) =>
+      {
+        meeting,
+        ...meetingsOn(date),
+      }.any((m) => overrides.containsKey(overrideKey(m, date)))
+      ? modeOn(meeting, date)
+      : null;
+
+  /// Applies [mode] to every block of the class day, keeping the per-block
+  /// `meetingId/date` storage so older versions and sync read it unchanged.
+  /// It ends an exam that replaced the day.
   TimetableClass withOverride(
     ClassMeeting meeting,
     DateTime date,
     LectureMode? mode,
   ) {
     final next = {...overrides};
-    final key = overrideKey(meeting, date);
-    if (mode == null) {
-      next.remove(key);
-    } else {
-      next[key] = mode;
+    final nextExams = {...exams};
+    for (final m in {meeting, ...meetingsOn(date)}) {
+      final key = overrideKey(m, date);
+      nextExams.remove(key);
+      if (mode == null) {
+        next.remove(key);
+      } else {
+        next[key] = mode;
+      }
     }
     return TimetableClass.fromJson({
       ...toJson(),
       'overrides': next.map((k, v) => MapEntry(k, v.name)),
-      'exams': _examsJson({...exams}..remove(key)),
+      'exams': _examsJson(nextExams),
     });
   }
 
-  /// Replaces the occurrence [key] by [exam] (null restores it), or for a
-  /// key starting with `/` sets or removes an exam that replaces nothing.
+  /// Replaces the class day of occurrence [key] by [exam] (null restores it),
+  /// clearing the day's mode changes, or for a key starting with `/` sets or
+  /// removes an exam that replaces nothing.
   TimetableClass withExam(String key, ClassExam? exam) {
     final next = {...exams}..remove(key);
     if (exam != null) next[key] = exam;
+    final slash = key.lastIndexOf('/');
+    final day = key.startsWith('/')
+        ? null
+        : DateTime.tryParse(key.substring(slash + 1));
+    final dayKeys = {
+      key,
+      if (day != null)
+        for (final m in meetingsOn(day)) overrideKey(m, day),
+    };
     return TimetableClass.fromJson({
       ...toJson(),
-      'overrides': ({
-        ...overrides,
-      }..remove(key)).map((k, v) => MapEntry(k, v.name)),
+      'overrides': ({...overrides}..removeWhere((k, _) => dayKeys.contains(k)))
+          .map((k, v) => MapEntry(k, v.name)),
       'exams': _examsJson(next),
     });
   }
@@ -339,32 +381,84 @@ class ClassOccurrence {
     this.meeting,
     this.date,
     this.mode, {
+    List<ClassMeeting>? meetings,
     this.examKey,
-  });
+  }) : _meetings = meetings;
   final TimetableClass course;
+
+  /// The first block; [meetings] holds every block of a merged class day.
   final ClassMeeting meeting;
   final DateTime date;
   final LectureMode mode;
+  final List<ClassMeeting>? _meetings;
+  List<ClassMeeting> get meetings => _meetings ?? [meeting];
 
   /// The [TimetableClass.exams] key of an exam occurrence.
   final String? examKey;
   String get id => examKey != null
       ? 'timetable/${course.id}/exam/$examKey'
       : 'timetable/${course.id}/${meeting.id}/${timetableDateKey(date)}';
+  int get startMinute =>
+      meetings.map((m) => m.startMinute).reduce((a, b) => a < b ? a : b);
+  int get endMinute =>
+      meetings.map((m) => m.endMinute).reduce((a, b) => a > b ? a : b);
+
+  /// Distinct rooms in block order.
+  List<String> get classrooms => [
+    ...{
+      for (final m in meetings)
+        if (m.classroom.isNotEmpty) m.classroom,
+    },
+  ];
   DateTime get start => DateTime(
     date.year,
     date.month,
     date.day,
-    meeting.startMinute ~/ 60,
-    meeting.startMinute % 60,
+    startMinute ~/ 60,
+    startMinute % 60,
   );
   DateTime get end => DateTime(
     date.year,
     date.month,
     date.day,
-    meeting.endMinute ~/ 60,
-    meeting.endMinute % 60,
+    endMinute ~/ 60,
+    endMinute % 60,
   );
+}
+
+/// One occurrence per class day for calendar surfaces (#1277): blocks of the
+/// same class on the same date, adjacent or apart, become first start to last
+/// end. The timetable grid keeps the separate blocks.
+List<ClassOccurrence> mergeClassDays(Iterable<ClassOccurrence> occurrences) {
+  // An exam stays its own occurrence.
+  final groups = <(String, String, String?), List<ClassOccurrence>>{};
+  for (final o in occurrences) {
+    groups
+        .putIfAbsent((
+          o.course.id,
+          timetableDateKey(o.date),
+          o.examKey,
+        ), () => [])
+        .add(o);
+  }
+  return [
+    for (final group in groups.values)
+      if (group.length == 1)
+        group.single
+      else
+        () {
+          final blocks = [for (final o in group) ...o.meetings]
+            ..sort((a, b) => a.startMinute.compareTo(b.startMinute));
+          final first = group.first;
+          return ClassOccurrence(
+            first.course,
+            blocks.first,
+            first.date,
+            first.mode,
+            meetings: blocks,
+          );
+        }(),
+  ];
 }
 
 /// Occurrence changes (`meetingId/yyyy-MM-dd`) that still point at a lesson date
@@ -408,8 +502,8 @@ List<ClassOccurrence> classOccurrences(
                 periodFor(course)?.contains(date) == true) &&
             (course.period == null || course.period!.contains(date)) &&
             meeting.occursOn(date) &&
-            // An exam replaces this occurrence and is listed on its own date.
-            !course.exams.containsKey(course.overrideKey(meeting, date)) &&
+            // An exam replaces this class day and is listed on its own date.
+            course.dayExamKey(meeting, date) == null &&
             (includeUnscheduled ||
                 (course.modeOn(meeting, date) != LectureMode.cancelled &&
                     course.modeOn(meeting, date) != LectureMode.video)))
