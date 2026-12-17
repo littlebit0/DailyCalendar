@@ -277,20 +277,21 @@ class TimetableClass {
     });
   }
 
-  /// Replaces the class day of occurrence [key] by [exam] (null restores it),
-  /// clearing the day's mode changes, or for a key starting with `/` sets or
-  /// removes an exam that replaces nothing.
+  /// Sets exam [key], or removes it when [exam] is null. An exam that replaces
+  /// a current class day clears that day's mode changes; one that replaces
+  /// nothing (a `/` key, or a block since removed or moved) leaves the
+  /// remaining blocks' changes alone.
   TimetableClass withExam(String key, ClassExam? exam) {
     final next = {...exams}..remove(key);
     if (exam != null) next[key] = exam;
-    final slash = key.lastIndexOf('/');
-    final day = key.startsWith('/')
-        ? null
-        : DateTime.tryParse(key.substring(slash + 1));
+    final day = replacesOccurrence(key)
+        ? DateTime.tryParse(key.substring(key.lastIndexOf('/') + 1))
+        : null;
     final dayKeys = {
-      key,
-      if (day != null)
+      if (day != null) ...{
+        key,
         for (final m in meetingsOn(day)) overrideKey(m, day),
+      },
     };
     return TimetableClass.fromJson({
       ...toJson(),

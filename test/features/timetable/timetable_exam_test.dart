@@ -106,6 +106,73 @@ void main() {
       expect(classOccurrences([restored], [monday]).length, 2);
     });
 
+    test('only an exam replacing a current class day clears its changes', () {
+      const later = ClassMeeting(
+        id: 'mon2',
+        weekday: 1,
+        startMinute: 660,
+        endMinute: 720,
+      );
+      final monday = DateTime(2026, 10, 19);
+      const exam = ClassExam(
+        date: '2026-10-19',
+        startMinute: 540,
+        endMinute: 600,
+      );
+      const edited = ClassExam(
+        date: '2026-10-19',
+        startMinute: 560,
+        endMinute: 620,
+        classroom: 'B101',
+      );
+      final base = _course(meetings: const [_mon, later, _wed]);
+      // An exam made for block 'mon', which was then removed from the class.
+      TimetableClass orphaned() => TimetableClass.fromJson({
+        ...base.withExam('mon/2026-10-19', exam).toJson(),
+        'meetings': [later.toJson(), _wed.toJson()],
+      }).withOverride(later, monday, LectureMode.cancelled);
+      final standalone = base
+          .withExam('/a', exam)
+          .withOverride(later, monday, LectureMode.cancelled);
+
+      for (final (name, course, key) in [
+        ('orphaned', orphaned(), 'mon/2026-10-19'),
+        ('standalone', standalone, '/a'),
+      ]) {
+        expect(course.replacesOccurrence(key), isFalse, reason: name);
+        for (final (step, value) in [('edit', edited), ('delete', null)]) {
+          final next = course.withExam(key, value);
+          expect(next.overrides, course.overrides, reason: '$name $step');
+          expect(next.modeOn(later, monday), LectureMode.cancelled);
+          expect(next.exams.containsKey(key), value != null);
+        }
+        // Adding another standalone exam on that day keeps the change too.
+        expect(
+          course.overrides,
+          containsPair('mon2/2026-10-19', LectureMode.cancelled),
+        );
+        expect(
+          course.withExam('/b', exam).overrides,
+          course.overrides,
+          reason: '$name add',
+        );
+      }
+
+      // An exam replacing a current class day clears the day's changes when
+      // it is added or edited, and deleting it brings the class day back.
+      final changed = base.withOverride(later, monday, LectureMode.video);
+      final added = changed.withExam('mon/2026-10-19', exam);
+      expect(added.overrides, isEmpty);
+      expect(added.modeOn(later, monday), LectureMode.exam);
+      final reEdited = added.withExam('mon/2026-10-19', edited);
+      expect(reEdited.overrides, isEmpty);
+      expect(reEdited.exams['mon/2026-10-19']!.classroom, 'B101');
+      final removed = reEdited.withExam('mon/2026-10-19', null);
+      expect(removed.exams, isEmpty);
+      expect(removed.modeOn(later, monday), LectureMode.inPerson);
+      expect(classOccurrences([removed], [monday]).length, 2);
+    });
+
     test('the exam appears on its own date, outside the period', () {
       final exam = classOccurrences([course], [DateTime(2026, 12, 24)]).single;
       expect(exam.mode, LectureMode.exam);
