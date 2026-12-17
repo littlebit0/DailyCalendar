@@ -154,19 +154,47 @@ class TimetableClass {
       meetings.isEmpty && sourceType == 'universityDataset' && sourceId != null;
   String overrideKey(ClassMeeting meeting, DateTime date) =>
       '${meeting.id}/${timetableDateKey(date)}';
-  LectureMode modeOn(ClassMeeting meeting, DateTime date) =>
-      overrides[overrideKey(meeting, date)] ?? defaultMode;
+
+  /// Meetings of this class on [date]; one class day may span several blocks.
+  Iterable<ClassMeeting> meetingsOn(DateTime date) =>
+      meetings.where((m) => m.occursOn(date));
+
+  /// One mode per class day (#1277). Blocks saved apart by older versions or
+  /// published sources are unified to the mode that keeps the class attended:
+  /// enum order (대면 → 실시간 → 영상 → 휴강), so a stray 휴강 never hides a class.
+  LectureMode modeOn(ClassMeeting meeting, DateTime date) {
+    LectureMode? best;
+    for (final m in {meeting, ...meetingsOn(date)}) {
+      final mode = overrides[overrideKey(m, date)] ?? defaultMode;
+      if (best == null || mode.index < best.index) best = mode;
+    }
+    return best!;
+  }
+
+  /// The day's explicit change, or null when every block uses the default.
+  LectureMode? dayOverride(ClassMeeting meeting, DateTime date) =>
+      {
+        meeting,
+        ...meetingsOn(date),
+      }.any((m) => overrides.containsKey(overrideKey(m, date)))
+      ? modeOn(meeting, date)
+      : null;
+
+  /// Applies [mode] to every block of the class day, keeping the per-block
+  /// `meetingId/date` storage so older versions and sync read it unchanged.
   TimetableClass withOverride(
     ClassMeeting meeting,
     DateTime date,
     LectureMode? mode,
   ) {
     final next = {...overrides};
-    final key = overrideKey(meeting, date);
-    if (mode == null) {
-      next.remove(key);
-    } else {
-      next[key] = mode;
+    for (final m in {meeting, ...meetingsOn(date)}) {
+      final key = overrideKey(m, date);
+      if (mode == null) {
+        next.remove(key);
+      } else {
+        next[key] = mode;
+      }
     }
     return TimetableClass.fromJson({
       ...toJson(),
@@ -215,27 +243,79 @@ class TimetableClass {
 }
 
 class ClassOccurrence {
-  const ClassOccurrence(this.course, this.meeting, this.date, this.mode);
+  const ClassOccurrence(
+    this.course,
+    this.meeting,
+    this.date,
+    this.mode, {
+    List<ClassMeeting>? meetings,
+  }) : _meetings = meetings;
   final TimetableClass course;
+
+  /// The first block; [meetings] holds every block of a merged class day.
   final ClassMeeting meeting;
   final DateTime date;
   final LectureMode mode;
+  final List<ClassMeeting>? _meetings;
+  List<ClassMeeting> get meetings => _meetings ?? [meeting];
   String get id =>
       'timetable/${course.id}/${meeting.id}/${timetableDateKey(date)}';
+  int get startMinute =>
+      meetings.map((m) => m.startMinute).reduce((a, b) => a < b ? a : b);
+  int get endMinute =>
+      meetings.map((m) => m.endMinute).reduce((a, b) => a > b ? a : b);
+
+  /// Distinct rooms in block order.
+  List<String> get classrooms => [
+    ...{
+      for (final m in meetings)
+        if (m.classroom.isNotEmpty) m.classroom,
+    },
+  ];
   DateTime get start => DateTime(
     date.year,
     date.month,
     date.day,
-    meeting.startMinute ~/ 60,
-    meeting.startMinute % 60,
+    startMinute ~/ 60,
+    startMinute % 60,
   );
   DateTime get end => DateTime(
     date.year,
     date.month,
     date.day,
-    meeting.endMinute ~/ 60,
-    meeting.endMinute % 60,
+    endMinute ~/ 60,
+    endMinute % 60,
   );
+}
+
+/// One occurrence per class day for calendar surfaces (#1277): blocks of the
+/// same class on the same date, adjacent or apart, become first start to last
+/// end. The timetable grid keeps the separate blocks.
+List<ClassOccurrence> mergeClassDays(Iterable<ClassOccurrence> occurrences) {
+  final groups = <(String, String), List<ClassOccurrence>>{};
+  for (final o in occurrences) {
+    groups
+        .putIfAbsent((o.course.id, timetableDateKey(o.date)), () => [])
+        .add(o);
+  }
+  return [
+    for (final group in groups.values)
+      if (group.length == 1)
+        group.single
+      else
+        () {
+          final blocks = [for (final o in group) ...o.meetings]
+            ..sort((a, b) => a.startMinute.compareTo(b.startMinute));
+          final first = group.first;
+          return ClassOccurrence(
+            first.course,
+            blocks.first,
+            first.date,
+            first.mode,
+            meetings: blocks,
+          );
+        }(),
+  ];
 }
 
 /// Occurrence changes (`meetingId/yyyy-MM-dd`) that still point at a lesson date
@@ -299,33 +379,24 @@ int? timetableWeekNumber(TimetablePeriod period, DateTime date) {
   return (mondayIndex(date) - mondayIndex(period.start)) ~/ 7 + 1;
 }
 
-/// '3' for a once-a-week class or '3-2' for its second meeting that week.
-/// Every meeting of the full Monday–Sunday week counts, including cancelled
+/// '3' for a once-a-week class or '3-2' for its second class day that week.
+/// Every class day of the full Monday–Sunday week counts, including cancelled
 /// ones and days before the term starts, so the order stays fixed.
 String? classWeekLabel(ClassOccurrence occurrence, TimetablePeriod? period) {
   if (period == null) return null;
   final week = timetableWeekNumber(period, occurrence.date);
   if (week == null) return null;
   final date = occurrence.date;
-  final slots =
-      <(int, int, String)>[
-        for (var i = 0; i < 7; i++)
-          for (final meeting in occurrence.course.meetings)
-            if (meeting.occursOn(
-              DateTime(date.year, date.month, date.day - date.weekday + 1 + i),
-            ))
-              (i, meeting.startMinute, meeting.id),
-      ]..sort((a, b) {
-        final day = a.$1.compareTo(b.$1);
-        if (day != 0) return day;
-        final start = a.$2.compareTo(b.$2);
-        return start != 0 ? start : a.$3.compareTo(b.$3);
-      });
-  if (slots.length < 2) return '$week';
-  final index = slots.indexOf((
-    date.weekday - 1,
-    occurrence.meeting.startMinute,
-    occurrence.meeting.id,
-  ));
-  return '$week-${index + 1}';
+  // One class day is one session (#1277 merges a day's blocks in calendars).
+  final days = [
+    for (var i = 0; i < 7; i++)
+      if (occurrence.course
+          .meetingsOn(
+            DateTime(date.year, date.month, date.day - date.weekday + 1 + i),
+          )
+          .isNotEmpty)
+        i,
+  ];
+  if (days.length < 2) return '$week';
+  return '$week-${days.indexOf(date.weekday - 1) + 1}';
 }

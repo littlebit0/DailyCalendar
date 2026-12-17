@@ -103,7 +103,7 @@ void main() {
     ]);
   });
 
-  test('three times a week and twice on one day are ordered by time', () {
+  test('two blocks on one day share that class day\'s number', () {
     final course = _course([
       _meeting('fri', 5, 540),
       _meeting('mon-late', 1, 780),
@@ -118,7 +118,7 @@ void main() {
         ))
           o.meeting.id: classWeekLabel(o, spring),
       },
-      {'mon': '2-1', 'mon-late': '2-2', 'fri': '2-3'},
+      {'mon': '2-1', 'mon-late': '2-1', 'fri': '2-2'},
     );
   });
 

@@ -188,6 +188,20 @@ void main() {
       },
     );
 
+    test('search finds the full course name but not other LMS JSON', () async {
+      final event = _event().copyWith(
+        lms: _metadata().copyWith(
+          courseTitle: '[천안] 자료구조 (HBJN2149 (1)) [2학기]',
+        ),
+      );
+      await repository.save(event);
+      final byCode = await repository.search('HBJN2149');
+      expect(byCode.map((e) => e.id), [event.id]);
+      expect(await repository.search('assignment'), isEmpty);
+      expect(await repository.search('courseTitle'), isEmpty);
+      expect((await repository.search('과제')).map((e) => e.id), [event.id]);
+    });
+
     test('persists source state and exact event timestamp precision', () async {
       final original = _event();
       await repository.save(original);

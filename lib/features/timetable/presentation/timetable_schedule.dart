@@ -20,18 +20,26 @@ bool isTimetableProjection(CalendarEvent event) =>
 bool isLectureModeChange(ClassOccurrence occurrence) =>
     occurrence.mode != occurrence.course.defaultMode;
 
-/// Lecture-mode change occurrences on [days], within each course's term.
-List<ClassOccurrence> lectureModeChangeOccurrences(
+/// Class days on [days] within each course's term, one per class day (#1277).
+List<ClassOccurrence> calendarClassDays(
   TimetableStore store,
   Iterable<DateTime> days,
-) => [
-  for (final o in classOccurrences(
+) => mergeClassDays(
+  classOccurrences(
     store.classes,
     days,
     includeUnscheduled: true,
     periodFor: (course) =>
         store.periodFor(course.academicYear, course.semester),
-  ))
+  ),
+);
+
+/// Lecture-mode change class days on [days], within each course's term.
+List<ClassOccurrence> lectureModeChangeOccurrences(
+  TimetableStore store,
+  Iterable<DateTime> days,
+) => [
+  for (final o in calendarClassDays(store, days))
     if (isLectureModeChange(o)) o,
 ];
 
@@ -64,7 +72,7 @@ CalendarEvent timetableOccurrenceEvent(
   updatedAt: o.date,
   readOnly: true,
   systemEvent: true,
-  location: o.meeting.classroom,
+  location: o.classrooms.join(', '),
   memo: context.tr(lectureModeLabel(o.mode)),
 );
 
@@ -100,9 +108,8 @@ bool openTimetableProjection(
     event.startAt.month,
     event.startAt.day,
   );
-  for (final o in classOccurrences(store.classes, [
-    day,
-  ], includeUnscheduled: true)) {
+  // Same meetings as the projection, so the merged id matches.
+  for (final o in calendarClassDays(store, [day])) {
     if (o.id == event.id) {
       if (!blockedByRequiredUpdate(context, ref)) {
         showClassOccurrence(context, store, o);
@@ -161,13 +168,7 @@ class TimetableSchedule extends ConsumerWidget {
       builder: (context, _) {
         // Changed occurrences (휴강·영상 included) keep their one block (#771).
         final occurrences = [
-          for (final o in classOccurrences(
-            store.classes,
-            days,
-            includeUnscheduled: true,
-            periodFor: (course) =>
-                store.periodFor(course.academicYear, course.semester),
-          ))
+          for (final o in calendarClassDays(store, days))
             if (includeUnscheduled ||
                 (showLectureModeChanges && isLectureModeChange(o)) ||
                 (o.mode != LectureMode.cancelled &&

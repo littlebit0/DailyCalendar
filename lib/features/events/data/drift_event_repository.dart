@@ -101,12 +101,27 @@ class DriftEventRepository
                         table.location.contains(normalized) |
                         table.url.contains(normalized) |
                         table.weather.contains(normalized) |
-                        table.category.contains(normalized)),
+                        table.category.contains(normalized) |
+                        table.lmsMetadata.contains(normalized)),
               )
               ..orderBy([(table) => OrderingTerm.desc(table.startAt)]))
             .get();
 
-    return rows.map((record) => record.toDomain()).toList();
+    // LMS metadata is JSON: of it, only the school's full course name counts.
+    final lower = normalized.toLowerCase();
+    bool has(String? value) =>
+        value != null && value.toLowerCase().contains(lower);
+    return [
+      for (final record in rows)
+        if (has(record.title) ||
+            has(record.memo) ||
+            has(record.location) ||
+            has(record.url) ||
+            has(record.weather) ||
+            has(record.category) ||
+            has(record.toDomain().lms?.courseTitle))
+          record.toDomain(),
+    ];
   }
 
   @override
