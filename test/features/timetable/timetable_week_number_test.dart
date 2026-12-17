@@ -58,6 +58,36 @@ void main() {
     ]);
   });
 
+  test('an exam keeps the session of the day it replaces, else the week', () {
+    // 2026-03-17 Tue, 2026-03-19 Thu, 2026-03-20 Fri of week 3.
+    final exams = tueThu
+        .withExam(
+          'thu/2026-03-19',
+          const ClassExam(date: '2026-03-19', startMinute: 540, endMinute: 600),
+        )
+        .withExam(
+          'tue/2026-03-17',
+          const ClassExam(date: '2026-03-20', startMinute: 540, endMinute: 600),
+        )
+        .withExam(
+          '/added',
+          const ClassExam(date: '2026-03-17', startMinute: 800, endMinute: 860),
+        );
+    final labels = {
+      for (final o in classOccurrences(
+        [exams],
+        _range(DateTime(2026, 3, 16), 7),
+        periodFor: (_) => spring,
+      ))
+        o.examKey ?? o.meeting.id: classWeekLabel(o, spring),
+    };
+    expect(labels, {
+      'thu/2026-03-19': '3-2',
+      'tue/2026-03-17': '3',
+      '/added': '3',
+    });
+  });
+
   test('a once-a-week class reads its week alone', () {
     final weekly = _course([_meeting('wed', 3, 600)]);
     expect(_labels(weekly, spring, _range(DateTime(2026, 3, 2), 21)), [

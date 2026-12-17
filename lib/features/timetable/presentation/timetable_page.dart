@@ -66,9 +66,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         );
         // A weekly template cannot represent different dated sessions accurately.
         final showWeekChanges = _showWeekChanges || hasDatedMeetings;
-        final lastDay = courses
-            .expand((c) => c.meetings)
-            .fold<int>(5, (n, m) => m.weekday > n ? m.weekday : n);
+        final lastDay = [
+          for (final course in courses) ...[
+            for (final meeting in course.meetings) meeting.weekday,
+            // A weekend exam needs its day even without weekend classes.
+            if (showWeekChanges)
+              for (final exam in course.exams.values) exam.day!.weekday,
+          ],
+        ].fold<int>(5, (n, day) => day > n ? day : n);
         final days = List.generate(
           lastDay,
           (i) => DateTime(monday.year, monday.month, monday.day + i),
@@ -521,7 +526,9 @@ Future<void> showTimetableClassDetails(
   TimetableStore store,
   TimetableClass course,
 ) async {
-  final edit = await showModalBottomSheet<bool>(
+  final exams = course.exams.entries.toList()
+    ..sort((a, b) => a.value.date.compareTo(b.value.date));
+  final action = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -596,11 +603,40 @@ Future<void> showTimetableClassDetails(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Text(course.note),
               ),
+            for (final entry in exams)
+              ListTile(
+                key: ValueKey('class-details-exam-${entry.key}'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.edit_note),
+                title: Text(
+                  '${context.tr('시험')} · ${DateFormat.yMMMEd(Localizations.localeOf(context).toLanguageTag()).format(entry.value.day!)}',
+                ),
+                subtitle: Text(
+                  [
+                    '${_detailTime(context, entry.value.startMinute)} – ${_detailTime(context, entry.value.endMinute)}',
+                    if (entry.value.classroom.isNotEmpty) entry.value.classroom,
+                  ].join(' · '),
+                ),
+                onTap: () => Navigator.pop(context, 'exam:${entry.key}'),
+              ),
+            if (course.meetings.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('class-details-add-exam'),
+                    onPressed: () => Navigator.pop(context, 'exam'),
+                    icon: const Icon(Icons.add),
+                    label: Text(context.tr('시험 추가')),
+                  ),
+                ),
+              ),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
                 key: const ValueKey('class-details-edit'),
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: () => Navigator.pop(context, 'edit'),
                 icon: const Icon(Icons.edit_outlined),
                 label: Text(context.tr('수업 수정')),
               ),
@@ -610,8 +646,25 @@ Future<void> showTimetableClassDetails(
       ),
     ),
   );
-  if (edit == true && context.mounted && !blockedByRequiredUpdateIn(context)) {
+  if (action == null ||
+      !context.mounted ||
+      blockedByRequiredUpdateIn(context)) {
+    return;
+  }
+  if (action == 'edit') {
     await showClassEditor(context, store, course: course);
+    return;
+  }
+  final key = action.startsWith('exam:') ? action.substring(5) : null;
+  // The sheet may have stayed open while a sync merge changed the class.
+  final latest = store.classes.where((c) => c.id == course.id).firstOrNull;
+  if (latest == null || (key != null && !latest.exams.containsKey(key))) {
+    return;
+  }
+  if (key == null) {
+    await showOccurrenceMode(context, store, latest);
+  } else {
+    await _showOccurrenceModeFor(context, store, latest.examOccurrence(key));
   }
 }
 
@@ -686,70 +739,273 @@ Future<void> showClassOccurrence(
     return;
   }
   if (action != 'mode') return;
-  // The change applies to the whole class day (#1277).
-  final original = occurrence.course.dayOverride(
-    occurrence.meeting,
-    occurrence.date,
+  await _showOccurrenceModeFor(context, store, occurrence);
+}
+
+Future<void> _showOccurrenceModeFor(
+  BuildContext context,
+  TimetableStore store,
+  ClassOccurrence occurrence,
+) async {
+  final course = occurrence.course;
+  final examKey = occurrence.examKey;
+  if (examKey == null) {
+    await showOccurrenceMode(
+      context,
+      store,
+      course,
+      meeting: occurrence.meeting,
+      date: occurrence.date,
+    );
+    return;
+  }
+  // An exam occurrence edits the class occurrence it replaced, if any.
+  final slash = course.replacesOccurrence(examKey)
+      ? examKey.lastIndexOf('/')
+      : -1;
+  final replaced = slash < 0
+      ? null
+      : course.meetings
+            .where((m) => m.id == examKey.substring(0, slash))
+            .firstOrNull;
+  await showOccurrenceMode(
+    context,
+    store,
+    course,
+    meeting: slash > 0 ? replaced : null,
+    date: slash > 0 ? DateTime.tryParse(examKey.substring(slash + 1)) : null,
+    examKey: examKey,
   );
-  var selected = original?.name ?? 'default';
-  var busy = false;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text(context.tr('이번 수업 방식')),
-        content: DropdownButtonFormField<String>(
-          initialValue: selected,
-          isExpanded: true,
-          items: [
-            DropdownMenuItem(
-              value: 'default',
-              child: Text(
-                '${context.tr('기본값 사용')} (${context.tr(lectureModeLabel(occurrence.course.defaultMode))})',
-              ),
+}
+
+/// The mode of one occurrence ([meeting] on [date]), including an exam that
+/// replaces it. Without a meeting it edits or adds an exam that replaces
+/// nothing ([examKey] null adds one).
+Future<void> showOccurrenceMode(
+  BuildContext context,
+  TimetableStore store,
+  TimetableClass course, {
+  ClassMeeting? meeting,
+  DateTime? date,
+  String? examKey,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _OccurrenceModeDialog(
+    store: store,
+    course: course,
+    meeting: meeting,
+    date: date,
+    examKey:
+        examKey ??
+        (meeting != null && date != null
+            ? course.overrideKey(meeting, date)
+            : null),
+  ),
+);
+
+class _OccurrenceModeDialog extends StatefulWidget {
+  const _OccurrenceModeDialog({
+    required this.store,
+    required this.course,
+    this.meeting,
+    this.date,
+    this.examKey,
+  });
+  final TimetableStore store;
+  final TimetableClass course;
+  final ClassMeeting? meeting;
+  final DateTime? date;
+  final String? examKey;
+
+  @override
+  State<_OccurrenceModeDialog> createState() => _OccurrenceModeDialogState();
+}
+
+class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
+  late final ClassExam? _exam = widget.examKey == null
+      ? null
+      : widget.course.exams[widget.examKey];
+  bool get _replaces => widget.meeting != null && widget.date != null;
+  late var _selected = _exam != null || !_replaces
+      ? LectureMode.exam.name
+      // The change applies to the whole class day (#1277).
+      : widget.course.dayOverride(widget.meeting!, widget.date!)?.name ??
+            'default';
+  late var _examDate =
+      _exam?.day ?? widget.date ?? DateUtils.dateOnly(DateTime.now());
+  late var _start = _exam?.startMinute ?? widget.meeting?.startMinute ?? 9 * 60;
+  late var _end = _exam?.endMinute ?? widget.meeting?.endMinute ?? 10 * 60;
+  late final _room = TextEditingController(
+    text: _exam?.classroom ?? widget.meeting?.classroom ?? '',
+  );
+  var _busy = false;
+
+  @override
+  void dispose() {
+    _room.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit({bool delete = false}) async {
+    final store = widget.store, course = widget.course;
+    final ok = await _save(context, () async {
+      if (_selected == LectureMode.exam.name && !delete) {
+        await store.setExam(
+          course.id,
+          widget.examKey ?? '/${const Uuid().v4()}',
+          ClassExam(
+            date: timetableDateKey(_examDate),
+            startMinute: _start,
+            endMinute: _end,
+            classroom: _room.text.trim(),
+          ),
+        );
+      } else if (_replaces) {
+        await store.setOverride(
+          course.id,
+          widget.meeting!.id,
+          widget.date!,
+          _selected == 'default' ? null : LectureMode.values.byName(_selected),
+        );
+      } else {
+        await store.setExam(course.id, widget.examKey!, null);
+      }
+    });
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final exam = _selected == LectureMode.exam.name;
+    final validTime = _start < _end;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return AlertDialog(
+      key: const ValueKey('occurrence-mode-dialog'),
+      title: Text(context.tr(_replaces ? '이번 수업 방식' : '시험 일정')),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_replaces)
+            DropdownButtonFormField<String>(
+              key: const ValueKey('occurrence-mode'),
+              initialValue: _selected,
+              isExpanded: true,
+              items: [
+                DropdownMenuItem(
+                  value: 'default',
+                  child: Text(
+                    '${context.tr('기본값 사용')} (${context.tr(lectureModeLabel(widget.course.defaultMode))})',
+                  ),
+                ),
+                for (final mode in LectureMode.values)
+                  DropdownMenuItem(
+                    value: mode.name,
+                    child: Text(context.tr(lectureModeLabel(mode))),
+                  ),
+              ],
+              onChanged: _busy ? null : (v) => setState(() => _selected = v!),
             ),
-            for (final mode in LectureMode.values)
-              DropdownMenuItem(
-                value: mode.name,
-                child: Text(context.tr(lectureModeLabel(mode))),
+          if (exam) ...[
+            if (_replaces) const SizedBox(height: 12),
+            ListTile(
+              key: const ValueKey('exam-date'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event_outlined),
+              title: Text(context.tr('시험 날짜')),
+              subtitle: Text(DateFormat.yMMMEd(locale).format(_examDate)),
+              enabled: !_busy,
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _examDate,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(9999, 12, 31),
+                );
+                if (picked != null && mounted) {
+                  setState(() => _examDate = picked);
+                }
+              },
+            ),
+            ListTile(
+              key: const ValueKey('exam-start'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule),
+              title: Text(context.tr('시작 시간')),
+              subtitle: Text(_detailTime(context, _start)),
+              enabled: !_busy,
+              onTap: () async {
+                final picked = await _pickClassTime(
+                  context,
+                  _start,
+                  isEnd: false,
+                );
+                if (picked != null && mounted) setState(() => _start = picked);
+              },
+            ),
+            ListTile(
+              key: const ValueKey('exam-end'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule_outlined),
+              title: Text(context.tr('종료 시간')),
+              subtitle: Text(_detailTime(context, _end)),
+              enabled: !_busy,
+              onTap: () async {
+                final picked = await _pickClassTime(context, _end, isEnd: true);
+                if (picked != null && mounted) setState(() => _end = picked);
+              },
+            ),
+            if (!validTime)
+              Text(
+                context.tr('종료 시간은 시작 시간보다 늦어야 해요.'),
+                key: const ValueKey('exam-time-error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('exam-room'),
+              controller: _room,
+              enabled: !_busy,
+              decoration: InputDecoration(labelText: context.tr('시험 장소')),
+            ),
           ],
-          onChanged: busy ? null : (v) => selected = v!,
-        ),
-        actions: [
-          TextButton(
-            onPressed: busy ? null : () => Navigator.pop(context),
-            child: Text(context.tr('취소')),
-          ),
-          FilledButton(
-            onPressed: busy
-                ? null
-                : () async {
-                    setState(() => busy = true);
-                    final ok = await _save(
-                      context,
-                      () => store.setOverride(
-                        occurrence.course.id,
-                        occurrence.meeting.id,
-                        occurrence.date,
-                        selected == 'default'
-                            ? null
-                            : LectureMode.values.byName(selected),
-                      ),
-                    );
-                    if (!context.mounted) return;
-                    if (ok) {
-                      Navigator.pop(context);
-                    } else {
-                      setState(() => busy = false);
-                    }
-                  },
-            child: Text(context.tr('저장')),
-          ),
         ],
       ),
-    ),
-  );
+      actions: [
+        if (!_replaces && _exam != null)
+          TextButton(
+            key: const ValueKey('exam-delete'),
+            onPressed: _busy
+                ? null
+                : () {
+                    setState(() => _busy = true);
+                    _submit(delete: true);
+                  },
+            child: Text(context.tr('삭제')),
+          ),
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: Text(context.tr('취소')),
+        ),
+        FilledButton(
+          key: const ValueKey('occurrence-mode-save'),
+          onPressed: _busy || (exam && !validTime)
+              ? null
+              : () {
+                  setState(() => _busy = true);
+                  _submit();
+                },
+          child: Text(context.tr('저장')),
+        ),
+      ],
+    );
+  }
 }
 
 Future<int?> _pickClassTime(
@@ -963,7 +1219,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                 decoration: InputDecoration(labelText: context.tr('기본 강의 방식')),
                 items: [
                   for (final m in LectureMode.values.where(
-                    (m) => m != LectureMode.cancelled,
+                    (m) => m != LectureMode.cancelled && m != LectureMode.exam,
                   ))
                     DropdownMenuItem(
                       value: m,
@@ -1162,12 +1418,11 @@ class _ClassEditorState extends State<_ClassEditor> {
     // The editor copied the course when it opened. A sync merge may have
     // changed or deleted it since, so occurrence changes are read from the
     // store at save time and a deleted course is not written back.
-    Map<String, LectureMode>? storedOverrides() => editing
-        ? widget.store.classes
-              .where((c) => c.id == previous.id)
-              .firstOrNull
-              ?.overrides
-        : previous?.overrides ?? const {};
+    TimetableClass? stored() => editing
+        ? widget.store.classes.where((c) => c.id == previous.id).firstOrNull
+        : previous;
+    Map<String, LectureMode>? storedOverrides() =>
+        editing ? stored()?.overrides : previous?.overrides ?? const {};
     void reportDeleted() {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.tr('다른 기기에서 지운 수업이라 저장하지 않았어요.'))),
@@ -1230,6 +1485,9 @@ class _ClassEditorState extends State<_ClassEditor> {
       sourceId: previous?.sourceId,
       period: previous?.period,
       overrides: kept,
+      // Exams survive a moved or removed block as exams that replace nothing.
+      // Exams of a moved or removed block then replace nothing; their keys stay.
+      exams: stored()?.exams ?? const {},
     );
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;

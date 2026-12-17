@@ -68,8 +68,14 @@ String timetableCourseSyncKey(TimetableClass course) => course.sourceId == null
 String timetableTermSyncKey(int year, String semester) =>
     jsonEncode([year, semester]);
 
+/// One exam of a course, by `timetableCourseSyncKey` and its key in
+/// [TimetableClass.exams].
+String timetableExamSyncKey(String courseKey, String examKey) =>
+    jsonEncode([courseKey, examKey]);
+
 Map<String, Object?> _courseValue(TimetableClass course) => {
-  ...course.toJson(),
+  // Exams are their own register (see [TimetableSyncDocument.courseExams]).
+  ...course.toJson()..remove('exams'),
   // Dataset imports on two devices have unrelated editor UUIDs. Their shared
   // record uses a stable ID, while each existing local editor ID is retained.
   if (course.sourceId != null) 'id': timetableCourseSyncKey(course),
@@ -81,6 +87,8 @@ class TimetableSyncDocument {
     : courses = const {},
       termNames = const {},
       termPeriods = const {},
+      courseExams = const {},
+      examResets = const {},
       activeTerm = null,
       _minimumSchemaVersion = 1;
 
@@ -88,36 +96,58 @@ class TimetableSyncDocument {
     Map<String, TimetableSyncValue> courses = const {},
     Map<String, TimetableSyncValue> termNames = const {},
     Map<String, TimetableSyncValue> termPeriods = const {},
+    Map<String, TimetableSyncValue> courseExams = const {},
+    Map<String, TimetableSyncValue> examResets = const {},
     this.activeTerm,
     int schemaVersion = 1,
   }) : _minimumSchemaVersion = schemaVersion,
        courses = Map.unmodifiable(courses),
        termNames = Map.unmodifiable(termNames),
-       termPeriods = Map.unmodifiable(termPeriods) {
+       termPeriods = Map.unmodifiable(termPeriods),
+       courseExams = Map.unmodifiable(courseExams),
+       examResets = Map.unmodifiable(examResets) {
     _validate();
   }
 
   final int _minimumSchemaVersion;
 
   // Older clients reject version 2 rather than silently repeating dated classes
-  // every week or uploading a copy that dropped their date constraints.
+  // every week or uploading a copy that dropped their date constraints, and
+  // version 3 rather than showing a replaced class and dropping its exam.
+  // Removals and resets alone do not need version 3: an older client that
+  // drops them on rewrite only loses protection against a stale exam, which
+  // the devices that wrote them restore on their next merge.
   int get schemaVersion =>
-      _minimumSchemaVersion == 2 ||
-          courses.values.any(
-            (record) =>
-                record.value is Map &&
-                ((record.value as Map)['period'] != null ||
-                    ((record.value as Map)['meetings'] as List).isEmpty ||
-                    ((record.value as Map)['meetings'] as List).any(
-                      (meeting) => (meeting as Map)['date'] != null,
-                    )),
-          )
+      _minimumSchemaVersion == 3 ||
+          courseExams.values.any((record) => record.value != null)
+      ? 3
+      : _minimumSchemaVersion == 2 ||
+            courses.values.any(
+              (record) =>
+                  record.value is Map &&
+                  ((record.value as Map)['period'] != null ||
+                      ((record.value as Map)['meetings'] as List).isEmpty ||
+                      ((record.value as Map)['meetings'] as List).any(
+                        (meeting) => (meeting as Map)['date'] != null,
+                      )),
+            )
       ? 2
       : 1;
 
   final Map<String, TimetableSyncValue> courses;
   final Map<String, TimetableSyncValue> termNames;
   final Map<String, TimetableSyncValue> termPeriods;
+
+  /// Each exam (`timetableExamSyncKey`) is its own register, apart from the
+  /// course record, and null once removed. So an edit of the class by a
+  /// device that did not know an exam neither removes nor outdates it, and
+  /// two devices changing different exams of one class keep both changes.
+  final Map<String, TimetableSyncValue> courseExams;
+
+  /// When each course (`timetableCourseSyncKey`) was last deleted or added
+  /// back. Exams written before then belong to the earlier class and stay
+  /// out, even those that reach this document later from another device.
+  final Map<String, TimetableSyncValue> examResets;
   // Kept only to round-trip and merge older documents. The current selection
   // belongs to each device and must not read or modify this legacy register.
   final TimetableSyncValue? activeTerm;
@@ -126,11 +156,13 @@ class TimetableSyncDocument {
       courses.isEmpty &&
       termNames.isEmpty &&
       termPeriods.isEmpty &&
+      courseExams.isEmpty &&
+      examResets.isEmpty &&
       activeTerm == null;
 
   factory TimetableSyncDocument.fromJson(Map<String, dynamic> json) {
     final version = json['schemaVersion'];
-    if (version != 1 && version != 2) {
+    if (version != 1 && version != 2 && version != 3) {
       throw const FormatException('Unsupported timetable sync version');
     }
     Map<String, TimetableSyncValue> read(String key) =>
@@ -142,11 +174,56 @@ class TimetableSyncDocument {
             ),
           ),
         );
+    final courses = read('courses');
+    final courseExams = <String, TimetableSyncValue>{};
+    final examResets = json.containsKey('examResets')
+        ? read('examResets')
+        : <String, TimetableSyncValue>{};
+    // Earlier builds of version 3 kept one record of all exams of a course, in
+    // the course record or under the course key. It held every exam as of its
+    // time, so it becomes a reset then plus a record of each exam it held.
+    void whole(String courseKey, TimetableSyncValue record, Object? exams) {
+      final reset = TimetableSyncValue(null, record.changedAt, record.deviceId);
+      examResets[courseKey] = _winner(examResets[courseKey], reset)!;
+      if (exams is! Map) return;
+      for (final exam in exams.entries) {
+        final key = timetableExamSyncKey(courseKey, exam.key as String);
+        courseExams[key] = _winner(
+          courseExams[key],
+          TimetableSyncValue(exam.value, record.changedAt, record.deviceId),
+        )!;
+      }
+    }
+
+    if (json.containsKey('courseExams')) {
+      for (final entry in read('courseExams').entries) {
+        if (entry.key.startsWith('[')) {
+          courseExams[entry.key] = _winner(
+            courseExams[entry.key],
+            entry.value,
+          )!;
+        } else {
+          whole(entry.key, entry.value, entry.value.value);
+        }
+      }
+    }
+    for (final entry in courses.entries.toList()) {
+      final value = entry.value.value;
+      if (value is! Map || !value.containsKey('exams')) continue;
+      courses[entry.key] = TimetableSyncValue(
+        {...value}..remove('exams'),
+        entry.value.changedAt,
+        entry.value.deviceId,
+      );
+      whole(entry.key, entry.value, value['exams']);
+    }
     final document = TimetableSyncDocument.records(
       schemaVersion: version as int,
-      courses: read('courses'),
+      courses: courses,
       termNames: read('termNames'),
       termPeriods: json.containsKey('termPeriods') ? read('termPeriods') : {},
+      courseExams: courseExams,
+      examResets: examResets,
       activeTerm: json['activeTerm'] == null
           ? null
           : TimetableSyncValue.fromJson(
@@ -165,6 +242,10 @@ class TimetableSyncDocument {
       throw const FormatException(
         'Dated or untimed classes require timetable sync version 2',
       );
+    }
+    if (version != 3 &&
+        document.courseExams.values.any((record) => record.value != null)) {
+      throw const FormatException('Exams require timetable sync version 3');
     }
     return document;
   }
@@ -202,6 +283,12 @@ class TimetableSyncDocument {
             '',
           ),
     },
+    courseExams: {
+      for (final course in courses)
+        for (final exam in course.exams.entries)
+          timetableExamSyncKey(timetableCourseSyncKey(course), exam.key):
+              TimetableSyncValue(exam.value.toJson(), null, ''),
+    },
     activeTerm: TimetableSyncValue(
       {'academicYear': activeYear, 'semester': activeSemester},
       null,
@@ -216,6 +303,15 @@ class TimetableSyncDocument {
     'termPeriods': termPeriods.map(
       (key, value) => MapEntry(key, value.toJson()),
     ),
+    // Absent when empty, so documents without exams keep their earlier form.
+    if (courseExams.isNotEmpty)
+      'courseExams': courseExams.map(
+        (key, value) => MapEntry(key, value.toJson()),
+      ),
+    if (examResets.isNotEmpty)
+      'examResets': examResets.map(
+        (key, value) => MapEntry(key, value.toJson()),
+      ),
     'activeTerm': activeTerm?.toJson(),
   };
 
@@ -260,6 +356,8 @@ class TimetableSyncDocument {
       courses: mergedCourses,
       termNames: _mergeValues(termNames, other.termNames),
       termPeriods: _mergeValues(termPeriods, other.termPeriods),
+      courseExams: _mergeValues(courseExams, other.courseExams),
+      examResets: _mergeValues(examResets, other.examResets),
       activeTerm: _winner(activeTerm, other.activeTerm),
     );
   }
@@ -270,6 +368,8 @@ class TimetableSyncDocument {
       ...courses.values,
       ...termNames.values,
       ...termPeriods.values,
+      ...courseExams.values,
+      ...examResets.values,
       ?activeTerm,
     ]) {
       final date = record.changedAt;
@@ -308,6 +408,45 @@ class TimetableSyncDocument {
           deviceId,
         );
       }
+    }
+    // Only exams that actually changed are written, each on its own; editing
+    // the class alone leaves every exam record and its time as it was.
+    Map<String, Object?> examsOf(Iterable<TimetableClass> classes) => {
+      for (final course in classes)
+        for (final exam in course.exams.entries)
+          timetableExamSyncKey(timetableCourseSyncKey(course), exam.key): exam
+              .value
+              .toJson(),
+    };
+    final oldExams = examsOf(before), nextExams = examsOf(after);
+    final changedExams = {...courseExams};
+    for (final key in {...oldExams.keys, ...nextExams.keys}) {
+      if (canonicalSyncJson(oldExams[key]) !=
+          canonicalSyncJson(nextExams[key])) {
+        changedExams[key] = TimetableSyncValue(
+          nextExams[key],
+          changedAt,
+          deviceId,
+        );
+      }
+    }
+    // Deleting a course, or adding back one this document knew, starts a new
+    // exam history now: exams written before, here or still on another device,
+    // stay out. A first add resets nothing, so two devices adding the same
+    // class keep each other's exams.
+    final known = {
+      ...courses.keys,
+      ...examResets.keys,
+      for (final key in courseExams.keys) _readExamKey(key).$1,
+    };
+    final changedResets = {...examResets};
+    for (final key in {
+      for (final key in oldCourses.keys)
+        if (!nextCourses.containsKey(key)) key,
+      for (final key in nextCourses.keys)
+        if (!oldCourses.containsKey(key) && known.contains(key)) key,
+    }) {
+      changedResets[key] = TimetableSyncValue(null, changedAt, deviceId);
     }
     Map<String, String> flatten(Map<int, Map<String, String>> names) => {
       for (final year in names.entries)
@@ -350,6 +489,8 @@ class TimetableSyncDocument {
       courses: changedCourses,
       termNames: changedNames,
       termPeriods: changedPeriods,
+      courseExams: changedExams,
+      examResets: changedResets,
       activeTerm: activeTerm,
     );
   }
@@ -364,11 +505,39 @@ class TimetableSyncDocument {
     return [
       for (final key in keys)
         if (courses[key]!.value != null)
-          TimetableClass.fromJson({
-            ...Map<String, dynamic>.from(courses[key]!.value as Map),
-            if (ids.containsKey(key)) 'id': ids[key],
-          }),
+          _withSyncedExams(
+            TimetableClass.fromJson({
+              ...Map<String, dynamic>.from(courses[key]!.value as Map),
+              if (ids.containsKey(key)) 'id': ids[key],
+            }),
+            _liveExams[key] ?? const {},
+          ),
     ];
+  }
+
+  /// [course]'s exams in this document.
+  Map<String, ClassExam> examsOf(TimetableClass course) =>
+      _liveExams[timetableCourseSyncKey(course)] ?? const {};
+
+  // Exams not removed and written after their course's last reset. Equal
+  // times count as after: adding a class back may bring its exams in one edit.
+  Map<String, Map<String, ClassExam>> get _liveExams =>
+      _liveExamsCache[this] ??= _readLiveExams();
+  static final _liveExamsCache = Expando<Map<String, Map<String, ClassExam>>>();
+
+  Map<String, Map<String, ClassExam>> _readLiveExams() {
+    final result = <String, Map<String, ClassExam>>{};
+    for (final entry in courseExams.entries) {
+      final value = entry.value.value;
+      if (value == null) continue;
+      final (course, exam) = _readExamKey(entry.key);
+      final reset = examResets[course];
+      if (reset != null && _isBefore(entry.value, reset)) continue;
+      (result[course] ??= {})[exam] = ClassExam.fromJson(
+        Map<String, dynamic>.from(value as Map),
+      );
+    }
+    return result;
   }
 
   Map<int, Map<String, String>> materializeNames() {
@@ -398,36 +567,19 @@ class TimetableSyncDocument {
       (activeTerm?.value as Map?)?['semester'] as String?;
 
   void _validate() {
-    if (_minimumSchemaVersion != 1 && _minimumSchemaVersion != 2) {
+    if (_minimumSchemaVersion < 1 || _minimumSchemaVersion > 3) {
       throw const FormatException('Unsupported timetable sync version');
     }
     for (final entry in courses.entries) {
       if (entry.value.value == null) {
-        if (entry.key.startsWith('manual/')) {
-          if (entry.key.length <= 'manual/'.length) {
-            throw const FormatException('Invalid deleted course identity');
-          }
-        } else if (entry.key.startsWith('source/')) {
-          final identity =
-              jsonDecode(entry.key.substring('source/'.length)) as List;
-          if (identity.length != 3 ||
-              identity[2] is! String ||
-              (identity[2] as String).isEmpty) {
-            throw const FormatException('Invalid deleted source identity');
-          }
-          _validateTerm(identity[0], identity[1]);
-          if (entry.key != 'source/${jsonEncode(identity)}') {
-            throw const FormatException('Noncanonical source identity');
-          }
-        } else {
-          throw const FormatException('Invalid deleted course identity');
-        }
+        _validateCourseKey(entry.key);
         continue;
       }
       final course = TimetableClass.fromJson(
         Map<String, dynamic>.from(entry.value.value as Map),
       );
       if (!course.isValid ||
+          course.exams.isNotEmpty ||
           course.semester.trim().isEmpty ||
           course.sourceId?.isEmpty == true ||
           entry.key != timetableCourseSyncKey(course) ||
@@ -448,6 +600,25 @@ class TimetableSyncDocument {
             meetings.single.weekday != date.weekday) {
           throw const FormatException('Invalid synced class occurrence');
         }
+      }
+    }
+    for (final entry in courseExams.entries) {
+      final (course, exam) = _readExamKey(entry.key);
+      _validateCourseKey(course);
+      final value = entry.value.value;
+      if (!isClassExamKey(exam) ||
+          (value != null &&
+              (value is! Map ||
+                  !ClassExam.fromJson(
+                    Map<String, dynamic>.from(value),
+                  ).isValid))) {
+        throw const FormatException('Invalid synced exam');
+      }
+    }
+    for (final entry in examResets.entries) {
+      _validateCourseKey(entry.key);
+      if (entry.value.value != null) {
+        throw const FormatException('Invalid synced exam reset');
       }
     }
     for (final entry in termNames.entries) {
@@ -480,6 +651,27 @@ class TimetableSyncDocument {
   }
 }
 
+void _validateCourseKey(String key) {
+  if (key.startsWith('manual/')) {
+    if (key.length <= 'manual/'.length) {
+      throw const FormatException('Invalid deleted course identity');
+    }
+  } else if (key.startsWith('source/')) {
+    final identity = jsonDecode(key.substring('source/'.length)) as List;
+    if (identity.length != 3 ||
+        identity[2] is! String ||
+        (identity[2] as String).isEmpty) {
+      throw const FormatException('Invalid deleted source identity');
+    }
+    _validateTerm(identity[0], identity[1]);
+    if (key != 'source/${jsonEncode(identity)}') {
+      throw const FormatException('Noncanonical source identity');
+    }
+  } else {
+    throw const FormatException('Invalid deleted course identity');
+  }
+}
+
 (int, String) _readTermKey(String key) {
   final term = jsonDecode(key) as List;
   if (term.length != 2 || jsonEncode(term) != key) {
@@ -497,6 +689,33 @@ void _validateTerm(Object? year, Object? semester) {
       semester.trim().isEmpty) {
     throw const FormatException('Invalid timetable term');
   }
+}
+
+(String, String) _readExamKey(String key) {
+  final parts = jsonDecode(key);
+  if (parts is! List ||
+      parts.length != 2 ||
+      parts[0] is! String ||
+      parts[1] is! String ||
+      key != timetableExamSyncKey(parts[0] as String, parts[1] as String)) {
+    throw const FormatException('Invalid synced exam identity');
+  }
+  return (parts[0] as String, parts[1] as String);
+}
+
+bool _isBefore(TimetableSyncValue a, TimetableSyncValue b) =>
+    (a.changedAt?.microsecondsSinceEpoch ?? -1) <
+    (b.changedAt?.microsecondsSinceEpoch ?? -1);
+
+TimetableClass _withSyncedExams(
+  TimetableClass course,
+  Map<String, ClassExam> exams,
+) {
+  if (exams.isEmpty && course.exams.isEmpty) return course;
+  return TimetableClass.fromJson({
+    ...course.toJson(),
+    'exams': exams.map((key, exam) => MapEntry(key, exam.toJson())),
+  });
 }
 
 TimetableSyncValue? _winner(TimetableSyncValue? a, TimetableSyncValue? b) =>

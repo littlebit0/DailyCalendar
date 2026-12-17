@@ -93,7 +93,9 @@ class TimetableStore extends ChangeNotifier {
       if (raw == null) return;
       _persistedRaw = raw;
       final json = jsonDecode(raw) as Map<String, dynamic>;
-      if (json['version'] != 1 && json['version'] != 2) {
+      if (json['version'] != 1 &&
+          json['version'] != 2 &&
+          json['version'] != 3) {
         throw const FormatException('Unsupported timetable version');
       }
       final courses = (json['classes'] as List)
@@ -567,6 +569,8 @@ class TimetableStore extends ChangeNotifier {
       courses: document.courses,
       termNames: document.termNames,
       termPeriods: records,
+      courseExams: document.courseExams,
+      examResets: document.examResets,
       activeTerm: document.activeTerm,
     );
   }
@@ -648,6 +652,18 @@ class TimetableStore extends ChangeNotifier {
         if (c.id == course.id) c.withOverride(meeting, date, mode) else c,
     ];
   });
+
+  /// Sets or clears (null) the exam [key] of a class; see [TimetableClass.exams].
+  Future<void> setExam(String courseId, String key, ClassExam? exam) =>
+      _mutate(() {
+        final course = _classes.firstWhere((c) => c.id == courseId);
+        final next = course.withExam(key, exam);
+        if (!next.isValid) throw ArgumentError('Invalid exam');
+        return [
+          for (final c in _classes)
+            if (c.id == course.id) next else c,
+        ];
+      });
 }
 
 bool _sameContent(
@@ -675,7 +691,18 @@ bool _sameContent(
       canonicalSyncJson(liveValues(document.termNames)) ==
           canonicalSyncJson(liveValues(legacy.termNames)) &&
       canonicalSyncJson(liveValues(document.termPeriods)) ==
-          canonicalSyncJson(liveValues(legacy.termPeriods));
+          canonicalSyncJson(liveValues(legacy.termPeriods)) &&
+      courses.every(
+        (course) =>
+            canonicalSyncJson(
+              document
+                  .examsOf(course)
+                  .map((key, exam) => MapEntry(key, exam.toJson())),
+            ) ==
+            canonicalSyncJson(
+              course.exams.map((key, exam) => MapEntry(key, exam.toJson())),
+            ),
+      );
 }
 
 void _validateTerm(int year, String semester) {
