@@ -1128,6 +1128,9 @@ class LmsSyncService extends ChangeNotifier {
           if (!local.isDeleted &&
               (local.title == '[$course] $activity' ||
                   local.title == '[$stored] $activity')) {
+            // Keep the completion and school status stored at write time, so
+            // a user's unchecked state is not recomputed from the school's.
+            keepStatusIds.add(incoming.id);
             return local.copyWith(title: incoming.title);
           }
           frozen.add(incoming.id);

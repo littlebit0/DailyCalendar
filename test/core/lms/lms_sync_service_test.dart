@@ -1894,6 +1894,31 @@ void main() {
       },
     );
 
+    test(
+      'the frozen title change keeps a completed item the user unchecked (#1276)',
+      () async {
+        h.now = DateTime.utc(2026, 9, 20);
+        h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+        await h.service.refresh();
+        final quiz = byActivity('quiz', '9001');
+        expect(quiz.lms!.pastFinalSyncCount, 1);
+        expect(quiz.completed, isTrue);
+        final course = quiz.lms!.courseTitle;
+        h.repository.events[quiz.id] = quiz.copyWith(
+          title: '[$course] ${quiz.title.substring(course.length + 1)}',
+          completed: false,
+          lms: quiz.lms!.copyWith(manuallyCompleted: false),
+        );
+        h.now = h.now.add(const Duration(minutes: 6));
+        final result = await h.service.refresh(force: true);
+        expect(result!.updated, 1);
+        final renamed = byActivity('quiz', '9001');
+        expect(renamed.title, quiz.title);
+        expect(renamed.completed, isFalse);
+        expect(renamed.lms!.sourceCompleted, quiz.lms!.sourceCompleted);
+      },
+    );
+
     test('an unresolved quiz status keeps its final sync pending', () async {
       h.now = DateTime.utc(2026, 9, 20);
       h.intercept = (url) async {
