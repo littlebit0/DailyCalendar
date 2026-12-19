@@ -714,6 +714,7 @@ class GoogleDriveSyncService implements SyncService {
       clearError: true,
       clearProgress: true,
     );
+    Map<String, String>? usedHeaders;
     try {
       var completionMessage = switch (request.kind) {
         _SyncRequestKind.backupOnly => '백업 완료',
@@ -728,6 +729,7 @@ class GoogleDriveSyncService implements SyncService {
       if (headers == null) {
         throw const GoogleDriveAuthException('Google Drive 연결이 필요합니다.');
       }
+      usedHeaders = headers;
       // Restoring token metadata can populate a previously absent auth account.
       // This is valid only while the linked Daily identity is unchanged.
       if (identity.$3 == null &&
@@ -892,6 +894,7 @@ class GoogleDriveSyncService implements SyncService {
         lastSyncedAt: DateTime.now(),
         message: completionMessage,
         clearError: true,
+        reconnectRequired: false,
         clearProgress: true,
       );
       _enterSyncStage(null);
@@ -931,8 +934,15 @@ class GoogleDriveSyncService implements SyncService {
           // Reporting never changes the sync outcome.
         }
       }
+      final rejected = error is GoogleDriveSyncException
+          ? error.reconnectRequired
+          : usedHeaders == null && _authService.reconnectRequired;
+      if (rejected && usedHeaders != null) {
+        unawaited(_authService.discardRejectedToken(usedHeaders));
+      }
       statusNotifier.value = statusNotifier.value.copyWith(
         syncing: false,
+        reconnectRequired: rejected ? true : null,
         message: '동기화 실패',
         clearProgress: true,
         error: _syncErrorMessage(error),
@@ -2626,15 +2636,18 @@ class GoogleDriveSyncService implements SyncService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return;
     }
-    throw GoogleDriveSyncException(_driveRequestErrorMessage(response));
+    throw _driveRequestError(response);
   }
 
-  String _driveRequestErrorMessage(http.Response response) {
+  GoogleDriveSyncException _driveRequestError(http.Response response) {
     final body = response.body.toLowerCase();
     if (response.statusCode == 401 ||
         body.contains('invalid_grant') ||
         body.contains('invalid_token')) {
-      return 'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.';
+      return const GoogleDriveSyncException(
+        'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.',
+        reconnectRequired: true,
+      );
     }
     // Drive reports request throttling with both 403 and 429. It does not
     // require reconnecting the account; preserve the automatic retry path.
@@ -2642,23 +2655,42 @@ class GoogleDriveSyncService implements SyncService {
         (response.statusCode == 403 &&
             (body.contains('userratelimitexceeded') ||
                 body.contains('ratelimitexceeded')))) {
-      return 'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.';
+      return const GoogleDriveSyncException(
+        'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+      );
+    }
+    // A full Drive is also a 403, but reconnecting cannot free any space.
+    if (body.contains('storagequotaexceeded')) {
+      return const GoogleDriveSyncException(
+        'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+      );
     }
     if (response.statusCode == 403 ||
         body.contains('insufficient') ||
         body.contains('permission')) {
-      return 'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.';
+      return const GoogleDriveSyncException(
+        'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.',
+        reconnectRequired: true,
+      );
     }
     if (response.statusCode == 404) {
-      return 'Google Drive에서 백업 파일을 찾지 못했어요. 다시 동기화해 주세요.';
+      return const GoogleDriveSyncException(
+        'Google Drive에서 백업 파일을 찾지 못했어요. 다시 동기화해 주세요.',
+      );
     }
     if (response.statusCode == 409) {
-      return 'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.';
+      return const GoogleDriveSyncException(
+        'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.',
+      );
     }
     if (response.statusCode >= 500) {
-      return 'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.';
+      return const GoogleDriveSyncException(
+        'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.',
+      );
     }
-    return 'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.';
+    return const GoogleDriveSyncException(
+      'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+    );
   }
 
   String _encodeEventFile(
@@ -3058,9 +3090,15 @@ class GoogleDriveSyncService implements SyncService {
 }
 
 class GoogleDriveSyncException implements Exception {
-  const GoogleDriveSyncException(this.message);
+  const GoogleDriveSyncException(
+    this.message, {
+    this.reconnectRequired = false,
+  });
 
   final String message;
+
+  /// Drive rejected the saved authorization, so only a new login can help.
+  final bool reconnectRequired;
 
   @override
   String toString() => message;
@@ -3072,6 +3110,7 @@ class GoogleDriveSyncStatus {
     this.lastSyncedAt,
     this.message = '',
     this.error,
+    this.reconnectRequired = false,
     this.completedItems,
     this.totalItems,
   });
@@ -3080,6 +3119,10 @@ class GoogleDriveSyncStatus {
   final DateTime? lastSyncedAt;
   final String message;
   final String? error;
+
+  /// Google rejected the connection. Stays set through later transient
+  /// failures until a sync succeeds or the user reconnects.
+  final bool reconnectRequired;
   final int? completedItems;
   final int? totalItems;
 
@@ -3089,6 +3132,7 @@ class GoogleDriveSyncStatus {
     String? message,
     String? error,
     bool clearError = false,
+    bool? reconnectRequired,
     bool clearProgress = false,
     int? completedItems,
     int? totalItems,
@@ -3098,6 +3142,7 @@ class GoogleDriveSyncStatus {
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       message: message ?? this.message,
       error: clearError ? null : error ?? this.error,
+      reconnectRequired: reconnectRequired ?? this.reconnectRequired,
       completedItems: clearProgress
           ? null
           : completedItems ??

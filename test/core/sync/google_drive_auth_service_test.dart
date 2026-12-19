@@ -193,6 +193,37 @@ void main() {
     });
   }
 
+  test('a token Google rejected is removed from the Android cache', () async {
+    linkedEmail = 'signed-in@example.com';
+    var status = 401;
+    await initialize(
+      signIn: false,
+      identityResponse: (_) async => http.Response('{}', status),
+    );
+    expect(await service.authorizationHeaders(), isNull);
+    expect(service.reconnectRequired, isTrue);
+    expect(platform.clearedTokens, ['recovered-token']);
+
+    // An outage says nothing about the connection or its token.
+    status = 503;
+    await expectLater(
+      service.authorizationHeaders(),
+      throwsA(
+        isA<GoogleDriveAuthException>().having(
+          (error) => error.timedOut,
+          'timedOut',
+          isTrue,
+        ),
+      ),
+    );
+    expect(service.reconnectRequired, isFalse);
+    expect(platform.clearedTokens, hasLength(1));
+
+    // Drive itself can reject a token that passed the identity check.
+    await service.discardRejectedToken(const {'Authorization': 'Bearer drive'});
+    expect(platform.clearedTokens.last, 'drive');
+  });
+
   test(
     'silent restore pins the Google subject after identity verification',
     () async {
@@ -1010,6 +1041,7 @@ void main() {
 
 class _GooglePlatform extends GoogleSignInPlatform {
   final requests = <AuthorizationRequestDetails>[];
+  final clearedTokens = <String>[];
   var signInCalls = 0;
   var signOutCalls = 0;
   var activeSignIns = 0;
@@ -1072,6 +1104,11 @@ class _GooglePlatform extends GoogleSignInPlatform {
   Future<ServerAuthorizationTokenData?> serverAuthorizationTokensForScopes(
     ServerAuthorizationTokensForScopesParameters params,
   ) async => throw UnimplementedError();
+
+  @override
+  Future<void> clearAuthorizationToken(
+    ClearAuthorizationTokenParams params,
+  ) async => clearedTokens.add(params.accessToken);
 
   @override
   Future<void> signOut(SignOutParams params) async {
