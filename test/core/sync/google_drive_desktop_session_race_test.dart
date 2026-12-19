@@ -121,41 +121,101 @@ void main() {
     expect(await auth.authorizationHeaders(), isNull);
   });
 
-  test(
-    'logout while account-selection storage clear is pending cancels login',
-    () async {
+  test('logout while account selection is open cancels login', () async {
+    expiredA();
+    final entered = Completer<void>();
+    final resume =
+        Completer<({String code, String redirectUri, String codeVerifier})>();
+    var requests = 0;
+    final auth = service(
+      code: () {
+        entered.complete();
+        return resume.future;
+      },
+      request: (_) async {
+        requests++;
+        return _token('B');
+      },
+    );
+    final rejected = expectLater(
+      auth.signIn(forceAccountSelection: true),
+      throwsA(isA<GoogleDriveAuthException>()),
+    );
+    await entered.future;
+    await auth.signOut();
+    resume.complete((
+      code: 'B',
+      redirectUri: 'http://localhost/',
+      codeVerifier: 'test',
+    ));
+    await rejected;
+    expect(requests, 0);
+    expect(auth.currentAccount, isNull);
+    expect(jsonDecode(storage.values[sessionKey]!)['signedOut'], isTrue);
+  });
+
+  for (final cancel in [true, false]) {
+    test('a ${cancel ? 'canceled' : 'rejected'} reconnect keeps the saved '
+        'session and a retry still connects', () async {
       expiredA();
+      final saved = Map<String, String>.of(storage.values);
       final entered = Completer<void>();
-      final resume = Completer<void>();
-      var writes = 0;
-      storage.beforeWrite = (key, value) async {
-        if (key == sessionKey && ++writes == 1) {
-          entered.complete();
-          await resume.future;
-        }
-      };
-      var requests = 0;
+      final response = Completer<http.Response>();
+      var first = true;
       final auth = service(
-        request: (_) async {
-          requests++;
-          return _token('B');
+        request: (request) async {
+          if (request.url.path != '/token') {
+            return http.Response('{"email":"b@example.test"}', 200);
+          }
+          if (!first) return _token('B');
+          first = false;
+          entered.complete();
+          return response.future;
         },
       );
-      final pending = auth.signIn(forceAccountSelection: true);
       final rejected = expectLater(
-        pending,
+        auth.connectToDrive(),
         throwsA(isA<GoogleDriveAuthException>()),
       );
       await entered.future;
-      final logout = auth.signOut();
-      resume.complete();
+      if (cancel) auth.cancelPendingSignIn();
+      response.complete(
+        cancel
+            ? _token('B')
+            : http.Response(jsonEncode({'error': 'invalid_grant'}), 400),
+      );
       await rejected;
-      await logout;
-      expect(requests, 0);
-      expect(auth.currentAccount, isNull);
-      expect(jsonDecode(storage.values[sessionKey]!)['signedOut'], isTrue);
-    },
-  );
+      expect(storage.values, saved);
+      expect((await auth.restorePreviousSignIn())?.email, 'a@example.test');
+
+      expect((await auth.connectToDrive())?.email, 'b@example.test');
+      expect(await auth.authorizationHeaders(), {
+        'Authorization': 'Bearer access-B',
+      });
+    });
+  }
+
+  test('a build without the client secret does not ask to reconnect', () async {
+    final auth = service(
+      request: (_) async => http.Response(
+        jsonEncode({
+          'error': 'invalid_request',
+          'error_description': 'client_secret is missing.',
+        }),
+        400,
+      ),
+    );
+    await expectLater(
+      auth.connectToDrive(),
+      throwsA(
+        isA<GoogleDriveAuthException>().having(
+          (error) => error.message,
+          'message',
+          contains('연결 설정이 맞지 않아요'),
+        ),
+      ),
+    );
+  });
 
   test(
     'scope consent completion after logout never restores credentials',

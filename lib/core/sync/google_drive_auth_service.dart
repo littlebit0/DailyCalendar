@@ -1243,14 +1243,11 @@ class GoogleDriveAuthService {
     _invalidateDesktopSession();
     final generation = _desktopGeneration;
     _desktopSignInGeneration = generation;
-    _desktopRestoreBlocked = true;
+    // The saved session is replaced only when the new login commits, so a
+    // canceled or failed reconnect keeps the existing connection.
     try {
       await initialize();
       _checkDesktopGeneration(generation);
-      if (forceAccountSelection) {
-        await _clearDesktopSession(invalidate: false);
-        _checkDesktopGeneration(generation);
-      }
       final codeResponse = await _requestDesktopAuthorizationCode(
         requestedScopes,
         forceAccountSelection: forceAccountSelection,
@@ -1649,7 +1646,9 @@ class GoogleDriveAuthService {
     final description = '${decoded['error_description'] ?? ''}'.toLowerCase();
     final detail = '$error $description';
 
-    if (detail.contains('invalid_client')) {
+    // "client_secret is missing" comes back as invalid_request. Reconnecting
+    // cannot fix a build without it, so do not ask the user to try again.
+    if (detail.contains('invalid_client') || detail.contains('client_secret')) {
       return '$_desktopPlatformLabel Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.';
     }
     if (detail.contains('redirect_uri')) {
@@ -1821,8 +1820,8 @@ class GoogleDriveAuthService {
     }
   }
 
-  Future<void> _clearDesktopSession({bool invalidate = true}) {
-    if (invalidate) _invalidateDesktopSession();
+  Future<void> _clearDesktopSession() {
+    _invalidateDesktopSession();
     _desktopRestoreBlocked = true;
     _desktopTokens = null;
     _setDesktopAccount(null);
