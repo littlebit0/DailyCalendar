@@ -23,6 +23,7 @@ POLICY_SUITES = [
     "test_inappwebview_android_keep_rules",
     "test_ios_location_privacy",
     "test_lms_cookie_read_policy",
+    "test_macos_desktop_oauth_define",
     "test_macos_test_host",
     "test_package_info_privacy_manifest",
     "test_password_input_scope",
