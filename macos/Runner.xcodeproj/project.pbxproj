@@ -502,7 +502,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$FLUTTER_ROOT\"/packages/flutter_tools/bin/macos_assemble.sh && touch Flutter/ephemeral/tripwire";
+			shellScript = ". \"$PROJECT_DIR/../tool/macos_desktop_oauth_define.sh\"\n\"$FLUTTER_ROOT\"/packages/flutter_tools/bin/macos_assemble.sh && touch Flutter/ephemeral/tripwire";
 		};
 		3A5D66A12C04D5A100A1B2C3 /* Strip Extended Attributes */ = {
 			isa = PBXShellScriptBuildPhase;

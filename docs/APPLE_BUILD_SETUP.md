@@ -112,6 +112,8 @@ macOS 기본 로그인 경로는 브라우저 기반 Desktop OAuth입니다. 이
 
 브라우저 기반 OAuth를 명시적으로 쓰고 싶다면 Desktop OAuth client ID를 전달합니다. Desktop OAuth client secret은 Google 설치형 앱 흐름에서 선택값이지만, 현재 Daily Desktop OAuth client는 token exchange에서 secret을 요구하므로 배포 빌드에는 함께 전달합니다. secret 값은 Git에 커밋하지 말고 로컬 secret 또는 CI secret으로만 주입합니다.
 
+macOS 빌드는 `flutter build macos`나 `xcodebuild`를 직접 불러도 Flutter Assemble 단계(`tool/macos_desktop_oauth_define.sh`)가 `~/Library/Application Support/Daily/google_desktop_oauth.json`의 secret을 넣습니다. 값이 없으면 Google 로그인이 되지 않는다는 경고가 빌드 로그에 나옵니다.
+
 ```sh
 ./tool/flutter.sh run -d macos \
   --dart-define=GOOGLE_MACOS_AUTH_MODE=desktop \
