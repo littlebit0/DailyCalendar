@@ -3396,6 +3396,41 @@ void main() {
     expect(service.statusNotifier.value.message, '동기화 실패');
   });
 
+  test('a rejected token is discarded and asks to reconnect until a sync '
+      'succeeds', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final authService = _FakeGoogleDriveAuthService();
+    var answer = http.Response('{"error":{"code":401}}', 401);
+    final service = _service(
+      authService: authService,
+      repository: _MemoryEventRepository(),
+      notificationService: _FakeNotificationService(),
+      preferences: preferences,
+      httpClient: _versionedClient((_) async => answer),
+    );
+    addTearDown(service.dispose);
+
+    await expectLater(
+      service.restoreNow(),
+      throwsA(isA<GoogleDriveSyncException>()),
+    );
+    expect(service.statusNotifier.value.reconnectRequired, isTrue);
+    expect(authService.discarded, ['Bearer test-token']);
+
+    answer = http.Response('', 503);
+    await expectLater(
+      service.restoreNow(),
+      throwsA(isA<GoogleDriveSyncException>()),
+    );
+    expect(service.statusNotifier.value.reconnectRequired, isTrue);
+    expect(authService.discarded, hasLength(1));
+
+    answer = _driveFiles([]);
+    await service.restoreNow();
+    expect(service.statusNotifier.value.reconnectRequired, isFalse);
+  });
+
   for (final timedOut in [true, false]) {
     test('an auth failure is retried automatically only when it is '
         'transient (#852): timedOut=$timedOut', () async {
@@ -3778,6 +3813,12 @@ class _FakeGoogleDriveAuthService extends GoogleDriveAuthService {
   }) async {
     return const {'Authorization': 'Bearer test-token'};
   }
+
+  final discarded = <String?>[];
+
+  @override
+  Future<void> discardRejectedToken(Map<String, String> headers) async =>
+      discarded.add(headers['Authorization']);
 }
 
 class _RecordingAnalytics extends NoopProductAnalytics {

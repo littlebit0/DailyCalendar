@@ -111,6 +111,29 @@ void main() {
     });
   }
 
+  for (final status in [429, 503]) {
+    test('a $status during token refresh does not ask to reconnect', () async {
+      expiredA();
+      final auth = service(request: (_) async => http.Response('{}', status));
+      await auth.restorePreviousSignIn();
+      // A manual sync must not open the login window for an outage either.
+      for (final prompt in [false, true]) {
+        await expectLater(
+          auth.authorizationHeaders(promptIfNecessary: prompt),
+          throwsA(
+            isA<GoogleDriveAuthException>().having(
+              (error) => error.timedOut,
+              'timedOut',
+              isTrue,
+            ),
+          ),
+        );
+        expect(auth.reconnectRequired, isFalse);
+      }
+      expect(auth.currentAccount?.email, 'a@example.test');
+    });
+  }
+
   test('a rejected refresh token still means the link is needed', () async {
     expiredA();
     final auth = service(
@@ -119,6 +142,8 @@ void main() {
     );
     await auth.restorePreviousSignIn();
     expect(await auth.authorizationHeaders(), isNull);
+    expect(auth.reconnectRequired, isTrue);
+    expect(auth.currentAccount?.email, 'a@example.test');
   });
 
   test('logout while account selection is open cancels login', () async {

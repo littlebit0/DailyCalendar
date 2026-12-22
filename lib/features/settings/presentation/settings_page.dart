@@ -1332,20 +1332,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             .statusNotifier,
                       ),
                       const Divider(height: 1),
-                      _GoogleDriveSyncSettings(
-                        email: account?.googleAccount?.email,
-                        sessionConnected: _googleDriveAccount != null,
-                        // Apple sign-in also restores the linked Drive sync;
-                        // account deletion or another sync must not overlap.
-                        busy: accountBusy,
-                        message: _syncMessage,
-                        onConnect: _connectGoogleDrive,
-                        onSync: _syncGoogleDriveNow,
-                        canCancelConnection: _canCancelGoogleDriveConnection,
-                        onCancelConnection: _cancelGoogleDriveSignIn,
-                        onDisconnect: _disconnectGoogle,
-                        hasDailyAccount: hasAccountConnection,
-                        onDeleteDailyAccount: _deleteAccount,
+                      ValueListenableBuilder(
+                        valueListenable: _driveSyncStatus,
+                        builder: (context, status, _) => _GoogleDriveSyncSettings(
+                          email: account?.googleAccount?.email,
+                          sessionConnected: _googleDriveAccount != null,
+                          reconnectRequired: status.reconnectRequired,
+                          // Apple sign-in also restores the linked Drive sync;
+                          // account deletion or another sync must not overlap.
+                          busy: accountBusy,
+                          message: _syncMessage,
+                          onConnect: _connectGoogleDrive,
+                          onSync: _syncGoogleDriveNow,
+                          canCancelConnection: _canCancelGoogleDriveConnection,
+                          onCancelConnection: _cancelGoogleDriveSignIn,
+                          onDisconnect: _disconnectGoogle,
+                          hasDailyAccount: hasAccountConnection,
+                          onDeleteDailyAccount: _deleteAccount,
+                        ),
                       ),
                       if (hasAccountConnection) ...[
                         const SizedBox(height: 8),
@@ -2363,6 +2367,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ref.read(appSettingsProvider.notifier).state = ref
             .read(settingsRepositoryProvider)
             .load();
+        // The rejected connection was replaced by this login.
+        _driveSyncStatus.value = _driveSyncStatus.value.copyWith(
+          reconnectRequired: false,
+        );
         // Signed in: show the session even if the first sync below fails.
         setState(() {
           _googleDriveAccount = account;
@@ -4463,6 +4471,7 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
   const _GoogleDriveSyncSettings({
     required this.email,
     required this.sessionConnected,
+    required this.reconnectRequired,
     required this.busy,
     required this.message,
     required this.onConnect,
@@ -4476,6 +4485,9 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
 
   final String? email;
   final bool sessionConnected;
+
+  /// Google rejected the connected session, so syncing again cannot work.
+  final bool reconnectRequired;
   final bool busy;
   final String message;
   final VoidCallback onConnect;
@@ -4489,7 +4501,8 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final linked = email != null;
-    final connecting = busy && !sessionConnected;
+    final canSync = sessionConnected && !reconnectRequired;
+    final connecting = busy && !canSync;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -4517,14 +4530,14 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
         ),
         _SettingsActionButton(
           key: const ValueKey('google-drive-primary-action'),
-          onPressed: busy ? null : (sessionConnected ? onSync : onConnect),
-          icon: sessionConnected
+          onPressed: busy ? null : (canSync ? onSync : onConnect),
+          icon: canSync
               ? Icons.cloud_sync_outlined
               : Icons.cloud_outlined,
           label: context.tr(
             connecting
                 ? 'Google 연결 중'
-                : sessionConnected
+                : canSync
                 ? (busy ? '동기화 중' : '지금 동기화')
                 : linked
                 ? 'Google 다시 연결'

@@ -128,6 +128,12 @@ class GoogleDriveAuthService {
   /// (account chooser or consent). Only these make a new login wait for the user.
   final _pendingAndroidInteractiveOperations = <Future<void>>{};
   var _androidRestorationBlocked = false;
+  var _reconnectRequired = false;
+
+  /// Whether the latest authorization request failed because Google no longer
+  /// accepts the saved connection, as opposed to a network problem, an outage
+  /// or a login that is still open.
+  bool get reconnectRequired => _reconnectRequired;
   final Future<({String code, String redirectUri, String codeVerifier})>
   Function()?
   _desktopAuthorizationCode;
@@ -799,6 +805,7 @@ class GoogleDriveAuthService {
     Iterable<String> requestedScopes, {
     bool promptIfNecessary = false,
   }) async {
+    _reconnectRequired = false;
     await initialize();
     final normalizedScopes = requestedScopes
         .map((scope) => scope.trim())
@@ -922,6 +929,38 @@ class GoogleDriveAuthService {
     }
   }
 
+  /// Removes a token that Google rejected from the mobile SDK's cache, which
+  /// would otherwise return it again even after the user reconnects. The saved
+  /// account is kept. Desktop login always replaces its token.
+  Future<void> discardRejectedToken(Map<String, String> headers) async {
+    final token = headers['Authorization']?.replaceFirst('Bearer ', '');
+    if (_usesDesktopOAuth || token == null) return;
+    try {
+      await GoogleSignIn.instance.authorizationClient
+          .clearAuthorizationToken(accessToken: token)
+          .timeout(_mobileAccountClearTimeout);
+    } on Object {
+      // The next request is rejected again and retries the removal.
+    }
+  }
+
+  /// Handles a failed identity check of an Android token: an outage is
+  /// transient, a rejected token must not be served from the cache again.
+  Future<void> _handleIdentityFailure(
+    http.Response response,
+    Map<String, String> headers,
+  ) async {
+    if (response.statusCode == HttpStatus.tooManyRequests ||
+        response.statusCode >= 500) {
+      throw const GoogleDriveAuthException(
+        'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.',
+        timedOut: true,
+      );
+    }
+    _reconnectRequired = true;
+    await discardRejectedToken(headers);
+  }
+
   Future<Map<String, String>?> _restoredAndroidAuthorizationHeaders(
     List<String> requestedScopes, {
     bool promptIfNecessary = false,
@@ -952,11 +991,15 @@ class GoogleDriveAuthService {
       );
     } on GoogleSignInException catch (error) {
       if (!promptIfNecessary && _isMissingAuthorizationCredential(error)) {
+        _reconnectRequired = true;
         return null;
       }
       rethrow;
     }
-    if (authorization == null) return null;
+    if (authorization == null) {
+      _reconnectRequired = true;
+      return null;
+    }
 
     // Local account metadata is only a hint, never proof of authentication.
     // Verify Google's token identity before exposing either the account or token.
@@ -967,7 +1010,10 @@ class GoogleDriveAuthService {
           headers: headers,
         )
         .timeout(_desktopNetworkTimeout);
-    if (response.statusCode != HttpStatus.ok) return null;
+    if (response.statusCode != HttpStatus.ok) {
+      await _handleIdentityFailure(response, headers);
+      return null;
+    }
     final Object? identity;
     try {
       identity = jsonDecode(response.body);
@@ -981,6 +1027,7 @@ class GoogleDriveAuthService {
         (identity['email'] as String).trim().toLowerCase() != email ||
         identity['email_verified'] != true ||
         (expectedSubject != null && identity['sub'] != expectedSubject)) {
+      _reconnectRequired = true;
       return null;
     }
     if (generation != _mobileSessionGeneration ||
@@ -1018,12 +1065,14 @@ class GoogleDriveAuthService {
               requestedScopes,
               promptIfNecessary: promptIfNecessary,
             );
-        return await (canRecover
+        final headers = await (canRecover
             ? _trackAndroidNativeOperation(
                 request,
                 interactive: promptIfNecessary,
               )
             : request());
+        if (headers == null) _reconnectRequired = true;
+        return headers;
       } on GoogleSignInException catch (error) {
         if (!canRecover || !_isMissingAuthorizationCredential(error)) {
           rethrow;
@@ -1055,11 +1104,13 @@ class GoogleDriveAuthService {
       );
     } on GoogleSignInException catch (error) {
       if (!promptIfNecessary && _isMissingAuthorizationCredential(error)) {
+        _reconnectRequired = true;
         return null;
       }
       rethrow;
     }
     if (authorization == null) {
+      _reconnectRequired = true;
       return null;
     }
     final headers = {'Authorization': 'Bearer ${authorization.accessToken}'};
@@ -1070,6 +1121,7 @@ class GoogleDriveAuthService {
         )
         .timeout(_desktopNetworkTimeout);
     if (response.statusCode != HttpStatus.ok) {
+      await _handleIdentityFailure(response, headers);
       throw const GoogleDriveAuthException(
         'Google Drive 권한을 확인하지 못했어요. 다시 연결해 주세요.',
       );
@@ -1083,6 +1135,7 @@ class GoogleDriveAuthService {
       );
     }
     if (user.id.isEmpty || identity is! Map || identity['sub'] != user.id) {
+      _reconnectRequired = true;
       throw const GoogleDriveAuthException(
         '로그인한 Google 계정과 Drive 권한을 허용한 계정이 달라요. 같은 계정으로 다시 연결해 주세요.',
       );
@@ -1284,6 +1337,7 @@ class GoogleDriveAuthService {
     await _restoreDesktopSession();
     if (generation != _desktopGeneration) return null;
     if (_desktopTokens == null) {
+      _reconnectRequired = true;
       if (!promptIfNecessary) return null;
       return _interactiveDesktopHeaders();
     } else if (_desktopTokens!.needsRefresh) {
@@ -1301,7 +1355,11 @@ class GoogleDriveAuthService {
             timedOut: true,
           );
         }
-        if (generation != _desktopGeneration || !promptIfNecessary) return null;
+        if (generation != _desktopGeneration) return null;
+        if (error is GoogleDriveAuthException && error.timedOut) rethrow;
+        // Anything else, such as a storage failure, is not Google's answer.
+        _reconnectRequired = error is GoogleDriveAuthException;
+        if (!promptIfNecessary) return null;
         return _interactiveDesktopHeaders();
       }
       // A successful refresh never changes the session generation.
@@ -1318,6 +1376,7 @@ class GoogleDriveAuthService {
     final generation = _desktopGeneration;
     await login;
     if (generation != _desktopGeneration) return null;
+    _reconnectRequired = false;
     final token = _desktopTokens?.accessToken;
     return token == null ? null : {'Authorization': 'Bearer $token'};
   }
@@ -1555,6 +1614,9 @@ class GoogleDriveAuthService {
     }
     throw GoogleDriveAuthException(
       _desktopTokenRequestMessage(response.statusCode, decoded),
+      timedOut:
+          response.statusCode == HttpStatus.tooManyRequests ||
+          response.statusCode >= 500,
     );
   }
 
@@ -2002,9 +2064,9 @@ class GoogleDriveAuthException implements Exception {
 
   final String message;
 
-  /// An auth step did not answer in time (e.g. while the app was inactive) or
-  /// could not reach the network, as opposed to a rejected or missing
-  /// authorization. Such a failure is worth retrying.
+  /// An auth step did not answer in time (e.g. while the app was inactive),
+  /// could not reach the network or hit a Google outage, as opposed to a
+  /// rejected or missing authorization. Such a failure is worth retrying.
   final bool timedOut;
 
   @override
