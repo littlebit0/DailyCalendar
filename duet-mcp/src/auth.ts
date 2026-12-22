@@ -178,9 +178,9 @@ export class DailyOAuthProvider implements OAuthServerProvider {
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
     const rec = await this.store.get<TokenRec>('tokens', sha256(token));
-    if (!rec || rec.kind !== 'access' || rec.expiresAtMs <= Date.now()) throw new InvalidTokenError('유효하지 않은 토큰');
+    if (!rec || rec.kind !== 'access' || rec.expiresAtMs <= Date.now()) throw new InvalidTokenError('invalid or expired token'); // WWW-Authenticate 헤더에 실려 ASCII만 된다
     // 발급 뒤 허용 목록에서 빠진 계정의 기존 세션도 막는다.
-    if (!this.isAllowed(rec.sub)) throw new InvalidTokenError('허용되지 않은 계정');
+    if (!this.isAllowed(rec.sub)) throw new InvalidTokenError('account not allowed');
     return {
       token,
       clientId: rec.clientId,

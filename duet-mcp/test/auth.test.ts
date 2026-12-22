@@ -135,5 +135,8 @@ describe('허용 목록 변경', () => {
   it('모르는 토큰은 401이 되는 오류 형식이다', async () => {
     const { p } = make();
     await expect(p.verifyAccessToken('nope')).rejects.toBeInstanceOf(InvalidTokenError);
+    // 메시지는 WWW-Authenticate 헤더에 실리므로 ASCII여야 한다(아니면 500).
+    const error = await p.verifyAccessToken('nope').catch((e: Error) => e);
+    expect((error as Error).message).toMatch(/^[\x20-\x7e]+$/);
   });
 });
