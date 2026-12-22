@@ -1,4 +1,9 @@
 import type { Response } from 'express';
+import {
+  InvalidClientMetadataError,
+  InvalidGrantError,
+  InvalidTokenError,
+} from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import type { OAuthRegisteredClientsStore } from '@modelcontextprotocol/sdk/server/auth/clients.js';
 import type { AuthorizationParams, OAuthServerProvider } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
@@ -65,7 +70,7 @@ export class DailyOAuthProvider implements OAuthServerProvider {
         for (const u of client.redirect_uris ?? []) {
           const url = new URL(String(u));
           if (url.protocol !== 'https:' || !this.cfg.allowedRedirectHosts.includes(url.hostname)) {
-            throw new AuthError('허용되지 않은 redirect URI');
+            throw new InvalidClientMetadataError('허용되지 않은 redirect URI');
           }
         }
         const full: OAuthClientInformationFull = {
@@ -103,9 +108,8 @@ export class DailyOAuthProvider implements OAuthServerProvider {
 
   /** 2단계: Google이 돌려준 code를 토큰으로 바꾸고, MCP 클라이언트에 줄 우리 code를 만든다. 돌려줄 URL을 반환한다. */
   async handleGoogleCallback(code: string, state: string): Promise<string> {
-    const pending = await this.store.get<Pending>('pending', state);
+    const pending = await this.store.take<Pending>('pending', state);
     if (!pending) throw new AuthError('만료되었거나 알 수 없는 요청');
-    await this.store.delete('pending', state);
 
     const res = await this.f('https://oauth2.googleapis.com/token', {
       method: 'POST',
@@ -125,9 +129,7 @@ export class DailyOAuthProvider implements OAuthServerProvider {
     // 토큰 엔드포인트에서 TLS로 직접 받은 값이라 서명 검증 없이 sub만 읽는다.
     const sub = (JSON.parse(Buffer.from(body.id_token.split('.')[1] ?? '', 'base64url').toString()) as { sub?: string }).sub;
     if (!sub) throw new AuthError('Google 계정 식별 실패');
-    if (this.cfg.allowedGoogleSubs.length > 0 && !this.cfg.allowedGoogleSubs.includes(sub)) {
-      throw new AuthError('허용되지 않은 계정');
-    }
+    if (!this.isAllowed(sub)) throw new AuthError('허용되지 않은 계정');
     if (!(body.scope ?? '').split(' ').includes(DRIVE_APPDATA_SCOPE)) throw new AuthError('Drive 권한이 허용되지 않았습니다.');
 
     const g: GoogleRec = { refreshTokenEnc: encrypt(body.refresh_token, this.cfg.tokenEncKey) };
@@ -144,7 +146,7 @@ export class DailyOAuthProvider implements OAuthServerProvider {
 
   async challengeForAuthorizationCode(client: OAuthClientInformationFull, code: string): Promise<string> {
     const rec = await this.store.get<CodeRec>('codes', sha256(code));
-    if (!rec || rec.clientId !== client.client_id) throw new AuthError('잘못된 code');
+    if (!rec || rec.clientId !== client.client_id) throw new InvalidGrantError('잘못된 code');
     return rec.codeChallenge;
   }
 
@@ -154,25 +156,31 @@ export class DailyOAuthProvider implements OAuthServerProvider {
     _verifier?: string,
     redirectUri?: string,
   ): Promise<OAuthTokens> {
-    const key = sha256(code);
-    const rec = await this.store.get<CodeRec>('codes', key);
-    if (!rec || rec.clientId !== client.client_id) throw new AuthError('잘못된 code');
-    await this.store.delete('codes', key); // 1회용
-    if (redirectUri && redirectUri !== rec.redirectUri) throw new AuthError('redirect_uri 불일치');
+    // 1회용: 읽기와 삭제가 원자적이라 동시 요청 중 하나만 성공한다.
+    const rec = await this.store.take<CodeRec>('codes', sha256(code), (r) => r.clientId === client.client_id);
+    if (!rec) throw new InvalidGrantError('잘못된 code');
+    if (redirectUri && redirectUri !== rec.redirectUri) throw new InvalidGrantError('redirect_uri 불일치');
+    if (!this.isAllowed(rec.sub)) throw new InvalidGrantError('허용되지 않은 계정');
     return this.issue(rec.sub, client.client_id);
   }
 
   async exchangeRefreshToken(client: OAuthClientInformationFull, refreshToken: string): Promise<OAuthTokens> {
-    const key = sha256(refreshToken);
-    const rec = await this.store.get<TokenRec>('tokens', key);
-    if (!rec || rec.kind !== 'refresh' || rec.clientId !== client.client_id) throw new AuthError('잘못된 refresh token');
-    await this.store.delete('tokens', key); // 회전
+    // 회전: 원자적으로 소비해 같은 토큰으로 두 세션이 생기지 않는다.
+    const rec = await this.store.take<TokenRec>(
+      'tokens',
+      sha256(refreshToken),
+      (r) => r.kind === 'refresh' && r.clientId === client.client_id,
+    );
+    if (!rec) throw new InvalidGrantError('잘못된 refresh token');
+    if (!this.isAllowed(rec.sub)) throw new InvalidGrantError('허용되지 않은 계정');
     return this.issue(rec.sub, client.client_id);
   }
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
     const rec = await this.store.get<TokenRec>('tokens', sha256(token));
-    if (!rec || rec.kind !== 'access' || rec.expiresAtMs <= Date.now()) throw new AuthError('유효하지 않은 토큰');
+    if (!rec || rec.kind !== 'access' || rec.expiresAtMs <= Date.now()) throw new InvalidTokenError('유효하지 않은 토큰');
+    // 발급 뒤 허용 목록에서 빠진 계정의 기존 세션도 막는다.
+    if (!this.isAllowed(rec.sub)) throw new InvalidTokenError('허용되지 않은 계정');
     return {
       token,
       clientId: rec.clientId,
@@ -184,6 +192,10 @@ export class DailyOAuthProvider implements OAuthServerProvider {
 
   async revokeToken(_client: OAuthClientInformationFull, req: { token: string }): Promise<void> {
     await this.store.delete('tokens', sha256(req.token));
+  }
+
+  private isAllowed(sub: string): boolean {
+    return this.cfg.allowedGoogleSubs.length === 0 || this.cfg.allowedGoogleSubs.includes(sub);
   }
 
   private async issue(sub: string, clientId: string): Promise<OAuthTokens> {

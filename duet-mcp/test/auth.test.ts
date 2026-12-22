@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
+import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { DailyOAuthProvider, DRIVE_APPDATA_SCOPE } from '../src/auth.js';
 import { decrypt, encrypt } from '../src/crypto.js';
 import { MemoryStore } from '../src/store.js';
@@ -94,5 +95,45 @@ describe('DailyOAuthProvider', () => {
     const { p } = make();
     await expect(p.handleGoogleCallback('g', 'nope')).rejects.toThrow();
     await expect(p.verifyAccessToken('nope')).rejects.toThrow();
+  });
+});
+
+async function login(p: DailyOAuthProvider) {
+  const client = await register(p);
+  let loc = '';
+  await p.authorize(client, { codeChallenge: 'c', redirectUri: 'https://claude.ai/api/mcp/auth_callback' }, { redirect: (u: string) => { loc = u; } } as never);
+  const back = new URL(await p.handleGoogleCallback('g', new URL(loc).searchParams.get('state')!));
+  return { client, code: back.searchParams.get('code')! };
+}
+const fulfilled = (r: PromiseSettledResult<unknown>[]) => r.filter((x) => x.status === 'fulfilled').length;
+
+describe('동시 요청', () => {
+  it('같은 code와 refresh token은 한 번만 쓰인다', async () => {
+    const { p } = make();
+    const { client, code } = await login(p);
+    const codes = await Promise.allSettled([p.exchangeAuthorizationCode(client, code), p.exchangeAuthorizationCode(client, code)]);
+    expect(fulfilled(codes)).toBe(1);
+    const tokens = (codes.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{ refresh_token?: string }>).value;
+    const refreshed = await Promise.allSettled([
+      p.exchangeRefreshToken(client, tokens.refresh_token!),
+      p.exchangeRefreshToken(client, tokens.refresh_token!),
+    ]);
+    expect(fulfilled(refreshed)).toBe(1);
+  });
+});
+
+describe('허용 목록 변경', () => {
+  it('빠진 계정은 기존 접근·갱신 토큰도 거부한다', async () => {
+    const subs = ['sub-1'];
+    const { p } = make({ subs });
+    const { client, code } = await login(p);
+    const tokens = await p.exchangeAuthorizationCode(client, code);
+    subs[0] = 'other';
+    await expect(p.verifyAccessToken(tokens.access_token)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(p.exchangeRefreshToken(client, tokens.refresh_token!)).rejects.toBeInstanceOf(InvalidGrantError);
+  });
+  it('모르는 토큰은 401이 되는 오류 형식이다', async () => {
+    const { p } = make();
+    await expect(p.verifyAccessToken('nope')).rejects.toBeInstanceOf(InvalidTokenError);
   });
 });

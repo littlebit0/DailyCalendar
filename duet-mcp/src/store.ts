@@ -7,6 +7,8 @@ export interface Store {
   get<T>(c: Collection, key: string): Promise<T | undefined>;
   set(c: Collection, key: string, value: unknown, expiresAtMs?: number): Promise<void>;
   delete(c: Collection, key: string): Promise<void>;
+  /** accept를 통과한 항목을 읽으면서 지운다(원자적). 동시에 불러도 한 번만 값을 돌려준다. */
+  take<T>(c: Collection, key: string, accept?: (v: T) => boolean): Promise<T | undefined>;
 }
 
 export class MemoryStore implements Store {
@@ -25,6 +27,15 @@ export class MemoryStore implements Store {
   }
   async delete(c: Collection, key: string): Promise<void> {
     this.m.delete(`${c}/${key}`);
+  }
+  async take<T>(c: Collection, key: string, accept?: (v: T) => boolean): Promise<T | undefined> {
+    const k = `${c}/${key}`;
+    // 읽기와 삭제 사이에 await가 없어야 원자적이다.
+    const hit = this.m.get(k);
+    if (!hit || (hit.exp !== undefined && hit.exp <= Date.now())) return undefined;
+    if (accept && !accept(hit.v as T)) return undefined;
+    this.m.delete(k);
+    return hit.v as T;
   }
 }
 
@@ -49,5 +60,18 @@ export class FirestoreStore implements Store {
   }
   async delete(c: Collection, key: string): Promise<void> {
     await this.ref(c, key).delete();
+  }
+  async take<T>(c: Collection, key: string, accept?: (v: T) => boolean): Promise<T | undefined> {
+    const ref = this.ref(c, key);
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return undefined;
+      const d = snap.data() as { v: string; exp?: number };
+      if (d.exp !== undefined && d.exp <= Date.now()) return undefined;
+      const v = JSON.parse(d.v) as T;
+      if (accept && !accept(v)) return undefined;
+      tx.delete(ref);
+      return v;
+    });
   }
 }
