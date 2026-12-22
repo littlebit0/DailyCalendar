@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1294 Claude용 원격 MCP 서버 — 2026-12-22
+
+- `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
+- 서버가 Drive v2 일정 파일을 직접 읽고 쓴다(`deviceId`/`sourceDeviceId` = `mcp-duet`). 앱의 일정 JSON 형식·병합 규칙을 바꾸면 `duet-mcp/src/events.ts`·`edit.ts`도 함께 바꾼다.
+- 남은 일: 반복 일정 쓰기, 알림 지정, `recurrenceDetails` 해석, Duet에서 사용 확인.
+
 ## #1268 시간표 시험 — 2026-12-16
 
 - 공통 Dart(전 플랫폼): `LectureMode.exam`은 회차 변경에서만 고른다(기본 방식·`overrides` 값으로는 무효). 시험은 `TimetableClass.exams`(`ClassExam`: 날짜·시작·종료·장소)에 저장한다. 키는 대체한 회차 `meetingId/yyyy-MM-dd`, 대체할 회차가 없으면 `/uuid`. 블록이 삭제·요일 변경되어도 키는 다시 쓰지 않는다: `replacesOccurrence(key)`가 지금 회차와 맞을 때만 대체하고, 아니면 추가 시험으로 보여 준다(블록을 되돌리면 다시 대체).

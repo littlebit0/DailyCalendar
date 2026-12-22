@@ -1,0 +1,35 @@
+# daily-duet-mcp
+
+Daily 일정을 Claude(Duet 포함)에 연결하는 원격 MCP 서버. 설계: `../docs/CLAUDE_DUET_MCP_DESIGN.md`.
+도구: `list_events`, `get_event`, `search_events`, `create_event`, `update_event`, `delete_event`, `set_completed`, `list_categories`.
+쓰기는 비반복 일정만 된다. 분류는 앱이 동기화한 설정에서 읽으며, 새 일정을 만들 때는 분류를 지정해야 한다(말하지 않았으면 Claude가 묻는다). 알림은 설정하지 않는다. claude.ai 커스텀 커넥터 연결·동작은 2026-12-22 사용자가 확인했다. Duet에서의 사용은 확인하지 않았다.
+
+## 환경 변수
+
+| 이름 | 설명 |
+|---|---|
+| `PUBLIC_BASE_URL` | 외부에서 보이는 https 주소(경로 없음). |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Daily 앱과 **같은 Google Cloud 프로젝트**(번호 234127810480)의 웹 OAuth 클라이언트. 다른 프로젝트면 AppData가 비어 보인다. |
+| `TOKEN_ENC_KEY` | base64 32바이트. `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `ALLOWED_GOOGLE_SUBS` | (권장) 허용할 Google 계정 sub, 쉼표 구분. 비우면 누구나 연결 가능. |
+| `ALLOWED_REDIRECT_HOSTS` | 기본 `claude.ai,claude.com`. |
+
+비밀값은 Secret Manager로 주입하고 저장소에 두지 않는다. Google 클라이언트의 승인된 리디렉션 URI에 `${PUBLIC_BASE_URL}/google/callback`을 추가한다.
+
+## 실행·검증
+
+```bash
+npm ci && npm test && npm run build
+```
+
+## Cloud Run 배포
+
+2026-12-22 `daily-496913`의 `daily-duet-mcp`(asia-northeast3)에 배포했다. 실행 계정 `duet-mcp-run`에는 `datastore.user`와 비밀값 2개의 `secretAccessor`, 소스 빌드용 기본 컴퓨트 계정에는 `run.builder`가 필요하다. Cloud Run은 `z`로 끝나는 일부 경로를 예약하므로 `/healthz`는 밖에서 닿지 않는다.
+
+```bash
+gcloud run deploy daily-duet-mcp --source . --region asia-northeast3 --allow-unauthenticated \
+  --set-env-vars PUBLIC_BASE_URL=...,ALLOWED_GOOGLE_SUBS=... \
+  --set-secrets GOOGLE_CLIENT_SECRET=...,TOKEN_ENC_KEY=...
+```
+
+`--allow-unauthenticated`는 Cloud Run 앞단 인증이 아니라 이 서버의 MCP OAuth가 인증을 맡기 때문이다. Firestore(기본 데이터베이스)가 필요하다.
