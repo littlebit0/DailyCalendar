@@ -1,0 +1,133 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { changeEvent, createEvent, loadEntries } from './drive.js';
+import { EditError } from './edit.js';
+import { occurrencesInRange, type DailyEvent } from './events.js';
+
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식');
+
+function text(value: unknown) {
+  return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
+}
+
+function describe(e: DailyEvent) {
+  const { recurrence: r, ...rest } = e;
+  return { ...rest, recurrence: r.frequency === 'none' ? null : r };
+}
+
+const fields = {
+  memo: z.string().max(5000).nullable().optional(),
+  location: z.string().max(500).nullable().optional(),
+  start: z.string().optional(),
+  end: z.string().optional(),
+};
+
+const TIME_HELP =
+  '종일 일정은 start/end를 YYYY-MM-DD(end는 마지막 날, 포함)로, 시각 일정은 오프셋 있는 ISO 8601(예: 2026-12-21T10:00:00+09:00)로 준다.';
+
+/** 저장 결과의 핵심만 돌려준다. 종일 end는 저장 형식(배타적)이다. */
+function saved(e: Record<string, unknown>) {
+  const { id, title, allDay, startAt, endAt, startDate, endDate, completed, deletedAt } = e;
+  return text({ ok: true, event: { id, title, allDay, start: startDate ?? startAt, end: endDate ?? endAt, completed, deletedAt } });
+}
+
+async function write(run: () => Promise<Record<string, unknown>>) {
+  try {
+    return saved(await run());
+  } catch (e) {
+    if (e instanceof EditError) return { ...text({ error: e.message }), isError: true };
+    throw e;
+  }
+}
+
+/** getToken: 현재 요청 사용자의 Drive 접근 토큰을 돌려준다. */
+export function registerTools(server: McpServer, getToken: () => Promise<string>): void {
+  server.registerTool(
+    'list_events',
+    {
+      description:
+        'Daily 일정 조회. from 이상 to 미만(YYYY-MM-DD, 사용자 현지 날짜) 구간에 걸치는 일정과 반복 발생분. 종일 일정은 날짜(end는 다음 날, 배타적), 시각 일정은 UTC.',
+      inputSchema: { from: ymd, to: ymd, tzOffsetMinutes: z.number().int().min(-720).max(840).optional() },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ from, to, tzOffsetMinutes }) => {
+      const { entries, skipped } = await loadEntries(await getToken());
+      const items = entries
+        .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, tzOffsetMinutes ?? 0) : []))
+        .sort((a, b) => a.start.localeCompare(b.start))
+        .map((o) => ({ ...describe(o.event), start: o.start, end: o.end }));
+      const unsupported = items.filter((i) => i.recurrence?.hasUnsupportedDetails).length;
+      return text({ count: items.length, skippedUnreadableFiles: skipped, recurrenceDetailsNotExpanded: unsupported, events: items });
+    },
+  );
+
+  server.registerTool(
+    'get_event',
+    { description: 'Daily 일정 한 건 조회(ID).', inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: true } },
+    async ({ id }) => {
+      const { entries } = await loadEntries(await getToken());
+      const hit = entries.find((e) => e.id === id && e.event);
+      return hit?.event ? text(describe(hit.event)) : { ...text({ error: '일정을 찾지 못했습니다.' }), isError: true };
+    },
+  );
+
+  server.registerTool(
+    'search_events',
+    {
+      description: 'Daily 일정 제목·메모·장소 검색. 반복 일정은 원본 한 건만 돌려준다.',
+      inputSchema: { query: z.string().min(1).max(100) },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query }) => {
+      const q = query.toLowerCase();
+      const { entries } = await loadEntries(await getToken());
+      const hits = entries
+        .map((e) => e.event)
+        .filter((e): e is DailyEvent => e !== null)
+        .filter((e) => [e.title, e.memo, e.location].some((f) => f?.toLowerCase().includes(q)))
+        .slice(0, 50)
+        .map(describe);
+      return text({ count: hits.length, events: hits });
+    },
+  );
+
+  server.registerTool(
+    'create_event',
+    {
+      description: `Daily에 비반복 일정을 새로 만든다. ${TIME_HELP} 응답을 못 받았으면 다시 만들기 전에 list_events로 확인한다.`,
+      inputSchema: { ...fields, title: z.string().min(1).max(300), start: z.string(), allDay: z.boolean().optional() },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async (input) => write(async () => createEvent(await getToken(), input)),
+  );
+
+  server.registerTool(
+    'update_event',
+    {
+      description: `비반복 일정 수정. 준 필드만 바뀐다. ${TIME_HELP}`,
+      inputSchema: { ...fields, id: z.string().min(1), title: z.string().min(1).max(300).optional(), allDay: z.boolean().optional() },
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async ({ id, ...input }) => write(async () => changeEvent(await getToken(), id, { kind: 'update', input })),
+  );
+
+  server.registerTool(
+    'delete_event',
+    {
+      description: '비반복 일정 삭제. 모든 기기에 반영된다. 실행 전에 사용자에게 어떤 일정인지 확인받는다.',
+      inputSchema: { id: z.string().min(1) },
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async ({ id }) => write(async () => changeEvent(await getToken(), id, { kind: 'delete' })),
+  );
+
+  server.registerTool(
+    'set_completed',
+    {
+      description: '비반복 일정의 완료 표시를 켜거나 끈다.',
+      inputSchema: { id: z.string().min(1), completed: z.boolean() },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ id, completed }) => write(async () => changeEvent(await getToken(), id, { kind: 'complete', completed })),
+  );
+}

@@ -1,0 +1,165 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { applyChange, buildNewEvent, DEVICE_ID, EditError, type Change, type EventInput } from './edit.js';
+import { decodeEventFile, EVENT_FILE_PREFIX, EVENT_FILE_SUFFIX, pickWinner, type EventEntry } from './events.js';
+
+const DRIVE = 'https://www.googleapis.com/drive/v3';
+const DRIVE_V2 = 'https://www.googleapis.com/drive/v2';
+const UPLOAD = 'https://www.googleapis.com/upload/drive';
+
+export class DriveError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function driveFetch(token: string, url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, {
+    ...init,
+    headers: { authorization: `Bearer ${token}`, ...(init.headers as Record<string, string> | undefined) },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    // 응답 본문은 일정 내용·계정 정보를 담을 수 있어 메시지에 넣지 않는다.
+    throw new DriveError(res.status, `Drive 요청 실패 (HTTP ${res.status})`);
+  }
+  return res;
+}
+
+interface DriveFile {
+  id: string;
+  name: string;
+}
+
+async function listEventFiles(token: string, exactName?: string): Promise<DriveFile[]> {
+  const files: DriveFile[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      spaces: 'appDataFolder',
+      q: exactName
+        ? `name = '${exactName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`
+        : `name contains '${EVENT_FILE_PREFIX}' and trashed = false`,
+      fields: 'nextPageToken,files(id,name)',
+      pageSize: '1000',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const body = (await (await driveFetch(token, `${DRIVE}/files?${params}`)).json()) as {
+      files?: DriveFile[];
+      nextPageToken?: string;
+    };
+    files.push(...(body.files ?? []));
+    pageToken = body.nextPageToken;
+  } while (pageToken);
+  return files;
+}
+
+/** 파일 수만큼 요청이 나가므로 동시 4개로 제한한다(앱도 Drive 요청을 직렬화한다). */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]!);
+      }
+    }),
+  );
+  return out;
+}
+
+/** 모든 일정 파일을 읽어 ID별 승자만 돌려준다. 읽을 수 없는 파일은 건너뛴다. */
+export async function loadEntries(token: string): Promise<{ entries: EventEntry[]; skipped: number }> {
+  const files = await listEventFiles(token);
+  const decoded = await mapLimit(files, 4, async (f) => {
+    const raw = await (await driveFetch(token, `${DRIVE}/files/${encodeURIComponent(f.id)}?alt=media`)).json();
+    return decodeEventFile(f.name, raw);
+  });
+  const byId = new Map<string, EventEntry>();
+  let skipped = 0;
+  for (const entry of decoded) {
+    if (!entry) {
+      skipped += 1;
+      continue;
+    }
+    const prev = byId.get(entry.id);
+    byId.set(entry.id, prev ? pickWinner(prev, entry) : entry);
+  }
+  return { entries: [...byId.values()], skipped };
+}
+
+const envelope = (event: Record<string, unknown>, now: Date): string =>
+  JSON.stringify({ schemaVersion: 2, type: 'event', updatedAt: now.toISOString(), sourceDeviceId: DEVICE_ID, event });
+
+/** 새 파일을 만든다. 자동 재시도하지 않는다(중복 생성 방지). */
+export async function createEvent(token: string, input: EventInput): Promise<Record<string, unknown>> {
+  const now = new Date();
+  const id = randomUUID();
+  const event = buildNewEvent(id, input, now);
+  const boundary = `daily-mcp-${randomUUID()}`;
+  const part = (json: string) => `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${json}\r\n`;
+  const metadata = JSON.stringify({ name: `${EVENT_FILE_PREFIX}${id}${EVENT_FILE_SUFFIX}`, parents: ['appDataFolder'] });
+  await driveFetch(token, `${UPLOAD}/v3/files?uploadType=multipart&fields=id`, {
+    method: 'POST',
+    headers: { 'content-type': `multipart/related; boundary=${boundary}` },
+    body: `${part(metadata)}${part(envelope(event, now))}--${boundary}--\r\n`,
+  });
+  return event;
+}
+
+/** 내용과 그 내용에 맞는 v2 ETag를 읽는다. 맞지 않으면 undefined(다시 읽어야 함). */
+async function readVersioned(token: string, fileId: string): Promise<{ text: string; etag: string } | undefined> {
+  const id = encodeURIComponent(fileId);
+  const bytes = Buffer.from(await (await driveFetch(token, `${DRIVE}/files/${id}?alt=media`)).arrayBuffer());
+  const meta = (await (await driveFetch(token, `${DRIVE_V2}/files/${id}?fields=etag,md5Checksum`)).json()) as {
+    etag?: string;
+    md5Checksum?: string;
+  };
+  if (!meta.etag || !meta.md5Checksum) throw new EditError('파일 버전 정보를 받지 못해 덮어쓰지 않았습니다.');
+  if (meta.md5Checksum !== createHash('md5').update(bytes).digest('hex')) return undefined;
+  return { text: bytes.toString('utf8'), etag: meta.etag };
+}
+
+/** 기존 일정 변경. 읽기 → 병합 → If-Match 쓰기. 충돌하면 다시 읽는다. */
+export async function changeEvent(token: string, eventId: string, change: Change): Promise<Record<string, unknown>> {
+  const name = `${EVENT_FILE_PREFIX}${eventId}${EVENT_FILE_SUFFIX}`;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const files = await listEventFiles(token, name);
+    if (files.length === 0) throw new EditError('일정을 찾지 못했습니다.');
+    let winner: { fileId: string; etag: string; entry: EventEntry; event: Record<string, unknown> | null } | undefined;
+    let stale = false;
+    for (const f of files) {
+      const v = await readVersioned(token, f.id);
+      if (!v) {
+        stale = true;
+        break;
+      }
+      const raw = JSON.parse(v.text) as { event?: Record<string, unknown> };
+      const entry = decodeEventFile(f.name, raw);
+      // 읽을 수 없는 사본이 있으면 무엇이 최신인지 알 수 없으므로 쓰지 않는다.
+      if (!entry) throw new EditError('읽을 수 없는 일정 파일이 있어 변경하지 않았습니다.');
+      if (!winner || pickWinner(winner.entry, entry) === entry) {
+        winner = { fileId: f.id, etag: v.etag, entry, event: raw.event ?? null };
+      }
+    }
+    if (stale || !winner) continue;
+    if (!winner.event) throw new EditError('이미 삭제된 일정입니다.');
+    const now = new Date();
+    const next = applyChange(winner.event, change, now);
+    try {
+      await driveFetch(token, `${UPLOAD}/v2/files/${encodeURIComponent(winner.fileId)}?uploadType=media&fields=id`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json; charset=UTF-8', 'if-match': winner.etag },
+        body: envelope(next, now),
+      });
+      return next;
+    } catch (e) {
+      if (e instanceof DriveError && (e.status === 412 || e.status === 404)) continue;
+      throw e;
+    }
+  }
+  throw new EditError('동시에 변경되어 저장하지 못했습니다. 다시 시도하세요.');
+}
