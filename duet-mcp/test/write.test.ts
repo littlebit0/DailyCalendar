@@ -99,3 +99,34 @@ describe('Drive 쓰기', () => {
     expect(writes[0]!.body).toContain('appDataFolder');
   });
 });
+
+describe('분류', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const settings = { updatedAt: '2026-12-01T00:00:00Z', settings: { categories: [{ id: 'basic', label: '개인', colorValue: 123, locked: false }] } };
+  function fake() {
+    const writes: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string }) => {
+      if (init.method) {
+        writes.push(init.body!);
+        return new Response('{}');
+      }
+      if (url.includes('alt=media')) return Response.json(settings);
+      return Response.json({ files: [{ id: 's', name: 'daily-sync-v2-settings.json' }] });
+    });
+    return writes;
+  }
+  it('설정의 이름과 색을 쓴다', async () => {
+    fake();
+    const e = await createEvent('t', { title: 't', start: '2026-12-25', category: '개인' });
+    expect(e).toMatchObject({ category: 'basic', categoryLabel: '개인', colorValue: 123 });
+  });
+  it('없는 분류는 만들지 않는다', async () => {
+    const writes = fake();
+    await expect(createEvent('t', { title: 't', start: '2026-12-25', category: '없음' })).rejects.toThrow('개인');
+    expect(writes).toHaveLength(0);
+  });
+  it('수정에서 분류를 바꾸면 색도 바뀐다', () => {
+    const next = applyChange(timed(), { kind: 'update', input: {}, category: { id: 'custom_a', label: 'a', colorValue: 5, locked: false } }, NOW);
+    expect(next).toMatchObject({ category: 'custom_a', categoryLabel: 'a', colorValue: 5 });
+  });
+});

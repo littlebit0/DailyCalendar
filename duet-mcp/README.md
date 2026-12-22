@@ -1,8 +1,8 @@
 # daily-duet-mcp
 
 Daily 일정을 Claude(Duet 포함)에 연결하는 원격 MCP 서버. 설계: `../docs/CLAUDE_DUET_MCP_DESIGN.md`.
-도구: `list_events`, `get_event`, `search_events`, `create_event`, `update_event`, `delete_event`, `set_completed`.
-쓰기는 비반복 일정만 된다. 새 일정 분류는 항상 "기본", 알림은 설정하지 않는다. claude.ai 커스텀 커넥터 연결·동작은 2026-12-22 사용자가 확인했다. Duet에서의 사용은 확인하지 않았다.
+도구: `list_events`, `get_event`, `search_events`, `create_event`, `update_event`, `delete_event`, `set_completed`, `list_categories`.
+쓰기는 비반복 일정만 된다. 분류는 앱이 동기화한 설정에서 읽으며, 새 일정을 만들 때는 분류를 지정해야 한다(말하지 않았으면 Claude가 묻는다). 알림은 설정하지 않는다. claude.ai 커스텀 커넥터 연결·동작은 2026-12-22 사용자가 확인했다. Duet에서의 사용은 확인하지 않았다.
 
 ## 환경 변수
 

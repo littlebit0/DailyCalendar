@@ -4,7 +4,7 @@
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
 - 서버가 Drive v2 일정 파일을 직접 읽고 쓴다(`deviceId`/`sourceDeviceId` = `mcp-duet`). 앱의 일정 JSON 형식·병합 규칙을 바꾸면 `duet-mcp/src/events.ts`·`edit.ts`도 함께 바꾼다.
-- 남은 일: 반복 일정 쓰기, 분류·알림 지정, `recurrenceDetails` 해석, Duet에서 사용 확인.
+- 남은 일: 반복 일정 쓰기, 알림 지정, `recurrenceDetails` 해석, Duet에서 사용 확인.
 
 ## #1268 시간표 시험 — 2026-12-16
 

@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { changeEvent, createEvent, loadEntries } from './drive.js';
+import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
 import { EditError } from './edit.js';
 import { occurrencesInRange, type DailyEvent } from './events.js';
 
@@ -92,10 +92,16 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
   );
 
   server.registerTool(
+    'list_categories',
+    { description: 'Daily 앱의 일정 분류 목록. 일정을 만들기 전에 사용자에게 분류를 물을 때 쓴다.', inputSchema: {}, annotations: { readOnlyHint: true } },
+    async () => text({ categories: (await loadCategories(await getToken())).map((c) => c.label) }),
+  );
+
+  server.registerTool(
     'create_event',
     {
-      description: `Daily에 비반복 일정을 새로 만든다. ${TIME_HELP} 응답을 못 받았으면 다시 만들기 전에 list_events로 확인한다.`,
-      inputSchema: { ...fields, title: z.string().min(1).max(300), start: z.string(), allDay: z.boolean().optional() },
+      description: `Daily에 비반복 일정을 새로 만든다. 사용자가 분류를 말하지 않았으면 만들기 전에 list_categories로 목록을 보여 주고 어느 분류로 할지 묻는다. 임의로 고르지 않는다. ${TIME_HELP} 응답을 못 받았으면 다시 만들기 전에 list_events로 확인한다.`,
+      inputSchema: { ...fields, title: z.string().min(1).max(300), start: z.string(), allDay: z.boolean().optional(), category: z.string().min(1) },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     async (input) => write(async () => createEvent(await getToken(), input)),
@@ -105,7 +111,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     'update_event',
     {
       description: `비반복 일정 수정. 준 필드만 바뀐다. ${TIME_HELP}`,
-      inputSchema: { ...fields, id: z.string().min(1), title: z.string().min(1).max(300).optional(), allDay: z.boolean().optional() },
+      inputSchema: { ...fields, id: z.string().min(1), title: z.string().min(1).max(300).optional(), allDay: z.boolean().optional(), category: z.string().min(1).optional() },
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
     async ({ id, ...input }) => write(async () => changeEvent(await getToken(), id, { kind: 'update', input })),

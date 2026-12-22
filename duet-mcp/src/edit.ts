@@ -13,7 +13,36 @@ export interface EventInput {
   allDay?: boolean;
   start?: string;
   end?: string;
+  /** 앱의 분류 이름 또는 ID. */
+  category?: string;
 }
+
+export interface Category {
+  id: string;
+  label: string;
+  colorValue: number;
+  locked: boolean;
+}
+
+/** 설정 파일이 없을 때 쓰는 앱 기본 분류. */
+export const DEFAULT_CATEGORIES: Category[] = [
+  { id: 'basic', label: '기본', colorValue: 0xff2563eb, locked: false },
+  { id: 'holiday', label: '공휴일', colorValue: 0xffef4444, locked: true },
+];
+
+export function resolveCategory(categories: Category[], name: string): Category {
+  const n = name.trim();
+  const hit = categories.find((c) => c.label === n) ?? categories.find((c) => c.id === n);
+  if (!hit) throw new EditError(`없는 분류입니다. 가능한 분류: ${categories.map((c) => c.label).join(', ')}`);
+  return hit;
+}
+
+const categoryFields = (c: Category): Json => ({
+  category: c.id,
+  categoryLabel: c.label,
+  categoryLocked: c.locked,
+  colorValue: c.colorValue,
+});
 
 const DAY_MS = 86_400_000;
 
@@ -56,7 +85,7 @@ function cleanTitle(t: string): string {
   return v;
 }
 
-export function buildNewEvent(id: string, input: EventInput, now: Date): Json {
+export function buildNewEvent(id: string, input: EventInput, now: Date, category = DEFAULT_CATEGORIES[0]!): Json {
   if (!input.title || !input.start) throw new EditError('title과 start가 필요합니다.');
   const allDay = input.allDay ?? isDate(input.start);
   const time = allDay
@@ -71,10 +100,7 @@ export function buildNewEvent(id: string, input: EventInput, now: Date): Json {
     url: null,
     weather: null,
     ...time,
-    category: 'basic',
-    categoryLabel: '기본',
-    categoryLocked: false,
-    colorValue: 0xff2563eb,
+    ...categoryFields(category),
     reminderMinutesBefore: null,
     reminderMinutesBeforeList: [],
     recurrenceFrequency: 'none',
@@ -113,7 +139,7 @@ function assertNotRecurring(prev: Json): void {
 }
 
 export type Change =
-  | { kind: 'update'; input: EventInput }
+  | { kind: 'update'; input: EventInput; category?: Category }
   | { kind: 'delete' }
   | { kind: 'complete'; completed: boolean };
 
@@ -129,6 +155,7 @@ export function applyChange(prev: Json, change: Change, now: Date): Json {
   if (i.title !== undefined) base.title = cleanTitle(i.title);
   if (i.memo !== undefined) base.memo = i.memo;
   if (i.location !== undefined) base.location = i.location;
+  if (change.category) Object.assign(base, categoryFields(change.category));
   if (i.start === undefined && i.end === undefined && i.allDay === undefined) return base;
 
   const wasAllDay = prev.allDay === true;

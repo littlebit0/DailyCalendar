@@ -1,5 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { applyChange, buildNewEvent, DEVICE_ID, EditError, type Change, type EventInput } from './edit.js';
+import {
+  applyChange,
+  buildNewEvent,
+  DEFAULT_CATEGORIES,
+  DEVICE_ID,
+  EditError,
+  resolveCategory,
+  type Category,
+  type Change,
+  type EventInput,
+} from './edit.js';
 import { decodeEventFile, EVENT_FILE_PREFIX, EVENT_FILE_SUFFIX, pickWinner, type EventEntry } from './events.js';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -91,6 +101,26 @@ export async function loadEntries(token: string): Promise<{ entries: EventEntry[
   return { entries: [...byId.values()], skipped };
 }
 
+const SETTINGS_FILE = 'daily-sync-v2-settings.json';
+
+/** 앱이 동기화한 설정의 분류 목록. 읽기만 한다. 같은 이름 파일이 여럿이면 가장 늦게 쓴 것. */
+export async function loadCategories(token: string): Promise<Category[]> {
+  let latest: { at: number; categories: Category[] } | undefined;
+  for (const f of await listEventFiles(token, SETTINGS_FILE)) {
+    const raw = (await (await driveFetch(token, `${DRIVE}/files/${encodeURIComponent(f.id)}?alt=media`)).json()) as {
+      updatedAt?: string;
+      settings?: { categories?: Partial<Category>[] };
+    };
+    const categories = (raw.settings?.categories ?? [])
+      .filter((c): c is Partial<Category> & Pick<Category, 'id' | 'label' | 'colorValue'> =>
+        typeof c?.id === 'string' && typeof c.label === 'string' && typeof c.colorValue === 'number')
+      .map((c) => ({ id: c.id, label: c.label, colorValue: c.colorValue, locked: c.locked === true }));
+    const at = Date.parse(raw.updatedAt ?? '') || 0;
+    if (categories.length && (!latest || at > latest.at)) latest = { at, categories };
+  }
+  return latest?.categories ?? DEFAULT_CATEGORIES;
+}
+
 const envelope = (event: Record<string, unknown>, now: Date): string =>
   JSON.stringify({ schemaVersion: 2, type: 'event', updatedAt: now.toISOString(), sourceDeviceId: DEVICE_ID, event });
 
@@ -98,7 +128,8 @@ const envelope = (event: Record<string, unknown>, now: Date): string =>
 export async function createEvent(token: string, input: EventInput): Promise<Record<string, unknown>> {
   const now = new Date();
   const id = randomUUID();
-  const event = buildNewEvent(id, input, now);
+  const category = input.category ? resolveCategory(await loadCategories(token), input.category) : undefined;
+  const event = buildNewEvent(id, input, now, category);
   const boundary = `daily-mcp-${randomUUID()}`;
   const part = (json: string) => `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${json}\r\n`;
   const metadata = JSON.stringify({ name: `${EVENT_FILE_PREFIX}${id}${EVENT_FILE_SUFFIX}`, parents: ['appDataFolder'] });
@@ -126,6 +157,9 @@ async function readVersioned(token: string, fileId: string): Promise<{ text: str
 /** 기존 일정 변경. 읽기 → 병합 → If-Match 쓰기. 충돌하면 다시 읽는다. */
 export async function changeEvent(token: string, eventId: string, change: Change): Promise<Record<string, unknown>> {
   const name = `${EVENT_FILE_PREFIX}${eventId}${EVENT_FILE_SUFFIX}`;
+  if (change.kind === 'update' && change.input.category) {
+    change = { ...change, category: resolveCategory(await loadCategories(token), change.input.category) };
+  }
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const files = await listEventFiles(token, name);
     if (files.length === 0) throw new EditError('일정을 찾지 못했습니다.');

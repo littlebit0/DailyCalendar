@@ -56,7 +56,10 @@ const bearer = requireBearerAuth({
 // 요청마다 새 서버·전송을 만드는 무상태 방식. 세션 상태가 없어 Cloud Run 인스턴스가 늘어도 된다.
 app.post('/mcp', bearer, express.json({ limit: '1mb' }), async (req, res) => {
   const sub = String(req.auth?.extra?.sub ?? '');
-  const server = new McpServer({ name: 'daily-calendar', version: '0.1.0' });
+  const server = new McpServer(
+    { name: 'daily-calendar', version: '0.1.0' },
+    { instructions: '일정을 추가하기 전에, 사용자가 분류를 말하지 않았으면 list_categories로 확인해 어느 분류로 할지 먼저 묻는다.' },
+  );
   registerTools(server, () => provider.driveAccessToken(sub));
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on('close', () => {
