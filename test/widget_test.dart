@@ -9918,6 +9918,41 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('puts the iOS toolbar right below the safe area (#1307)', (
+      tester,
+    ) async {
+      // Dynamic Island inset: the safe area already clears the status bar.
+      tester.view.padding = const FakeViewPadding(top: 62);
+      addTearDown(tester.view.resetPadding);
+      for (final (platform, key, gap) in [
+        (TargetPlatform.iOS, 'ios-calendar-toolbar', 0.0),
+        (TargetPlatform.android, 'android-calendar-toolbar', 8.0),
+      ]) {
+        await pumpToolbar(
+          tester,
+          connected: false,
+          platform: platform,
+          size: const Size(393, 852),
+        );
+        expect(tester.getTopLeft(find.byKey(ValueKey(key))).dy, 62);
+        final period = tester.getRect(
+          find.byKey(const ValueKey('calendar-period-button')),
+        );
+        expect(period.top, 62 + gap);
+        expect(period.height, 44);
+        for (final tooltip in ['오늘', '검색', '검색/필터', '설정']) {
+          final action = tester.getRect(
+            find.byWidgetPredicate(
+              (widget) => widget is DailyIconAction && widget.tooltip == tooltip,
+            ),
+          );
+          expect(action.top, greaterThanOrEqualTo(62));
+          expect(action.center.dy, closeTo(period.center.dy, 0.1));
+        }
+        await finish(tester);
+      }
+    });
+
     IconButton syncButton(WidgetTester tester) => tester.widget<IconButton>(
       find.descendant(
         of: find.byWidgetPredicate(

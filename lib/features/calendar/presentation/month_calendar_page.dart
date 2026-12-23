@@ -5676,12 +5676,14 @@ class _CalendarHeader extends ConsumerWidget {
       );
     }
 
+    // iOS safe area already leaves room below the status bar, as a native
+    // navigation bar does; extra top padding only pushed the toolbar down.
     if (pageSelected) {
       return Padding(
         key: mobile
             ? ValueKey('${ios ? 'ios' : 'android'}-calendar-toolbar')
             : null,
-        padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+        padding: EdgeInsets.fromLTRB(14, ios ? 0 : 8, 10, 8),
         child: Row(
           children: [
             Expanded(child: timetableTitle),
@@ -5696,7 +5698,7 @@ class _CalendarHeader extends ConsumerWidget {
         key: mobile
             ? ValueKey('${ios ? 'ios' : 'android'}-calendar-toolbar')
             : null,
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        padding: EdgeInsets.fromLTRB(10, ios ? 0 : 8, 10, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -5727,7 +5729,7 @@ class _CalendarHeader extends ConsumerWidget {
       key: mobile
           ? ValueKey('${ios ? 'ios' : 'android'}-calendar-toolbar')
           : null,
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      padding: EdgeInsets.fromLTRB(14, ios ? 0 : 10, 14, 10),
       child: Row(
         children: [
           monthButton,
