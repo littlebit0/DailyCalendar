@@ -1017,6 +1017,97 @@ class EventCommandService {
     return operation;
   }
 
+  /// Events still stored in [category]: every row counts once, so a repeating
+  /// series is one event. [protected] rows cannot be deleted by the user.
+  Future<({int total, int protected})> categoryEventCounts(
+    EventCategory category,
+  ) async {
+    final events = await _eventsInCategory(category);
+    return (
+      total: events.length,
+      protected: events.where((event) => !_userDeletable(event)).length,
+    );
+  }
+
+  /// Tombstones every user-deletable event of [category] in one transaction,
+  /// then moves the protected ones (LMS, holiday, system and read-only rows)
+  /// to [protectedTarget], or leaves them when it is null. Throws if the
+  /// deletion is not committed; the caller then keeps the category.
+  Future<void> deleteCategoryEvents(
+    EventCategory category, {
+    EventCategory? protectedTarget,
+  }) {
+    final operation = _categoryUpdateTail.then(
+      (_) => _deleteCategoryEvents(category, protectedTarget),
+    );
+    _categoryUpdateTail = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return operation;
+  }
+
+  Future<void> _deleteCategoryEvents(
+    EventCategory category,
+    EventCategory? protectedTarget,
+  ) async {
+    _requireWritable();
+    final events = await _eventsInCategory(category);
+    final deletable = events.where(_userDeletable).toList();
+    if (deletable.isNotEmpty) {
+      await _serializeRecurringEffects(() async {
+        _requireWritable();
+        // Journaled first, as in delete, so reminder, alarm and tombstone
+        // upload cleanup survives a failure; a record for a row that stays
+        // live only replays its own schedules.
+        for (final event in deletable) {
+          await _settingsRepository.stageEventFollowUp(
+            event.id,
+            _uuid.v4(),
+            event.reminderMinutesBeforeList,
+          );
+        }
+        _requireWritable();
+        final deletedAt = DateTime.now().toUtc();
+        await _repository.saveAllAtomically([
+          for (final event in deletable)
+            event.copyWith(deletedAt: deletedAt, syncStatus: 'pending_delete'),
+        ]);
+      });
+      // The tombstones are committed; follow-up failures are retried later.
+      await retryPendingFollowUps();
+    }
+    if (protectedTarget != null && deletable.length < events.length) {
+      await _updateCategoryUsage(
+        previous: category,
+        updated: protectedTarget,
+        matchLegacyLabel: true,
+      );
+    }
+  }
+
+  /// Matches the rows [EventRepository.updateCategoryReferences] rewrites:
+  /// the stored category id, or a legacy row that stored the label.
+  Future<List<CalendarEvent>> _eventsInCategory(EventCategory category) async {
+    final legacyId = EventCategory.fromStored(category.label).id;
+    return (await _repository.allEventsForSync())
+        .where(
+          (event) =>
+              !event.isDeleted &&
+              _isCurrentOwner(event) &&
+              (event.category.id == category.id ||
+                  (event.category.label == category.label &&
+                      event.category.id == legacyId)),
+        )
+        .toList();
+  }
+
+  static bool _userDeletable(CalendarEvent event) =>
+      !event.readOnly &&
+      event.lms == null &&
+      !event.systemEvent &&
+      !event.holiday;
+
   Future<void> _updateCategoryUsage({
     required EventCategory previous,
     required EventCategory updated,

@@ -7946,6 +7946,180 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  group('deleting a category with events', () {
+    const study = EventCategory(
+      id: 'custom_study',
+      label: '공부',
+      colorValue: 0xff335577,
+    );
+    CalendarEvent studyEvent(String id, {bool weekly = false}) => CalendarEvent(
+      id: id,
+      title: id,
+      startAt: DateTime.utc(2026, 12, 24, 1),
+      endAt: DateTime.utc(2026, 12, 24, 2),
+      allDay: false,
+      category: study,
+      colorValue: study.colorValue,
+      recurrence: weekly
+          ? const RecurrenceRule(frequency: RecurrenceFrequency.weekly)
+          : const RecurrenceRule(),
+      createdAt: DateTime.utc(2026, 12, 1),
+      updatedAt: DateTime.utc(2026, 12, 1),
+    );
+
+    Future<(SettingsRepository, _CategoryDeletionRepository)> openCategories(
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
+      FlutterSecureStorage.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+      await settingsRepository.ensureCategory(study);
+      final authService = _FakeGoogleDriveAuthService(account: null);
+      final notificationService = _FakeNotification();
+      final eventRepository = _CategoryDeletionRepository([
+        studyEvent('single'),
+        studyEvent('series', weekly: true),
+      ]);
+      final driveSyncService = _FakeGoogleDriveSyncService(
+        authService: authService,
+        eventRepository: eventRepository,
+        notificationService: notificationService,
+        settingsRepository: settingsRepository,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(notificationService),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(eventRepository),
+            googleDriveAuthServiceProvider.overrideWithValue(authService),
+            googleDriveSyncServiceProvider.overrideWithValue(driveSyncService),
+            // The real widget refresh waits on platform IO the test never runs.
+            eventCommandServiceProvider.overrideWithValue(
+              EventCommandService(
+                repository: eventRepository,
+                settingsRepository: settingsRepository,
+                notificationService: notificationService,
+                syncService: _FakeSync(),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: SettingsPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('category-settings-navigation')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('category-custom_study')),
+          matching: find.byTooltip('분류 삭제'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('"공부" 분류에 일정 2개가 있어요. 일정을 어떻게 할까요?'), findsOneWidget);
+      return (settingsRepository, eventRepository);
+    }
+
+    List<String> categoryIds(SettingsRepository settings) =>
+        settings.load().categories.map((c) => c.id).toList();
+
+    testWidgets('cancel keeps the category and its events', (tester) async {
+      final (settings, events) = await openCategories(tester);
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+
+      expect(categoryIds(settings), contains(study.id));
+      expect(events.stored.every((e) => e.category.id == study.id), isTrue);
+      expect(events.stored.every((e) => e.deletedAt == null), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('move puts every event in the chosen category first', (
+      tester,
+    ) async {
+      final (settings, events) = await openCategories(tester);
+      await tester.tap(find.byKey(const ValueKey('category-delete-confirm')));
+      await tester.pumpAndSettle();
+
+      expect(categoryIds(settings), isNot(contains(study.id)));
+      expect(
+        events.stored.map((e) => e.category.id),
+        everyElement(EventCategory.basic.id),
+      );
+      expect(events.stored.every((e) => e.deletedAt == null), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('delete asks again, then tombstones the events', (
+      tester,
+    ) async {
+      final (settings, events) = await openCategories(tester);
+      await tester.tap(
+        find.byKey(const ValueKey('category-delete-events-option')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('category-delete-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('일정 2개를 삭제할까요? 삭제한 일정은 되돌릴 수 없어요.'), findsOneWidget);
+      // Backing out of the second confirmation changes nothing.
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+      expect(categoryIds(settings), contains(study.id));
+      expect(events.stored.every((e) => e.deletedAt == null), isTrue);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('category-custom_study')),
+          matching: find.byTooltip('분류 삭제'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('category-delete-events-option')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('category-delete-confirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('category-delete-events-confirm')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(categoryIds(settings), isNot(contains(study.id)));
+      expect(events.stored.every((e) => e.deletedAt != null), isTrue);
+      expect(
+        events.stored.map((e) => e.syncStatus),
+        everyElement('pending_delete'),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a failed move keeps the category and says so', (tester) async {
+      final (settings, events) = await openCategories(tester);
+      events.failCategoryUpdate = true;
+      await tester.tap(find.byKey(const ValueKey('category-delete-confirm')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('분류의 일정을 처리하지 못해 분류를 남겼어요. 다시 시도해 주세요.'),
+        findsOneWidget,
+      );
+      expect(categoryIds(settings), contains(study.id));
+      expect(events.stored.every((e) => e.category.id == study.id), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
   testWidgets('linked Google metadata requires a valid auth session to sync', (
     tester,
   ) async {
@@ -11350,6 +11524,26 @@ class _FakeEventRepository implements EventRepository {
   @override
   Future<void> clearAll() async {
     clearAllCalls += 1;
+  }
+}
+
+/// Applies tombstones written in one batch, as the database does.
+class _CategoryDeletionRepository extends _FakeEventRepository {
+  _CategoryDeletionRepository(List<CalendarEvent> events)
+    : super(events: [...events]);
+
+  List<CalendarEvent> get stored => _events;
+
+  @override
+  Future<CalendarEvent?> findById(String id) async =>
+      _events.where((event) => event.id == id).firstOrNull;
+
+  @override
+  Future<void> saveAllAtomically(Iterable<CalendarEvent> events) async {
+    for (final event in events) {
+      final index = _events.indexWhere((stored) => stored.id == event.id);
+      if (index >= 0) _events[index] = event;
+    }
   }
 }
 

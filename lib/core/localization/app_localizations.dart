@@ -1083,6 +1083,19 @@ const Map<String, Map<String, String>> _translations = {
     '이름': 'Name',
     '색상': 'Color',
     '"{category}" 분류를 삭제할까요?': 'Delete the “{category}” category?',
+    '분류의 일정을 처리하지 못해 분류를 남겼어요. 다시 시도해 주세요.':
+        'Couldn\'t update this category\'s events, so the category was kept. Please try again.',
+    '일정 {count}개를 삭제할까요? 삭제한 일정은 되돌릴 수 없어요.':
+        'Delete {count} events? Deleted events can\'t be restored.',
+    '"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?':
+        'The “{category}” category has {count} events. What should happen to them?',
+    '다른 분류로 옮기기': 'Move to another category',
+    '일정도 모두 삭제': 'Delete the events too',
+    '옮길 분류': 'Move to',
+    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
+        '{count} read-only events such as LMS, holidays and academic dates won\'t be deleted and will stay as they are.',
+    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
+        '{count} read-only events such as LMS, holidays and academic dates won\'t be deleted and will move to the selected category.',
     '닫기': 'Close',
     '검색/필터': 'Search / Filter',
     '반복 종료': 'Repeat ends',
@@ -2407,6 +2420,19 @@ const Map<String, Map<String, String>> _translations = {
     '이름': '名前',
     '색상': '色',
     '"{category}" 분류를 삭제할까요?': '「{category}」カテゴリを削除しますか？',
+    '분류의 일정을 처리하지 못해 분류를 남겼어요. 다시 시도해 주세요.':
+        'カテゴリの予定を処理できなかったため、カテゴリを残しました。もう一度お試しください。',
+    '일정 {count}개를 삭제할까요? 삭제한 일정은 되돌릴 수 없어요.':
+        '予定{count}件を削除しますか？削除した予定は元に戻せません。',
+    '"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?':
+        '「{category}」カテゴリに予定が{count}件あります。予定をどうしますか？',
+    '다른 분류로 옮기기': '別のカテゴリに移動',
+    '일정도 모두 삭제': '予定もすべて削除',
+    '옮길 분류': '移動先のカテゴリ',
+    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
+        'LMS・祝日・学事日程などの読み取り専用の予定{count}件は削除せず、そのまま残します。',
+    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
+        'LMS・祝日・学事日程などの読み取り専用の予定{count}件は削除せず、移動先のカテゴリに移動します。',
     '닫기': '閉じる',
     '검색/필터': '検索／フィルタ',
     '반복 종료': '繰り返し終了',
@@ -3673,6 +3699,17 @@ const Map<String, Map<String, String>> _translations = {
     '이름': '名稱',
     '색상': '顏色',
     '"{category}" 분류를 삭제할까요?': '要刪除「{category}」分類嗎？',
+    '분류의 일정을 처리하지 못해 분류를 남겼어요. 다시 시도해 주세요.': '無法處理此分類的行程，因此保留了分類。請再試一次。',
+    '일정 {count}개를 삭제할까요? 삭제한 일정은 되돌릴 수 없어요.': '要刪除 {count} 個行程嗎？刪除的行程無法復原。',
+    '"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?':
+        '「{category}」分類中有 {count} 個行程。要如何處理這些行程？',
+    '다른 분류로 옮기기': '移到其他分類',
+    '일정도 모두 삭제': '一併刪除行程',
+    '옮길 분류': '移至分類',
+    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
+        'LMS、國定假日、學事行程等 {count} 個唯讀行程不會刪除，將維持原狀。',
+    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
+        'LMS、國定假日、學事行程等 {count} 個唯讀行程不會刪除，將移至所選分類。',
     '닫기': '關閉',
     '검색/필터': '搜尋／篩選',
     '반복 종료': '重複結束',
