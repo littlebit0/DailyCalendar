@@ -1112,12 +1112,21 @@ class EventCommandService {
     throw UnsupportedError('Category events need a CategoryEventStore');
   }
 
-  /// A legacy row stored only a label. When another category has the same
-  /// label, such a row is shown in that category, so it is not matched here.
-  bool _matchesLegacyLabel(EventCategory category) => !_settingsRepository
-      .load()
-      .categories
-      .any((other) => other.id != category.id && other.label == category.label);
+  /// A legacy row stored only a label. The label is not matched when it is
+  /// also another category's stored value (its id, or its label), or when it
+  /// reads back as a built-in category such as `basic` or `holiday`.
+  bool _matchesLegacyLabel(EventCategory category) {
+    final readsAs = EventCategory.fromStored(category.label).id;
+    if (readsAs == EventCategory.basic.id ||
+        readsAs == EventCategory.holiday.id) {
+      return readsAs == category.id;
+    }
+    return !_settingsRepository.load().categories.any(
+      (other) =>
+          other.id != category.id &&
+          (other.label == category.label || other.id == category.label),
+    );
+  }
 
   Future<List<CalendarEvent>> _eventsInCategory(EventCategory category) async =>
       (await _categoryStore.eventsInCategory(

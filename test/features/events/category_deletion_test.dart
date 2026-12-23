@@ -253,6 +253,22 @@ void main() {
     expect((await repository.findById('theirs'))!.isDeleted, isFalse);
     expect((await repository.findById('legacy'))!.isDeleted, isFalse);
   });
+  test('a category named after another id leaves that one alone', () async {
+    final named = EventCategory.custom(label: 'basic', colorValue: 0xff00ff00);
+    final before = settings.load();
+    await settings.save(
+      before.copyWith(categories: [...before.categories, named]),
+      changedFrom: before,
+    );
+    await repository.save(event('basic-event', category: EventCategory.basic));
+    await repository.save(event('named-event', category: named));
+
+    expect((await commands.categoryEventCounts(named)).total, 1);
+    await commands.deleteCategoryEvents(named);
+
+    expect((await repository.findById('named-event'))!.isDeleted, isTrue);
+    expect((await repository.findById('basic-event'))!.isDeleted, isFalse);
+  });
 }
 
 class _FailingSaveAll extends DriftEventRepository {

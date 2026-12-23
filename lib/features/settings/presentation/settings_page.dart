@@ -2337,6 +2337,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (confirmed != true || !mounted) return;
     }
     if (blockedByRequiredUpdate(context, ref)) return;
+    // Bound now: the user may leave this screen while events are processed,
+    // and the category must still be removed once they are.
+    final removeCategory = _categoryRemover(
+      category,
+      replacement: choice.target,
+    );
     try {
       if (choice.deleteEvents) {
         await commands.deleteCategoryEvents(
@@ -2357,7 +2363,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       return;
     }
-    await _removeCategory(category, replacement: choice.target);
+    await removeCategory();
   }
 
   Future<void> _deleteEmptyCategory(EventCategory category) async {
@@ -2392,31 +2398,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (confirmed != true) {
       return;
     }
-    await _removeCategory(category);
+    await _categoryRemover(category)();
   }
 
   /// [replacement] received the events; it also becomes the LMS category
   /// when [category] was it, so the next LMS refresh keeps them there.
-  Future<void> _removeCategory(
+  /// The providers are read when this is called, so the returned removal
+  /// still completes after the screen is disposed.
+  Future<void> Function() _categoryRemover(
     EventCategory category, {
     EventCategory? replacement,
-  }) async {
-    await _updateLatestSettings((latest) {
-      final profile = latest.academicProfile;
-      return latest.copyWith(
-        categories: _normalizeCategories(
-          latest.categories.where((item) => item.id != category.id).toList(),
-        ),
-        hiddenCategoryIds: latest.hiddenCategoryIds
-            .where((id) => id != category.id)
-            .toList(),
-        academicProfile:
-            replacement != null && profile?.lmsCategoryId == category.id
-            ? profile!.withLmsCategory(replacement.id)
-            : profile,
-      );
-    });
-    _queueCategoryBackup();
+  }) {
+    final repository = ref.read(settingsRepositoryProvider);
+    final settingsNotifier = ref.read(appSettingsProvider.notifier);
+    final driveSync = ref.read(googleDriveSyncServiceProvider);
+    return () async {
+      await repository.updateLatest((latest) {
+        final profile = latest.academicProfile;
+        return latest.copyWith(
+          categories: _normalizeCategories(
+            latest.categories.where((item) => item.id != category.id).toList(),
+          ),
+          hiddenCategoryIds: latest.hiddenCategoryIds
+              .where((id) => id != category.id)
+              .toList(),
+          academicProfile:
+              replacement != null && profile?.lmsCategoryId == category.id
+              ? profile!.withLmsCategory(replacement.id)
+              : profile,
+        );
+      });
+      // The stored settings are final; the app scope may already be gone.
+      if (settingsNotifier.mounted) settingsNotifier.state = repository.load();
+      unawaited(driveSync.syncPendingChangesNow().catchError((_) {}));
+    };
   }
 
   void _queueCategoryBackup() {

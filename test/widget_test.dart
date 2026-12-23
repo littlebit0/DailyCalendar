@@ -8121,6 +8121,24 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('leaving the screen mid-move still removes the category', (
+      tester,
+    ) async {
+      final (settings, events) = await openCategories(tester);
+      events.moveGate = Completer<void>();
+      await tester.tap(find.byKey(const ValueKey('category-delete-confirm')));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox.shrink());
+      events.moveGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(categoryIds(settings), isNot(contains(study.id)));
+      expect(
+        events.stored.map((e) => e.category.id),
+        everyElement(EventCategory.basic.id),
+      );
+    });
+
     testWidgets('a failed move keeps the category and says so', (tester) async {
       final (settings, events) = await openCategories(tester);
       events.failCategoryUpdate = true;
@@ -11578,6 +11596,27 @@ class _CategoryDeletionRepository extends _FakeEventRepository {
     : super(events: [...events]);
 
   List<CalendarEvent> get stored => _events;
+
+  /// Holds the category move until completed, as a slow write would.
+  Completer<void>? moveGate;
+
+  @override
+  Future<List<CalendarEvent>> updateCategoryReferences({
+    required EventCategory previous,
+    required EventCategory updated,
+    required DateTime updatedAt,
+    void Function()? beforeWrite,
+    bool matchLegacyLabel = true,
+  }) async {
+    await moveGate?.future;
+    return super.updateCategoryReferences(
+      previous: previous,
+      updated: updated,
+      updatedAt: updatedAt,
+      beforeWrite: beforeWrite,
+      matchLegacyLabel: matchLegacyLabel,
+    );
+  }
 
   @override
   Future<CalendarEvent?> findById(String id) async =>
