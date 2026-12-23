@@ -79,6 +79,78 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
+  testWidgets('issue1308 banner owns the top safe area while it is shown', (
+    tester,
+  ) async {
+    const inset = 50.0;
+    final paddings = <double>[];
+    final operation = Completer<void>();
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            padding: const EdgeInsets.only(top: inset),
+            viewPadding: const EdgeInsets.only(top: inset),
+          ),
+          child: child!,
+        ),
+        home: StartupSyncGate(
+          requiredAtStartup: true,
+          showLocalImmediately: true,
+          synchronize: () {
+            if (++calls == 1) {
+              return Future<void>.error(const SocketException('offline'));
+            }
+            return operation.future;
+          },
+          onContinue: () {},
+          timeout: const Duration(seconds: 2),
+          child: Builder(
+            builder: (context) {
+              paddings.add(MediaQuery.paddingOf(context).top);
+              return const SafeArea(child: Text('calendar'));
+            },
+          ),
+        ),
+      ),
+    );
+    double calendarTop() => tester.getTopLeft(find.text('calendar')).dy;
+    double bannerBottom() => tester
+        .getBottomLeft(find.byKey(const ValueKey('startup-sync-banner')))
+        .dy;
+
+    // No banner yet: the calendar keeps its own top safe area.
+    expect(paddings.last, inset);
+    expect(calendarTop(), inset);
+
+    // Failure banner already covers the status bar; no second inset below it.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('다시 시도'), findsOneWidget);
+    expect(paddings.last, 0);
+    expect(calendarTop(), bannerBottom());
+
+    // Syncing banner behaves the same way.
+    await tester.tap(find.text('다시 시도'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(paddings.last, 0);
+    final shownTop = calendarTop();
+    expect(shownTop, bannerBottom());
+
+    // Folding away hands the inset back gradually instead of jumping.
+    operation.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(calendarTop(), greaterThan(inset));
+    expect(calendarTop(), lessThan(shownTop));
+    await tester.pumpAndSettle();
+    expect(paddings.last, inset);
+    expect(calendarTop(), inset);
+  });
+
   testWidgets(
     'issue90 failed Drive preserves calendar and manual retry recovers',
     (tester) async {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -224,7 +225,34 @@ class _StartupSyncGateState extends State<StartupSyncGate> {
                     ),
                   ),
           ),
-          Expanded(child: widget.child),
+          // The banner's SafeArea already covers the top inset, so the calendar
+          // below must not add it again. The inset is handed over on the same
+          // curve the banner folds with, so the calendar never jumps.
+          Expanded(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: showBanner ? 1 : 0),
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: widget.child,
+              builder: (context, shown, child) {
+                final media = MediaQuery.of(context);
+                final consumed = media.padding.top * shown;
+                return MediaQuery(
+                  data: media.copyWith(
+                    padding: media.padding.copyWith(
+                      top: media.padding.top - consumed,
+                    ),
+                    viewPadding: media.viewPadding.copyWith(
+                      top: math.max(0, media.viewPadding.top - consumed),
+                    ),
+                  ),
+                  child: child!,
+                );
+              },
+            ),
+          ),
         ],
       );
     }
@@ -261,8 +289,7 @@ class _StartupSyncGateState extends State<StartupSyncGate> {
                     const SizedBox(height: 16),
                     Text(
                       strings.text(
-                        failure?.message ??
-                            '동기화를 계속하고 있어요. 끝나면 캘린더가 자동으로 열려요.',
+                        failure?.message ?? '동기화를 계속하고 있어요. 끝나면 캘린더가 자동으로 열려요.',
                       ),
                       textAlign: TextAlign.center,
                     ),
