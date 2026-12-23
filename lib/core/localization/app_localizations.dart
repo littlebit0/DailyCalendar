@@ -1092,10 +1092,10 @@ const Map<String, Map<String, String>> _translations = {
     '다른 분류로 옮기기': 'Move to another category',
     '일정도 모두 삭제': 'Delete the events too',
     '옮길 분류': 'Move to',
-    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
-        '{count} read-only events such as LMS, holidays and academic dates won\'t be deleted and will stay as they are.',
-    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
-        '{count} read-only events such as LMS, holidays and academic dates won\'t be deleted and will move to the selected category.',
+    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
+        '{count} events that can\'t be deleted, such as LMS events, will stay as they are.',
+    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
+        '{count} events that can\'t be deleted, such as LMS events, will move to the selected category instead.',
     '닫기': 'Close',
     '검색/필터': 'Search / Filter',
     '반복 종료': 'Repeat ends',
@@ -2429,10 +2429,10 @@ const Map<String, Map<String, String>> _translations = {
     '다른 분류로 옮기기': '別のカテゴリに移動',
     '일정도 모두 삭제': '予定もすべて削除',
     '옮길 분류': '移動先のカテゴリ',
-    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
-        'LMS・祝日・学事日程などの読み取り専用の予定{count}件は削除せず、そのまま残します。',
-    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
-        'LMS・祝日・学事日程などの読み取り専用の予定{count}件は削除せず、移動先のカテゴリに移動します。',
+    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
+        'LMSの予定など削除できない予定{count}件は削除せず、そのまま残します。',
+    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
+        'LMSの予定など削除できない予定{count}件は削除せず、移動先のカテゴリに移動します。',
     '닫기': '閉じる',
     '검색/필터': '検索／フィルタ',
     '반복 종료': '繰り返し終了',
@@ -3706,10 +3706,10 @@ const Map<String, Map<String, String>> _translations = {
     '다른 분류로 옮기기': '移到其他分類',
     '일정도 모두 삭제': '一併刪除行程',
     '옮길 분류': '移至分類',
-    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
-        'LMS、國定假日、學事行程等 {count} 個唯讀行程不會刪除，將維持原狀。',
-    'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
-        'LMS、國定假日、學事行程等 {count} 個唯讀行程不會刪除，將移至所選分類。',
+    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
+        'LMS 行程等 {count} 個無法刪除的行程不會刪除，將維持原狀。',
+    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
+        'LMS 行程等 {count} 個無法刪除的行程不會刪除，將移至所選分類。',
     '닫기': '關閉',
     '검색/필터': '搜尋／篩選',
     '반복 종료': '重複結束',

@@ -4570,8 +4570,8 @@ class _CategoryDeletionDialogState extends State<_CategoryDeletionDialog> {
               Text(
                 context.tr(
                   widget.targets.isEmpty
-                      ? 'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 그대로 남겨요.'
-                      : 'LMS·공휴일·학사일정 같은 읽기 전용 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.',
+                      ? 'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.'
+                      : 'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.',
                   args: {'count': widget.protected},
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
