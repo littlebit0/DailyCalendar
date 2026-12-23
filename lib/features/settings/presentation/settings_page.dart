@@ -2344,10 +2344,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           protectedTarget: choice.target,
         );
       } else {
-        await commands.updateCategoryUsage(
-          previous: category,
-          updated: choice.target!,
-        );
+        await commands.moveCategoryEvents(category, choice.target!);
       }
     } on Object {
       // Events go first; the category stays so the user can retry.
@@ -2360,7 +2357,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       return;
     }
-    await _removeCategory(category);
+    await _removeCategory(category, replacement: choice.target);
   }
 
   Future<void> _deleteEmptyCategory(EventCategory category) async {
@@ -2398,17 +2395,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     await _removeCategory(category);
   }
 
-  Future<void> _removeCategory(EventCategory category) async {
-    await _updateLatestSettings(
-      (latest) => latest.copyWith(
+  /// [replacement] received the events; it also becomes the LMS category
+  /// when [category] was it, so the next LMS refresh keeps them there.
+  Future<void> _removeCategory(
+    EventCategory category, {
+    EventCategory? replacement,
+  }) async {
+    await _updateLatestSettings((latest) {
+      final profile = latest.academicProfile;
+      return latest.copyWith(
         categories: _normalizeCategories(
           latest.categories.where((item) => item.id != category.id).toList(),
         ),
         hiddenCategoryIds: latest.hiddenCategoryIds
             .where((id) => id != category.id)
             .toList(),
-      ),
-    );
+        academicProfile:
+            replacement != null && profile?.lmsCategoryId == category.id
+            ? profile!.withLmsCategory(replacement.id)
+            : profile,
+      );
+    });
     _queueCategoryBackup();
   }
 

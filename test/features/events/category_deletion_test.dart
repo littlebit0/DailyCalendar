@@ -26,10 +26,11 @@ void main() {
   late _Alarms alarms;
   late _Sync sync;
   late EventCommandService commands;
+  late SettingsRepository settings;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
-    final settings = SettingsRepository(
+    settings = SettingsRepository(
       preferences: await SharedPreferences.getInstance(),
     );
     await settings.saveGoogleAccount(
@@ -200,14 +201,106 @@ void main() {
 
     expect((await repository.findById('legacy'))!.isDeleted, isTrue);
   });
+  test('a row a merge moved away meanwhile is not deleted', () async {
+    await seedMixed();
+    final merging = EventCommandService(
+      repository: _MergeBeforeDelete(db, () async {
+        final moved = (await repository.findById('single'))!;
+        await repository.save(moved.copyWith(category: EventCategory.basic));
+      }),
+      settingsRepository: settings,
+      notificationService: notifications,
+      alarmService: alarms,
+      syncService: sync,
+    );
+
+    await merging.deleteCategoryEvents(study);
+
+    final moved = (await repository.findById('single'))!;
+    expect(moved.isDeleted, isFalse);
+    expect(moved.category.id, EventCategory.basic.id);
+    expect((await repository.findById('series'))!.isDeleted, isTrue);
+    expect(sync.deletedIds, ['series']);
+  });
+
+  test('a same-named category keeps its events and legacy rows', () async {
+    final other = EventCategory.custom(label: '공부', colorValue: 0xff00ff00);
+    final renamedBasic = EventCategory.basic.copyWith(label: '공부');
+    final before = settings.load();
+    await settings.save(
+      before.copyWith(
+        categories: [
+          for (final c in before.categories)
+            c.id == EventCategory.basic.id ? renamedBasic : c,
+          other,
+        ],
+      ),
+      changedFrom: before,
+    );
+    await repository.save(event('mine', category: renamedBasic));
+    await repository.save(event('theirs', category: other));
+    await repository.save(event('legacy', category: other));
+    await db.customStatement(
+      'UPDATE event_records SET category = ?, sync_timestamp_details = NULL '
+      "WHERE id = 'legacy'",
+      ['공부'],
+    );
+
+    expect((await commands.categoryEventCounts(renamedBasic)).total, 1);
+    await commands.deleteCategoryEvents(renamedBasic);
+
+    expect((await repository.findById('mine'))!.isDeleted, isTrue);
+    expect((await repository.findById('theirs'))!.isDeleted, isFalse);
+    expect((await repository.findById('legacy'))!.isDeleted, isFalse);
+  });
 }
 
 class _FailingSaveAll extends DriftEventRepository {
   _FailingSaveAll(super.database);
 
   @override
-  Future<void> saveAllAtomically(Iterable<CalendarEvent> events) =>
-      throw StateError('disk full');
+  Future<List<CalendarEvent>> deleteEventsInCategory(
+    EventCategory category, {
+    required Set<String> ids,
+    required bool Function(CalendarEvent event) deletable,
+    required DateTime deletedAt,
+    void Function()? beforeWrite,
+    bool matchLegacyLabel = true,
+  }) => super.deleteEventsInCategory(
+    category,
+    ids: ids,
+    deletable: deletable,
+    deletedAt: deletedAt,
+    matchLegacyLabel: matchLegacyLabel,
+    beforeWrite: () => throw StateError('disk full'),
+  );
+}
+
+/// Stands in for a Drive merge that lands between the snapshot and the write.
+class _MergeBeforeDelete extends DriftEventRepository {
+  _MergeBeforeDelete(super.database, this.merge);
+
+  final Future<void> Function() merge;
+
+  @override
+  Future<List<CalendarEvent>> deleteEventsInCategory(
+    EventCategory category, {
+    required Set<String> ids,
+    required bool Function(CalendarEvent event) deletable,
+    required DateTime deletedAt,
+    void Function()? beforeWrite,
+    bool matchLegacyLabel = true,
+  }) async {
+    await merge();
+    return super.deleteEventsInCategory(
+      category,
+      ids: ids,
+      deletable: deletable,
+      deletedAt: deletedAt,
+      beforeWrite: beforeWrite,
+      matchLegacyLabel: matchLegacyLabel,
+    );
+  }
 }
 
 class _Sync implements SyncService {

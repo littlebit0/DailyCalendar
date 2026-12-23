@@ -7979,6 +7979,18 @@ void main() {
       final preferences = await SharedPreferences.getInstance();
       final settingsRepository = SettingsRepository(preferences: preferences);
       await settingsRepository.ensureCategory(study);
+      final initial = settingsRepository.load();
+      await settingsRepository.save(
+        initial.copyWith(
+          academicProfile: const AcademicProfile(
+            universityId: 'smu',
+            universityName: '상명대학교',
+            schoolKind: 'fourYear',
+            lmsCategoryId: 'custom_study',
+          ),
+        ),
+        changedFrom: initial,
+      );
       final authService = _FakeGoogleDriveAuthService(account: null);
       final notificationService = _FakeNotification();
       final eventRepository = _CategoryDeletionRepository([
@@ -8057,6 +8069,11 @@ void main() {
         everyElement(EventCategory.basic.id),
       );
       expect(events.stored.every((e) => e.deletedAt == null), isTrue);
+      // The LMS destination follows the events, so a refresh keeps them.
+      expect(
+        settings.load().academicProfile?.lmsCategoryId,
+        EventCategory.basic.id,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -8116,6 +8133,7 @@ void main() {
       );
       expect(categoryIds(settings), contains(study.id));
       expect(events.stored.every((e) => e.category.id == study.id), isTrue);
+      expect(settings.load().academicProfile?.lmsCategoryId, study.id);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
@@ -11413,7 +11431,7 @@ class _DelayedStartupEventRepository extends _FakeEventRepository {
   }
 }
 
-class _FakeEventRepository implements EventRepository {
+class _FakeEventRepository implements EventRepository, CategoryEventStore {
   _FakeEventRepository({
     List<CalendarEvent> events = const [],
     this.searchable = false,
@@ -11427,6 +11445,33 @@ class _FakeEventRepository implements EventRepository {
   var failCategoryUpdate = false;
   var searchFailures = 0;
   var searchCalls = 0;
+
+  @override
+  Future<List<CalendarEvent>> eventsInCategory(
+    EventCategory category, {
+    bool matchLegacyLabel = true,
+  }) async => _events
+      .where((e) => e.deletedAt == null && e.category.id == category.id)
+      .toList();
+
+  @override
+  Future<List<CalendarEvent>> deleteEventsInCategory(
+    EventCategory category, {
+    required Set<String> ids,
+    required bool Function(CalendarEvent event) deletable,
+    required DateTime deletedAt,
+    void Function()? beforeWrite,
+    bool matchLegacyLabel = true,
+  }) async {
+    final deleted = [
+      for (final event in await eventsInCategory(category))
+        if (ids.contains(event.id) && deletable(event))
+          event.copyWith(deletedAt: deletedAt, syncStatus: 'pending_delete'),
+    ];
+    beforeWrite?.call();
+    await saveAllAtomically(deleted);
+    return deleted;
+  }
 
   @override
   Future<void> delete(String eventId, {void Function()? beforeWrite}) async {}
