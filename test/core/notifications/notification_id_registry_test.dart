@@ -328,10 +328,14 @@ void main() {
     );
     final allowance = (await service.repeatingSlotAllowance(settings.load()))!;
     expect(allowance, hasLength(18));
-    // 14 briefing days and the single-shot reminder are reserved first.
-    expect(allowance.values.fold<int>(0, (a, b) => a + b), 64 - 14 - 1);
+    // Only the briefings and the single-shot reminder that come sooner take
+    // room; later briefing days give way to nearer occurrences.
+    expect(
+      allowance.values.fold<int>(0, (a, b) => a + b),
+      inInclusiveRange(64 - 1 - 5, 64 - 1 - 3),
+    );
     // The soonest occurrences are spread over every series, not one per series.
-    expect(allowance.values.every((slots) => slots > 0), isTrue);
+    expect(allowance.values.every((slots) => slots >= 3), isTrue);
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     expect(await service.repeatingSlotAllowance(settings.load()), isNull);
   });
@@ -389,77 +393,80 @@ void main() {
     expect(allowance['future:reminder:10'], greaterThan(0));
   });
 
-  test('adding events keeps all pending requests within the shared limit', () async {
-    SharedPreferences.setMockInitialValues({});
-    final settings = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
-    final database = AppDatabase.forTesting(NativeDatabase.memory());
-    addTearDown(database.close);
-    final repository = DriftEventRepository(database);
-    final pending = <int, String>{};
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    const channel = MethodChannel('daily/native_notifications');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'initialize') return true;
-          final args = call.arguments as Map;
-          if (call.method == 'schedule') {
-            pending[args['id'] as int] = args['payload'] as String;
-          }
-          if (call.method == 'cancel' || call.method == 'cancelPending') {
-            pending.remove(args['id']);
-          }
-          return null;
-        });
-    addTearDown(() {
-      debugDefaultTargetPlatformOverride = null;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
-    });
-    final base = settings.load();
-    await settings.save(
-      base.copyWith(morningBriefingEnabled: false),
-      changedFrom: base,
-    );
-    const limit = 20;
-    final service = LocalNotificationService(
-      settingsRepository: settings,
-      eventRepository: repository,
-      pendingRequestLimit: limit,
-    );
-    final start = DateTime.now().add(const Duration(days: 1));
-    for (var i = 0; i < 6; i++) {
-      // Each later series starts earlier, so it takes slots from the others.
-      final event = dailySeries('s$i', start.subtract(Duration(hours: i)));
-      await repository.save(event);
-      await service.scheduleEventReminder(event);
-      expect(
-        pending.length,
-        lessThanOrEqualTo(limit),
-        reason: 'after adding series $i',
+  test(
+    'adding events keeps all pending requests within the shared limit',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
       );
-      expect(pending.values, contains('s$i:reminder:10'));
-    }
-    // A single-shot event also claims room that repeating events must release.
-    final single = start.add(const Duration(days: 3));
-    final shot = CalendarEvent(
-      id: 'single',
-      title: 'single',
-      startAt: single,
-      endAt: single.add(const Duration(hours: 1)),
-      allDay: false,
-      category: EventCategory.basic,
-      colorValue: EventCategory.basic.colorValue,
-      createdAt: single,
-      updatedAt: single,
-      reminderMinutesBeforeList: [10, 30],
-    );
-    await repository.save(shot);
-    await service.scheduleEventReminder(shot);
-    expect(pending.length, lessThanOrEqualTo(limit));
-    expect(pending.values, contains('single:reminder:10'));
-  });
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      final repository = DriftEventRepository(database);
+      final pending = <int, String>{};
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      const channel = MethodChannel('daily/native_notifications');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'initialize') return true;
+            final args = call.arguments as Map;
+            if (call.method == 'schedule') {
+              pending[args['id'] as int] = args['payload'] as String;
+            }
+            if (call.method == 'cancel' || call.method == 'cancelPending') {
+              pending.remove(args['id']);
+            }
+            return null;
+          });
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+      final base = settings.load();
+      await settings.save(
+        base.copyWith(morningBriefingEnabled: false),
+        changedFrom: base,
+      );
+      const limit = 20;
+      final service = LocalNotificationService(
+        settingsRepository: settings,
+        eventRepository: repository,
+        pendingRequestLimit: limit,
+      );
+      final start = DateTime.now().add(const Duration(days: 1));
+      for (var i = 0; i < 6; i++) {
+        // Each later series starts earlier, so it takes slots from the others.
+        final event = dailySeries('s$i', start.subtract(Duration(hours: i)));
+        await repository.save(event);
+        await service.scheduleEventReminder(event);
+        expect(
+          pending.length,
+          lessThanOrEqualTo(limit),
+          reason: 'after adding series $i',
+        );
+        expect(pending.values, contains('s$i:reminder:10'));
+      }
+      // A nearer single-shot event claims room that repeating events must release.
+      final single = start.subtract(const Duration(hours: 6));
+      final shot = CalendarEvent(
+        id: 'single',
+        title: 'single',
+        startAt: single,
+        endAt: single.add(const Duration(hours: 1)),
+        allDay: false,
+        category: EventCategory.basic,
+        colorValue: EventCategory.basic.colorValue,
+        createdAt: single,
+        updatedAt: single,
+        reminderMinutesBeforeList: [10, 30],
+      );
+      await repository.save(shot);
+      await service.scheduleEventReminder(shot);
+      expect(pending.length, lessThanOrEqualTo(limit));
+      expect(pending.values, contains('single:reminder:10'));
+    },
+  );
 
   CalendarEvent singleShot(String id, DateTime start) => CalendarEvent(
     id: id,
@@ -475,7 +482,7 @@ void main() {
   );
 
   test(
-    'iOS reserves a slot per repeating key when fixed reminders fill the limit',
+    'far single-shot reminders do not take the slots of a nearer daily event',
     () async {
       SharedPreferences.setMockInitialValues({});
       final settings = SettingsRepository(
@@ -504,7 +511,11 @@ void main() {
         final allowance = (await service.repeatingSlotAllowance(
           settings.load(),
         ))!;
-        expect(allowance['daily:reminder:10'], 1, reason: '$count singles');
+        expect(
+          allowance['daily:reminder:10'],
+          recurringReminderSlotsPerOffset,
+          reason: '$count singles',
+        );
       }
     },
   );
@@ -594,21 +605,22 @@ void main() {
       expect(pending.values, contains('single-0:reminder:10'));
       expect(pending.values, isNot(contains('single-69:reminder:10')));
 
-      // The repeating event still gets its nearest occurrence; the farthest
-      // single-shot reminder that was pending makes room for it.
+      // The nearer repeating event gets its occurrences; the farthest
+      // single-shot reminders that were pending make room for them.
       final daily = dailySeries('daily', start);
       await repository.save(daily);
       await service.scheduleEventReminder(daily);
       expect(pending.length, limit);
       expect(
         pending.values.where((payload) => payload == 'daily:reminder:10'),
-        hasLength(1),
+        hasLength(recurringReminderSlotsPerOffset),
       );
-      expect(pending.values, isNot(contains('single-63:reminder:10')));
+      expect(pending.values, contains('single-55:reminder:10'));
+      expect(pending.values, isNot(contains('single-56:reminder:10')));
 
       // Once nearer reminders are gone, a later reconciliation schedules the
       // deferred ones again.
-      for (final event in singles.take(10)) {
+      for (final event in singles.take(20)) {
         await repository.save(event.copyWith(completed: true));
         await service.cancelEventReminder(
           event.id,
@@ -616,7 +628,7 @@ void main() {
         );
       }
       await runNotificationReconciliation(() async {
-        for (final event in [...singles.skip(10), daily]) {
+        for (final event in [...singles.skip(20), daily]) {
           await service.scheduleEventReminder(event);
         }
       });
