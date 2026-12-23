@@ -35,9 +35,12 @@ void main() {
     );
   });
 
-  Future<ProviderContainer> pumpCalendar(WidgetTester tester) async {
+  Future<ProviderContainer> pumpCalendar(
+    WidgetTester tester, {
+    Size physicalSize = const Size(400, 860),
+  }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(400, 860);
+    tester.view.physicalSize = physicalSize;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final settings = SettingsRepository(
@@ -137,5 +140,28 @@ void main() {
     await setMode(tester, container, MonthNavigationMode.vertical);
     expect(monthIndex(container.read(visibleMonthProvider)), afterVertical + 1);
     expect(monthIndex(shownMonth(tester)), afterVertical + 1);
+  });
+
+  // #1299: iOS can lay out the first frame before the window has a size. The
+  // continuous month list then started with a zero item extent, and growing
+  // to the real height divided the old offset by zero, leaving a blank month.
+  testWidgets('continuous month list survives a zero-size first frame', (
+    tester,
+  ) async {
+    final container = await pumpCalendar(tester, physicalSize: Size.zero);
+    final opened = monthIndex(container.read(visibleMonthProvider));
+
+    tester.view.physicalSize = const Size(400, 860);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(monthIndex(shownMonth(tester)), opened);
+
+    final list = find.byKey(const ValueKey('continuous-month-scroll'));
+    await tester.drag(list, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(monthIndex(container.read(visibleMonthProvider)), opened + 1);
+    expect(monthIndex(shownMonth(tester)), opened + 1);
   });
 }
