@@ -4086,8 +4086,13 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
     if (current != null && previousExtent == itemExtent) {
       return current;
     }
+    // A zero extent (iOS can lay out before the window has a size) carries no
+    // position; dividing by it made the next offset NaN and the month blank.
     final logicalPage =
-        current != null && previousExtent != null && current.hasClients
+        current != null &&
+            previousExtent != null &&
+            previousExtent > 0 &&
+            current.hasClients
         ? current.offset / previousExtent
         : _currentPage.toDouble();
     final replacement = SmoothMouseWheelScrollController(
