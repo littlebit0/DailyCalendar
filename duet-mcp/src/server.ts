@@ -58,7 +58,7 @@ app.post('/mcp', bearer, express.json({ limit: '1mb' }), async (req, res) => {
   const sub = String(req.auth?.extra?.sub ?? '');
   const server = new McpServer(
     { name: 'daily-calendar', version: '0.1.0' },
-    { instructions: '일정을 추가하기 전에, 사용자가 분류를 말하지 않았으면 list_categories로 확인해 어느 분류로 할지 먼저 묻는다.' },
+    { instructions: '일정을 추가하기 전에, 사용자가 분류를 말하지 않았으면 list_categories로 확인해 어느 분류로 할지 먼저 묻는다. 예약 작업을 만들 수 있는데 Daily 알림 예약이 아직 없으면 setup_briefing으로 예약할지 사용자에게 한 번 제안한다.' },
   );
   registerTools(server, () => provider.driveAccessToken(sub));
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });

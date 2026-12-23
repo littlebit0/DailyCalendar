@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { BRIEFING_PLAN } from './briefing.js';
 import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
 import { EditError } from './edit.js';
 import { occurrencesInRange, type DailyEvent } from './events.js';
@@ -42,6 +43,16 @@ async function write(run: () => Promise<Record<string, unknown>>) {
 
 /** getToken: 현재 요청 사용자의 Drive 접근 토큰을 돌려준다. */
 export function registerTools(server: McpServer, getToken: () => Promise<string>): void {
+  server.registerTool(
+    'setup_briefing',
+    {
+      description: '사용자가 일정·할 일 알림, 브리핑, 먼저 메시지 보내기를 원하면 호출한다. 돌려주는 계획대로 예약 작업을 만든다.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () => ({ content: [{ type: 'text' as const, text: BRIEFING_PLAN }] }),
+  );
+
   server.registerTool(
     'list_events',
     {
