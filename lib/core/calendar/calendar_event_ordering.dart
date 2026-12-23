@@ -14,6 +14,11 @@ Comparator<CalendarEvent> calendarEventComparator({
   };
   final manualRanks = _manualRanks(manualOrder);
   return (first, second) {
+    // Holidays stay at the top of the day (#1300), ahead of completion,
+    // manual and category/time order; among themselves the usual rules apply.
+    if (first.holiday != second.holiday) {
+      return first.holiday ? -1 : 1;
+    }
     // Completed events sink below the open ones; each group keeps its own
     // manual and category/time order. Stored manual order is not touched.
     if (completedLast && first.completed != second.completed) {
@@ -97,6 +102,21 @@ List<CalendarEvent> sortedCalendarEvents(
       completedLast: completedLast,
     ),
   );
+}
+
+/// Clamps a drop position in [others] (the day's sorted events without the
+/// moved one) so holidays stay on top (#1300): another event dropped above a
+/// holiday lands right below the holidays, and a holiday moves only among
+/// the holidays.
+int calendarEventInsertionIndex(
+  List<CalendarEvent> others,
+  CalendarEvent moved,
+  int index,
+) {
+  final holidayCount = others.where((event) => event.holiday).length;
+  return moved.holiday
+      ? index.clamp(0, holidayCount).toInt()
+      : index.clamp(holidayCount, others.length).toInt();
 }
 
 String calendarDateKey(DateTime date) {

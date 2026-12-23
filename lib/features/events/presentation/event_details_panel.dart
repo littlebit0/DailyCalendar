@@ -1061,7 +1061,11 @@ class _EventOrderDropTargetState extends State<_EventOrderDropTarget> {
     if (sourceIndex >= 0 && sourceIndex < targetIndex) {
       targetIndex -= 1;
     }
-    return targetIndex.clamp(0, widget.events.length).toInt();
+    final others = [
+      for (var index = 0; index < widget.events.length; index++)
+        if (index != sourceIndex) widget.events[index],
+    ];
+    return calendarEventInsertionIndex(others, draggedEvent, targetIndex);
   }
 }
 

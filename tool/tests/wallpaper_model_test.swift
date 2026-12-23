@@ -53,6 +53,13 @@ struct WallpaperModelTests {
     check(Set(packed.map(\.lane)).count == 100, "No overlapping dense event lanes")
     let separate = [timed, event("later", date(2026, 9, 3), date(2026, 9, 4))]
     check(month.segments(events: separate, row: 0).allSatisfy { $0.lane == 0 }, "Reuse nonoverlapping lanes")
+    // #1300: a holiday holds the top lane even under an earlier multi-day bar.
+    let holiday = DailyWallpaperEvent(id: "holiday", title: "holiday", start: date(2026, 9, 3),
+                                      end: date(2026, 9, 4), color: 0xFFE53935,
+                                      completed: false, holiday: true)
+    let holidayLanes = month.segments(events: [spanning, holiday, timed], row: 0)
+    check(holidayLanes.first { $0.event.id == "holiday" }?.lane == 0, "Holiday takes the top lane")
+    check(holidayLanes.first { $0.event.id == "trip" }?.lane == 1, "Overlapping bar goes below the holiday")
 
     // #791: a timed event with "다음 날에도 표시" off draws only on its start date.
     let nightStart = date(2026, 9, 1, hour: 22)

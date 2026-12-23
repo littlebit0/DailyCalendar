@@ -176,14 +176,16 @@ object DailyAndroidWidgetStore {
         }
     }
 
-    // Same order as Flutter's widget snapshot: open before completed, then
-    // all-day first, then start time, so a toggle moves the row at once.
+    // Same order as Flutter's widget snapshot: holidays first, open before
+    // completed, then all-day first, then start time, so a toggle moves the
+    // row at once.
     private fun sortCompletedLast(events: JSONArray?) {
         if (events == null) return
         val sorted = (0 until events.length())
             .mapNotNull { events.optJSONObject(it) }
             .sortedWith(
                 compareBy<JSONObject>(
+                    { !it.optBoolean("holiday") },
                     { it.optBoolean("completed") },
                     { !it.optBoolean("allDay") },
                     { it.optLong("startAt") },

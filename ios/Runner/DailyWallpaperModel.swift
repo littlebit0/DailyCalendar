@@ -210,11 +210,14 @@ struct DailyWallpaperMonth {
     let afterLast = calendar.date(byAdding: .day, value: 7, to: first)!
     let matching = events.filter { $0.start < min(afterLast, end) && $0.end > max(first, start) }
       .sorted {
+        // Holidays hold the top lanes of their days, as in the app (#1300).
+        if $0.holiday != $1.holiday { return $0.holiday }
         if $0.start != $1.start { return $0.start < $1.start }
         if $0.end != $1.end { return $0.end > $1.end }
         return $0.id < $1.id
       }
-    var lanes: [Int] = []
+    // Column ranges per lane; holidays come first, so lanes go by overlap.
+    var lanes: [[ClosedRange<Int>]] = []
     return matching.compactMap { event in
       let visibleStart = max(first, max(start, calendar.startOfDay(for: event.start)))
       let visibleEnd = min(afterLast, min(end, event.end))
@@ -222,8 +225,9 @@ struct DailyWallpaperMonth {
       let column = calendar.dateComponents([.day], from: first, to: visibleStart).day!
       let lastDay = calendar.startOfDay(for: visibleEnd.addingTimeInterval(-0.001))
       let lastColumn = calendar.dateComponents([.day], from: first, to: lastDay).day!
-      let lane = lanes.firstIndex(where: { $0 < column }) ?? lanes.count
-      if lane == lanes.count { lanes.append(lastColumn) } else { lanes[lane] = lastColumn }
+      let range = column...lastColumn
+      let lane = lanes.firstIndex(where: { $0.allSatisfy { !$0.overlaps(range) } }) ?? lanes.count
+      if lane == lanes.count { lanes.append([range]) } else { lanes[lane].append(range) }
       return Segment(event: event, startColumn: column, endColumn: lastColumn, lane: lane)
     }
   }

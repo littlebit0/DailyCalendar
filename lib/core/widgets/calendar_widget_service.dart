@@ -296,8 +296,12 @@ class CalendarWidgetSnapshotBuilder {
     List<CalendarEvent> eventsOn(DateTime day) =>
         List<CalendarEvent>.from(monthEventsByDay[_dateKey(day)] ?? const [])
           ..sort((left, right) {
-            // Completed events go last, as in the app's lists. Native
-            // widgets repeat this order when they toggle an event (#1270).
+            // Holidays first (#1300), completed events last, as in the app's
+            // lists. Native widgets repeat this order when they toggle an
+            // event (#1270).
+            if (left.holiday != right.holiday) {
+              return left.holiday ? -1 : 1;
+            }
             if (left.completed != right.completed) {
               return left.completed ? 1 : -1;
             }
@@ -501,6 +505,9 @@ class CalendarWidgetSnapshotBuilder {
     }
     for (final dayEvents in result.values) {
       dayEvents.sort((left, right) {
+        if (left.holiday != right.holiday) {
+          return left.holiday ? -1 : 1;
+        }
         if (left.allDay != right.allDay) {
           return left.allDay ? -1 : 1;
         }
@@ -526,6 +533,7 @@ class CalendarWidgetSnapshotBuilder {
       'endAt': event.endAt.millisecondsSinceEpoch,
       'allDay': event.allDay,
       'completed': event.completed,
+      'holiday': event.holiday,
     };
   }
 

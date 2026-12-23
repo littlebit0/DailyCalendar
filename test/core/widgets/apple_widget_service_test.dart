@@ -104,6 +104,48 @@ void main() {
     expect(snapshot['ddays'], isEmpty);
   });
 
+  test('lists holidays first in day lists (#1300)', () {
+    final now = DateTime(2026, 7, 28);
+    final early = _event(
+      id: 'early',
+      title: '이른 일정',
+      startAt: DateTime(2026, 7, 27),
+      endAt: DateTime(2026, 7, 30),
+    ).copyWith(allDay: true);
+    final events = [
+      early,
+      _event(
+        id: 'holiday',
+        title: '공휴일',
+        startAt: now,
+        endAt: DateTime(2026, 7, 29),
+        category: EventCategory.holiday,
+        holiday: true,
+      ).copyWith(allDay: true),
+    ];
+
+    final snapshot = AppleWidgetSnapshotBuilder.build(
+      now: now,
+      settings: AppSettings(language: AppLanguage.korean),
+      gridStart: DateTime(2026, 6, 28),
+      monthEvents: events,
+      allEvents: events,
+    );
+
+    final todayEvents = (snapshot['todayEvents']! as List)
+        .cast<Map<String, Object?>>();
+    expect(todayEvents.map((event) => event['eventId']), ['holiday', 'early']);
+    expect(todayEvents.first['holiday'], isTrue);
+    final days = (snapshot['monthDays']! as List).cast<Map<String, Object?>>();
+    final today = days.singleWhere((day) => day['date'] == '2026-07-28');
+    expect(
+      (today['events']! as List).cast<Map<String, Object?>>().map(
+        (event) => event['eventId'],
+      ),
+      ['holiday', 'early'],
+    );
+  });
+
   test('keeps one occurrence id across a continuous multi-day event', () {
     final event = _event(
       id: 'trip',
