@@ -36,6 +36,7 @@ void main() {
       preferences: await SharedPreferences.getInstance(),
     );
     store = settings.timetableStore;
+    await store.selectTerm(2026, '2');
     await store.save(_course());
     required = ValueNotifier<String?>(null);
     await tester.pumpWidget(
