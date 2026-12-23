@@ -88,6 +88,101 @@ void main() {
     expect(tester.testTextInput.isVisible, isFalse);
   });
 
+  test('remove unpins and stops recommending; events keep location (#1298)', () async {
+    final saved = event('1', 'Office');
+    await store.update(pinned: ['Home', 'Office']);
+    await store.remove(' Office ');
+    await store.remove('Home');
+    expect(store.pinned, isEmpty);
+    expect(store.recommend([saved, event('2', 'Cafe')]), ['Cafe']);
+    expect(saved.location, 'Office');
+    // Survives a reload of the stored settings.
+    final reloaded = FrequentPlaces(await SharedPreferences.getInstance());
+    expect(reloaded.recommend([saved]), isEmpty);
+    // Restoring brings the automatic recommendation back.
+    await reloaded.update(hidden: []);
+    expect(reloaded.recommend([saved]), ['Office']);
+  });
+
+  test('failed remove keeps the previous list (#1298)', () async {
+    final failing = _FailingPreferences(await SharedPreferences.getInstance());
+    final places = FrequentPlaces(failing);
+    await places.update(pinned: ['Home']);
+    failing.fail = true;
+    await expectLater(places.remove('Home'), throwsStateError);
+    expect(places.pinned, ['Home']);
+    expect(places.hidden, isEmpty);
+    expect(places.recommend([event('1', 'Office')]), ['Home', 'Office']);
+  });
+
+  Future<void> pumpField(
+    WidgetTester tester,
+    FrequentPlaces places,
+    List<CalendarEvent> events,
+    TextEditingController controller,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FrequentPlacesField(
+            store: places,
+            loadEvents: () async => events,
+            controller: controller,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('chip delete button removes the place, chip tap still fills (#1298)', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await store.update(pinned: ['Home']);
+    final saved = event('1', 'Office');
+    await pumpField(tester, store, [saved, event('2', 'Cafe')], controller);
+    await tester.tap(find.text('Cafe'));
+    expect(controller.text, 'Cafe');
+    await tester.tap(find.byTooltip('Office 삭제'));
+    await tester.pumpAndSettle();
+    expect(find.text('Office'), findsNothing);
+    await tester.tap(find.byTooltip('Home 삭제'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsNothing);
+    expect(store.pinned, isEmpty);
+    expect(saved.location, 'Office');
+    expect(controller.text, 'Cafe');
+
+    // The manager sheet no longer lists it and can bring it back.
+    await tester.tap(find.byTooltip('장소 관리'));
+    await tester.pumpAndSettle();
+    expect(find.text('Office'), findsNothing);
+    await tester.tap(find.text('삭제한 장소 다시 표시'));
+    await tester.pumpAndSettle();
+    expect(find.text('Office'), findsWidgets);
+  });
+
+  testWidgets('failed chip delete keeps the chip and says so (#1298)', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    final failing = _FailingPreferences(await SharedPreferences.getInstance())
+      ..fail = true;
+    await pumpField(
+      tester,
+      FrequentPlaces(failing),
+      [event('1', 'Office')],
+      controller,
+    );
+    await tester.tap(find.byTooltip('Office 삭제'));
+    await tester.pumpAndSettle();
+    expect(find.text('Office'), findsOneWidget);
+    expect(find.text('장소를 삭제하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+  });
+
   test('one recommendation reads the settings once (#190)', () async {
     final counting = _CountingPreferences(await SharedPreferences.getInstance());
     final places = FrequentPlaces(counting);
@@ -118,6 +213,31 @@ class _CountingPreferences implements SharedPreferences {
   @override
   Future<bool> setString(String key, String value) =>
       _delegate.setString(key, value);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Mirrors a failed disk write: the real cache takes the value, the save fails.
+class _FailingPreferences implements SharedPreferences {
+  _FailingPreferences(this._delegate);
+  final SharedPreferences _delegate;
+  var fail = false;
+
+  @override
+  String? getString(String key) => _delegate.getString(key);
+
+  @override
+  Future<bool> setString(String key, String value) async {
+    final saved = await _delegate.setString(key, value);
+    return saved && !fail;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    final removed = await _delegate.remove(key);
+    return removed && !fail;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
