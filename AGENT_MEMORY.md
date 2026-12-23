@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1514 탈퇴·로그아웃·연동 해지·Google 연결을 끝까지 처리 — 2026-12-24
+
+- 처리 순서는 `AccountRemovalService`에 있고 화면은 창과 안내만 맡는다. 화면이 닫혀도 끝까지 간다.
+- 지우기 전에 `accountRemoval.v1`을 저장한다. 탈퇴·'백업 삭제 후 해제'가 중간에 멈추면 `InterruptedRemovalGate`가 '이어서 탈퇴/해지'와 '계속 사용'을 묻고, 답하기 전에는 동기화하지 않는다.
+- 규칙은 `docs/SYNC_MERGE_RULES.md`의 마지막 절. 공용 Dart 코드라 네 플랫폼에 같이 적용되고 네이티브 변경은 없다.
+- 미확인: 실제 Google 계정·실제 Drive, 실제 기기에서 강제 종료, Windows·Android 화면.
+
 ## #1318 Drive에 없는 문서 다시 올리기 — 2026-12-24
 
 - 공통 Dart(전 플랫폼): 전체 복원(`_restore`)에서 Drive에 설정·시간표·잊모기·템플릿 파일이 없고 기기 문서가 비어 있지 않으면 `markMissingFromDrive`(설정은 `markSettingsMissingFromDrive`)로 "올릴 변경 있음"을 저장하고 기존 백업이 올린다. 목록 조회·다운로드·해석 실패는 표시 전에 복원을 끝낸다. 규칙은 `docs/SYNC_MERGE_RULES.md`.

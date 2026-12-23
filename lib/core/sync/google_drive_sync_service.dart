@@ -20,6 +20,7 @@ import '../../features/timetable/data/timetable_sync_document.dart';
 import 'sync_version.dart';
 import 'settings_sync_document.dart';
 import '../analytics/product_analytics.dart';
+import '../auth/account_removal.dart';
 import '../notifications/notification_service.dart';
 import '../alarms/alarm_service.dart';
 import '../settings/app_settings.dart';
@@ -466,7 +467,31 @@ class GoogleDriveSyncService implements SyncService {
   }
 
   Future<bool> hasPendingChanges() async =>
-      _documentsPending || await _eventsOrSettingsPending();
+      _backupRemovalUnfinished ||
+      _documentsPending ||
+      await _eventsOrSettingsPending();
+
+  /// A withdrawal or unlinking began deleting the Drive backup and has not
+  /// finished: Drive cannot be called up to date, and an upload would bring
+  /// back what the user asked to delete.
+  bool get _backupRemovalUnfinished =>
+      switch (_settingsRepository.accountRemoval?.kind) {
+        AccountRemovalKind.delete || AccountRemovalKind.disconnect => true,
+        AccountRemovalKind.logout || null => false,
+      };
+
+  /// Stores every event and document on this device as pending, whatever Drive
+  /// still has, and makes the next check compare with all of Drive.
+  Future<void> markEverythingForUpload() async {
+    await _settingsRepository.clearDriveChangePageToken();
+    await _queueEventsMissingFromDrive(const {});
+    await _queueDocumentsMissingFromDrive(
+      settings: true,
+      timetable: true,
+      imogi: true,
+      templates: true,
+    );
+  }
 
   Future<bool> _eventsOrSettingsPending() async =>
       _settingsRepository.hasPendingSettingsSync ||
@@ -475,7 +500,12 @@ class GoogleDriveSyncService implements SyncService {
               const <EventDeletion>[])
           .any(_canSyncDeletion);
 
-  Future<void> deleteCloudBackup({bool promptIfNecessary = false}) async {
+  /// [beforeDelete] runs once, after Drive answered and before the first file is
+  /// deleted. When it was not called, the backup is untouched.
+  Future<void> deleteCloudBackup({
+    bool promptIfNecessary = false,
+    Future<void> Function()? beforeDelete,
+  }) async {
     _changeSyncTimer?.cancel();
     _queuedEventIds.clear();
     _cancelQueuedRequests();
@@ -502,6 +532,7 @@ class GoogleDriveSyncService implements SyncService {
       ),
     ];
 
+    if (files.isNotEmpty) await beforeDelete?.call();
     for (final file in files) {
       final response = await _httpClient.delete(
         Uri.https(_driveHost, '/drive/v3/files/${file.id}'),
@@ -568,6 +599,16 @@ class GoogleDriveSyncService implements SyncService {
     bool initializeChangeToken = false,
     bool prioritize = false,
   }) {
+    if (_backupRemovalUnfinished) {
+      const error = GoogleDriveSyncException('탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.');
+      statusNotifier.value = statusNotifier.value.copyWith(
+        syncing: false,
+        message: '동기화 실패',
+        clearProgress: true,
+        error: error.message,
+      );
+      return Future.error(error);
+    }
     final completer = Completer<void>();
     for (final pending in _pendingSyncRequests.reversed) {
       if (pending.canMerge(kind, eventIds)) {

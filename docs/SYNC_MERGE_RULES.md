@@ -193,3 +193,17 @@ backup to check:
    Undeleted past events, future deleted events and multi-day limits stay intact.
 4. Work offline, reconnect, and verify retry/pending states. Backup must not claim
    success for a conflict, and restore must not require backup first.
+
+## Unfinished withdrawal, logout or unlinking (#1514)
+
+- `accountRemoval.v1` is stored before the first deletion and survives
+  `resetAll`; it is removed last.
+- While it says `delete` or `disconnect`, every sync request fails with an error
+  and `hasPendingChanges` is true: Drive may hold only part of the backup. The
+  app asks whether to finish or keep using. Keep using marks every event and
+  document as pending and drops the change cursor.
+- A logout drops the change cursor right before it clears the events, so the
+  next connection restores everything. A withdrawal must not do only that: the
+  full comparison would upload what is left again.
+- Never swap `clearAll` and `resetAll`: events left without their account could
+  be uploaded to the next one.

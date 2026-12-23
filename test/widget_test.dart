@@ -9507,6 +9507,49 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final record in ['delete', 'logout']) {
+    testWidgets('the start after an interrupted $record deletes the saved '
+        'school login although the account is left (#1514)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'accountRemoval.v1': record,
+        'appleUserIdentifier': 'apple-user',
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        'daily.lms.credentials.v1.any-account': '{}',
+        'daily.lms.session.v1.any-account': '{}',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(settingsRepository.dailyAccount(), isNotNull);
+      expect(await const FlutterSecureStorage().readAll(), isEmpty);
+      expect(settingsRepository.deviceSecretCleanupPending, isFalse);
+      // A withdrawal waits for the answer; a logout has nothing to ask.
+      final asks = record == 'delete';
+      expect(settingsRepository.accountRemoval != null, asks);
+      expect(find.text('탈퇴가 끝나지 않았어요'), asks ? findsOneWidget : findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   for (final offline in [true, false]) {
     testWidgets(
       'Daily account deletion with Drive '
@@ -11270,7 +11313,10 @@ class _FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   }
 
   @override
-  Future<void> deleteCloudBackup({bool promptIfNecessary = false}) async {
+  Future<void> deleteCloudBackup({
+    bool promptIfNecessary = false,
+    Future<void> Function()? beforeDelete,
+  }) async {
     deleteCloudBackupCalls += 1;
     if (failDeleteCloudBackup) {
       throw const GoogleDriveSyncException('Google Drive에 연결하지 못했습니다.');
