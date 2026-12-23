@@ -247,6 +247,15 @@ class ImogiStore extends ChangeNotifier {
     );
   }, validateSession: validateSession);
 
+  /// Marks the saved items for upload because Drive has no imogi file.
+  /// An empty or unreadable list is left alone.
+  Future<void> markMissingFromDrive({VoidCallback? validateSession}) =>
+      _enqueue((validate) async {
+        if (loadError != null || _document.isEmpty || _pendingSync) return;
+        validate();
+        await _persist(_document, pending: true, device: _writerId());
+      }, validateSession: validateSession);
+
   Future<void> _persist(
     ImogiSyncDocument document, {
     required bool pending,

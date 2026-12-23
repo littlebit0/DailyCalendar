@@ -394,6 +394,24 @@ class TimetableStore extends ChangeNotifier {
     );
   }, validateSession: validateSession);
 
+  /// Marks a saved timetable for upload because Drive has no timetable file.
+  /// An empty or unreadable timetable is left alone.
+  Future<void> markMissingFromDrive({VoidCallback? validateSession}) =>
+      _enqueue((validate) async {
+        if (loadError != null || _document.isEmpty || _pendingSync) return;
+        await _persist(
+          _document,
+          classes: _classes,
+          names: _termNames,
+          periods: _termPeriods,
+          year: activeYear,
+          semester: activeSemester,
+          pending: true,
+          device: _writerId(),
+          validate: validate,
+        );
+      }, validateSession: validateSession);
+
   /// Cancels queued or in-flight work belonging to the previous account session.
   void invalidate() => _generation++;
 

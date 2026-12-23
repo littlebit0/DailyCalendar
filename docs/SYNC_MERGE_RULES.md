@@ -63,6 +63,13 @@ later in this document remain the historical 3.5.0 results.
   successful.
 - Restore downloads and merges; it does not require a preliminary backup. Newer
   local winners remain pending for the existing change/lifecycle backup queue.
+- A full restore (no saved change cursor) also looks for local data Drive has no
+  file for: events, settings, timetable, imogi and the current account's
+  templates. Each non-empty one is stored as pending and uploaded by the normal
+  backup (#347, #1318). "No file" means the listing succeeded and was empty; a
+  listing, download or decoding failure ends the restore before anything is
+  marked. Linking another account therefore uploads the shared data to it, while
+  templates, the academic profile and LMS events stay with their own account.
 - Startup restores/checks remote changes before flushing pending changes.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and

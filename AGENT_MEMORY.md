@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1318 Drive에 없는 문서 다시 올리기 — 2026-12-24
+
+- 공통 Dart(전 플랫폼): 전체 복원(`_restore`)에서 Drive에 설정·시간표·잊모기·템플릿 파일이 없고 기기 문서가 비어 있지 않으면 `markMissingFromDrive`(설정은 `markSettingsMissingFromDrive`)로 "올릴 변경 있음"을 저장하고 기존 백업이 올린다. 목록 조회·다운로드·해석 실패는 표시 전에 복원을 끝낸다. 규칙은 `docs/SYNC_MERGE_RULES.md`.
+- 다른 계정으로 바꿔 연결하면 일정처럼 시간표·잊모기·설정도 새 계정에 올라간다(사용자 결정). 템플릿·학적 정보·LMS 일정은 계정별 그대로.
+- 남은 일: 실제 Drive 계정과 실기기 확인.
+
 ## #1294 Claude용 원격 MCP 서버 — 2026-12-22
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
