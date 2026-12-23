@@ -14,7 +14,11 @@ import '../../../core/sync/sync_version.dart';
 import '../../../core/lms/lms_models.dart';
 
 class DriftEventRepository
-    implements EventRepository, EventSyncMaintenance, RemoteEventFileCache {
+    implements
+        EventRepository,
+        EventSyncMaintenance,
+        RemoteEventFileCache,
+        CategoryEventStore {
   DriftEventRepository(this._database, {RecurrenceExpander? expander})
     : _expander = expander ?? RecurrenceExpander();
 
@@ -314,6 +318,65 @@ class DriftEventRepository
       }
     });
     return affected;
+  }
+
+  List<String> _storedCategoryValues(
+    EventCategory category,
+    bool matchLegacyLabel,
+  ) => {
+    category.id,
+    if (matchLegacyLabel) category.label,
+  }.where((value) => value.trim().isNotEmpty).toList();
+
+  @override
+  Future<List<CalendarEvent>> eventsInCategory(
+    EventCategory category, {
+    bool matchLegacyLabel = true,
+  }) async {
+    final values = _storedCategoryValues(category, matchLegacyLabel);
+    if (values.isEmpty) return const [];
+    final rows =
+        await (_database.select(_database.eventRecords)..where(
+              (table) => table.deletedAt.isNull() & table.category.isIn(values),
+            ))
+            .get();
+    return rows.map((record) => record.toDomain()).toList();
+  }
+
+  @override
+  Future<List<CalendarEvent>> deleteEventsInCategory(
+    EventCategory category, {
+    required Set<String> ids,
+    required bool Function(CalendarEvent event) deletable,
+    required DateTime deletedAt,
+    void Function()? beforeWrite,
+    bool matchLegacyLabel = true,
+  }) {
+    final values = _storedCategoryValues(category, matchLegacyLabel);
+    if (values.isEmpty || ids.isEmpty) return Future.value(const []);
+    return _database.transaction(() async {
+      final rows =
+          await (_database.select(_database.eventRecords)..where(
+                (table) =>
+                    table.id.isIn(ids) &
+                    table.deletedAt.isNull() &
+                    table.category.isIn(values),
+              ))
+              .get();
+      final deleted = [
+        for (final row in rows)
+          if (deletable(row.toDomain()))
+            row.toDomain().copyWith(
+              deletedAt: deletedAt,
+              syncStatus: 'pending_delete',
+            ),
+      ];
+      beforeWrite?.call();
+      for (final event in deleted) {
+        await save(event);
+      }
+      return deleted;
+    });
   }
 
   @override

@@ -1017,6 +1017,129 @@ class EventCommandService {
     return operation;
   }
 
+  /// Events still stored in [category]: every row counts once, so a repeating
+  /// series is one event. [protected] rows cannot be deleted by the user.
+  Future<({int total, int protected})> categoryEventCounts(
+    EventCategory category,
+  ) async {
+    final events = await _eventsInCategory(category);
+    return (
+      total: events.length,
+      protected: events.where((event) => !_userDeletable(event)).length,
+    );
+  }
+
+  /// Moves every event of [from] to [to] before [from] is removed.
+  Future<void> moveCategoryEvents(EventCategory from, EventCategory to) =>
+      updateCategoryUsage(
+        previous: from,
+        updated: to,
+        matchLegacyLabel: _matchesLegacyLabel(from),
+      );
+
+  /// Tombstones every user-deletable event of [category] in one transaction,
+  /// then moves the protected ones (LMS, holiday, system and read-only rows)
+  /// to [protectedTarget], or leaves them when it is null. Throws if the
+  /// deletion is not committed; the caller then keeps the category.
+  Future<void> deleteCategoryEvents(
+    EventCategory category, {
+    EventCategory? protectedTarget,
+  }) {
+    final operation = _categoryUpdateTail.then(
+      (_) => _deleteCategoryEvents(category, protectedTarget),
+    );
+    _categoryUpdateTail = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return operation;
+  }
+
+  Future<void> _deleteCategoryEvents(
+    EventCategory category,
+    EventCategory? protectedTarget,
+  ) async {
+    _requireWritable();
+    final store = _categoryStore;
+    final matchLegacyLabel = _matchesLegacyLabel(category);
+    final candidates = (await _eventsInCategory(
+      category,
+    )).where(_userDeletable).toList();
+    if (candidates.isNotEmpty) {
+      await _serializeRecurringEffects(() async {
+        _requireWritable();
+        // Journaled first, as in delete, so reminder, alarm and tombstone
+        // upload cleanup survives a failure; a record for a row that stays
+        // live (it changed meanwhile, or the write failed) only replays its
+        // own schedules.
+        for (final event in candidates) {
+          await _settingsRepository.stageEventFollowUp(
+            event.id,
+            _uuid.v4(),
+            event.reminderMinutesBeforeList,
+          );
+        }
+        // Rows are reread in the transaction: one a merge moved to another
+        // category or made protected meanwhile is not deleted.
+        await store.deleteEventsInCategory(
+          category,
+          ids: {for (final event in candidates) event.id},
+          deletable: (event) => _userDeletable(event) && _isCurrentOwner(event),
+          deletedAt: DateTime.now().toUtc(),
+          beforeWrite: _requireWritable,
+          matchLegacyLabel: matchLegacyLabel,
+        );
+      });
+      // The tombstones are committed; follow-up failures are retried later.
+      await retryPendingFollowUps();
+    }
+    // Whatever is still stored in the category (protected rows, and rows a
+    // merge changed or added meanwhile) moves, so nothing is left orphaned.
+    if (protectedTarget != null) {
+      await _updateCategoryUsage(
+        previous: category,
+        updated: protectedTarget,
+        matchLegacyLabel: matchLegacyLabel,
+      );
+    }
+  }
+
+  CategoryEventStore get _categoryStore {
+    final repository = _repository;
+    if (repository is CategoryEventStore) {
+      return repository as CategoryEventStore;
+    }
+    throw UnsupportedError('Category events need a CategoryEventStore');
+  }
+
+  /// A legacy row stored only a label. The label is not matched when it is
+  /// also another category's stored value (its id, or its label), or when it
+  /// reads back as a built-in category such as `basic` or `holiday`.
+  bool _matchesLegacyLabel(EventCategory category) {
+    final readsAs = EventCategory.fromStored(category.label).id;
+    if (readsAs == EventCategory.basic.id ||
+        readsAs == EventCategory.holiday.id) {
+      return readsAs == category.id;
+    }
+    return !_settingsRepository.load().categories.any(
+      (other) =>
+          other.id != category.id &&
+          (other.label == category.label || other.id == category.label),
+    );
+  }
+
+  Future<List<CalendarEvent>> _eventsInCategory(EventCategory category) async =>
+      (await _categoryStore.eventsInCategory(
+        category,
+        matchLegacyLabel: _matchesLegacyLabel(category),
+      )).where(_isCurrentOwner).toList();
+
+  static bool _userDeletable(CalendarEvent event) =>
+      !event.readOnly &&
+      event.lms == null &&
+      !event.systemEvent &&
+      !event.holiday;
+
   Future<void> _updateCategoryUsage({
     required EventCategory previous,
     required EventCategory updated,

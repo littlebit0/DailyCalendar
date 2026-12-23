@@ -57,3 +57,27 @@ abstract interface class EventRepository {
 
   Future<void> clearAll();
 }
+
+/// Category reads and deletes that match the stored category value, so a
+/// legacy row that stored a label is never confused with another category
+/// whose id happens to equal that label's hash.
+abstract interface class CategoryEventStore {
+  /// Live rows stored under [category]'s id, or under its label when
+  /// [matchLegacyLabel] is true.
+  Future<List<CalendarEvent>> eventsInCategory(
+    EventCategory category, {
+    bool matchLegacyLabel = true,
+  });
+
+  /// In one transaction, rereads the rows in [ids] and tombstones those still
+  /// live, still stored under [category] and accepted by [deletable]. Returns
+  /// the tombstoned rows; rows changed meanwhile are left as they are.
+  Future<List<CalendarEvent>> deleteEventsInCategory(
+    EventCategory category, {
+    required Set<String> ids,
+    required bool Function(CalendarEvent event) deletable,
+    required DateTime deletedAt,
+    void Function()? beforeWrite,
+    bool matchLegacyLabel = true,
+  });
+}

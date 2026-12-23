@@ -1154,8 +1154,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               _biometricAuthenticationAvailable
                                   ? defaultTargetPlatform ==
                                             TargetPlatform.macOS
-                                        ? context.tr('PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.')
-                                        : context.tr('PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.')
+                                        ? context.tr(
+                                            'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.',
+                                          )
+                                        : context.tr(
+                                            'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.',
+                                          )
                                   : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
                             ),
                             onChanged: _biometricAuthenticationAvailable
@@ -1499,9 +1503,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.tr('전송 대기 분석 데이터를 삭제했어요.'))),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.tr('전송 대기 분석 데이터를 삭제했어요.'))));
   }
 
   Future<void> _reportBug() async {
@@ -1605,9 +1609,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     } on Object {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
-        ),
+        SnackBar(content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.'))),
       );
     } finally {
       if (mounted) setState(() => _bugReportBusy = false);
@@ -1933,9 +1935,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(context.tr('이 기기에서는 시스템 잠금을 사용할 수 없어요.')),
-            ),
+            SnackBar(content: Text(context.tr('이 기기에서는 시스템 잠금을 사용할 수 없어요.'))),
           );
         }
         return false;
@@ -2271,6 +2271,102 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     AppSettings settings,
     EventCategory category,
   ) async {
+    if (blockedByRequiredUpdate(context, ref)) return;
+    final commands = ref.read(eventCommandServiceProvider);
+    final ({int total, int protected}) counts;
+    try {
+      counts = await commands.categoryEventCounts(category);
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('분류의 일정을 처리하지 못해 분류를 남겼어요. 다시 시도해 주세요.')),
+          ),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (counts.total == 0) {
+      await _deleteEmptyCategory(category);
+      return;
+    }
+    // The holiday category is locked to holidays, so nothing moves into it.
+    final targets = settings.categories
+        .where((item) => item.id != category.id && !item.locked)
+        .toList();
+    final choice = await showDialog<_CategoryDeletionChoice>(
+      context: context,
+      builder: (context) => _CategoryDeletionDialog(
+        categoryName: context.l10n.categoryName(
+          id: category.id,
+          label: category.label,
+        ),
+        total: counts.total,
+        protected: counts.protected,
+        targets: targets,
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice.target == null && !choice.deleteEvents) return;
+    if (choice.deleteEvents) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.tr('일정 삭제')),
+          content: Text(
+            context.tr(
+              '일정 {count}개를 삭제할까요? 삭제한 일정은 되돌릴 수 없어요.',
+              args: {'count': counts.total - counts.protected},
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(context.tr('취소')),
+            ),
+            FilledButton(
+              key: const ValueKey('category-delete-events-confirm'),
+              onPressed: () => Navigator.of(context).pop(true),
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              child: Text(context.tr('삭제')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    if (blockedByRequiredUpdate(context, ref)) return;
+    // Bound now: the user may leave this screen while events are processed,
+    // and the category must still be removed once they are.
+    final removeCategory = _categoryRemover(
+      category,
+      replacement: choice.target,
+    );
+    try {
+      if (choice.deleteEvents) {
+        await commands.deleteCategoryEvents(
+          category,
+          protectedTarget: choice.target,
+        );
+      } else {
+        await commands.moveCategoryEvents(category, choice.target!);
+      }
+    } on Object {
+      // Events go first; the category stays so the user can retry.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('분류의 일정을 처리하지 못해 분류를 남겼어요. 다시 시도해 주세요.')),
+          ),
+        );
+      }
+      return;
+    }
+    await removeCategory();
+  }
+
+  Future<void> _deleteEmptyCategory(EventCategory category) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -2302,17 +2398,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (confirmed != true) {
       return;
     }
-    await _updateLatestSettings(
-      (latest) => latest.copyWith(
-        categories: _normalizeCategories(
-          latest.categories.where((item) => item.id != category.id).toList(),
-        ),
-        hiddenCategoryIds: latest.hiddenCategoryIds
-            .where((id) => id != category.id)
-            .toList(),
-      ),
-    );
-    _queueCategoryBackup();
+    await _categoryRemover(category)();
+  }
+
+  /// [replacement] received the events; it also becomes the LMS category
+  /// when [category] was it, so the next LMS refresh keeps them there.
+  /// The providers are read when this is called, so the returned removal
+  /// still completes after the screen is disposed.
+  Future<void> Function() _categoryRemover(
+    EventCategory category, {
+    EventCategory? replacement,
+  }) {
+    final repository = ref.read(settingsRepositoryProvider);
+    final settingsNotifier = ref.read(appSettingsProvider.notifier);
+    final driveSync = ref.read(googleDriveSyncServiceProvider);
+    return () async {
+      await repository.updateLatest((latest) {
+        final profile = latest.academicProfile;
+        return latest.copyWith(
+          categories: _normalizeCategories(
+            latest.categories.where((item) => item.id != category.id).toList(),
+          ),
+          hiddenCategoryIds: latest.hiddenCategoryIds
+              .where((id) => id != category.id)
+              .toList(),
+          academicProfile:
+              replacement != null && profile?.lmsCategoryId == category.id
+              ? profile!.withLmsCategory(replacement.id)
+              : profile,
+        );
+      });
+      // The stored settings are final; the app scope may already be gone.
+      if (settingsNotifier.mounted) settingsNotifier.state = repository.load();
+      unawaited(driveSync.syncPendingChangesNow().catchError((_) {}));
+    };
   }
 
   void _queueCategoryBackup() {
@@ -4373,6 +4492,139 @@ class _DdayOffsetsTile extends StatelessWidget {
   }
 }
 
+/// [target] receives moved events, and in delete mode the protected ones.
+class _CategoryDeletionChoice {
+  const _CategoryDeletionChoice({required this.deleteEvents, this.target});
+
+  final bool deleteEvents;
+  final EventCategory? target;
+}
+
+class _CategoryDeletionDialog extends StatefulWidget {
+  const _CategoryDeletionDialog({
+    required this.categoryName,
+    required this.total,
+    required this.protected,
+    required this.targets,
+  });
+
+  final String categoryName;
+  final int total;
+  final int protected;
+  final List<EventCategory> targets;
+
+  @override
+  State<_CategoryDeletionDialog> createState() =>
+      _CategoryDeletionDialogState();
+}
+
+class _CategoryDeletionDialogState extends State<_CategoryDeletionDialog> {
+  late bool _deleteEvents = widget.targets.isEmpty;
+  late EventCategory? _target = widget.targets.firstOrNull;
+
+  @override
+  Widget build(BuildContext context) {
+    final deletable = widget.total - widget.protected;
+    return AlertDialog(
+      title: Text(context.tr('분류 삭제')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.tr(
+                '"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?',
+                args: {'category': widget.categoryName, 'count': widget.total},
+              ),
+            ),
+            const SizedBox(height: 8),
+            RadioGroup<bool>(
+              groupValue: _deleteEvents,
+              onChanged: (value) =>
+                  setState(() => _deleteEvents = value ?? _deleteEvents),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RadioListTile<bool>(
+                    key: const ValueKey('category-delete-move-option'),
+                    value: false,
+                    enabled: widget.targets.isNotEmpty,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(context.tr('다른 분류로 옮기기')),
+                  ),
+                  RadioListTile<bool>(
+                    key: const ValueKey('category-delete-events-option'),
+                    value: true,
+                    enabled: deletable > 0,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(context.tr('일정도 모두 삭제')),
+                  ),
+                ],
+              ),
+            ),
+            if (widget.targets.isNotEmpty &&
+                (!_deleteEvents || widget.protected > 0))
+              DropdownButtonFormField<String>(
+                key: const ValueKey('category-delete-target'),
+                initialValue: _target?.id,
+                decoration: InputDecoration(labelText: context.tr('옮길 분류')),
+                items: [
+                  for (final category in widget.targets)
+                    DropdownMenuItem(
+                      value: category.id,
+                      child: Text(
+                        context.l10n.categoryName(
+                          id: category.id,
+                          label: category.label,
+                        ),
+                      ),
+                    ),
+                ],
+                onChanged: (id) => setState(
+                  () => _target = widget.targets
+                      .where((category) => category.id == id)
+                      .firstOrNull,
+                ),
+              ),
+            if (_deleteEvents && widget.protected > 0) ...[
+              const SizedBox(height: 12),
+              Text(
+                context.tr(
+                  widget.targets.isEmpty
+                      ? 'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.'
+                      : 'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.',
+                  args: {'count': widget.protected},
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(context.tr('취소')),
+        ),
+        FilledButton(
+          key: const ValueKey('category-delete-confirm'),
+          onPressed: _deleteEvents || _target != null
+              ? () => Navigator.of(context).pop(
+                  _CategoryDeletionChoice(
+                    deleteEvents: _deleteEvents,
+                    target: _target,
+                  ),
+                )
+              : null,
+          style: FilledButton.styleFrom(backgroundColor: Colors.red),
+          child: Text(context.tr('삭제')),
+        ),
+      ],
+    );
+  }
+}
+
 class _CategoryTile extends StatelessWidget {
   const _CategoryTile({
     super.key,
@@ -4531,9 +4783,7 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
         _SettingsActionButton(
           key: const ValueKey('google-drive-primary-action'),
           onPressed: busy ? null : (canSync ? onSync : onConnect),
-          icon: canSync
-              ? Icons.cloud_sync_outlined
-              : Icons.cloud_outlined,
+          icon: canSync ? Icons.cloud_sync_outlined : Icons.cloud_outlined,
           label: context.tr(
             connecting
                 ? 'Google 연결 중'
