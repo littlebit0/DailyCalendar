@@ -50,3 +50,7 @@
 ## 검증
 
 - main `755a1cc58`의 CI(Platform Builds)가 통과했습니다.
+- 4.3.1 버전 올림 커밋 `4f7ccfed7`로 Android `.aab`, iOS App Store `.ipa`, macOS App Store `.pkg`를 만들었습니다.
+  - 세 파일 모두 버전 4.3.1(Android versionCode 431)을 확인했습니다. Apple 위젯 확장도 4.3.1입니다.
+  - 서명 인증서·팀·번들 ID는 4.3.0과 같습니다. Mac 실행 파일은 모두 arm64 단일이고, macOS Google 로그인용 데스크톱 OAuth 값이 들어 있습니다.
+  - 이 파일들을 실제 기기에 설치해 쓰지는 않았습니다.
