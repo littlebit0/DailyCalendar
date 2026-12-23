@@ -108,6 +108,7 @@ class CalendarEventDraggable extends StatelessWidget {
     this.feedbackSpecListenable,
     this.origin = CalendarEventDragOrigin.calendar,
     this.sourceStartOffset = Duration.zero,
+    this.grabbedDateAt,
   });
 
   final CalendarEvent event;
@@ -128,6 +129,10 @@ class CalendarEventDraggable extends StatelessWidget {
 
   /// See [CalendarEventDragPayload.sourceStartOffset].
   final Duration sourceStartOffset;
+
+  /// The day under a horizontal position inside [child]; the event's start
+  /// day when null. See [CalendarEventDragPayload.grabbedDate].
+  final DateTime Function(double dx)? grabbedDateAt;
 
   @override
   Widget build(BuildContext context) {
@@ -225,6 +230,8 @@ class CalendarEventDraggable extends StatelessWidget {
               sourceSize = box.size;
               grabOffset = box.globalToLocal(position);
               payload.grabOffset = grabOffset;
+              payload.grabbedDate =
+                  grabbedDateAt?.call(grabOffset.dx) ?? event.startAt;
               // Drop handlers receive pointer coordinates, not card coordinates.
               return Offset.zero;
             },
@@ -232,10 +239,7 @@ class CalendarEventDraggable extends StatelessWidget {
             onDragStarted: () {
               activeCalendarEventDragFeedbackSpec.value =
                   const CalendarEventDragFeedbackSpec.source();
-              activeCalendarEventDrag.value = CalendarEventDragPayload(
-                event,
-                origin: origin,
-              );
+              activeCalendarEventDrag.value = payload;
               onDragStateChanged?.call(true);
               onDragInteractionStateChanged?.call(true);
             },
@@ -378,7 +382,7 @@ class _CalendarEventDateDropTargetState
           performCalendarEventDrop(
             details.data.event,
             () => widget.onEventDropped!(
-              details.data.event,
+              details.data,
               widget.date,
               widget.targetIndex,
             ),

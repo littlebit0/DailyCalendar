@@ -1071,6 +1071,7 @@ class _WeekRowState extends State<_WeekRow> {
                           weekStart,
                           segment.endCol,
                         ),
+                        inset: flagInset,
                         showTime: widget.showEventTimes,
                         use24HourTime: widget.use24HourTime,
                         compact: widget.compact,
@@ -1120,6 +1121,7 @@ class _WeekRowState extends State<_WeekRow> {
                           weekStart,
                           segment.endCol,
                         ),
+                        inset: flagInset,
                         showTime: widget.showEventTimes,
                         use24HourTime: widget.use24HourTime,
                         compact: widget.compact,
@@ -1209,7 +1211,10 @@ class _WeekRowState extends State<_WeekRow> {
     final hoverDate = widget.dragHoverDate;
     CalendarEvent? previewEvent;
     if (hoverDate != null) {
-      previewEvent = shiftCalendarEventToDate(draggedEvent, hoverDate);
+      previewEvent = shiftCalendarEventToDate(
+        draggedEvent,
+        activeCalendarEventDrag.value?.startDateFor(hoverDate) ?? hoverDate,
+      );
       projectedEvents.add(previewEvent);
     }
     final weekStart = widget.weekDays.first;
@@ -1739,8 +1744,7 @@ class _CalendarEventDropTargetState extends State<_CalendarEventDropTarget> {
         unawaited(
           performCalendarEventDrop(
             details.data.event,
-            () =>
-                widget.onDropped!(details.data.event, widget.day, targetIndex),
+            () => widget.onDropped!(details.data, widget.day, targetIndex),
           ),
         );
       },
@@ -1810,6 +1814,7 @@ class _EventSpanFlag extends StatelessWidget {
     required this.onDragStateChanged,
     required this.onDragInteractionStateChanged,
     required this.onDateSelected,
+    this.inset = 0,
     this.hidden = false,
     this.preview = false,
     this.previewVisible = false,
@@ -1827,6 +1832,9 @@ class _EventSpanFlag extends StatelessWidget {
   final ValueChanged<bool> onDragStateChanged;
   final ValueChanged<bool> onDragInteractionStateChanged;
   final ValueChanged<DateTime> onDateSelected;
+
+  /// Gap between the bar and its day cells on each side.
+  final double inset;
   final bool hidden;
   final bool preview;
   final bool previewVisible;
@@ -1905,7 +1913,7 @@ class _EventSpanFlag extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onDoubleTap: onDoubleTap,
             onTapUp: (details) => onDateSelected(
-              _dateAtLocalPosition(details.localPosition, constraints.maxWidth),
+              _dateAt(details.localPosition.dx, constraints.maxWidth),
             ),
             child: flag,
           ),
@@ -1930,6 +1938,7 @@ class _EventSpanFlag extends StatelessWidget {
                 'calendar-month-event-drag-${event.occurrenceId ?? event.id}',
               ),
               event: event,
+              grabbedDateAt: (dx) => _dateAt(dx, constraints.maxWidth),
               onDragStateChanged: onDragStateChanged,
               onDragInteractionStateChanged: onDragInteractionStateChanged,
               child: tappableFlag,
@@ -1940,13 +1949,14 @@ class _EventSpanFlag extends StatelessWidget {
     );
   }
 
-  DateTime _dateAtLocalPosition(Offset position, double width) {
+  DateTime _dateAt(double dx, double width) {
     final dayCount = calendarDayDifference(segmentEnd, segmentStart) + 1;
     if (dayCount <= 1 || width <= 0) {
       return segmentStart;
     }
-    final dayWidth = width / dayCount;
-    final dayIndex = (position.dx / dayWidth).floor().clamp(0, dayCount - 1);
+    // Measured on the day cells, which are also the drop targets.
+    final dayWidth = (width + inset * 2) / dayCount;
+    final dayIndex = ((dx + inset) / dayWidth).floor().clamp(0, dayCount - 1);
     return shiftCalendarDateByDays(segmentStart, dayIndex);
   }
 

@@ -346,7 +346,10 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
   void _setEventDateDropAccepted(CalendarEvent event, DateTime target) {
     _setEventDropAccepted(
       event,
-      shiftCalendarEventToDate(event, target).startAt,
+      shiftCalendarEventToDate(
+        event,
+        activeCalendarEventDrag.value?.startDateFor(target) ?? target,
+      ).startAt,
     );
   }
 
@@ -599,7 +602,7 @@ class _AllDayEventStrip extends StatelessWidget {
                         performCalendarEventDrop(
                           details.data.event,
                           () => onEventDropped!(
-                            details.data.event,
+                            details.data,
                             day,
                             calendarEventAppendIndex,
                           ),
@@ -641,6 +644,9 @@ class _AllDayEventStrip extends StatelessWidget {
                                     : 1,
                                 child: CalendarEventDraggable(
                                   event: segment.event,
+                                  grabbedDateAt: (dx) => dateAt(
+                                    segment.startCol * cellWidth + 2 + dx,
+                                  ),
                                   // Time views move dates, which fixed rows keep.
                                   enabled:
                                       onEventDropped != null &&
@@ -1063,6 +1069,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
     final eventStart = layout.event.startAt;
     final eventBlock = CalendarEventDraggable(
       event: layout.event,
+      grabbedDateAt: (_) => day,
       // Wall-clock gap so a block clipped at midnight keeps its event start.
       sourceStartOffset:
           DateTime.utc(
@@ -1274,10 +1281,11 @@ class _ScheduleTimeDropTarget extends StatelessWidget {
   ) {
     if (details.data.origin == CalendarEventDragOrigin.sidebar) {
       final start = details.data.event.startAt;
+      final startDay = details.data.startDateFor(day);
       return DateTime(
-        day.year,
-        day.month,
-        day.day,
+        startDay.year,
+        startDay.month,
+        startDay.day,
         start.hour,
         start.minute,
         start.second,

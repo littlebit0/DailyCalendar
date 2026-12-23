@@ -4031,6 +4031,332 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  group('dragging a multi-day event by one of its days (#1365)', () {
+    // Monday to Wednesday, and Friday to Tuesday across two week rows.
+    final trip = _multiDayEvent('trip', DateTime(2026, 9, 14), 3);
+    final crossWeek = _multiDayEvent('cross-week', DateTime(2026, 9, 18), 5);
+
+    Future<(List<CalendarEvent>, SettingsRepository)> pumpApp(
+      WidgetTester tester, {
+      required TargetPlatform platform,
+      required Size size,
+      required List<CalendarEvent> events,
+      required int selectedDay,
+      String view = 'month',
+      String layout = 'list',
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'defaultCalendarView': view,
+        'weekDayLayoutMode': layout,
+        'calendarShowHolidays': false,
+      });
+      final settings = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+      );
+      final repository = _StreamingEventRepository(events);
+      // Records the drop's save without the app's follow-up work.
+      final commands = _GatedSaveCommands(repository, settings)
+        ..gate.complete();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settings),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            visibleMonthProvider.overrideWith((ref) => DateTime(2026, 9)),
+            selectedDateProvider.overrideWith(
+              (ref) => DateTime(2026, 9, selectedDay),
+            ),
+            eventRepositoryProvider.overrideWithValue(repository),
+            eventCommandServiceProvider.overrideWithValue(commands),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return (commands.saved, settings);
+    }
+
+    Future<void> drag(WidgetTester tester, Offset from, Offset to) async {
+      final gesture = await tester.startGesture(from);
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveTo(to);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(activeCalendarEventDrag.value, isNull);
+    }
+
+    Future<void> close(WidgetTester tester) async {
+      debugDefaultTargetPlatformOverride = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    Finder monthCell(int day) =>
+        find.byKey(ValueKey('day-cell-2026-9-$day')).hitTestable().first;
+
+    void expectSpan(CalendarEvent event, int first, int endExclusive) {
+      expect(event.startAt, DateTime(2026, 9, first));
+      expect(event.endAt, DateTime(2026, 9, endExclusive));
+    }
+
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+      for (final day in [14, 15, 16]) {
+        testWidgets('$platform list of day $day only changes its order', (
+          tester,
+        ) async {
+          final other = _multiDayEvent('other', DateTime(2026, 9, day), 1);
+          final (saved, settings) = await pumpApp(
+            tester,
+            platform: platform,
+            size: platform == TargetPlatform.iOS
+                ? const Size(393, 852)
+                : const Size(1440, 900),
+            events: [trip, other],
+            selectedDay: day,
+          );
+          if (platform == TargetPlatform.iOS) {
+            await tester.tapAt(
+              tester.getRect(monthCell(day)).topCenter + const Offset(0, 4),
+            );
+            await tester.pumpAndSettle();
+          }
+          final source = find.byKey(const ValueKey('event-drag-trip'));
+          final target = find.byKey(const ValueKey('event-drag-other'));
+
+          final inPlace = tester.getCenter(source);
+          await drag(tester, inPlace, inPlace);
+          expect(saved, isEmpty);
+
+          final sourceRect = tester.getRect(source);
+          final targetRect = tester.getRect(target);
+          final below = targetRect.top > sourceRect.top;
+          await drag(
+            tester,
+            sourceRect.center,
+            Offset(
+              targetRect.center.dx,
+              below ? targetRect.bottom - 2 : targetRect.top + 2,
+            ),
+          );
+          expect(saved, isEmpty);
+          final orders = settings.load().calendarManualEventOrders;
+          expect(orders.keys, ['2026-09-$day']);
+          expect(
+            orders.values.single.eventKeys,
+            below ? ['other', 'trip'] : ['trip', 'other'],
+          );
+          await close(tester);
+        });
+      }
+    }
+
+    testWidgets('month bar moves by the days between grab and drop', (
+      tester,
+    ) async {
+      final (saved, settings) = await pumpApp(
+        tester,
+        platform: TargetPlatform.macOS,
+        size: const Size(1440, 900),
+        events: [trip, crossWeek],
+        selectedDay: 1,
+      );
+      Offset at(String id, int day) => Offset(
+        tester.getCenter(monthCell(day)).dx,
+        tester
+            .getCenter(
+              find.byKey(
+                ValueKey(
+                  'event-span-$id-2026-9-${day - DateTime(2026, 9, day).weekday % 7}',
+                ),
+              ),
+            )
+            .dy,
+      );
+
+      for (final day in [14, 15, 16]) {
+        await drag(tester, at('trip', day), at('trip', day));
+      }
+      // The very edge of a day still belongs to the cell it is dropped on.
+      final edge = Offset(
+        tester.getRect(monthCell(15)).left + 1,
+        at('trip', 15).dy,
+      );
+      await drag(tester, edge, edge);
+      await drag(tester, at('cross-week', 21), at('cross-week', 21));
+      expect(saved, isEmpty);
+
+      final orders = settings.load().calendarManualEventOrders;
+      await drag(tester, at('trip', 15), tester.getCenter(monthCell(16)));
+      expectSpan(saved.removeLast(), 15, 18);
+      // The 15th still shows the event, so its order is not rewritten.
+      expect(
+        settings.load().calendarManualEventOrders['2026-09-15']!.updatedAt,
+        orders['2026-09-15']!.updatedAt,
+      );
+      await drag(tester, at('trip', 16), tester.getCenter(monthCell(15)));
+      expectSpan(saved.removeLast(), 13, 16);
+      await drag(tester, at('trip', 14), tester.getCenter(monthCell(16)));
+      expectSpan(saved.removeLast(), 16, 19);
+      // Grabbed on the second week row, then on the first.
+      await drag(tester, at('cross-week', 21), tester.getCenter(monthCell(23)));
+      expectSpan(saved.removeLast(), 20, 25);
+      await drag(tester, at('cross-week', 19), tester.getCenter(monthCell(21)));
+      expectSpan(saved.removeLast(), 20, 25);
+      expect(saved, isEmpty);
+
+      // The preview shows the days the drop would save.
+      final gesture = await tester.startGesture(at('trip', 15));
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.moveTo(tester.getCenter(monthCell(16)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      final preview = tester.getRect(
+        find.byKey(const ValueKey('event-span-trip-2026-9-13-preview')),
+      );
+      expect(preview.left, closeTo(tester.getRect(monthCell(15)).left, 6));
+      expect(preview.right, closeTo(tester.getRect(monthCell(17)).right, 6));
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      await close(tester);
+    });
+
+    testWidgets('week list moves by the days between grab and drop', (
+      tester,
+    ) async {
+      final (saved, _) = await pumpApp(
+        tester,
+        platform: TargetPlatform.macOS,
+        size: const Size(1440, 900),
+        events: [trip],
+        selectedDay: 15,
+        view: 'week',
+      );
+      Offset at(int day) => tester.getCenter(
+        find.byKey(ValueKey('week-event-drag-trip@2026-09-$day')),
+      );
+      for (final day in [14, 15, 16]) {
+        await drag(tester, at(day), at(day));
+      }
+      expect(saved, isEmpty);
+      await drag(
+        tester,
+        at(15),
+        tester.getCenter(
+          find.byKey(const ValueKey('week-day-panel-2026-9-17')),
+        ),
+      );
+      expectSpan(saved.single, 16, 19);
+      await close(tester);
+    });
+
+    testWidgets('all-day row moves by the days between grab and drop', (
+      tester,
+    ) async {
+      final (saved, _) = await pumpApp(
+        tester,
+        platform: TargetPlatform.macOS,
+        size: const Size(1440, 900),
+        events: [trip],
+        selectedDay: 15,
+        view: 'week',
+        layout: 'schedule',
+      );
+      Offset at(int day) => Offset(
+        tester
+            .getCenter(find.byKey(ValueKey('schedule-day-header-2026-9-$day')))
+            .dx,
+        tester
+            .getCenter(
+              find.byKey(const ValueKey('schedule-all-day-letterbox-trip')),
+            )
+            .dy,
+      );
+      for (final day in [14, 15, 16]) {
+        await drag(tester, at(day), at(day));
+      }
+      expect(saved, isEmpty);
+      await drag(tester, at(15), at(16));
+      expectSpan(saved.removeLast(), 15, 18);
+      // The date header above the row is a drop target too.
+      await drag(
+        tester,
+        at(16),
+        tester.getCenter(
+          find.byKey(const ValueKey('schedule-day-header-2026-9-18')),
+        ),
+      );
+      expectSpan(saved.single, 16, 19);
+      await close(tester);
+    });
+
+    testWidgets('day schedule keeps the dates of an event dropped in place', (
+      tester,
+    ) async {
+      final (saved, _) = await pumpApp(
+        tester,
+        platform: TargetPlatform.iOS,
+        size: const Size(393, 852),
+        events: [trip],
+        selectedDay: 15,
+        view: 'day',
+        layout: 'schedule',
+      );
+      final center = tester.getCenter(
+        find.byKey(const ValueKey('schedule-all-day-letterbox-trip')),
+      );
+      await drag(tester, center, center);
+      expect(saved, isEmpty);
+      await close(tester);
+    });
+
+    testWidgets('sidebar row dropped on its own day of the schedule stays', (
+      tester,
+    ) async {
+      final night = _multiDayEvent('night', DateTime(2026, 9, 14), 1).copyWith(
+        startAt: DateTime(2026, 9, 14, 22),
+        endAt: DateTime(2026, 9, 15, 6),
+        allDay: false,
+      );
+      final (saved, _) = await pumpApp(
+        tester,
+        platform: TargetPlatform.macOS,
+        size: const Size(1440, 900),
+        events: [night],
+        selectedDay: 15,
+        view: 'week',
+        layout: 'schedule',
+      );
+      final source = tester.getCenter(
+        find.byKey(const ValueKey('event-drag-night')),
+      );
+      Offset column(int day) => Offset(
+        tester
+            .getCenter(find.byKey(ValueKey('schedule-day-header-2026-9-$day')))
+            .dx,
+        source.dy + 200,
+      );
+      await drag(tester, source, column(15));
+      expect(saved, isEmpty);
+      await drag(tester, source, column(16));
+      expect(saved.single.startAt, DateTime(2026, 9, 15, 22));
+      expect(saved.single.endAt, DateTime(2026, 9, 16, 6));
+      await close(tester);
+    });
+  });
+
   testWidgets('week view highlight follows the selected date within a week', (
     tester,
   ) async {
@@ -11778,6 +12104,19 @@ class _CompletionEventRepository extends _StreamingEventRepository {
     }
   }
 }
+
+CalendarEvent _multiDayEvent(String id, DateTime start, int days) =>
+    CalendarEvent(
+      id: id,
+      title: id,
+      startAt: start,
+      endAt: DateTime(start.year, start.month, start.day + days),
+      allDay: true,
+      category: EventCategory.basic,
+      colorValue: EventCategory.basic.colorValue,
+      createdAt: DateTime(2026, 9, 1),
+      updatedAt: DateTime(2026, 9, 1),
+    );
 
 class _RecordingStreamingEventRepository extends _StreamingEventRepository {
   _RecordingStreamingEventRepository(super.events);
