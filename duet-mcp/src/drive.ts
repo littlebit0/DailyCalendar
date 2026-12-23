@@ -25,22 +25,34 @@ export class DriveError extends Error {
   }
 }
 
+/** 읽기(GET)만 일시 오류에 두 번 더 시도한다. 쓰기는 중복 생성·덮어쓰기 때문에 재시도하지 않는다. */
 async function driveFetch(token: string, url: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { authorization: `Bearer ${token}`, ...(init.headers as Record<string, string> | undefined) },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) {
-    // 응답 본문은 일정 내용·계정 정보를 담을 수 있어 메시지에 넣지 않는다.
-    throw new DriveError(res.status, `Drive 요청 실패 (HTTP ${res.status})`);
+  const tries = init.method ? 1 : 3;
+  for (let attempt = 1; ; attempt += 1) {
+    let res: Response | undefined;
+    try {
+      res = await fetch(url, {
+        ...init,
+        headers: { authorization: `Bearer ${token}`, ...(init.headers as Record<string, string> | undefined) },
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (e) {
+      if (attempt >= tries) throw e;
+    }
+    if (res?.ok) return res;
+    // 403·429는 Drive의 속도 제한일 수 있다.
+    if (res && (attempt >= tries || !(res.status === 403 || res.status === 429 || res.status >= 500))) {
+      // 응답 본문은 일정 내용·계정 정보를 담을 수 있어 메시지에 넣지 않는다.
+      throw new DriveError(res.status, `Drive 요청 실패 (HTTP ${res.status})`);
+    }
+    await new Promise((r) => setTimeout(r, 500 * attempt));
   }
-  return res;
 }
 
 interface DriveFile {
   id: string;
   name: string;
+  md5Checksum?: string;
 }
 
 async function listEventFiles(token: string, exactName?: string): Promise<DriveFile[]> {
@@ -52,7 +64,7 @@ async function listEventFiles(token: string, exactName?: string): Promise<DriveF
       q: exactName
         ? `name = '${exactName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`
         : `name contains '${EVENT_FILE_PREFIX}' and trashed = false`,
-      fields: 'nextPageToken,files(id,name)',
+      fields: 'nextPageToken,files(id,name,md5Checksum)',
       pageSize: '1000',
     });
     if (pageToken) params.set('pageToken', pageToken);
@@ -66,7 +78,7 @@ async function listEventFiles(token: string, exactName?: string): Promise<DriveF
   return files;
 }
 
-/** 파일 수만큼 요청이 나가므로 동시 4개로 제한한다(앱도 Drive 요청을 직렬화한다). */
+/** 동시 요청 수를 제한한다. */
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
@@ -81,13 +93,26 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return out;
 }
 
+// 내용(md5)이 같은 파일은 다시 받지 않는다. 일정 내용은 인스턴스 메모리에만 두고 저장하지 않는다.
+// shortcut: 지워진 파일 항목은 인스턴스가 내려갈 때까지 남는다. 메모리가 문제되면 상한을 둔다.
+const cache = new Map<string, { md5: string; entry: ReturnType<typeof decodeEventFile> }>();
+
 /** 모든 일정 파일을 읽어 ID별 승자만 돌려준다. 읽을 수 없는 파일은 건너뛴다. */
 export async function loadEntries(token: string): Promise<{ entries: EventEntry[]; skipped: number }> {
+  const started = Date.now();
   const files = await listEventFiles(token);
-  const decoded = await mapLimit(files, 4, async (f) => {
+  let downloaded = 0;
+  const decoded = await mapLimit(files, 32, async (f) => {
+    const hit = cache.get(f.id);
+    if (hit && hit.md5 === f.md5Checksum) return hit.entry;
     const raw = await (await driveFetch(token, `${DRIVE}/files/${encodeURIComponent(f.id)}?alt=media`)).json();
-    return decodeEventFile(f.name, raw);
+    downloaded += 1;
+    const entry = decodeEventFile(f.name, raw);
+    if (f.md5Checksum) cache.set(f.id, { md5: f.md5Checksum, entry });
+    return entry;
   });
+  // 개수와 시간만 남긴다.
+  console.log(`drive load files=${files.length} downloaded=${downloaded} ms=${Date.now() - started}`);
   const byId = new Map<string, EventEntry>();
   let skipped = 0;
   for (const entry of decoded) {
