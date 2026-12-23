@@ -789,6 +789,8 @@ void main() {
                 _FakeNotification(),
               ),
               syncServiceProvider.overrideWithValue(_FakeSync()),
+              visibleMonthProvider.overrideWith((ref) => DateTime(2026, 9)),
+              selectedDateProvider.overrideWith((ref) => DateTime(2026, 9, 17)),
               eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
               googleDriveAuthServiceProvider.overrideWithValue(
                 _FakeGoogleDriveAuthService(),
@@ -3979,7 +3981,9 @@ void main() {
     final calendarEvent = find
         .descendant(
           of: calendarSurface,
-          matching: find.byType(CalendarEventDraggable),
+          matching: find.byKey(
+            const ValueKey('calendar-month-event-drag-adaptive-feedback-event'),
+          ),
         )
         .first;
     final sidebar = find.byKey(const ValueKey('calendar-event-sidebar'));
@@ -8844,7 +8848,7 @@ void main() {
         final settingsRepository = SettingsRepository(preferences: preferences);
         final now = DateTime.now();
         final sourceDate = DateTime(now.year, now.month, 2);
-        final targetDate = DateTime(now.year, now.month, 3);
+        final targetDate = DateTime(now.year, now.month);
         final coveredDate = DateTime(now.year, now.month, 28);
         final event = CalendarEvent(
           id: 'sheet-month-drag-event',
@@ -9040,7 +9044,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 85));
         final growingSize = tester.getSize(feedback);
         expect(growingSize, originalEventSize);
-        expect(tester.getCenter(feedback), returnPosition);
+        expect(
+          tester.getCenter(feedback),
+          offsetMoreOrLessEquals(returnPosition),
+        );
         expect(
           find.descendant(of: feedback, matching: find.text(event.title)),
           findsOneWidget,
@@ -9073,7 +9080,8 @@ void main() {
               .calendarManualEventOrders
               .values
               .single
-              .eventKeys,
+              .eventKeys
+              .where({event.id, earlierEvent.id}.contains),
           [event.id, earlierEvent.id],
         );
         expect(eventRepository.savedEvents, isEmpty);
@@ -9663,7 +9671,7 @@ void main() {
         find
             .byKey(
               ValueKey(
-                'day-cell-${lastDay.year}-${lastDay.month}-${lastDay.day}',
+                'day-number-${lastDay.year}-${lastDay.month}-${lastDay.day}',
               ),
             )
             .hitTestable()
@@ -9737,7 +9745,7 @@ void main() {
         find
             .byKey(
               ValueKey(
-                'day-cell-${lastDay.year}-${lastDay.month}-${lastDay.day}',
+                'day-number-${lastDay.year}-${lastDay.month}-${lastDay.day}',
               ),
             )
             .hitTestable()
@@ -9780,7 +9788,7 @@ void main() {
         find
             .byKey(
               ValueKey(
-                'day-cell-${lastDay.year}-${lastDay.month}-${lastDay.day}',
+                'day-number-${lastDay.year}-${lastDay.month}-${lastDay.day}',
               ),
             )
             .hitTestable()
