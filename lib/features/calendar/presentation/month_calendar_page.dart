@@ -5153,7 +5153,11 @@ Future<void> _saveCalendarManualOrderAfterDrop(
         settings.calendarManualEventOrders[targetKey]?.eventKeys ??
         const <String>[],
   );
-  final insertionIndex = targetIndex.clamp(0, sortedTarget.length);
+  final insertionIndex = calendarEventInsertionIndex(
+    sortedTarget,
+    movedEvent,
+    targetIndex,
+  );
   sortedTarget.insert(insertionIndex, movedEvent);
   manualOrders[targetKey] = CalendarManualEventOrder(
     eventKeys: _storedOrderKeys(sortedTarget),
@@ -8337,13 +8341,15 @@ class _WeekDayDropTarget extends StatelessWidget {
   }
 
   int _targetIndex(Offset globalOffset) {
-    final draggedKey = draggingEvent == null
-        ? null
-        : calendarEventOrderKey(draggingEvent!);
-    var index = 0;
-    for (final event in events) {
-      final eventKey = calendarEventOrderKey(event);
-      if (eventKey == draggedKey) continue;
+    final dragged = draggingEvent;
+    final draggedKey = dragged == null ? null : calendarEventOrderKey(dragged);
+    final others = [
+      for (final event in events)
+        if (calendarEventOrderKey(event) != draggedKey) event,
+    ];
+    var index = others.length;
+    for (var position = 0; position < others.length; position++) {
+      final event = others[position];
       final renderObject = itemMeasureKeys[_weekEventMeasureKey(event, date)]
           ?.currentContext
           ?.findRenderObject();
@@ -8351,12 +8357,14 @@ class _WeekDayDropTarget extends StatelessWidget {
         final bounds =
             renderObject.localToGlobal(Offset.zero) & renderObject.size;
         if (globalOffset.dy < bounds.center.dy) {
-          return index;
+          index = position;
+          break;
         }
       }
-      index += 1;
     }
-    return index;
+    return dragged == null
+        ? index
+        : calendarEventInsertionIndex(others, dragged, index);
   }
 }
 

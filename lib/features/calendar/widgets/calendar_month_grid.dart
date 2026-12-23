@@ -1288,9 +1288,11 @@ class _WeekRowState extends State<_WeekRow> {
             widget.manualEventOrders[calendarDateKey(previewDate)]?.eventKeys ??
             const <String>[],
       );
-      final insertionIndex = (previewIndex ?? targetEvents.length)
-          .clamp(0, targetEvents.length)
-          .toInt();
+      final insertionIndex = calendarEventInsertionIndex(
+        targetEvents,
+        previewEvent,
+        previewIndex ?? targetEvents.length,
+      );
       targetEvents.insert(insertionIndex, previewEvent);
       previewManualOrder = targetEvents.map(calendarEventOrderKey).toList();
     }
@@ -1332,6 +1334,10 @@ class _WeekRowState extends State<_WeekRow> {
             .cast<_EventSegment>()
             .toList()
           ..sort((a, b) {
+            // Holiday bars hold the top lanes of their days (#1300).
+            if (a.event.holiday != b.event.holiday) {
+              return a.event.holiday ? -1 : 1;
+            }
             // Completed bars go below every open bar of the week, even one
             // that starts later, so they never hold an upper lane (#1270).
             if (a.event.completed != b.event.completed) {

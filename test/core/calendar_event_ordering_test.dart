@@ -190,16 +190,97 @@ void main() {
     });
   });
 
+  group('holidays stay on top (#1300)', () {
+    final holiday = KoreanHolidayService()
+        .holidayEventsInRange(DateTime(2026, 8, 15), DateTime(2026, 8, 16))
+        .single;
+    final otherHoliday = holiday.copyWith(id: 'kr-holiday-other', title: '대체');
+    List<String> ids(
+      List<CalendarEvent> events,
+      CalendarEventSortPriority priority, {
+      List<String> manualOrder = const [],
+      List<String> categoryOrder = const ['work', 'personal', 'holiday'],
+    }) => sortedCalendarEvents(
+      events,
+      priority: priority,
+      categoryOrder: categoryOrder,
+      manualOrder: manualOrder,
+    ).map((event) => event.id).toList();
+
+    test('above earlier events in time priority', () {
+      final early = earlyPersonal.copyWith(
+        startAt: DateTime(2026, 8, 14, 23),
+        endAt: DateTime(2026, 8, 15, 2),
+      );
+      expect(ids([early, holiday], CalendarEventSortPriority.time), [
+        holiday.id,
+        'personal-early',
+      ]);
+    });
+
+    test('above categories ranked first in category priority', () {
+      expect(ids([lateWork, holiday], CalendarEventSortPriority.category), [
+        holiday.id,
+        'work-late',
+      ]);
+    });
+
+    test('above a manual order that puts another event first', () {
+      expect(
+        ids(
+          [holiday, lateWork, earlyPersonal],
+          CalendarEventSortPriority.time,
+          manualOrder: ['work-late', holiday.id, 'personal-early'],
+        ),
+        [holiday.id, 'work-late', 'personal-early'],
+      );
+    });
+
+    test('above open events while completed ones still sink', () {
+      expect(
+        ids([
+          earlyPersonal.copyWith(completed: true),
+          lateWork,
+          holiday,
+        ], CalendarEventSortPriority.time),
+        [holiday.id, 'work-late', 'personal-early'],
+      );
+    });
+
+    test('holidays keep their manual order among themselves', () {
+      expect(
+        ids(
+          [holiday, lateWork, otherHoliday],
+          CalendarEventSortPriority.time,
+          manualOrder: ['work-late', 'kr-holiday-other', holiday.id],
+        ),
+        ['kr-holiday-other', holiday.id, 'work-late'],
+      );
+    });
+
+    test('a drop above a holiday lands right below the holidays', () {
+      final others = [holiday, otherHoliday, lateWork];
+      expect(calendarEventInsertionIndex(others, earlyPersonal, 0), 2);
+      expect(calendarEventInsertionIndex(others, earlyPersonal, 3), 3);
+      expect(calendarEventInsertionIndex([lateWork], holiday, 1), 0);
+      expect(
+        calendarEventInsertionIndex([otherHoliday, lateWork], holiday, 1),
+        1,
+      );
+    });
+  });
+
   test('manual order saved with the legacy Christmas id still applies', () {
     final christmas = KoreanHolidayService()
         .holidayEventsInRange(DateTime(2026, 12, 25), DateTime(2026, 12, 26))
         .single;
+    // Another holiday, since holidays always rank above other events (#1300).
     final morning = _event(
       id: 'morning',
       title: '아침 일정',
       hour: 9,
       category: work,
-    );
+    ).copyWith(holiday: true);
     const legacyOrder = ['morning', 'kr-holiday-2026-12-25-기독탄신일'];
 
     final sorted = sortedCalendarEvents(

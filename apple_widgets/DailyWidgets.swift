@@ -289,11 +289,13 @@ private enum DailyWidgetTodoActionStore {
     }
   }
 
-  // Same order as Flutter's widget snapshot: open before completed, then
-  // all-day first, then start time, so a toggle moves the row at once.
+  // Same order as Flutter's widget snapshot: holidays first, open before
+  // completed, then all-day first, then start time, so a toggle moves the row
+  // at once.
   private static func sortCompletedLast(_ events: inout [[String: Any]]) {
-    func key(_ event: [String: Any]) -> (Int, Int, Int64) {
+    func key(_ event: [String: Any]) -> (Int, Int, Int, Int64) {
       (
+        event["holiday"] as? Bool == true ? 0 : 1,
         event["completed"] as? Bool == true ? 1 : 0,
         event["allDay"] as? Bool == true ? 0 : 1,
         (event["startAt"] as? NSNumber)?.int64Value ?? 0

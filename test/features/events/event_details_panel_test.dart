@@ -945,6 +945,64 @@ void main() {
       ]);
     });
 
+    testWidgets('a drop above a holiday saves the order below it (#1300)', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+      );
+      final day = DateTime(2026, 8, 15);
+      CalendarEvent at(String id, int hour) => _event().copyWith(
+        id: id,
+        title: id,
+        startAt: DateTime(2026, 8, 15, hour),
+        endAt: DateTime(2026, 8, 15, hour, 30),
+      );
+      final a = at('A', 10), b = at('B', 11);
+      final repository = _MultipleEventRepository([a, b]);
+      late BuildContext hostContext;
+      late WidgetRef hostRef;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(settings),
+            eventRepositoryProvider.overrideWithValue(repository),
+            syncServiceProvider.overrideWithValue(_NoopSyncService()),
+          ],
+          child: MaterialApp(
+            home: Consumer(
+              builder: (context, ref, _) {
+                hostContext = context;
+                hostRef = ref;
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      final holiday = hostRef
+          .read(koreanHolidayServiceProvider)
+          .holidayEventsInRange(day, DateTime(2026, 8, 16))
+          .single;
+      // Displayed: [광복절, A, B]; B dropped at the very top.
+      await debugDropCalendarEventOnDate(
+        hostContext,
+        hostRef,
+        b,
+        day,
+        targetIndex: 0,
+      );
+      final keys = hostRef
+          .read(appSettingsProvider)
+          .calendarManualEventOrders[calendarDateKey(day)]!
+          .eventKeys;
+      expect(keys, [
+        calendarEventOrderKey(holiday),
+        ...[b, a].map(calendarEventOrderKey),
+      ]);
+    });
+
     /// A host whose view [show] can remove while the scope stays alive.
     Future<(BuildContext, WidgetRef, SettingsRepository)> pumpRemovableHost(
       WidgetTester tester,
@@ -1055,11 +1113,13 @@ void main() {
       await debugDropCalendarEventOnDate(context, ref, event, day);
       await tester.pumpAndSettle();
       expect(repository.writes, 0);
+      // 2026-07-17 is 제헌절, which stays above the dropped event (#1300).
       expect(
-        settings.load().calendarManualEventOrders[calendarDateKey(day)]
-            ?.eventKeys
-            .first,
-        calendarEventOrderKey(event),
+        settings
+            .load()
+            .calendarManualEventOrders[calendarDateKey(day)]
+            ?.eventKeys,
+        ['kr-holiday-2026-7-17-제헌절', calendarEventOrderKey(event)],
       );
     });
 
@@ -1472,6 +1532,62 @@ void main() {
       expect(feedback, findsNothing);
     },
   );
+
+  testWidgets('an event dropped above a holiday lands below it (#1300)', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final holiday = _event().copyWith(
+      id: 'holiday-top',
+      title: '광복절',
+      startAt: DateTime(2026, 7, 18),
+      endAt: DateTime(2026, 7, 19),
+      allDay: true,
+      holiday: true,
+    );
+    final other = _event().copyWith(
+      id: 'holiday-other',
+      title: '다른 일정',
+      startAt: DateTime(2026, 7, 18, 11),
+      endAt: DateTime(2026, 7, 18, 12),
+    );
+    int? droppedIndex;
+    await _pumpEventList(
+      tester,
+      events: [holiday, other],
+      onEventDropped: (event, date, index) async {
+        droppedIndex = index;
+      },
+    );
+
+    final holidayRect = tester.getRect(
+      find.byKey(const ValueKey('event-drag-holiday-top')),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('event-drag-holiday-other'))),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveTo(Offset(holidayRect.center.dx, holidayRect.top + 2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+
+    // No gap opens above the holiday, so it stays put; the one below opens.
+    expect(
+      tester.getRect(find.byKey(const ValueKey('event-drag-holiday-top'))).top,
+      holidayRect.top,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('event-reorder-gap-1'))).height,
+      greaterThan(40),
+    );
+
+    await gesture.moveBy(const Offset(0, 1));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(droppedIndex, 1);
+  });
 
   testWidgets('accepted drag stays lifted until the save finishes', (
     tester,
