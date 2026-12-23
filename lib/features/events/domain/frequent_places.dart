@@ -37,9 +37,31 @@ class FrequentPlaces {
     }
     if (hidden != null) data['hidden'] = hidden;
     if (automatic != null) data['automatic'] = automatic;
-    if (!await preferences.setString(key, jsonEncode(data))) {
+    final previous = preferences.getString(key);
+    var saved = false;
+    try {
+      saved = await preferences.setString(key, jsonEncode(data));
+    } catch (_) {}
+    if (!saved) {
+      // SharedPreferences caches the new value before the write fails; put the
+      // old one back so the list does not look changed.
+      try {
+        previous == null
+            ? await preferences.remove(key)
+            : await preferences.setString(key, previous);
+      } catch (_) {}
       throw StateError('Could not save places');
     }
+  }
+
+  /// Stops recommending [place] and unpins it. Saved events keep their
+  /// location; clearing [hidden] brings the place back.
+  Future<void> remove(String place) {
+    final value = normalizePlace(place);
+    return update(
+      pinned: pinned..remove(value),
+      hidden: {...hidden, value}.toList(),
+    );
   }
 
   Future<void> clear() async {

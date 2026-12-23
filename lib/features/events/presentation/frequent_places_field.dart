@@ -20,6 +20,8 @@ class FrequentPlacesField extends StatefulWidget {
 class _FrequentPlacesFieldState extends State<FrequentPlacesField> {
   List<CalendarEvent> _events = [];
   bool _failed = false;
+  bool _removing = false;
+  bool _removeFailed = false;
   @override
   void initState() {
     super.initState();
@@ -38,6 +40,20 @@ class _FrequentPlacesFieldState extends State<FrequentPlacesField> {
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
+  }
+
+  Future<void> _remove(String place) async {
+    if (_removing) return;
+    setState(() {
+      _removing = true;
+      _removeFailed = false;
+    });
+    try {
+      await widget.store.remove(place);
+    } catch (_) {
+      _removeFailed = true;
+    }
+    if (mounted) setState(() => _removing = false);
   }
 
   Future<void> _manage() async {
@@ -82,7 +98,7 @@ class _FrequentPlacesFieldState extends State<FrequentPlacesField> {
               runSpacing: 4,
               children: places
                   .map(
-                    (place) => ActionChip(
+                    (place) => InputChip(
                       avatar: pinned.contains(place)
                           ? const Icon(Icons.push_pin, size: 16)
                           : null,
@@ -91,9 +107,26 @@ class _FrequentPlacesFieldState extends State<FrequentPlacesField> {
                         FocusManager.instance.primaryFocus?.unfocus();
                         widget.controller.text = place;
                       },
+                      deleteIcon: const Icon(Icons.close, size: 16),
+                      deleteButtonTooltipMessage: context.tr(
+                        '{place} 삭제',
+                        args: {'place': place},
+                      ),
+                      onDeleted: _removing ? null : () => _remove(place),
                     ),
                   )
                   .toList(),
+            ),
+          ),
+        if (_removeFailed)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                context.tr('장소를 삭제하지 못했어요. 다시 시도해 주세요.'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           ),
         if (_failed)
@@ -215,16 +248,11 @@ class _PlaceManagerState extends State<_PlaceManager> {
                           ),
                   ),
                   trailing: IconButton(
-                    tooltip: context.tr('숨기기'),
-                    icon: const Icon(Icons.visibility_off_outlined),
+                    tooltip: context.tr('{place} 삭제', args: {'place': place}),
+                    icon: const Icon(Icons.delete_outline),
                     onPressed: _busy
                         ? null
-                        : () => _save(
-                            () => store.update(
-                              pinned: store.pinned..remove(place),
-                              hidden: [...store.hidden, place],
-                            ),
-                          ),
+                        : () => _save(() => store.remove(place)),
                   ),
                 ),
               if (store.hidden.isNotEmpty)
@@ -232,7 +260,7 @@ class _PlaceManagerState extends State<_PlaceManager> {
                   onPressed: _busy
                       ? null
                       : () => _save(() => store.update(hidden: [])),
-                  child: Text(context.tr('숨긴 장소 다시 표시')),
+                  child: Text(context.tr('삭제한 장소 다시 표시')),
                 ),
             ],
           ),
