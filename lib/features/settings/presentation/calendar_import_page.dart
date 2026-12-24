@@ -125,6 +125,8 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
             border: Border(top: BorderSide(color: DailyUi.separator(context))),
           ),
           child: Center(
+            // Without it the button area takes the whole screen (#1430).
+            heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
               child: Padding(
