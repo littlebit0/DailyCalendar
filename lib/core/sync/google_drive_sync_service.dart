@@ -480,11 +480,13 @@ class GoogleDriveSyncService implements SyncService {
         AccountRemovalKind.logout || null => false,
       };
 
-  /// Stores every event and document on this device as pending, whatever Drive
-  /// still has, and makes the next check compare with all of Drive.
+  /// Stores every event, deletion and document on this device as pending,
+  /// whatever Drive still has, and makes the next check compare with all of
+  /// Drive. Without the deletions another device could bring old events back.
   Future<void> markEverythingForUpload() async {
     await _settingsRepository.clearDriveChangePageToken();
-    await _queueEventsMissingFromDrive(const {});
+    await _maintenance?.requeueDeletions();
+    await _queueEventsMissingFromDrive(const {}, includeDeleted: true);
     await _queueDocumentsMissingFromDrive(
       settings: true,
       timetable: true,
@@ -1231,11 +1233,14 @@ class GoogleDriveSyncService implements SyncService {
   /// at all (not even a deletion record) is not on Drive yet, so it is marked
   /// pending and queued for the normal event upload whatever its sync status
   /// says. The pending mark is stored, so a failed upload is retried later.
-  Future<void> _queueEventsMissingFromDrive(Set<String> driveEventIds) async {
+  Future<void> _queueEventsMissingFromDrive(
+    Set<String> driveEventIds, {
+    bool includeDeleted = false,
+  }) async {
     final missing = <CalendarEvent>[];
     for (final event in await _eventRepository.allEventsForSync()) {
       _validateSyncSession?.call();
-      if (event.isDeleted ||
+      if (event.isDeleted && !includeDeleted ||
           !_canSyncEvent(event) ||
           driveEventIds.contains(event.id)) {
         continue;

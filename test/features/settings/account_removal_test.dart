@@ -411,6 +411,51 @@ void main() {
     });
   }
 
+  test('keeping the app uploads the deletions Drive lost, so another device '
+      'cannot bring old events back (#1514)', () async {
+    await seedAndSync();
+    // A past event leaves only a deletion record; a future one keeps its row.
+    await events.save(event('past'));
+    await events.save(
+      event('future').copyWith(
+        startAt: DateTime(2099, 1, 1, 9),
+        endAt: DateTime(2099, 1, 1, 10),
+      ),
+    );
+    await sync.syncPendingChangesNow();
+    await events.delete('past');
+    await events.delete('future');
+    await sync.syncPendingChangesNow();
+    final names = {
+      ...everything,
+      eventDriveFile('past'),
+      eventDriveFile('future'),
+    };
+    expect(drive.names, names);
+    expect(await sync.hasPendingChanges(), isFalse);
+    expect((await events.deletionRecords()).map((e) => e.id), ['past']);
+    expect((await events.findById('future'))?.isDeleted, isTrue);
+    final deleted = {
+      for (final id in ['past', 'future'])
+        id: drive.payload(eventDriveFile(id)),
+    };
+
+    await cutOffAt('alarms');
+    await expectLater(removal.deleteAccount(), throwsA(anything));
+    expect(drive.names, isEmpty);
+    repair();
+    await restart();
+    await removal.keepUsing();
+    await sync.syncPendingChangesNow(restoreAfterBackup: true);
+    expect(drive.names, names);
+    for (final id in deleted.keys) {
+      final file = drive.payload(eventDriveFile(id));
+      expect(file['event'], deleted[id]!['event']);
+      expect(file['deletion'], deleted[id]!['deletion']);
+    }
+    expect(await sync.hasPendingChanges(), isFalse);
+  });
+
   test('keeping the app while Drive is unreachable leaves everything pending, '
       'so a logout warns (#1514)', () async {
     await seedAndSync();

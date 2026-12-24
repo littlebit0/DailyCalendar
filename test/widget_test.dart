@@ -40,6 +40,7 @@ import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/settings/application/account_removal_service.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';
 import 'package:daily/features/settings/presentation/academic_profile_page.dart';
 import 'package:flutter/foundation.dart';
@@ -9507,6 +9508,70 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('keeping the app after a withdrawal that failed once reminders '
+      'were cancelled sets reminders and alarms again (#1514)', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'onboardingCompleted': true,
+      'appleUserIdentifier': 'apple-user',
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final settingsRepository = SettingsRepository(preferences: preferences);
+    final notificationService = _FakeNotification();
+    final alarmService = _FailingCancelAlarms();
+    final start = DateTime.now().add(const Duration(days: 2));
+    final eventRepository = _FakeEventRepository(
+      events: [
+        CalendarEvent(
+          id: 'kept',
+          title: '남은 일정',
+          startAt: start,
+          endAt: start.add(const Duration(hours: 1)),
+          allDay: false,
+          colorValue: 0xff2563eb,
+          category: EventCategory.basic,
+          alarmEnabled: true,
+          createdAt: start,
+          updatedAt: start,
+          syncStatus: 'synced',
+        ),
+      ],
+    );
+    final container = ProviderContainer(
+      overrides: [
+        universityRegionsFromAsset(),
+        settingsRepositoryProvider.overrideWithValue(settingsRepository),
+        notificationServiceProvider.overrideWithValue(notificationService),
+        alarmServiceProvider.overrideWithValue(alarmService),
+        eventRepositoryProvider.overrideWithValue(eventRepository),
+        googleDriveAuthServiceProvider.overrideWithValue(
+          _FakeGoogleDriveAuthService(account: null),
+        ),
+        syncServiceProvider.overrideWithValue(_FakeSync()),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const DailyApp()),
+    );
+    await tester.pumpAndSettle();
+    final removal = container.read(accountRemovalServiceProvider);
+    await expectLater(removal.deleteAccount(), throwsA(anything));
+    notificationService.scheduledEventIds.clear();
+    alarmService.scheduled.clear();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('계속 사용'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('탈퇴가 끝나지 않았어요'), findsNothing);
+    expect(settingsRepository.notificationCleanupJournal, isNull);
+    expect(notificationService.scheduledEventIds, ['kept']);
+    expect(alarmService.scheduled, ['kept']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Stops the upload timer of the kept events.
+    container.dispose();
+  });
+
   for (final record in ['delete', 'logout']) {
     testWidgets('the start after an interrupted $record deletes the saved '
         'school login although the account is left (#1514)', (tester) async {
@@ -11396,6 +11461,11 @@ class _FakeNotification implements NotificationService {
 
   @override
   Future<String> permissionSummary() async => '테스트 권한 · 예약 0개';
+}
+
+class _FailingCancelAlarms extends _RecordingAlarms {
+  @override
+  Future<void> cancelAllEventAlarms() async => throw StateError('cut off');
 }
 
 class _RecordingAlarms extends UnsupportedAlarmService {

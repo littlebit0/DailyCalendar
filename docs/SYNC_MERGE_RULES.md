@@ -200,7 +200,7 @@ backup to check:
   `resetAll`; it is removed last.
 - While it says `delete` or `disconnect`, every sync request fails with an error
   and `hasPendingChanges` is true: Drive may hold only part of the backup. The
-  app asks whether to finish or keep using. Keep using marks every event and
+  app asks whether to finish or keep using. Keep using marks every event, deletion and
   document as pending and drops the change cursor.
 - A logout drops the change cursor right before it clears the events, so the
   next connection restores everything. A withdrawal must not do only that: the
