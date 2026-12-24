@@ -1342,8 +1342,12 @@ const Map<String, Map<String, String>> _translations = {
         'Select calendars to copy their events and existing category colors into Daily.',
     '개인정보 및 잠금': 'Privacy & Lock',
     '개인정보 및 지원': 'Privacy & Support',
-    '계정을 연결하면 기기 간에 맞출 수 있어요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
-        'Connect an account to sync across devices, or start without an account on this device only.',
+    'Google 계정을 연결해야 일정이 백업되고 기기 간에 맞춰져요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
+        'Connect a Google account to back up your events and sync across devices, or start without an account on this device only.',
+    'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
+        'Google Drive is not connected, so your current events are not backed up. Signing out deletes the events and settings on this device, and anything not backed up cannot be recovered.',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        "To keep your events, connect a Google account and back up first, or choose 'Disconnect Apple' instead of signing out.",
     '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.':
         'Could not complete permission setup. You can try again later in Settings.',
     '권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.':
@@ -2675,8 +2679,12 @@ const Map<String, Map<String, String>> _translations = {
         '読み込むカレンダーを選ぶと、予定と既存の分類色をDailyにコピーします。',
     '개인정보 및 잠금': 'プライバシーとロック',
     '개인정보 및 지원': 'プライバシーとサポート',
-    '계정을 연결하면 기기 간에 맞출 수 있어요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
-        'アカウントを連携するとデバイス間で同期できます。アカウントなしでこのデバイスだけで始めることもできます。',
+    'Google 계정을 연결해야 일정이 백업되고 기기 간에 맞춰져요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
+        '予定のバックアップとデバイス間の同期には、Googleアカウントの連携が必要です。アカウントなしでこのデバイスだけで始めることもできます。',
+    'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
+        'Google Driveに連携していないため、今の予定はバックアップされません。ログアウトするとこのデバイスの予定と設定が削除され、バックアップしていない内容は元に戻せません。',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        '予定を残すには、先にGoogleアカウントを連携してバックアップするか、ログアウトの代わりに「Apple連携を解除」を選んでください。',
     '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.': '権限設定を完了できませんでした。後で設定から再試行できます。',
     '권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.': '権限は後で設定から再度要求または変更できます。',
     '기록부터 완료까지': '記録から完了まで',
@@ -3940,8 +3948,12 @@ const Map<String, Map<String, String>> _translations = {
         '選取要匯入的行事曆後，會將行程與既有分類顏色複製到 Daily。',
     '개인정보 및 잠금': '隱私與鎖定',
     '개인정보 및 지원': '隱私與支援',
-    '계정을 연결하면 기기 간에 맞출 수 있어요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
-        '連結帳號即可在裝置間同步，也可以不使用帳號，僅在此裝置開始。',
+    'Google 계정을 연결해야 일정이 백업되고 기기 간에 맞춰져요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
+        '連結 Google 帳號後，才能備份行程並在裝置間同步。也可以不使用帳號，僅在此裝置開始。',
+    'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
+        '尚未連結 Google Drive，因此目前的行程不會備份。登出後會刪除此裝置上的行程與設定，未備份的內容無法復原。',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        '若要保留行程，請先連結 Google 帳號並備份，或改選「中斷 Apple 連結」而不要登出。',
     '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.': '無法完成權限設定。稍後可在「設定」中重試。',
     '권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.': '稍後可在「設定」中再次要求或變更權限。',
     '기록부터 완료까지': '從記錄到完成',
