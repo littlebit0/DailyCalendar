@@ -1582,11 +1582,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                           _daySheetScrollController.isAttached &&
                           _daySheetScrollController.size <= 0.4001,
                     ),
-                    onEventDropped: (event, targetDate, targetIndex) =>
+                    onEventDropped: (drag, targetDate, targetIndex) =>
                         _handleCalendarEventDrop(
                           context,
                           ref,
-                          event,
+                          drag,
                           targetDate,
                           targetIndex,
                         ),
@@ -2949,14 +2949,8 @@ class _MonthDetailsPanel extends ConsumerWidget {
         _filterVisibleEvents(events, settings, searchQuery),
         selectedDate,
       ),
-      onEventDropped: (event, targetDate, targetIndex) =>
-          _handleCalendarEventDrop(
-            context,
-            ref,
-            event,
-            targetDate,
-            targetIndex,
-          ),
+      onEventDropped: (drag, targetDate, targetIndex) =>
+          _handleCalendarEventDrop(context, ref, drag, targetDate, targetIndex),
       onEventDragStateChanged: onEventDragStateChanged,
       onEventDragInteractionStateChanged: onEventDragInteractionStateChanged,
       onEventDragGlobalPositionChanged: onEventDragGlobalPositionChanged,
@@ -3271,11 +3265,11 @@ class _CalendarWeekPage extends ConsumerWidget {
                   .map((category) => category.id)
                   .toList(),
               weekStartsOnMonday: settings.weekStartsOnMonday,
-              onEventDropped: (event, targetDate, targetIndex) =>
+              onEventDropped: (drag, targetDate, targetIndex) =>
                   _handleCalendarEventDrop(
                     context,
                     ref,
-                    event,
+                    drag,
                     targetDate,
                     targetIndex,
                   ),
@@ -3318,11 +3312,11 @@ class _CalendarWeekPage extends ConsumerWidget {
             manualEventOrders: settings.calendarManualEventOrders,
             events: displayEvents,
             externalEventDragActive: externalEventDragActive,
-            onEventDropped: (event, targetDate, targetIndex) =>
+            onEventDropped: (drag, targetDate, targetIndex) =>
                 _handleCalendarEventDrop(
                   context,
                   ref,
-                  event,
+                  drag,
                   targetDate,
                   targetIndex,
                 ),
@@ -3456,11 +3450,11 @@ class _CalendarDayPage extends ConsumerWidget {
                   .map((category) => category.id)
                   .toList(),
               weekStartsOnMonday: settings.weekStartsOnMonday,
-              onEventDropped: (event, targetDate, targetIndex) =>
+              onEventDropped: (drag, targetDate, targetIndex) =>
                   _handleCalendarEventDrop(
                     context,
                     ref,
-                    event,
+                    drag,
                     targetDate,
                     targetIndex,
                   ),
@@ -3494,11 +3488,11 @@ class _CalendarDayPage extends ConsumerWidget {
                 .toList(),
             manualEventOrders: settings.calendarManualEventOrders,
           ),
-          onEventDropped: (event, targetDate, targetIndex) =>
+          onEventDropped: (drag, targetDate, targetIndex) =>
               _handleCalendarEventDrop(
                 context,
                 ref,
-                event,
+                drag,
                 targetDate,
                 targetIndex,
               ),
@@ -4726,11 +4720,11 @@ class _CalendarMonthPage extends ConsumerWidget {
                   settings.categories,
                   settings.defaultReminderMinutesList,
                 ),
-                onEventDropped: (event, targetDate, targetIndex) =>
+                onEventDropped: (drag, targetDate, targetIndex) =>
                     _handleCalendarEventDrop(
                       context,
                       ref,
-                      event,
+                      drag,
                       targetDate,
                       targetIndex,
                       shown: (events: displayEvents, settings: settings),
@@ -4808,13 +4802,14 @@ class _CalendarMonthPage extends ConsumerWidget {
 Future<void> _handleCalendarEventDrop(
   BuildContext context,
   WidgetRef ref,
-  CalendarEvent event,
+  CalendarEventDragPayload drag,
   DateTime targetDate,
   int targetIndex, {
   // The month grid passes the rows it drew (search-filtered) and its settings
   // so the drop index is read against what the user saw.
   ({List<CalendarEvent> events, AppSettings settings})? shown,
 }) async {
+  final event = drag.event;
   if (!calendarEventCanDropOnDate(event, targetDate)) {
     return;
   }
@@ -4824,8 +4819,9 @@ Future<void> _handleCalendarEventDrop(
   final normalizedTarget = _dateOnly(targetDate);
   // A fixed event only reorders the day it was dropped on.
   final sourceDate = calendarEventCanMove(event)
-      ? _dateOnly(event.startAt)
+      ? _dateOnly(drag.grabbedDate)
       : normalizedTarget;
+  final movedStartDate = drag.startDateFor(normalizedTarget);
   final AppSettings settings = shown?.settings ?? ref.read(appSettingsProvider);
   final visibleEvents =
       shown?.events ??
@@ -4858,7 +4854,7 @@ Future<void> _handleCalendarEventDrop(
       final result = await _moveRecurringCalendarEvent(
         ref,
         event,
-        normalizedTarget,
+        movedStartDate,
         scope,
       );
       if (result == null) {
@@ -4866,7 +4862,7 @@ Future<void> _handleCalendarEventDrop(
       }
       movedEvent = result;
     } else {
-      movedEvent = shiftCalendarEventToDate(event, normalizedTarget);
+      movedEvent = shiftCalendarEventToDate(event, movedStartDate);
       await ref.read(eventCommandServiceProvider).save(movedEvent);
     }
   }
@@ -5127,7 +5123,14 @@ Future<void> _saveCalendarManualOrderAfterDrop(
   final deviceId = await container.read(settingsRepositoryProvider).deviceId();
   final now = DateTime.now();
 
-  if (sourceKey != targetKey) {
+  // A multi-day event can still cover the day it was dragged from; that day's
+  // order is then left alone.
+  if (sourceKey != targetKey &&
+      !calendarEventListedOnDay(
+        movedEvent,
+        sourceDate,
+        shiftCalendarDateByDays(sourceDate, 1),
+      )) {
     final sourceEvents = _eventsForDay(visibleEvents, sourceDate)
         .where(
           (candidate) =>
@@ -8216,6 +8219,7 @@ class _WeekDayPanel extends ConsumerWidget {
           child: CalendarEventDraggable(
             key: ValueKey('week-event-drag-$segmentKey'),
             event: event,
+            grabbedDateAt: (_) => day,
             onDragStateChanged: (active) =>
                 onEventDragStateChanged(event, day, active),
             onDragInteractionStateChanged: onEventDragInteractionStateChanged,
@@ -8339,7 +8343,7 @@ class _WeekDayDropTarget extends StatelessWidget {
         unawaited(
           performCalendarEventDrop(
             details.data.event,
-            () => onEventDropped(details.data.event, date, targetIndex),
+            () => onEventDropped(details.data, date, targetIndex),
           ),
         );
       },
@@ -8692,7 +8696,14 @@ Future<void> debugDropCalendarEventOnDate(
   CalendarEvent event,
   DateTime targetDate, {
   int targetIndex = 0,
-}) => _handleCalendarEventDrop(context, ref, event, targetDate, targetIndex);
+  DateTime? grabbedDate,
+}) => _handleCalendarEventDrop(
+  context,
+  ref,
+  CalendarEventDragPayload(event, grabbedDate: grabbedDate),
+  targetDate,
+  targetIndex,
+);
 
 @visibleForTesting
 Future<void> debugOpenRangeEventEditor(

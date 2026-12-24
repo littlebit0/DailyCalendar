@@ -7,7 +7,7 @@ import 'calendar_event_span.dart';
 
 typedef CalendarEventDropCallback =
     Future<void> Function(
-      CalendarEvent event,
+      CalendarEventDragPayload drag,
       DateTime targetDate,
       int targetIndex,
     );
@@ -22,7 +22,8 @@ class CalendarEventDragPayload {
     this.event, {
     this.origin = CalendarEventDragOrigin.calendar,
     this.sourceStartOffset = Duration.zero,
-  });
+    DateTime? grabbedDate,
+  }) : grabbedDate = grabbedDate ?? event.startAt;
 
   final CalendarEvent event;
   final CalendarEventDragOrigin origin;
@@ -33,6 +34,16 @@ class CalendarEventDragPayload {
 
   /// Pointer position inside the dragged block when the drag started.
   Offset? grabOffset;
+
+  /// Day the drag started on. A multi-day event can be grabbed on any of its
+  /// days, so the move is measured from here, not from the event's start.
+  DateTime grabbedDate;
+
+  /// The date [event] starts on once dropped on [targetDate].
+  DateTime startDateFor(DateTime targetDate) => shiftCalendarDateByDays(
+    DateTime(event.startAt.year, event.startAt.month, event.startAt.day),
+    calendarDayDifference(targetDate, grabbedDate),
+  );
 }
 
 const calendarEventAppendIndex = 1 << 30;

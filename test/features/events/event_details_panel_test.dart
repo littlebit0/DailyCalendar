@@ -1181,6 +1181,54 @@ void main() {
       );
     });
 
+    testWidgets(
+      'a repeating multi-day event moves by the days dragged (#1365)',
+      (tester) async {
+        final trip = repeating.copyWith(
+          startAt: DateTime(2026, 7, 13),
+          endAt: DateTime(2026, 7, 16),
+          allDay: true,
+          recurrence: const RecurrenceRule(
+            frequency: RecurrenceFrequency.weekly,
+          ),
+        );
+        final (context, ref, repository) = await pumpDropHost(
+          tester,
+          trip,
+          ValueNotifier<String?>(null),
+        );
+        final middle = DateTime(2026, 7, 14);
+
+        // Same day: only the order changes, so no scope is asked.
+        await debugDropCalendarEventOnDate(
+          context,
+          ref,
+          trip,
+          middle,
+          grabbedDate: middle,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('반복 일정 이동'), findsNothing);
+        expect(repository.writes, 0);
+
+        unawaited(
+          debugDropCalendarEventOnDate(
+            context,
+            ref,
+            trip,
+            DateTime(2026, 7, 15),
+            grabbedDate: middle,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('이 일정만'));
+        await tester.pumpAndSettle();
+        final moved = repository.saved.singleWhere((e) => e.id != trip.id);
+        expect(moved.startAt, DateTime(2026, 7, 14));
+        expect(moved.endAt, DateTime(2026, 7, 17));
+      },
+    );
+
     testWidgets('refuses every drop when already required', (tester) async {
       final (context, ref, repository) = await pumpDropHost(
         tester,
@@ -1368,8 +1416,8 @@ void main() {
       await _pumpPanel(
         tester,
         event: event,
-        onEventDropped: (event, date, index) async {
-          droppedEvent = event;
+        onEventDropped: (drag, date, index) async {
+          droppedEvent = drag.event;
           droppedDate = date;
           droppedIndex = index;
         },
