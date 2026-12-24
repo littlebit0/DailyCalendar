@@ -53,6 +53,8 @@ class CalendarImportService {
   Future<List<ImportableCalendar>> listGoogleCalendars() =>
       _googleSource.listCalendars();
 
+  void endGoogleImportSession() => _googleSource.endImportSession();
+
   /// Google counts an all-day event's reminder in minutes before 00:00 of its
   /// start date (`reminders.overrides[].minutes` is "minutes before the start
   /// of the event", and an all-day event starts at midnight), while Daily

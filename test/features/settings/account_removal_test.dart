@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:daily/core/alarms/alarm_service.dart';
 import 'package:daily/core/auth/account_removal.dart';
+import 'package:daily/core/auth/apple_account.dart';
 import 'package:daily/core/auth/apple_sign_in_service.dart';
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/di/app_providers.dart';
@@ -761,6 +762,50 @@ void main() {
       });
     }
   }
+
+  testWidgets('without Google, a logout warns first; cancelling leaves no '
+      'trace and confirming finishes although the screen closes '
+      '(#1514, #1552)', (tester) async {
+    await tester.runAsync(() async {
+      await seedAndSync();
+      await settings.deleteGoogleAccount();
+      await auth.signOut();
+      await settings.saveAppleAccount(
+        const AppleAccount(userIdentifier: 'apple-user'),
+      );
+    });
+    await openAccount(tester);
+    final steps = <String>[];
+    hook = (step) async => steps.add(step);
+
+    await tester.tap(find.text('로그아웃'));
+    await settle(tester);
+    expect(find.textContaining('지금 일정은 백업되지 않아요'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await settle(tester);
+    expect(steps, isEmpty);
+    expect(settings.accountRemoval, isNull);
+    expect(settings.deviceSecretCleanupPending, isFalse);
+    expect(settings.appleAccount(), isNotNull);
+    await tester.runAsync(() => expectDevice(data: true));
+
+    final release = holdAt('after events');
+    await tester.tap(find.text('로그아웃'));
+    await settle(tester);
+    await tester.tap(find.text('백업 없이 로그아웃'));
+    await settle(tester);
+    expect(settings.accountRemoval?.kind, AccountRemovalKind.logout);
+    expect(await tryLeave(tester), isFalse);
+    await tester.pumpWidget(app(page: false));
+    release.complete();
+    await settle(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(settings.accountRemoval, isNull);
+    expect(settings.dailyAccount(), isNull);
+    await tester.runAsync(() => expectDevice(data: false));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   for (final action in ['withdraw', 'logout', 'unlink']) {
     testWidgets('$action that fails before deleting lets the user leave again '

@@ -869,6 +869,7 @@ class _DraggableEventListState extends State<_DraggableEventList> {
           child: CalendarEventDraggable(
             key: ValueKey('event-drag-${event.occurrenceId ?? event.id}'),
             event: event,
+            grabbedDateAt: (_) => widget.date,
             enabled: widget.onEventDropped != null,
             onDragStateChanged: (dragging) =>
                 _setEventDragging(event, dragging),
@@ -1025,7 +1026,7 @@ class _EventOrderDropTargetState extends State<_EventOrderDropTarget> {
         unawaited(
           performCalendarEventDrop(
             details.data.event,
-            () => onEventDropped(details.data.event, widget.date, targetIndex),
+            () => onEventDropped(details.data, widget.date, targetIndex),
           ),
         );
       },
@@ -1110,7 +1111,7 @@ class _EventInsertionGap extends StatelessWidget {
                   unawaited(
                     performCalendarEventDrop(
                       details.data.event,
-                      () => onDropped(details.data.event, date, insertionIndex),
+                      () => onDropped(details.data, date, insertionIndex),
                     ),
                   );
                 },

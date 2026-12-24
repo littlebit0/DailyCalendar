@@ -67,11 +67,11 @@ const _reconciliationKey = #dailyNotificationReconciliation;
 /// event at app start).
 ///
 /// Every [LocalNotificationService] call made inside shares one snapshot of the
-/// event list, the reminder settings, the current time and the iOS repeating
-/// slot allowance, so the app-wide allowance is planned once per batch instead
-/// of twice per event. A call from outside the scope (an edit, a sync restore,
-/// an account reset), a changed reminder setting or an old snapshot makes the
-/// next call inside take a fresh one.
+/// event list, the reminder settings, the current time and the iOS pending
+/// request plan, so the app-wide limit is planned once per batch instead of
+/// twice per event. A call from outside the scope (an edit, a sync restore, an
+/// account reset), another batch starting, a changed reminder setting or an old
+/// snapshot makes the next call inside take a fresh one.
 Future<T> runNotificationReconciliation<T>(Future<T> Function() body) =>
     Zone.current[_reconciliationKey] != null
     ? body()
@@ -87,16 +87,29 @@ class _ReminderSnapshot {
   final String settingsKey;
   final DateTime now;
   List<CalendarEvent>? events;
-  Map<String, int>? allowance;
-  var allowanceReady = false;
+  _PendingPlan? plan;
 
-  /// Single-shot `<id>:reminder:<min>` keys left unscheduled for now because
-  /// the limit is full; set together with [allowance].
-  Set<String> deferred = const {};
+  /// Whether requests outside [plan] were already cancelled; nothing in this
+  /// snapshot schedules past it again, so trimming once is enough.
+  var trimmed = false;
+}
 
-  /// Repeating keys already trimmed to [allowance]; nothing in this snapshot
-  /// schedules past it again, so trimming them once is enough.
-  final trimmed = <String>{};
+/// The soonest requests that fit the app-wide pending limit.
+class _PendingPlan {
+  _PendingPlan({
+    required this.scheduled,
+    required this.deferred,
+    required this.slots,
+  });
+
+  /// Notification id keys to keep pending, at most the limit.
+  final Set<String> scheduled;
+
+  /// Keys left unscheduled for now; a later reconciliation fills them in.
+  final Set<String> deferred;
+
+  /// Occurrence slots per repeating `<id>:reminder:<min>` key.
+  final Map<String, int> slots;
 }
 
 class LocalNotificationService implements NotificationService {
@@ -147,8 +160,9 @@ class LocalNotificationService implements NotificationService {
   final _linuxScheduler = LinuxNotificationScheduler();
   var _initialized = false;
 
-  /// Bumped by every call from outside a reconciliation, so a batch running
-  /// alongside an edit or a restore does not keep a stale snapshot.
+  /// Bumped by every call from outside a reconciliation and by a batch that has
+  /// no snapshot yet, so a batch running alongside an edit, a restore or another
+  /// batch does not keep a stale snapshot and overfill the pending limit.
   var _revision = 0;
 
   /// False recomputes everything per step as before; tests compare both.
@@ -158,7 +172,8 @@ class LocalNotificationService implements NotificationService {
   static const _snapshotMaxAge = Duration(minutes: 1);
 
   Future<T> _reconcile<T>(Future<T> Function() action) {
-    if (Zone.current[_reconciliationKey] == null) _revision++;
+    final scope = Zone.current[_reconciliationKey] as Map?;
+    if (scope?[this] == null) _revision++;
     return runNotificationReconciliation(action);
   }
 
@@ -167,6 +182,7 @@ class LocalNotificationService implements NotificationService {
         Zone.current[_reconciliationKey] as Map<Object, _ReminderSnapshot>?;
     final settingsKey =
         '${settings.morningBriefingEnabled}|'
+        '${settings.morningBriefingHour}:${settings.morningBriefingMinute}|'
         '${settings.allDayReminderHour}:${settings.allDayReminderMinute}|'
         '${settings.dDayReminderOffsets}';
     final now = DateTime.now();
@@ -271,12 +287,9 @@ class LocalNotificationService implements NotificationService {
     final title = l10n.eventTitle(event.title, holiday: event.holiday);
     final base = _baseReminderTime(event, settings);
     var deliveredImmediateReminder = false;
-    final slotAllowance = await _sharedSlotAllowance(snapshot, settings);
-    // Free what the other events must give up before adding this event's
-    // requests: iOS drops a request made while its queue is full.
-    if (retireLegacy) {
-      await _trimOtherRepeatingSlots(_snapshot(settings), settings, event.id);
-    }
+    // Free what no longer fits before adding this event's requests: iOS drops
+    // a request made while its queue is full.
+    final pendingPlan = await _trimToPendingPlan(snapshot, settings);
     for (final reminderMinutes in reminderMinutesList) {
       if (event.recurrence.isRepeating) {
         deliveredImmediateReminder = await _scheduleRepeatingReminders(
@@ -287,7 +300,7 @@ class LocalNotificationService implements NotificationService {
           l10n: l10n,
           allowImmediate: allowImmediate,
           deliveredImmediateReminder: deliveredImmediateReminder,
-          slotAllowance: slotAllowance,
+          pendingPlan: pendingPlan,
         );
         continue;
       }
@@ -308,10 +321,8 @@ class LocalNotificationService implements NotificationService {
       }
       final key = '${event.id}:reminder:$reminderMinutes';
       if (plan.type == ReminderDeliveryType.scheduled &&
-          snapshot.deferred.contains(key)) {
+          pendingPlan?.scheduled.contains(key) == false) {
         // Too far out to fit the limit; a later reconciliation schedules it.
-        final id = _settingsRepository.existingNotificationId(key);
-        if (id != null) await _cancelPendingNotification(id);
         continue;
       }
       await _deliverPlan(
@@ -332,16 +343,16 @@ class LocalNotificationService implements NotificationService {
     for (final offset
         in event.showDday ? settings.dDayReminderOffsets.toSet() : <int>{}) {
       final scheduled = _ddayReminderTime(event, settings, offset);
+      final key = '${event.id}:dday:$offset';
+      if (pendingPlan?.scheduled.contains(key) == false) continue;
       await _deliverPlan(
-        id: await _settingsRepository.notificationId(
-          '${event.id}:dday:$offset',
-        ),
+        id: await _settingsRepository.notificationId(key),
         title: '${_ddayLabel(offset)} $title',
         body: l10n.text('D-day 일정 알림이에요.'),
         plan: scheduled.isAfter(DateTime.now())
             ? ReminderDeliveryPlan.scheduled(scheduled)
             : const ReminderDeliveryPlan.none(),
-        payload: '${event.id}:dday:$offset',
+        payload: key,
         target: event.id,
       );
     }
@@ -364,28 +375,38 @@ class LocalNotificationService implements NotificationService {
     settings.allDayReminderMinute,
   );
 
-  /// Saving or editing one event can use up room the other events were
-  /// holding. Re-share the app-wide limit by cancelling their repeating slots
-  /// and deferred single-shot reminders that no longer fit, so pending requests
-  /// never exceed it until the next restart.
-  Future<void> _trimOtherRepeatingSlots(
+  /// Cancels every pending request outside the plan, so adding the planned ones
+  /// never exceeds the limit: other events, D-day reminders and briefings that
+  /// must give way, and requests of events already changed or deleted in the
+  /// database. Returns null, without cancelling, on platforms without a limit.
+  Future<_PendingPlan?> _trimToPendingPlan(
     _ReminderSnapshot snapshot,
     AppSettings settings,
-    String exceptEventId,
   ) async {
-    final allowance = await _sharedSlotAllowance(snapshot, settings);
-    if (allowance == null) return;
-    for (final entry in allowance.entries) {
-      if (entry.key.startsWith('$exceptEventId:reminder:')) continue;
-      if (!snapshot.trimmed.add(entry.key)) continue;
-      await _cancelSlotsFrom(entry.key, entry.value);
+    final limit = _pendingLimit;
+    if (limit == null) return null;
+    final plan = snapshot.plan ??= await _planPending(
+      limit,
+      settings,
+      snapshot,
+    );
+    if (snapshot.trimmed) return plan;
+    final upcomingIds = {
+      for (final requests
+          in _settingsRepository
+              .pendingNotificationTargets(DateTime.now())
+              .values)
+        for (final request in requests) request.first,
+    };
+    final ids = _settingsRepository.notificationIdsWithPrefix('');
+    for (final MapEntry(:key, value: id) in ids.entries) {
+      if (plan.scheduled.contains(key)) continue;
+      if (plan.deferred.contains(key) || upcomingIds.contains(id)) {
+        await _cancelPendingNotification(id);
+      }
     }
-    for (final key in snapshot.deferred) {
-      if (key.startsWith('$exceptEventId:reminder:')) continue;
-      if (!snapshot.trimmed.add(key)) continue;
-      final id = _settingsRepository.existingNotificationId(key);
-      if (id != null) await _cancelPendingNotification(id);
-    }
+    snapshot.trimmed = true;
+    return plan;
   }
 
   /// Cancels slot [fromSlot] and later of one `<id>:reminder:<min>` key.
@@ -407,44 +428,41 @@ class LocalNotificationService implements NotificationService {
   /// iOS keeps only the soonest 64 pending requests for the whole app.
   static const _iosPendingLimit = 64;
 
-  /// How many occurrence slots each repeating `<id>:reminder:<min>` key may use.
-  ///
-  /// The morning briefing and D-day reminders are counted first, then one slot
-  /// per repeating key (soonest key first), then single-shot reminders; the
-  /// remaining room goes to the soonest further occurrences of all repeating
-  /// events together. Single-shot reminders that do not fit are deferred,
-  /// latest first, so the total never exceeds the limit. Null on platforms
-  /// without the limit. Other events, and deferred reminders, are only
-  /// re-planned when they are next scheduled (app start, edit, sync restore).
+  /// How many occurrence slots each repeating `<id>:reminder:<min>` key may use;
+  /// null on platforms without the limit.
   @visibleForTesting
-  Future<Map<String, int>?> repeatingSlotAllowance(AppSettings settings) =>
-      _repeatingSlotAllowance(
-        settings,
-        _ReminderSnapshot(_revision, '', DateTime.now()),
-      );
-
-  Future<Map<String, int>?> _sharedSlotAllowance(
-    _ReminderSnapshot snapshot,
-    AppSettings settings,
-  ) async {
-    if (!snapshot.allowanceReady) {
-      snapshot.allowance = await _repeatingSlotAllowance(settings, snapshot);
-      snapshot.allowanceReady = true;
-    }
-    return snapshot.allowance;
-  }
-
-  Future<Map<String, int>?> _repeatingSlotAllowance(
-    AppSettings settings,
-    _ReminderSnapshot snapshot,
-  ) async {
+  Future<Map<String, int>?> repeatingSlotAllowance(AppSettings settings) async {
     final limit = _pendingLimit;
     if (limit == null) return null;
+    final snapshot = _ReminderSnapshot(_revision, '', DateTime.now());
+    return (await _planPending(limit, settings, snapshot)).slots;
+  }
+
+  /// Shares the app-wide [limit] by delivery time alone: morning briefings,
+  /// D-day, single-shot and repeating reminders compete together and the
+  /// soonest ones win. The rest are deferred until they are next scheduled
+  /// (app start, edit, sync restore).
+  Future<_PendingPlan> _planPending(
+    int limit,
+    AppSettings settings,
+    _ReminderSnapshot snapshot,
+  ) async {
     final now = snapshot.now;
-    var fixed = settings.morningBriefingEnabled ? _briefingScheduleDays : 0;
-    final candidates = <MapEntry<String, DateTime>>[];
-    final singles = <MapEntry<String, DateTime>>[];
-    final keys = <String>[];
+    // `slotOf` is the repeating key the request belongs to, if any.
+    final candidates = <({String key, String? slotOf, DateTime at})>[];
+    final slots = <String, int>{};
+    if (settings.morningBriefingEnabled) {
+      final hour = settings.morningBriefingHour;
+      final minute = settings.morningBriefingMinute;
+      final first = _firstBriefingTime(now, hour, minute);
+      for (var day = 0; day < _briefingScheduleDays; day++) {
+        candidates.add((
+          key: 'briefing:$day',
+          slotOf: null,
+          at: wallClockOnDay(first, day, hour, minute),
+        ));
+      }
+    }
     final owner = _settingsRepository.dailyAccount()?.googleAccount?.email;
     for (final other in await _events(snapshot)) {
       // Another account's cached LMS events are never scheduled.
@@ -458,7 +476,13 @@ class LocalNotificationService implements NotificationService {
       if (other.showDday) {
         // Only D-day reminders that are still in the future are pending.
         for (final offset in settings.dDayReminderOffsets.toSet()) {
-          if (_ddayReminderTime(other, settings, offset).isAfter(now)) fixed++;
+          final at = _ddayReminderTime(other, settings, offset);
+          if (!at.isAfter(now)) continue;
+          candidates.add((
+            key: '${other.id}:dday:$offset',
+            slotOf: null,
+            at: at,
+          ));
         }
       }
       for (final minutes in effectiveReminderMinutes(
@@ -466,6 +490,7 @@ class LocalNotificationService implements NotificationService {
         settings,
         now: now,
       )) {
+        final key = '${other.id}:reminder:$minutes';
         if (!other.recurrence.isRepeating) {
           final base = _baseReminderTime(other, settings);
           final plan = resolveReminderDeliveryPlan(
@@ -477,13 +502,11 @@ class LocalNotificationService implements NotificationService {
             dueGrace: _dueReminderGrace,
           );
           if (plan.type == ReminderDeliveryType.scheduled) {
-            singles.add(
-              MapEntry('${other.id}:reminder:$minutes', plan.deliverAt!),
-            );
+            candidates.add((key: key, slotOf: null, at: plan.deliverAt!));
           }
           continue;
         }
-        final key = '${other.id}:reminder:$minutes';
+        slots[key] = 0;
         for (final request in planRecurringReminders(
           event: other,
           reminderMinutes: minutes,
@@ -493,33 +516,43 @@ class LocalNotificationService implements NotificationService {
           dueGrace: _dueReminderGrace,
           probeDays: _probeDays,
         )) {
-          candidates.add(MapEntry(key, request.plan.deliverAt!));
+          candidates.add((
+            key: _slotKey(key, request.slot),
+            slotOf: key,
+            at: request.plan.deliverAt!,
+          ));
         }
-        keys.add(key);
       }
     }
-    var room = (limit - fixed).clamp(0, limit);
-    // Earliest first, so each key keeps a contiguous prefix of its slots.
-    candidates.sort((a, b) => a.value.compareTo(b.value));
-    final allowance = {for (final key in keys) key: 0};
-    final further = <MapEntry<String, DateTime>>[];
-    for (final candidate in candidates) {
-      if (allowance[candidate.key] == 0 && room > 0) {
-        allowance[candidate.key] = 1;
-        room--;
+    // Ties break on the key, so every caller picks the same requests.
+    candidates.sort((a, b) {
+      final byTime = a.at.compareTo(b.at);
+      return byTime != 0 ? byTime : a.key.compareTo(b.key);
+    });
+    final scheduled = <String>{};
+    for (final candidate in candidates.take(limit)) {
+      final slotOf = candidate.slotOf;
+      if (slotOf == null) {
+        scheduled.add(candidate.key);
       } else {
-        further.add(candidate);
+        // Slots are filled from 0, so count them instead of keeping this one.
+        final slot = slots[slotOf]!;
+        scheduled.add(_slotKey(slotOf, slot));
+        slots[slotOf] = slot + 1;
       }
     }
-    singles.sort((a, b) => a.value.compareTo(b.value));
-    final kept = singles.length < room ? singles.length : room;
-    snapshot.deferred = {for (final single in singles.skip(kept)) single.key};
-    room -= kept;
-    for (final candidate in further.take(room)) {
-      allowance[candidate.key] = allowance[candidate.key]! + 1;
-    }
-    return allowance;
+    return _PendingPlan(
+      scheduled: scheduled,
+      deferred: {
+        for (final candidate in candidates)
+          if (!scheduled.contains(candidate.key)) candidate.key,
+      },
+      slots: slots,
+    );
   }
+
+  static String _slotKey(String baseKey, int slot) =>
+      slot == 0 ? baseKey : '$baseKey:s$slot';
 
   List<int> get _probeDays =>
       shareReconciliationSnapshot ? recurringReminderProbeDays : const [];
@@ -536,13 +569,18 @@ class LocalNotificationService implements NotificationService {
     required AppLocalizations l10n,
     required bool allowImmediate,
     required bool deliveredImmediateReminder,
-    Map<String, int>? slotAllowance,
+    required _PendingPlan? pendingPlan,
   }) async {
     final baseKey = '${event.id}:reminder:$reminderMinutes';
+    final slots = pendingPlan == null
+        ? recurringReminderSlotsPerOffset
+        : pendingPlan.slots[baseKey] ?? 0;
     final requests = planRecurringReminders(
       event: event,
       reminderMinutes: reminderMinutes,
-      slots: slotAllowance?[baseKey] ?? recurringReminderSlotsPerOffset,
+      // A reminder due right now takes no pending slot, so look for it even
+      // when every slot is deferred.
+      slots: allowImmediate ? max(slots, 1) : slots,
       baseTime: (occurrence) => _baseReminderTime(occurrence, settings),
       now: DateTime.now(),
       allowImmediate: allowImmediate,
@@ -553,8 +591,10 @@ class LocalNotificationService implements NotificationService {
       if (request.plan.type == ReminderDeliveryType.immediate) {
         if (deliveredImmediateReminder) continue;
         deliveredImmediateReminder = true;
+      } else if (request.slot >= slots) {
+        continue;
       }
-      final key = request.slot == 0 ? baseKey : '$baseKey:s${request.slot}';
+      final key = _slotKey(baseKey, request.slot);
       await _deliverPlan(
         id: await _settingsRepository.notificationId(key),
         title: title,
@@ -570,7 +610,7 @@ class LocalNotificationService implements NotificationService {
       );
     }
     // Slots past the planned requests (an excluded, deleted or ended occurrence).
-    await _cancelSlotsFrom(baseKey, requests.length);
+    await _cancelSlotsFrom(baseKey, min(requests.length, slots));
     return deliveredImmediateReminder;
   }
 
@@ -728,21 +768,21 @@ class LocalNotificationService implements NotificationService {
     bool retireLegacy = true,
   }) async {
     await initialize();
-    final l10n = _localizations(_settingsRepository.load());
+    final settings = _settingsRepository.load();
+    final l10n = _localizations(settings);
+    final pendingPlan = await _trimToPendingPlan(_snapshot(settings), settings);
     for (var index = 0; index < _briefingScheduleDays; index++) {
       final id = _settingsRepository.existingNotificationId('briefing:$index');
       if (id != null) await _cancelPendingNotification(id);
     }
-    final now = DateTime.now();
-    var scheduled = DateTime(now.year, now.month, now.day, hour, minute);
-    if (!scheduled.isAfter(now)) {
-      scheduled = wallClockOnDay(now, 1, hour, minute);
-    }
+    final scheduled = _firstBriefingTime(DateTime.now(), hour, minute);
 
     for (var dayOffset = 0; dayOffset < _briefingScheduleDays; dayOffset++) {
+      final key = 'briefing:$dayOffset';
+      if (pendingPlan?.scheduled.contains(key) == false) continue;
       final briefingAt = wallClockOnDay(scheduled, dayOffset, hour, minute);
       await _scheduleNotification(
-        id: await _settingsRepository.notificationId('briefing:$dayOffset'),
+        id: await _settingsRepository.notificationId(key),
         title: l10n.text('오늘의 일정'),
         body: await _morningBriefingBody(briefingAt),
         scheduled: briefingAt,
@@ -756,6 +796,11 @@ class LocalNotificationService implements NotificationService {
           _morningBriefingNotificationId(index),
       });
     }
+  }
+
+  DateTime _firstBriefingTime(DateTime now, int hour, int minute) {
+    final today = wallClockOnDay(now, 0, hour, minute);
+    return today.isAfter(now) ? today : wallClockOnDay(now, 1, hour, minute);
   }
 
   @override

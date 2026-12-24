@@ -84,9 +84,6 @@ List<CalendarEvent> _events(int n) => [
         colorValue: EventCategory.basic.colorValue,
         createdAt: start,
         updatedAt: start,
-        // Single-shot and D-day requests are never trimmed to the iOS limit,
-        // so keep them at most 53 for any run date; repeating events fill the
-        // remaining room and are trimmed.
         reminderMinutesBeforeList: i % 2 == 0
             ? [10]
             : (repeating || i < 40 ? [0, 60] : [0]),
@@ -221,7 +218,7 @@ void main() {
 
         // One event list read and one allowance plan for the whole batch.
         expect(after.reads, 1);
-        expect(before.reads, greaterThanOrEqualTo(2 * events.length));
+        expect(before.reads, greaterThan(events.length));
         expect(after.occurrences, lessThan(before.occurrences ~/ n));
         expect(after.cancels, lessThanOrEqualTo(before.cancels));
         debugPrint(

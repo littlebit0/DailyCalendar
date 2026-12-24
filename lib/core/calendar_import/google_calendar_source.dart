@@ -37,6 +37,13 @@ class GoogleCalendarSource {
       response = await _getCalendarList(headers);
     }
     _ensureSuccess(response);
+    // The linked account answered, so an earlier login for another account no
+    // longer matches the calendars listed below.
+    if (!identical(_authService.unsavedLogin?.headers, headers)) {
+      _authService.clearUnsavedLogin();
+    }
+    final accountEmail =
+        _authService.unsavedLogin?.email ?? _authService.currentAccount?.email;
 
     final calendars = <ImportableCalendar>[];
     String? pageToken;
@@ -61,9 +68,7 @@ class GoogleCalendarSource {
             id: id,
             title: title.trim(),
             provider: CalendarImportProvider.google,
-            accountName: item['primary'] == true
-                ? _authService.currentAccount?.email
-                : null,
+            accountName: item['primary'] == true ? accountEmail : null,
             colorValue: _parseGoogleColor(item['backgroundColor'] as String?),
             defaultReminderMinutes: _googleReminderMinutes(
               item['defaultReminders'],
@@ -87,7 +92,9 @@ class GoogleCalendarSource {
     }
     late Map<String, String> headers;
     try {
-      headers = await _headers(promptIfNecessary: false);
+      headers =
+          _authService.unsavedLogin?.headers ??
+          await _headers(promptIfNecessary: false);
     } on CalendarImportException {
       headers = await _headers(promptIfNecessary: true);
     }
@@ -123,6 +130,9 @@ class GoogleCalendarSource {
     }
     return events;
   }
+
+  /// Forgets a login that was only for this import.
+  void endImportSession() => _authService.clearUnsavedLogin();
 
   /// Joins recurring series with their exception instances. A cancelled
   /// instance removes its original occurrence; a moved or edited instance

@@ -78,6 +78,30 @@ void main() {
     expect(shifted.duration, const Duration(days: 4));
   });
 
+  test('a drop moves by the days since the grabbed day (#1365)', () {
+    // US daylight saving ends on 2026-11-01 (25h) and starts on 2026-03-08
+    // (23h); both spans cross the change.
+    for (final start in [DateTime(2026, 10, 31), DateTime(2026, 3, 7)]) {
+      DateTime day(int offset) =>
+          DateTime(start.year, start.month, start.day + offset);
+      final event = _event(start: start, end: day(3), allDay: true);
+      for (var grabbed = 0; grabbed < 3; grabbed++) {
+        for (var moved = -3; moved <= 3; moved++) {
+          final drag = CalendarEventDragPayload(
+            event,
+            grabbedDate: day(grabbed),
+          );
+          final shifted = shiftCalendarEventToDate(
+            event,
+            drag.startDateFor(day(grabbed + moved)),
+          );
+          expect(shifted.startAt, day(moved));
+          expect(shifted.endAt, day(moved + 3));
+        }
+      }
+    }
+  });
+
   test('whole-series move shifts recurrence boundaries and exclusions', () {
     final rule = RecurrenceRule(
       frequency: RecurrenceFrequency.weekly,

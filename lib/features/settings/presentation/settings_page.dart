@@ -2720,13 +2720,27 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _logoutAccount() async {
+    // Only a linked Google account has a backup. Pending changes cannot stand in
+    // for this check: nothing is pending after the Drive backup is deleted.
+    final hasGoogleAccount = _dailyAccount?.googleAccount != null;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('로그아웃')),
-        content: Text(
-          context.tr(
-            '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive AppData의 백업은 삭제하지 않아요.',
+        content: SingleChildScrollView(
+          child: Text(
+            hasGoogleAccount
+                ? context.tr(
+                    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive AppData의 백업은 삭제하지 않아요.',
+                  )
+                : [
+                    context.tr(
+                      'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.',
+                    ),
+                    context.tr(
+                      "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.",
+                    ),
+                  ].join('\n\n'),
           ),
         ),
         actions: [
@@ -2736,7 +2750,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(context.tr('로그아웃')),
+            style: hasGoogleAccount
+                ? null
+                : FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: Text(context.tr(hasGoogleAccount ? '로그아웃' : '백업 없이 로그아웃')),
           ),
         ],
       ),
@@ -2748,7 +2765,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final removal = ref.read(accountRemovalServiceProvider);
     _startAccountRemoval();
     try {
-      final hasGoogleAccount = _dailyAccount?.googleAccount != null;
       final backupCompleted =
           !hasGoogleAccount ||
           await _tryFlushPendingBeforeLogout(Stopwatch()..start());

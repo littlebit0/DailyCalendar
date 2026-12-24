@@ -768,6 +768,11 @@ class GoogleDriveSyncService implements SyncService {
         _SyncRequestKind.detectRemoteChanges => '최신 상태',
         _SyncRequestKind.backupThenDetectRemoteChanges => '동기화 완료',
       };
+      // A Google login alone is not consent to upload: Drive must be linked.
+      final linkedEmail = identity.$2;
+      if (linkedEmail == null) {
+        throw const GoogleDriveAuthException('Google Drive 연결이 필요합니다.');
+      }
       final headers = await _authService.authorizationHeaders(
         promptIfNecessary: request.promptIfNecessary,
       );
@@ -783,10 +788,8 @@ class GoogleDriveSyncService implements SyncService {
         identity = _accountIdentity;
       }
       validateSession();
-      final linkedEmail = identity.$2;
       final authenticatedEmail = identity.$3;
-      if (linkedEmail != null &&
-          authenticatedEmail != null &&
+      if (authenticatedEmail != null &&
           linkedEmail != authenticatedEmail) {
         throw const GoogleDriveAuthException('Google Drive 계정이 바뀌었어요.');
       }

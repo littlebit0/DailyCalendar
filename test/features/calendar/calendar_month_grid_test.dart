@@ -1299,8 +1299,8 @@ void main() {
               weekStartsOnMonday: true,
               showLunarDates: false,
               onDateSelected: (_) {},
-              onEventDropped: (event, date, index) async {
-                droppedEvent = event;
+              onEventDropped: (drag, date, index) async {
+                droppedEvent = drag.event;
                 droppedDate = date;
                 droppedIndex = index;
               },
