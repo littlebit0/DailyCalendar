@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:daily/core/sync/google_drive_auth_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -23,7 +24,9 @@ void main() {
     required Future<http.Response> Function(http.Request) request,
     Future<({String code, String redirectUri, String codeVerifier})> Function()?
     code,
+    String? Function()? linked,
   }) => GoogleDriveAuthService(
+    linkedGoogleEmail: linked,
     secureStorage: storage,
     httpClient: MockClient(request),
     useDesktopOAuth: true,
@@ -278,6 +281,122 @@ void main() {
       expect(auth.currentAccount, isNull);
     },
   );
+
+  group('calendar login on iPhone (#1428, #1429)', () {
+    const calendar = [GoogleDriveAuthService.calendarReadonlyScope];
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    void savedA() {
+      expiredA();
+      storage.values['${prefix}expires_at'] = DateTime.now()
+          .toUtc()
+          .add(const Duration(hours: 1))
+          .toIso8601String();
+    }
+
+    Future<http.Response> googleB(http.Request request) async =>
+        request.url.path == '/token'
+        ? _token('B')
+        : http.Response('{"email":"b@example.test"}', 200);
+
+    test('without a linked account is used once and never saved', () async {
+      final auth = service(request: googleB, linked: () => null);
+      expect(
+        await auth.authorizationHeadersForScopes(
+          calendar,
+          promptIfNecessary: true,
+        ),
+        {'Authorization': 'Bearer access-B'},
+      );
+      expect(auth.unsavedLogin?.email, 'b@example.test');
+      expect(storage.values, isEmpty);
+      expect(auth.currentAccount, isNull);
+      expect(await auth.restorePreviousSignIn(), isNull);
+      expect(await auth.authorizationHeaders(), isNull);
+    });
+
+    test('with another account keeps the linked Drive login', () async {
+      savedA();
+      final auth = service(request: googleB, linked: () => 'a@example.test');
+      await auth.restorePreviousSignIn();
+      final before = Map.of(storage.values);
+      expect(
+        await auth.authorizationHeadersForScopes(
+          calendar,
+          promptIfNecessary: true,
+        ),
+        {'Authorization': 'Bearer access-B'},
+      );
+      expect(storage.values, before);
+      expect(auth.currentAccount?.email, 'a@example.test');
+      expect(await auth.authorizationHeaders(), {
+        'Authorization': 'Bearer old-A',
+      });
+      final restarted = service(
+        request: (_) async => throw StateError('no network'),
+        linked: () => 'a@example.test',
+      );
+      expect(
+        (await restarted.restorePreviousSignIn())?.email,
+        'a@example.test',
+      );
+    });
+
+    test('with the linked account is saved for calendar and Drive', () async {
+      savedA();
+      final auth = service(
+        request: (request) async => request.url.path == '/token'
+            ? _token('A2')
+            : http.Response('{"email":"A@example.test"}', 200),
+        linked: () => 'a@example.test',
+      );
+      const headers = {'Authorization': 'Bearer access-A2'};
+      expect(
+        await auth.authorizationHeadersForScopes(
+          calendar,
+          promptIfNecessary: true,
+        ),
+        headers,
+      );
+      expect(auth.unsavedLogin, isNull);
+      expect(await auth.authorizationHeaders(), headers);
+      expect(storage.values[sessionKey], contains('refresh-A2'));
+    });
+
+    test('canceled keeps the linked Drive login', () async {
+      savedA();
+      final auth = service(
+        request: googleB,
+        code: () async => throw const GoogleDriveAuthException('취소'),
+        linked: () => 'a@example.test',
+      );
+      await expectLater(
+        auth.authorizationHeadersForScopes(calendar, promptIfNecessary: true),
+        throwsA(isA<GoogleDriveAuthException>()),
+      );
+      expect(await auth.authorizationHeaders(), {
+        'Authorization': 'Bearer old-A',
+      });
+    });
+
+    test('left by an old version is not restored', () async {
+      savedA();
+      for (final linked in [null, 'other@example.test']) {
+        final auth = service(request: googleB, linked: () => linked);
+        expect(await auth.restorePreviousSignIn(), isNull);
+        expect(await auth.authorizationHeaders(), isNull);
+        expect(auth.reconnectRequired, isTrue);
+      }
+    });
+
+    test('old Drive logins still migrate where import never existed', () async {
+      savedA();
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final auth = service(request: googleB, linked: () => null);
+      expect((await auth.restorePreviousSignIn())?.email, 'a@example.test');
+    });
+  });
 
   test('parallel expired-token requests share one refresh', () async {
     expiredA();

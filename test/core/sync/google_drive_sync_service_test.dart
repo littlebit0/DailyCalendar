@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 
 import 'package:daily/core/analytics/product_analytics.dart';
 import 'package:daily/core/lms/lms_models.dart';
+import 'package:daily/core/auth/apple_account.dart';
+import 'package:daily/core/auth/daily_account.dart';
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/settings/app_settings.dart';
@@ -28,6 +30,56 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   _latestMergeTests();
+
+  for (final appleLinked in [false, true]) {
+    test('a Google login without a linked Drive account uploads nothing '
+        '(${appleLinked ? 'Apple account' : 'local start'}, #1428)', () async {
+      SharedPreferences.setMockInitialValues({
+        if (appleLinked)
+          'dailyAccount': jsonEncode(
+            const DailyAccount(
+              id: 'apple',
+              appleAccount: AppleAccount(userIdentifier: 'apple-user'),
+            ).toJson(),
+          ),
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final repository = _MemoryEventRepository();
+      await repository.save(
+        _event(
+          id: 'private',
+          title: 'private',
+          startAt: DateTime(2026, 9, 14),
+          endAt: DateTime(2026, 9, 15),
+          updatedAt: DateTime(2026, 9, 14),
+          syncStatus: 'pending',
+        ),
+      );
+      var requests = 0;
+      final service = _service(
+        repository: repository,
+        notificationService: _FakeNotificationService(),
+        preferences: preferences,
+        linkAccount: false,
+        httpClient: MockClient((_) async {
+          requests++;
+          return _driveFiles([]);
+        }),
+      );
+      addTearDown(service.dispose);
+      for (final sync in [
+        service.backupNow,
+        service.syncPendingChangesNow,
+        service.syncOnResume,
+        service.restoreNow,
+      ]) {
+        await expectLater(sync(), throwsA(isA<GoogleDriveAuthException>()));
+      }
+      expect(requests, 0);
+      expect((await repository.findById('private'))?.syncStatus, 'pending');
+      expect(service.statusNotifier.value.lastSyncedAt, isNull);
+    });
+  }
 
   for (final reason in ['rateLimitExceeded', 'userRateLimitExceeded']) {
     test(
@@ -123,7 +175,9 @@ void main() {
   test(
     'startup retry checks changes first and unchanged data avoids full download',
     () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'driveDocumentsBootstrapped': ['tester@example.com'],
+      });
       final preferences = await SharedPreferences.getInstance();
       await SettingsRepository(
         preferences: preferences,
@@ -2241,6 +2295,7 @@ void main() {
       'deviceId': 'local-device',
       'driveChangeAccount': 'tester@example.com',
       'driveChangePageToken': 'token-1',
+      'driveDocumentsBootstrapped': ['tester@example.com'],
     });
     final preferences = await SharedPreferences.getInstance();
     final repository = _MemoryEventRepository();
@@ -2464,6 +2519,7 @@ void main() {
       'deviceId': 'local-device',
       'driveChangeAccount': 'tester@example.com',
       'driveChangePageToken': 'token-1',
+      'driveDocumentsBootstrapped': ['tester@example.com'],
     });
     final preferences = await SharedPreferences.getInstance();
     final repository = _MemoryEventRepository();
@@ -3664,6 +3720,23 @@ void main() {
   );
 }
 
+/// Links the account [_FakeGoogleDriveAuthService] signs in with, unless the
+/// test linked one itself.
+void _linkTester(SharedPreferences preferences) {
+  if (preferences.containsKey('dailyAccount')) return;
+  unawaited(
+    preferences.setString(
+      'dailyAccount',
+      jsonEncode(
+        const DailyAccount(
+          id: 'tester',
+          googleAccount: GoogleAccount(email: 'tester@example.com'),
+        ).toJson(),
+      ),
+    ),
+  );
+}
+
 GoogleDriveSyncService _service({
   GoogleDriveAuthService? authService,
   required EventRepository repository,
@@ -3676,7 +3749,9 @@ GoogleDriveSyncService _service({
   int driveConcurrency = GoogleDriveSyncService.defaultDriveConcurrency,
   List<Duration> driveRateLimitRetryDelays = const [],
   ProductAnalytics analytics = const NoopProductAnalytics(),
+  bool linkAccount = true,
 }) {
+  if (linkAccount) _linkTester(preferences);
   return GoogleDriveSyncService(
     driveRequestDelay: driveRequestDelay ?? PacedHttpClient.defaultDelay,
     driveConcurrency: driveConcurrency,
@@ -4052,6 +4127,7 @@ void _latestMergeTests() {
     setUp(() async {
       SharedPreferences.setMockInitialValues({'deviceId': 'local'});
       final prefs = await SharedPreferences.getInstance();
+      _linkTester(prefs);
       settings = SettingsRepository(
         preferences: prefs,
         now: () => DateTime.utc(2026, 9, 15),

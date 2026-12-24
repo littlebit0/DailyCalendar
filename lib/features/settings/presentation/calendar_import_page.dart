@@ -28,6 +28,20 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
   var _googleBusy = false;
   var _importBusy = false;
   String? _message;
+  late final CalendarImportService _importService;
+
+  @override
+  void initState() {
+    super.initState();
+    _importService = ref.read(calendarImportServiceProvider);
+  }
+
+  @override
+  void dispose() {
+    // An import that is still running ends the session itself.
+    if (!_importBusy) _importService.endGoogleImportSession();
+    super.dispose();
+  }
 
   CalendarImportProvider? get _nativeProvider =>
       switch (defaultTargetPlatform) {
@@ -147,9 +161,7 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
       _message = null;
     });
     try {
-      final values = await ref
-          .read(calendarImportServiceProvider)
-          .listNativeCalendars();
+      final values = await _importService.listNativeCalendars();
       _replaceProvider(_nativeProvider, values);
     } on Object catch (error) {
       _showError(error);
@@ -166,15 +178,15 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
       _message = null;
     });
     try {
-      final values = await ref
-          .read(calendarImportServiceProvider)
-          .listGoogleCalendars();
+      final values = await _importService.listGoogleCalendars();
       _replaceProvider(CalendarImportProvider.google, values);
     } on Object catch (error) {
       _showError(error);
     } finally {
       if (mounted) {
         setState(() => _googleBusy = false);
+      } else {
+        _importService.endGoogleImportSession();
       }
     }
   }
@@ -221,13 +233,12 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
     });
     // Taken before the await: the page can be left while an import runs.
     final analytics = ref.read(productAnalyticsProvider);
-    final importService = ref.read(calendarImportServiceProvider);
     final settingsNotifier = ref.read(appSettingsProvider.notifier);
     final settingsRepository = ref.read(settingsRepositoryProvider);
     final driveSync = ref.read(googleDriveSyncServiceProvider);
     var importFinished = false;
     try {
-      final result = await importService.importCalendars(calendars);
+      final result = await _importService.importCalendars(calendars);
       importFinished = true;
       _recordImportUsage(analytics, AnalyticsOutcome.succeeded);
       // The imported events are saved whether or not the page is still open.
@@ -262,6 +273,8 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
     } finally {
       if (mounted) {
         setState(() => _importBusy = false);
+      } else {
+        _importService.endGoogleImportSession();
       }
     }
   }

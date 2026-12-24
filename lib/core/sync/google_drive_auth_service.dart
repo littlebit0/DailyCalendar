@@ -145,6 +145,7 @@ class GoogleDriveAuthService {
   int? _desktopRefreshGeneration;
   GoogleDriveAccount? _desktopAccount;
   _DesktopTokens? _desktopTokens;
+  ({String email, Map<String, String> headers})? _unsavedLogin;
   Completer<void>? _desktopSignInCancelCompleter;
   Future<void>? _mobileSignInOperation;
   var _isAvailable = true;
@@ -155,6 +156,14 @@ class GoogleDriveAuthService {
   GoogleDriveAccount? get currentAccount => _usesDesktopOAuth
       ? _desktopAccount
       : _toDriveAccount(_currentUser) ?? _restoredAndroidAccount;
+
+  /// A calendar login with an account other than the linked one (#1428,
+  /// #1429). It stays in memory for the current import, is never saved and
+  /// never becomes the Drive session.
+  ({String email, Map<String, String> headers})? get unsavedLogin =>
+      _unsavedLogin;
+
+  void clearUnsavedLogin() => _unsavedLogin = null;
 
   bool get _usesAndroidAuthorization =>
       _androidAuthorizationRecoveryOverride ?? Platform.isAndroid;
@@ -821,13 +830,20 @@ class GoogleDriveAuthService {
             normalizedScopes.any((scope) => !scopes.contains(scope))) {
           final consent = _signInWithDesktopOAuth(
             requestedScopes: {
-              ..._desktopScopes,
+              // Without a linked account the login is never used for Drive.
+              ..._desktopScopes.where(
+                (scope) =>
+                    scope != driveAppDataScope || _linkedEmail.isNotEmpty,
+              ),
               ...normalizedScopes,
             }.toList(growable: false),
+            saveOnlyLinkedAccount: true,
           );
           final consentGeneration = _desktopGeneration;
           await consent;
           if (consentGeneration != _desktopGeneration) return null;
+          final unsaved = _unsavedLogin;
+          if (unsaved != null) return unsaved.headers;
         }
         return await _desktopAuthorizationHeaders(
           promptIfNecessary: promptIfNecessary,
@@ -1286,6 +1302,7 @@ class GoogleDriveAuthService {
   Future<GoogleDriveAccount?> _signInWithDesktopOAuth({
     List<String> requestedScopes = _desktopScopes,
     bool forceAccountSelection = false,
+    bool saveOnlyLinkedAccount = false,
   }) async {
     if (_configuredOAuthClientId.isEmpty) {
       throw UnsupportedError(
@@ -1310,13 +1327,39 @@ class GoogleDriveAuthService {
       _checkDesktopGeneration(generation);
       final account = await _fetchDesktopAccount(tokens.accessToken);
       _checkDesktopGeneration(generation);
+      if (saveOnlyLinkedAccount &&
+          account.email.trim().toLowerCase() != _linkedEmail) {
+        _unsavedLogin = (
+          email: account.email,
+          headers: {'Authorization': 'Bearer ${tokens.accessToken}'},
+        );
+        return account;
+      }
       await _saveDesktopSession(tokens, account, generation);
+      _unsavedLogin = null;
       return account;
     } finally {
       if (_desktopSignInGeneration == generation) {
         _desktopSignInGeneration = null;
       }
     }
+  }
+
+  String get _linkedEmail =>
+      _linkedGoogleEmail?.call()?.trim().toLowerCase() ?? '';
+
+  /// Whether a saved login may be the Drive session. Versions 3.0.1 to 3.2.1
+  /// also saved the account that only allowed a calendar import on iPhone, and
+  /// that login cannot be told apart from a Drive login later.
+  bool _mayRestoreDesktopSession(String? email) {
+    if (_linkedGoogleEmail == null) return true;
+    final linked = _linkedEmail;
+    // Other platforms have no calendar import, so a login without a linked
+    // account there is a Drive login from before Daily accounts existed.
+    if (linked.isEmpty) return defaultTargetPlatform != TargetPlatform.iOS;
+    return email == null ||
+        email.isEmpty ||
+        email.trim().toLowerCase() == linked;
   }
 
   void _checkDesktopGeneration(int generation) {
@@ -1786,7 +1829,8 @@ class GoogleDriveAuthService {
       if (generation != _desktopGeneration ||
           _desktopRestoreBlocked ||
           refreshToken == null ||
-          refreshToken.isEmpty) {
+          refreshToken.isEmpty ||
+          !_mayRestoreDesktopSession(email)) {
         return;
       }
       _desktopTokens = _DesktopTokens(
@@ -1886,6 +1930,7 @@ class GoogleDriveAuthService {
     _invalidateDesktopSession();
     _desktopRestoreBlocked = true;
     _desktopTokens = null;
+    _unsavedLogin = null;
     _setDesktopAccount(null);
     return _withDesktopStorage(() async {
       // Retain a tombstone so a legacy key left by a failed delete cannot restore.
