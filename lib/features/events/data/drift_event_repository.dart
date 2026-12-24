@@ -585,6 +585,10 @@ class DriftEventRepository
   );
 
   @override
+  Future<void> requeueDeletions() =>
+      _database.customStatement('UPDATE sync_event_deletions SET pending = 1');
+
+  @override
   Future<void> markDeletionSynced(
     EventDeletion deletion,
   ) => _database.customStatement(

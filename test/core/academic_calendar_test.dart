@@ -86,6 +86,9 @@ class Repository implements EventRepository, EventSyncMaintenance {
   }
 
   @override
+  Future<void> requeueDeletions() async {}
+
+  @override
   Future<List<EventDeletion>> deletionRecords({
     bool pendingOnly = false,
   }) async => ledger;

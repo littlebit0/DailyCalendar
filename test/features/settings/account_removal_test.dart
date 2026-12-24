@@ -1,0 +1,848 @@
+import 'dart:async';
+
+import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/auth/account_removal.dart';
+import 'package:daily/core/auth/apple_account.dart';
+import 'package:daily/core/auth/apple_sign_in_service.dart';
+import 'package:daily/core/auth/google_account.dart';
+import 'package:daily/core/di/app_providers.dart';
+import 'package:daily/core/localization/app_localizations.dart';
+import 'package:daily/core/notifications/notification_service.dart';
+import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/core/sync/google_drive_auth_service.dart';
+import 'package:daily/core/sync/google_drive_sync_service.dart';
+import 'package:daily/core/widgets/lock_screen_wallpaper_service.dart';
+import 'package:daily/features/events/data/app_database.dart';
+import 'package:daily/features/events/data/drift_event_repository.dart';
+import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/event_category.dart';
+import 'package:daily/features/events/domain/event_template.dart';
+import 'package:daily/features/settings/application/account_removal_service.dart';
+import 'package:daily/features/settings/presentation/interrupted_removal_gate.dart';
+import 'package:daily/features/settings/presentation/settings_page.dart';
+import 'package:daily/features/timetable/domain/timetable_term.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/fake_app_data_drive.dart';
+
+const _email = 'a@example.com';
+
+/// Called at each named step; throw to cut the action off there, or wait.
+typedef _Hook = Future<void> Function(String step);
+
+class _Auth extends FakeGoogleAuth {
+  _Auth(this.hook) : super(_email);
+  final _Hook hook;
+  @override
+  Future<GoogleDriveAccount?> connectToDrive() async {
+    await hook('google sign-in');
+    email = _email;
+    return currentAccount;
+  }
+
+  @override
+  Future<void> signOut() async {
+    await hook('google sign-out');
+    await super.signOut();
+  }
+}
+
+class _Alarms extends UnsupportedAlarmService {
+  _Alarms(this.hook);
+  final _Hook hook;
+  @override
+  Future<void> cancelAllEventAlarms() => hook('alarms');
+}
+
+class _Notifications implements NotificationService {
+  _Notifications(this.onCancel);
+  final VoidCallback onCancel;
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #cancelEventReminder) onCancel();
+    return Future<void>.value();
+  }
+}
+
+class _Events extends DriftEventRepository {
+  _Events(super.database, this.hook);
+  final _Hook hook;
+  @override
+  Future<void> clearAll() async {
+    await hook('before events');
+    await super.clearAll();
+    await hook('after events');
+  }
+}
+
+class _Settings extends SettingsRepository {
+  _Settings(this.hook, {required super.preferences});
+  final _Hook hook;
+  var resetting = false;
+
+  @override
+  Future<void> resetAll() async {
+    resetting = true;
+    try {
+      await super.resetAll();
+    } finally {
+      resetting = false;
+    }
+  }
+
+  @override
+  Future<void> clearDriveChangePageToken() async {
+    if (resetting) await hook('cursor in reset');
+    await super.clearDriveChangePageToken();
+  }
+
+  @override
+  Future<void> deleteDailyAccount() async {
+    await hook('account in reset');
+    await super.deleteDailyAccount();
+  }
+
+  @override
+  Future<void> deleteGoogleAccount() async {
+    await hook('unlink');
+    await super.deleteGoogleAccount();
+  }
+
+  @override
+  Future<void> saveAccountRemoval(AccountRemoval? removal) async {
+    await hook(removal == null ? 'forget record' : 'record');
+    await super.saveAccountRemoval(removal);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late FakeAppDataDrive drive;
+  late SharedPreferences preferences;
+  late AppDatabase database;
+  late _Hook hook;
+  late _Auth auth;
+  late _Settings settings;
+  late _Events events;
+  late GoogleDriveSyncService sync;
+  late AccountRemovalService removal;
+  late int cancelledReminders;
+  late NotificationService notifications;
+  late AlarmService alarms;
+  late AppleSignInService apple;
+
+  /// A new process on the same phone: storage stays, objects do not.
+  void start({bool signedIn = true}) {
+    Future<void> run(String step) => hook(step);
+    auth = _Auth(run);
+    if (!signedIn) auth.email = null;
+    settings = _Settings(run, preferences: preferences);
+    events = _Events(database, run);
+    notifications = _Notifications(() => cancelledReminders++);
+    alarms = _Alarms(run);
+    apple = AppleSignInService(
+      settingsRepository: settings,
+      targetPlatform: TargetPlatform.android,
+    );
+    sync = GoogleDriveSyncService(
+      driveRequestDelay: Duration.zero,
+      authService: auth,
+      eventRepository: events,
+      notificationService: notifications,
+      settingsRepository: settings,
+      httpClient: MockClient((request) async {
+        if (request.method == 'DELETE') await hook('drive');
+        return drive.handle(request);
+      }),
+      changeSyncDelay: const Duration(days: 1),
+      automaticRetryDelays: const [],
+    );
+    removal = AccountRemovalService(
+      settings: settings,
+      events: events,
+      sync: sync,
+      googleAuth: auth,
+      appleSignIn: apple,
+      notifications: notifications,
+      alarms: alarms,
+      onChanged: () {},
+    );
+  }
+
+  Future<void> stop() async {
+    await sync.stop();
+    sync.dispose();
+    removal.dispose();
+  }
+
+  Future<void> restart({bool signedIn = true}) async {
+    await stop();
+    start(signedIn: signedIn);
+  }
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      'deviceId': 'device',
+      'onboardingCompleted': true,
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(
+      appName: 'Daily',
+      packageName: 'daily',
+      version: '4.3.1',
+      buildNumber: '431',
+      buildSignature: '',
+    );
+    preferences = await SharedPreferences.getInstance();
+    database = AppDatabase.forTesting(NativeDatabase.memory());
+    drive = FakeAppDataDrive();
+    hook = (_) async {};
+    cancelledReminders = 0;
+    start();
+  });
+
+  tearDown(() async {
+    hook = (_) async {};
+    debugDefaultTargetPlatformOverride = null;
+    await stop();
+    await database.close();
+  });
+
+  Future<void> connect() async {
+    auth.email = _email;
+    await settings.saveGoogleAccount(const GoogleAccount(email: _email));
+    await sync.startListeningOnly(flushPendingChanges: false);
+    await sync.syncPendingChangesNow(restoreAfterBackup: true);
+  }
+
+  CalendarEvent event(String id) => CalendarEvent(
+    id: id,
+    title: id,
+    startAt: DateTime(2026, 9, 17, 9),
+    endAt: DateTime(2026, 9, 17, 10),
+    allDay: false,
+    colorValue: 0xff2563eb,
+    category: EventCategory.basic,
+    createdAt: DateTime.utc(2026, 9, 1),
+    updatedAt: DateTime.utc(2026, 9, 1),
+    syncStatus: 'pending',
+  );
+
+  /// Everything is backed up, so nothing is pending any more.
+  Future<void> seedAndSync() async {
+    await connect();
+    await events.save(event('one'));
+    await events.save(event('two'));
+    await settings.timetableStore.createTerm(
+      2026,
+      '2',
+      period: TimetablePeriod(
+        start: DateTime(2026, 9, 1),
+        end: DateTime(2026, 12, 21),
+      ),
+    );
+    await settings.imogiStore.add('우산');
+    await settings.eventTemplates.save(
+      EventTemplate(
+        id: 'workout',
+        name: '저녁 운동',
+        title: '운동',
+        startMinutes: 19 * 60,
+        endMinutes: 20 * 60,
+        categoryId: EventCategory.basic.id,
+        reminderMinutesBeforeList: const [10],
+      ),
+    );
+    await settings.save(settings.load().copyWith(themeMode: AppThemeMode.dark));
+    await sync.syncPendingChangesNow(restoreAfterBackup: true);
+    expect(await sync.hasPendingChanges(), isFalse);
+  }
+
+  final everything = {
+    settingsDriveFile,
+    timetableDriveFile,
+    imogiDriveFile,
+    templatesDriveFile,
+    eventDriveFile('one'),
+    eventDriveFile('two'),
+  };
+
+  Future<Set<String>> eventIds() async => {
+    for (final event in await events.allEventsForSync()) event.id,
+  };
+
+  Future<void> expectDevice({required bool data}) async {
+    expect(await eventIds(), data ? {'one', 'two'} : isEmpty);
+    expect(settings.timetableStore.terms, data ? isNotEmpty : isEmpty);
+    expect(settings.imogiStore.items, hasLength(data ? 1 : 0));
+    // Templates are kept per account, so they are hidden while unlinked.
+    final linked = settings.dailyAccount()?.googleAccount != null;
+    expect(
+      settings.eventTemplates.templates,
+      hasLength(data && linked ? 1 : 0),
+    );
+    expect(settings.load().themeMode == AppThemeMode.dark, data);
+  }
+
+  Future<void> cutOffAt(String step, {int time = 1}) async {
+    var seen = 0;
+    hook = (current) async {
+      if (current == step && ++seen == time) throw StateError('cut off');
+    };
+  }
+
+  void failWallpaper() {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          LockScreenWallpaperService.channel,
+          (_) async => throw PlatformException(code: 'reset'),
+        );
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(LockScreenWallpaperService.channel, null),
+    );
+  }
+
+  Future<void> cutOff(String step) async {
+    if (step == 'wallpaper') {
+      failWallpaper();
+    } else if (step == 'drive, third file') {
+      await cutOffAt('drive', time: 3);
+    } else {
+      await cutOffAt(step);
+    }
+  }
+
+  void repair() {
+    hook = (_) async {};
+    debugDefaultTargetPlatformOverride = null;
+  }
+
+  const deleteSteps = [
+    'drive',
+    'drive, third file',
+    'alarms',
+    'before events',
+    'after events',
+    'wallpaper',
+    'cursor in reset',
+    'account in reset',
+    'google sign-out',
+    'forget record',
+  ];
+
+  for (final step in deleteSteps) {
+    test('a withdrawal cut off at "$step" asks on the next start, and resuming '
+        'deletes everything (#1514)', () async {
+      await seedAndSync();
+      await cutOff(step);
+      await expectLater(removal.deleteAccount(), throwsA(anything));
+      // The app may also stay open, so it must ask right away.
+      expect(removal.interrupted.value?.kind, AccountRemovalKind.delete);
+
+      repair();
+      await restart();
+      expect(removal.interrupted.value?.kind, AccountRemovalKind.delete);
+      expect(removal.secretCleanupDue, isTrue);
+      await removal.settle();
+      expect(removal.interrupted.value?.kind, AccountRemovalKind.delete);
+
+      // Until it is answered, nothing goes back to Drive or looks finished.
+      final before = drive.names;
+      await expectLater(
+        sync.syncPendingChangesNow(restoreAfterBackup: true),
+        throwsA(isA<GoogleDriveSyncException>()),
+      );
+      expect(drive.names, before);
+      expect(sync.statusNotifier.value.error, isNotNull);
+      expect(sync.statusNotifier.value.message, isNot(contains('완료')));
+      expect(await sync.hasPendingChanges(), isTrue);
+
+      await removal.resume();
+      expect(drive.names, isEmpty);
+      await expectDevice(data: false);
+      expect(settings.dailyAccount(), isNull);
+      expect(auth.email, isNull);
+      expect(settings.accountRemoval, isNull);
+      expect(removal.interrupted.value, isNull);
+      expect(settings.deviceSecretCleanupPending, isTrue);
+    });
+
+    test('keeping the app after a withdrawal cut off at "$step" uploads '
+        'everything left on this device (#1514)', () async {
+      await seedAndSync();
+      await cutOff(step);
+      await expectLater(removal.deleteAccount(), throwsA(anything));
+      repair();
+      await restart();
+      final linked = settings.dailyAccount()?.googleAccount != null;
+      final left = {
+        for (final id in await eventIds()) eventDriveFile(id),
+        if (settings.timetableStore.terms.isNotEmpty) timetableDriveFile,
+        if (settings.imogiStore.items.isNotEmpty) imogiDriveFile,
+        if (settings.eventTemplates.templates.isNotEmpty) templatesDriveFile,
+      };
+
+      await removal.keepUsing();
+      expect(settings.accountRemoval, isNull);
+      expect(removal.interrupted.value, isNull);
+      expect(settings.deviceSecretCleanupPending, isFalse);
+      if (linked) await sync.syncPendingChangesNow(restoreAfterBackup: true);
+      expect(drive.names, containsAll(left));
+      if (step.startsWith('drive') || step == 'alarms') {
+        expect(drive.names, everything);
+        await expectDevice(data: true);
+      }
+      expect(sync.statusNotifier.value.error, isNull);
+      expect(await sync.hasPendingChanges(), isFalse);
+    });
+  }
+
+  test('keeping the app uploads the deletions Drive lost, so another device '
+      'cannot bring old events back (#1514)', () async {
+    await seedAndSync();
+    // A past event leaves only a deletion record; a future one keeps its row.
+    await events.save(event('past'));
+    await events.save(
+      event('future').copyWith(
+        startAt: DateTime(2099, 1, 1, 9),
+        endAt: DateTime(2099, 1, 1, 10),
+      ),
+    );
+    await sync.syncPendingChangesNow();
+    await events.delete('past');
+    await events.delete('future');
+    await sync.syncPendingChangesNow();
+    final names = {
+      ...everything,
+      eventDriveFile('past'),
+      eventDriveFile('future'),
+    };
+    expect(drive.names, names);
+    expect(await sync.hasPendingChanges(), isFalse);
+    expect((await events.deletionRecords()).map((e) => e.id), ['past']);
+    expect((await events.findById('future'))?.isDeleted, isTrue);
+    final deleted = {
+      for (final id in ['past', 'future'])
+        id: drive.payload(eventDriveFile(id)),
+    };
+
+    await cutOffAt('alarms');
+    await expectLater(removal.deleteAccount(), throwsA(anything));
+    expect(drive.names, isEmpty);
+    repair();
+    await restart();
+    await removal.keepUsing();
+    await sync.syncPendingChangesNow(restoreAfterBackup: true);
+    expect(drive.names, names);
+    for (final id in deleted.keys) {
+      final file = drive.payload(eventDriveFile(id));
+      expect(file['event'], deleted[id]!['event']);
+      expect(file['deletion'], deleted[id]!['deletion']);
+    }
+    expect(await sync.hasPendingChanges(), isFalse);
+  });
+
+  test('keeping the app while Drive is unreachable leaves everything pending, '
+      'so a logout warns (#1514)', () async {
+    await seedAndSync();
+    await cutOffAt('drive', time: 3);
+    await expectLater(removal.deleteAccount(), throwsA(anything));
+    repair();
+    await restart();
+    drive.intercept = (_) => http.Response('', 503);
+    await removal.keepUsing();
+    await expectLater(sync.syncPendingChangesNow(), throwsA(anything));
+    expect(await sync.hasPendingChanges(), isTrue);
+    drive.intercept = null;
+    await sync.syncPendingChangesNow(restoreAfterBackup: true);
+    expect(drive.names, everything);
+  });
+
+  test('a withdrawal that cannot start on Drive changes nothing and asks '
+      'nothing (#847, #1514)', () async {
+    await seedAndSync();
+    drive.intercept = (_) => http.Response('', 503);
+    await expectLater(removal.deleteAccount(), throwsA(anything));
+    drive.intercept = null;
+    expect(removal.interrupted.value, isNull);
+    expect(settings.accountRemoval, isNull);
+    expect(settings.deviceSecretCleanupPending, isFalse);
+    expect(cancelledReminders, 0);
+    expect(drive.names, everything);
+    await expectDevice(data: true);
+  });
+
+  test('a failed Drive deletion keeps the events and their reminders '
+      '(#847, #1514)', () async {
+    await seedAndSync();
+    await cutOffAt('drive');
+    await expectLater(removal.deleteAccount(), throwsA(anything));
+    expect(cancelledReminders, 0);
+    await expectDevice(data: true);
+  });
+
+  test('nothing is deleted when the record cannot be stored (#1514)', () async {
+    await seedAndSync();
+    await cutOffAt('record');
+    await expectLater(removal.deleteAccount(), throwsA(anything));
+    expect(drive.names, everything);
+    await expectDevice(data: true);
+    await cutOffAt('record');
+    await expectLater(removal.logout(), throwsA(anything));
+    await cutOffAt('record');
+    await expectLater(
+      removal.disconnectGoogle(deleteBackup: true),
+      throwsA(anything),
+    );
+    expect(drive.names, everything);
+    await expectDevice(data: true);
+  });
+
+  for (final step in ['drive', 'drive, third file', 'unlink']) {
+    for (final resume in [true, false]) {
+      test('unlinking cut off at "$step": ${resume ? 'resume' : 'keep using'} '
+          '(#1514)', () async {
+        await seedAndSync();
+        await cutOff(step);
+        await expectLater(
+          removal.disconnectGoogle(deleteBackup: true),
+          throwsA(anything),
+        );
+        repair();
+        // Google is already signed out once the backup is gone.
+        await restart(signedIn: step != 'unlink');
+        await removal.settle();
+        expect(removal.interrupted.value?.kind, AccountRemovalKind.disconnect);
+        expect(removal.secretCleanupDue, isFalse);
+
+        if (resume) {
+          await removal.resume();
+          expect(drive.names, isEmpty);
+          expect(settings.dailyAccount()?.googleAccount, isNull);
+        } else {
+          await removal.keepUsing();
+          if (step == 'unlink') auth.email = _email;
+          await sync.syncPendingChangesNow(restoreAfterBackup: true);
+          expect(drive.names, everything);
+          expect(settings.dailyAccount()?.googleAccount, isNotNull);
+        }
+        expect(settings.accountRemoval, isNull);
+        expect(removal.interrupted.value, isNull);
+        await expectDevice(data: true);
+      });
+    }
+  }
+
+  test('unlinking cut off after the account is gone needs no answer '
+      '(#1514)', () async {
+    await seedAndSync();
+    await cutOffAt('forget record');
+    await expectLater(
+      removal.disconnectGoogle(deleteBackup: true),
+      throwsA(anything),
+    );
+    repair();
+    await restart(signedIn: false);
+    await removal.settle();
+    expect(removal.interrupted.value, isNull);
+    expect(settings.accountRemoval, isNull);
+    await connect();
+    expect(drive.names, everything);
+  });
+
+  for (final step in [
+    'alarms',
+    'before events',
+    'after events',
+    'wallpaper',
+    'cursor in reset',
+    'account in reset',
+    'forget record',
+  ]) {
+    test('after a logout cut off at "$step" the same account gets everything '
+        'back (#1514)', () async {
+      await seedAndSync();
+      await cutOff(step);
+      await expectLater(removal.logout(), throwsA(anything));
+      repair();
+      await restart(signedIn: false);
+      // It keeps the backup, so there is nothing to ask.
+      expect(removal.interrupted.value, isNull);
+      expect(removal.secretCleanupDue, isTrue);
+      await removal.settle();
+      expect(settings.accountRemoval, isNull);
+
+      await connect();
+      await expectDevice(data: true);
+      expect(drive.names, everything);
+    });
+  }
+
+  // ---- Screens ----
+
+  // The database answers outside the fake clock.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  late ProviderContainer container;
+
+  Widget app({required bool page}) => UncontrolledProviderScope(
+    container: container,
+    child: MaterialApp(
+      key: ValueKey(page),
+      locale: const Locale('ko'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (context, child) => InterruptedRemovalGate(child: child!),
+      home: page
+          ? Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsPage.account(),
+                  ),
+                ),
+                child: const Text('열기'),
+              ),
+            )
+          : const SizedBox(),
+    ),
+  );
+
+  Future<void> openAccount(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    container = ProviderContainer(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(settings),
+        eventRepositoryProvider.overrideWithValue(events),
+        notificationServiceProvider.overrideWithValue(notifications),
+        alarmServiceProvider.overrideWithValue(alarms),
+        googleDriveAuthServiceProvider.overrideWithValue(auth),
+        googleDriveSyncServiceProvider.overrideWithValue(sync),
+        appleSignInServiceProvider.overrideWithValue(apple),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(app(page: true));
+    await tester.tap(find.text('열기'));
+    await settle(tester);
+  }
+
+  /// Holds the running action at [step] until the returned future is completed.
+  Completer<void> holdAt(String step) {
+    final release = Completer<void>();
+    hook = (current) async {
+      if (current == step) await release.future;
+    };
+    return release;
+  }
+
+  Future<void> press(WidgetTester tester, String action) async {
+    final (button, confirm) = switch (action) {
+      'withdraw' => ('Daily 계정 탈퇴', 'Daily 계정 탈퇴'),
+      'logout' => ('로그아웃', '로그아웃'),
+      'unlink' => ('Google 연동 해지', '백업 삭제 후 해제'),
+      _ => ('Google로 계속', null),
+    };
+    await tester.tap(find.text(button).last);
+    await settle(tester);
+    if (confirm == null) return;
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(confirm),
+          )
+          .last,
+    );
+    await settle(tester);
+  }
+
+  Future<bool> tryLeave(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    return find.byType(SettingsPage).evaluate().isEmpty;
+  }
+
+  const pageSteps = {
+    'withdraw': [
+      'record',
+      'drive',
+      'alarms',
+      'before events',
+      'after events',
+      'cursor in reset',
+      'account in reset',
+      'google sign-out',
+      'forget record',
+    ],
+    'logout': [
+      'record',
+      'alarms',
+      'google sign-out',
+      'before events',
+      'after events',
+      'cursor in reset',
+      'account in reset',
+      'forget record',
+    ],
+    'unlink': ['record', 'drive', 'google sign-out', 'unlink', 'forget record'],
+    'connect': ['google sign-in'],
+  };
+
+  for (final MapEntry(key: action, value: steps) in pageSteps.entries) {
+    for (final step in steps) {
+      testWidgets('$action finishes when its screen closes at "$step" '
+          '(#1514)', (tester) async {
+        await tester.runAsync(() async {
+          await seedAndSync();
+          if (action == 'connect') {
+            await settings.deleteGoogleAccount();
+            await auth.signOut();
+          }
+        });
+        await openAccount(tester);
+        final release = holdAt(step);
+        await press(tester, action);
+
+        // Back does nothing meanwhile, except during the browser sign-in.
+        expect(await tryLeave(tester), action == 'connect');
+        await tester.pumpWidget(app(page: false));
+        expect(find.byType(SettingsPage), findsNothing);
+        release.complete();
+        await settle(tester);
+
+        expect(tester.takeException(), isNull);
+        expect(settings.accountRemoval, isNull);
+        final linked = settings.dailyAccount()?.googleAccount != null;
+        expect(linked, action == 'connect');
+        await tester.runAsync(() async {
+          await expectDevice(data: action == 'connect' || action == 'unlink');
+        });
+        expect(
+          drive.names,
+          action == 'withdraw' || action == 'unlink' ? isEmpty : everything,
+        );
+        if (action == 'connect') {
+          expect(sync.statusNotifier.value.lastSyncedAt, isNotNull);
+          expect(
+            container.read(appSettingsProvider).themeMode,
+            AppThemeMode.dark,
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+  }
+
+  testWidgets('without Google, a logout warns first; cancelling leaves no '
+      'trace and confirming finishes although the screen closes '
+      '(#1514, #1552)', (tester) async {
+    await tester.runAsync(() async {
+      await seedAndSync();
+      await settings.deleteGoogleAccount();
+      await auth.signOut();
+      await settings.saveAppleAccount(
+        const AppleAccount(userIdentifier: 'apple-user'),
+      );
+    });
+    await openAccount(tester);
+    final steps = <String>[];
+    hook = (step) async => steps.add(step);
+
+    await tester.tap(find.text('로그아웃'));
+    await settle(tester);
+    expect(find.textContaining('지금 일정은 백업되지 않아요'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await settle(tester);
+    expect(steps, isEmpty);
+    expect(settings.accountRemoval, isNull);
+    expect(settings.deviceSecretCleanupPending, isFalse);
+    expect(settings.appleAccount(), isNotNull);
+    await tester.runAsync(() => expectDevice(data: true));
+
+    final release = holdAt('after events');
+    await tester.tap(find.text('로그아웃'));
+    await settle(tester);
+    await tester.tap(find.text('백업 없이 로그아웃'));
+    await settle(tester);
+    expect(settings.accountRemoval?.kind, AccountRemovalKind.logout);
+    expect(await tryLeave(tester), isFalse);
+    await tester.pumpWidget(app(page: false));
+    release.complete();
+    await settle(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(settings.accountRemoval, isNull);
+    expect(settings.dailyAccount(), isNull);
+    await tester.runAsync(() => expectDevice(data: false));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final action in ['withdraw', 'logout', 'unlink']) {
+    testWidgets('$action that fails before deleting lets the user leave again '
+        '(#1514)', (tester) async {
+      await tester.runAsync(seedAndSync);
+      await openAccount(tester);
+      await cutOffAt('record');
+      await press(tester, action);
+      expect(find.byType(InterruptedRemovalGate), findsOneWidget);
+      expect(find.text('계속 사용'), findsNothing);
+      expect(await tryLeave(tester), isTrue);
+      await tester.runAsync(() => expectDevice(data: true));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('a withdrawal that fails midway asks at once, shows a failed '
+      'retry, and keeps the app on request (#1514)', (tester) async {
+    await tester.runAsync(seedAndSync);
+    await openAccount(tester);
+    hook = (step) async {
+      if (step == 'drive') throw StateError('offline');
+    };
+    await press(tester, 'withdraw');
+    expect(find.text('탈퇴가 끝나지 않았어요'), findsOneWidget);
+
+    await tester.tap(find.text('이어서 탈퇴'));
+    await settle(tester);
+    expect(find.textContaining('마치지 못했어요'), findsOneWidget);
+
+    hook = (_) async {};
+    await tester.tap(find.text('계속 사용'));
+    await settle(tester);
+    expect(find.text('탈퇴가 끝나지 않았어요'), findsNothing);
+    expect(settings.accountRemoval, isNull);
+    expect(drive.names, everything);
+    expect(await tryLeave(tester), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

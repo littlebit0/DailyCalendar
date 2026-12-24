@@ -12,6 +12,7 @@ import '../core/alarms/alarm_service.dart';
 import '../core/lms/lms_controller.dart';
 import '../core/analytics/product_analytics.dart';
 import '../core/analytics/startup_milestones.dart';
+import '../core/auth/account_removal.dart';
 import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
@@ -25,6 +26,8 @@ import '../features/calendar/presentation/month_calendar_page.dart';
 import '../features/onboarding/presentation/analytics_consent_page.dart';
 import '../features/onboarding/presentation/welcome_page.dart';
 import '../features/settings/presentation/academic_profile_page.dart';
+import '../features/settings/application/account_removal_service.dart';
+import '../features/settings/presentation/interrupted_removal_gate.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/onboarding/presentation/update_features_gate.dart';
 import '../core/weather/weather_widgets.dart';
@@ -93,7 +96,9 @@ class DailyApp extends ConsumerWidget {
           AppThemeMode.dark => ThemeMode.dark,
         },
         builder: (context, child) {
-          var content = child ?? const SizedBox.shrink();
+          Widget content = InterruptedRemovalGate(
+            child: child ?? const SizedBox.shrink(),
+          );
           if (settings.onboardingCompleted) {
             content = _AppLockGate(
               enabled: settings.appLockEnabled,
@@ -177,8 +182,8 @@ bool shouldAutomaticallyRequestBiometrics(
 
 /// Finishes a logout or reset that left school logins or the Siri log behind.
 /// It sits above every screen, so it also runs on the welcome screen a reset
-/// leads to. Only with no account: a login saved after signing in again is
-/// kept.
+/// leads to. With an account it runs only for a removal that was cut off: a
+/// login saved after signing in again is kept.
 class _DeviceCleanupRetry extends ConsumerStatefulWidget {
   const _DeviceCleanupRetry({required this.child});
 
@@ -198,14 +203,16 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
   void initState() {
     super.initState();
     final settings = ref.read(settingsRepositoryProvider);
-    if (!settings.deviceSecretCleanupPending ||
-        settings.dailyAccount() != null) {
+    final removal = ref.read(accountRemovalServiceProvider);
+    if (!removal.secretCleanupDue) {
+      unawaited(removal.settle().catchError((_) {}));
       return;
     }
     final lms = ref.read(lmsControllerProvider);
     unawaited(
       Future(() async {
         final cleared = await clearDeviceSecretsAndLogs(settings, lms);
+        if (cleared) await removal.settle().catchError((_) {});
         if (cleared || !mounted) return;
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
@@ -1076,6 +1083,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
   bool _academicRefreshSkippedLms = false;
   ValueNotifier<int>? _settingsRevisionNotifier;
   VoidCallback? _settingsRevisionListener;
+  late final ValueNotifier<AccountRemoval?> _interruptedRemoval;
   late final CoalescingRunner _siriChangeRunner = CoalescingRunner(() {
     final showFailure = _siriShowFailure;
     _siriShowFailure = false;
@@ -1126,6 +1134,18 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
     _refreshCalendarWidgets();
     _connectErrorReports();
+    _interruptedRemoval = ref.read(accountRemovalServiceProvider).interrupted
+      ..addListener(_rebuildSchedulesAfterRemoval);
+  }
+
+  /// A withdrawal cancels every reminder and alarm before it deletes the events.
+  /// When the user keeps the app instead, the events left need them again.
+  void _rebuildSchedulesAfterRemoval() {
+    if (_interruptedRemoval.value != null ||
+        !ref.read(settingsRepositoryProvider).load().onboardingCompleted) {
+      return;
+    }
+    unawaited(_startLocalNotificationServices());
   }
 
   void _connectErrorReports() {
@@ -1167,6 +1187,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       ?..authorizationHeaders = null
       ..integrations = null;
     _driveSync?.onSyncFailure = null;
+    _interruptedRemoval.removeListener(_rebuildSchedulesAfterRemoval);
     WidgetsBinding.instance.removeObserver(this);
     _lmsController.setForeground(false);
     if (_siriEventChangesSupported) {

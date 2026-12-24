@@ -1,4 +1,3 @@
-import '../../../core/notifications/recoverable_notification_service.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -11,6 +10,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/auth/account_removal.dart';
 import '../../../core/auth/apple_account.dart';
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/platform/app_build_identity.dart';
@@ -33,6 +33,7 @@ import '../../../core/theme/daily_ui.dart';
 import '../../events/presentation/event_templates_page.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/domain/event_category.dart';
+import '../application/account_removal_service.dart';
 import 'calendar_import_page.dart';
 import 'academic_management_page.dart';
 import 'academic_profile_page.dart';
@@ -147,7 +148,6 @@ class SettingsPage extends ConsumerStatefulWidget {
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   static const _accountActionTimeout = Duration(seconds: 10);
   static const _logoutAccountReserve = Duration(seconds: 3);
-  static const _resetNotificationCleanupTimeout = Duration(seconds: 3);
   static const _windowsSettingsPersistenceDelay = Duration(milliseconds: 240);
 
   final _apiKeyController = TextEditingController();
@@ -156,7 +156,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   // The sync error shown in _syncMessage; a later successful sync clears it.
   ({DateTime at, String message})? _syncError;
   late final ValueNotifier<GoogleDriveSyncStatus> _driveSyncStatus;
+  late final ValueNotifier<AccountRemoval?> _interruptedRemoval;
   var _syncBusy = false;
+  // Leaving in the middle of a withdrawal, logout or unlinking is blocked.
+  var _removingAccount = false;
   var _appleMessage = '';
   var _appleBusy = false;
   var _bugReportBusy = false;
@@ -200,6 +203,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       );
     });
     _appVersionInfo = _loadAppVersionInfo();
+    // An interrupted removal is settled above this screen; show its result.
+    _interruptedRemoval = ref.read(accountRemovalServiceProvider).interrupted
+      ..addListener(_reloadAccount);
     _driveSyncStatus = ref.read(googleDriveSyncServiceProvider).statusNotifier
       ..addListener(_clearSyncErrorAfterLaterSuccess);
     // The saved account is local state, so it is shown before any provider
@@ -284,8 +290,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   void dispose() {
     _driveSyncStatus.removeListener(_clearSyncErrorAfterLaterSuccess);
+    _interruptedRemoval.removeListener(_reloadAccount);
     _apiKeyController.dispose();
     super.dispose();
+  }
+
+  void _reloadAccount() {
+    if (!mounted || _interruptedRemoval.value != null) return;
+    setState(() {
+      _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
+      _syncMessage = '';
+    });
   }
 
   void _clearSyncErrorAfterLaterSuccess() {
@@ -351,7 +366,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _SettingsDestination.about => context.tr('앱 정보 및 지원'),
       null => context.tr('설정'),
     };
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: DailyUi.pageBackground(context),
       appBar: DailyNavigationBar(title: pageTitle),
       body: ColoredBox(
@@ -1402,6 +1417,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ),
       ),
     );
+    return PopScope(canPop: !_removingAccount, child: page);
   }
 
   void _openDestination(_SettingsDestination destination) {
@@ -2459,6 +2475,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _connectGoogleDrive() async {
+    // ref is unusable once this screen is closed, for example while the browser
+    // sign-in is open; the account must still be saved and synced.
+    final settingsRepository = ref.read(settingsRepositoryProvider);
+    final appSettings = ref.read(appSettingsProvider.notifier);
+    final authService = ref.read(googleDriveAuthServiceProvider);
+    final syncService = ref.read(googleDriveSyncServiceProvider);
     final attempt = ++_googleDriveConnectAttempt;
     _activeGoogleDriveConnectAttempt = attempt;
     setState(() {
@@ -2466,7 +2488,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _syncMessage = '';
     });
     try {
-      final authService = ref.read(googleDriveAuthServiceProvider);
       final account = await authService.connectToDrive();
       if (!_isCurrentGoogleDriveConnectAttempt(attempt)) {
         return;
@@ -2474,18 +2495,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (account == null) {
         return;
       }
-      await ref
-          .read(settingsRepositoryProvider)
-          .saveGoogleAccount(
-            GoogleAccount(
-              email: account.email,
-              displayName: account.displayName,
-            ),
-          );
+      await settingsRepository.saveGoogleAccount(
+        GoogleAccount(email: account.email, displayName: account.displayName),
+      );
+      appSettings.state = settingsRepository.load();
       if (mounted) {
-        ref.read(appSettingsProvider.notifier).state = ref
-            .read(settingsRepositoryProvider)
-            .load();
         // The rejected connection was replaced by this login.
         _driveSyncStatus.value = _driveSyncStatus.value.copyWith(
           reconnectRequired: false,
@@ -2493,10 +2507,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         // Signed in: show the session even if the first sync below fails.
         setState(() {
           _googleDriveAccount = account;
-          _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
+          _dailyAccount = settingsRepository.dailyAccount();
         });
       }
-      final syncService = ref.read(googleDriveSyncServiceProvider);
       await syncService.startListeningOnly(flushPendingChanges: false);
       if (!_isCurrentGoogleDriveConnectAttempt(attempt)) {
         return;
@@ -2508,15 +2521,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (!_isCurrentGoogleDriveConnectAttempt(attempt)) {
         return;
       }
+      appSettings.state = settingsRepository.load();
       if (!mounted) {
         return;
       }
-      ref.read(appSettingsProvider.notifier).state = ref
-          .read(settingsRepositoryProvider)
-          .load();
       setState(() {
         _googleDriveAccount = account;
-        _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
+        _dailyAccount = settingsRepository.dailyAccount();
         _syncMessage = context.tr('Google Drive에 연결했어요.');
       });
       await offerAcademicProfile(context, ref);
@@ -2665,38 +2676,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ],
       ),
     );
-    if (deleteBackup == null) {
+    if (deleteBackup == null || !mounted) {
       return;
     }
 
-    setState(() {
-      _syncBusy = true;
-      _syncMessage = '';
-    });
+    final removal = ref.read(accountRemovalServiceProvider);
+    _startAccountRemoval();
     try {
-      if (deleteBackup) {
-        await ref
-            .read(googleDriveSyncServiceProvider)
-            .deleteCloudBackup(
-              promptIfNecessary:
-                  defaultTargetPlatform != TargetPlatform.android,
-            );
-      }
-      try {
-        await ref.read(googleDriveAuthServiceProvider).signOut();
-      } on Object {
-        // Local provider unlink must remain available even if the platform
-        // cannot clear its cached Google session.
-      }
-      await ref.read(settingsRepositoryProvider).deleteGoogleAccount();
+      await removal.disconnectGoogle(deleteBackup: deleteBackup);
       // A report draft written under the unlinked account must not follow the
       // next account that is linked on this screen.
       _unsentBugReportDraft = null;
       _unsentBugReportEmail = null;
       if (mounted) {
-        ref.read(appSettingsProvider.notifier).state = ref
-            .read(settingsRepositoryProvider)
-            .load();
         setState(() {
           _googleDriveAccount = null;
           _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
@@ -2710,10 +2702,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         setState(() => _syncMessage = _googleAccountErrorMessage(error));
       }
     } finally {
-      if (mounted) {
-        setState(() => _syncBusy = false);
-      }
+      _endAccountRemoval();
     }
+  }
+
+  void _startAccountRemoval() => setState(() {
+    _removingAccount = true;
+    _syncBusy = true;
+    _syncMessage = '';
+    _appleMessage = '';
+  });
+
+  void _endAccountRemoval() {
+    _removingAccount = false;
+    _syncBusy = false;
+    if (mounted) setState(() {});
   }
 
   Future<void> _logoutAccount() async {
@@ -2759,13 +2762,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
 
-    setState(() {
-      _syncBusy = true;
-      _syncMessage = '';
-      _appleMessage = '';
-    });
+    final removal = ref.read(accountRemovalServiceProvider);
+    _startAccountRemoval();
     try {
-      final events = await ref.read(eventRepositoryProvider).allEventsForSync();
       final backupCompleted =
           !hasGoogleAccount ||
           await _tryFlushPendingBeforeLogout(Stopwatch()..start());
@@ -2774,26 +2773,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return;
       }
 
-      await ref.read(googleDriveSyncServiceProvider).stop();
-      await _tryCancelNotificationsBeforeReset(events);
-      await ref.read(alarmServiceProvider).cancelAllEventAlarms();
-      try {
-        await ref.read(googleDriveAuthServiceProvider).signOut();
-      } on Object {
-        // Local logout must still complete if a provider token cannot be cleared.
-      }
-      try {
-        await ref.read(appleSignInServiceProvider).signOut();
-      } on Object {
-        // Apple has no remote logout endpoint; local cleanup continues.
-      }
-      await ref.read(eventRepositoryProvider).clearAll();
-      await ref.read(settingsRepositoryProvider).resetAll();
-      await _requestDeviceSecretCleanup();
-      ref.read(appSettingsProvider.notifier).state = AppSettings();
-      unawaited(
-        ref.read(calendarWidgetServiceProvider).refresh().catchError((_) {}),
-      );
+      await removal.logout(onNotificationsLeft: _showNotificationsLeft);
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
@@ -2802,22 +2782,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         setState(() => _syncMessage = _googleAccountErrorMessage(error));
       }
     } finally {
-      if (mounted) {
-        setState(() => _syncBusy = false);
-      }
-    }
-  }
-
-  /// Marks the saved school logins and the Siri log for deletion. The app
-  /// root deletes them once the fresh settings are published, so neither a
-  /// failure nor this screen closing can stop the logout or reset.
-  Future<void> _requestDeviceSecretCleanup() async {
-    try {
-      await ref
-          .read(settingsRepositoryProvider)
-          .setDeviceSecretCleanupPending(true);
-    } on Object {
-      // Nothing else can be done here; the account is already removed.
+      _endAccountRemoval();
     }
   }
 
@@ -2848,9 +2813,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _deleteAccount() async {
-    final authService = ref.read(googleDriveAuthServiceProvider);
     final dailyAccount = _dailyAccount;
-    final hasGoogleAccount = dailyAccount?.googleAccount != null;
     final hasDailyAccount = dailyAccount?.hasProviders ?? false;
     final title = context.tr(hasDailyAccount ? 'Daily 계정 탈퇴' : '로컬 데이터 초기화');
     final content = hasDailyAccount
@@ -2877,39 +2840,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ],
       ),
     );
-    if (confirmed != true) {
+    if (confirmed != true || !mounted) {
       return;
     }
 
-    setState(() {
-      _syncBusy = true;
-      _syncMessage = '';
-    });
+    final removal = ref.read(accountRemovalServiceProvider);
+    _startAccountRemoval();
     try {
-      final events = await ref.read(eventRepositoryProvider).allEventsForSync();
-      // The remote step can fail (offline). It runs first so a failure leaves
-      // the kept events with their reminders and alarms.
-      if (hasGoogleAccount) {
-        await ref
-            .read(googleDriveSyncServiceProvider)
-            .deleteCloudBackup(
-              promptIfNecessary:
-                  defaultTargetPlatform != TargetPlatform.android,
-            );
-      }
-      await _tryCancelNotificationsBeforeReset(events);
-      await ref.read(alarmServiceProvider).cancelAllEventAlarms();
-      await ref.read(eventRepositoryProvider).clearAll();
-      await ref.read(settingsRepositoryProvider).resetAll();
-      if (hasGoogleAccount) {
-        await authService.signOut();
-      }
-      await ref.read(appleSignInServiceProvider).signOut();
-      await _requestDeviceSecretCleanup();
-      ref.read(appSettingsProvider.notifier).state = AppSettings();
-      unawaited(
-        ref.read(calendarWidgetServiceProvider).refresh().catchError((_) {}),
-      );
+      await removal.deleteAccount(onNotificationsLeft: _showNotificationsLeft);
       if (mounted) {
         setState(() {
           _appleAccount = null;
@@ -2926,37 +2864,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         setState(() => _syncMessage = _googleAccountErrorMessage(error));
       }
     } finally {
-      if (mounted) {
-        setState(() => _syncBusy = false);
-      }
+      _endAccountRemoval();
     }
   }
 
-  Future<void> _tryCancelNotificationsBeforeReset(
-    List<CalendarEvent> events,
-  ) async {
-    final service = ref.read(notificationServiceProvider);
-    final recovery = service is RecoverableNotificationService
-        ? service
-        : RecoverableNotificationService(
-            service,
-            ref.read(settingsRepositoryProvider),
-          );
-    final completed = await recovery.prepareForReset(
-      events,
-      timeout: _resetNotificationCleanupTimeout,
-    );
-    if (!completed && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr(
-              '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.',
-            ),
+  void _showNotificationsLeft() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr(
+            '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.',
           ),
         ),
-      );
-    }
+      ),
+    );
   }
 
   Future<bool> _tryFlushPendingBeforeLogout(Stopwatch stopwatch) async {
@@ -2966,13 +2888,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return false;
     }
     try {
-      await ref
-          .read(googleDriveSyncServiceProvider)
+      final sync = ref.read(googleDriveSyncServiceProvider);
+      await sync
           .syncPendingChangesNow(promptIfNecessary: false)
           .timeout(syncBudget);
-      return !await ref
-          .read(googleDriveSyncServiceProvider)
-          .hasPendingChanges();
+      return !await sync.hasPendingChanges();
     } on Object {
       return false;
     }

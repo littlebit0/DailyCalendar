@@ -284,4 +284,28 @@ void main() {
       expect(all.requests.toSet().containsAll(limitedRequests), isTrue);
     });
   }
+
+  test('keeping the app after a withdrawal cancelled every reminder sets the '
+      'same requests again within the limit (#1514, #1314)', () async {
+    final app = await _App.create();
+    for (var day = 1; day <= 70; day++) {
+      app.put(_event('single-$day', _day(day), reminders: [10]));
+    }
+    app.put(_event('daily', _day(1), reminders: [10], recurrence: _daily));
+    app.put(_event('dday', _day(20), dday: true));
+    await app.start();
+    final before = app.requests;
+    expect(before, hasLength(_limit));
+
+    expect(
+      await app.service.prepareForReset([...app.repository.events.values]),
+      isTrue,
+    );
+    expect(app.pending, isEmpty);
+
+    // The app's schedule rebuild after the user chose to keep using it.
+    await app.start();
+    expect(app.requests, before);
+    expect(app.peak, _limit);
+  });
 }

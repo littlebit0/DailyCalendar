@@ -190,6 +190,23 @@ Map<String, Map<String, String>> get debugTranslations => _translations;
 
 const Map<String, Map<String, String>> _translations = {
   'en': {
+    '탈퇴가 끝나지 않았어요': 'Account deletion is not finished',
+    '연동 해지가 끝나지 않았어요': 'Disconnecting is not finished',
+    'Drive 백업을 지우다가 멈췄어요. 이어서 탈퇴하면 남은 백업과 이 기기의 일정, 설정이 모두 지워져요.':
+        'Deleting the Drive backup stopped partway. If you finish deleting your account, the rest of the backup and all events and settings on this device are deleted.',
+    'Drive 백업을 지우다가 멈췄어요. 이어서 해지하면 남은 백업과 Google 연동이 지워지고, 이 기기의 일정은 남아요.':
+        'Deleting the Drive backup stopped partway. If you finish disconnecting, the rest of the backup and the Google connection are removed. Events on this device stay.',
+    '계속 사용하면 이 기기에 남은 자료를 Drive에 모두 다시 올려요.':
+        'If you keep using Daily, everything left on this device is uploaded to Drive again.',
+    '마치지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
+        'Could not finish. Check your internet connection and try again.',
+    '계속 사용': 'Keep Using',
+    '이어서 탈퇴': 'Finish Deleting',
+    '이어서 해지': 'Finish Disconnecting',
+    '탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.':
+        'Sync is paused because account deletion or disconnecting is not finished.',
+    '계정 처리 기록을 저장하지 못했어요. 다시 시도해 주세요.':
+        'Could not save the account action. Please try again.',
     'ID': 'ID',
     '학교 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
         'Could not connect to the school server. Check your internet connection and try again.',
@@ -1629,6 +1646,21 @@ const Map<String, Map<String, String>> _translations = {
     'PIN을 4자리 이상 입력해 주세요.': 'Enter a PIN with at least 4 digits.',
   },
   'ja': {
+    '탈퇴가 끝나지 않았어요': '退会が完了していません',
+    '연동 해지가 끝나지 않았어요': '連携の解除が完了していません',
+    'Drive 백업을 지우다가 멈췄어요. 이어서 탈퇴하면 남은 백업과 이 기기의 일정, 설정이 모두 지워져요.':
+        'Driveのバックアップを削除している途中で止まりました。退会を続けると、残りのバックアップとこのデバイスの予定、設定がすべて削除されます。',
+    'Drive 백업을 지우다가 멈췄어요. 이어서 해지하면 남은 백업과 Google 연동이 지워지고, 이 기기의 일정은 남아요.':
+        'Driveのバックアップを削除している途中で止まりました。解除を続けると、残りのバックアップとGoogle連携が削除されます。このデバイスの予定は残ります。',
+    '계속 사용하면 이 기기에 남은 자료를 Drive에 모두 다시 올려요.':
+        'このまま使うと、このデバイスに残っているデータをすべてDriveに再アップロードします。',
+    '마치지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
+        '完了できませんでした。インターネット接続を確認して、もう一度お試しください。',
+    '계속 사용': 'このまま使う',
+    '이어서 탈퇴': '退会を続ける',
+    '이어서 해지': '解除を続ける',
+    '탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.': '退会または連携の解除が完了していないため、同期を停止しました。',
+    '계정 처리 기록을 저장하지 못했어요. 다시 시도해 주세요.': 'アカウント処理の記録を保存できませんでした。もう一度お試しください。',
     'ID': 'ID',
     '학교 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
         '学校のサーバーに接続できませんでした。インターネット接続を確認して、もう一度お試しください。',
@@ -2937,6 +2969,19 @@ const Map<String, Map<String, String>> _translations = {
     'PIN을 4자리 이상 입력해 주세요.': '4桁以上のPINを入力してください。',
   },
   'zh_Hant': {
+    '탈퇴가 끝나지 않았어요': '帳號退出尚未完成',
+    '연동 해지가 끝나지 않았어요': '解除連結尚未完成',
+    'Drive 백업을 지우다가 멈췄어요. 이어서 탈퇴하면 남은 백업과 이 기기의 일정, 설정이 모두 지워져요.':
+        '刪除 Drive 備份時中斷了。若繼續退出，剩餘的備份以及此裝置上的行程與設定都會刪除。',
+    'Drive 백업을 지우다가 멈췄어요. 이어서 해지하면 남은 백업과 Google 연동이 지워지고, 이 기기의 일정은 남아요.':
+        '刪除 Drive 備份時中斷了。若繼續解除，剩餘的備份與 Google 連結會移除，此裝置上的行程會保留。',
+    '계속 사용하면 이 기기에 남은 자료를 Drive에 모두 다시 올려요.': '若繼續使用，會將此裝置上剩餘的資料全部重新上傳到 Drive。',
+    '마치지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.': '無法完成。請檢查網路連線後再試一次。',
+    '계속 사용': '繼續使用',
+    '이어서 탈퇴': '繼續退出',
+    '이어서 해지': '繼續解除',
+    '탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.': '帳號退出或解除連結尚未完成，因此已暫停同步。',
+    '계정 처리 기록을 저장하지 못했어요. 다시 시도해 주세요.': '無法儲存帳號處理記錄。請再試一次。',
     'ID': 'ID',
     '학교 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.': '無法連線到學校的伺服器。請確認網路連線後再試一次。',
     '학교 로그인 확인이 너무 오래 걸렸어요. 잠시 후 다시 시도해 주세요.': '確認學校登入花了太長時間。請稍後再試一次。',

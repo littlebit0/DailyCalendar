@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../auth/account_removal.dart';
 import '../auth/apple_account.dart';
 import '../auth/daily_account.dart';
 import '../auth/google_account.dart';
@@ -69,6 +70,24 @@ class SettingsRepository {
     await _preferences.reload();
     if (!success || _preferences.getString(_notificationCleanupKey) != value) {
       throw StateError('알림 정리 기록을 저장하지 못했습니다. 다시 시도해 주세요.');
+    }
+  }
+
+  static const _accountRemovalKey = 'accountRemoval.v1';
+
+  /// The withdrawal, logout or unlinking that has started and not finished.
+  /// It survives [resetAll] so one that is cut off there is still known.
+  AccountRemoval? get accountRemoval =>
+      AccountRemoval.decode(_preferences.getString(_accountRemovalKey));
+
+  Future<void> saveAccountRemoval(AccountRemoval? removal) async {
+    final value = removal?.encode();
+    final success = value == null
+        ? await _preferences.remove(_accountRemovalKey)
+        : await _preferences.setString(_accountRemovalKey, value);
+    await _preferences.reload();
+    if (!success || _preferences.getString(_accountRemovalKey) != value) {
+      throw StateError('계정 처리 기록을 저장하지 못했어요. 다시 시도해 주세요.');
     }
   }
 

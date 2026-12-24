@@ -79,6 +79,9 @@ abstract interface class EventSyncMaintenance {
   Future<void> mergeDeletionRecords(Iterable<EventDeletion> records);
   Future<void> compactDeletedEvents(DateTime now);
   Future<void> markDeletionSynced(EventDeletion deletion);
+
+  /// Marks every deletion record for upload again, whatever account it is of.
+  Future<void> requeueDeletions();
 }
 
 /// Device-local copy of Drive event files. An entry is the exact content of
