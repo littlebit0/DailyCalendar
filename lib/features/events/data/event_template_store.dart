@@ -259,6 +259,24 @@ class EventTemplateStore extends ChangeNotifier {
     await _write(all, owner, merged, pending: pending);
   });
 
+  /// Marks the current account's templates for upload because Drive has no
+  /// template file. An empty or unreadable bucket is left alone.
+  Future<void> markMissingFromDrive({VoidCallback? validateSession}) =>
+      _enqueue(() async {
+        validateSession?.call();
+        final Map<String, Object?> all;
+        final owner = _owner;
+        final ({SettingsSyncDocument document, bool pending}) bucket;
+        try {
+          all = _readAll();
+          bucket = _bucket(all, owner);
+        } on Object {
+          return;
+        }
+        if (bucket.document.fields.isEmpty || bucket.pending) return;
+        await _write(all, owner, bucket.document, pending: true);
+      });
+
   Future<void> _write(
     Map<String, Object?> all,
     String owner,

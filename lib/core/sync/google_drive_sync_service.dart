@@ -377,7 +377,9 @@ class GoogleDriveSyncService implements SyncService {
       _manualRestoreDepth -= 1;
       if (succeeded &&
           _manualRestoreDepth == 0 &&
-          (_queuedEventIds.isNotEmpty || _documentsPending)) {
+          (_queuedEventIds.isNotEmpty ||
+              _documentsPending ||
+              _settingsRepository.hasPendingSettingsSync)) {
         _queueChangeSync();
       }
     }
@@ -1145,7 +1147,43 @@ class GoogleDriveSyncService implements SyncService {
     await _applyDownloadedTimetable(remoteTimetable);
     await _applyDownloadedImogi(remoteImogi);
     await _applyDownloadedTemplates(remoteTemplates);
+    await _queueDocumentsMissingFromDrive(
+      settings: remoteSettings == null,
+      timetable: remoteTimetable == null,
+      imogi: remoteImogi == null,
+      templates: remoteTemplates == null,
+    );
     await _refreshWidgets();
+  }
+
+  /// The document counterpart of [_queueEventsMissingFromDrive]. A flag is set
+  /// only when Drive listed no such file: a listing, download or decoding
+  /// failure throws before this point, so it never leads to an upload.
+  Future<void> _queueDocumentsMissingFromDrive({
+    required bool settings,
+    required bool timetable,
+    required bool imogi,
+    required bool templates,
+  }) async {
+    final validate = _validateSyncSession;
+    if (settings) {
+      await _settingsRepository.markSettingsMissingFromDrive(
+        validateSession: validate,
+      );
+    }
+    if (timetable) {
+      await _timetableStore.markMissingFromDrive(validateSession: validate);
+    }
+    if (imogi) {
+      await _imogiStore.markMissingFromDrive(validateSession: validate);
+    }
+    if (templates) {
+      await _templateStore.markMissingFromDrive(validateSession: validate);
+    }
+    if (_uploadableDocumentsPending ||
+        _settingsRepository.hasPendingSettingsSync) {
+      _queueChangeSync();
+    }
   }
 
   /// A full restore sees every Drive event file. A local event with no file
@@ -1468,9 +1506,7 @@ class GoogleDriveSyncService implements SyncService {
     final decoded = jsonDecode(response.body) as Map<String, Object?>;
     final token = decoded['startPageToken'] as String?;
     if (token == null || token.isEmpty) {
-      throw const GoogleDriveSyncException(
-        'Google Drive 변경 확인 정보를 가져오지 못했어요.',
-      );
+      throw const GoogleDriveSyncException('Google Drive 변경 확인 정보를 가져오지 못했어요.');
     }
     return token;
   }
@@ -1515,9 +1551,7 @@ class GoogleDriveSyncService implements SyncService {
     } while (true);
 
     if (newStartPageToken == null || newStartPageToken.isEmpty) {
-      throw const GoogleDriveSyncException(
-        'Google Drive 변경 확인 정보를 갱신하지 못했어요.',
-      );
+      throw const GoogleDriveSyncException('Google Drive 변경 확인 정보를 갱신하지 못했어요.');
     }
     return _DriveChangeBatch(
       changes: changes,
@@ -1881,9 +1915,7 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException(
-      '동시에 변경된 일정 템플릿이 있어요. 다시 동기화해 주세요.',
-    );
+    throw const GoogleDriveSyncException('동시에 변경된 일정 템플릿이 있어요. 다시 동기화해 주세요.');
   }
 
   Future<void> _backupSettings(

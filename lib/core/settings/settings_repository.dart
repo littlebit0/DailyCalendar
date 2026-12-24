@@ -1104,8 +1104,12 @@ class SettingsRepository {
         _preferences.setString(_dDayReminderOffsetsKey, ddayOffsetsJson),
       );
     }
-    final previousLmsReminderJson = jsonEncode(previous.lmsDueReminder.toJson());
-    final baselineLmsReminderJson = jsonEncode(baseline.lmsDueReminder.toJson());
+    final previousLmsReminderJson = jsonEncode(
+      previous.lmsDueReminder.toJson(),
+    );
+    final baselineLmsReminderJson = jsonEncode(
+      baseline.lmsDueReminder.toJson(),
+    );
     final lmsReminderJson = jsonEncode(settings.lmsDueReminder.toJson());
     if (baselineLmsReminderJson != lmsReminderJson &&
         previousLmsReminderJson != lmsReminderJson) {
@@ -1460,6 +1464,21 @@ class SettingsRepository {
     });
     return acknowledged;
   }
+
+  /// Marks the settings for upload because Drive has no settings file. Settings
+  /// that were never changed from their defaults have nothing to back up.
+  Future<void> markSettingsMissingFromDrive({
+    void Function()? validateSession,
+  }) => _enqueueSettingsMutation(() async {
+    validateSession?.call();
+    if (hasPendingSettingsSync) return;
+    if (settingsSyncDocument().fields.isEmpty &&
+        canonicalSyncJson(syncSettingsValues(load())) ==
+            canonicalSyncJson(syncSettingsValues(AppSettings()))) {
+      return;
+    }
+    await _persist(_preferences.setBool(_settingsSyncPendingKey, true));
+  });
 
   Future<void> markSettingsSyncedIfRevision(int revision) {
     return _enqueueSettingsMutation(() async {
