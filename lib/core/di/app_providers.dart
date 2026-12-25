@@ -236,6 +236,7 @@ final todoDatabaseMigrationServiceProvider =
         backupMigratedEvents: syncService.syncPendingChangesNow,
         legacyShowOvernightOnFollowingDays:
             settingsRepository.legacyShowOvernightOnFollowingDays,
+        onNoEvents: settingsRepository.clearDriveChangePageToken,
       );
       ref.onDispose(service.dispose);
       return service;
