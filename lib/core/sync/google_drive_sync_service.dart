@@ -145,7 +145,7 @@ class GoogleDriveSyncService implements SyncService {
   /// Such a store always reports pending, but a sync can never upload it.
   bool get _uploadableDocumentsPending =>
       _timetableStore.hasPendingSync && _timetableStore.loadError == null ||
-      _templateStore.hasPendingSync ||
+      _templateStore.hasPendingSync && _templateStore.loadError == null ||
       _imogiStore.hasPendingSync && _imogiStore.loadError == null;
 
   /// Stores the running sync left out because they could not be read.
@@ -843,7 +843,9 @@ class GoogleDriveSyncService implements SyncService {
               '아직 동기화되지 않은 잊모기 변경이 남아 있어요. 다시 시도해 주세요.',
             );
           }
-          if (request.includeTimetable && _templateStore.hasPendingSync) {
+          if (request.includeTimetable &&
+              _templateStore.hasPendingSync &&
+              _templateStore.loadError == null) {
             throw const GoogleDriveSyncException(
               '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.',
             );
@@ -1188,7 +1190,10 @@ class GoogleDriveSyncService implements SyncService {
         !_skipUnreadable(_timetableStore.loadError, '시간표')) {
       await _backupTimetable(headers);
     }
-    if (_templateStore.hasPendingSync) await _backupTemplates(headers);
+    if (_templateStore.hasPendingSync &&
+        !_skipUnreadable(_templateStore.loadError, '일정 템플릿')) {
+      await _backupTemplates(headers);
+    }
     if (_imogiStore.hasPendingSync &&
         !_skipUnreadable(_imogiStore.loadError, '잊모기')) {
       await _backupImogi(headers);
@@ -1932,7 +1937,9 @@ class GoogleDriveSyncService implements SyncService {
   Future<bool> _applyDownloadedTemplates(SettingsSyncDocument? remote) async {
     _validateSyncSession?.call();
     var changed = false;
-    if (remote != null) {
+    if (remote != null && _skipUnreadable(_templateStore.loadError, '일정 템플릿')) {
+      _remoteMergeSkipped = true;
+    } else if (remote != null) {
       final before = _templateStore.syncDocument();
       await _templateStore.mergeSyncDocument(
         remote,

@@ -12,6 +12,7 @@ import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/events/data/app_database.dart';
 import 'package:daily/features/events/data/drift_event_repository.dart';
+import 'package:daily/features/events/data/event_template_store.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_template.dart';
@@ -27,6 +28,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _timetableFile = 'daily-sync-v2-timetable.json';
+const _templatesFile = 'daily-sync-v2-templates.json';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -1215,18 +1217,7 @@ void main() {
 
   group('unreadable local document (#867)', () {
     Future<void> uploadEvent(_Device device, String id) async {
-      final event = CalendarEvent(
-        id: id,
-        title: id,
-        startAt: DateTime(2026, 9, 25, 9),
-        endAt: DateTime(2026, 9, 25, 10),
-        allDay: false,
-        category: EventCategory.basic,
-        colorValue: EventCategory.basic.colorValue,
-        createdAt: DateTime.utc(2026, 9, 25),
-        updatedAt: DateTime.utc(2026, 9, 25),
-        syncStatus: 'pending',
-      );
+      final event = _pendingEvent(id);
       await device.events.save(event);
       await device.service.queueEventUpsert(event);
       await device.service.syncPendingChangesNow();
@@ -1306,6 +1297,90 @@ void main() {
     }
   });
 
+  group('unreadable local templates (#1320)', () {
+    const damaged = '{"version":1,"owners":"비밀 메모"}';
+    EventTemplate template(String id) => EventTemplate(
+      id: id,
+      name: id,
+      title: id,
+      startMinutes: 540,
+      endMinutes: 600,
+      categoryId: EventCategory.basic.id,
+    );
+    String? stored(_Device device) =>
+        device.preferences.getString(EventTemplateStore.storageKey);
+    Future<void> store(_Device device, String? raw) async => raw == null
+        ? await device.preferences.remove(EventTemplateStore.storageKey)
+        : await device.preferences.setString(
+            EventTemplateStore.storageKey,
+            raw,
+          );
+    List<String> names(_Device device) => [
+      for (final item in device.settings.eventTemplates.templates) item.name,
+    ];
+
+    /// The skip is told without the exception or any stored text.
+    void expectSkipped(_Device device) {
+      final status = device.service.statusNotifier.value;
+      expect(status.error, isNull);
+      expect(status.message, contains('읽을 수 없는 일정 템플릿 데이터는 건너뛰었어요'));
+      expect(status.message, isNot(contains('비밀')));
+      expect(status.message, isNot(contains('Exception')));
+      expect(stored(device), damaged);
+    }
+
+    for (final firstRestore in [true, false]) {
+      test('${firstRestore ? 'the first restore' : 'a remote change'} leaves '
+          'only the templates out', () async {
+        final drive = _TimetableDrive();
+        final other = await _Device.create(drive);
+        await other.settings.eventTemplates.save(template('first'));
+        await other.service.syncPendingChangesNow();
+        final device = await _Device.create(drive);
+        if (!firstRestore) {
+          await device.service.checkForRemoteChangesNow();
+          expect(names(device), ['first']);
+        }
+        final readable = stored(device);
+        await other.settings.eventTemplates.save(template('second'));
+        await other.settings.imogiStore.add('원격 잊모기');
+        await other.service.syncPendingChangesNow();
+        await store(device, damaged);
+        final templatesOnDrive = drive.payload(_templatesFile);
+
+        // Start, then coming back with changes of this device.
+        for (var run = 0; run < 2; run++) {
+          await device.service.checkForRemoteChangesNow();
+          expectSkipped(device);
+        }
+        expect(device.settings.imogiStore.items.single.title, '원격 잊모기');
+        await device.settings.save(
+          device.settings.load().copyWith(use24HourTime: false),
+        );
+        await device.store.save(_course('local-course'));
+        await device.settings.imogiStore.add('이 기기 잊모기');
+        await device.events.save(_pendingEvent('local-event'));
+        drive.writes.clear();
+        await device.service.syncOnResume();
+        expectSkipped(device);
+        expect(drive.writes.toSet(), {
+          'daily-sync-v2-event-local-event.json',
+          'daily-sync-v2-settings.json',
+          _timetableFile,
+          'daily-sync-v2-imogi.json',
+        });
+        expect(drive.payload(_templatesFile), templatesOnDrive);
+        // Logout still sees data that is not known to be on Drive.
+        expect(await device.service.hasPendingChanges(), isTrue);
+
+        await store(device, readable);
+        await device.service.syncOnResume();
+        expect(names(device), ['first', 'second']);
+        expect(await device.service.hasPendingChanges(), isFalse);
+      });
+    }
+  });
+
   test('event templates sync through their own Drive document', () async {
     const file = 'daily-sync-v2-templates.json';
     final drive = _TimetableDrive();
@@ -1345,6 +1420,19 @@ void main() {
     expect(target.settings.eventTemplates.hasPendingSync, isFalse);
   });
 }
+
+CalendarEvent _pendingEvent(String id) => CalendarEvent(
+  id: id,
+  title: id,
+  startAt: DateTime(2026, 9, 25, 9),
+  endAt: DateTime(2026, 9, 25, 10),
+  allDay: false,
+  category: EventCategory.basic,
+  colorValue: EventCategory.basic.colorValue,
+  createdAt: DateTime.utc(2026, 9, 25),
+  updatedAt: DateTime.utc(2026, 9, 25),
+  syncStatus: 'pending',
+);
 
 Map<String, Object?> _envelope(TimetableSyncDocument document) => {
   'schemaVersion': 2,

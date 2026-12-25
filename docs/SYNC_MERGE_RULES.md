@@ -108,6 +108,11 @@ later in this document remain the historical 3.5.0 results.
   of another device; the local change or deletion of that event stays pending,
   does not fail the run, and the completion message counts the skipped files.
   Network and sign-in errors still fail the run.
+- A timetable, imogi list or template store of this device that cannot be read
+  is left out of the run (#867, #1320): it is neither uploaded nor overwritten,
+  counts as not backed up, and the completion message names it. When Drive had a
+  change for it, the change cursor stays, so the first check after it is
+  readable again merges that change.
 - Startup restores/checks remote changes before flushing pending changes.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and

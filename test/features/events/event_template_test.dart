@@ -491,6 +491,8 @@ void main() {
       await preferences.setString(EventTemplateStore.storageKey, '{broken');
       final templates = store();
       expect(templates.templates, isEmpty);
+      expect(templates.loadError, isFormatException);
+      expect(templates.hasPendingSync, isTrue);
       await expectLater(templates.save(_template()), throwsFormatException);
       expect(preferences.getString(EventTemplateStore.storageKey), '{broken');
     });
