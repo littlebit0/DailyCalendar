@@ -186,9 +186,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
         _semester != widget.store.activeSemester;
     final selectedWasSaved =
         _selected != null &&
-        widget.store.activeClasses.any(
-          (course) => course.sourceId == _selected!.sourceId,
-        );
+        widget.store.activeClasses.any(_selected!.isSavedAs);
     final clearPreview = _selected != null && (termChanged || selectedWasSaved);
     setState(() {
       if (termChanged) {
@@ -224,9 +222,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       _selected = _selected?.sourceId == course.sourceId ? null : course;
       _filtersVisible = false;
     });
-    final alreadyAdded = widget.store.activeClasses.any(
-      (saved) => saved.sourceId == _selected?.sourceId,
-    );
+    final alreadyAdded =
+        _selected != null &&
+        widget.store.activeClasses.any(_selected!.isSavedAs);
     widget.onPreviewChanged?.call(alreadyAdded ? null : _selected);
   }
 
@@ -861,7 +859,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         : null,
                     itemBuilder: (context, index) {
                       final course = courses[index];
-                      final added = addedIds.contains(course.sourceId);
+                      final added =
+                          addedIds.contains(course.sourceId) ||
+                          course.sourceIdAliases.any(addedIds.contains);
                       final selected = _selected?.sourceId == course.sourceId;
                       return _CourseCard(
                         key: ValueKey('course-card-${course.sourceId}'),
@@ -1358,7 +1358,7 @@ List<TimetableClass> _conflictingClasses(
 ) => saved
     .where(
       (existing) =>
-          existing.sourceId != course.sourceId &&
+          !course.isSavedAs(existing) &&
           existing.defaultMode != LectureMode.video &&
           existing.meetings.any(
             (meeting) => course.meetings.any(

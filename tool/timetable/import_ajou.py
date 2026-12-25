@@ -145,7 +145,9 @@ def main():
             group_rows = response['DatasetList']['DS_COUR120']
             print(group, len(group_rows))
             rows.extend(group_rows)
-    courses = parse_rows(rows, args.year, args.semester)
+    from merge_ajou_shared_rows import merge_shared_rows
+
+    courses = merge_shared_rows(parse_rows(rows, args.year, args.semester))
     result = {'schemaVersion': 1, 'universityId': 'ajou', 'campus': 'main', 'academicYear': args.year,
         'semester': args.semester, 'publishedDate': args.fetched_date, 'sourceUrl': BASE + '/public.html#!/e020101', 'courses': courses}
     args.output.write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')

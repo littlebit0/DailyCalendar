@@ -682,6 +682,11 @@
 - Mac optimized profile/AOT build and canonical `~/Applications/Daily Test.app` in-place update passed. Used `FLUTTER_BUILD_MODE=profile` with native Debug configuration to preserve test bundle/version3.6.0/team/keychain entitlements; native Swift/C optimization enabled. No debug kernel remains; AOT snapshot symbols verified. All timetable/academic/logo source-built-installed hashes and strict signatures match. Backup `/private/tmp/daily-test-before-animation-performance-20261012.tar.gz`; generated duplicate unregistered/removed. NO app launch/restart, actual hardware FPS measurement or other-platform build/device acceptance. Running old app needs user restart. Prefer optimized profile test builds for subsequent Mac performance work; do not inadvertently use Debug/JIT as performance evidence.
 - External requested policy note `20261012-120hz-animation-policy.md` written in memories/extensions/ad_hoc/notes. Report, test/analyzer/build logs, verification/install receipts retained in current pass folder. No commit/push/release or university-source changes.
 
+## #1394 아주대 학과별 행 합치기 — 2026-12-25
+
+- 배포 자료의 `sourceIdAliases`는 합치기 전 행의 번호다. 저장한 수업과 비교할 때는 `sourceId`를 직접 비교하지 말고 `UniversityCourse.isSavedAs`를 쓴다.
+- 아주대 자료를 새로 받으면 `import_ajou.py`가 같은 규칙(`merge_ajou_shared_rows.py`)으로 합친다. 옛 번호를 빼면 추가한 수업의 "추가됨"이 풀린다.
+
 ## DJU preliminary source approved — verified Mac update 2026-10-12
 
 - Latest user decision supersedes public8 holds: **apply Daejeon University preliminary offerings**, leave remaining6 timetable integrations unapplied and stop research until explicitly resumed. These6 are KENTECH/KONYANG/DEU/SNUE/CUE/CNUE; no impossible claim. Existing academic calendars and Sunmoon partial10 remain enabled.

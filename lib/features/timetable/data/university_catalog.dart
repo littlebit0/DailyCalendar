@@ -35,7 +35,14 @@ class UniversityDataset {
               c.academicYear != json['academicYear'] ||
               c.semester != json['semester'],
         ) ||
-        courses.map((c) => c.sourceId).toSet().length != courses.length) {
+        courses
+                .expand((c) => [c.sourceId, ...c.sourceIdAliases])
+                .toSet()
+                .length !=
+            courses.fold<int>(
+              courses.length,
+              (count, c) => count + c.sourceIdAliases.length,
+            )) {
       throw const FormatException('Invalid university dataset');
     }
   }
