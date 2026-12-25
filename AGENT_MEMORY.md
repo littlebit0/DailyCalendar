@@ -281,6 +281,12 @@
 - Shared Dart code: Mac/iPhone/Windows/Android behavior identical; no device
   verification done.
 
+## #1410 알림 번호표는 풀어 둔 값을 함께 쓴다 — 2026-12-25
+
+- 알림 번호표·폐기 목록·예약 대상 표는 저장된 글자가 바뀔 때만 다시 푼다(`SettingsRepository._decodedTable`). 돌려받은 표를 직접 고치지 말고 새 표를 만들어 저장한다.
+- iOS의 64개 한도는 기기에 예약된 ID를 한 번 받아 그 안에 있는 것만 취소한다. ID 목록을 못 받으면 예전처럼 모두 취소한다.
+- 지운 일정의 번호와 폐기 기록은 아직 지우지 않는다. 번호를 다시 쓰면 다른 일정의 알림을 지울 수 있어 따로 설계해야 한다.
+
 ## #695 잊모기 (dateless quick to-do tab) — 2026-11-05
 
 - Changed (shared Dart, all platforms): new `lib/features/imogi/`. Items live in
