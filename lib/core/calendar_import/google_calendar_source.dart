@@ -1,16 +1,16 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
+import '../../features/events/domain/recurrence_rule.dart';
 import '../calendar/calendar_event_movement.dart';
 import '../sync/google_drive_auth_service.dart';
 import 'calendar_import_models.dart';
-import 'calendar_import_service.dart';
+import 'imported_recurrence.dart';
 
 class GoogleCalendarSource {
   GoogleCalendarSource({
@@ -176,11 +176,15 @@ class GoogleCalendarSource {
     return events;
   }
 
+  RecurrenceRule _storedRule(ExternalCalendarEvent event) => importedRecurrence(
+    event.recurrenceRule,
+    startAt: event.startAt,
+    allDay: event.allDay,
+    timeZone: event.timeZone,
+  );
+
   bool _repeatsByRule(ExternalCalendarEvent event) {
-    final rule = CalendarImportService.recurrenceFromRrule(
-      event.recurrenceRule,
-      startAt: event.startAt,
-    );
+    final rule = _storedRule(event);
     return rule.isRepeating && rule.rawRule == null;
   }
 
@@ -240,10 +244,7 @@ class GoogleCalendarSource {
   ) {
     final lines = _recurrenceLines(json, 'RDATE');
     if (lines.isEmpty) return const _Rdates();
-    final rule = CalendarImportService.recurrenceFromRrule(
-      series.recurrenceRule,
-      startAt: series.startAt,
-    );
+    final rule = _storedRule(series);
     final expandable = _repeatsByRule(series);
     final master = CalendarEvent(
       id: series.sourceId,
@@ -264,7 +265,7 @@ class GoogleCalendarSource {
     final axis = expandable && !series.allDay
         ? _WallAxis.of(sourceZone, master, series.recurrenceRule)
         : null;
-    DateTime wall(DateTime instant) => _WallAxis.wallOf(sourceZone, instant);
+    DateTime wall(DateTime instant) => wallClockIn(sourceZone, instant);
     final wallMaster = axis?.wallMaster ?? master;
     final duration = series.endAt.difference(series.startAt);
     // All-day spans are counted in calendar days so a daylight-saving change
@@ -439,8 +440,6 @@ class GoogleCalendarSource {
     ).firstMatch(head)?[1]?.replaceAll('"', '');
   }
 
-  static bool _zonesReady = false;
-
   /// `YYYYMMDD`, `YYYYMMDDTHHMMSS` (read in [tzid] when it is a known zone,
   /// else as device-local floating time) or `...Z` (UTC); local time.
   DateTime? _icalDateTime(String value, {String? tzid}) {
@@ -484,18 +483,7 @@ class GoogleCalendarSource {
     );
   }
 
-  tz.Location? _zone(String? tzid) {
-    if (tzid == null) return null;
-    if (!_zonesReady) {
-      tz_data.initializeTimeZones();
-      _zonesReady = true;
-    }
-    try {
-      return tz.getLocation(tzid);
-    } on tz.LocationNotFoundException {
-      return null;
-    }
-  }
+  tz.Location? _zone(String? tzid) => calendarImportZone(tzid);
 
   Future<Map<String, String>> _headers({
     required bool promptIfNecessary,
@@ -588,11 +576,12 @@ class GoogleCalendarSource {
             allDay ? const Duration(days: 1) : const Duration(hours: 1),
           );
     final repeats = recurrenceRule != null && recurrenceRule.isNotEmpty;
+    final timeZone = startValue['timeZone'] as String?;
     // Exclusions must land on the dates Daily expands the stored series on.
     final axis = repeats && !allDay
         ? _WallAxis.of(
             _sourceZone(json),
-            _masterOf(id, start, endAt, allDay, recurrenceRule),
+            _masterOf(id, start, endAt, allDay, recurrenceRule, timeZone),
             recurrenceRule,
           )
         : null;
@@ -610,6 +599,7 @@ class GoogleCalendarSource {
       endAt: endAt,
       allDay: allDay,
       recurrenceRule: repeats ? recurrenceRule : null,
+      timeZone: timeZone,
       excludedDates: repeats ? exclusions.ruleDates(axis?.deviceDay) : const [],
       colorValue: calendar.colorValue,
       reminderMinutesBeforeList: _eventReminderMinutes(json, calendar),
@@ -630,6 +620,7 @@ class GoogleCalendarSource {
     DateTime end,
     bool allDay,
     String? rawRule,
+    String? timeZone,
   ) => CalendarEvent(
     id: id,
     title: id,
@@ -638,9 +629,11 @@ class GoogleCalendarSource {
     allDay: allDay,
     category: EventCategory.basic,
     colorValue: EventCategory.basic.colorValue,
-    recurrence: CalendarImportService.recurrenceFromRrule(
+    recurrence: importedRecurrence(
       rawRule,
       startAt: start,
+      allDay: allDay,
+      timeZone: timeZone,
     ),
     createdAt: start,
     updatedAt: start,
@@ -784,34 +777,23 @@ class _WallAxis {
         device.recurrence.rawRule != null) {
       return null;
     }
-    final until = device.recurrence.until;
-    // A UTC `UNTIL` is an instant: move it to the same wall clock.
-    final utcUntil =
-        until != null &&
-        (rawRule?.toUpperCase().contains(RegExp(r'UNTIL=\d{8}T\d{6}Z')) ??
-            false);
-    final start = wallOf(zone, device.startAt);
+    final start = wallClockIn(zone, device.startAt);
     // The wall-clock end can fall at or before the start across a daylight
     // saving fall-back, so keep the real length.
     final length = device.endAt.difference(device.startAt);
-    // Implicit day constraints (start day of month, week start) follow the
-    // start date, which can differ between the device and source zones.
-    final reparsed = CalendarImportService.recurrenceFromRrule(
-      rawRule,
-      startAt: start,
-    );
-    final recurrence = reparsed.rawRule == null
-        ? reparsed.copyWith(excludedDates: device.recurrence.excludedDates)
-        : device.recurrence;
     return _WallAxis._(
       zone,
       device,
       device.copyWith(
         startAt: start,
         endAt: start.add(length.isNegative ? Duration.zero : length),
-        recurrence: utcUntil
-            ? recurrence.copyWith(until: wallOf(zone, until))
-            : recurrence,
+        // The days the rule names are the source zone's.
+        recurrence: sourceRecurrence(
+          rawRule,
+          wallStart: start,
+          allDay: device.allDay,
+          zone: zone,
+        ).copyWith(excludedDates: device.recurrence.excludedDates),
       ),
     );
   }
@@ -820,23 +802,10 @@ class _WallAxis {
   final CalendarEvent device;
   final CalendarEvent wallMaster;
 
-  static DateTime wallOf(tz.Location? zone, DateTime instant) {
-    if (zone == null) return instant;
-    final zoned = tz.TZDateTime.from(instant, zone);
-    return DateTime(
-      zoned.year,
-      zoned.month,
-      zoned.day,
-      zoned.hour,
-      zoned.minute,
-      zoned.second,
-    );
-  }
-
   /// The date of the stored series' occurrence that stands for the one Google
   /// has at [instant]: the same position in the series, in device time.
   DateTime? deviceDay(DateTime instant) {
-    final wall = wallOf(zone, instant);
+    final wall = wallClockIn(zone, instant);
     final expander = RecurrenceExpander();
     final index = expander
         .expand(

@@ -85,6 +85,7 @@ jobs:
           test/core/calendar_event_movement_test.dart
           test/core/calendar_event_span_test.dart
           test/core/calendar_import/google_calendar_source_test.dart
+          test/core/calendar_import/import_time_zone_test.dart
           test/features/calendar/calendar_day_range_dst_test.dart
           test/features/calendar/schedule_timeline_view_test.dart
           test/features/chat/chat_input_bar_test.dart

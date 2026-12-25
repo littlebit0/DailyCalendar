@@ -116,6 +116,7 @@ class NativeCalendarSource {
       endAt: end,
       allDay: allDay,
       recurrenceRule: value['recurrenceRule'] as String?,
+      timeZone: value['timeZone'] as String?,
       // Android sends the starts of removed or moved occurrences; Daily's
       // repeat rule excludes whole local days.
       excludedDates:

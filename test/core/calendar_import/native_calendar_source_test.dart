@@ -30,6 +30,7 @@ void main() {
               'endMilliseconds': at(start.add(const Duration(hours: 2))),
               'allDay': false,
               'recurrenceRule': 'RRULE:FREQ=WEEKLY',
+              'timeZone': 'Asia/Seoul',
               'excludedMilliseconds': [
                 at(DateTime(2026, 1, 19, 10)),
                 at(DateTime(2026, 1, 12, 10)),
@@ -61,6 +62,8 @@ void main() {
     ]);
     expect(events[0].endAt.difference(events[0].startAt).inHours, 2);
     expect(events[1].excludedDates, isEmpty);
+    expect(events[0].timeZone, 'Asia/Seoul');
+    expect(events[1].timeZone, isNull);
   });
 
   // #1550: "9 AM on the day" is -540 for an all-day event.
