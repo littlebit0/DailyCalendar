@@ -482,6 +482,12 @@
 - 단축어·시그널에서 직접 고른 종일 끝 날짜는 마지막 날로 읽는다(`DailySiriDatabase.allDayEnd(including:)`). 말한 문장과 시스템 언어 모델이 준 끝은 이미 다음 날 0시이므로 다시 더하지 않는다.
 - 이미 저장된 일정은 바꾸지 않는다. 남은 실기 확인: 단축어 앱에서 추가·수정.
 
+## #1534 Siri가 고른 분류 — 2026-12-25
+
+- Siri는 분류를 저장할 때 앱과 같은 `sync_timestamp_details.categoryIdentity`도 쓴다. `import_…`, `academic_…` ID는 앱이 바꾸지 않고 그대로 읽는다.
+- `DriftEventRepository(savedCategories:)`가 ID만 있는 행의 이름을 설정에서 채운다. 이미 `custom_…`으로 잘못 저장된 일정은 화면에서만 원래 분류로 보이고, 동기화용 읽기(`allEventsForSync`, `pendingSyncEvents`)는 저장된 값을 그대로 돌려준다. 저장할 때 바로잡힌다.
+- 실제 iPhone·Mac의 Siri로는 확인하지 못했다.
+
 ## #160 LMS ID label and Apple Password AutoFill — 2026-10-19 (PR #325)
 
 - Changed (shared Dart, all platforms): the LMS login field is labelled `ID`, the username/password fields sit in an `AutofillGroup` (hints username/password, `onDisposeAction` cancel), so the saved login can be reused through the system password manager. Existing stored accounts, pause/retry rules and the Keychain/secure-storage code paths are unchanged.

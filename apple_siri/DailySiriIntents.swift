@@ -837,6 +837,7 @@ private struct DailySiriCategory: Sendable {
   let id: String
   let label: String
   let colorValue: Int64
+  var locked = false
 }
 
 private enum DailySiriPreferences {
@@ -860,7 +861,8 @@ private enum DailySiriPreferences {
       guard let id = value["id"] as? String, !id.isEmpty else { return nil }
       let label = (value["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
       let color = (value["colorValue"] as? NSNumber)?.int64Value ?? 0xff2563eb
-      return DailySiriCategory(id: id, label: label?.isEmpty == false ? label! : id, colorValue: color)
+      return DailySiriCategory(id: id, label: label?.isEmpty == false ? label! : id, colorValue: color,
+                               locked: value["locked"] as? Bool ?? false)
     }
     return decoded.isEmpty ? fallback : decoded
   }
@@ -2526,6 +2528,16 @@ private enum DailySiriDatabase {
     return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: lastDay))!
   }
 
+  /// What the app stores beside the category id (`encodeSyncTimestamps`), and
+  /// needs to read an imported or renamed category back with its id and name.
+  private static func categoryIdentity(_ category: DailySiriCategory) throws -> String {
+    let identity: [String: Any] = [
+      "id": category.id, "label": category.label, "colorValue": category.colorValue, "locked": category.locked,
+    ]
+    let data = try JSONSerialization.data(withJSONObject: ["categoryIdentity": identity], options: [.sortedKeys])
+    return String(data: data, encoding: .utf8)!
+  }
+
   static func add(
     title: String,
     startAt: Date,
@@ -2546,6 +2558,7 @@ private enum DailySiriDatabase {
     let id = UUID().uuidString
     let now = Int64(Date().timeIntervalSince1970)
     try withDatabase { database in
+      let storesIdentity = try hasEventColumn(database, name: "sync_timestamp_details")
       let sql = """
         INSERT INTO event_records (
           id, title, memo, location, url, weather, start_at, end_at, all_day,
@@ -2554,9 +2567,9 @@ private enum DailySiriDatabase {
           recurrence_interval, recurrence_until, recurrence_count,
           recurrence_excluded_dates, created_at, updated_at, deleted_at,
           device_id, sync_status, show_dday, alarm_enabled,
-          all_day_alarm_minutes
+          all_day_alarm_minutes\(storesIdentity ? ", sync_timestamp_details" : "")
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'none', 1,
-          NULL, NULL, '[]', ?, ?, NULL, 'siri', 'pending', ?, ?, ?)
+          NULL, NULL, '[]', ?, ?, NULL, 'siri', 'pending', ?, ?, ?\(storesIdentity ? ", ?" : ""))
         """
       var statement: OpaquePointer?
       guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -2586,6 +2599,7 @@ private enum DailySiriDatabase {
       sqlite3_bind_int(statement, 16, showDday ? 1 : 0)
       sqlite3_bind_int(statement, 17, alarmEnabled ? 1 : 0)
       sqlite3_bind_int(statement, 18, Int32(min(max(allDayAlarmMinutes, 0), 1439)))
+      if storesIdentity { bind(try categoryIdentity(category), to: 19, in: statement) }
       guard sqlite3_step(statement) == SQLITE_DONE else {
         throw DailySiriError.databaseUnavailable
       }
@@ -2975,32 +2989,36 @@ private enum DailySiriDatabase {
       // again under the write lock so a change made meanwhile is not lost.
       let current = entireSeries ? try events(withIDs: [sourceID], database: database).first ?? base : base
       let (shiftedUntil, shiftedExclusions, shiftedDetails) = shiftedSeriesFields(current)
-      var seriesUpdate = ""
-      var seriesBindings: [Binding] = []
+      var extraUpdate = ""
+      var extraBindings: [Binding] = []
       if dayShift != 0 {
         if try hasEventColumn(database, name: "recurrence_anchor_day") {
-          seriesUpdate += ", recurrence_anchor_day = NULL"
+          extraUpdate += ", recurrence_anchor_day = NULL"
         }
         if try hasEventColumn(database, name: "recurrence_details") {
           if let shiftedDetails {
-            seriesUpdate += ", recurrence_details = ?"
-            seriesBindings.append(.text(shiftedDetails))
+            extraUpdate += ", recurrence_details = ?"
+            extraBindings.append(.text(shiftedDetails))
           } else {
-            seriesUpdate += ", recurrence_details = NULL"
+            extraUpdate += ", recurrence_details = NULL"
           }
         }
         if let shiftedUntil {
-          seriesUpdate += ", recurrence_until = ?"
-          seriesBindings.append(.integer(Int64(shiftedUntil.timeIntervalSince1970)))
+          extraUpdate += ", recurrence_until = ?"
+          extraBindings.append(.integer(Int64(shiftedUntil.timeIntervalSince1970)))
         }
-        seriesUpdate += ", recurrence_excluded_dates = ?"
-        seriesBindings.append(.text(String(data: try JSONEncoder().encode(shiftedExclusions.sorted()), encoding: .utf8)!))
+        extraUpdate += ", recurrence_excluded_dates = ?"
+        extraBindings.append(.text(String(data: try JSONEncoder().encode(shiftedExclusions.sorted()), encoding: .utf8)!))
+      }
+      if let newCategory, try hasEventColumn(database, name: "sync_timestamp_details") {
+        extraUpdate += ", sync_timestamp_details = ?"
+        extraBindings.append(.text(try categoryIdentity(newCategory)))
       }
       let sql = """
         UPDATE event_records SET title = ?, start_at = ?, end_at = ?, all_day = ?,
           category = ?, color_value = ?, location = ?, memo = ?, url = ?, weather = ?,
           reminder_minutes_before = ?, reminder_minutes_before_list = ?,
-          show_dday = ?, alarm_enabled = ?, updated_at = ?, sync_status = 'pending'\(seriesUpdate)
+          show_dday = ?, alarm_enabled = ?, updated_at = ?, sync_status = 'pending'\(extraUpdate)
         WHERE id = ? AND id NOT LIKE 'lms:%' \(try lmsMutationPredicate(database))
         """
       var statement: OpaquePointer?
@@ -3028,13 +3046,13 @@ private enum DailySiriDatabase {
       sqlite3_bind_int(statement, 13, (showDday ?? event.showDday) ? 1 : 0)
       sqlite3_bind_int(statement, 14, (alarmEnabled ?? event.alarmEnabled) ? 1 : 0)
       sqlite3_bind_int64(statement, 15, Int64(Date().timeIntervalSince1970))
-      for (offset, binding) in seriesBindings.enumerated() {
+      for (offset, binding) in extraBindings.enumerated() {
         switch binding {
         case .integer(let value): sqlite3_bind_int64(statement, Int32(16 + offset), value)
         case .text(let value): bind(value, to: Int32(16 + offset), in: statement)
         }
       }
-      bind(target, to: Int32(16 + seriesBindings.count), in: statement)
+      bind(target, to: Int32(16 + extraBindings.count), in: statement)
       guard sqlite3_step(statement) == SQLITE_DONE else { throw DailySiriError.databaseUnavailable }
       guard sqlite3_changes(database) == 1 else { throw DailySiriError.eventNotFound }
       try commitMutation(database)
