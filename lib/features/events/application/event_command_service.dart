@@ -175,10 +175,7 @@ class EventCommandService {
                     : edited.colorValue,
               ),
               latest,
-            ).copyWith(
-              updatedAt: _nextLmsChange(latest),
-              syncStatus: 'pending',
-            );
+            ).copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending');
           },
         );
         if (mutations.isEmpty) return;
@@ -187,7 +184,7 @@ class EventCommandService {
       } else if (editDraft != null || change != null) {
         if (!_isCurrentOwner(updated)) return;
         _requireWritable();
-        final changedAt = updated.updatedAt;
+        final now = updated.updatedAt;
         var mutations = const <EventRestoreMutation>[];
         Future<void> write() async {
           CalendarEvent? completedDay;
@@ -212,7 +209,7 @@ class EventCommandService {
                 completedDay = split.completed;
               }
               return merged.copyWith(
-                updatedAt: changedAt,
+                updatedAt: _nextChange(latest),
                 syncStatus: 'pending',
               );
             },
@@ -231,8 +228,8 @@ class EventCommandService {
             done
                 .copyWith(
                   id: id,
-                  createdAt: changedAt,
-                  updatedAt: changedAt,
+                  createdAt: now,
+                  updatedAt: now,
                   syncStatus: 'pending',
                 )
                 .normalizeAllDayBounds(),
@@ -249,6 +246,7 @@ class EventCommandService {
       } else {
         if (!_isCurrentOwner(updated)) return;
         _requireWritable();
+        updated = updated.copyWith(updatedAt: _nextChange(existing));
         await _repository.save(updated);
       }
     } on Object catch (error) {
@@ -511,10 +509,13 @@ class EventCommandService {
           return savedSource = kept == null
               ? latest.copyWith(
                   deletedAt: now,
-                  updatedAt: now,
+                  updatedAt: _nextChange(latest),
                   syncStatus: 'pending_delete',
                 )
-              : kept.copyWith(updatedAt: now, syncStatus: 'pending');
+              : kept.copyWith(
+                  updatedAt: _nextChange(latest),
+                  syncStatus: 'pending',
+                );
         }
         if (latest != null) {
           if (available ||
@@ -663,7 +664,7 @@ class EventCommandService {
           occurrence: occurrence,
           draft: draft,
           scope: scope,
-        ).copyWith(updatedAt: _clock.now(), syncStatus: 'pending');
+        ).copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending');
         return saved!;
       },
     );
@@ -704,7 +705,7 @@ class EventCommandService {
       }
       var updated = source.copyWith(
         completed: completed,
-        updatedAt: _clock.now(),
+        updatedAt: _nextChange(source),
         syncStatus: 'pending',
       );
       _requireWritable();
@@ -727,7 +728,7 @@ class EventCommandService {
             }
             return latest.copyWith(
               completed: completed,
-              updatedAt: _clock.now(),
+              updatedAt: _nextChange(latest),
               syncStatus: 'pending',
             );
           }
@@ -738,7 +739,7 @@ class EventCommandService {
           return latest.copyWith(
             completed: completed,
             lms: latest.lms?.copyWith(manuallyCompleted: completed),
-            updatedAt: _nextLmsChange(latest),
+            updatedAt: _nextChange(latest),
             syncStatus: 'pending',
           );
         },
@@ -822,7 +823,7 @@ class EventCommandService {
                         occurrenceDay,
                       }.toList()..sort(),
                     ),
-                    updatedAt: now,
+                    updatedAt: _nextChange(latest),
                     syncStatus: 'pending',
                   )
                 : latest;
@@ -834,7 +835,7 @@ class EventCommandService {
             }
             detachedOccurrence = latest.copyWith(
               completed: completed,
-              updatedAt: now,
+              updatedAt: _nextChange(latest),
               syncStatus: 'pending',
             );
           } else {
@@ -942,7 +943,7 @@ class EventCommandService {
               return latest;
             }
             decided = result
-                .copyWith(updatedAt: _clock.now(), syncStatus: 'pending')
+                .copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending')
                 .normalizeAllDayBounds();
             return decided!;
           }
@@ -969,7 +970,10 @@ class EventCommandService {
           if (!writable()) break;
           if (prepared == null) continue;
           imported = prepared
-              .copyWith(updatedAt: _clock.now(), syncStatus: 'pending')
+              .copyWith(
+                updatedAt: _nextChange(await _repository.findById(prepared.id)),
+                syncStatus: 'pending',
+              )
               .normalizeAllDayBounds();
           if (imported.lms == null) {
             await _repository.save(imported);
@@ -1037,7 +1041,7 @@ class EventCommandService {
                               ? latest.completed
                               : source.lms?.sourceCompleted ?? latest.completed,
                           createdAt: latest.createdAt,
-                          updatedAt: _nextLmsChange(latest),
+                          updatedAt: _nextChange(latest),
                           syncStatus: 'pending',
                         );
                 return imported;
@@ -1367,13 +1371,8 @@ class EventCommandService {
     _settingsRepository.dailyAccount()?.googleAccount?.email,
   );
 
-  DateTime _nextLmsChange(CalendarEvent latest) {
-    final now = _clock.now();
-    final previous = eventChangedAt(latest);
-    return now.isAfter(previous)
-        ? now
-        : previous.add(const Duration(microseconds: 1));
-  }
+  DateTime _nextChange(CalendarEvent? latest) =>
+      nextEventChange(latest, _clock.now());
 
   CalendarEvent _withLmsSource(CalendarEvent personal, CalendarEvent source) =>
       personal.copyWith(
