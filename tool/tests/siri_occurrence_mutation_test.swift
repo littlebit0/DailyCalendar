@@ -4,7 +4,7 @@ let dailySQLiteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 let testURL = URL(fileURLWithPath: CommandLine.arguments[1])
 var deviceCalendarID: Calendar.Identifier?
 var deviceCalendar: Calendar { deviceCalendarID.map { Calendar(identifier: $0) } ?? Calendar.current }
-struct DailySiriCategory { let id: String; let colorValue: Int64 }
+struct DailySiriCategory { let id: String; var label = "label"; let colorValue: Int64; var locked = false }
 enum DailySiriError: Error { case databaseUnavailable, eventNotFound, ambiguousEvent, occurrenceRequired, invalidTime, lmsOriginalReadOnly, updateRequired }
 enum DailySiriUpdateRequirement { static var isActive = false }
 enum DailySiriText {
@@ -384,6 +384,37 @@ do {
   verify(try DailySiriDatabase.uniqueMatch("yearly review", now: now)?.id == review)
 }
 print("Siri search checks passed")
+
+// #1534: the category is stored the way the app stores it, so that an imported
+// one keeps its id and name.
+do {
+  func identity(_ id: String) throws -> NSDictionary? {
+    var database: OpaquePointer?
+    assert(sqlite3_open(testURL.path, &database) == SQLITE_OK)
+    defer { sqlite3_close(database) }
+    var statement: OpaquePointer?
+    sqlite3_prepare_v2(database, "SELECT sync_timestamp_details FROM event_records WHERE id = '\(id)'", -1, &statement, nil)
+    defer { sqlite3_finalize(statement) }
+    assert(sqlite3_step(statement) == SQLITE_ROW)
+    guard let text = sqlite3_column_text(statement, 0) else { return nil }
+    let value = try JSONSerialization.jsonObject(with: Data(String(cString: text).utf8)) as! [String: Any]
+    assert(value.count == 1, "a stale fingerprint must not stay")
+    return (value["categoryIdentity"] as! [String: Any]) as NSDictionary
+  }
+  let imported = DailySiriCategory(id: "import_0123456789abcdef", label: "가족 \"캘린더\"", colorValue: 0xff112233)
+  let expected: NSDictionary = ["id": imported.id, "label": imported.label, "colorValue": 0xff112233, "locked": false]
+  let added = try DailySiriDatabase.add(title: "imported", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: imported, location: nil, memo: nil)
+  verify(try identity(added.id) == expected)
+  let moved = try DailySiriDatabase.add(title: "moved", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+  _ = try DailySiriDatabase.update(id: moved.id, newTitle: nil, newStartAt: nil, newEndAt: nil, newCategory: imported)
+  verify(try identity(moved.id) == expected)
+  // Without a new category the column stays as it is.
+  _ = try DailySiriDatabase.update(id: moved.id, newTitle: "renamed", newStartAt: nil, newEndAt: nil)
+  verify(try identity(moved.id) == expected)
+}
+print("Siri category identity checks passed")
 
 // #123: the until day is inclusive and a last occurrence may run past it.
 func localDate(_ day: Int, _ hour: Int) -> Date {

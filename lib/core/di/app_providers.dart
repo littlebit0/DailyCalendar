@@ -108,7 +108,11 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 });
 
 final eventRepositoryProvider = Provider<EventRepository>((ref) {
-  return DriftEventRepository(ref.watch(databaseProvider));
+  return DriftEventRepository(
+    ref.watch(databaseProvider),
+    savedCategories: () =>
+        ref.read(settingsRepositoryProvider).load().categories,
+  );
 });
 
 final visibleEventRepositoryProvider = Provider<EventRepository>((ref) {
