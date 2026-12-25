@@ -208,9 +208,12 @@ class CalendarWidgetService {
     final gridStart = shiftCalendarDateByDays(monthStart, -leadingDays);
     final gridEnd = shiftCalendarDateByDays(gridStart, 42);
 
+    final repository = _eventRepository;
     final results = await Future.wait([
-      _eventRepository.eventsInRange(gridStart, gridEnd),
-      _eventRepository.allEventsForSync(),
+      repository.eventsInRange(gridStart, gridEnd),
+      repository is WidgetEventSource
+          ? (repository as WidgetEventSource).widgetEvents()
+          : repository.allEventsForSync(),
     ]);
     final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: current,

@@ -16,6 +16,7 @@ import '../../../core/lms/lms_models.dart';
 class DriftEventRepository
     implements
         EventRepository,
+        WidgetEventSource,
         EventSyncMaintenance,
         RemoteEventFileCache,
         CategoryEventStore {
@@ -256,6 +257,22 @@ class DriftEventRepository
         resolve: resolve,
       );
     });
+  }
+
+  @override
+  Future<List<CalendarEvent>> widgetEvents() async {
+    final rows =
+        await (_database.select(_database.eventRecords)
+              ..where(
+                (table) =>
+                    table.deletedAt.isNull() &
+                    (table.showDday.equals(true) |
+                        table.lmsMetadata.isNotNull()),
+              )
+              ..orderBy([(table) => OrderingTerm.asc(table.updatedAt)]))
+            .get();
+
+    return rows.map((record) => record.toDomain()).toList();
   }
 
   @override

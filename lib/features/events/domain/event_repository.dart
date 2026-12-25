@@ -58,6 +58,13 @@ abstract interface class EventRepository {
   Future<void> clearAll();
 }
 
+/// The few rows a widget refresh needs besides the shown month, so saving one
+/// event does not read every past one (#1574).
+abstract interface class WidgetEventSource {
+  /// Live rows that show a D-day or come from an LMS, oldest change first.
+  Future<List<CalendarEvent>> widgetEvents();
+}
+
 /// Category reads and deletes that match the stored category value, so a
 /// legacy row that stored a label is never confused with another category
 /// whose id happens to equal that label's hash.
