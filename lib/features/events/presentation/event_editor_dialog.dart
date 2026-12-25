@@ -882,6 +882,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ),
       initialValue: _recurrenceInterval,
       minValue: 1,
+      maxValue: 999,
     );
     if (picked != null) {
       _clearValidation();
@@ -914,6 +915,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       label: context.tr('몇 회 반복할까요?'),
       initialValue: _recurrenceCount ?? 10,
       minValue: 1,
+      maxValue: 9999,
     );
     if (picked != null) {
       _clearValidation();
@@ -1696,6 +1698,7 @@ Future<int?> _showNumberDialog({
   required String label,
   required int initialValue,
   required int minValue,
+  int? maxValue,
 }) async {
   final controller = TextEditingController(text: '$initialValue');
   String? errorText;
@@ -1713,6 +1716,17 @@ Future<int?> _showNumberDialog({
                       '{count} 이상의 숫자를 입력해 주세요.',
                       args: {'count': minValue},
                     );
+            });
+            return;
+          }
+          // A larger value from before the limit, or from another calendar, is
+          // kept as it is.
+          if (maxValue != null && value > maxValue && value != initialValue) {
+            setState(() {
+              errorText = context.tr(
+                '{count} 이하의 숫자를 입력해 주세요.',
+                args: {'count': maxValue},
+              );
             });
             return;
           }

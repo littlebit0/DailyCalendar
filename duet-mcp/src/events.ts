@@ -171,8 +171,12 @@ export function occurrencesInRange(event: DailyEvent, from: string, to: string, 
   const out: Occurrence[] = [];
   const excluded = new Set(r.excludedDates);
   const anchorDay = Number(baseStartDay.slice(8, 10));
+  // 9999년을 넘는 간격이면 날짜를 만들 수 없으므로 거기서 끝낸다(#1372).
+  const years = 9998 - Number(baseStartDay.slice(0, 4));
+  const maxSteps = years * { daily: 365, weekly: 52, monthly: 12, yearly: 1 }[r.frequency];
   for (let i = 0; i < 5000; i += 1) {
     if (r.count !== null && i >= r.count) break;
+    if (i * r.interval > maxSteps) break;
     let startDay: string | null;
     let dayShift: number;
     if (r.frequency === 'daily' || r.frequency === 'weekly') {
