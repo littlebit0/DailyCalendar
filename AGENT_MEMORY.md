@@ -598,6 +598,10 @@
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
 
+## #1340 Google Drive 저장 공간이 부족하면 공간을 비우라고 안내 — 2026-12-25
+
+- 공통 Dart(전 플랫폼). 용량 부족 문구는 서비스와 시작 화면(`_StartupFailure.storageFull`)이 같은 원문으로 짝을 맞추므로 함께 바꾼다. 미확인: 용량이 가득 찬 실제 Drive 계정.
+
 ## University expansion — STOPPED by user 2026-10-12; suspension/issue/Mac update COMPLETE
 
 - Latest user cancels continued expansion and requests incomplete/unprocessed university capabilities temporarily unsupported, one GitHub resumption issue, and canonical Mac test update. No new collection/retries; A/B/C stopped and saved packets. Preserve stored schedules/events, academic profiles, raw sources and huge unrelated dirty diff. No LMS expansion or app launch. The separately authorized 4.0.0 release is tracked above.

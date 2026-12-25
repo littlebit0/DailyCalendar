@@ -2781,7 +2781,7 @@ class GoogleDriveSyncService implements SyncService {
     // A full Drive is also a 403, but reconnecting cannot free any space.
     if (body.contains('storagequotaexceeded')) {
       return const GoogleDriveSyncException(
-        'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+        'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.',
       );
     }
     if (response.statusCode == 403 ||
