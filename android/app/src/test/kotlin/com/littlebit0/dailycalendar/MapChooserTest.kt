@@ -12,7 +12,7 @@ import org.robolectric.annotation.Config
 
 /** #1539: with both map apps installed the dialog must list them. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [28])
 class MapChooserTest {
     private val picked = mutableListOf<Int>()
     private var cancelled = 0
