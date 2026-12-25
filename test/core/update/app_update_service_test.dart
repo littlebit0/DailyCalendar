@@ -49,7 +49,7 @@ void main() {
           await gate.future;
           return http.Response.bytes(bytes, 200);
         }),
-        prepareAfterExit: (file, hash) async {
+        prepareAfterExit: (file, hash, version) async {
           if (failure == 'launch') throw StateError('helper unavailable');
           expect(await file.readAsBytes(), bytes);
           prepared++;
@@ -66,9 +66,11 @@ void main() {
       expect(prepared, failure == 'none' ? 1 : 0);
       if (failure == 'portable') expect(requests, 0);
       if (failure == 'none') {
+        // Asks again for a newer release, but keeps the same installer.
         final before = requests;
         await service.checkAndInstallIfAvailable();
-        expect(requests, before);
+        expect(requests, before + 1);
+        expect(prepared, 1);
       }
     });
   }
@@ -121,7 +123,7 @@ void main() {
           installationEligible: () async => true,
           temporaryDirectory: () => download.create(),
           downloadIdleTimeout: const Duration(milliseconds: 20),
-          prepareAfterExit: (file, hash) async => prepared++,
+          prepareAfterExit: (file, hash, version) async => prepared++,
           client: MockClient.streaming((request, _) {
             if (request.url.host == 'api.github.com') {
               return Future.value(
@@ -327,7 +329,7 @@ void main() {
 
             return http.StreamedResponse(body(), 200);
           }),
-          prepareAfterExit: (file, hash) async => prepared++,
+          prepareAfterExit: (file, hash, version) async => prepared++,
         );
         await service.checkAndInstallIfAvailable();
         expect(prepared, 0);
@@ -342,6 +344,8 @@ void main() {
     () {
       final script = windowsDeferredInstallScript(
         processId: 123,
+        version: '4.0.1',
+        applicationPath: r'C:\Daily\DailyCalendar.exe',
         installerPath: r"C:\temp\a'b\setup.exe",
         expectedSha256: 'abc',
         readyPath: r'C:\temp\ready',
@@ -366,6 +370,8 @@ void main() {
       expect(script, isNot(contains('Remove-Item')));
       final cleanupScript = windowsDeferredInstallScript(
         processId: 123,
+        version: '4.0.1',
+        applicationPath: r'C:\Daily\DailyCalendar.exe',
         installerPath: r"C:\Temp\daily-update-a'b\setup.exe",
         expectedSha256: 'abc',
         readyPath: r'C:\Temp\daily-update-a\ready',

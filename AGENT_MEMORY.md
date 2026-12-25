@@ -493,6 +493,12 @@
 - Canonical `~/Applications/Daily Test.app` updated in place; identity, strict signature, secure entitlements, new AOT code and unchanged academic assets verified. Compressed backup kept, generated duplicate removed; not launched. Receipt: `work/issues-200-218-217-20261016/install-receipt.json`.
 - Final normal push run38798403431 at b93942f9fc44e069f7ab494f29f5b51d710a830f COMPLETED/SUCCESS, all4jobs. Linux2059pass/38skip; Apple46pass/0skip, all38 Linux-skipped names matched actual Apple successes. Windows native11pass including4new synchronous/awaited failure+retry cases; Android/Windows build+upload passed. First Windows test configure failure was GoogleTest1.11 pre-3.5 policy rejection by CMake4; fixed test dependency compatibility floor, no tests disabled. Remote main SHA matches. Real Windows Hello/Touch ID device authentication remains unverified; no app launch/login/account mutation. Final receipt work/issues-200-218-217-ci-20261016/verification-receipt.json. Full implementation evidence and boundaries: docs/reviews/ISSUES_200_218_217_2026-10-16.md; work/issues-200-218-217-20261016/.
 
+## #1565 Windows 업데이트를 앱 종료 때 한 번만 설치 — 2026-12-25
+
+- 준비가 끝나면 안내 화면의 버튼이 '종료하고 업데이트'로 바뀌고, `daily/app_exit` 채널이 트레이 `Exit`와 같은 종료를 부른다. 앱에 저장 안 된 편집을 추적하는 곳이 없어 항상 확인 창을 먼저 띄운다.
+- 예약 설치(PowerShell)는 다른 설치(`SetupMutex`, 이름은 `installer.iss`와 `app_update_service.dart`가 같아야 함)가 끝날 때까지 기다린 뒤, 설치된 버전이 같거나 높으면 설치하지 않는다. 받은 폴더의 `in-use` 파일을 잡고 있어 다음 시작의 폴더 정리가 건드리지 않는다.
+- 이 동작은 이 버전을 설치한 다음 업데이트부터 듣는다. Windows 실기(승인 창 한 번, 직접 설치와 겹칠 때, PC 종료 뒤 재시작)는 아직 확인하지 않았다.
+
 ## Login/sync commit and full CI — 2026-10-16
 
 - Commit e75f24ce7e2713778bb082b177311134956db1a7 pushed to main; remote ref confirmed identical. Includes #158 mobile login/report/recovery, #260 serialized 1ms pacing, immediate calendar entry during initial restore and safe LMS failure reasons. Unrelated analytics/test-label/source-path/policy changes remain uncommitted; university support work remains STOPPED.

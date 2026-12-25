@@ -73,6 +73,7 @@ Future<Widget> _initializeApplication() async {
       requiredUpdateVersionProvider.overrideWithValue(
         requirement.requiredVersion,
       ),
+      preparedUpdateVersionProvider.overrideWithValue(updates.preparedVersion),
       updateRequirementControllerProvider.overrideWithValue(requirement),
       productAnalyticsProvider.overrideWithValue(analytics),
       errorReportServiceProvider.overrideWithValue(errorReports),
