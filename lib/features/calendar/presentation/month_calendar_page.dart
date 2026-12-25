@@ -491,6 +491,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                 ),
                               ),
                               child: _MonthDetailsPanel(
+                                range: range,
                                 eventsAsync: eventsAsync,
                                 settings: settings,
                                 searchQuery: searchQuery,
@@ -1346,14 +1347,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                   ],
                 );
               },
-              error: (error, stackTrace) => DailyInfoCallout(
-                icon: Icons.error_outline_rounded,
-                color: DailyUi.destructive,
-                text: context.tr(
-                  '일정을 불러오지 못했어요. ({error})',
-                  args: {'error': error},
-                ),
-              ),
+              error: (error, stackTrace) => _CalendarLoadError(range: range),
               loading: () => const SizedBox(
                 height: 140,
                 child: Center(child: CircularProgressIndicator()),
@@ -2903,8 +2897,40 @@ class _InlineSearchResultTile extends StatelessWidget {
   }
 }
 
+/// Shown where the events of [range] would be when they cannot be read. The
+/// error itself is never shown.
+class _CalendarLoadError extends ConsumerWidget {
+  const _CalendarLoadError({required this.range});
+
+  final CalendarRange range;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              context.tr('일정을 불러오지 못했어요.'),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => ref.invalidate(eventsInRangeProvider(range)),
+              child: Text(context.tr('다시 시도')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _MonthDetailsPanel extends ConsumerWidget {
   const _MonthDetailsPanel({
+    required this.range,
     required this.eventsAsync,
     required this.settings,
     required this.searchQuery,
@@ -2915,6 +2941,7 @@ class _MonthDetailsPanel extends ConsumerWidget {
     required this.dragFeedbackSpecListenable,
   });
 
+  final CalendarRange range;
   final AsyncValue<List<CalendarEvent>> eventsAsync;
   final AppSettings settings;
   final String searchQuery;
@@ -2930,7 +2957,7 @@ class _MonthDetailsPanel extends ConsumerWidget {
     return eventsAsync.when(
       skipLoadingOnReload: true,
       data: (events) => _buildPanel(context, ref, events),
-      error: (error, stackTrace) => Center(child: Text('$error')),
+      error: (error, stackTrace) => _CalendarLoadError(range: range),
       loading: () => EventDetailsPanel(
         date: selectedDate,
         events: const <CalendarEvent>[],
@@ -3327,7 +3354,7 @@ class _CalendarWeekPage extends ConsumerWidget {
           ),
         );
       },
-      error: (error, stackTrace) => Center(child: Text('$error')),
+      error: (error, stackTrace) => _CalendarLoadError(range: range),
       loading: () => const Center(child: CircularProgressIndicator()),
     );
   }
@@ -3501,7 +3528,8 @@ class _CalendarDayPage extends ConsumerWidget {
               onEventDragInteractionStateChanged,
         );
       },
-      error: (error, stackTrace) => Center(child: Text('$error')),
+      error: (error, stackTrace) =>
+          _CalendarLoadError(range: _dayRangeFor(date)),
       loading: () => const Center(child: CircularProgressIndicator()),
     );
   }
@@ -4732,7 +4760,9 @@ class _CalendarMonthPage extends ConsumerWidget {
               ),
             );
           },
-          error: (error, stackTrace) => Center(child: Text('$error')),
+          error: (error, stackTrace) => _CalendarLoadError(
+            range: _monthRangeFor(month, settings.weekStartsOnMonday),
+          ),
           loading: () => CalendarMonthGrid(
             availableWidth: availableWidth,
             month: month,
