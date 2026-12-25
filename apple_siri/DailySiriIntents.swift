@@ -1,11 +1,9 @@
 import AppIntents
-import AVFoundation
 import CoreSpotlight
 import Foundation
 import FoundationModels
 import LocalAuthentication
 import SQLite3
-import Speech
 import SwiftUI
 #if os(iOS)
 import Flutter
@@ -70,12 +68,6 @@ struct DailySiriLmsVisibility: Equatable {
   }
 }
 // END LMS VISIBILITY POLICY
-
-/// A failure already recorded by `loggedSiriOperation` during an in-app
-/// Signal request.
-struct DailySignalExecutionFailed: Error {
-  let underlying: Error
-}
 
 struct DailySiriLogRecord: Codable, Sendable {
   let id: String
@@ -179,298 +171,6 @@ enum DailySiriLogStore {
     DailySharedStore.directory(FileManager.default.containerURL(
       forSecurityApplicationGroupIdentifier: appGroup
     ))?.appendingPathComponent(fileName)
-  }
-}
-
-final class DailySignalVoiceBridge: NSObject {
-  static let channelName = "daily/signal_voice"
-
-  private let channel: FlutterMethodChannel
-  private let audioEngine = AVAudioEngine()
-  private let synthesizer = AVSpeechSynthesizer()
-  private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
-  private var recognitionTask: SFSpeechRecognitionTask?
-  private var silenceTimer: Timer?
-  private var maximumTimer: Timer?
-  private var pendingResult: FlutterResult?
-  private var activeRequestID: Int?
-  private var latestTranscript = ""
-  private var inputTapInstalled = false
-
-  init(binaryMessenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(
-      name: Self.channelName,
-      binaryMessenger: binaryMessenger
-    )
-    super.init()
-    channel.setMethodCallHandler { [weak self] call, result in
-      guard let self else {
-        result(FlutterError(code: "voice_unavailable", message: DailySiriText.voiceUnavailable, details: nil))
-        return
-      }
-      switch call.method {
-      case "startListening":
-        guard let arguments = call.arguments as? [String: Any],
-              let requestID = arguments["requestId"] as? Int else {
-          result(FlutterError(code: "invalid_request", message: "Missing voice request ID", details: nil))
-          return
-        }
-        self.requestPermissionsAndStart(requestID: requestID, result: result)
-      case "finishListening":
-        self.finishListening(requestID: (call.arguments as? [String: Any])?["requestId"] as? Int, cancelled: false)
-        result(nil)
-      case "cancelListening", "stopListening":
-        self.finishListening(requestID: (call.arguments as? [String: Any])?["requestId"] as? Int, cancelled: true)
-        result(nil)
-      case "runSignal":
-        guard let arguments = call.arguments as? [String: Any],
-              let command = arguments["command"] as? String,
-              !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-          result(FlutterError(code: "empty_command", message: DailySiriText.emptyCommand, details: nil))
-          return
-        }
-        let confirmed = arguments["confirmed"] as? Bool ?? false
-        self.runSignal(command: command, confirmed: confirmed, result: result)
-      case "speak":
-        guard let arguments = call.arguments as? [String: Any],
-              let message = arguments["message"] as? String else {
-          result(FlutterError(code: "empty_response", message: DailySiriText.emptyResponse, details: nil))
-          return
-        }
-        self.speak(message)
-        result(nil)
-      default:
-        result(FlutterMethodNotImplemented)
-      }
-    }
-  }
-
-  private func requestPermissionsAndStart(requestID: Int, result: @escaping FlutterResult) {
-    guard activeRequestID == nil else {
-      result(FlutterError(code: "already_listening", message: DailySiriText.alreadyListening, details: nil))
-      return
-    }
-    // Reserve ownership before either asynchronous permission request.
-    activeRequestID = requestID
-    pendingResult = result
-    latestTranscript = ""
-    SFSpeechRecognizer.requestAuthorization { [weak self] speechStatus in
-      DispatchQueue.main.async {
-        guard let self, self.activeRequestID == requestID else { return }
-        guard speechStatus == .authorized else {
-          self.complete(requestID: requestID, value: FlutterError(code: "speech_denied", message: DailySiriText.speechPermissionRequired, details: nil))
-          return
-        }
-        self.requestMicrophonePermission { [weak self] granted in
-          DispatchQueue.main.async {
-            guard let self, self.activeRequestID == requestID else { return }
-            guard granted else {
-              self.complete(requestID: requestID, value: FlutterError(code: "microphone_denied", message: DailySiriText.microphonePermissionRequired, details: nil))
-              return
-            }
-            self.startListening(requestID: requestID)
-          }
-        }
-      }
-    }
-  }
-
-  private func requestMicrophonePermission(_ completion: @escaping (Bool) -> Void) {
-    #if os(iOS)
-    if #available(iOS 17.0, *) {
-      AVAudioApplication.requestRecordPermission(completionHandler: completion)
-    } else {
-      AVAudioSession.sharedInstance().requestRecordPermission(completion)
-    }
-    #else
-    AVCaptureDevice.requestAccess(for: .audio, completionHandler: completion)
-    #endif
-  }
-
-  private func startListening(requestID: Int) {
-    guard activeRequestID == requestID else { return }
-    stopAudioSession()
-    synthesizer.stopSpeaking(at: .immediate)
-    guard let recognizer = SFSpeechRecognizer(locale: Locale.current), recognizer.isAvailable else {
-      complete(requestID: requestID, value: FlutterError(code: "recognizer_unavailable", message: DailySiriText.recognizerUnavailable, details: nil))
-      return
-    }
-
-    let request = SFSpeechAudioBufferRecognitionRequest()
-    request.shouldReportPartialResults = true
-    request.taskHint = .dictation
-    recognitionRequest = request
-    latestTranscript = ""
-
-    #if os(iOS)
-    do {
-      let session = AVAudioSession.sharedInstance()
-      try session.setCategory(
-        .record,
-        mode: .measurement,
-        options: [.duckOthers, .allowBluetooth]
-      )
-      try session.setActive(true, options: .notifyOthersOnDeactivation)
-    } catch {
-      finishListening(requestID: requestID, error: error)
-      return
-    }
-    #endif
-
-    let inputNode = audioEngine.inputNode
-    let format = inputNode.outputFormat(forBus: 0)
-    inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-      request.append(buffer)
-    }
-    inputTapInstalled = true
-
-    recognitionTask = recognizer.recognitionTask(with: request) { [weak self] recognitionResult, error in
-      DispatchQueue.main.async {
-        guard let self, self.activeRequestID == requestID else { return }
-        if let recognitionResult {
-          self.latestTranscript = recognitionResult.bestTranscription.formattedString
-          self.channel.invokeMethod("transcriptChanged", arguments: ["requestId": requestID, "transcript": self.latestTranscript])
-          self.scheduleSilenceFinish(requestID: requestID)
-          if recognitionResult.isFinal {
-            self.finishListening(requestID: requestID, cancelled: false)
-          }
-        } else if let error {
-          self.finishListening(requestID: requestID, error: error)
-        }
-      }
-    }
-
-    do {
-      audioEngine.prepare()
-      try audioEngine.start()
-      channel.invokeMethod("listeningStarted", arguments: ["requestId": requestID])
-      maximumTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
-        self?.finishListening(requestID: requestID, cancelled: false)
-      }
-    } catch {
-      finishListening(requestID: requestID, error: error)
-    }
-  }
-
-  private func scheduleSilenceFinish(requestID: Int) {
-    silenceTimer?.invalidate()
-    silenceTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: false) { [weak self] _ in
-      self?.finishListening(requestID: requestID, cancelled: false)
-    }
-  }
-
-  private func finishListening(requestID: Int?, cancelled: Bool) {
-    guard let requestID, activeRequestID == requestID else { return }
-    let transcript = latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-    if cancelled {
-      complete(requestID: requestID, value: FlutterError(code: "listening_cancelled", message: DailySiriText.listeningCancelled, details: nil))
-    } else if transcript.isEmpty {
-      complete(requestID: requestID, value: FlutterError(code: "no_speech", message: DailySiriText.noSpeech, details: nil))
-    } else {
-      complete(requestID: requestID, value: transcript)
-    }
-  }
-
-  private func finishListening(requestID: Int, error: Error) {
-    complete(requestID: requestID, value: FlutterError(code: "recognition_failed", message: error.localizedDescription, details: nil))
-  }
-
-  private func complete(requestID: Int, value: Any) {
-    guard activeRequestID == requestID else { return }
-    let result = pendingResult
-    // Invalidate before cancellation can deliver an old recognition callback.
-    activeRequestID = nil
-    pendingResult = nil
-    stopAudioSession()
-    result?(value)
-  }
-
-  private func stopAudioSession() {
-    silenceTimer?.invalidate()
-    maximumTimer?.invalidate()
-    silenceTimer = nil
-    maximumTimer = nil
-    if audioEngine.isRunning {
-      audioEngine.stop()
-    }
-    if inputTapInstalled {
-      audioEngine.inputNode.removeTap(onBus: 0)
-      inputTapInstalled = false
-    }
-    recognitionRequest?.endAudio()
-    recognitionTask?.cancel()
-    recognitionRequest = nil
-    recognitionTask = nil
-    #if os(iOS)
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    #endif
-  }
-
-  private func runSignal(
-    command: String,
-    confirmed: Bool,
-    result: @escaping FlutterResult
-  ) {
-    #if os(iOS)
-    guard #available(iOS 17.0, *) else {
-      result(FlutterError(code: "signal_unavailable", message: DailySiriText.signalUnavailable, details: nil))
-      return
-    }
-    #else
-    guard #available(macOS 14.0, *) else {
-      result(FlutterError(code: "signal_unavailable", message: DailySiriText.signalUnavailable, details: nil))
-      return
-    }
-    #endif
-    Task { @MainActor in
-      self.runAvailableSignal(command: command, confirmed: confirmed, result: result)
-    }
-  }
-
-  @available(iOS 17.0, macOS 14.0, *)
-  @MainActor
-  private func runAvailableSignal(
-    command: String,
-    confirmed: Bool,
-    result: @escaping FlutterResult
-  ) {
-    Task { @MainActor in
-      var intent = DailySignalCommandIntent()
-      intent.spokenCommand = command
-      intent.isBridgeExecution = true
-      intent.confirmedInApp = confirmed
-      do {
-        let message = try await intent.execute()
-        result(["message": message, "success": true])
-      } catch {
-        if let confirmation = error as? DailySignalConfirmationRequired {
-          result(FlutterError(code: "signal_confirmation_required", message: confirmation.message, details: nil))
-          return
-        }
-        if let localAuthenticationError = error as? LAError {
-          let cancelledCodes: Set<LAError.Code> = [
-            .appCancel, .systemCancel, .userCancel, .userFallback,
-          ]
-          let code = cancelledCodes.contains(localAuthenticationError.code)
-            ? "signal_auth_cancelled"
-            : "signal_auth_failed"
-          result(FlutterError(code: code, message: error.localizedDescription, details: nil))
-          return
-        }
-        if let failure = error as? DailySignalExecutionFailed {
-          result(FlutterError(code: "signal_execution_failed", message: failure.underlying.localizedDescription, details: nil))
-          return
-        }
-        result(FlutterError(code: "signal_needs_input", message: error.localizedDescription, details: nil))
-      }
-    }
-  }
-
-  private func speak(_ message: String) {
-    synthesizer.stopSpeaking(at: .immediate)
-    let utterance = AVSpeechUtterance(string: message)
-    utterance.voice = AVSpeechSynthesisVoice(language: Locale.preferredLanguages.first)
-    synthesizer.speak(utterance)
   }
 }
 
@@ -920,47 +620,6 @@ private enum DailySiriText {
       : localized("이 회차만", "this occurrence only", "この回のみ", "僅這一次")
     return "\(title) · \(start.formatted(date: .abbreviated, time: .shortened)) · \(scope)"
   }
-
-  static var voiceUnavailable: String { localized(
-    "음성 서비스를 시작할 수 없습니다.", "Voice service could not be started.",
-    "音声サービスを開始できません。", "無法啟動語音服務。"
-  ) }
-  static var emptyCommand: String { localized(
-    "인식된 음성이 없습니다.", "No speech was recognized.",
-    "音声を認識できませんでした。", "未辨識到語音。"
-  ) }
-  static var emptyResponse: String { localized(
-    "읽을 응답이 없습니다.", "There is no response to read.",
-    "読み上げる応答がありません。", "沒有可朗讀的回覆。"
-  ) }
-  static var alreadyListening: String { localized(
-    "이미 음성을 듣고 있습니다.", "Daily is already listening.",
-    "すでに音声を聞き取っています。", "Daily 已在聆聽。"
-  ) }
-  static var speechPermissionRequired: String { localized(
-    "음성 인식 권한이 필요합니다.", "Speech recognition permission is required.",
-    "音声認識の権限が必要です。", "需要語音辨識權限。"
-  ) }
-  static var microphonePermissionRequired: String { localized(
-    "마이크 권한이 필요합니다.", "Microphone permission is required.",
-    "マイクの権限が必要です。", "需要麥克風權限。"
-  ) }
-  static var recognizerUnavailable: String { localized(
-    "현재 언어의 음성 인식을 사용할 수 없습니다.", "Speech recognition is unavailable for the current language.",
-    "現在の言語では音声認識を利用できません。", "目前語言無法使用語音辨識。"
-  ) }
-  static var listeningCancelled: String { localized(
-    "음성 듣기를 취소했습니다.", "Listening was cancelled.",
-    "音声入力をキャンセルしました。", "已取消語音聆聽。"
-  ) }
-  static var noSpeech: String { localized(
-    "음성을 인식하지 못했습니다. 다시 말씀해 주세요.", "I couldn't recognize the speech. Please try again.",
-    "音声を認識できませんでした。もう一度お話しください。", "無法辨識語音，請再說一次。"
-  ) }
-  static var signalUnavailable: String { localized(
-    "이 운영체제 버전에서는 Daily Signal을 사용할 수 없습니다.", "Daily Signal is unavailable on this operating system version.",
-    "このOSバージョンではDaily Signalを利用できません。", "此作業系統版本無法使用 Daily Signal。"
-  ) }
 
   static var databaseUnavailable: String {
     return switch language {
@@ -1653,10 +1312,6 @@ enum DailySiriEventChangeSignal {
       forSecurityApplicationGroupIdentifier: appGroup
     ))?.appendingPathComponent(fileName)
   }
-}
-
-private struct DailySignalConfirmationRequired: Error {
-  var message: String = DailySiriText.commandConfirmation
 }
 
 @available(iOS 16.0, macOS 13.0, *)
@@ -4410,11 +4065,6 @@ struct DailySignalCommandIntent: AppIntent {
   @Parameter(title: "New all-day") var newAllDay: Bool?
   @Parameter(title: "New category") var newCategory: String?
 
-  // These values are set only by Daily's in-app bridge and are intentionally
-  // scoped to this intent value so concurrent Siri requests cannot share state.
-  var isBridgeExecution = false
-  var confirmedInApp = false
-
   static var parameterSummary: some ParameterSummary {
     Summary("Run \(\.$spokenCommand) in Daily")
   }
@@ -4428,9 +4078,8 @@ struct DailySignalCommandIntent: AppIntent {
     )
   }
 
-  /// Returns this request's live answer. The in-app bridge uses it directly
-  /// because the shared action history is redacted for LMS reads and may hold
-  /// records from concurrent Siri requests.
+  /// Returns this request's live answer. The shared action history is redacted
+  /// for LMS reads and may hold records from concurrent Siri requests.
   @MainActor
   func execute() async throws -> String {
     let ruleBasedAction = classify(spokenCommand)
@@ -4460,43 +4109,43 @@ struct DailySignalCommandIntent: AppIntent {
     case .yesterday:
       let today = DailySiriCalendar.gregorian.startOfDay(for: Date())
       let start = DailySiriCalendar.gregorian.date(byAdding: .day, value: -1, to: today)!
-      let response = try await executing { try await eventDialog(
+      let response = try await eventDialog(
         action: "signal-yesterday",
         label: DailySiriText.yesterdayLabel(),
         from: start,
         to: today
-      ) }
+      )
       return response.message
     case .today:
       let start = DailySiriCalendar.gregorian.startOfDay(for: Date())
-      let response = try await executing { try await eventDialog(
+      let response = try await eventDialog(
         action: "signal-today",
         label: DailySiriText.todayLabel(),
         from: start,
         to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
-      ) }
+      )
       return response.message
     case .tomorrow:
       let today = DailySiriCalendar.gregorian.startOfDay(for: Date())
       let start = DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: today)!
-      let response = try await executing { try await eventDialog(
+      let response = try await eventDialog(
         action: "signal-tomorrow",
         label: DailySiriText.tomorrowLabel(),
         from: start,
         to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
-      ) }
+      )
       return response.message
     case .date:
       guard let date = date ?? generatedUnderstanding?.startAt else {
         throw $date.requestValue(IntentDialog(stringLiteral: DailySiriText.dateRequest))
       }
       let start = DailySiriCalendar.gregorian.startOfDay(for: date)
-      let response = try await executing { try await eventDialog(
+      let response = try await eventDialog(
         action: "signal-date",
         label: DailySiriText.date(date, includeTime: false),
         from: start,
         to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
-      ) }
+      )
       return response.message
     case .next:
       let nextEvent = try loggedOperation(action: "signal-next", summary: "Next event") {
@@ -4574,9 +4223,6 @@ struct DailySignalCommandIntent: AppIntent {
       let resolvedReminder = reminderMinutesBefore ??
         generatedUnderstanding?.reminderMinutesBefore ??
         (generatedUnderstanding?.reminderRequested == true ? 60 : nil)
-      if isBridgeExecution && !confirmedInApp {
-        throw DailySignalConfirmationRequired()
-      }
       let addedEvent = try loggedOperation(action: "signal-add", summary: eventTitle) {
         try DailySiriDatabase.add(
           title: eventTitle,
@@ -4637,10 +4283,7 @@ struct DailySignalCommandIntent: AppIntent {
         throw $newCategory.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
       }
       let resolvedNewEnd = suppliedNewEnd ?? DailySiriDatabase.allDayEnd(including: resolvedNewStartAt)
-      if isBridgeExecution && !confirmedInApp {
-        throw DailySignalConfirmationRequired(message: scopeLabel.map { $0 + " · " + DailySiriText.commandConfirmation } ?? DailySiriText.commandConfirmation)
-      }
-      if !isBridgeExecution, let scopeLabel {
+      if let scopeLabel {
         try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: scopeLabel + " · " + DailySiriText.commandConfirmation)))
       }
       try await authenticateMutation(DailySiriText.updateAuthentication)
@@ -4681,18 +4324,13 @@ struct DailySignalCommandIntent: AppIntent {
       let deleteTarget = scopeLabel ??
         DailySiriText.deleteTarget(title: event.title, start: event.startAt, allDay: event.allDay)
       try await authenticateMutation(DailySiriText.deleteAuthentication)
-      if isBridgeExecution && !confirmedInApp {
-        throw DailySignalConfirmationRequired(message: DailySiriText.deleteConfirmation(deleteTarget))
-      }
-      if !confirmedInApp {
-        do {
-          try await requestConfirmation(result: .result(
-            dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(deleteTarget))
-          ))
-        } catch {
-          DailySiriLogStore.append(action: "signal-delete", summary: event.title, result: "cancelled", success: false)
-          throw error
-        }
+      do {
+        try await requestConfirmation(result: .result(
+          dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(deleteTarget))
+        ))
+      } catch {
+        DailySiriLogStore.append(action: "signal-delete", summary: event.title, result: "cancelled", success: false)
+        throw error
       }
       let deletedEvent = try loggedOperation(action: "signal-delete", summary: event.title) {
         try DailySiriDatabase.delete(id: event.id, entireSeries: repeatScope == .entireSeries)
@@ -4709,26 +4347,13 @@ struct DailySignalCommandIntent: AppIntent {
     }
   }
 
-  /// Runs an operation that logs its own failure and tags that failure for
-  /// the in-app bridge, so it never has to infer it from shared history.
+  /// Runs an operation that logs its own failure.
   private func loggedOperation<T>(
     action: String,
     summary: String,
     operation: () throws -> T
   ) throws -> T {
-    do {
-      return try loggedSiriOperation(action: action, summary: summary, operation: operation)
-    } catch {
-      throw isBridgeExecution ? DailySignalExecutionFailed(underlying: error) : error
-    }
-  }
-
-  private func executing<T>(_ operation: () async throws -> T) async throws -> T {
-    do {
-      return try await operation()
-    } catch {
-      throw isBridgeExecution ? DailySignalExecutionFailed(underlying: error) : error
-    }
+    try loggedSiriOperation(action: action, summary: summary, operation: operation)
   }
 
   private func normalized(_ value: String?) -> String? {

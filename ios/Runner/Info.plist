@@ -91,10 +91,6 @@
 	<string>Apple 캘린더의 일정을 Daily로 옮기기 위해 캘린더를 읽어요.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Daily 앱 잠금을 안전하게 풀기 위해 Face ID를 사용해요.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Signal에 캘린더 명령을 말할 때만 마이크를 사용해요.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Signal에 말한 캘린더 명령을 실행하기 위해 음성을 텍스트로 바꿔요.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>LSApplicationQueriesSchemes</key>

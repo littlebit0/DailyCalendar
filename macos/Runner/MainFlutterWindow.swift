@@ -1102,7 +1102,6 @@ private final class DailyAppLockPrivacy {
 
 class MainFlutterWindow: NSWindow {
   private var siriEventChangesBridge: DailySiriEventChangesBridge?
-  private var signalVoiceBridge: DailySignalVoiceBridge?
   private var passwordInputBridge: DailyPasswordInputBridge?
 
   override func awakeFromNib() {
@@ -1124,9 +1123,6 @@ class MainFlutterWindow: NSWindow {
     DailySiriLogsBridge.register(with: flutterViewController)
     siriEventChangesBridge = DailySiriEventChangesBridge(
       flutterViewController: flutterViewController
-    )
-    signalVoiceBridge = DailySignalVoiceBridge(
-      binaryMessenger: flutterViewController.engine.binaryMessenger
     )
     DailyMacAuthentication.register(with: flutterViewController)
     DailyAppLockPrivacy.register(with: flutterViewController, window: self)

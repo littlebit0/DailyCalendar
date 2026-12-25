@@ -11,10 +11,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
-import '../../features/chat/application/gemini_schedule_parser.dart';
-import '../../features/chat/application/hybrid_schedule_parser.dart';
-import '../../features/chat/application/rule_based_schedule_parser.dart';
-import '../../features/chat/domain/schedule_parser.dart';
 import '../../features/events/application/event_command_service.dart';
 import '../../features/events/data/app_database.dart';
 import '../../features/events/data/drift_event_repository.dart';
@@ -344,20 +340,6 @@ final lmsControllerProvider = ChangeNotifierProvider<LmsController>((ref) {
     }
   });
   return controller;
-});
-
-final scheduleParserProvider = Provider<ScheduleParser>((ref) {
-  final settingsRepository = ref.watch(settingsRepositoryProvider);
-  return HybridScheduleParser(
-    ruleBasedParser: RuleBasedScheduleParser(),
-    aiParser: GeminiScheduleParser(
-      settingsRepository,
-      modelName: defaultTargetPlatform == TargetPlatform.android
-          ? 'gemini-3.6-flash'
-          : 'gemini-2.0-flash',
-    ),
-    settingsRepository: settingsRepository,
-  );
 });
 
 final visibleMonthProvider = StateProvider<DateTime>((ref) {

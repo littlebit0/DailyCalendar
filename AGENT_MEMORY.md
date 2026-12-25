@@ -108,6 +108,11 @@
 - `DailySiriDatabase.nextEvent`는 지금보다 뒤에 시작하는 사용자의 일정만 답한다. 진행 중인 일정과 공휴일은 넣지 않는다. 단축어와 Daily 시그널이 같은 함수를 쓴다.
 - 실제 Siri 음성 답변은 iPhone·Mac에서 확인이 남아 있다.
 
+## #1344 앱 안의 음성·AI 입력 제거 — 2026-12-25
+
+- `lib/features/chat`, `signal_voice_service.dart`, Apple의 `DailySignalVoiceBridge`와 마이크·음성 인식 권한 설명을 지웠다. Siri·단축어(`DailySignalIntent`)는 그대로 쓴다.
+- 설정의 `aiEnabled`, `blockSensitiveAi` 필드는 동기화 형식을 바꾸지 않으려고 남겼다. 저장된 Gemini 키는 업데이트 뒤 한 번 지운다.
+
 ## iPhone Duo 지원 — 2026-11-18
 
 - 배경화면: iPhone에 더 큰 내장 화면이 하나 더 있으면(Duo 안쪽 화면) iPad와 같은 세로·가로 겸용 정사각 캔버스를 안쪽 화면 해상도로 만들고, 바깥 화면이 더 좁아(세로 비율 0.687 대 0.704) 가장 좁은 내장 화면 비율로 크롭 폭을 정한다. `UIScreen.main`은 Duo에서 바깥(세로) 화면만 돌려주고, 안쪽 화면 잠금화면은 가로로 뜬다(시뮬레이터 확인). `ios/Runner/DailyWallpaper.swift` `DailyWallpaperStore.canvas`.

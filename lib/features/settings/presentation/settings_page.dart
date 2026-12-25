@@ -51,7 +51,6 @@ enum _SettingsDestination {
   appearance,
   privacy,
   categories,
-  ai,
   about,
 }
 
@@ -150,7 +149,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   static const _logoutAccountReserve = Duration(seconds: 3);
   static const _windowsSettingsPersistenceDelay = Duration(milliseconds: 240);
 
-  final _apiKeyController = TextEditingController();
   late final Future<_AppVersionInfo> _appVersionInfo;
   var _syncMessage = '';
   // The sync error shown in _syncMessage; a later successful sync clears it.
@@ -191,7 +189,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _SettingsDestination.appearance ||
         _SettingsDestination.privacy ||
         _SettingsDestination.categories ||
-        _SettingsDestination.ai ||
         _SettingsDestination.about => AnalyticsScreen.settings,
         null => AnalyticsScreen.settings,
       };
@@ -211,7 +208,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     // The saved account is local state, so it is shown before any provider
     // restoration or secure storage lookup finishes or fails.
     _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-    Future.microtask(_loadGeminiApiKey);
     Future.microtask(() async {
       if (!mounted) return;
       // Capture services before the first await: ref is unusable once the
@@ -273,25 +269,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     });
   }
 
-  Future<void> _loadGeminiApiKey() async {
-    if (!mounted) return;
-    final settingsRepository = ref.read(settingsRepositoryProvider);
-    try {
-      final key = await settingsRepository.geminiApiKey();
-      if (mounted) {
-        _apiKeyController.text = key ?? '';
-      }
-    } on Object {
-      // A secure storage failure only leaves the key field empty; reopening
-      // the settings page reads it again. Account state does not depend on it.
-    }
-  }
-
   @override
   void dispose() {
     _driveSyncStatus.removeListener(_clearSyncErrorAfterLaterSuccess);
     _interruptedRemoval.removeListener(_reloadAccount);
-    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -362,7 +343,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _SettingsDestination.appearance => context.tr('화면 및 달력'),
       _SettingsDestination.privacy => context.tr('개인정보 및 잠금'),
       _SettingsDestination.categories => context.tr('분류 설정'),
-      _SettingsDestination.ai => context.tr('AI 설정'),
       _SettingsDestination.about => context.tr('앱 정보 및 지원'),
       null => context.tr('설정'),
     };
@@ -555,20 +535,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () =>
                             _openDestination(_SettingsDestination.privacy),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        key: const ValueKey('ai-settings-navigation'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const _SettingsLeadingIcon(
-                          Icons.auto_awesome_outlined,
-                        ),
-                        title: Text(context.tr('AI 설정')),
-                        subtitle: _SettingsDescription(
-                          context.tr('Daily의 AI 기능이 준비됐는지 확인해요.'),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => _openDestination(_SettingsDestination.ai),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -1274,57 +1240,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           onPressed: () => _addCategory(settings),
                           icon: const Icon(Icons.add),
                           label: Text(context.tr('분류 추가')),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (widget._destination == _SettingsDestination.ai)
-                  _SettingsSection(
-                    title: 'AI',
-                    children: [
-                      Opacity(
-                        opacity: 0.45,
-                        child: IgnorePointer(
-                          child: Column(
-                            children: [
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const _SettingsLeadingIcon(
-                                  Icons.auto_awesome_outlined,
-                                ),
-                                title: Text(context.tr('AI 기능')),
-                                subtitle: _SettingsDescription(
-                                  context.tr('개발 중이에요.'),
-                                ),
-                              ),
-                              _AnimatedSettingsSwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: const _SettingsLeadingIcon(
-                                  Icons.psychology_outlined,
-                                ),
-                                value: settings.aiEnabled,
-                                title: Text(context.tr('Gemini 사용')),
-                                onChanged: (_) {},
-                              ),
-                              _AnimatedSettingsSwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: const _SettingsLeadingIcon(
-                                  Icons.shield_outlined,
-                                ),
-                                value: settings.blockSensitiveAi,
-                                title: Text(context.tr('민감 문장 AI 차단')),
-                                onChanged: (_) {},
-                              ),
-                              TextField(
-                                controller: _apiKeyController,
-                                obscureText: true,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.key_outlined),
-                                  labelText: context.tr('Gemini API 키'),
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                     ],
