@@ -728,6 +728,9 @@ class DailyOnboardingFrame extends StatelessWidget {
   final String kicker;
   final String title;
   final String description;
+
+  /// Fills the space left under the description, or scrolls when it is taller.
+  /// It is measured, so it cannot be a scroll view or a [LayoutBuilder].
   final Widget content;
   final String primaryLabel;
   final VoidCallback? onPrimary;
@@ -754,38 +757,53 @@ class DailyOnboardingFrame extends StatelessWidget {
             children: [
               DailyOnboardingProgress(current: step, total: stepCount),
               const SizedBox(height: 30),
-              Text(
-                kicker,
-                style: TextStyle(
-                  color: DailyUi.primaryForeground(context),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0,
+              // The title scrolls too: on a short screen it alone can fill the
+              // space above the buttons.
+              Expanded(
+                child: CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            kicker,
+                            style: TextStyle(
+                              color: DailyUi.primaryForeground(context),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0,
+                            ),
+                          ),
+                          const SizedBox(height: 11),
+                          Text(
+                            title,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: DailyUi.isDesktop ? 36 : 32,
+                              height: 1.14,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0,
+                            ),
+                          ),
+                          const SizedBox(height: 13),
+                          Text(
+                            description,
+                            style: TextStyle(
+                              color: DailyUi.secondaryText(context),
+                              fontSize: 16,
+                              height: 1.45,
+                              letterSpacing: 0,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                    SliverFillRemaining(hasScrollBody: false, child: content),
+                  ],
                 ),
               ),
-              const SizedBox(height: 11),
-              Text(
-                title,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: DailyUi.isDesktop ? 36 : 32,
-                  height: 1.14,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0,
-                ),
-              ),
-              const SizedBox(height: 13),
-              Text(
-                description,
-                style: TextStyle(
-                  color: DailyUi.secondaryText(context),
-                  fontSize: 16,
-                  height: 1.45,
-                  letterSpacing: 0,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Expanded(child: content),
               const SizedBox(height: 18),
               DailyPrimaryButton(
                 label: primaryLabel,
@@ -838,6 +856,38 @@ class DailyOnboardingProgress extends StatelessWidget {
   }
 }
 
+/// Two feature cards side by side, [minHeight] tall or taller when the text
+/// needs it.
+class DailyFeatureCardPair extends StatelessWidget {
+  const DailyFeatureCardPair({
+    required this.minHeight,
+    required this.first,
+    required this.second,
+    super.key,
+  });
+
+  final double minHeight;
+  final DailyFeatureCard first;
+  final DailyFeatureCard second;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: first),
+            const SizedBox(width: 12),
+            Expanded(child: second),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class DailyFeatureCard extends StatelessWidget {
   const DailyFeatureCard({
     required this.icon,
@@ -874,6 +924,7 @@ class DailyFeatureCard extends StatelessWidget {
                   : color,
               size: 28,
             ),
+            const SizedBox(height: 8),
             const Spacer(),
             Text(
               title,
@@ -888,8 +939,6 @@ class DailyFeatureCard extends StatelessWidget {
               const SizedBox(height: 3),
               Text(
                 description!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: DailyUi.secondaryText(context),
                   fontSize: 11,
