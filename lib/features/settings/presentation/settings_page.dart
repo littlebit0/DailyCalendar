@@ -27,6 +27,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_repository.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/support/bug_report_service.dart';
+import '../../../core/support/unexpected_failure.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/sync/google_drive_sync_service.dart';
 import '../../../core/theme/daily_ui.dart';
@@ -322,8 +323,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     });
   }
 
-  void _showSyncError(Object error) {
-    final message = _googleAccountErrorMessage(error);
+  void _showSyncError(Object error, StackTrace stack) {
+    final message = _googleAccountErrorMessage(error, stack);
     setState(() {
       _syncMessage = message;
       _syncError = (at: DateTime.now(), message: message);
@@ -1674,9 +1675,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (mounted) {
         setState(() => _appleMessage = error.message);
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _appleMessage = '$error');
+        final message = unexpectedFailureNotice(
+          context,
+          ref,
+          error,
+          stack,
+          feature: 'account',
+        );
+        setState(() => _appleMessage = message);
       }
     } finally {
       if (mounted) {
@@ -1732,9 +1740,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _appleMessage = context.tr('Apple 연동을 해지했어요.');
         });
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _appleMessage = '$error');
+        final message = unexpectedFailureNotice(
+          context,
+          ref,
+          error,
+          stack,
+          feature: 'account',
+        );
+        setState(() => _appleMessage = message);
       }
     } finally {
       if (mounted) {
@@ -2531,9 +2546,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _syncMessage = context.tr('Google Drive에 연결했어요.');
       });
       await offerAcademicProfile(context, ref);
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted && _isCurrentGoogleDriveConnectAttempt(attempt)) {
-        _showSyncError(error);
+        _showSyncError(error, stack);
       }
     } finally {
       if (mounted && _isCurrentGoogleDriveConnectAttempt(attempt)) {
@@ -2638,9 +2653,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               : status.message,
         );
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        _showSyncError(error);
+        _showSyncError(error, stack);
       }
     } finally {
       if (mounted) {
@@ -2697,9 +2712,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.';
         });
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _syncMessage = _googleAccountErrorMessage(error));
+        final message = _googleAccountErrorMessage(error, stack);
+        setState(() => _syncMessage = message);
       }
     } finally {
       _endAccountRemoval();
@@ -2777,9 +2793,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _syncMessage = _googleAccountErrorMessage(error));
+        final message = _googleAccountErrorMessage(error, stack);
+        setState(() => _syncMessage = message);
       }
     } finally {
       _endAccountRemoval();
@@ -2859,9 +2876,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         });
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _syncMessage = _googleAccountErrorMessage(error));
+        final message = _googleAccountErrorMessage(error, stack);
+        setState(() => _syncMessage = message);
       }
     } finally {
       _endAccountRemoval();
@@ -2898,7 +2916,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
-  String _googleAccountErrorMessage(Object error) {
+  String _googleAccountErrorMessage(Object error, StackTrace stack) {
     if (error is GoogleDriveAuthException) {
       return error.message;
     }
@@ -2906,10 +2924,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return error.message;
     }
 
-    final text = error.toString().trim();
-    if (text.isEmpty) {
-      return context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    }
+    final text = error.toString();
     final lower = text.toLowerCase();
     if (lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
@@ -2933,7 +2948,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (RegExp(r'HTTP 5\d\d').hasMatch(text)) {
       return context.tr('Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.');
     }
-    return text;
+    return unexpectedFailureNotice(
+      context,
+      ref,
+      error,
+      stack,
+      feature: 'account',
+    );
   }
 }
 
