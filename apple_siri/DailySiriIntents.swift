@@ -490,15 +490,15 @@ enum DailySpokenTemporalParser {
   /// True when the command names a calendar date that does not exist
   /// (for example 2월 30일 or 13월 1일), so callers can ask for a new date
   /// instead of falling back to another source.
-  static func containsInvalidExplicitDate(_ value: String?) -> Bool {
+  static func containsInvalidExplicitDate(_ value: String?, now: Date = Date()) -> Bool {
     guard let value else { return false }
-    if case .invalid = explicitDateRange(in: value, calendar: Calendar.current) {
+    if case .invalid = explicitDateRange(in: value, now: now, calendar: Calendar.current) {
       return true
     }
     return false
   }
 
-  static func parse(_ spoken: String?) -> DailySpokenTemporalValues? {
+  static func parse(_ spoken: String?, now: Date = Date()) -> DailySpokenTemporalValues? {
     guard let spoken else { return nil }
     // A length ("2시간", "30분 동안") is not a clock time: take it out before
     // reading clock times, so "3시부터 2시간" cannot end at 2 o'clock.
@@ -506,7 +506,7 @@ enum DailySpokenTemporalParser {
     let value = duration?.remainder ?? spoken
     let calendar = Calendar.current
     let explicitRange: (start: Date, end: Date?)?
-    switch explicitDateRange(in: value, calendar: calendar) {
+    switch explicitDateRange(in: value, now: now, calendar: calendar) {
     case .absent: explicitRange = nil
     case .invalid: return nil
     case let .valid(start, end): explicitRange = (start, end)
@@ -528,10 +528,12 @@ enum DailySpokenTemporalParser {
       baseDate = calendar.date(
         byAdding: .day,
         value: dayOffset,
-        to: calendar.startOfDay(for: Date())
+        to: calendar.startOfDay(for: now)
       )!
     }
-    let hasClockTime = firstMatch(#"(?:오전|오후)\s*\d{1,2}|\d{1,2}\s*시"#, in: value) != nil
+    let hasClockTime = firstMatch(
+      #"(?:오전|오후)\s*\d{1,2}|\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}|"# + namedTimePattern, in: value
+    ) != nil
     if (value.contains("종일") || explicitRange?.end != nil) && !hasClockTime {
       return DailySpokenTemporalValues(
         startAt: calendar.startOfDay(for: baseDate),
@@ -539,38 +541,23 @@ enum DailySpokenTemporalParser {
         allDay: true
       )
     }
-    let rangePattern = #"(?:(오전|오후)\s*)?(\d{1,2})(?:\s*시)?(?:\s*(\d{1,2})\s*분)?\s*(?:~|〜|–|—|-|부터)\s*(?:(오전|오후)\s*)?(\d{1,2})(?:\s*시)?(?:\s*(\d{1,2})\s*분)?"#
-    if let match = firstMatch(rangePattern, in: value),
-       let start = date(
-         on: baseDate,
-         period: group(1, match: match, source: value),
-         hour: group(2, match: match, source: value),
-         minute: group(3, match: match, source: value),
-         calendar: calendar
-       ),
-       var end = date(
-         on: baseDate,
-         period: group(4, match: match, source: value) ??
-           group(1, match: match, source: value),
-         hour: group(5, match: match, source: value),
-         minute: group(6, match: match, source: value),
-         calendar: calendar
-       ) {
-      if end <= start {
-        end = calendar.date(byAdding: .day, value: 1, to: end)!
-      }
+    // The hour's own word is optional in a range ("3~5시"), so a number that
+    // belongs to a date ("3시부터 1월 2일") must not be read as an hour.
+    let hour = #"(\d{1,2})(?:\s*시(?!간)"# + minutePattern + #"|:(\d{2}))?(?!\d|:|\s*[년월일])"#
+    let time = "(?:(?:" + periodPattern + #"\s*)?"# + hour + "|" + namedTimePattern + ")"
+    if let match = firstMatch(time + #"\s*(?:~|〜|–|—|-|부터)\s*"# + time, in: value),
+       let startTime = spokenTime(1, match: match, source: value),
+       let endTime = spokenTime(7, match: match, source: value),
+       let start = date(on: baseDate, time: startTime, calendar: calendar),
+       let end = endDate(endTime, on: baseDate, after: start, calendar: calendar) {
       return DailySpokenTemporalValues(startAt: start, endAt: end, allDay: false)
     }
 
-    let singlePattern = #"(?:(오전|오후)\s*)?(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?"#
+    let singleHour = #"(\d{1,2})(?:\s*시(?!간)"# + minutePattern + #"|:(\d{2}))"#
+    let singlePattern = "(?:(?:" + periodPattern + #"\s*)?"# + singleHour + "|" + namedTimePattern + ")"
     if let match = firstMatch(singlePattern, in: value),
-       let start = date(
-            on: baseDate,
-            period: group(1, match: match, source: value),
-            hour: group(2, match: match, source: value),
-            minute: group(3, match: match, source: value),
-            calendar: calendar
-          ) {
+       let time = spokenTime(1, match: match, source: value),
+       let start = date(on: baseDate, time: time, calendar: calendar) {
       return DailySpokenTemporalValues(
         startAt: start,
         endAt: duration.map { start.addingTimeInterval($0.seconds) },
@@ -586,12 +573,12 @@ enum DailySpokenTemporalParser {
     )
   }
 
-  /// "N시간", "N시간 M분" or "N분 동안/간" as a length, with the command text
+  /// "N시간", "N시간 M분", "N시간 반" or "N분 동안/간" as a length, with the command text
   /// left after removing it. "3시 30분 동안" keeps 30분 as part of the clock time.
   /// A length followed by 전/후/뒤 ("2시간 전에 알림") is an offset, not the
   /// event's length: it is skipped, and also removed so it is not read as 2시.
   private static func spokenDuration(in value: String) -> (seconds: TimeInterval, remainder: String)? {
-    let pattern = #"(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?(?:\s*(?:동안|간))?|(?<!시)(?<!시\s)(?<!\d)(\d{1,3})\s*분\s*(?:동안|간)"#
+    let pattern = #"(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분|\s*(반)(?=\s|$|동안|간))?(?:\s*(?:동안|간))?|(?<!시)(?<!시\s)(?<!\d)(\d{1,3})\s*분\s*(?:동안|간)"#
     guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
     var seconds: TimeInterval?
     var removed: [Range<String.Index>] = []
@@ -604,8 +591,9 @@ enum DailySpokenTemporalParser {
       }
       guard seconds == nil else { continue }
       let hours = group(1, match: match, source: value).flatMap(Int.init) ?? 0
-      let minutes = (group(2, match: match, source: value) ?? group(3, match: match, source: value))
-        .flatMap(Int.init) ?? 0
+      let minutes = group(3, match: match, source: value) != nil ? 30
+        : (group(2, match: match, source: value) ?? group(4, match: match, source: value))
+          .flatMap(Int.init) ?? 0
       guard hours * 60 + minutes > 0 else { continue }
       seconds = TimeInterval(hours * 3600 + minutes * 60)
       removed.append(range)
@@ -618,8 +606,21 @@ enum DailySpokenTemporalParser {
     return (seconds, remainder)
   }
 
+  /// A month and day said without a year. A date that passed a few days ago is
+  /// this year's; one more than three months back means the coming one, so
+  /// "1월 3일" in December is next January.
+  private static func assumedYear(month: Int, day: Int, now: Date, calendar: Calendar) -> Int {
+    let year = calendar.component(.year, from: now)
+    guard let thisYear = calendar.date(from: DateComponents(year: year, month: month, day: day)),
+          let oldest = calendar.date(byAdding: .month, value: -3, to: calendar.startOfDay(for: now)) else {
+      return year
+    }
+    return thisYear < oldest ? year + 1 : year
+  }
+
   private static func explicitDateRange(
     in value: String,
+    now: Date,
     calendar: Calendar
   ) -> ExplicitDate {
     let pattern = #"(?:(\d{2,4})년\s*)?(\d{1,2})월\s*(\d{1,2})일(?:\s*(?:부터|~|〜|–|—|-)\s*(?:(\d{2,4})년\s*)?(?:(\d{1,2})월\s*)?(\d{1,2})일)?"#
@@ -628,16 +629,25 @@ enum DailySpokenTemporalParser {
           let startDay = group(3, match: match, source: value).flatMap(Int.init) else {
       return .absent
     }
-    let nowYear = calendar.component(.year, from: Date())
-    let startYear = normalizedYear(group(1, match: match, source: value).flatMap(Int.init)) ?? nowYear
+    let startYear = normalizedYear(group(1, match: match, source: value).flatMap(Int.init))
+      ?? assumedYear(month: startMonth, day: startDay, now: now, calendar: calendar)
     guard let start = exactDate(year: startYear, month: startMonth, day: startDay, calendar: calendar) else {
       return .invalid
     }
     guard let endDay = group(6, match: match, source: value).flatMap(Int.init) else {
       return .valid(start: start, end: nil)
     }
-    let endYear = normalizedYear(group(4, match: match, source: value).flatMap(Int.init)) ?? startYear
-    let endMonth = group(5, match: match, source: value).flatMap(Int.init) ?? startMonth
+    let spokenEndYear = normalizedYear(group(4, match: match, source: value).flatMap(Int.init))
+    let spokenEndMonth = group(5, match: match, source: value).flatMap(Int.init)
+    var endYear = spokenEndYear ?? startYear
+    var endMonth = spokenEndMonth ?? startMonth
+    // An end without a year or month that would come before the start is in the
+    // next month ("1월 30일부터 2일") or year ("12월 30일부터 1월 2일").
+    if spokenEndMonth == nil, endDay < startDay { endMonth += 1 }
+    if endMonth == 13, spokenEndMonth == nil { endMonth = 1; endYear += 1 }
+    if spokenEndYear == nil, let month = spokenEndMonth, (month, endDay) < (startMonth, startDay) {
+      endYear += 1
+    }
     guard let inclusiveEnd = exactDate(year: endYear, month: endMonth, day: endDay, calendar: calendar) else {
       return .invalid
     }
@@ -697,31 +707,83 @@ enum DailySpokenTemporalParser {
     return String(source[swiftRange])
   }
 
-  private static func date(
-    on baseDate: Date,
-    period: String?,
-    hour: String?,
-    minute: String?,
-    calendar: Calendar
-  ) -> Date? {
-    guard var hour = hour.flatMap(Int.init), (0...23).contains(hour) else {
-      return nil
+  // Clock times follow the rules of the app's own sentence parser
+  // (rule_based_schedule_parser.dart). Groups of one time: 1 period, 2 hour,
+  // 3 minute, 4 half, 5 minute after a colon, 6 noon or midnight.
+  private static let periodPattern = "(오전|오후|새벽|아침|점심|낮|저녁|밤)"
+  /// "반" (half past) only as its own word, not the start of "반상회".
+  private static let minutePattern = #"(?:\s*(\d{1,2})\s*분|\s*(반)(?=\s|$|에|부터|까지|[,，~〜–—-]))?"#
+  private static let namedTimePattern =
+    #"(?:(?<![가-힣])|(?<=오늘|내일|모레|\d일))(정오|자정)(?=\s|$|에|부터|까지|[,，~〜–—-])"#
+
+  private struct SpokenTime {
+    let period: String?
+    let hour: Int
+    let minute: Int
+  }
+
+  private static func spokenTime(
+    _ first: Int, match: NSTextCheckingResult, source: String
+  ) -> SpokenTime? {
+    if let name = group(first + 5, match: match, source: source) {
+      return SpokenTime(period: name == "정오" ? "오후" : "밤", hour: 12, minute: 0)
     }
-    let minute = minute.flatMap(Int.init) ?? 0
-    guard (0...59).contains(minute) else { return nil }
-    if period == "오전" {
-      guard hour <= 12 else { return nil }
-      if hour == 12 { hour = 0 }
-    } else if period == "오후" {
-      guard hour <= 12 else { return nil }
-      if hour < 12 { hour += 12 }
-    }
-    return calendar.date(
-      bySettingHour: hour,
-      minute: minute,
-      second: 0,
-      of: baseDate
+    guard let hour = group(first + 1, match: match, source: source).flatMap(Int.init) else { return nil }
+    let minute = (group(first + 2, match: match, source: source) ?? group(first + 4, match: match, source: source))
+      .flatMap(Int.init)
+    let half = group(first + 3, match: match, source: source) != nil
+    return SpokenTime(
+      period: group(first, match: match, source: source), hour: hour, minute: minute ?? (half ? 30 : 0)
     )
+  }
+
+  /// The end of a range, always after [start]. Without its own 오전/오후 it is
+  /// the first such hour after the start: "오전 9시부터 6시" ends at 18:00 and
+  /// "오후 11시부터 1시" at 01:00 the next day.
+  private static func endDate(
+    _ time: SpokenTime, on baseDate: Date, after start: Date, calendar: Calendar
+  ) -> Date? {
+    let hours = time.period == nil && (1...12).contains(time.hour)
+      ? [time.hour % 12, time.hour % 12 + 12] : [time.hour]
+    for offset in 0...2 {
+      guard let day = calendar.date(byAdding: .day, value: offset, to: baseDate) else { return nil }
+      for hour in hours {
+        guard let end = date(
+          on: day, time: SpokenTime(period: time.period, hour: hour, minute: time.minute), calendar: calendar
+        ) else { return nil }
+        if end > start { return end }
+      }
+    }
+    return nil
+  }
+
+  private static func date(on baseDate: Date, time: SpokenTime, calendar: Calendar) -> Date? {
+    var hour = time.hour
+    guard (0...23).contains(hour), (0...59).contains(time.minute) else { return nil }
+    var day = baseDate
+    switch time.period {
+    case "오전", "새벽", "아침":
+      guard hour <= 12 || time.period != "오전" else { return nil }
+      if hour == 12 { hour = 0 }
+    case "오후", "저녁":
+      guard hour <= 12 || time.period != "오후" else { return nil }
+      if hour < 12 { hour += 12 }
+    case "낮", "점심":
+      // "점심 11시 반" is before noon.
+      if hour < 7 { hour += 12 }
+    case "밤":
+      if hour == 12 || hour < 6 {
+        // "밤 12시" is midnight at the end of that day, not noon.
+        hour %= 12
+        guard let next = calendar.date(byAdding: .day, value: 1, to: baseDate) else { return nil }
+        day = next
+      } else if hour < 12 {
+        hour += 12
+      }
+    default:
+      break
+    }
+    return calendar.date(bySettingHour: hour, minute: time.minute, second: 0, of: day)
   }
 }
 
@@ -1111,12 +1173,15 @@ private enum DailySiriText {
     return formatter.string(from: date)
   }
 
-  static func added(_ title: String) -> String {
-    switch language {
-    case .korean: "Daily에 \(title) 일정을 추가했습니다."
-    case .english: "Added \(title) to Daily."
-    case .japanese: "Dailyに\(title)の予定を追加しました。"
-    case .traditionalChinese: "已將「\(title)」新增至 Daily。"
+  /// Says the saved date and time too: Siri does not ask before adding, so
+  /// this is where a misheard time can be noticed.
+  static func added(_ event: DailySiriEvent) -> String {
+    let value = spokenDetailedEvent(event)
+    return switch language {
+    case .korean: "Daily에 \(value) 일정을 추가했습니다."
+    case .english: "Added \(value) to Daily."
+    case .japanese: "Dailyに\(value)の予定を追加しました。"
+    case .traditionalChinese: "已將\(value)新增至 Daily。"
     }
   }
 
@@ -3954,7 +4019,7 @@ struct AddDailyEventIntent: AppIntent {
       success: true,
       details: siriEventDetails(event)
     )
-    return .result(dialog: IntentDialog(stringLiteral: DailySiriText.added(event.title)))
+    return .result(dialog: IntentDialog(stringLiteral: DailySiriText.added(event)))
   }
 }
 
@@ -4396,7 +4461,7 @@ struct DailySignalCommandIntent: AppIntent {
         success: true,
         details: siriEventDetails(addedEvent)
       )
-      let message = DailySiriText.added(addedEvent.title)
+      let message = DailySiriText.added(addedEvent)
       return message
     case .update:
       guard let event = event ?? resolvedEvent(from: generatedUnderstanding?.eventReference) else {

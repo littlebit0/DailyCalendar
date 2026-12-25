@@ -455,6 +455,12 @@
 - Mac: optimized profile build succeeded; canonical ~/Applications/Daily Test.app updated in place (identity, signature, secure entitlements, asset hashes, new AOT checked; backup in the work folder; not launched). The build config carries NO DAILY_ANALYTICS_ENDPOINT (same as the app installed before), so unlike earlier Oct-16 installs the endpoint assertion was dropped; confirm intended analytics endpoint before release. iOS/Android/Windows/Linux not built; Apple widget/iOS native changes (AppDelegate.swift) unbuilt on iOS.
 - Status 2026-10-18: #98/#111/#173/#174/#176/#177/#188 merged via PR #266; #109/#110/#144/#146/#148 via PR #268; #171 via PR #272 (open at time of writing). Main CI fixes merged: analyzer exclusions (#267), Android Gradle heap 4G (#270), Windows gtest discovery timeout (#271). Roles (Claude implements/commits/PRs, Codex reviews, user merges) are in AGENTS.md section 9a.
 
+## #1341 Siri가 말한 날짜·시각 읽기 — 2026-12-25
+
+- `DailySpokenTemporalParser`는 앱의 `rule_based_schedule_parser.dart`와 같은 말을 읽는다. 한쪽에 말을 더하면 다른 쪽도 본다. 일부러 다른 것: Siri는 "밤 1~5시"를 다음 날 새벽으로, "점심 11시"를 오전으로 읽는다(앱은 13시·23시로 읽음).
+- 연도 없이 말한 날짜는 석 달보다 더 지났을 때만 다음 해로 본다. 테스트는 `parse(_, now:)`로 기준 날짜를 넣는다.
+- 남은 실기 확인: iPhone·Mac Siri와 단축어에서 추가 답변에 날짜와 시각이 나오는지.
+
 ## Priority 11 through #97 — implementation and local verification, 2026-10-16
 
 - Latest user decision: finish #97, fix encountered failures, verify, then commit/push; NO test-app update/install/launch and NO CI result review. Earlier request to file problems as new issues was revoked: no new issues created. Normal push CI remains enabled. University expansion remains STOPPED.
