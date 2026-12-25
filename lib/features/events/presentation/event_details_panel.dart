@@ -525,7 +525,7 @@ class EventDetailsPanel extends ConsumerWidget {
       return;
     }
 
-    final result = await commandService.editRecurringOccurrence(
+    await commandService.editRecurringOccurrence(
       occurrence: event,
       draft: draft,
       scope: switch (scope) {
@@ -534,11 +534,6 @@ class EventDetailsPanel extends ConsumerWidget {
         _RecurringChangeScope.all => RecurringEditScope.all,
       },
     );
-    if (result.followUpFailed && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.'))),
-      );
-    }
   }
 
   Future<void> _deleteEvent(

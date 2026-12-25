@@ -1481,10 +1481,6 @@ const Map<String, Map<String, String>> _translations = {
     '이전 위젯 작업의 반복 일정을 찾지 못했어요. 새로 고친 위젯에서 다시 선택해 주세요.':
         'Couldn\'t find the repeat for that earlier widget action. Please choose again in the refreshed widget.',
     '일정이 바뀌었어요. 다시 확인해 주세요.': 'The event was changed. Please check it again.',
-    '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.':
-        'The event was moved. Please retry notifications or sync.',
-    '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.':
-        'The event was saved. Please retry the notification or sync step.',
     '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
         'Auto login is paused. Check your password or extra verification, then save your login again.',
     '저장하고 연결': 'Save and connect',
@@ -2821,8 +2817,6 @@ const Map<String, Map<String, String>> _translations = {
     '이전 위젯 작업의 반복 일정을 찾지 못했어요. 새로 고친 위젯에서 다시 선택해 주세요.':
         '以前のウィジェット操作の繰り返し予定が見つかりませんでした。更新したウィジェットでもう一度選んでください。',
     '일정이 바뀌었어요. 다시 확인해 주세요.': '予定が変更されました。もう一度ご確認ください。',
-    '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を移動しました。通知や同期をもう一度お試しください。',
-    '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を保存しました。通知や同期をもう一度お試しください。',
     '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
         '自動ログインを一時停止しました。パスワードや追加認証を確認し、ログイン情報を保存し直してください。',
     '저장하고 연결': '保存して接続',
@@ -4102,8 +4096,6 @@ const Map<String, Map<String, String>> _translations = {
     '이전 위젯 작업의 반복 일정을 찾지 못했어요. 새로 고친 위젯에서 다시 선택해 주세요.':
         '找不到先前小工具操作的重複行程。請在重新整理後的小工具再選一次。',
     '일정이 바뀌었어요. 다시 확인해 주세요.': '行程已變更。請再確認一次。',
-    '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已移動。請再試一次通知或同步。',
-    '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已儲存。請再試一次通知或同步。',
     '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
         '自動登入已暫停。請確認密碼或額外驗證後，再次儲存登入資訊。',
     '저장하고 연결': '儲存並連線',
