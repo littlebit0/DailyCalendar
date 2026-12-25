@@ -240,6 +240,11 @@
   `DailyWallpaperEvent.displayEnd`. Siri answers by real interval (unchanged).
 - Not verified on devices; test apps not updated (main session).
 
+## #1538 로그아웃 상태에서 만든 템플릿 합치기 — 2026-12-25
+
+- 계정 없이 저장한 일정 템플릿은 빈 이메일 칸에 있다. 계정을 연결할 때(`saveGoogleAccount`)와 앱을 켤 때 `adoptSignedOutTemplates()`가 그 계정으로 합치고 올릴 것으로 표시한다. 합치기와 빈 칸 비우기는 한 번의 저장으로 끝난다.
+- 다른 계정의 칸은 합치지 않는다. 로그아웃 전 확인은 지금 계정이 아닌 칸에 아직 올리지 못한 템플릿이 있어도 백업되지 않았다고 알린다.
+
 ## #787 동기화 고정 대기 제거·문서 부트스트랩 저장·단계별 계측 — 2026-11-08
 
 - 백업 뒤 고정 3초 대기(`backupRestoreDelay`) 삭제. 2.0.1(`be38f04d2`)에 근거 기록 없이 들어왔고, 뒤의 읽기(변경 목록·전체 복원)는 방금 올린 자기 파일이 늦게 보여도 병합·재업로드로 처리됨.

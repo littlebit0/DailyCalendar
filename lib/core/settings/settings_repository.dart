@@ -1673,7 +1673,20 @@ class SettingsRepository {
   }
 
   Future<void> saveGoogleAccount(GoogleAccount account) =>
-      _enqueueSettingsMutation(() => _switchGoogleAccount(account));
+      _enqueueSettingsMutation(() async {
+        await _switchGoogleAccount(account);
+        await adoptSignedOutTemplates();
+      });
+
+  /// Also run on app start, for an app that was already linked and for a
+  /// failure here: the templates then stay in the signed-out bucket.
+  Future<void> adoptSignedOutTemplates() async {
+    try {
+      await eventTemplates.adoptSignedOut();
+    } on Object {
+      // Neither linking nor the start may fail over this.
+    }
+  }
 
   Future<void> deleteGoogleAccount() =>
       _enqueueSettingsMutation(() => _switchGoogleAccount(null));
