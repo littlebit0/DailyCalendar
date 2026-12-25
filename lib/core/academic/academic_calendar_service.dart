@@ -16,6 +16,7 @@ class AcademicPreview {
     this.events,
     this.generation, [
     this.account,
+    this.supplementMissing = false,
   ]);
   final AcademicSource source;
   final int year;
@@ -24,6 +25,9 @@ class AcademicPreview {
 
   /// Google account active when the preview was fetched.
   final String? account;
+
+  /// A separately published part (such as last winter's session) is absent.
+  final bool supplementMissing;
 }
 
 class AcademicResult {
@@ -32,11 +36,13 @@ class AcademicResult {
     this.updated = 0,
     this.preserved = 0,
     this.failed = 0,
+    this.supplementMissing = false,
   });
   final int added;
   final int updated;
   final int preserved;
   final int failed;
+  final bool supplementMissing;
 }
 
 class AcademicCalendarService extends ChangeNotifier {
@@ -233,12 +239,22 @@ class AcademicCalendarService extends ChangeNotifier {
     }
   }
 
+  static bool _supplementMissing(AcademicSource source) =>
+      source is SupplementedAcademicSource && source.supplementMissing;
+
   Future<AcademicPreview> preview(AcademicSource source, int year) =>
       _run((generation) async {
         final events = await source.fetch(year);
         _check(generation);
         if (events.isEmpty) throw const FormatException('No academic records');
-        return AcademicPreview(source, year, events, generation, _account());
+        return AcademicPreview(
+          source,
+          year,
+          events,
+          generation,
+          _account(),
+          _supplementMissing(source),
+        );
       });
 
   Future<void> importSelection(
@@ -296,6 +312,7 @@ class AcademicCalendarService extends ChangeNotifier {
         preview.events,
         generation,
         initialColor: colorValue,
+        supplementMissing: preview.supplementMissing,
       );
     } on Object {
       _check(generation);
@@ -320,7 +337,13 @@ class AcademicCalendarService extends ChangeNotifier {
     try {
       final events = await source.fetch(subscription.year);
       _check(generation);
-      result = await _apply(source, subscription, events, generation);
+      result = await _apply(
+        source,
+        subscription,
+        events,
+        generation,
+        supplementMissing: _supplementMissing(source),
+      );
     } on Object {
       _check(generation);
       subscription.failed = true;
@@ -366,6 +389,7 @@ class AcademicCalendarService extends ChangeNotifier {
     List<AcademicEvent> events,
     int generation, {
     int? initialColor,
+    bool supplementMissing = false,
   }) async {
     _check(generation);
     if (events.isEmpty) throw const FormatException('No academic records');
@@ -523,6 +547,7 @@ class AcademicCalendarService extends ChangeNotifier {
       updated: saved.difference(newIds).length,
       preserved: preserved,
       failed: failed,
+      supplementMissing: supplementMissing,
     );
   }
 

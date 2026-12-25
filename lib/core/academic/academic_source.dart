@@ -150,3 +150,10 @@ String academicHtmlText(String value) => value
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&')
     .trim();
+
+/// A school whose calendar is completed from separate notices or guides. When
+/// only such a supplement cannot be read, [fetch] returns the calendar itself.
+abstract interface class SupplementedAcademicSource implements AcademicSource {
+  /// Whether the last [fetch] had to leave a supplement out.
+  bool get supplementMissing;
+}

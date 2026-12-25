@@ -3,7 +3,7 @@ import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 import 'academic_source.dart';
 
-class KonkukAcademicSource implements AcademicSource {
+class KonkukAcademicSource implements SupplementedAcademicSource {
   KonkukAcademicSource({this.glocal = false, http.Client? client})
     : _client = client ?? http.Client();
   KonkukAcademicSource.glocal({http.Client? client})
@@ -18,6 +18,9 @@ class KonkukAcademicSource implements AcademicSource {
   Uri get website => glocal
       ? Uri.https('www.kku.ac.kr', '/cms/FR_CON/index.do', {'MENU_ID': '1350'})
       : Uri.https('www.konkuk.ac.kr', '/konkuk/2161/subview.do');
+
+  @override
+  bool supplementMissing = false;
 
   Future<String> _post(Uri url, Map<String, String> body) async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -36,6 +39,7 @@ class KonkukAcademicSource implements AcademicSource {
 
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
+    supplementMissing = false;
     final events = <String, AcademicEvent>{};
     void add(Iterable<AcademicEvent> data) {
       for (final e in data) {
@@ -82,7 +86,6 @@ class KonkukAcademicSource implements AcademicSource {
               'TAB_NO': '',
             },
           );
-      final winter = await search(keyword: '동계');
       bool has(String body, int selected, {bool winter = true}) {
         final data = jsonDecode(body);
         if (data is! Map ||
@@ -99,39 +102,50 @@ class KonkukAcademicSource implements AcademicSource {
       // such as BBS_SEQ 36586 are only there), so a notice missing from the
       // current board is looked up in the archive before being skipped.
       final archive = <String, String>{};
+      final current = <String, String>{};
       Future<void> supplement(
-        String current,
         int selected, {
         required bool winter,
         bool required = false,
       }) async {
-        final archived = !has(current, selected, winter: winter);
-        final keyword = winter ? '동계' : '하계';
-        final notices = archived
-            ? archive[keyword] ??= await search(archive: true, keyword: keyword)
-            : current;
-        // shortcut: a later session with no recognised notice on either board
-        // is taken as not yet published (notices appear in April-June and
-        // October); the boards give no signal that tells this apart from a
-        // renamed notice. Dates are never invented for it.
-        if (!required && !has(notices, selected, winter: winter)) return;
-        add(
-          parseSupplement(
-            notices,
-            selected,
-            winter: winter,
-            host: archived ? 'formativeart.kku.ac.kr' : 'www.kku.ac.kr',
-            menu: archived ? '160' : '1740',
-            site: archived ? '38' : '2',
-            board: archived ? '3' : '18',
-          ),
-        );
+        try {
+          final listed = current[winter ? '동계' : '하계방학'] ??= await search(
+            keyword: winter ? '동계' : '하계방학',
+          );
+          final archived = !has(listed, selected, winter: winter);
+          final keyword = winter ? '동계' : '하계';
+          final notices = archived
+              ? archive[keyword] ??= await search(
+                  archive: true,
+                  keyword: keyword,
+                )
+              : listed;
+          // shortcut: a later session with no recognised notice on either board
+          // is taken as not yet published (notices appear in April-June and
+          // October); the boards give no signal that tells this apart from a
+          // renamed notice. Dates are never invented for it.
+          if (!required && !has(notices, selected, winter: winter)) return;
+          add(
+            parseSupplement(
+              notices,
+              selected,
+              winter: winter,
+              host: archived ? 'formativeart.kku.ac.kr' : 'www.kku.ac.kr',
+              menu: archived ? '160' : '1740',
+              site: archived ? '38' : '2',
+              board: archived ? '3' : '18',
+            ),
+          );
+        } on Exception {
+          // A seasonal notice only adds to the calendar read above.
+          supplementMissing = true;
+        }
       }
 
       // The previous winter session reaches into this year and must be found.
-      await supplement(winter, year - 1, winter: true, required: true);
-      await supplement(winter, year, winter: true);
-      await supplement(await search(keyword: '하계방학'), year, winter: false);
+      await supplement(year - 1, winter: true, required: true);
+      await supplement(year, winter: true);
+      await supplement(year, winter: false);
     }
 
     if (events.isEmpty) {
