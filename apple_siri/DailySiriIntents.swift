@@ -2775,9 +2775,10 @@ private enum DailySiriDatabase {
       guard dayShift != 0 else {
         return (source.recurrenceUntil, source.recurrenceExcludedDates, source.recurrenceDetails)
       }
+      let limits = movedSeriesLimits(source, days: dayShift)
       return (
-        source.recurrenceUntil.map { calendar.date(byAdding: .day, value: dayShift, to: $0) ?? $0 },
-        Set(source.recurrenceExcludedDates.map { shiftedDayKey($0, days: dayShift) }),
+        limits.until,
+        limits.exclusions,
         shiftedRecurrenceDetails(source.recurrenceDetails, frequency: source.recurrenceFrequency, days: dayShift)
       )
     }
@@ -2925,12 +2926,89 @@ private enum DailySiriDatabase {
     )
   }
 
-  private static func shiftedDayKey(_ key: String, days: Int) -> String {
-    let parts = key.split(separator: "-").compactMap { Int($0) }
+  /// Exclusions and end of a series that moves by [days], as the app's
+  /// `recurrenceRuleForMovedSeries`. Short months clamp a monthly or yearly
+  /// date, so an excluded occurrence stays excluded in its own month or year
+  /// and the last occurrence stays the last one (#1499). Everything else, and
+  /// exclusions that match no occurrence, shift by [days].
+  private static func movedSeriesLimits(
+    _ source: DailySiriEvent, days: Int
+  ) -> (until: Date?, exclusions: Set<String>) {
     let calendar = Calendar.current
-    guard parts.count == 3,
-          let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
-          let shifted = calendar.date(byAdding: .day, value: days, to: date) else { return key }
+    let shiftedUntil = source.recurrenceUntil.map { calendar.date(byAdding: .day, value: days, to: $0) ?? $0 }
+    let shiftedExclusions = Set(source.recurrenceExcludedDates.map { shiftedDayKey($0, days: days) })
+    let unit: Calendar.Component = source.recurrenceFrequency == "monthly" ? .month : .year
+    let firstDay = calendar.startOfDay(for: source.startAt)
+    let limits = source.recurrenceExcludedDates.compactMap { day(fromKey: $0) }
+      + (source.recurrenceUntil.map { [calendar.startOfDay(for: $0)] } ?? [])
+    guard days != 0,
+          source.recurrenceFrequency == "monthly" || source.recurrenceFrequency == "yearly",
+          let latest = limits.max(),
+          let firstPeriod = calendar.dateInterval(of: unit, for: firstDay)?.start,
+          let horizon = calendar.dateInterval(of: unit, for: latest)?.end,
+          let newStart = calendar.date(byAdding: .day, value: days, to: firstDay) else {
+      return (shiftedUntil, shiftedExclusions)
+    }
+    func series(startAt: Date, details: String?, anchorDay: Int?) -> DailySiriEvent {
+      DailySiriEvent(
+        id: source.id, title: source.title, memo: nil, location: nil, startAt: startAt,
+        endAt: startAt.addingTimeInterval(source.endAt.timeIntervalSince(source.startAt)),
+        allDay: source.allDay, showDday: false,
+        recurrenceFrequency: source.recurrenceFrequency, recurrenceInterval: source.recurrenceInterval,
+        recurrenceAnchorDay: anchorDay, recurrenceDetails: details
+      )
+    }
+    let moved = series(startAt: newStart, details: nil, anchorDay: nil)
+    func period(of day: Date) -> Int {
+      let start = calendar.dateInterval(of: unit, for: day)?.start ?? day
+      let elapsed = calendar.dateComponents([unit], from: firstPeriod, to: start)
+      return ((unit == .month ? elapsed.month : elapsed.year) ?? 0) / max(source.recurrenceInterval, 1)
+    }
+    func newDay(_ period: Int) -> Date {
+      period == 0 ? newStart : nextOccurrence(index: period, event: moved, calendar: calendar) ?? newStart
+    }
+    func dayDistance(_ from: Date, _ to: Date) -> Int {
+      abs(calendar.dateComponents([.day], from: from, to: to).day ?? 0)
+    }
+    // The occurrences before the move, whole periods at a time.
+    let unlimited = series(
+      startAt: source.startAt, details: source.recurrenceDetails, anchorDay: source.recurrenceAnchorDay
+    )
+    let oldDays = occurrences(of: unlimited, from: firstDay, to: horizon)
+      .map { calendar.startOfDay(for: $0.startAt) }
+    let byPeriod = Dictionary(grouping: oldDays, by: period(of:))
+    var exclusions = Set<String>()
+    for key in source.recurrenceExcludedDates {
+      guard let excluded = day(fromKey: key), byPeriod[period(of: excluded)]?.contains(excluded) == true else {
+        exclusions.insert(shiftedDayKey(key, days: days))
+        continue
+      }
+      // The moved series has one date per period. It stands for the old date
+      // it is closest to once the move is undone.
+      let target = newDay(period(of: excluded))
+      let origin = calendar.date(byAdding: .day, value: -days, to: target) ?? target
+      let nearest = byPeriod[period(of: excluded)]!.map { dayDistance($0, origin) }.min() ?? 0
+      if dayDistance(excluded, origin) <= nearest { exclusions.insert(dayKey(target)) }
+    }
+    guard let oldUntil = source.recurrenceUntil, let shiftedUntil,
+          let last = oldDays.last(where: { $0 <= calendar.startOfDay(for: oldUntil) }) else {
+      return (shiftedUntil, exclusions)
+    }
+    let lastPeriod = period(of: last)
+    let untilDay = calendar.startOfDay(for: shiftedUntil)
+    let keepsLast = untilDay >= newDay(lastPeriod) && untilDay < newDay(lastPeriod + 1)
+    return (keepsLast ? shiftedUntil : newDay(lastPeriod), exclusions)
+  }
+
+  private static func day(fromKey key: String) -> Date? {
+    let parts = key.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+  }
+
+  private static func shiftedDayKey(_ key: String, days: Int) -> String {
+    guard let date = day(fromKey: key),
+          let shifted = Calendar.current.date(byAdding: .day, value: days, to: date) else { return key }
     return dayKey(shifted)
   }
 
