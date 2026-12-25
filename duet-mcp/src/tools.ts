@@ -125,7 +125,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
   server.registerTool(
     'update_event',
     {
-      description: `비반복 일정 수정. 준 필드만 바뀐다. ${TIME_HELP}`,
+      description: `비반복 일정 수정. 준 필드만 바뀐다. ${TIME_HELP} isLms가 true인 일정은 memo와 category만 바꿀 수 있다.`,
       inputSchema: { ...fields, id: z.string().min(1), title: z.string().min(1).max(300).optional(), allDay: z.boolean().optional(), category: z.string().min(1).optional() },
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
@@ -135,7 +135,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
   server.registerTool(
     'delete_event',
     {
-      description: '비반복 일정 삭제. 모든 기기에 반영된다. 실행 전에 사용자에게 어떤 일정인지 확인받는다.',
+      description: '비반복 일정 삭제. isLms가 true인 일정은 지울 수 없다. 모든 기기에 반영된다. 실행 전에 사용자에게 어떤 일정인지 확인받는다.',
       inputSchema: { id: z.string().min(1) },
       annotations: { readOnlyHint: false, destructiveHint: true },
     },

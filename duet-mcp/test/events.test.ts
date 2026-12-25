@@ -51,7 +51,7 @@ describe('pickWinner', () => {
 
 describe('occurrencesInRange', () => {
   const ev = (over: Partial<DailyEvent['recurrence']>, allDay = true): DailyEvent => ({
-    id: 'r', title: 't', memo: null, location: null, allDay, completed: false, category: '', updatedAt: '',
+    id: 'r', title: 't', memo: null, location: null, allDay, completed: false, category: '', isLms: false, updatedAt: '',
     start: allDay ? '2026-12-01' : '2026-12-01T01:00:00.000Z', end: allDay ? '2026-12-02' : '2026-12-01T02:00:00.000Z',
     recurrence: { frequency: 'weekly', interval: 1, until: null, count: null, anchorDay: null, excludedDates: [], details: null, ...over },
   });
