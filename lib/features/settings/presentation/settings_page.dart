@@ -2154,17 +2154,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     EventCategory category,
     bool visible,
   ) async {
-    final hidden = settings.hiddenCategoryIds.toSet();
-    if (visible) {
-      hidden.remove(category.id);
-    } else {
-      hidden.add(category.id);
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      // [settings] already holds the choices still being saved here.
+      final hidden = settings.hiddenCategoryIds.toSet();
+      if (visible) {
+        hidden.remove(category.id);
+      } else {
+        hidden.add(category.id);
+      }
+      await _save(
+        settings.copyWith(hiddenCategoryIds: hidden.toList()),
+        changedFrom: settings,
+      );
+      await ref.read(calendarWidgetServiceProvider).refresh();
+      return;
     }
-    await _save(
-      settings.copyWith(hiddenCategoryIds: hidden.toList()),
-      changedFrom: settings,
-    );
-    await ref.read(calendarWidgetServiceProvider).refresh();
+    // [settings] may predate a choice that is still being saved, so change only
+    // this category in the stored list. Read the providers now: the screen may
+    // be closed before the save ends.
+    final repository = ref.read(settingsRepositoryProvider);
+    final settingsNotifier = ref.read(appSettingsProvider.notifier);
+    final backupService = ref.read(googleDriveSyncServiceProvider);
+    final widgetService = ref.read(calendarWidgetServiceProvider);
+    await repository.setCategoryHidden(category.id, !visible);
+    if (settingsNotifier.mounted) settingsNotifier.state = repository.load();
+    unawaited(backupService.queueSettingsBackup().catchError((_) {}));
+    await widgetService.refresh();
   }
 
   void _reorderCategories(AppSettings settings, int oldIndex, int newIndex) {
