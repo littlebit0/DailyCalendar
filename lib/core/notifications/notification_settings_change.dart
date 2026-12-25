@@ -9,14 +9,19 @@ class NotificationSettingsChange {
   const NotificationSettingsChange({
     required this.briefing,
     required this.eventReminders,
+    required this.language,
   });
 
   /// The morning briefing was switched on/off or moved.
   final bool briefing;
 
-  /// The all-day reminder time or the D-day offsets that existing event
-  /// reminders were scheduled from changed.
+  /// The all-day reminder time, the D-day offsets, the LMS due reminder or the
+  /// language that existing event reminders were scheduled from changed.
   final bool eventReminders;
+
+  /// The app language changed; it is written into every scheduled notification,
+  /// the briefing included.
+  final bool language;
 
   bool get isEmpty => !briefing && !eventReminders;
 
@@ -33,7 +38,9 @@ class NotificationSettingsChange {
         previous.allDayReminderHour != next.allDayReminderHour ||
         previous.allDayReminderMinute != next.allDayReminderMinute ||
         !_sameOffsets(previous.dDayReminderOffsets, next.dDayReminderOffsets) ||
-        previous.lmsDueReminder != next.lmsDueReminder,
+        previous.lmsDueReminder != next.lmsDueReminder ||
+        previous.language != next.language,
+    language: previous.language != next.language,
   );
 
   static bool _sameOffsets(List<int> a, List<int> b) {
