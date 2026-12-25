@@ -59,6 +59,20 @@ class _Auth extends FakeGoogleAuth {
   }
 }
 
+class _Apple extends AppleSignInService {
+  _Apple(this.hook, SettingsRepository settings)
+    : super(
+        settingsRepository: settings,
+        targetPlatform: TargetPlatform.android,
+      );
+  final _Hook hook;
+  @override
+  Future<void> signOut() async {
+    await hook('apple sign-out');
+    await super.signOut();
+  }
+}
+
 class _Alarms extends UnsupportedAlarmService {
   _Alarms(this.hook);
   final _Hook hook;
@@ -140,6 +154,7 @@ void main() {
   late GoogleDriveSyncService sync;
   late AccountRemovalService removal;
   late int cancelledReminders;
+  late int changes;
   late List<Duration> retryDelays;
   late NotificationService notifications;
   late AlarmService alarms;
@@ -154,10 +169,7 @@ void main() {
     events = _Events(database, run);
     notifications = _Notifications(() => cancelledReminders++);
     alarms = _Alarms(run);
-    apple = AppleSignInService(
-      settingsRepository: settings,
-      targetPlatform: TargetPlatform.android,
-    );
+    apple = _Apple(run, settings);
     sync = GoogleDriveSyncService(
       driveRequestDelay: Duration.zero,
       authService: auth,
@@ -179,7 +191,7 @@ void main() {
       appleSignIn: apple,
       notifications: notifications,
       alarms: alarms,
-      onChanged: () {},
+      onChanged: () => changes++,
     );
   }
 
@@ -212,6 +224,7 @@ void main() {
     drive = FakeAppDataDrive();
     hook = (_) async {};
     cancelledReminders = 0;
+    changes = 0;
     retryDelays = const [];
     start();
   });
@@ -343,7 +356,6 @@ void main() {
     'wallpaper',
     'cursor in reset',
     'account in reset',
-    'google sign-out',
     'forget record',
   ];
 
@@ -488,6 +500,36 @@ void main() {
     expect(drive.names, everything);
     await expectDevice(data: true);
   });
+
+  for (final step in ['google sign-out', 'apple sign-out']) {
+    test('a withdrawal finishes when the $step fails (#1413)', () async {
+      await seedAndSync();
+      await settings.saveAppleAccount(
+        const AppleAccount(userIdentifier: 'apple-user'),
+      );
+      var failed = false;
+      hook = (current) async {
+        if (current != step) return;
+        failed = true;
+        throw PlatformException(code: 'sign-out');
+      };
+      await removal.deleteAccount();
+      expect(failed, isTrue);
+      expect(drive.names, isEmpty);
+      await expectDevice(data: false);
+      expect(settings.dailyAccount(), isNull);
+      // The app shows the state after a reset and has nothing to ask.
+      expect(changes, 1);
+      expect(settings.accountRemoval, isNull);
+      expect(removal.interrupted.value, isNull);
+      // The app root deletes the school logins now, or on the next start.
+      expect(removal.secretCleanupDue, isTrue);
+      repair();
+      await restart();
+      expect(removal.interrupted.value, isNull);
+      expect(removal.secretCleanupDue, isTrue);
+    });
+  }
 
   test('a failed Drive deletion keeps the events and their reminders '
       '(#847, #1514)', () async {
