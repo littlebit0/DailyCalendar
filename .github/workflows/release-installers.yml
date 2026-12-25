@@ -235,6 +235,9 @@ jobs:
     name: Stage complete GitHub release
     needs: [ios, macos, android, windows, linux]
     runs-on: ubuntu-latest
+    # Both release workflows replace files and SHA256SUMS of the same draft.
+    concurrency:
+      group: publish-release-${{ inputs.tag }}
     permissions:
       contents: write
     steps:
@@ -260,6 +263,19 @@ jobs:
             test -s "dist/$name"
           done
           (cd dist && sha256sum *.ipa *.dmg *.apk *.exe *.zip *.deb > SHA256SUMS)
+      # From the workflow's own ref: an older tag may not have the scripts.
+      - uses: actions/checkout@v4
+        with:
+          path: release-tools
+          sparse-checkout: |
+            tool/require_unpublished_release.sh
+          sparse-checkout-cone-mode: false
+      # Checked again because the draft may have been published during the build.
+      - name: Check that the release is still not published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash release-tools/tool/require_unpublished_release.sh "$REPO" "$RELEASE_TAG"
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ inputs.tag }}
