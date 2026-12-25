@@ -1114,6 +1114,10 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         '{count} events that can\'t be deleted, such as LMS events, will move to the selected category instead.',
     '닫기': 'Close',
+    '입력한 내용을 버릴까요?': 'Discard what you entered?',
+    '저장하지 않고 닫으면 입력한 내용이 사라져요.': 'What you entered will be lost if you close without saving.',
+    '계속 편집': 'Keep editing',
+    '버리기': 'Discard',
     '검색/필터': 'Search / Filter',
     '반복 종료': 'Repeat ends',
     '종료 없음': 'Never',
@@ -2470,6 +2474,10 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         'LMSの予定など削除できない予定{count}件は削除せず、移動先のカテゴリに移動します。',
     '닫기': '閉じる',
+    '입력한 내용을 버릴까요?': '入力した内容を破棄しますか？',
+    '저장하지 않고 닫으면 입력한 내용이 사라져요.': '保存せずに閉じると、入力した内容が失われます。',
+    '계속 편집': '編集を続ける',
+    '버리기': '破棄',
     '검색/필터': '検索／フィルタ',
     '반복 종료': '繰り返し終了',
     '종료 없음': '終了なし',
@@ -3764,6 +3772,10 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         'LMS 行程等 {count} 個無法刪除的行程不會刪除，將移至所選分類。',
     '닫기': '關閉',
+    '입력한 내용을 버릴까요?': '要捨棄輸入的內容嗎？',
+    '저장하지 않고 닫으면 입력한 내용이 사라져요.': '如果不儲存就關閉，輸入的內容會消失。',
+    '계속 편집': '繼續編輯',
+    '버리기': '捨棄',
     '검색/필터': '搜尋／篩選',
     '반복 종료': '重複結束',
     '종료 없음': '永不',

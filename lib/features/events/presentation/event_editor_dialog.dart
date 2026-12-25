@@ -11,6 +11,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/twelve_hour_material_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/widgets/close_own_route.dart';
+import '../../../core/widgets/unsaved_changes_scope.dart';
 import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
@@ -125,6 +126,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   String? _validationMessage;
   _ValidationTarget? _validationTarget;
   var _quickAdding = false;
+  late final List<Object?> _initialInput;
 
   bool get _isLms => widget.event?.lms != null;
 
@@ -195,8 +197,38 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _alarmMinutes = event?.alarmMinutesBeforeList ?? const [0];
     _alarmCustomTimes = event?.alarmCustomAtList ?? const [];
     _legacyAlarmMinutes = event?.alarmMinutesBefore ?? 0;
+    _initialInput = _input();
     unawaited(_loadAlarmState());
   }
+
+  /// Everything the user can change here, to tell whether closing loses it.
+  List<Object?> _input() => [
+    _titleController.text,
+    _memoController.text,
+    _locationController.text,
+    _urlController.text,
+    _weatherController.text,
+    _startDate,
+    _endDate,
+    _startTime,
+    _endTime,
+    _allDay,
+    _category?.id,
+    _reminders.join(','),
+    _frequency,
+    _recurrenceInterval,
+    _recurrenceEndMode,
+    _recurrenceUntil,
+    _recurrenceCount,
+    _showDday,
+    _showOvernightOnFollowingDays,
+    _alarmEnabled,
+    _allDayAlarmTime,
+    _alarmMinutes.join(','),
+    _alarmCustomTimes.join(','),
+  ];
+
+  bool _hasChanges() => !listEquals(_input(), _initialInput);
 
   @override
   void dispose() {
@@ -790,7 +822,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             OutlinedButton(
               onPressed: _quickAdding
                   ? null
-                  : () => Navigator.of(context).pop(),
+                  : () => closeEditor(context, hasChanges: _hasChanges()),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(64, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -820,7 +852,11 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ],
     );
     // Closing while a template saves would look like a cancelled add.
-    return PopScope(canPop: !_quickAdding, child: dialog);
+    return UnsavedChangesScope(
+      saving: _quickAdding,
+      hasChanges: _hasChanges,
+      child: dialog,
+    );
   }
 
   List<int> _reminderOptions() {
