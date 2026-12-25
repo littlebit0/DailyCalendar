@@ -249,6 +249,39 @@ do {
 NSTimeZone.default = savedZone
 print("Siri entire-series edit fixtures passed")
 
+// #1478: an all-day occurrence ends at the midnight after its last day, however
+// long its days or the first occurrence's days are.
+func checkAllDaySeries(_ zone: String, first: (Int, Int, Int), length: Int = 1, _ days: [(Int, Int, Int)]) throws {
+  NSTimeZone.default = TimeZone(identifier: zone)!
+  defer { NSTimeZone.default = savedZone }
+  let calendar = DailySiriCalendar.gregorian
+  func day(_ value: (Int, Int, Int), plus offset: Int = 0) -> Date {
+    calendar.startOfDay(for: calendar.date(from: DateComponents(year: value.0, month: value.1, day: value.2 + offset, hour: 12))!)
+  }
+  let event = try DailySiriDatabase.add(title: "all-day \(zone)", startAt: day(first), endAt: day(first, plus: length), allDay: true,
+    category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+  try sql("UPDATE event_records SET recurrence_frequency='weekly' WHERE id='\(event.id)'")
+  func shown(_ from: Date, _ to: Date) throws -> [DailySiriEvent] {
+    try DailySiriDatabase.events(from: from, to: to).filter { DailySiriOccurrenceIdentity.parse($0.id)?.sourceID == event.id }
+  }
+  for value in days {
+    let found = try shown(day(value), day(value, plus: length))
+    guard found.count == 1, found[0].startAt == day(value), found[0].endAt == day(value, plus: length) else {
+      fatalError("\(zone) \(value): \(found.map { ($0.startAt, $0.endAt) })")
+    }
+    if try !shown(day(value, plus: length), day(value, plus: length + 1)).isEmpty { fatalError("\(zone) \(value): shown the day after") }
+  }
+  try sql("DELETE FROM event_records WHERE id='\(event.id)'")
+}
+try checkAllDaySeries("America/New_York", first: (2026, 3, 1), [(2026, 3, 8), (2026, 3, 15), (2026, 11, 1)])
+try checkAllDaySeries("America/New_York", first: (2026, 3, 8), [(2026, 3, 8), (2026, 3, 15), (2026, 11, 1)])
+try checkAllDaySeries("America/New_York", first: (2026, 11, 1), [(2026, 11, 1), (2026, 11, 8), (2026, 11, 15), (2027, 3, 14)])
+try checkAllDaySeries("America/New_York", first: (2026, 10, 31), length: 3, [(2026, 10, 31), (2026, 11, 7), (2027, 3, 13)])
+try checkAllDaySeries("Asia/Seoul", first: (2026, 3, 1), length: 2, [(2026, 3, 8), (2026, 11, 1)])
+// Daylight saving starts at midnight there, so that Sunday begins at 01:00.
+try checkAllDaySeries("America/Santiago", first: (2027, 8, 29), [(2027, 9, 5), (2027, 9, 12)])
+print("Siri all-day daylight saving checks passed")
+
 // #1343: the end date picked in Shortcuts is the last day of an all-day event.
 do {
   func picked(_ day: Int, _ hour: Int) -> Date {

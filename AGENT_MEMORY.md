@@ -699,6 +699,10 @@
 - Optimized Mac profile/AOT build and canonical ~/Applications/Daily Test.app in-place update complete. Identity/version/team/keychain entitlements/signatures and every source-built-installed academic/timetable/logo hash verified. Backup /private/tmp/daily-test-before-issues-89-90-20261012.tar.gz; generated launchable build bundle unregistered/removed. Data/accounts/production preserved, no other-platform update. User authorized restart/existing-account measurement and it is done: Dart launch→first calendar frame25.717ms; local data60.119ms; account restore40.245ms; Drive1939.641ms, complete by2006.172ms, idle/no error/last success present. LMS184.275ms returned but fallback with prior success: not live LMS refresh success. Academic phase absent/unverified, no real Drive failure/recovery exercised. UI access timed out. No native before comparison or OS launch latency claim. Evidence work/issues-89-90-20261012/live/measurement-receipt.json; app left running canonical path. No new login/account change.
 - Evidence work/issues-89-90-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,tests.log,app-recheck.log,baseline-auth.log,mac-build.log}. Shared category persistence/startup changes require other-platform/device acceptance before release. No git commit/push, release or GitHub close performed.
 
+## #1478 Siri 종일 반복의 종료일 — 2026-12-25
+
+- Swift의 종일 회차도 앱처럼 날짜 수로 끝을 구한다. `DailySiriCalendar.days`와 `shift`를 쓰고, 초 단위 길이를 더하지 않는다. iPhone 배경화면도 이 결과를 쓴다.
+
 ## Mac LMS password English input — updated 2026-10-12
 
 - User identifies prior missing-key symptom as Korean input/composition and explicitly requests English-fixed password typing. This is user-confirmed context, not independent reproduction of missing physical keys. Existing visiblePassword/obscured text did not constrain the Mac IME; do not claim those Flutter flags force English.
