@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
+import '../../../core/calendar/recurrence_move_id.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../data/recurrence_expander.dart';
 import '../../../core/notifications/notification_service.dart';
@@ -368,10 +369,7 @@ class EventCommandService {
   }) async {
     final now = _clock.now();
     // Stable across retries/restarts; only one split may consume this occurrence.
-    final movedId = _uuid.v5(
-      Namespace.url.value,
-      'daily:recurrence-move:${occurrence.id}:${occurrence.startAt.toIso8601String()}',
-    );
+    final movedId = recurrenceMoveEventId(occurrence.id, occurrence.startAt);
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
     CalendarEvent? savedSource;

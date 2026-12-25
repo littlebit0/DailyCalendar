@@ -459,7 +459,10 @@ void main() {
         'SELECT id, sync_status, show_overnight_on_following_days AS shown '
         'FROM event_records ORDER BY id',
       );
-      expect(rows.map((row) => row['shown']), everyElement(legacyValue ? 1 : 0));
+      expect(
+        rows.map((row) => row['shown']),
+        everyElement(legacyValue ? 1 : 0),
+      );
       expect(rows.map((row) => row['sync_status']), ['synced', 'pending']);
       expect((await service.migrateIfNeeded()).migrated, isFalse);
 
@@ -547,12 +550,67 @@ void main() {
       addTearDown(reopened.close);
       final repository = DriftEventRepository(reopened);
       await repository.cacheRemoteEventFile('file', 'md5-a', '{"a":1}');
-      expect(await repository.cachedRemoteEventFile('file', 'md5-a'), '{"a":1}');
+      expect(
+        await repository.cachedRemoteEventFile('file', 'md5-a'),
+        '{"a":1}',
+      );
       expect(await repository.cachedRemoteEventFile('file', 'md5-b'), isNull);
       await repository.clearAll();
       expect(await repository.cachedRemoteEventFile('file', 'md5-a'), isNull);
     },
   );
+
+  for (final byMigrationService in [true, false]) {
+    test('schema 15 gains the series bases and keeps every event as it is, '
+        '${byMigrationService ? 'migration service' : 'Drift upgrade'} '
+        '(#1578)', () async {
+      final database = AppDatabase.forTesting(NativeDatabase(databaseFile));
+      final before = _event(id: 'kept').copyWith(
+        recurrence: const RecurrenceRule(frequency: RecurrenceFrequency.weekly),
+      );
+      await DriftEventRepository(database).save(before);
+      await database.close();
+      final raw = sqlite3.open(databaseFile.path);
+      try {
+        raw.execute('DROP TABLE sync_series_bases');
+        raw.execute('PRAGMA user_version = 15');
+      } finally {
+        raw.close();
+      }
+      if (byMigrationService) {
+        var cloudCalls = 0;
+        final service = TodoDatabaseMigrationService(
+          databaseFile: () async => databaseFile,
+          hasLinkedGoogleAccount: () => true,
+          loadRemoteEvents: () async {
+            cloudCalls++;
+            return null;
+          },
+          backupMigratedEvents: () async => cloudCalls++,
+        );
+        addTearDown(service.dispose);
+        expect((await service.migrateIfNeeded()).migrated, isTrue);
+        expect(cloudCalls, 0);
+        final migrated = sqlite3.open(databaseFile.path);
+        try {
+          expect(_userVersion(migrated), AppDatabase.currentSchemaVersion);
+        } finally {
+          migrated.close();
+        }
+      }
+      final upgraded = AppDatabase.forTesting(NativeDatabase(databaseFile));
+      addTearDown(upgraded.close);
+      final repository = DriftEventRepository(upgraded);
+      final kept = (await repository.findById('kept'))!;
+      expect(eventVersionValues(kept), eventVersionValues(before));
+      expect(kept.syncStatus, 'synced');
+      await repository.addMissingSeriesBases('a@example.com');
+      expect(
+        await repository.seriesBases(['kept'], 'a@example.com'),
+        hasLength(1),
+      );
+    });
+  }
 
   test('Drift upgrade from schema 13 creates the Drive file cache', () async {
     final database = AppDatabase.forTesting(NativeDatabase(databaseFile));
@@ -777,9 +835,8 @@ void main() {
         expect(stored.anchorDay, expected.anchorDay);
         expect(stored.detailsJson, expected.detailsJson);
       }
-      List<String> occurrences(List<CalendarEvent> events) => [
-        for (final event in events) '${event.id}@${event.startAt}',
-      ]..sort();
+      List<String> occurrences(List<CalendarEvent> events) =>
+          [for (final event in events) '${event.id}@${event.startAt}']..sort();
       final rangeStart = DateTime(2026);
       final rangeEnd = DateTime(2030);
       final migratedOccurrences = occurrences(
@@ -908,7 +965,9 @@ Future<void> _createSchemaSixDatabase(
     raw.execute('ALTER TABLE event_records DROP COLUMN completed');
     if (dropRecurrenceColumns) {
       // Schema 6 predates the anchor-day and detail columns.
-      raw.execute('ALTER TABLE event_records DROP COLUMN recurrence_anchor_day');
+      raw.execute(
+        'ALTER TABLE event_records DROP COLUMN recurrence_anchor_day',
+      );
       raw.execute('ALTER TABLE event_records DROP COLUMN recurrence_details');
     }
     raw.execute('PRAGMA user_version = 6');

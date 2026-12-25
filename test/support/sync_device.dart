@@ -76,7 +76,14 @@ class SyncDevice {
   Future<void> sync() => service.syncNow();
 
   /// What an open app does a moment after a change here: upload only.
-  Future<void> upload() => service.syncPendingChangesNow();
+  /// That stops when Drive has a newer version, until the next [sync].
+  Future<void> upload() async {
+    try {
+      await service.syncPendingChangesNow();
+    } on GoogleDriveSyncException catch (error) {
+      expect(error.message, contains('다른 기기에 더 새로운 변경이 있어'));
+    }
+  }
 
   Future<CalendarEvent> event(String id) async =>
       (await repository.findById(id))!;

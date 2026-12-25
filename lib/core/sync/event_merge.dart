@@ -1,53 +1,249 @@
 import '../../features/events/domain/calendar_event.dart';
+import '../../features/events/domain/event_schedule.dart';
 import '../../features/events/domain/recurrence_rule.dart';
+import '../calendar/calendar_event_movement.dart';
 import 'sync_version.dart';
 
 /// What two stored versions of one event become.
 ///
-/// The later version wins as a whole. The one exception is a repeating event
-/// with the same start and rule on both sides: completing or deleting one
-/// occurrence only adds an excluded day, so the days of both are kept (#1507).
-/// Then the result is a new version, just after the winner, so that it also
+/// The later version wins as a whole. The exception is when a repeating event
+/// happens, because changing one occurrence, or the later ones, also rewrites
+/// the series:
+///
+/// - With [base], the schedule both versions come from, each part of the
+///   schedule that only one side changed is kept, and the excluded days of
+///   both are kept (#1578).
+/// - Without it only the excluded days are combined, and only when start and
+///   rule are the same (#1507).
+///
+/// A combined result is a new version, just after the winner, so that it also
 /// wins on every other device whatever order they sync in.
 ///
+/// [detachedAsSingle] tells whether the occurrence starting at that time now
+/// exists as a single event of its own; see [_end].
+///
 /// Returns [a] or [b] itself when nothing had to be combined.
-CalendarEvent mergeEventVersions(CalendarEvent a, CalendarEvent b) {
+CalendarEvent mergeEventVersions(
+  CalendarEvent a,
+  CalendarEvent b, {
+  SeriesBase? base,
+  bool Function(DateTime occurrenceStart)? detachedAsSingle,
+}) {
   final aWins = compareEventVersions(a, b) >= 0;
   final winner = aWins ? a : b;
   final loser = aWins ? b : a;
-  if (winner.isDeleted || loser.isDeleted || !_sameSeries(winner, loser)) {
-    return winner;
-  }
-  final kept = _days(winner.recurrence.excludedDates);
-  final all = {...kept, ..._days(loser.recurrence.excludedDates)};
-  if (all.length == kept.length) return winner;
+  if (winner.isDeleted || loser.isDeleted) return winner;
+  final w = EventSchedule.of(winner);
+  final l = EventSchedule.of(loser);
+  // A version older than the base does not come from it: Drive was emptied and
+  // filled again by a device that had been away.
+  final usable =
+      base != null &&
+      base.schedule.recurrence.isRepeating &&
+      !eventChangedAt(a).isBefore(base.changedAt) &&
+      !eventChangedAt(b).isBefore(base.changedAt);
+  final merged = usable
+      ? _threeWay(base.schedule, w, l, detachedAsSingle ?? (_) => false)
+      : _sameSeries(w, l)
+      ? _with(w, excluded: _days(w).union(_days(l)))
+      : w;
+  if (_same(merged, w)) return winner;
   return winner.copyWith(
-    recurrence: winner.recurrence.copyWith(
-      excludedDates: all.toList()..sort((x, y) => x.compareTo(y)),
-    ),
+    startAt: merged.startAt,
+    endAt: merged.endAt,
+    allDay: merged.allDay,
+    recurrence: merged.recurrence,
     updatedAt: eventChangedAt(winner).add(const Duration(microseconds: 1)),
     syncStatus: 'pending',
   );
 }
 
-bool _sameSeries(CalendarEvent a, CalendarEvent b) =>
+EventSchedule _threeWay(
+  EventSchedule base,
+  EventSchedule winner,
+  EventSchedule loser,
+  bool Function(DateTime occurrenceStart) detachedAsSingle,
+) {
+  if (_same(loser, base)) return winner;
+  if (_same(winner, base)) return loser;
+  final winnerMoved = _pattern(winner) != _pattern(base);
+  final loserMoved = _pattern(loser) != _pattern(base);
+  if (winnerMoved != loserMoved) {
+    return _onePatternChanged(
+          base,
+          changed: winnerMoved ? winner : loser,
+          other: winnerMoved ? loser : winner,
+        ) ??
+        winner;
+  }
+  if (_pattern(winner) != _pattern(loser)) return winner;
+  if (!winner.recurrence.isRepeating) return winner;
+  final time = _time(winner) == _time(base) ? loser : winner;
+  final end = _end(base, winner, loser, detachedAsSingle).recurrence;
+  return _with(
+    EventSchedule(
+      startAt: time.startAt,
+      endAt: time.endAt,
+      allDay: time.allDay,
+      recurrence: winner.recurrence.copyWith(
+        until: end.until,
+        clearUntil: end.until == null,
+        count: end.count,
+        clearCount: end.count == null,
+      ),
+    ),
+    excluded: _excluded(base, winner, loser),
+  );
+}
+
+/// Only [changed] has another first day or rule. Null when [other] cannot be
+/// carried over to it.
+EventSchedule? _onePatternChanged(
+  EventSchedule base, {
+  required EventSchedule changed,
+  required EventSchedule other,
+}) {
+  if (_endOf(other) != _endOf(base) || _time(other) != _time(base)) {
+    return null;
+  }
+  final added = _days(other).difference(_days(base));
+  if (added.isEmpty || !changed.recurrence.isRepeating) return changed;
+  // The occurrences moved with the series, and the excluded ones with them.
+  final days = calendarDayDifference(changed.startAt, base.startAt);
+  final frequency = base.recurrence.frequency;
+  if (days != 0 &&
+      (changed.recurrence.frequency != frequency ||
+          frequency == RecurrenceFrequency.monthly ||
+          frequency == RecurrenceFrequency.yearly)) {
+    return null;
+  }
+  return _with(
+    changed,
+    excluded: {
+      ..._days(changed),
+      for (final day in added) shiftCalendarDateByDays(day, days),
+    },
+  );
+}
+
+/// The side whose end the merged series gets.
+///
+/// '이후 일정' ends the series the day before an occurrence and lets a new
+/// series with a fixed ID go on from it. '이 일정만' on that same occurrence
+/// uses the same ID for a single event. When the single event replaced the new
+/// series, nothing goes on after the early end, so that end must not be kept.
+EventSchedule _end(
+  EventSchedule base,
+  EventSchedule winner,
+  EventSchedule loser,
+  bool Function(DateTime occurrenceStart) detachedAsSingle,
+) {
+  final winnerChanged = _endOf(winner) != _endOf(base);
+  if (winnerChanged && _endOf(loser) != _endOf(base)) return winner;
+  final changed = winnerChanged ? winner : loser;
+  final other = winnerChanged ? loser : winner;
+  final next = occurrenceAfterEnd(base, changed);
+  final replaced =
+      next != null &&
+      _days(other).difference(_days(base)).contains(_day(next)) &&
+      detachedAsSingle(next);
+  return replaced ? other : changed;
+}
+
+/// Where the first occurrence after the new end of [ended] would start; null
+/// when [ended] did not get another end date than [base].
+DateTime? occurrenceAfterEnd(EventSchedule base, EventSchedule ended) {
+  final until = ended.recurrence.until;
+  if (until == null || _endOf(ended) == _endOf(base)) return null;
+  final start = ended.startAt;
+  return DateTime(
+    until.year,
+    until.month,
+    until.day + 1,
+    start.hour,
+    start.minute,
+    start.second,
+    start.millisecond,
+    start.microsecond,
+  );
+}
+
+Set<DateTime> _excluded(
+  EventSchedule base,
+  EventSchedule winner,
+  EventSchedule loser,
+) {
+  final w = _days(winner);
+  final l = _days(loser);
+  final b = _days(base);
+  if (_sameDays(w, b)) return l;
+  if (_sameDays(l, b)) return w;
+  return w.union(l);
+}
+
+EventSchedule _with(EventSchedule schedule, {required Set<DateTime> excluded}) {
+  if (_sameDays(excluded, _days(schedule))) return schedule;
+  return EventSchedule(
+    startAt: schedule.startAt,
+    endAt: schedule.endAt,
+    allDay: schedule.allDay,
+    recurrence: schedule.recurrence.copyWith(
+      excludedDates: excluded.toList()..sort((a, b) => a.compareTo(b)),
+    ),
+  );
+}
+
+bool _same(EventSchedule a, EventSchedule b) =>
+    _pattern(a) == _pattern(b) &&
+    _time(a) == _time(b) &&
+    _endOf(a) == _endOf(b) &&
+    _sameDays(_days(a), _days(b));
+
+bool _sameSeries(EventSchedule a, EventSchedule b) =>
     a.recurrence.isRepeating &&
     a.allDay == b.allDay &&
     a.startAt.isAtSameMomentAs(b.startAt) &&
-    _rule(a.recurrence) == _rule(b.recurrence);
+    _pattern(a) == _pattern(b) &&
+    _endOf(a) == _endOf(b);
 
-/// Every part of the rule except its excluded days.
-(RecurrenceFrequency, int, DateTime?, int?, int?, String?) _rule(
-  RecurrenceRule rule,
+/// The first day and which days follow it.
+(DateTime, RecurrenceFrequency, int, int?, String?) _pattern(
+  EventSchedule schedule,
 ) => (
-  rule.frequency,
-  rule.interval,
-  rule.until == null ? null : _day(rule.until!),
-  rule.count,
-  rule.anchorDay,
-  rule.detailsJson,
+  _day(schedule.startAt),
+  schedule.recurrence.frequency,
+  schedule.recurrence.interval,
+  schedule.recurrence.anchorDay,
+  schedule.recurrence.detailsJson,
 );
 
-Set<DateTime> _days(List<DateTime> dates) => dates.map(_day).toSet();
+/// The time of day and the length of an occurrence.
+(bool, int, int) _time(EventSchedule schedule) => schedule.allDay
+    ? (true, 0, calendarDayDifference(schedule.endAt, schedule.startAt))
+    : (
+        false,
+        DateTime.utc(
+          1970,
+          1,
+          1,
+          schedule.startAt.hour,
+          schedule.startAt.minute,
+          schedule.startAt.second,
+          schedule.startAt.millisecond,
+          schedule.startAt.microsecond,
+        ).microsecondsSinceEpoch,
+        schedule.endAt.difference(schedule.startAt).inMicroseconds,
+      );
+
+(DateTime?, int?) _endOf(EventSchedule schedule) => (
+  schedule.recurrence.until == null ? null : _day(schedule.recurrence.until!),
+  schedule.recurrence.count,
+);
+
+Set<DateTime> _days(EventSchedule schedule) =>
+    schedule.recurrence.excludedDates.map(_day).toSet();
+
+bool _sameDays(Set<DateTime> a, Set<DateTime> b) =>
+    a.length == b.length && a.containsAll(b);
 
 DateTime _day(DateTime date) => DateTime(date.year, date.month, date.day);

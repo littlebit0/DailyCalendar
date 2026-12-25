@@ -11,6 +11,7 @@ import '../../features/events/domain/alarm_triggers.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
 import '../../features/events/domain/event_repository.dart';
+import '../../features/events/domain/event_schedule.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import '../../features/events/domain/event_deletion.dart';
 import '../../features/imogi/data/imogi_store.dart';
@@ -26,6 +27,7 @@ import '../notifications/notification_service.dart';
 import '../alarms/alarm_service.dart';
 import '../settings/app_settings.dart';
 import '../academic/academic_profile.dart';
+import '../calendar/recurrence_move_id.dart';
 import '../lms/lms_models.dart';
 import '../settings/settings_repository.dart';
 import 'google_drive_auth_service.dart';
@@ -173,6 +175,9 @@ class GoogleDriveSyncService implements SyncService {
   RemoteEventFileCache? get _remoteFileCache =>
       _eventRepository is RemoteEventFileCache
       ? _eventRepository as RemoteEventFileCache
+      : null;
+  SeriesBaseStore? get _seriesBaseStore => _eventRepository is SeriesBaseStore
+      ? _eventRepository as SeriesBaseStore
       : null;
   Future<void>? _syncInFlight;
   int _sessionGeneration = 0;
@@ -937,6 +942,11 @@ class GoogleDriveSyncService implements SyncService {
             '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.',
           );
         }
+        // Every synced row now equals its Drive file.
+        final account = _syncAccount;
+        if (account != null) {
+          await _seriesBaseStore?.addMissingSeriesBases(account);
+        }
       }
       if (_skippedUnreadableDocuments.isNotEmpty) {
         completionMessage =
@@ -1286,10 +1296,13 @@ class GoogleDriveSyncService implements SyncService {
     _validateSyncSession?.call();
     final keptLocalEventIds = <String>{};
     final repairedMetadataIds = <String>{};
+    final combine = await _seriesMerger([
+      for (final record in records) ?record.event,
+    ]);
     CalendarEvent resolve(CalendarEvent? local, CalendarEvent remote) {
       _validateSyncSession?.call();
       if (local != null) {
-        final merged = mergeEventVersions(local, remote);
+        final merged = combine(local, remote);
         if (!identical(merged, local) && !identical(merged, remote)) {
           keptLocalEventIds.add(local.id);
           return merged;
@@ -1365,16 +1378,15 @@ class GoogleDriveSyncService implements SyncService {
         '이 기기의 저장 방식이 삭제 기록을 지원하지 않아요. 앱을 업데이트해 주세요.',
       );
     }
-    final mutations = _maintenance == null
-        ? await _eventRepository.mergeRestoredEventsAtomically(
-            events,
-            resolve: resolve,
-          )
-        : await _maintenance!.mergeSyncRecords(
-            events,
-            deletions,
-            resolve: resolve,
-          );
+    final mutations = await _mergeKeepingBases(
+      events,
+      () => _maintenance == null
+          ? _eventRepository.mergeRestoredEventsAtomically(
+              events,
+              resolve: resolve,
+            )
+          : _maintenance!.mergeSyncRecords(events, deletions, resolve: resolve),
+    );
     if (keptLocalEventIds.isNotEmpty) {
       _queuedEventIds.addAll(keptLocalEventIds);
       _queueChangeSync();
@@ -2240,18 +2252,15 @@ class GoogleDriveSyncService implements SyncService {
         }
         // The older Drive file can hold days this device never received.
         final uploading = candidate.event;
-        if (uploading != null) {
+        if (uploading != null && remote.isNotEmpty) {
+          final onDrive = [for (final item in remote) ?item.event];
+          final combine = await _seriesMerger(onDrive);
           final additions = [
-            for (final item in remote)
-              if (item.event != null &&
-                  !identical(
-                    mergeEventVersions(uploading, item.event!),
-                    uploading,
-                  ))
-                item.event!,
+            for (final event in onDrive)
+              if (!identical(combine(uploading, event), uploading)) event,
           ];
           if (additions.isNotEmpty) {
-            await _mergeIntoLocalEvents(additions);
+            await _mergeIntoLocalEvents(additions, combine);
             mergedLocally = true;
             continue;
           }
@@ -2426,33 +2435,108 @@ class GoogleDriveSyncService implements SyncService {
           : existing;
     }
 
-    if (_maintenance != null) {
-      await _maintenance!.mergeSyncRecords([event], [], resolve: resolve);
-    } else {
-      await _eventRepository.mergeRestoredEventsAtomically([
-        event,
-      ], resolve: resolve);
-    }
+    await _mergeKeepingBases(
+      [event],
+      () => _maintenance != null
+          ? _maintenance!.mergeSyncRecords([event], [], resolve: resolve)
+          : _eventRepository.mergeRestoredEventsAtomically([
+              event,
+            ], resolve: resolve),
+    );
   }
 
   /// Adds what [remote] versions have to this device's newer events before
   /// those replace them on Drive.
-  Future<void> _mergeIntoLocalEvents(List<CalendarEvent> remote) async {
-    final mutations = await _eventRepository.mergeRestoredEventsAtomically(
+  Future<void> _mergeIntoLocalEvents(
+    List<CalendarEvent> remote,
+    _VersionMerger combine,
+  ) async {
+    final mutations = await _mergeKeepingBases(
       remote,
-      resolve: (local, remote) {
-        _validateSyncSession?.call();
-        // Deleted since it was read; the next backup handles the deletion.
-        if (local == null) {
-          throw const GoogleDriveSyncException(
-            '동시에 변경된 일정이 있어요. 다시 동기화해 주세요.',
-          );
-        }
-        final merged = mergeEventVersions(local, remote);
-        return identical(merged, remote) ? local : merged;
-      },
+      () => _eventRepository.mergeRestoredEventsAtomically(
+        remote,
+        resolve: (local, remote) {
+          _validateSyncSession?.call();
+          // Deleted since it was read; the next backup handles the deletion.
+          if (local == null) {
+            throw const GoogleDriveSyncException(
+              '동시에 변경된 일정이 있어요. 다시 동기화해 주세요.',
+            );
+          }
+          final merged = combine(local, remote);
+          return identical(merged, remote) ? local : merged;
+        },
+      ),
     );
     await _applyRestoredEventSideEffects(mutations);
+  }
+
+  String? get _syncAccount =>
+      (_authService.currentAccount?.email ??
+              _settingsRepository.dailyAccount()?.googleAccount?.email)
+          ?.trim()
+          .toLowerCase();
+
+  /// Runs [merge], which brings the Drive versions [remote] into this device,
+  /// and records them as the versions both sides now have in common.
+  Future<T> _mergeKeepingBases<T>(
+    List<CalendarEvent> remote,
+    Future<T> Function() merge,
+  ) {
+    final store = _seriesBaseStore;
+    final account = _syncAccount;
+    if (store == null || account == null) return merge();
+    return store.atomically(() async {
+      final result = await merge();
+      await store.saveSeriesBases(remote, account);
+      return result;
+    });
+  }
+
+  /// [mergeEventVersions] for the [remote] versions about to be merged, with
+  /// what this device knows about their series.
+  Future<_VersionMerger> _seriesMerger(List<CalendarEvent> remote) async {
+    final store = _seriesBaseStore;
+    final account = _syncAccount;
+    if (store == null || account == null) return mergeEventVersions;
+    final bases = await store.seriesBases(
+      remote.map((event) => event.id),
+      account,
+    );
+    if (bases.isEmpty) return mergeEventVersions;
+    final remoteById = {for (final event in remote) event.id: event};
+    final singles = <String>{};
+    for (final MapEntry(key: id, value: base) in bases.entries) {
+      for (final version in [
+        remoteById[id],
+        await _eventRepository.findById(id),
+      ]) {
+        if (version == null) continue;
+        final next = occurrenceAfterEnd(
+          base.schedule,
+          EventSchedule.of(version),
+        );
+        if (next == null) continue;
+        final detachedId = recurrenceMoveEventId(id, next);
+        final here = await _eventRepository.findById(detachedId);
+        final there = remoteById[detachedId];
+        final latest = here == null || there == null
+            ? here ?? there
+            : compareEventVersions(here, there) >= 0
+            ? here
+            : there;
+        if (latest != null && !latest.recurrence.isRepeating) {
+          singles.add(detachedId);
+        }
+      }
+    }
+    return (a, b) => mergeEventVersions(
+      a,
+      b,
+      base: bases[a.id],
+      detachedAsSingle: (start) =>
+          singles.contains(recurrenceMoveEventId(a.id, start)),
+    );
   }
 
   bool _shouldKeepLocalEvent(
@@ -3423,6 +3507,9 @@ class _DownloadedEvent {
     return compareEventVersions(event!, other.event!);
   }
 }
+
+typedef _VersionMerger =
+    CalendarEvent Function(CalendarEvent local, CalendarEvent remote);
 
 class _ConcurrentDriveWrite implements Exception {
   const _ConcurrentDriveWrite();

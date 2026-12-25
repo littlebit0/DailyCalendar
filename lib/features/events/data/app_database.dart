@@ -67,7 +67,7 @@ class EventRecords extends Table {
 
 @DriftDatabase(tables: [EventRecords])
 class AppDatabase extends _$AppDatabase {
-  static const currentSchemaVersion = 15;
+  static const currentSchemaVersion = 16;
   static const createDeletionTable = '''
     CREATE TABLE IF NOT EXISTS sync_event_deletions (
       id TEXT PRIMARY KEY NOT NULL,
@@ -84,6 +84,16 @@ class AppDatabase extends _$AppDatabase {
       file_id TEXT PRIMARY KEY NOT NULL,
       md5_checksum TEXT NOT NULL,
       body TEXT NOT NULL
+    )
+  ''';
+  // Schema 16: device-local schedule of each repeating event as this device and
+  // the account's Drive last had it in common (#1578). Never uploaded.
+  static const createSeriesBaseTable = '''
+    CREATE TABLE IF NOT EXISTS sync_series_bases (
+      id TEXT PRIMARY KEY NOT NULL,
+      account TEXT NOT NULL,
+      changed_at TEXT NOT NULL,
+      schedule TEXT NOT NULL
     )
   ''';
 
@@ -128,6 +138,7 @@ class AppDatabase extends _$AppDatabase {
         await migrator.createAll();
         await customStatement(createDeletionTable);
         await customStatement(createRemoteEventFileTable);
+        await customStatement(createSeriesBaseTable);
       },
       onUpgrade: (migrator, from, to) async {
         // user_version is written only after this callback, so an interrupted
@@ -177,6 +188,7 @@ class AppDatabase extends _$AppDatabase {
     }
     await customStatement(createDeletionTable);
     await customStatement(createRemoteEventFileTable);
+    await customStatement(createSeriesBaseTable);
     final deletionColumns = await customSelect(
       'PRAGMA table_info(sync_event_deletions)',
     ).get();

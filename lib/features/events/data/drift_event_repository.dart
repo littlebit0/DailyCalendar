@@ -9,6 +9,7 @@ import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
 import '../domain/event_repository.dart';
+import '../domain/event_schedule.dart';
 import '../domain/event_deletion.dart';
 import '../../../core/sync/sync_version.dart';
 import '../../../core/lms/lms_models.dart';
@@ -16,6 +17,7 @@ import '../../../core/lms/lms_models.dart';
 class DriftEventRepository
     implements
         EventRepository,
+        SeriesBaseStore,
         EventSyncMaintenance,
         RemoteEventFileCache,
         CategoryEventStore {
@@ -402,17 +404,22 @@ class DriftEventRepository
       });
 
   @override
-  Future<void> hardDelete(String eventId) {
-    return (_database.delete(
+  Future<void> hardDelete(String eventId) => _database.transaction(() async {
+    await _database.customStatement(
+      'DELETE FROM sync_series_bases WHERE id = ?',
+      [eventId],
+    );
+    await (_database.delete(
       _database.eventRecords,
     )..where((table) => table.id.equals(eventId))).go();
-  }
+  });
 
   @override
   Future<void> clearAll() {
     return _database.transaction(() async {
       await _database.customStatement('DELETE FROM sync_event_deletions');
       await _database.customStatement('DELETE FROM sync_remote_event_files');
+      await _database.customStatement('DELETE FROM sync_series_bases');
       await _database.delete(_database.eventRecords).go();
     });
   }
@@ -583,6 +590,96 @@ class DriftEventRepository
     '(file_id, md5_checksum, body) VALUES (?, ?, ?)',
     [fileId, md5Checksum, body],
   );
+
+  @override
+  Future<T> atomically<T>(Future<T> Function() action) =>
+      _database.transaction(action);
+
+  @override
+  Future<Map<String, SeriesBase>> seriesBases(
+    Iterable<String> ids,
+    String account,
+  ) async {
+    final wanted = ids.toSet();
+    // A backup asks for one event at a time, a restore for all of them.
+    final few = wanted.length <= 100;
+    final rows = await _database
+        .customSelect(
+          'SELECT id, changed_at, schedule FROM sync_series_bases '
+          'WHERE account = ?'
+          '${few ? ' AND id IN (${List.filled(wanted.length, '?').join(', ')})' : ''}',
+          variables: [
+            Variable.withString(account),
+            if (few)
+              for (final id in wanted) Variable.withString(id),
+          ],
+        )
+        .get();
+    final bases = <String, SeriesBase>{};
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      if (!wanted.contains(id)) continue;
+      final changedAt = DateTime.tryParse(row.read<String>('changed_at'));
+      EventSchedule? schedule;
+      try {
+        schedule = EventSchedule.tryFromJson(
+          jsonDecode(row.read<String>('schedule')),
+        );
+      } on FormatException {
+        // Without a base the versions merge as before.
+      }
+      if (changedAt != null && schedule != null) {
+        bases[id] = (schedule: schedule, changedAt: changedAt);
+      }
+    }
+    return bases;
+  }
+
+  @override
+  Future<void> saveSeriesBases(
+    Iterable<CalendarEvent> events,
+    String account,
+  ) => _database.transaction(() async {
+    for (final event in events) {
+      if (event.isDeleted || !event.recurrence.isRepeating) {
+        await _database.customStatement(
+          'DELETE FROM sync_series_bases WHERE id = ?',
+          [event.id],
+        );
+        continue;
+      }
+      final stored = event.normalizeAllDayBounds();
+      await _database.customStatement(
+        'INSERT OR REPLACE INTO sync_series_bases '
+        '(id, account, changed_at, schedule) VALUES (?, ?, ?, ?)',
+        [
+          stored.id,
+          account,
+          eventChangedAt(stored).toIso8601String(),
+          jsonEncode(EventSchedule.of(stored).toJson()),
+        ],
+      );
+    }
+  });
+
+  @override
+  Future<void> addMissingSeriesBases(String account) =>
+      _database.transaction(() async {
+        final rows = await _database
+            .customSelect(
+              'SELECT id FROM event_records '
+              "WHERE sync_status = 'synced' AND deleted_at IS NULL "
+              "AND recurrence_frequency != 'none' "
+              'AND id NOT IN (SELECT id FROM sync_series_bases '
+              'WHERE account = ?)',
+              variables: [Variable.withString(account)],
+            )
+            .get();
+        for (final row in rows) {
+          final event = await findById(row.read<String>('id'));
+          if (event != null) await saveSeriesBases([event], account);
+        }
+      });
 
   @override
   Future<void> requeueDeletions() =>
