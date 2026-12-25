@@ -135,11 +135,7 @@ class AjouAcademicSource implements AcademicSource {
     if (y < 100) y += (year ~/ 100) * 100;
     final m = int.tryParse(match.group(2) ?? '') ?? month;
     final d = int.parse(match.group(3)!);
-    final date = DateTime(y, m, d);
-    if (date.year != y || date.month != m || date.day != d) {
-      throw const FormatException('Invalid Ajou calendar day');
-    }
-    return date;
+    return academicDate(y, m, d);
   }
 
   @override

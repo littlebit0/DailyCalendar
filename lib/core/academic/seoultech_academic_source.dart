@@ -34,9 +34,7 @@ class SeoultechAcademicSource implements AcademicSource {
             ),
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('Seoultech calendar unavailable');
-      }
+      checkAcademicResponse(response);
       events.addAll(
         parse(
           utf8.decode(response.bodyBytes),
@@ -100,11 +98,7 @@ class SeoultechAcademicSource implements AcademicSource {
         throw const FormatException('Invalid Seoultech event');
       }
       DateTime date(int y, int m, int d) {
-        final result = DateTime(y, m, d);
-        if (result.year != y || result.month != m || result.day != d) {
-          throw const FormatException('Invalid Seoultech date');
-        }
-        return result;
+        return academicDate(y, m, d);
       }
 
       final start = date(

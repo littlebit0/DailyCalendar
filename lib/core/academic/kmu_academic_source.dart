@@ -85,11 +85,7 @@ class KmuAcademicSource implements AcademicSource {
           }
           final m = int.parse(match[1]!);
           final d = int.parse(match[2]!);
-          final result = DateTime(year, m, d);
-          if (result.year != year || result.month != m || result.day != d) {
-            throw const FormatException('Invalid KMU date');
-          }
-          return result;
+          return academicDate(year, m, d);
         }
 
         final year = month < 3 ? academicYear + 1 : academicYear;

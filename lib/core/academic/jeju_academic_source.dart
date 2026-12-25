@@ -26,9 +26,7 @@ class JejuAcademicSource implements AcademicSource {
       final response = await _client
           .get(website.replace(queryParameters: {'year': '$selectedYear'}))
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('Jeju calendar unavailable');
-      }
+      checkAcademicResponse(response);
       events.addAll(
         parse(utf8.decode(response.bodyBytes), selectedYear).where(
           (e) =>
@@ -76,11 +74,7 @@ class JejuAcademicSource implements AcademicSource {
           if (match == null) throw const FormatException('Invalid Jeju date');
           final m = int.parse(match[1]!);
           final d = int.parse(match[2]!);
-          final result = DateTime(dateYear, m, d);
-          if (result.year != dateYear || result.month != m || result.day != d) {
-            throw const FormatException('Invalid Jeju date');
-          }
-          return result;
+          return academicDate(dateYear, m, d);
         }
 
         final start = date(range.first, year);

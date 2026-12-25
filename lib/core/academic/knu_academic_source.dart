@@ -135,11 +135,7 @@ class KnuAcademicSource implements AcademicSource {
   }
 
   static DateTime _date(int year, int month, int day) {
-    final date = DateTime(year, month, day);
-    if (date.year != year || date.month != month || date.day != day) {
-      throw const FormatException('Invalid KNU calendar date');
-    }
-    return date;
+    return academicDate(year, month, day);
   }
 
   @override

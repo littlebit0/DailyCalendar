@@ -43,6 +43,16 @@ class AcademicEvent {
   );
 }
 
+/// A published calendar day. DateTime rolls 2월 30일 over to 3월 2일, so a day
+/// that does not exist is rejected instead of moved.
+DateTime academicDate(int year, int month, int day) {
+  final date = DateTime(year, month, day);
+  if (date.year != year || date.month != month || date.day != day) {
+    throw const FormatException('Invalid academic date');
+  }
+  return date;
+}
+
 abstract interface class AcademicSource {
   String get id;
   String get name;
