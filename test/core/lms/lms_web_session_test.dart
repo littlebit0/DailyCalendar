@@ -86,6 +86,7 @@ void main() {
                 ? ['entry']
                 : ['entry', 'submitted'],
           );
+          expect(session.automaticLoginSubmitted, scenario != 'blocked');
           expect(
             session.isAuthenticated,
             scenario == 'mobile' || scenario == 'desktop',

@@ -370,7 +370,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                 const SizedBox(height: 12),
                                 Text(
                                   context.tr(
-                                    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.',
+                                    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.',
                                   ),
                                 ),
                               ],

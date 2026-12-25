@@ -394,6 +394,11 @@ class LmsWebSession extends ChangeNotifier {
   final _authenticationDiagnostics = <LmsAuthenticationDiagnostic>[];
   bool _loginVisible = false;
   LmsLoginFailure? _lastAutomaticLoginFailure;
+  bool _automaticLoginSubmitted = false;
+
+  /// Whether the last [loginAutomatically] sent the password to the school, or
+  /// may have done so before the page stopped answering.
+  bool get automaticLoginSubmitted => _automaticLoginSubmitted;
   LmsLoginFailure? get lastAutomaticLoginFailure => _lastAutomaticLoginFailure;
   bool get hasPrincipalMismatch =>
       _authenticationRejectedReason ==
@@ -1186,6 +1191,7 @@ class LmsWebSession extends ChangeNotifier {
   }) async {
     _checkNotRetired();
     _lastAutomaticLoginFailure = null;
+    _automaticLoginSubmitted = false;
     bool fail(LmsLoginFailure failure) {
       _lastAutomaticLoginFailure = failure;
       return false;
@@ -1240,6 +1246,8 @@ class LmsWebSession extends ChangeNotifier {
           return fail(LmsLoginFailure.additionalAuthentication);
         }
         _checkGeneration(started);
+        // Until the page answers, this call may have sent the login.
+        _automaticLoginSubmitted = true;
         final result = await _controller!
             .callAsyncJavaScript(
               functionBody: automaticLoginScript,
@@ -1257,6 +1265,8 @@ class LmsWebSession extends ChangeNotifier {
           return fail(LmsLoginFailure.scriptUnavailable);
         }
         if (data is! Map) return fail(LmsLoginFailure.invalidResponse);
+        _automaticLoginSubmitted =
+            stage == 'submitted' || data['state'] == 'credentialsSubmitted';
         if (data['state'] == 'blocked') {
           return fail(LmsLoginFailure.fromSchoolCode(data['failure']));
         }

@@ -142,6 +142,9 @@ class _Session extends LmsWebSession {
   /// One entry per login call: true, false, or an exception to throw.
   final automaticOutcomes = <Object>[];
   LmsLoginFailure? automaticFailure;
+  bool submits = false;
+  @override
+  bool get automaticLoginSubmitted => submits;
   @override
   LmsLoginFailure? get lastAutomaticLoginFailure => automaticFailure;
   @override
@@ -628,9 +631,13 @@ void main() {
         );
       };
       await controller.saveAutomaticLogin('test-user', 'fixture-password');
-      await controller.refresh(force: true);
-      // The first attempt plus two retries; the later refresh adds none.
+      // The first attempt plus two retries. No password was sent, so one later
+      // refresh tries again (#1381); the ones after it add none.
       expect(sessions.single.automaticLogins, 3);
+      await controller.refresh(force: true);
+      expect(sessions.single.automaticLogins, 6);
+      await controller.refresh(force: true);
+      expect(sessions.single.automaticLogins, 6);
       expect(controller.lastLoginFailure, LmsLoginFailure.network);
       expect(
         (await LmsCredentialsStore().read(
@@ -670,6 +677,65 @@ void main() {
       expect(saved!.paused, isFalse);
     },
   );
+
+  group('a password sent without an answer from the school (#1381)', () {
+    Future<bool> storedPaused() async => (await LmsCredentialsStore().read(
+      'student@example.com',
+      'smu',
+    ))!.paused;
+
+    for (final (name, outcome, failure) in [
+      ('timing out', false, LmsLoginFailure.timedOut),
+      ('losing the connection', network, LmsLoginFailure.network),
+    ]) {
+      test('$name is sent once more by the next refresh only', () async {
+        configure = (s) {
+          s.stored = false;
+          s.submits = true;
+          s.automaticFailure = failure;
+          s.automaticOutcomes.addAll([outcome, outcome]);
+        };
+        await controller.saveAutomaticLogin('test-user', 'fixture-password');
+        final session = sessions.single;
+        expect(session.automaticLogins, 1);
+        expect(controller.lastLoginFailure, failure);
+        expect(controller.automaticLoginPaused, isFalse);
+        expect(await storedPaused(), isFalse);
+
+        await controller.refresh();
+        expect(session.automaticLogins, 2);
+        expect(controller.automaticLoginPaused, isTrue);
+        expect(await storedPaused(), isTrue);
+
+        await controller.refresh(force: true);
+        expect(session.automaticLogins, 2);
+
+        // The user's own request still signs in and lifts the pause.
+        await controller.retryAutomaticLogin();
+        expect(session.automaticLogins, 3);
+        expect(controller.sync.state, LmsSyncState.ready);
+        expect(await storedPaused(), isFalse);
+      });
+    }
+
+    test('a success in between starts the count again', () async {
+      configure = (s) {
+        s.stored = false;
+        s.submits = true;
+        s.automaticOutcomes.addAll([network, true, network]);
+      };
+      await controller.saveAutomaticLogin('test-user', 'fixture-password');
+      await controller.refresh();
+      final session = sessions.single;
+      expect(controller.sync.state, LmsSyncState.ready);
+      session
+        ..authenticated = false
+        ..stored = false;
+      await controller.refresh(force: true);
+      expect(session.automaticLogins, 3);
+      expect(controller.automaticLoginPaused, isFalse);
+    });
+  });
 
   test('network restore failure never submits stored credentials', () async {
     configure = (s) => s.prepareError = const LmsWebSessionException(
