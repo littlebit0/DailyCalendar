@@ -592,6 +592,11 @@
 
 - Remaining scope boundaries: these are mocked LMS policy tests, not live login/native WebView/multi-device acceptance. Unrelated current analytics/settings/instruction changes remain uncommitted and are not covered by this commit's CI claim. Deferred university completeness/affiliation/source work remains issue92 and STOPPED; green fixture CI does not establish complete university support. Memory/documentation-only recording does not authorize app update/launch or university resumption.
 
+## #1502 지난 알림 바로 보내기 — 2026-12-25
+
+- 바로 보내는 알림은 새 일정이거나 시작 시각·종일·반복·알림 설정이 바뀐 저장에서만 나간다(`EventCommandService._remindsAnew`). 이미 울린 알림은 `notificationFired`로도 걸러서, 바뀐 값을 모르는 Siri 변경 처리도 되풀이하지 않는다.
+- 그래서 울린 기록은 일정이 끝날 때까지 남긴다(`_keepUntil`). 바로 보내는 문구는 `_immediateBody`가 실제 남은 시간으로 만든다.
+
 ## Confirmed user feedback — 2026-10-13
 
 - Actual errors: announced continued work after ending the turn without an active continuation mechanism; gave an insufficiently grounded 20–40 minute estimate; initial CI fixture repair missed macOS-only output paths and transitive absolute input references, resulting in 11 further remote failures.

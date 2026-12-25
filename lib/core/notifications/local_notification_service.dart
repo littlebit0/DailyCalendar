@@ -10,6 +10,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../settings/app_settings.dart';
+import '../calendar/calendar_event_movement.dart';
 import '../localization/app_localizations.dart';
 import '../platform/windows_build_identity.dart';
 import '../settings/settings_repository.dart';
@@ -329,7 +330,8 @@ class LocalNotificationService implements NotificationService {
         fallbackAt: base,
         eventEndAt: event.endAt,
         now: _now(),
-        allowImmediate: allowImmediate,
+        // One that already came is not shown again after an edit (#1502).
+        allowImmediate: allowImmediate && !_fired(event, reminderAt),
         dueGrace: _dueReminderGrace,
         fallbackAllowed: () =>
             _movesToStart(event, reminderMinutes, reminderMinutesList, base),
@@ -342,7 +344,7 @@ class LocalNotificationService implements NotificationService {
             await _settingsRepository.notificationId(key),
             event.id,
             plan.deliverAt!,
-            base,
+            _keepUntil(event, base),
           );
           continue;
         }
@@ -356,7 +358,9 @@ class LocalNotificationService implements NotificationService {
       await _deliverPlan(
         id: await _settingsRepository.notificationId(key),
         title: title,
-        body: reminderMinutes == 0 || plan.deliverAt == base
+        body: plan.type == ReminderDeliveryType.immediate
+            ? _immediateBody(event, l10n)
+            : reminderMinutes == 0 || plan.deliverAt == base
             ? l10n.text('일정이 시작돼요.')
             : l10n.text(
                 '일정 시작 {time}이에요.',
@@ -365,7 +369,7 @@ class LocalNotificationService implements NotificationService {
         plan: plan,
         payload: '${event.id}:reminder:$reminderMinutes',
         target: event.id,
-        base: base,
+        keepUntil: _keepUntil(event, base),
       );
     }
 
@@ -390,7 +394,7 @@ class LocalNotificationService implements NotificationService {
         plan: ReminderDeliveryPlan.scheduled(reminder.at),
         payload: key,
         target: reminder.occurrence.occurrenceId ?? event.id,
-        base: reminder.at,
+        keepUntil: reminder.at,
       );
     }
     if (retireLegacy) {
@@ -413,11 +417,61 @@ class LocalNotificationService implements NotificationService {
     reminders: reminders,
     base: base,
     now: now ?? _now(),
-    fired: (at) => _settingsRepository.notificationFired(
-      occurrence.occurrenceId ?? occurrence.id,
-      at,
-    ),
+    fired: (at) => _fired(occurrence, at),
   );
+
+  bool _fired(CalendarEvent occurrence, DateTime at) => _settingsRepository
+      .notificationFired(occurrence.occurrenceId ?? occurrence.id, at);
+
+  /// A reminder that came is remembered while an edit could still repeat it.
+  DateTime _keepUntil(CalendarEvent occurrence, DateTime base) =>
+      occurrence.endAt.isAfter(base) ? occurrence.endAt : base;
+
+  /// What a reminder shown right away says: its own time has passed, so the
+  /// distance the user set is no longer true (#1502).
+  String _immediateBody(CalendarEvent occurrence, AppLocalizations l10n) {
+    final now = _now();
+    final start = occurrence.startAt;
+    final String time;
+    if (occurrence.allDay) {
+      final days = calendarDayDifference(start, now);
+      if (days == 0) return l10n.text('오늘 종일 일정이에요.');
+      if (days < 0) return l10n.text('이미 시작한 일정이에요.');
+      time = _minutesLabel(days * 1440, l10n);
+    } else {
+      if (!start.isAfter(now)) {
+        return l10n.text(
+          now.difference(start) <= _dueReminderGrace
+              ? '일정이 시작돼요.'
+              : '이미 시작한 일정이에요.',
+        );
+      }
+      time = _remainingLabel(start.difference(now), l10n);
+    }
+    return l10n.text('일정 시작 {time}이에요.', args: {'time': time});
+  }
+
+  String _remainingLabel(Duration remaining, AppLocalizations l10n) {
+    // A started minute counts, so "0 minutes" is never said.
+    final total = (remaining.inSeconds / 60).ceil().clamp(1, 1 << 31);
+    final days = total ~/ 1440;
+    final hours = total % 1440 ~/ 60;
+    final minutes = total % 60;
+    if (days > 0 && hours > 0) {
+      return l10n.text(
+        '{days}일 {hours}시간 전',
+        args: {'days': days, 'hours': hours},
+      );
+    }
+    if (days > 0) return _minutesLabel(days * 1440, l10n);
+    if (hours > 0 && minutes > 0) {
+      return l10n.text(
+        '{hours}시간 {minutes}분 전',
+        args: {'hours': hours, 'minutes': minutes},
+      );
+    }
+    return _minutesLabel(total, l10n);
+  }
 
   DateTime _ddayReminderTime(
     CalendarEvent event,
@@ -686,6 +740,7 @@ class LocalNotificationService implements NotificationService {
       probeDays: _probeDays,
       fallbackAllowed: (occurrence, base) =>
           _movesToStart(occurrence, reminderMinutes, reminders, base),
+      fired: _fired,
     );
     for (final request in requests) {
       final key = _slotKey(baseKey, request.slot);
@@ -696,7 +751,7 @@ class LocalNotificationService implements NotificationService {
             await _settingsRepository.notificationId(key),
             request.occurrence.occurrenceId ?? event.id,
             request.plan.deliverAt!,
-            request.base,
+            _keepUntil(request.occurrence, request.base),
           );
           continue;
         }
@@ -707,7 +762,9 @@ class LocalNotificationService implements NotificationService {
       await _deliverPlan(
         id: await _settingsRepository.notificationId(key),
         title: title,
-        body: reminderMinutes == 0 || request.plan.deliverAt == request.base
+        body: request.plan.type == ReminderDeliveryType.immediate
+            ? _immediateBody(request.occurrence, l10n)
+            : reminderMinutes == 0 || request.plan.deliverAt == request.base
             ? l10n.text('일정이 시작돼요.')
             : l10n.text(
                 '일정 시작 {time}이에요.',
@@ -716,7 +773,7 @@ class LocalNotificationService implements NotificationService {
         plan: request.plan,
         payload: baseKey,
         target: request.occurrence.occurrenceId ?? event.id,
-        base: request.base,
+        keepUntil: _keepUntil(request.occurrence, request.base),
       );
     }
     // Slots past the planned requests (an excluded, deleted or ended occurrence).
@@ -1151,7 +1208,7 @@ class LocalNotificationService implements NotificationService {
     required ReminderDeliveryPlan plan,
     required String payload,
     required String target,
-    required DateTime base,
+    required DateTime keepUntil,
   }) async {
     final deliverAt = plan.deliverAt;
     if (deliverAt == null) {
@@ -1167,7 +1224,7 @@ class LocalNotificationService implements NotificationService {
           body: body,
           payload: payload,
         );
-        await _recordTarget(id, target, deliverAt, base);
+        await _recordTarget(id, target, deliverAt, keepUntil);
       case ReminderDeliveryType.scheduled:
         await _scheduleNotification(
           id: id,
@@ -1176,7 +1233,7 @@ class LocalNotificationService implements NotificationService {
           scheduled: deliverAt,
           payload: payload,
         );
-        await _recordTarget(id, target, deliverAt, base);
+        await _recordTarget(id, target, deliverAt, keepUntil);
     }
   }
 
@@ -1186,14 +1243,14 @@ class LocalNotificationService implements NotificationService {
     int id,
     String target,
     DateTime at,
-    DateTime base,
+    DateTime keepUntil,
   ) async {
     try {
       await _settingsRepository.recordNotificationTarget(
         id,
         target,
         at,
-        keepUntil: base.isAfter(at) ? base : null,
+        keepUntil: keepUntil.isAfter(at) ? keepUntil : null,
       );
     } on Object {
       // See above.

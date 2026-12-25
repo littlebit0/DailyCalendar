@@ -258,7 +258,7 @@ void main() {
     },
   );
 
-  test('a passed record is dropped once its event has started', () async {
+  test('a passed record is dropped once its event has ended', () async {
     final phone = await _Phone.create();
     phone.put(harnessEvent('a', start: _start, reminders: [60]));
     await phone.reconcile();
@@ -266,7 +266,7 @@ void main() {
     phone.at(14, 30);
     expect(phone.settings.notificationFired('a', at), isTrue);
     expect(phone.settings.pendingNotificationTargets(phone.now), isEmpty);
-    phone.at(15, 30);
+    phone.at(16, 30);
     phone.put(
       harnessEvent('b', start: DateTime(2100, 5, 4, 20), reminders: [60]),
     );

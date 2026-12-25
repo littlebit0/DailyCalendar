@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/product_analytics.dart';
@@ -227,7 +228,9 @@ class EventCommandService {
     // From here the write succeeded: failures must not keep the draft in the
     // input or invite another create with a fresh ID.
     final followUpWatch = Stopwatch()..start();
-    final succeeded = await retryPendingFollowUps(allowImmediate: true);
+    final succeeded = await retryPendingFollowUps(
+      allowImmediate: _remindsAnew(existing, updated),
+    );
     unawaited(
       _analytics
           .record(
@@ -243,6 +246,22 @@ class EventCommandService {
           .catchError((_) {}),
     );
   }
+
+  /// Whether a save may show a reminder that is already due right away: a new
+  /// event, or one whose times or reminders changed. A new title or memo is no
+  /// reason to remind again (#1502).
+  static bool _remindsAnew(CalendarEvent? existing, CalendarEvent updated) =>
+      existing == null ||
+      existing.isDeleted ||
+      existing.startAt != updated.startAt ||
+      existing.allDay != updated.allDay ||
+      existing.recurrence.frequency != updated.recurrence.frequency ||
+      existing.recurrence.interval != updated.recurrence.interval ||
+      existing.recurrence.detailsJson != updated.recurrence.detailsJson ||
+      !setEquals(
+        existing.reminderMinutesBeforeList.toSet(),
+        updated.reminderMinutesBeforeList.toSet(),
+      );
 
   Future<bool> retryPendingFollowUps({
     bool allowImmediate = false,

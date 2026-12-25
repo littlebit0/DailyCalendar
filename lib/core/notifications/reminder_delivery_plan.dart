@@ -133,6 +133,7 @@ List<RecurringReminderRequest> planRecurringReminders({
   int slots = recurringReminderSlotsPerOffset,
   List<int> probeDays = recurringReminderProbeDays,
   bool Function(CalendarEvent occurrence, DateTime base)? fallbackAllowed,
+  bool Function(CalendarEvent occurrence, DateTime reminderAt)? fired,
 }) {
   if (slots <= 0) return <RecurringReminderRequest>[];
   List<CalendarEvent> expand(int days) {
@@ -149,12 +150,14 @@ List<RecurringReminderRequest> planRecurringReminders({
     final requests = <RecurringReminderRequest>[];
     for (final occurrence in occurrences) {
       final base = baseTime(occurrence);
+      final reminderAt = base.subtract(Duration(minutes: reminderMinutes));
       final plan = resolveReminderDeliveryPlan(
-        reminderAt: base.subtract(Duration(minutes: reminderMinutes)),
+        reminderAt: reminderAt,
         fallbackAt: base,
         eventEndAt: occurrence.endAt,
         now: now,
-        allowImmediate: allowImmediate,
+        allowImmediate:
+            allowImmediate && !(fired?.call(occurrence, reminderAt) ?? false),
         dueGrace: dueGrace,
         fallbackAllowed: fallbackAllowed == null
             ? null
