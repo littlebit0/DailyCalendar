@@ -491,31 +491,12 @@ class EventCommandService {
             savedSource = latest;
             return latest; // A retry is resolved by the detached row.
           }
-          final day = DateTime(
-            occurrence.startAt.year,
-            occurrence.startAt.month,
-            occurrence.startAt.day,
+          return savedSource = _keptOrDeleted(
+            latest,
+            scope == RecurringMoveScope.onlyThis
+                ? recurringSeriesWithout(latest, occurrence.startAt)
+                : recurringSeriesBefore(latest, occurrence.startAt),
           );
-          final kept = scope == RecurringMoveScope.onlyThis
-              ? latest.copyWith(
-                  recurrence: latest.recurrence.copyWith(
-                    excludedDates: {
-                      ...latest.recurrence.excludedDates,
-                      day,
-                    }.toList()..sort(),
-                  ),
-                )
-              : recurringSeriesBefore(latest, occurrence.startAt);
-          return savedSource = kept == null
-              ? latest.copyWith(
-                  deletedAt: now,
-                  updatedAt: _nextChange(latest),
-                  syncStatus: 'pending_delete',
-                )
-              : kept.copyWith(
-                  updatedAt: _nextChange(latest),
-                  syncStatus: 'pending',
-                );
         }
         if (latest != null) {
           if (available ||
@@ -769,13 +750,7 @@ class EventCommandService {
     required bool completed,
   }) async {
     final now = _clock.now();
-    final occurrenceDay = DateTime(
-      occurrence.startAt.year,
-      occurrence.startAt.month,
-      occurrence.startAt.day,
-    );
     CalendarEvent? latestSource;
-    CalendarEvent? updatedSeries;
     CalendarEvent? detachedOccurrence;
     var available = false;
     _requireWritable();
@@ -786,7 +761,10 @@ class EventCommandService {
       final detachedID = await _completionId(
         source.id,
         occurrence.startAt,
-        next: stored != null && _hasOccurrenceAt(stored, occurrence.startAt),
+        next:
+            stored != null &&
+            !stored.isDeleted &&
+            _hasOccurrenceAt(stored, occurrence.startAt),
       );
       await _settingsRepository.stageEventFollowUp(
         source.id,
@@ -800,12 +778,19 @@ class EventCommandService {
       );
       _requireWritable();
       await _repository.mergeRestoredEventsAtomically(
-        [source, occurrence.copyWith(id: detachedID, clearOccurrenceId: true)],
+        [
+          // Completing the last occurrence deletes the series, and a sync may
+          // have purged its row since; the detached one is enough to undo it.
+          if (stored != null) source,
+          occurrence.copyWith(id: detachedID, clearOccurrenceId: true),
+        ],
         resolve: (latest, incoming) {
           _requireWritable();
           if (incoming.id == source.id) {
+            if (latest != null && latest.isDeleted && _isCurrentOwner(latest)) {
+              return latest; // The detached row below resolves it.
+            }
             if (latest == null ||
-                latest.isDeleted ||
                 !latest.recurrence.isRepeating ||
                 !calendarEventCanMove(latest) ||
                 !_isCurrentOwner(latest)) {
@@ -813,21 +798,12 @@ class EventCommandService {
             }
             latestSource = latest;
             available = _hasOccurrenceAt(latest, occurrence.startAt);
-            updatedSeries = available
-                ? latest.copyWith(
-                    recurrence: latest.recurrence.copyWith(
-                      excludedDates: {
-                        ...latest.recurrence.excludedDates.map(
-                          (date) => DateTime(date.year, date.month, date.day),
-                        ),
-                        occurrenceDay,
-                      }.toList()..sort(),
-                    ),
-                    updatedAt: _nextChange(latest),
-                    syncStatus: 'pending',
+            return available
+                ? _keptOrDeleted(
+                    latest,
+                    recurringSeriesWithout(latest, occurrence.startAt),
                   )
                 : latest;
-            return updatedSeries!;
           }
           if (latest != null) {
             if (latest.isDeleted || !_isCurrentOwner(latest)) {
@@ -867,6 +843,15 @@ class EventCommandService {
     await retryPendingFollowUps();
     return detachedOccurrence!;
   }
+
+  /// What to store for [series] once some of its occurrences left it: [kept],
+  /// or its tombstone when none is left.
+  CalendarEvent _keptOrDeleted(CalendarEvent series, CalendarEvent? kept) =>
+      (kept ?? series).copyWith(
+        deletedAt: kept == null ? _clock.now() : null,
+        updatedAt: _nextChange(series),
+        syncStatus: kept == null ? 'pending_delete' : 'pending',
+      );
 
   Future<T> _inTransaction<T>(Future<T> Function() action) {
     final repository = _repository;
