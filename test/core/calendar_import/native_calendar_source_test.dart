@@ -1,7 +1,9 @@
 import 'package:daily/core/calendar_import/calendar_import_models.dart';
 import 'package:daily/core/calendar_import/native_calendar_source.dart';
+import 'package:daily/core/localization/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -61,5 +63,35 @@ void main() {
     ]);
     expect(events[0].endAt.difference(events[0].startAt).inHours, 2);
     expect(events[1].excludedDates, isEmpty);
+  });
+
+  test('names untitled calendars and events in the app language (#1359)', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          return call.method == 'listCalendars'
+              ? [
+                  {'id': 'c', 'title': ''},
+                  {'id': 'd', 'title': ' Work '},
+                ]
+              : [
+                  {
+                    'sourceId': '1',
+                    'calendarId': 'c',
+                    'title': '',
+                    'startMilliseconds': 0,
+                    'endMilliseconds': 3600000,
+                  },
+                ];
+        });
+    final source = NativeCalendarSource(
+      channel: channel,
+      tr: const AppLocalizations(Locale('en')).text,
+    );
+    final calendars = await source.listCalendars();
+    expect(calendars.map((value) => value.title), ['My Calendar', 'Work']);
+    final events = await source.loadEvents(calendars);
+    expect(events.single.title, 'Untitled');
   });
 }

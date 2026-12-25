@@ -1797,7 +1797,17 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
 }
 
 Future<void> _openMap(BuildContext context, String location) async {
-  final opened = await MapLauncher().openLocation(location);
+  final opened = await MapLauncher().openLocation(
+    location,
+    labels: {
+      'title': context.tr('지도에서 열기'),
+      'description': context.tr('선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열려요.'),
+      'cancel': context.tr('취소'),
+      'kakao': context.tr('카카오맵'),
+      'naver': context.tr('네이버지도'),
+      'apple': context.tr('Apple 지도'),
+    },
+  );
   if (opened || !context.mounted) return;
   // A dialog, not a SnackBar: the detail sheet is a modal bottom sheet without
   // its own Scaffold, so a SnackBar would appear underneath it.

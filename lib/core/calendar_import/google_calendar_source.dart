@@ -16,13 +16,18 @@ class GoogleCalendarSource {
   GoogleCalendarSource({
     required GoogleDriveAuthService authService,
     http.Client? httpClient,
+    String Function(String)? tr,
   }) : _authService = authService,
-       _httpClient = httpClient ?? http.Client();
+       _httpClient = httpClient ?? http.Client(),
+       _tr = tr ?? ((korean) => korean);
 
   static const _scope = GoogleDriveAuthService.calendarReadonlyScope;
 
   final GoogleDriveAuthService _authService;
   final http.Client _httpClient;
+
+  /// Names an event without a title in the app language.
+  final String Function(String korean) _tr;
 
   Future<List<ImportableCalendar>> listCalendars() async {
     late Map<String, String> headers;
@@ -602,7 +607,7 @@ class GoogleCalendarSource {
       provider: CalendarImportProvider.google,
       title: ((json['summary'] as String?)?.trim().isNotEmpty ?? false)
           ? (json['summary'] as String).trim()
-          : '제목 없음',
+          : _tr('제목 없음'),
       memo: json['description'] as String?,
       location: json['location'] as String?,
       url: json['htmlLink'] as String?,

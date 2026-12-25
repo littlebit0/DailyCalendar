@@ -27,6 +27,14 @@ class WindowsWidgetBridge final {
 
   void ShowMiniCalendar();
 
+  struct TrayLabels {
+    std::wstring open;
+    std::wstring mini_calendar;
+    std::wstring exit;
+  };
+  // The tray menu in the app language of the last snapshot.
+  TrayLabels TrayMenuLabels(const std::wstring& app_name) const;
+
  private:
   struct MonthDay {
     std::string date;  // yyyy-MM-dd

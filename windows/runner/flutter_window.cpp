@@ -25,6 +25,33 @@ constexpr int kTrayRetryMaxAttempts = 10;
 using TaskDialogIndirectFn = HRESULT(WINAPI*)(
     const TASKDIALOGCONFIG*, int*, int*, BOOL*);
 
+// Wording in the app language, sent by Dart under "labels".
+std::wstring MapLabel(const flutter::EncodableMap& arguments,
+                      const char* key,
+                      const wchar_t* fallback) {
+  const auto labels = arguments.find(flutter::EncodableValue("labels"));
+  if (labels == arguments.end() ||
+      !std::holds_alternative<flutter::EncodableMap>(labels->second)) {
+    return fallback;
+  }
+  const auto& map = std::get<flutter::EncodableMap>(labels->second);
+  const auto label = map.find(flutter::EncodableValue(key));
+  if (label == map.end() ||
+      !std::holds_alternative<std::string>(label->second)) {
+    return fallback;
+  }
+  const auto& text = std::get<std::string>(label->second);
+  const int length = MultiByteToWideChar(
+      CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+  if (length <= 0) {
+    return fallback;
+  }
+  std::wstring wide(static_cast<std::size_t>(length), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                      wide.data(), length);
+  return wide;
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -122,18 +149,23 @@ void FlutterWindow::OpenMapChooser(
     return;
   }
 
+  const std::wstring title = MapLabel(*arguments, "title", L"Open in Maps");
+  const std::wstring description = MapLabel(*arguments, "description", L"");
+  const std::wstring kakao = MapLabel(*arguments, "kakao", L"KakaoMap");
+  const std::wstring naver = MapLabel(*arguments, "naver", L"NAVER Map");
+  const std::wstring cancel = MapLabel(*arguments, "cancel", L"Cancel");
   TASKDIALOG_BUTTON buttons[] = {
-      {1001, L"카카오맵"},
-      {1002, L"네이버지도"},
-      {IDCANCEL, L"취소"},
+      {1001, kakao.c_str()},
+      {1002, naver.c_str()},
+      {IDCANCEL, cancel.c_str()},
   };
   TASKDIALOGCONFIG config = {};
   config.cbSize = sizeof(config);
   config.hwndParent = GetHandle();
   config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
   config.pszWindowTitle = daily::app_identity::kDisplayName;
-  config.pszMainInstruction = L"지도에서 열기";
-  config.pszContent = L"선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열려요.";
+  config.pszMainInstruction = title.c_str();
+  config.pszContent = description.c_str();
   config.cButtons = ARRAYSIZE(buttons);
   config.pButtons = buttons;
   config.nDefaultButton = IDCANCEL;
@@ -150,9 +182,12 @@ void FlutterWindow::OpenMapChooser(
   if (task_dialog != nullptr) {
     task_dialog(&config, &selected, nullptr, nullptr);
   } else {
+    // The system names Yes, No and Cancel in the Windows language.
+    const std::wstring choices = title + L"\nYes: " + kakao + L"\nNo: " +
+                                 naver + L"\nCancel: " + cancel;
     const int fallback = MessageBoxW(
         GetHandle(),
-        L"Yes: Kakao Map\nNo: Naver Map\nCancel: Close",
+        choices.c_str(),
         daily::app_identity::kDisplayName,
         MB_YESNOCANCEL | MB_ICONQUESTION);
     selected = fallback == IDYES ? 1001 : fallback == IDNO ? 1002 : IDCANCEL;
@@ -370,11 +405,17 @@ void FlutterWindow::ShowTrayMenu() {
     return;
   }
 
-  AppendMenu(menu, MF_STRING, kTrayOpenCommand,
-             daily::app_identity::kOpenTrayLabel);
-  AppendMenu(menu, MF_STRING, kTrayMiniCalendarCommand, L"Mini Calendar");
+  const WindowsWidgetBridge::TrayLabels labels =
+      windows_widget_bridge_
+          ? windows_widget_bridge_->TrayMenuLabels(
+                daily::app_identity::kDisplayName)
+          : WindowsWidgetBridge::TrayLabels{
+                daily::app_identity::kOpenTrayLabel, L"Mini Calendar", L"Exit"};
+  AppendMenu(menu, MF_STRING, kTrayOpenCommand, labels.open.c_str());
+  AppendMenu(menu, MF_STRING, kTrayMiniCalendarCommand,
+             labels.mini_calendar.c_str());
   AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenu(menu, MF_STRING, kTrayExitCommand, L"Exit");
+  AppendMenu(menu, MF_STRING, kTrayExitCommand, labels.exit.c_str());
 
   POINT cursor_position;
   GetCursorPos(&cursor_position);

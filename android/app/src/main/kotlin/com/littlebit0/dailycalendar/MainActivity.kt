@@ -51,7 +51,7 @@ class MainActivity : FlutterFragmentActivity() {
                     result.error("bad_arguments", "A location is required.", null)
                     return@setMethodCallHandler
                 }
-                openLocation(location, result)
+                openLocation(location, call.argument<Map<String, String>>("labels").orEmpty(), result)
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "daily/app_lock_privacy")
             .setMethodCallHandler { call, result ->
@@ -192,7 +192,7 @@ class MainActivity : FlutterFragmentActivity() {
                 if (!isSamsungCalendar(accountType) || cursor.getInt(visibleIndex) == 0) continue
                 values += mapOf(
                     "id" to cursor.getLong(idIndex).toString(),
-                    "title" to cursor.getString(titleIndex).orEmpty().ifBlank { "내 캘린더" },
+                    "title" to cursor.getString(titleIndex).orEmpty(),
                     "accountName" to cursor.getString(accountIndex),
                     "colorValue" to cursor.getInt(colorIndex),
                 )
@@ -263,11 +263,12 @@ class MainActivity : FlutterFragmentActivity() {
             (normalized == CalendarContract.ACCOUNT_TYPE_LOCAL.lowercase() || normalized == "local")
     }
 
-    private fun openLocation(location: String, result: MethodChannel.Result) {
+    /** [labels] is the wording in the app language, sent by Dart. */
+    private fun openLocation(location: String, labels: Map<String, String>, result: MethodChannel.Result) {
         val candidates = listOfNotNull(
-            mapCandidate("카카오맵", "kakaomap://search?q=${Uri.encode(location)}"),
+            mapCandidate(labels["kakao"] ?: "KakaoMap", "kakaomap://search?q=${Uri.encode(location)}"),
             mapCandidate(
-                "네이버지도",
+                labels["naver"] ?: "NAVER Map",
                 "nmap://search?query=${Uri.encode(location)}&appname=com.littlebit0.daily",
             ),
         )
@@ -276,7 +277,7 @@ class MainActivity : FlutterFragmentActivity() {
             1 -> result.success(startMap(candidates.first().intent))
             else -> mapChooser(
                 this,
-                location,
+                listOfNotNull(labels["title"], location).joinToString(": "),
                 candidates.map { it.title },
                 onSelected = { result.success(startMap(candidates[it].intent)) },
                 onCancelled = { result.success("handled") },
@@ -311,12 +312,12 @@ class MainActivity : FlutterFragmentActivity() {
          */
         internal fun mapChooser(
             context: Context,
-            location: String,
+            title: String,
             apps: List<String>,
             onSelected: (Int) -> Unit,
             onCancelled: () -> Unit,
         ): AlertDialog = AlertDialog.Builder(context)
-            .setTitle("지도에서 열기: $location")
+            .setTitle(title)
             .setItems(apps.toTypedArray()) { _, index -> onSelected(index) }
             .setOnCancelListener { onCancelled() }
             .create()

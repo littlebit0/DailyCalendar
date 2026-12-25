@@ -81,7 +81,7 @@ internal object CalendarImportRows {
             val event = mutableMapOf<String, Any?>(
                 "sourceId" to sourceId,
                 "calendarId" to cursor.getLong(calendarIndex).toString(),
-                "title" to cursor.getString(titleIndex).orEmpty().ifBlank { "제목 없음" },
+                "title" to cursor.getString(titleIndex).orEmpty(),
                 "startMilliseconds" to start,
                 "endMilliseconds" to end,
                 "allDay" to allDay,

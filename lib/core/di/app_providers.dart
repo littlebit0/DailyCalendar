@@ -163,12 +163,15 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
   );
 });
 
+/// The app language now, for text made outside a widget.
+Locale _appLocale(Ref ref) => resolvedLocaleForLanguage(
+  ref.read(settingsRepositoryProvider).load().language,
+  PlatformDispatcher.instance.locale,
+);
+
 final alarmServiceProvider = Provider<AlarmService>((ref) {
   return NativeAlarmService(
-    localeTag: () => resolvedLocaleForLanguage(
-      ref.read(settingsRepositoryProvider).load().language,
-      PlatformDispatcher.instance.locale,
-    ).toLanguageTag(),
+    localeTag: () => _appLocale(ref).toLanguageTag(),
     onAlarmScheduled: (event) async {
       final service = ref.read(notificationServiceProvider);
       if (service is RecoverableNotificationService) {
@@ -267,9 +270,11 @@ final eventCommandServiceProvider = Provider<EventCommandService>((ref) {
 });
 
 final calendarImportServiceProvider = Provider<CalendarImportService>((ref) {
+  String tr(String korean) => AppLocalizations(_appLocale(ref)).text(korean);
   return CalendarImportService(
-    nativeSource: NativeCalendarSource(),
+    nativeSource: NativeCalendarSource(tr: tr),
     googleSource: GoogleCalendarSource(
+      tr: tr,
       authService: ref.watch(googleDriveAuthServiceProvider),
     ),
     eventRepository: ref.watch(eventRepositoryProvider),

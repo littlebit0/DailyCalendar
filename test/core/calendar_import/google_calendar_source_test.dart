@@ -107,6 +107,36 @@ void main() {
     expect(events.single.reminderMinutesBeforeList, [10]);
   });
 
+  test('names an event without a title in the app language (#1419)', () async {
+    final source = GoogleCalendarSource(
+      authService: _FakeAuth(),
+      tr: (korean) => 'tr:$korean',
+      httpClient: MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 'event-1',
+                'start': {'date': '2026-07-29'},
+                'end': {'date': '2026-07-30'},
+              },
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+    );
+    final events = await source.loadEvents(const [
+      ImportableCalendar(
+        id: 'work',
+        title: 'Work',
+        provider: CalendarImportProvider.google,
+      ),
+    ]);
+    expect(events.single.title, 'tr:제목 없음');
+  });
+
   test('취소·이동 회차와 EXDATE·RDATE를 반복 원본에 반영한다 (#101)', () async {
     // The exceptions come on the first page, their series on the second.
     final pages = [
