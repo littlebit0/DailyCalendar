@@ -88,7 +88,17 @@ class HansungAcademicSource implements AcademicSource {
         }
         decemberDates[title] = dateCell.text;
       }
-      if (decemberDates.isEmpty) {
+      // December may not be published yet; the annual page must then list no
+      // December row either (checked below).
+      if (decemberDates.isEmpty &&
+          monthly
+                  .querySelectorAll('table')
+                  .last
+                  .querySelector('caption')
+                  ?.text
+                  .trim()
+                  .startsWith('12월') !=
+              true) {
         throw const FormatException('Missing Hansung December rows');
       }
     }

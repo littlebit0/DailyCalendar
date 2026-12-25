@@ -129,6 +129,15 @@ List<AcademicEvent> academicCalendarEvents(
   return result;
 }
 
+/// Schools publish a year from January on, so the [empty] months after the
+/// last one in which an event starts are not published yet. An empty month
+/// before it, or a year in which nothing starts, is an incomplete response.
+void checkUnpublishedMonths(Set<int> empty, int lastStarted) {
+  if (lastStarted == 0 || empty.any((month) => month < lastStarted)) {
+    throw const FormatException('Incomplete academic calendar year');
+  }
+}
+
 /// Converts a small HTML fragment to plain text.
 String academicHtmlText(String value) => value
     .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')

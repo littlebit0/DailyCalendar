@@ -49,8 +49,16 @@ class UosAcademicSource implements AcademicSource {
 
     String day(DateTime d) => d.toIso8601String().substring(0, 10);
     final months = <int>{};
+    final empty = <int>{};
+    var lastStarted = 0;
     final events = <String, AcademicEvent>{};
     for (final row in document.querySelectorAll('tr[id]')) {
+      // A month without events is one row that says so.
+      final unpublished = RegExp('^m$year(\\d{2})\$').firstMatch(row.id);
+      if (unpublished != null && row.text.contains('자료가 없습니다')) {
+        empty.add(int.parse(unpublished[1]!));
+        continue;
+      }
       final match = RegExp('^m$year(\\d{2})c\\d+\$').firstMatch(row.id);
       if (match == null) continue;
       final month = int.parse(match[1]!);
@@ -88,6 +96,7 @@ class UosAcademicSource implements AcademicSource {
           !end.isAfter(DateTime(year, month))) {
         throw const FormatException('Unexpected UOS calendar period');
       }
+      if (start.year == year && start.month == month) lastStarted = month;
       // Same start:last:title ID as earlier versions, so old imports carry over.
       final identity = '${day(start)}:${day(last)}:$title';
       events[identity] = AcademicEvent(
@@ -99,9 +108,10 @@ class UosAcademicSource implements AcademicSource {
             'https://www.uos.ac.kr/korCalendarYear/list.do?list_id=CA1&menuid=2000003003001000000&identified=anonymous&year_code=$year',
       );
     }
-    if (months.length != 12 || events.isEmpty) {
+    if (months.union(empty).length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete UOS calendar');
     }
+    checkUnpublishedMonths(empty.difference(months), lastStarted);
     return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }
 
