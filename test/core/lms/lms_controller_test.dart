@@ -135,6 +135,7 @@ class _Session extends LmsWebSession {
   @override
   String? get storedPrincipalId => stored || retainedIdentity ? '70001' : null;
   int automaticLogins = 0;
+  final submittedLogins = <String>[];
   bool automaticSucceeds = true;
   Completer<void>? automaticWait;
   Object? automaticError;
@@ -153,6 +154,7 @@ class _Session extends LmsWebSession {
     String? expectedPrincipal,
   }) async {
     automaticLogins++;
+    submittedLogins.add('${credentials.username}/${credentials.password}');
     if (automaticWait != null) await automaticWait!.future;
     if (automaticOutcomes.isNotEmpty) {
       final outcome = automaticOutcomes.removeAt(0);
@@ -1708,6 +1710,43 @@ void main() {
         expect(record.password, 'new-password');
         expect(record.paused, isFalse);
         expect(controller.automaticLoginPaused, isFalse);
+        // The new login is submitted right after, once (#1436).
+        expect(sessions.single.submittedLogins, [
+          'old-user/old-password',
+          'new-user/new-password',
+        ]);
+        expect(controller.lastLoginFailure, isNull);
+        expect(controller.sync.state, LmsSyncState.ready);
+      });
+
+      test(
+        'and the old login is not repeated after a timeout (#1436)',
+        () async {
+          await saveDuring(
+            const LmsLocalCredentials('old-user', 'old-password'),
+            [const LmsWebSessionException(LmsWebSessionError.network), true],
+            () => controller.refresh(force: true),
+          );
+          expect(sessions.single.submittedLogins, [
+            'old-user/old-password',
+            'new-user/new-password',
+          ]);
+          expect(controller.lastLoginFailure, isNull);
+          expect(controller.sync.state, LmsSyncState.ready);
+        },
+      );
+
+      test('and a rejected new login is submitted only once (#1436)', () async {
+        await saveDuring(
+          const LmsLocalCredentials('old-user', 'old-password'),
+          [false, false, true],
+          () => controller.refresh(force: true),
+        );
+        expect(sessions.single.submittedLogins, [
+          'old-user/old-password',
+          'new-user/new-password',
+        ]);
+        expect((await stored())!.paused, isTrue);
       });
 
       test('when the running attempt lifts a pause', () async {
