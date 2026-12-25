@@ -1131,6 +1131,37 @@ class EventCommandService {
     );
   }
 
+  /// Categories of this account's events that [listed] no longer has: another
+  /// device deleted the category before it received a change here, or the other
+  /// way round (#1579). [stored] holds the values the rows are stored under.
+  Future<List<EventCategory>> unlistedCategories(
+    Set<String> stored,
+    List<EventCategory> listed,
+  ) async {
+    final result = <String, EventCategory>{};
+    for (final value in stored) {
+      final readsAs = EventCategory.fromStored(value).id;
+      if (listed.any(
+        (category) =>
+            category.id == value ||
+            category.label == value ||
+            category.id == readsAs,
+      )) {
+        continue;
+      }
+      final events = (await _categoryStore.eventsInCategory(
+        EventCategory(id: value, label: value, colorValue: 0),
+        matchLegacyLabel: false,
+      )).where(_isCurrentOwner);
+      if (events.isEmpty) continue;
+      final category = events
+          .reduce((a, b) => b.updatedAt.isAfter(a.updatedAt) ? b : a)
+          .category;
+      if (!listed.contains(category)) result[category.id] = category;
+    }
+    return result.values.toList()..sort((a, b) => a.label.compareTo(b.label));
+  }
+
   Future<List<CalendarEvent>> _eventsInCategory(EventCategory category) async =>
       (await _categoryStore.eventsInCategory(
         category,

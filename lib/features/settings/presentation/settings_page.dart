@@ -340,6 +340,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settings = defaultTargetPlatform == TargetPlatform.windows
         ? _pendingWindowsSettings ?? storedSettings
         : storedSettings;
+    final unlistedCategories =
+        widget._destination == _SettingsDestination.categories
+        ? ref.watch(unlistedCategoriesProvider).valueOrNull ?? const []
+        : const <EventCategory>[];
     final analytics = ref.watch(productAnalyticsProvider);
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final account = _dailyAccount;
@@ -1228,6 +1232,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           );
                         },
                       ),
+                      if (unlistedCategories.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        _SettingsDescription(
+                          context.tr(
+                            '분류 목록에는 없지만 일정이 남은 분류예요. 숨기거나 일정을 다른 분류로 옮길 수 있어요.',
+                          ),
+                        ),
+                        for (final category in unlistedCategories)
+                          _CategoryTile(
+                            key: ValueKey('category-${category.id}'),
+                            reorderIndex: null,
+                            category: category,
+                            visible: !settings.hiddenCategoryIds.contains(
+                              category.id,
+                            ),
+                            onVisibilityChanged: (visible) =>
+                                _setCategoryVisible(
+                                  settings,
+                                  category,
+                                  visible,
+                                ),
+                            onEdit: null,
+                            onDelete: () => _deleteCategory(settings, category),
+                          ),
+                      ],
                       const Divider(height: 1),
                       _ResponsiveSettingsControlRow(
                         icon: Icons.sort_outlined,
@@ -4602,7 +4631,8 @@ class _CategoryTile extends StatelessWidget {
     required this.onDelete,
   });
 
-  final int reorderIndex;
+  /// Null for a category outside the list, which has no order to change.
+  final int? reorderIndex;
   final EventCategory category;
   final bool visible;
   final ValueChanged<bool> onVisibilityChanged;
@@ -4616,21 +4646,24 @@ class _CategoryTile extends StatelessWidget {
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ReorderableDelayedDragStartListener(
-            index: reorderIndex,
-            child: Tooltip(
-              message: context.tr('길게 눌러 순서 변경'),
-              // Let touch long presses start reordering; mouse hover still works.
-              triggerMode: TooltipTriggerMode.manual,
-              child: Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                color: Colors.transparent,
-                child: const Icon(Icons.drag_indicator, size: 20),
+          if (reorderIndex case final index?)
+            ReorderableDelayedDragStartListener(
+              index: index,
+              child: Tooltip(
+                message: context.tr('길게 눌러 순서 변경'),
+                // Let touch long presses start reordering; mouse hover still works.
+                triggerMode: TooltipTriggerMode.manual,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  color: Colors.transparent,
+                  child: const Icon(Icons.drag_indicator, size: 20),
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox(width: 44),
           const SizedBox(width: 2),
           Tooltip(
             message: '캘린더에 표시',

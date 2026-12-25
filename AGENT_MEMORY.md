@@ -585,6 +585,11 @@
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
 
+## #1579 목록에 없는 분류에 남은 일정을 숨기거나 옮길 수 있게 함 — 2026-12-25
+
+- 목록에 없지만 일정이 남은 분류는 `unlistedCategoriesProvider`로 찾아 필터와 분류 설정에 보여 줘요(#1579). 일정의 분류를 자동으로 바꾸지 않고, 다른 계정만 쓰는 분류는 보여 주지 않아요. 옮기거나 지우는 처리는 분류 삭제와 같은 코드예요.
+- 이름을 표시하거나 검색할 때는 `AppSettings.currentCategory`로 목록의 지금 이름을 써요. 공통 Dart라 모든 플랫폼에 적용되고, 동기화 형식은 그대로예요.
+
 ## University expansion — STOPPED by user 2026-10-12; suspension/issue/Mac update COMPLETE
 
 - Latest user cancels continued expansion and requests incomplete/unprocessed university capabilities temporarily unsupported, one GitHub resumption issue, and canonical Mac test update. No new collection/retries; A/B/C stopped and saved packets. Preserve stored schedules/events, academic profiles, raw sources and huge unrelated dirty diff. No LMS expansion or app launch. The separately authorized 4.0.0 release is tracked above.

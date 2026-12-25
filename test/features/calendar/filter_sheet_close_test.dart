@@ -52,6 +52,9 @@ void main() {
           eventsInRangeProvider.overrideWith(
             (_, _) => Stream.value(const <CalendarEvent>[]),
           ),
+          unlistedCategoriesProvider.overrideWith(
+            (_) => Stream.value(const []),
+          ),
           googleDriveAuthServiceProvider.overrideWithValue(_SilentAuth()),
         ],
         child: MaterialApp(

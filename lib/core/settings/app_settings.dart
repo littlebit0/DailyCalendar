@@ -476,6 +476,12 @@ class AppSettings {
     );
   }
 
+  /// [category] with the name it has now: an event another device changed
+  /// before a rename arrived keeps the old name under the same id (#1579).
+  EventCategory currentCategory(EventCategory category) =>
+      categories.where((item) => item.id == category.id).firstOrNull ??
+      category;
+
   EventCategory get holidayCategory => categories.firstWhere(
     (category) => category.id == EventCategory.holiday.id,
     orElse: () => EventCategory.holiday,
