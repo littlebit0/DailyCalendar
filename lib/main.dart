@@ -80,6 +80,7 @@ Future<Widget> _initializeApplication() async {
     child: const DailyBootstrap(),
   );
   unawaited(updates.checkAndInstallIfAvailable());
+  unawaited(settingsRepository.deleteLegacyGeminiApiKey().catchError((_) {}));
   requirement.start();
   return app;
 }

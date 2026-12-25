@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:intl/intl.dart';
@@ -28,13 +27,11 @@ import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/localization/app_localizations.dart';
-import '../../../core/siri/signal_voice_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
 import '../../../core/widgets/smooth_mouse_wheel_scroll_controller.dart';
 import '../../../core/widgets/reorder_slide.dart';
 import '../../../core/theme/calendar_date_color.dart';
-import '../../chat/presentation/chat_input_bar.dart';
 import '../../events/application/event_command_service.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
@@ -56,7 +53,7 @@ import '../../timetable/presentation/timetable_page.dart';
 import '../../settings/presentation/academic_profile_page.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
 
-enum _BottomCenterAction { quickAccess, calendar, ai, timetable, imogi }
+enum _BottomCenterAction { quickAccess, calendar, timetable, imogi }
 
 enum _BottomNavigationItem { quickAccess, week, month, day, timetable, imogi }
 
@@ -126,7 +123,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   final _eventSidebarSurfaceKey = GlobalKey();
   final _daySheetScrollController = DraggableScrollableController();
   final _daySheetRevealsCalendar = ValueNotifier(false);
-  final _aiOpen = ValueNotifier(false);
   final _bottomBarUiState = ValueNotifier(const _BottomBarUiState());
   Timer? _searchDebounce;
   StreamSubscription<void>? _widgetLaunchSubscription;
@@ -183,7 +179,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _searchFocusNode.dispose();
     _daySheetScrollController.dispose();
     _daySheetRevealsCalendar.dispose();
-    _aiOpen.dispose();
     _bottomBarUiState.dispose();
     super.dispose();
   }
@@ -221,10 +216,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         (_usesDesktopCalendarLayout(platform) ||
             usableSize.height >= dailyCalendarDetailsMinHeight);
     final wide = showWideDetails;
-    final inlineAi =
-        (platform == TargetPlatform.iOS ||
-            platform == TargetPlatform.android) &&
-        settings.monthNavigationMode == MonthNavigationMode.horizontal;
     final showScheduleDaySidebar =
         ((platform == TargetPlatform.macOS || platform == TargetPlatform.linux)
             ? usableSize.width >= dailyCalendarWideMinWidth
@@ -510,48 +501,39 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                       ],
                     ),
                   ),
-                  if (inlineAi) _buildInlineAiPanel(),
                   if (!desktop)
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _aiOpen,
-                      builder: (context, aiOpen, _) {
-                        return ValueListenableBuilder<_BottomBarUiState>(
-                          valueListenable: _bottomBarUiState,
-                          builder: (context, bottomState, _) {
-                            return _CalendarBottomBar(
-                              key: _bottomBarKey,
-                              viewMode: viewMode,
-                              calendarActive:
-                                  !_quickAccessSelected &&
-                                  !_timetableSelected &&
-                                  !_imogiSelected,
-                              activeAction: _imogiSelected
-                                  ? _BottomCenterAction.imogi
-                                  : _timetableSelected
-                                  ? _BottomCenterAction.timetable
-                                  : aiOpen
-                                  ? _BottomCenterAction.ai
-                                  : _quickAccessSelected
-                                  ? _BottomCenterAction.quickAccess
-                                  : _BottomCenterAction.calendar,
-                              selectedAction: bottomState.selectedAction,
-                              calendarViewControlSelected:
-                                  bottomState.calendarViewControlSelected,
-                              onCalendarViewInteractionStarted:
-                                  _markCalendarViewControlSelected,
-                              onCalendarViewSelected: (mode) {
-                                _selectCalendarView(mode, fromBottomBar: true);
-                                _markCalendarViewControlSelected();
-                              },
-                              onCenterActionSelected: _selectBottomAction,
-                            );
+                    ValueListenableBuilder<_BottomBarUiState>(
+                      valueListenable: _bottomBarUiState,
+                      builder: (context, bottomState, _) {
+                        return _CalendarBottomBar(
+                          key: _bottomBarKey,
+                          viewMode: viewMode,
+                          calendarActive:
+                              !_quickAccessSelected &&
+                              !_timetableSelected &&
+                              !_imogiSelected,
+                          activeAction: _imogiSelected
+                              ? _BottomCenterAction.imogi
+                              : _timetableSelected
+                              ? _BottomCenterAction.timetable
+                              : _quickAccessSelected
+                              ? _BottomCenterAction.quickAccess
+                              : _BottomCenterAction.calendar,
+                          selectedAction: bottomState.selectedAction,
+                          calendarViewControlSelected:
+                              bottomState.calendarViewControlSelected,
+                          onCalendarViewInteractionStarted:
+                              _markCalendarViewControlSelected,
+                          onCalendarViewSelected: (mode) {
+                            _selectCalendarView(mode, fromBottomBar: true);
+                            _markCalendarViewControlSelected();
                           },
+                          onCenterActionSelected: _selectBottomAction,
                         );
                       },
                     ),
                 ],
               ),
-              _buildAiOverlay(context, desktop: desktop, inline: inlineAi),
               if (_daySheetOpen && !_eventDragActive)
                 Positioned.fill(
                   child: GestureDetector(
@@ -565,20 +547,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         ),
       ),
     );
-    // The search and AI panels are state, not routes: without this the system
-    // back button pops the root route and leaves the app (#965).
-    return ValueListenableBuilder<bool>(
-      valueListenable: _aiOpen,
-      builder: (context, aiOpen, child) => PopScope(
-        canPop: !_searchOpen && !aiOpen,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) {
-            _closeSearch();
-            _closeAiPanel();
-          }
-        },
-        child: child!,
-      ),
+    // The search panel is state, not a route: without this the system back
+    // button pops the root route and leaves the app (#965).
+    return PopScope(
+      canPop: !_searchOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeSearch();
+      },
       child: page,
     );
   }
@@ -600,9 +575,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
 
   void _toggleSearch() {
     final opening = !_searchOpen;
-    if (opening) {
-      _closeAiPanel();
-    }
     setState(() {
       _searchOpen = opening;
     });
@@ -1010,33 +982,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     }
   }
 
-  void _toggleAiPanel() {
-    _toggleInlineAiPanel();
-  }
-
-  void _toggleInlineAiPanel() {
-    _closeSearch();
-    final opening = !_aiOpen.value;
-    if (_quickAccessSelected) {
-      setState(() => _quickAccessSelected = false);
-    }
-    _aiOpen.value = opening;
-    _bottomBarUiState.value = _BottomBarUiState(
-      selectedAction: opening ? _BottomCenterAction.ai : null,
-    );
-  }
-
-  void _closeAiPanel() {
-    if (!_aiOpen.value) {
-      return;
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    _aiOpen.value = false;
-    if (_bottomBarUiState.value.selectedAction == _BottomCenterAction.ai) {
-      _bottomBarUiState.value = const _BottomBarUiState();
-    }
-  }
-
   void _markBottomAction(_BottomCenterAction action) {
     final current = _bottomBarUiState.value;
     if (current.selectedAction == action &&
@@ -1088,7 +1033,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case _BottomCenterAction.imogi:
         _closeSearch();
         _dismissDaySheet();
-        _aiOpen.value = false;
         _markBottomAction(action);
         setState(() {
           _imogiSelected = true;
@@ -1097,7 +1041,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case _BottomCenterAction.timetable:
         _closeSearch();
         _dismissDaySheet();
-        _aiOpen.value = false;
         _markBottomAction(action);
         setState(() {
           _timetableSelected = true;
@@ -1106,7 +1049,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case _BottomCenterAction.quickAccess:
         _markBottomAction(action);
         _closeSearch();
-        _aiOpen.value = false;
         if (mounted && !_quickAccessSelected) {
           setState(() => _quickAccessSelected = true);
         }
@@ -1119,39 +1061,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         _recordAnalytics(AnalyticsRecord.screenView(AnalyticsScreen.quickView));
       case _BottomCenterAction.calendar:
         _markBottomAction(action);
-        _aiOpen.value = false;
         if (_quickAccessSelected && mounted) {
           setState(() => _quickAccessSelected = false);
         }
-      case _BottomCenterAction.ai:
-        _toggleAiPanel();
     }
-  }
-
-  Widget _buildInlineAiPanel() {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _aiOpen,
-      builder: (context, aiOpen, _) => AnimatedSize(
-        key: const ValueKey('inline-ai-layout-panel'),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.bottomCenter,
-        child: aiOpen
-            ? _assistantInput(const ValueKey('inline-ai-input'))
-            : const SizedBox(width: double.infinity, height: 0),
-      ),
-    );
-  }
-
-  Widget _assistantInput(Key key) {
-    if (Theme.of(context).platform == TargetPlatform.android) {
-      return ChatInputBar(
-        key: key,
-        onClose: _closeAiPanel,
-        includeBottomSafeArea: false,
-      );
-    }
-    return _SignalVoicePanel(key: key, onClose: _closeAiPanel);
   }
 
   AnalyticsCalendarView _analyticsCalendarView(CalendarViewMode viewMode) {
@@ -1165,51 +1078,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   void _recordAnalytics(AnalyticsRecord record) {
     unawaited(
       ref.read(productAnalyticsProvider).record(record).catchError((_) {}),
-    );
-  }
-
-  Widget _buildAiOverlay(
-    BuildContext context, {
-    required bool desktop,
-    required bool inline,
-  }) {
-    if (inline) {
-      return const SizedBox.shrink();
-    }
-    final bottomInset = desktop
-        ? 0.0
-        : 62.0 + math.max(MediaQuery.paddingOf(context).bottom, 6.0);
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: bottomInset,
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _aiOpen,
-        builder: (context, aiOpen, _) {
-          return IgnorePointer(
-            key: const ValueKey('inline-ai-panel-pointer'),
-            ignoring: !aiOpen,
-            child: ExcludeSemantics(
-              excluding: !aiOpen,
-              child: AnimatedOpacity(
-                key: const ValueKey('inline-ai-panel-opacity'),
-                duration: const Duration(milliseconds: 150),
-                curve: Curves.easeOut,
-                opacity: aiOpen ? 1 : 0,
-                child: AnimatedSlide(
-                  key: const ValueKey('inline-ai-panel'),
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  offset: aiOpen ? Offset.zero : const Offset(0, 1.15),
-                  child: aiOpen
-                      ? _assistantInput(const ValueKey('overlay-ai-input'))
-                      : const SizedBox.shrink(),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
     );
   }
 
@@ -2249,433 +2117,6 @@ class _SizeReporterRenderObject extends RenderProxyBox {
     }
     _reportedSize = size;
     WidgetsBinding.instance.addPostFrameCallback((_) => onSizeChanged(size));
-  }
-}
-
-enum _SignalVoiceState {
-  listening,
-  processing,
-  awaitingConfirmation,
-  completed,
-  failed,
-}
-
-class _SignalVoicePanel extends ConsumerStatefulWidget {
-  const _SignalVoicePanel({super.key, required this.onClose});
-
-  final VoidCallback onClose;
-
-  @override
-  ConsumerState<_SignalVoicePanel> createState() => _SignalVoicePanelState();
-}
-
-class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
-    with WidgetsBindingObserver {
-  final _voice = SignalVoiceService.instance;
-  final _textController = TextEditingController();
-  final _textFocusNode = FocusNode();
-  _SignalVoiceState _state = _SignalVoiceState.listening;
-  String _transcript = '';
-  String _response = '';
-  String _conversation = '';
-  String _pendingCommand = '';
-  bool _closing = false;
-  bool _nativeListening = false;
-  bool _listeningPending = false;
-  int _listenGeneration = 0;
-  bool _showTextInput = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _voice.setHandlers(
-      onTranscriptChanged: (transcript) {
-        if (mounted) setState(() => _transcript = transcript);
-      },
-      onListeningStarted: () {
-        if (mounted) setState(() => _nativeListening = true);
-      },
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _listen());
-  }
-
-  @override
-  void dispose() {
-    _closing = true;
-    _listenGeneration++;
-    WidgetsBinding.instance.removeObserver(this);
-    _voice.setHandlers();
-    _voice.cancelListening().catchError((_) {});
-    _textController.dispose();
-    _textFocusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_listeningPending || _closing) return;
-    if ((state == AppLifecycleState.inactive && _nativeListening) ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      _nativeListening = false;
-      _listeningPending = false;
-      _listenGeneration++;
-      unawaited(_voice.cancelListening().catchError((_) {}));
-      if (mounted) {
-        setState(() {
-          _response = context.tr('음성 듣기가 멈췄어요.');
-          _state = _SignalVoiceState.failed;
-        });
-      }
-    }
-  }
-
-  Future<void> _listen() async {
-    if (!mounted || _listeningPending) return;
-    final generation = ++_listenGeneration;
-    _listeningPending = true;
-    setState(() {
-      _state = _SignalVoiceState.listening;
-      _transcript = '';
-      _response = '';
-      _pendingCommand = '';
-      _showTextInput = false;
-    });
-    try {
-      final spoken = await _voice.startListening();
-      if (!mounted || _closing || generation != _listenGeneration) return;
-      _nativeListening = false;
-      await _acceptCommand(spoken);
-    } on PlatformException catch (error) {
-      if (generation != _listenGeneration) return;
-      _nativeListening = false;
-      if (!mounted || _closing || error.code == 'listening_cancelled') return;
-      _showPlatformError(error);
-    } catch (_) {
-      if (generation != _listenGeneration) return;
-      _nativeListening = false;
-      if (!mounted || _closing || generation != _listenGeneration) return;
-      setState(() {
-        _response = context.tr('음성 명령을 처리하지 못했어요.');
-        _state = _SignalVoiceState.failed;
-      });
-    } finally {
-      if (generation == _listenGeneration) _listeningPending = false;
-    }
-  }
-
-  Future<void> _acceptCommand(String spoken) async {
-    final command = [
-      _conversation,
-      spoken.trim(),
-    ].where((part) => part.isNotEmpty).join(' ');
-    if (command.isEmpty) return;
-    setState(() => _transcript = spoken.trim());
-    // Native parsing asks for missing required fields first. Once the command
-    // is complete it returns signal_confirmation_required immediately before
-    // the mutation, so users confirm exactly once at the correct point.
-    await _execute(command, confirmed: false);
-  }
-
-  Future<void> _execute(String command, {required bool confirmed}) async {
-    setState(() {
-      _pendingCommand = '';
-      _state = _SignalVoiceState.processing;
-    });
-    try {
-      final result = await _voice.runSignal(command, confirmed: confirmed);
-      if (!mounted || _closing) return;
-      if (result.success) {
-        ref.invalidate(eventsInRangeProvider);
-        ref.invalidate(eventsForSelectedDateProvider);
-        unawaited(ref.read(calendarWidgetServiceProvider).refresh());
-      }
-      setState(() {
-        _conversation = '';
-        _response = result.message;
-        _state = result.success
-            ? _SignalVoiceState.completed
-            : _SignalVoiceState.failed;
-      });
-      if (result.message.isNotEmpty) {
-        await _voice.speak(result.message);
-      }
-    } on PlatformException catch (error) {
-      if (!mounted || _closing) return;
-      _showPlatformError(error, command: command);
-    } catch (_) {
-      if (!mounted || _closing) return;
-      setState(() {
-        _response = context.tr('음성 명령을 처리하지 못했어요.');
-        _state = _SignalVoiceState.failed;
-      });
-    }
-  }
-
-  void _showPlatformError(PlatformException error, {String? command}) {
-    if (error.code == 'signal_confirmation_required') {
-      final pending = command ?? _transcript;
-      final message = error.message ?? context.tr('이 명령을 실행할까요?');
-      setState(() {
-        _pendingCommand = pending;
-        _response = message;
-        _state = _SignalVoiceState.awaitingConfirmation;
-      });
-      unawaited(_voice.speak(message));
-      return;
-    }
-    final needsMoreInformation = error.code == 'signal_needs_input';
-    final message = switch (error.code) {
-      'signal_auth_cancelled' ||
-      'signal_cancelled' => context.tr('잠금 해제나 작업이 취소됐어요.'),
-      'signal_auth_failed' => context.tr('기기 잠금 해제를 마치지 못했어요.'),
-      'signal_execution_failed' =>
-        error.message ?? context.tr('음성 명령을 처리하지 못했어요.'),
-      _ when needsMoreInformation => context.tr('필요한 정보를 이어서 말씀해 주세요.'),
-      _ => error.message ?? context.tr('음성 명령을 처리하지 못했어요.'),
-    };
-    setState(() {
-      if (needsMoreInformation && (command ?? _transcript).trim().isNotEmpty) {
-        _conversation = (command ?? _transcript).trim();
-      }
-      _response = message;
-      _state = _SignalVoiceState.failed;
-    });
-    if (needsMoreInformation) unawaited(_voice.speak(message));
-  }
-
-  Future<void> _finishListening() async {
-    try {
-      await _voice.finishListening();
-    } catch (_) {}
-  }
-
-  Future<void> _confirmCommand() async {
-    final command = _pendingCommand;
-    if (command.isEmpty) return;
-    await _execute(command, confirmed: true);
-  }
-
-  void _cancelCommand() {
-    setState(() {
-      _pendingCommand = '';
-      _conversation = '';
-      _response = context.tr('작업을 취소했어요.');
-      _state = _SignalVoiceState.failed;
-    });
-  }
-
-  Future<void> _toggleTextInput() async {
-    if (_listeningPending) {
-      _nativeListening = false;
-      _listeningPending = false;
-      _listenGeneration++;
-      await _voice.cancelListening().catchError((_) {});
-    }
-    if (!mounted) return;
-    setState(() => _showTextInput = !_showTextInput);
-    if (_showTextInput) _textFocusNode.requestFocus();
-  }
-
-  Future<void> _submitTyped(String value) async {
-    final input = value.trim();
-    if (input.isEmpty) return;
-    _textController.clear();
-    await _acceptCommand(input);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final listening = _state == _SignalVoiceState.listening;
-    final processing = _state == _SignalVoiceState.processing;
-    final awaitingConfirmation =
-        _state == _SignalVoiceState.awaitingConfirmation;
-    final status = switch (_state) {
-      _SignalVoiceState.listening => context.tr('지금 듣는 중...'),
-      _SignalVoiceState.processing => context.tr('시그널 처리 중...'),
-      _SignalVoiceState.awaitingConfirmation => context.tr('실행 확인'),
-      _SignalVoiceState.completed => context.tr('완료'),
-      _SignalVoiceState.failed => context.tr('다시 말씀해 주세요'),
-    };
-
-    return Material(
-      color: DailyUi.pageBackground(context),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-          child: Material(
-            color: DailyUi.groupedSurface(context),
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: DailyUi.separator(context)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: IconButton.filled(
-                          tooltip: listening
-                              ? context.tr('듣기 완료')
-                              : context.tr('다시 듣기'),
-                          onPressed: processing || awaitingConfirmation
-                              ? null
-                              : listening
-                              ? _finishListening
-                              : _listen,
-                          style: IconButton.styleFrom(
-                            backgroundColor: DailyUi.purple,
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: DailyUi.purple.withValues(
-                              alpha: 0.35,
-                            ),
-                          ),
-                          icon: processing
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Icon(
-                                  listening
-                                      ? Icons.stop_rounded
-                                      : Icons.mic_rounded,
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                status,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0,
-                                ),
-                              ),
-                              if (_transcript.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  _transcript,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ],
-                              if (_response.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  _response,
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        color: DailyUi.primaryForeground(
-                                          context,
-                                        ),
-                                        height: 1.35,
-                                      ),
-                                ),
-                              ],
-                              if (awaitingConfirmation) ...[
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    FilledButton(
-                                      onPressed: _confirmCommand,
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: DailyUi.primary,
-                                        foregroundColor: Colors.white,
-                                      ),
-                                      child: Text(context.tr('실행')),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    TextButton(
-                                      onPressed: _cancelCommand,
-                                      child: Text(context.tr('취소')),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                      DailyIconAction(
-                        tooltip: context.tr('텍스트로 입력'),
-                        onPressed: processing ? null : _toggleTextInput,
-                        selected: _showTextInput,
-                        icon: _showTextInput
-                            ? Icons.keyboard_hide_rounded
-                            : Icons.keyboard_alt_outlined,
-                      ),
-                      DailyIconAction(
-                        tooltip: context.tr('AI 입력 닫기'),
-                        onPressed: widget.onClose,
-                        icon: Icons.close_rounded,
-                      ),
-                    ],
-                  ),
-                  if (_showTextInput) ...[
-                    const SizedBox(height: 10),
-                    TextField(
-                      key: const ValueKey('signal-text-input'),
-                      controller: _textController,
-                      focusNode: _textFocusNode,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: _submitTyped,
-                      decoration: InputDecoration(
-                        hintText: context.tr('Daily에 요청할 내용을 입력해 주세요.'),
-                        prefixIcon: const Icon(Icons.keyboard_alt_outlined),
-                        suffixIcon: DailyIconAction(
-                          tooltip: context.tr('실행'),
-                          onPressed: () => _submitTyped(_textController.text),
-                          icon: Icons.arrow_upward_rounded,
-                          size: 36,
-                        ),
-                        fillColor: DailyUi.elevatedSurface(context),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(
-                            color: DailyUi.separator(context),
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(
-                            color: DailyUi.separator(context),
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                            color: DailyUi.primary,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -6754,7 +6195,6 @@ class _LegacyCalendarBottomBar extends StatelessWidget {
                     tooltipBuilder: (action) => switch (action) {
                       _BottomCenterAction.quickAccess => context.tr('빠른 보기'),
                       _BottomCenterAction.calendar => context.tr('달력'),
-                      _BottomCenterAction.ai => 'AI',
                       _BottomCenterAction.timetable => context.tr('시간표'),
                       _BottomCenterAction.imogi => context.tr('잊모기'),
                     },
@@ -6766,7 +6206,6 @@ class _LegacyCalendarBottomBar extends StatelessWidget {
                             Icons.view_agenda_outlined,
                           _BottomCenterAction.calendar =>
                             Icons.date_range_rounded,
-                          _BottomCenterAction.ai => Icons.stars_rounded,
                           _BottomCenterAction.timetable =>
                             Icons.school_outlined,
                           _BottomCenterAction.imogi => imogiIcon,

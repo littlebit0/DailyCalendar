@@ -701,26 +701,11 @@ const Map<String, Map<String, String>> _translations = {
     'D-day 보기': 'D-day events',
     '달력 열기': 'Open calendar',
     'Siri 작업': 'Siri action',
-    '지금 듣는 중...': 'Listening...',
-    '시그널 처리 중...': 'Processing Signal...',
-    '다시 말씀해 주세요': 'Please try again',
-    '필요한 정보를 이어서 말씀해 주세요.': 'Please continue with the missing information.',
-    '음성 명령을 처리하지 못했어요.': 'Could not process the voice command.',
     '듣기 중지': 'Stop listening',
-    '다시 듣기': 'Listen again',
-    '음성 듣기가 멈췄어요.': 'Listening stopped.',
-    '이 명령을 실행할까요?': 'Run this command?',
-    '잠금 해제나 작업이 취소됐어요.': 'Unlock or the action was cancelled.',
-    '기기 잠금 해제를 마치지 못했어요.': 'Could not finish unlocking with your device.',
-    '작업을 취소했어요.': 'The action was cancelled.',
     '일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.':
         'Your event is saved. Alerts and syncing are on hold for now.',
     '일정은 저장했어요. 연결되면 기기 간 맞추기를 다시 시도해요.':
         'Your event is saved. Syncing will try again once you\'re connected.',
-    '실행 확인': 'Confirm action',
-    '듣기 완료': 'Finish listening',
-    '텍스트로 입력': 'Type instead',
-    'Daily에 요청할 내용을 입력해 주세요.': 'Type what you want Daily to do.',
     'Apple, Google, 동기화 및 계정 관리': 'Apple, Google, sync, and account management',
     '화면': 'Appearance',
     '테마': 'Theme',
@@ -799,10 +784,6 @@ const Map<String, Map<String, String>> _translations = {
     '분류': 'Categories',
     '분류 추가': 'Add category',
     'AI': 'AI',
-    'AI 기능': 'AI features',
-    '개발 중이에요.': 'In development.',
-    'Gemini 사용': 'Use Gemini',
-    '민감 문장 AI 차단': 'Block sensitive text from AI',
     '캘린더 데이터 옮기기': 'Import calendar data',
     'Apple 캘린더 또는 Google 캘린더에서 가져와요.':
         'Import from Apple Calendar or Google Calendar.',
@@ -916,10 +897,6 @@ const Map<String, Map<String, String>> _translations = {
         'Show this event on every date it spans in the month calendar and lists. When off, it appears only on its start date. Schedule view is unchanged.',
     '분류 표시': 'Visible categories',
     '검색어 지우기': 'Clear search',
-    'AI 입력 닫기': 'Close AI input',
-    '일정을 입력해 주세요': 'Please enter an event',
-    '등록': 'Add',
-    '이 일정으로 등록할까요?': 'Add this event?',
     '열기': 'Open',
     '자세히 보기': 'View details',
     '더 볼 내용이 없어요.': 'No more details.',
@@ -1227,7 +1204,6 @@ const Map<String, Map<String, String>> _translations = {
         'Confirm with Face ID, Touch ID, or the device passcode.',
     '시스템 알림 설정을 열지 못했어요. 기기 설정에서 Daily 알림을 허용해 주세요.':
         'Could not open notification settings. Allow Daily notifications in system settings.',
-    'Gemini API 키': 'Gemini API Key',
     'Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜 주세요.':
         'On Android, turn on notifications in Settings > Apps > Daily > Notifications.',
     '종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.':
@@ -1256,10 +1232,6 @@ const Map<String, Map<String, String>> _translations = {
     '업데이트를 완료하지 못했어요.': 'Couldn\'t finish the update.',
     '일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.':
         'Your event change is saved. Some follow-up steps, like alerts and syncing, didn\'t finish.',
-    '일정을 이해하지 못했어요.': 'Could not understand the event.',
-    '등록할 일정 내용을 입력해 주세요.': 'Enter the event you want to add.',
-    'Gemini API 키가 아직 설정되지 않았어요.': 'The Gemini API key has not been set yet.',
-    '제목과 날짜를 다시 알려 주세요.': 'Please tell me the title and date again.',
     'Apple 로그인은 iPhone, iPad, macOS에서 쓸 수 있어요.':
         'Apple sign-in works on iPhone, iPad, and macOS.',
     '이 기기에서는 Apple 로그인을 쓸 수 없어요. Apple ID 설정과 앱 권한을 확인해 주세요.':
@@ -1338,12 +1310,10 @@ const Map<String, Map<String, String>> _translations = {
     '{count}개월마다': 'Every {count} month(s)',
     '{count}년마다': 'Every {count} year(s)',
     '{count}번마다': 'Every {count} time(s)',
-    'AI 설정': 'AI Settings',
     'Daily 개선 참여': 'Help Improve Daily',
     'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.':
         'Delete the Daily account connections and merge information for Apple and Google, the Google Drive AppData backup, and all events and settings on this device, then return to the start screen. Future iCloud data will also be deleted here. This action cannot be undone.',
     'Daily를 어떻게\n시작할까요?': 'How would you like to\nstart Daily?',
-    'Daily의 AI 기능이 준비됐는지 확인해요.': 'Check the readiness of Daily AI features.',
     'Google Drive AppData의 일정과 설정을 이 기기로 복원할까요? 이 기기의 더 최신이거나 아직 백업되지 않은 변경은 유지돼요.':
         'Restore events and settings from Google Drive AppData to this device? Newer or not-yet-backed-up changes on this device will be kept.',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
@@ -1389,7 +1359,6 @@ const Map<String, Map<String, String>> _translations = {
     '시그널 단축어를 추가하면 Siri에게 일정을 묻거나 추가하고 수정할 수 있어요.':
         'Add the Signal shortcut to ask Siri about events or to add and edit them.',
     '시작 전 알림과 브리핑': 'Reminders and briefing before you start',
-    '실행': 'Run',
     '아직 Google Drive에 백업되지 않은 변경이 있을 수 있어요. 그래도 이 기기의 데이터를 삭제하고 로그아웃할까요?':
         'Some changes may not be backed up to Google Drive yet. Delete data on this device and sign out anyway?',
     '알림 및 알람 허용': 'Allow Notifications and Alarms',
@@ -2112,24 +2081,9 @@ const Map<String, Map<String, String>> _translations = {
     'D-day 보기': 'D-day予定',
     '달력 열기': 'カレンダーを開く',
     'Siri 작업': 'Siri操作',
-    '지금 듣는 중...': '聞き取り中...',
-    '시그널 처리 중...': 'Signalを処理中...',
-    '다시 말씀해 주세요': 'もう一度お話しください',
-    '필요한 정보를 이어서 말씀해 주세요.': '不足している情報を続けてお話しください。',
-    '음성 명령을 처리하지 못했어요.': '音声コマンドを処理できませんでした。',
     '듣기 중지': '聞き取りを停止',
-    '다시 듣기': 'もう一度聞く',
-    '음성 듣기가 멈췄어요.': '聞き取りが止まりました。',
-    '이 명령을 실행할까요?': 'このコマンドを実行しますか？',
-    '잠금 해제나 작업이 취소됐어요.': 'ロック解除または操作がキャンセルされました。',
-    '기기 잠금 해제를 마치지 못했어요.': '端末のロック解除を完了できませんでした。',
-    '작업을 취소했어요.': '操作をキャンセルしました。',
     '일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.': '予定は保存しました。通知と同期は一時的に保留されています。',
     '일정은 저장했어요. 연결되면 기기 간 맞추기를 다시 시도해요.': '予定は保存しました。接続されると同期を再試行します。',
-    '실행 확인': '実行の確認',
-    '듣기 완료': '聞き取りを完了',
-    '텍스트로 입력': 'テキストで入力',
-    'Daily에 요청할 내용을 입력해 주세요.': 'Dailyにお願いしたい内容を入力してください。',
     '화면': '画面',
     '테마': 'テーマ',
     '자동': '自動',
@@ -2196,8 +2150,6 @@ const Map<String, Map<String, String>> _translations = {
     '생체인식 잠금 해제': '生体認証でロック解除',
     '분류': 'カテゴリ',
     '분류 추가': 'カテゴリを追加',
-    'AI 기능': 'AI機能',
-    '개발 중이에요.': '開発中です。',
     '캘린더 데이터 옮기기': 'カレンダーデータを読み込む',
     '건너뛰기': 'スキップ',
     '이전': '戻る',
@@ -2294,10 +2246,6 @@ const Map<String, Map<String, String>> _translations = {
         '月間カレンダーとリストで、この予定を重なる日付ごとに表示します。オフにすると開始日のみに表示します。スケジュール表示は変わりません。',
     '분류 표시': '表示するカテゴリ',
     '검색어 지우기': '検索語を消去',
-    'AI 입력 닫기': 'AI入力を閉じる',
-    '일정을 입력해 주세요': '予定を入力してください',
-    '등록': '登録',
-    '이 일정으로 등록할까요?': 'この予定を登録しますか？',
     '열기': '開く',
     '자세히 보기': '詳細を見る',
     '더 볼 내용이 없어요.': 'これ以上の情報はありません。',
@@ -2567,8 +2515,6 @@ const Map<String, Map<String, String>> _translations = {
     '앱을 열었을 때 먼저 보여줄 달력 보기': 'アプリ起動時に最初に表示するカレンダー',
     '앱을 다시 열 때 본인인지 확인해요.': 'アプリを開き直すときに、ご本人か確認します。',
     'AI': 'AI',
-    'Gemini 사용': 'Geminiを使用',
-    '민감 문장 AI 차단': '機密性の高い文章をAIから除外',
     'Apple 캘린더 또는 Google 캘린더에서 가져와요.': 'AppleカレンダーまたはGoogleカレンダーから読み込みます。',
     'Samsung 캘린더 또는 Google 캘린더에서 가져와요.': 'SamsungカレンダーまたはGoogleカレンダーから読み込みます。',
     '월간, 주간, 일간 보기로 필요한 일정에 빠르게 집중하세요.': '月・週・日表示で必要な予定にすぐ集中できます。',
@@ -2592,7 +2538,6 @@ const Map<String, Map<String, String>> _translations = {
     '생체인식으로 Daily PIN 잠금을 풀어요.': '生体認証でDaily PINのロックを解除します。',
     '시스템 알림 설정을 열지 못했어요. 기기 설정에서 Daily 알림을 허용해 주세요.':
         '通知設定を開けません。OS設定でDailyの通知を許可してください。',
-    'Gemini API 키': 'Gemini APIキー',
     'Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜 주세요.':
         'Androidでは、設定 > アプリ > Daily > 通知で許可をオンにしてください。',
     '종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.': '終日予定は設定の終日通知時刻に合わせてお知らせします。',
@@ -2614,10 +2559,6 @@ const Map<String, Map<String, String>> _translations = {
     '업데이트를 완료하지 못했어요.': '更新を完了できませんでした。',
     '일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.':
         '予定の変更は保存しました。通知や同期の一部が完了しませんでした。',
-    '일정을 이해하지 못했어요.': '予定を読み取れませんでした。',
-    '등록할 일정 내용을 입력해 주세요.': '登録する予定の内容を入力してください。',
-    'Gemini API 키가 아직 설정되지 않았어요.': 'Gemini APIキーがまだ設定されていません。',
-    '제목과 날짜를 다시 알려 주세요.': 'タイトルと日付をもう一度教えてください。',
     'Apple 로그인은 iPhone, iPad, macOS에서 쓸 수 있어요.':
         'AppleサインインはiPhone、iPad、macOSで使えます。',
     '이 기기에서는 Apple 로그인을 쓸 수 없어요. Apple ID 설정과 앱 권한을 확인해 주세요.':
@@ -2690,12 +2631,10 @@ const Map<String, Map<String, String>> _translations = {
     '{count}개월마다': '{count}か月ごと',
     '{count}년마다': '{count}年ごと',
     '{count}번마다': '{count}回ごと',
-    'AI 설정': 'AI設定',
     'Daily 개선 참여': 'Dailyの改善に協力',
     'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.':
         'DailyアカウントのApple／Google連携・統合情報、Google Drive AppDataのバックアップ、このデバイスのすべての予定と設定を削除し、開始画面に戻ります。今後iCloud保存データもこの経路で削除されます。この操作は取り消せません。',
     'Daily를 어떻게\n시작할까요?': 'Dailyをどのように\n始めますか？',
-    'Daily의 AI 기능이 준비됐는지 확인해요.': 'DailyのAI機能の準備状況を確認します。',
     'Google Drive AppData의 일정과 설정을 이 기기로 복원할까요? 이 기기의 더 최신이거나 아직 백업되지 않은 변경은 유지돼요.':
         'Google Drive AppDataの予定と設定をこのデバイスに復元しますか？このデバイス上の新しい変更や未バックアップの変更は保持されます。',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
@@ -2736,7 +2675,6 @@ const Map<String, Map<String, String>> _translations = {
     '시그널 단축어를 추가하면 Siri에게 일정을 묻거나 추가하고 수정할 수 있어요.':
         'Signalショートカットを追加すると、Siriで予定の確認・追加・編集ができます。',
     '시작 전 알림과 브리핑': '開始前の通知とブリーフィング',
-    '실행': '実行',
     '아직 Google Drive에 백업되지 않은 변경이 있을 수 있어요. 그래도 이 기기의 데이터를 삭제하고 로그아웃할까요?':
         'Google Driveにまだバックアップされていない変更がある可能性があります。それでもこのデバイスのデータを削除してログアウトしますか？',
     '알림 및 알람 허용': '通知とアラームを許可',
@@ -3414,24 +3352,9 @@ const Map<String, Map<String, String>> _translations = {
     'D-day 보기': 'D-day 行程',
     '달력 열기': '開啟行事曆',
     'Siri 작업': 'Siri 操作',
-    '지금 듣는 중...': '正在聆聽...',
-    '시그널 처리 중...': '正在處理 Signal...',
-    '다시 말씀해 주세요': '請再說一次',
-    '필요한 정보를 이어서 말씀해 주세요.': '請繼續提供缺少的資訊。',
-    '음성 명령을 처리하지 못했어요.': '無法處理語音指令。',
     '듣기 중지': '停止聆聽',
-    '다시 듣기': '再次聆聽',
-    '음성 듣기가 멈췄어요.': '語音聆聽已停止。',
-    '이 명령을 실행할까요?': '要執行這個指令嗎？',
-    '잠금 해제나 작업이 취소됐어요.': '解鎖或操作已取消。',
-    '기기 잠금 해제를 마치지 못했어요.': '無法完成裝置解鎖。',
-    '작업을 취소했어요.': '操作已取消。',
     '일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.': '行程已儲存。提醒與同步暫時延後。',
     '일정은 저장했어요. 연결되면 기기 간 맞추기를 다시 시도해요.': '行程已儲存。連線後會再次嘗試同步。',
-    '실행 확인': '確認執行',
-    '듣기 완료': '完成聆聽',
-    '텍스트로 입력': '改用文字輸入',
-    'Daily에 요청할 내용을 입력해 주세요.': '請輸入想請 Daily 處理的內容。',
     '화면': '顯示',
     '테마': '主題',
     '자동': '自動',
@@ -3497,8 +3420,6 @@ const Map<String, Map<String, String>> _translations = {
     '생체인식 잠금 해제': '生物辨識解鎖',
     '분류': '分類',
     '분류 추가': '新增分類',
-    'AI 기능': 'AI 功能',
-    '개발 중이에요.': '開發中。',
     '캘린더 데이터 옮기기': '匯入行事曆資料',
     '건너뛰기': '略過',
     '이전': '上一步',
@@ -3591,10 +3512,6 @@ const Map<String, Map<String, String>> _translations = {
         '在月曆與列表中，於此行程重疊的每個日期都顯示。關閉時只在開始日期顯示，排程檢視不受影響。',
     '분류 표시': '顯示分類',
     '검색어 지우기': '清除搜尋',
-    'AI 입력 닫기': '關閉 AI 輸入',
-    '일정을 입력해 주세요': '請輸入行程',
-    '등록': '新增',
-    '이 일정으로 등록할까요?': '要新增此行程嗎？',
     '열기': '開啟',
     '자세히 보기': '查看詳情',
     '더 볼 내용이 없어요.': '沒有更多資訊。',
@@ -3858,8 +3775,6 @@ const Map<String, Map<String, String>> _translations = {
     '앱을 열었을 때 먼저 보여줄 달력 보기': '開啟 App 時先顯示的行事曆檢視',
     '앱을 다시 열 때 본인인지 확인해요.': '重新開啟 App 時會確認是不是本人。',
     'AI': 'AI',
-    'Gemini 사용': '使用 Gemini',
-    '민감 문장 AI 차단': '阻擋敏感文字傳送至 AI',
     'Apple 캘린더 또는 Google 캘린더에서 가져와요.': '從 Apple 行事曆或 Google 日曆匯入。',
     'Samsung 캘린더 또는 Google 캘린더에서 가져와요.': '從 Samsung 行事曆或 Google 日曆匯入。',
     '월간, 주간, 일간 보기로 필요한 일정에 빠르게 집중하세요.': '使用月、週、日檢視快速聚焦需要的行程。',
@@ -3882,7 +3797,6 @@ const Map<String, Map<String, String>> _translations = {
     '생체인식으로 Daily PIN 잠금을 풀어요.': '使用生物辨識解除 Daily PIN 鎖定。',
     '시스템 알림 설정을 열지 못했어요. 기기 설정에서 Daily 알림을 허용해 주세요.':
         '無法開啟通知設定，請在系統設定中允許 Daily 通知。',
-    'Gemini API 키': 'Gemini API 金鑰',
     'Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜 주세요.':
         '在 Android 上，請到「設定 > 應用程式 > Daily > 通知」開啟允許。',
     '종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.': '全天行程會依照設定中的全天提醒時間通知。',
@@ -3902,10 +3816,6 @@ const Map<String, Map<String, String>> _translations = {
     '중단된 데이터 업데이트를 확인해야 해요. 기존 파일은 그대로 두었어요.': '需要確認被中斷的資料更新。現有檔案都已保留。',
     '업데이트를 완료하지 못했어요.': '無法完成更新。',
     '일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.': '行程變更已儲存。部分後續處理（如提醒與同步）尚未完成。',
-    '일정을 이해하지 못했어요.': '無法理解這個行程。',
-    '등록할 일정 내용을 입력해 주세요.': '請輸入要新增的行程內容。',
-    'Gemini API 키가 아직 설정되지 않았어요.': '尚未設定 Gemini API 金鑰。',
-    '제목과 날짜를 다시 알려 주세요.': '請再告訴我一次標題和日期。',
     'Apple 로그인은 iPhone, iPad, macOS에서 쓸 수 있어요.':
         'Apple 登入可在 iPhone、iPad 和 macOS 上使用。',
     '이 기기에서는 Apple 로그인을 쓸 수 없어요. Apple ID 설정과 앱 권한을 확인해 주세요.':
@@ -3972,12 +3882,10 @@ const Map<String, Map<String, String>> _translations = {
     '{count}개월마다': '每 {count} 個月',
     '{count}년마다': '每 {count} 年',
     '{count}번마다': '每 {count} 次',
-    'AI 설정': 'AI 設定',
     'Daily 개선 참여': '協助改善 Daily',
     'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.':
         '刪除 Daily 帳號的 Apple／Google 連結與合併資訊、Google Drive AppData 備份，以及此裝置上的所有行程與設定，然後返回開始畫面。未來 iCloud 儲存資料也會透過此路徑一併刪除。此操作無法復原。',
     'Daily를 어떻게\n시작할까요?': '要如何\n開始使用 Daily？',
-    'Daily의 AI 기능이 준비됐는지 확인해요.': '查看 Daily AI 功能的準備狀態。',
     'Google Drive AppData의 일정과 설정을 이 기기로 복원할까요? 이 기기의 더 최신이거나 아직 백업되지 않은 변경은 유지돼요.':
         '要將 Google Drive AppData 中的行程與設定還原到此裝置嗎？此裝置上較新的變更或尚未備份的變更會保留。',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
@@ -4018,7 +3926,6 @@ const Map<String, Map<String, String>> _translations = {
     '시그널 단축어를 추가하면 Siri에게 일정을 묻거나 추가하고 수정할 수 있어요.':
         '加入 Signal 捷徑後，可以透過 Siri 查詢、新增或修改行程。',
     '시작 전 알림과 브리핑': '開始前提醒與摘要',
-    '실행': '執行',
     '아직 Google Drive에 백업되지 않은 변경이 있을 수 있어요. 그래도 이 기기의 데이터를 삭제하고 로그아웃할까요?':
         '可能仍有尚未備份到 Google Drive 的變更。仍要刪除此裝置上的資料並登出嗎？',
     '알림 및 알람 허용': '允許通知與鬧鐘',

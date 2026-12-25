@@ -178,10 +178,6 @@ void main() {
             .replaceAll(RegExp(r"'\s*\n\s*'"), ''),
           ))
         if (!match.group(1)!.contains(r'$')) match.group(1)!,
-      '일정을 이해하지 못했어요.',
-      '등록할 일정 내용을 입력해 주세요.',
-      'Gemini API 키가 아직 설정되지 않았어요.',
-      '제목과 날짜를 다시 알려 주세요.',
     };
     expect(keys.length, greaterThan(15));
     final problems = <String>[];

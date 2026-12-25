@@ -181,20 +181,11 @@ void main() {
   });
 
   test(
-    'Signal bridge answers from its own request, not shared history',
+    'Signal answers from its own request, not shared history',
     () async {
       final source = await _readNormalized('apple_siri/DailySiriIntents.swift');
-      final bridgeStart = source.indexOf('private func runAvailableSignal(');
-      final bridgeEnd = source.indexOf('private func speak(', bridgeStart);
-      expect(bridgeStart, isNonNegative);
-      expect(bridgeEnd, greaterThan(bridgeStart));
-      final bridge = source.substring(bridgeStart, bridgeEnd);
-
       // The history is redacted for LMS reads and shared with concurrent Siri
-      // requests, so the in-app answer must come from this intent's execution.
-      expect(bridge, contains('let message = try await intent.execute()'));
-      expect(bridge, contains('error as? DailySignalExecutionFailed'));
-      expect(bridge, isNot(contains('DailySiriLogStore')));
+      // requests, so the answer must come from this intent's execution.
       expect(source, contains('let message = try await execute()'));
       expect(
         source,
@@ -484,11 +475,7 @@ void main() {
     final usageKeys = RegExp(
       r'<key>(NS\w+UsageDescription)</key>',
     ).allMatches(plist).map((match) => match.group(1)!).toSet();
-    expect(usageKeys, {
-      'NSLocationUsageDescription',
-      'NSMicrophoneUsageDescription',
-      'NSSpeechRecognitionUsageDescription',
-    });
+    expect(usageKeys, {'NSLocationUsageDescription'});
     expect(project, contains('InfoPlist.strings in Resources'));
 
     final entry = RegExp(r'^"(\w+)" = "(.+)";$', multiLine: true);
@@ -513,18 +500,26 @@ void main() {
         reason: '$key must not reuse one language for another',
       );
     }
+  });
 
-    // The wording matches the iOS prompts for the same permission.
-    for (final language in languages) {
-      final ios = await _readNormalized(
-        'ios/Runner/$language.lproj/InfoPlist.strings',
-      );
-      for (final key in [
-        'NSMicrophoneUsageDescription',
-        'NSSpeechRecognitionUsageDescription',
-      ]) {
-        expect(ios, contains('"$key" = "${texts[language]![key]}";'));
-      }
+  test('no microphone or speech recognition is declared (#1344)', () async {
+    for (final path in [
+      'ios/Runner/Info.plist',
+      'macos/Runner/Info.plist',
+      'macos/Runner/Release.entitlements',
+      'macos/Runner/DebugProfile.entitlements',
+      for (final platform in ['ios', 'macos'])
+        for (final language in ['en', 'ko', 'ja', 'zh-Hant'])
+          '$platform/Runner/$language.lproj/InfoPlist.strings',
+    ]) {
+      final text = await _readNormalized(path);
+      expect(text, isNot(contains('NSMicrophone')), reason: path);
+      expect(text, isNot(contains('NSSpeechRecognition')), reason: path);
+      expect(text, isNot(contains('audio-input')), reason: path);
     }
+    // Code that records must not come back without the declarations.
+    final siri = await _readNormalized('apple_siri/DailySiriIntents.swift');
+    expect(siri, isNot(contains('AVAudio')));
+    expect(siri, isNot(contains('SFSpeech')));
   });
 }
