@@ -1,4 +1,5 @@
 // Daily v2 일정 파일 해석. 기준: lib/core/sync/google_drive_sync_service.dart (_eventToJson/_eventFromJson).
+import { fromDayNumber, occurrenceStartDays, parseDetails, toDayNumber, type Recurrence } from './recurrence.js';
 
 export const EVENT_FILE_PREFIX = 'daily-sync-v2-event-';
 export const EVENT_FILE_SUFFIX = '.json';
@@ -14,15 +15,7 @@ export interface DailyEvent {
   end: string;
   category: string;
   completed: boolean;
-  recurrence: {
-    frequency: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
-    interval: number;
-    until: string | null;
-    count: number | null;
-    excludedDates: string[];
-    /** recurrenceDetails가 있으면 이 서버는 해석하지 못한다. */
-    hasUnsupportedDetails: boolean;
-  };
+  recurrence: Recurrence;
   updatedAt: string;
 }
 
@@ -105,8 +98,9 @@ export function decodeEventFile(fileName: string, raw: unknown): EventEntry | nu
       interval: typeof e.recurrenceInterval === 'number' && e.recurrenceInterval > 0 ? e.recurrenceInterval : 1,
       until: untilDate,
       count: typeof e.recurrenceCount === 'number' ? e.recurrenceCount : null,
+      anchorDay: typeof e.recurrenceAnchorDay === 'number' ? e.recurrenceAnchorDay : null,
       excludedDates: excluded,
-      hasUnsupportedDetails: e.recurrenceDetails != null,
+      details: parseDetails(e.recurrenceDetails),
     },
     updatedAt: new Date(updatedAt).toISOString(),
   };
@@ -129,65 +123,25 @@ export interface Occurrence {
 
 const DAY_MS = 86_400_000;
 
-function addDaysDate(ymd: string, days: number): string {
-  return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-}
-
-function addMonthsDate(ymd: string, months: number, anchorDay: number): string | null {
-  const [y, m] = ymd.split('-').map(Number) as [number, number, number];
-  const total = y * 12 + (m - 1) + months;
-  const ny = Math.floor(total / 12);
-  const nm = (total % 12) + 1;
-  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
-  if (anchorDay > last) return null; // 앱과 같이 없는 날짜는 건너뛴다(추정, 앱 규칙 미확인).
-  return `${ny}-${String(nm).padStart(2, '0')}-${String(anchorDay).padStart(2, '0')}`;
-}
-
 /** [from, to) 구간(YYYY-MM-DD, 사용자 시간대 기준 날짜)과 겹치는 발생분. */
 export function occurrencesInRange(event: DailyEvent, from: string, to: string, tzOffsetMinutes = 0): Occurrence[] {
-  const dayOf = (iso: string): string =>
-    event.allDay ? iso : new Date(Date.parse(iso) + tzOffsetMinutes * 60_000).toISOString().slice(0, 10);
-  const baseStartDay = dayOf(event.start);
-  const baseEndDay = dayOf(event.end);
+  const dayOf = (iso: string): number =>
+    toDayNumber(event.allDay ? iso : new Date(Date.parse(iso) + tzOffsetMinutes * 60_000).toISOString().slice(0, 10));
+  const startDay = dayOf(event.start);
   // 종일 end는 배타적이라 마지막 날은 하루 앞이다.
-  const spanDays = Math.max(0, Math.round((Date.parse(baseEndDay) - Date.parse(baseStartDay)) / DAY_MS) - (event.allDay ? 1 : 0));
-  const shift = (days: number): Occurrence => {
-    if (event.allDay) {
-      return { event, start: addDaysDate(event.start, days), end: addDaysDate(event.end, days) };
-    }
-    return {
-      event,
-      start: new Date(Date.parse(event.start) + days * DAY_MS).toISOString(),
-      end: new Date(Date.parse(event.end) + days * DAY_MS).toISOString(),
-    };
+  const spanDays = Math.max(0, dayOf(event.end) - startDay - (event.allDay ? 1 : 0));
+  const occurrenceOn = (day: number): Occurrence => {
+    const shift = (v: string): string =>
+      event.allDay
+        ? fromDayNumber(toDayNumber(v) + day - startDay)
+        : new Date(Date.parse(v) + (day - startDay) * DAY_MS).toISOString();
+    return { event, start: shift(event.start), end: shift(event.end) };
   };
-  const overlaps = (startDay: string): boolean => startDay < to && addDaysDate(startDay, spanDays) >= from;
 
-  const r = event.recurrence;
-  if (r.frequency === 'none') {
-    return overlaps(baseStartDay) ? [shift(0)] : [];
+  const fromDay = toDayNumber(from) - spanDays;
+  const toDay = toDayNumber(to);
+  if (event.recurrence.frequency === 'none') {
+    return startDay >= fromDay && startDay < toDay ? [occurrenceOn(startDay)] : [];
   }
-
-  const out: Occurrence[] = [];
-  const excluded = new Set(r.excludedDates);
-  const anchorDay = Number(baseStartDay.slice(8, 10));
-  for (let i = 0; i < 5000; i += 1) {
-    if (r.count !== null && i >= r.count) break;
-    let startDay: string | null;
-    let dayShift: number;
-    if (r.frequency === 'daily' || r.frequency === 'weekly') {
-      dayShift = i * r.interval * (r.frequency === 'weekly' ? 7 : 1);
-      startDay = addDaysDate(baseStartDay, dayShift);
-    } else {
-      const months = i * r.interval * (r.frequency === 'yearly' ? 12 : 1);
-      startDay = addMonthsDate(baseStartDay, months, anchorDay);
-      dayShift = startDay ? Math.round((Date.parse(startDay) - Date.parse(baseStartDay)) / DAY_MS) : 0;
-    }
-    if (startDay === null) continue;
-    if (startDay >= to) break;
-    if (r.until && startDay > r.until) break;
-    if (excluded.has(startDay)) continue;
-    if (overlaps(startDay)) out.push(shift(dayShift));
-  }
-  return out;
+  return Array.from(occurrenceStartDays(startDay, event.recurrence, fromDay, toDay), occurrenceOn);
 }

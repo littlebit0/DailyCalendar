@@ -13,11 +13,16 @@
 - 다른 계정으로 바꿔 연결하면 일정처럼 시간표·잊모기·설정도 새 계정에 올라간다(사용자 결정). 템플릿·학적 정보·LMS 일정은 계정별 그대로.
 - 남은 일: 실제 Drive 계정과 실기기 확인.
 
+## #1323 Claude 연동의 반복 계산 — 2026-12-25
+
+- 반복 회차 계산은 앱 `recurrence_expander.dart`, Siri, `duet-mcp/src/recurrence.ts` 세 곳에 있다. 앱 규칙을 바꾸면 모두 바꾸고, 예시는 `test/fixtures/recurrence_anchor_cases.json`·`recurrence_detail_cases.json`에 더한다(세 곳의 테스트가 같은 파일을 읽는다).
+- `duet-mcp` 변경은 병합만으로 반영되지 않는다. `duet-mcp/README.md`의 Cloud Run 배포를 사용자가 해야 한다.
+
 ## #1294 Claude용 원격 MCP 서버 — 2026-12-22
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
 - 서버가 Drive v2 일정 파일을 직접 읽고 쓴다(`deviceId`/`sourceDeviceId` = `mcp-duet`). 앱의 일정 JSON 형식·병합 규칙을 바꾸면 `duet-mcp/src/events.ts`·`edit.ts`도 함께 바꾼다.
-- 남은 일: 반복 일정 쓰기, 알림 지정, `recurrenceDetails` 해석, Duet에서 사용 확인.
+- 남은 일: 반복 일정 쓰기, 알림 지정, Duet에서 사용 확인.
 
 ## #1268 시간표 시험 — 2026-12-16
 

@@ -67,8 +67,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
         .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, tzOffsetMinutes ?? 0) : []))
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((o) => ({ ...describe(o.event), start: o.start, end: o.end }));
-      const unsupported = items.filter((i) => i.recurrence?.hasUnsupportedDetails).length;
-      return text({ count: items.length, skippedUnreadableFiles: skipped, recurrenceDetailsNotExpanded: unsupported, events: items });
+      return text({ count: items.length, skippedUnreadableFiles: skipped, events: items });
     },
   );
 
