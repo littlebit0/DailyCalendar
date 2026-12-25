@@ -291,6 +291,7 @@ def main(argv):
         'schemaVersion': 2, 'universityId': 'deu', 'campus': 'main', 'campusName': '본교',
         'academicYear': 2026, 'semester': '2', 'publishedDate': '2026-08-13',
         'sourceUrl': SOURCE_URL,
+        'notices': ['일부 강좌만 있어요.'],
         'sourceNotice': (
             f'동의대학교 학부 공지(2026-08-13) 2026학년도 2학기 1학년 수강과목 PDF 3개(계열·균형교양, 전공, 공통교양) '
             f'{len(rows)}행, 고유 강좌번호 {len(courses)}개. 개강 전 폐강강좌현황({CLOSURE_DATE}, '

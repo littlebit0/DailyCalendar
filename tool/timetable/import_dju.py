@@ -168,6 +168,7 @@ def build(src, root):
         'schemaVersion': 1, 'universityId': 'dju', 'campus': 'main', 'campusName': '본교',
         'academicYear': 2026, 'semester': '2', 'publishedDate': '2026-08-18',
         'sourceUrl': NOTICE,
+        'notices': ['최신 변경은 학교에서 확인해 주세요.'],
         'sourceNotice': '2026학년도 2학기 강의시간표 공지(2026. 8. 18.) 첨부 xlsx 3종. '
                         '학교 안내: 실시간 변경은 통합정보시스템(로그인)에서만 확인 가능.',
         'retrievedDate': '2026-10-23', 'sourceRowCount': len(courses),

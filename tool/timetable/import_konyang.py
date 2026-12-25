@@ -472,6 +472,7 @@ def main(work):
             'semester': '2',
             'publishedDate': '2026-11-23',
             'sourceUrl': LIST_URL,
+            'notices': ['일부 강좌만 있어요.'],
             'sourceNotice': '공개 수업계획서 조회(2026학년도 2학기) 목록과 첨부 수업계획서 기준 부분 자료입니다.',
             'researchOnly': False,
             'productionIntegrationEnabled': True,

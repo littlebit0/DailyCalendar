@@ -712,15 +712,12 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         ],
                       ),
                       for (final notice
-                          in datasets
-                              .map((d) => d.sourceNotice)
-                              .where((n) => n.isNotEmpty)
-                              .toSet())
+                          in datasets.expand((d) => d.notices).toSet())
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             context.tr(notice),
-                            key: const ValueKey('course-source-notice'),
+                            key: ValueKey('course-source-notice-$notice'),
                             style: theme.textTheme.bodySmall,
                           ),
                         ),

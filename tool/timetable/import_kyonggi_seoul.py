@@ -249,6 +249,7 @@ def main(src):
         'schemaVersion': 2, 'universityId': 'kyonggi', 'campus': 'seoul', 'campusName': '서울캠퍼스',
         'academicYear': 2026, 'semester': '2', 'publishedDate': '2026-09-10',
         'sourceUrl': BOARD + '625361',
+        'notices': ['일부 강좌만 있어요.'],
         'sourceNotice': '서울캠 학부 전체 시간표 비공개(KUTIS·수강신청 로그인). 통합공지 공식 공지(폐강·변동·이러닝 합반·교양 그룹번호)의 서울 강좌만 담은 부분 자료',
         'sourceNotices': [BOARD + n for n in ['625361', '625587', '625261', '625952', '625108', '625109']],
         'periodSourceUrl': PERIOD_URL,
