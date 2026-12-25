@@ -82,6 +82,7 @@ WIDGET_SUITES = [
 # Apple native import checks (compile Swift).
 APPLE_IMPORT_SUITES = [
     "test_ios_import_first_occurrences",
+    "test_windows_installer",
 ]
 
 SUITES = POLICY_SUITES + IMPORT_SUITES + WIDGET_SUITES + APPLE_IMPORT_SUITES + ["test_run_tool_tests"]
