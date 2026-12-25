@@ -69,6 +69,21 @@ struct WidgetTimelinePlanTest {
     assert(lastCached.entries.first?.snapshot.todayTitle == "Nov 19")
     assert(lastCached.entries.last?.date == at(20, 0))
     assert(lastCached.entries.last?.snapshot.needsRefresh == true)
+
+    // #1418: an assignment due at 00:00 has no length. It belongs to its due
+    // day, unlike an event that ends at 00:00.
+    let due = event("due", at(19, 0), at(19, 0))
+    let evening = event("evening", at(18, 22), at(19, 0))
+    var withDeadline = stored
+    withDeadline["scheduleEvents"] = [due, evening]
+    try JSONSerialization.data(withJSONObject: withDeadline)
+      .write(to: testDirectory.appendingPathComponent(snapshotFileName))
+    let loaded = DailyWidgetSnapshot.load(for: at(18, 12))
+    assert(loaded.remainingEvents(at: at(18, 12)).map { $0.id } == ["evening"])
+    for hour in [0, 12] {
+      assert(loaded.remainingEvents(at: at(19, hour)).map { $0.id } == ["due"])
+    }
+    assert(loaded.remainingEvents(at: at(20, 0)).isEmpty)
     print("widget timeline plan checks passed")
   }
 }
