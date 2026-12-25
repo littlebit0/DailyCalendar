@@ -108,18 +108,18 @@ class EventDetailsPanel extends ConsumerWidget {
         event: selectedEvent,
         onEdit: selectedEvent.readOnly
             ? null
-            : () => unawaited(
+            : (event) => unawaited(
                 _editEvent(
                   context,
                   ref,
-                  selectedEvent,
+                  event,
                   settings.categories,
                   settings.defaultReminderMinutesList,
                 ),
               ),
         onDelete: selectedEvent.readOnly || selectedEvent.lms != null
             ? null
-            : () => unawaited(_deleteEvent(context, ref, selectedEvent)),
+            : (event) => unawaited(_deleteEvent(context, ref, event)),
       );
     }
     final dateLabel = _formatDateLabel(context, date);
@@ -347,13 +347,13 @@ class EventDetailsPanel extends ConsumerWidget {
         event: event,
         onEdit: event.readOnly
             ? null
-            : () {
+            : (current) {
                 Navigator.of(sheetContext).pop();
                 unawaited(
                   _editEvent(
                     context,
                     ref,
-                    event,
+                    current,
                     categories,
                     defaultReminderMinutesList,
                   ),
@@ -361,9 +361,9 @@ class EventDetailsPanel extends ConsumerWidget {
               },
         onDelete: event.readOnly || event.lms != null
             ? null
-            : () {
+            : (current) {
                 Navigator.of(sheetContext).pop();
-                unawaited(_deleteEvent(context, ref, event));
+                unawaited(_deleteEvent(context, ref, current));
               },
       ),
     );
@@ -1423,20 +1423,26 @@ class _EventDetailSheet extends ConsumerStatefulWidget {
   });
 
   final CalendarEvent event;
-  final VoidCallback? onEdit;
-  final VoidCallback? onDelete;
+
+  /// Called with the event the sheet shows now, not always [event].
+  final ValueChanged<CalendarEvent>? onEdit;
+  final ValueChanged<CalendarEvent>? onDelete;
 
   @override
   ConsumerState<_EventDetailSheet> createState() => _EventDetailSheetState();
 }
 
 class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
+  /// Completing one occurrence of a series stores it as its own event; every
+  /// later action in this sheet belongs to that event (#1439).
+  late CalendarEvent _event;
   late bool _completed;
   var _updatingCompletion = false;
 
   @override
   void initState() {
     super.initState();
+    _event = widget.event;
     _completed = widget.event.completed;
   }
 
@@ -1446,13 +1452,16 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     if (oldWidget.event.id != widget.event.id ||
         (!_updatingCompletion &&
             oldWidget.event.completed != widget.event.completed)) {
+      _event = widget.event;
       _completed = widget.event.completed;
+    } else if (_event.id == widget.event.id) {
+      _event = widget.event;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final event = widget.event.copyWith(completed: _completed);
+    final event = _event.copyWith(completed: _completed);
     ref.watch(appSettingsProvider);
     if (event.lms != null &&
         !ref.watch(lmsControllerProvider).isEventVisible(event)) {
@@ -1538,7 +1547,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
           ...[
             CheckboxListTile(
               key: ValueKey(
-                'event-detail-todo-${event.occurrenceId ?? event.id}',
+                'event-detail-todo-${widget.event.occurrenceId ?? widget.event.id}',
               ),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
@@ -1651,7 +1660,10 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
               children: [
                 if (onDelete != null)
                   TextButton.icon(
-                    onPressed: onDelete,
+                    // A running completion decides which event this is.
+                    onPressed: _updatingCompletion
+                        ? null
+                        : () => onDelete(event),
                     icon: const Icon(Icons.delete_outline),
                     label: Text(context.tr('삭제')),
                     style: TextButton.styleFrom(foregroundColor: Colors.red),
@@ -1659,7 +1671,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 if (onEdit != null) ...[
                   const SizedBox(width: 8),
                   FilledButton.icon(
-                    onPressed: onEdit,
+                    onPressed: _updatingCompletion ? null : () => onEdit(event),
                     icon: const Icon(Icons.edit_outlined),
                     label: Text(context.tr('수정')),
                   ),
@@ -1704,9 +1716,9 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       _updatingCompletion = true;
     });
     try {
-      await ref
+      _event = await ref
           .read(eventCommandServiceProvider)
-          .setCompleted(widget.event, completed);
+          .setCompleted(_event, completed);
     } on Object {
       if (mounted) {
         setState(() => _completed = previous);
