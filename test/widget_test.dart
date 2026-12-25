@@ -5278,6 +5278,70 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final (oldPin, newPin) in [('1357', '246810'), ('246810', '1357')]) {
+    testWidgets('a PIN changed from ${oldPin.length} to ${newPin.length} digits '
+        'unlocks without a restart (#1434)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(
+        preferences: preferences,
+        secureStorage: _FailingPinStorage(),
+      );
+      await settingsRepository.saveAppLockPin(oldPin);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
+
+      Future<void> enter(String pin) async {
+        for (final digit in pin.split('')) {
+          await tester.tap(find.widgetWithText(TextButton, digit));
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pumpAndSettle();
+      await enter(oldPin);
+      expect(lockScreen, findsNothing);
+
+      // What the settings screen does after asking for the new PIN.
+      await settingsRepository.saveAppLockPin(newPin);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(lockScreen, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pumpAndSettle();
+      // As many digits as the new PIN has, starting with the old one.
+      await enter('${oldPin}00'.substring(0, newPin.length));
+      expect(lockScreen, findsOneWidget);
+      expect(find.text('PIN이 일치하지 않아요.'), findsOneWidget);
+      await enter(newPin);
+      expect(lockScreen, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('PIN late verification does not unlock a new lifecycle lock', (
     tester,
   ) async {

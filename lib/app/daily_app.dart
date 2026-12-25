@@ -500,7 +500,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     }
   }
 
-  Future<void> _loadPinLength() async {
+  Future<void> _loadPinLength({bool reportFailure = true}) async {
     final repository = ref.read(settingsRepositoryProvider);
     try {
       final pinLength = await repository.appLockPinLength();
@@ -516,7 +516,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       setState(() {
         if (SettingsRepository.isSecureStorageKeyLost(error)) {
           _pinRecoveryRequired = true;
-        } else {
+        } else if (reportFailure) {
           _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
         }
       });
@@ -539,8 +539,15 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
         _recoveryFirstPin = null;
         _unlocked = false;
       });
-      // A PIN set since (in Settings) ends the recovery state.
-      if (_pinRecoveryRequired) unawaited(_loadPinLength());
+      // A PIN set since (in Settings) can have another length (#1434), and it
+      // ends the recovery state. Until its length is known, input is checked
+      // after a pause. The phone may be locking right now, when its secure
+      // storage cannot be read; entering the PIN then reports a real problem.
+      if (_pinRecoveryRequired ||
+          ref.read(appSettingsProvider).appLockMethod == AppLockMethod.appPin) {
+        _pinLength = null;
+        unawaited(_loadPinLength(reportFailure: _pinRecoveryRequired));
+      }
     }
   }
 
