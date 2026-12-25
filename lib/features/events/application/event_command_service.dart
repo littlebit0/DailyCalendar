@@ -1000,14 +1000,14 @@ class EventCommandService {
     required EventCategory previous,
     required EventCategory updated,
     bool Function()? isCurrent,
-    bool matchLegacyLabel = true,
+    bool? matchLegacyLabel,
   }) {
     final operation = _categoryUpdateTail.then(
       (_) => _updateCategoryUsage(
         previous: previous,
         updated: updated,
         isCurrent: isCurrent,
-        matchLegacyLabel: matchLegacyLabel,
+        matchLegacyLabel: matchLegacyLabel ?? _matchesLegacyLabel(previous),
       ),
     );
     _categoryUpdateTail = operation.then<void>(
@@ -1113,7 +1113,8 @@ class EventCommandService {
   }
 
   /// A legacy row stored only a label. The label is not matched when it is
-  /// also another category's stored value (its id, or its label), or when it
+  /// also another category's stored value (its id, or its label), when it reads
+  /// back as another category's id (one renamed from this label), or when it
   /// reads back as a built-in category such as `basic` or `holiday`.
   bool _matchesLegacyLabel(EventCategory category) {
     final readsAs = EventCategory.fromStored(category.label).id;
@@ -1124,7 +1125,9 @@ class EventCommandService {
     return !_settingsRepository.load().categories.any(
       (other) =>
           other.id != category.id &&
-          (other.label == category.label || other.id == category.label),
+          (other.label == category.label ||
+              other.id == category.label ||
+              other.id == readsAs),
     );
   }
 

@@ -2226,36 +2226,34 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     EventCategory category,
   ) async {
     if (blockedByRequiredUpdate(context, ref)) return;
-    final updatedCategory = await _showCategoryDialog(
+    final others = settings.categories.where((item) => item.id != category.id);
+    final edited = await _showCategoryDialog(
       context,
       initialCategory: category,
-      // The edited category keeps its own id when the new name hashes to it.
-      existingCategories: settings.categories.where(
-        (item) => item.id != category.id,
-      ),
+      existingCategories: others,
     );
-    if (updatedCategory == null) {
+    if (edited == null) {
       return;
     }
-    // Replaces [from] with [to] in the list and hidden ids as stored now.
-    AppSettings replace(
-      AppSettings latest,
-      EventCategory from,
-      EventCategory to,
-    ) => latest.copyWith(
-      categories: _normalizeCategories([
-        for (final item in latest.categories) item.id == from.id ? to : item,
-      ]),
-      hiddenCategoryIds: latest.hiddenCategoryIds
-          .map((id) => id == from.id ? to.id : id)
-          .toSet()
-          .toList(),
-    );
     if (!mounted || blockedByRequiredUpdate(context, ref)) return;
+    if (others.any((item) => item.id == edited.id)) {
+      await _mergeCategory(category, edited);
+      return;
+    }
+    // Events, the LMS category and templates refer to the id, so a new name
+    // keeps it (#1516).
+    final updatedCategory = edited.copyWith(id: category.id);
+    AppSettings replace(AppSettings latest, EventCategory category) =>
+        latest.copyWith(
+          categories: _normalizeCategories([
+            for (final item in latest.categories)
+              item.id == category.id ? category : item,
+          ]),
+        );
     var found = false;
     await _updateLatestSettings((latest) {
       found = latest.categories.any((item) => item.id == category.id);
-      return replace(latest, category, updatedCategory);
+      return replace(latest, updatedCategory);
     });
     // Deleted while the dialog was open: nothing to rename.
     if (!found) return;
@@ -2267,9 +2265,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       // The event rows are updated in one transaction, so a failure leaves them
       // on the old category. Put the settings back so both stay consistent.
       try {
-        await _updateLatestSettings(
-          (latest) => replace(latest, updatedCategory, category),
-        );
+        await _updateLatestSettings((latest) => replace(latest, category));
       } on Object {
         /* the snackbar below still asks the user to retry */
       }
@@ -2280,6 +2276,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       return;
     }
+    _queueCategoryBackup();
+  }
+
+  /// [category] was given the name of [target], so it joins that category.
+  Future<void> _mergeCategory(
+    EventCategory category,
+    EventCategory target,
+  ) async {
+    final templates = ref.read(settingsRepositoryProvider).eventTemplates;
+    final removeCategory = _categoryRemover(category, replacement: target);
+    try {
+      await ref
+          .read(eventCommandServiceProvider)
+          .moveCategoryEvents(category, target);
+      await templates.moveCategory(category.id, target.id);
+      await removeCategory();
+    } on Object {
+      // The category stays until everything has moved, so the user can retry.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('선택을 저장하지 못했어요. 다시 시도해 주세요.'))),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    await _updateLatestSettings(
+      (latest) => latest.copyWith(
+        categories: _normalizeCategories([
+          for (final item in latest.categories)
+            item.id == target.id ? target : item,
+        ]),
+      ),
+    );
     _queueCategoryBackup();
   }
 

@@ -206,6 +206,11 @@
   `DailyWallpaperEvent.displayEnd`. Siri answers by real interval (unchanged).
 - Not verified on devices; test apps not updated (main session).
 
+## #1516 분류 이름을 바꿔도 ID 유지 — 2026-12-25
+
+- 직접 만든 분류의 이름을 바꾸면 ID는 처음 이름의 것을 그대로 쓴다. 이름에서 만든 해시와 저장된 ID가 다를 수 있으니, 이름으로 분류를 찾을 때는 ID를 계산하지 말고 저장된 분류 목록에서 찾는다.
+- 새 분류의 ID는 `EventCategory.custom(existing: …)`만 정한다. 옛 이름을 다시 쓰면 `_2`가 붙는다. 다른 분류와 같은 이름으로 바꾸면 그 분류로 합치며 일정, LMS 분류, 템플릿을 모두 옮긴다.
+
 ## #787 동기화 고정 대기 제거·문서 부트스트랩 저장·단계별 계측 — 2026-11-08
 
 - 백업 뒤 고정 3초 대기(`backupRestoreDelay`) 삭제. 2.0.1(`be38f04d2`)에 근거 기록 없이 들어왔고, 뒤의 읽기(변경 목록·전체 복원)는 방금 올린 자기 파일이 늦게 보여도 병합·재업로드로 처리됨.
