@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/update/update_required_view.dart';
-import '../../../core/widgets/close_own_route.dart';
 import '../data/timetable_store.dart';
 import '../domain/timetable_term.dart';
 
@@ -93,10 +92,7 @@ class _TimetablePickerState extends State<_TimetablePicker> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      PopScope(canPop: !_busy, child: _content(context));
-
-  Widget _content(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
     builder: (context, _) {
       final savedTerms = widget.store.terms;
@@ -286,7 +282,7 @@ class _TimetablePickerState extends State<_TimetablePicker> {
     try {
       if (existing != null) {
         await widget.store.selectTerm(year, semester);
-        if (mounted) closeOwnRoute(context);
+        if (mounted) Navigator.pop(context);
         return;
       }
       final saved = await _showTermForm(
@@ -299,7 +295,7 @@ class _TimetablePickerState extends State<_TimetablePicker> {
       );
       if (!mounted) return;
       if (saved == true) {
-        closeOwnRoute(context);
+        Navigator.pop(context);
       } else {
         setState(() => _busy = false);
       }
@@ -387,10 +383,7 @@ class _TermFormState extends State<_TermForm> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      PopScope(canPop: !_saving, child: _content(context));
-
-  Widget _content(BuildContext context) => Dialog(
+  Widget build(BuildContext context) => Dialog(
     key: const ValueKey('timetable-term-form'),
     insetPadding: const EdgeInsets.all(16),
     child: ConstrainedBox(
@@ -472,7 +465,9 @@ class _TermFormState extends State<_TermForm> {
                       ],
                       const SizedBox(height: 8),
                       Text(
-                        context.tr('시작일과 종료일을 포함한 이 기간에만 수업이 주간·일간 캘린더에 보여요.'),
+                        context.tr(
+                          '시작일과 종료일을 포함한 이 기간에만 수업이 주간·일간 캘린더에 보여요.',
+                        ),
                       ),
                       if (_saveError != null) ...[
                         const SizedBox(height: 12),
@@ -562,7 +557,7 @@ class _TermFormState extends State<_TermForm> {
       } else {
         await widget.store.setTermPeriod(_year, _semester, _period!);
       }
-      if (mounted) closeOwnRoute(context, true);
+      if (mounted) Navigator.pop(context, true);
     } catch (_) {
       if (mounted) {
         setState(() {
