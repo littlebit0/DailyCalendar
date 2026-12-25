@@ -1223,6 +1223,9 @@ const Map<String, Map<String, String>> _translations = {
         'Hide content while away and unlock automatically when you return.',
     'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.':
         'Lock with a Daily PIN and optionally use biometrics.',
+    'Touch ID, Apple Watch 또는 암호로 확인해요.':
+        'Confirm with Touch ID, Apple Watch, or your password.',
+    '생체인식 또는 기기 잠금으로 확인해요.': 'Confirm with biometrics or the device lock.',
     '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.':
         'Confirm with Face ID, Touch ID, or the device passcode.',
     '시스템 알림 설정을 열지 못했어요. 기기 설정에서 Daily 알림을 허용해 주세요.':
@@ -1636,6 +1639,10 @@ const Map<String, Map<String, String>> _translations = {
         'The way this device stores data doesn\'t support deletion records. Please update the app.',
     'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.':
         'You can unlock with Touch ID or Apple Watch instead of the PIN.',
+    'PIN 대신 생체인식으로 잠금을 해제할 수 있어요.':
+        'You can unlock with biometrics instead of the PIN.',
+    'PIN 대신 생체인식 또는 기기 잠금으로 잠금을 해제할 수 있어요.':
+        'You can unlock with biometrics or the device lock instead of the PIN.',
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         'You can unlock with Face ID or Touch ID instead of the PIN.',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': 'No biometrics are available on this device.',
@@ -2557,6 +2564,9 @@ const Map<String, Map<String, String>> _translations = {
     '알림 권한 설정을 확인했어요.': '通知の許可設定を確認しました。',
     '앱을 벗어난 동안 화면만 가리고, 돌아오면 자동으로 해제해요.': 'アプリを離れている間だけ画面を隠し、戻ると自動解除します。',
     'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.': 'Daily専用PINでロックし、生体認証も任意で利用できます。',
+    'Touch ID, Apple Watch 또는 암호로 확인해요.':
+        'Touch ID、Apple Watch、またはパスワードで確認します。',
+    '생체인식 또는 기기 잠금으로 확인해요.': '生体認証または端末のロックで確認します。',
     '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.':
         'Face ID、Touch ID、またはデバイスのパスコードで確認します。',
     '일정 알림, 아침 브리핑, D-day 알림': '予定通知、朝のブリーフィング、D-day通知',
@@ -2959,6 +2969,8 @@ const Map<String, Map<String, String>> _translations = {
         'この端末のデータの保存方式は、削除の記録に対応していません。アプリを更新してください。',
     'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.':
         'PINの代わりにTouch IDまたはApple Watchでロックを解除できます。',
+    'PIN 대신 생체인식으로 잠금을 해제할 수 있어요.': 'PINの代わりに生体認証でロックを解除できます。',
+    'PIN 대신 생체인식 또는 기기 잠금으로 잠금을 해제할 수 있어요.': 'PINの代わりに生体認証または端末のロックで解除できます。',
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         'PINの代わりにFace IDまたはTouch IDでロックを解除できます。',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': 'この端末で使える生体認証がありません。',
@@ -3849,6 +3861,8 @@ const Map<String, Map<String, String>> _translations = {
     '알림 권한 설정을 확인했어요.': '已確認通知權限設定。',
     '앱을 벗어난 동안 화면만 가리고, 돌아오면 자동으로 해제해요.': '離開 App 時隱藏內容，返回時自動解除。',
     'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.': '使用 Daily 專用 PIN 鎖定，也可選擇搭配生物辨識。',
+    'Touch ID, Apple Watch 또는 암호로 확인해요.': '使用 Touch ID、Apple Watch 或密碼確認。',
+    '생체인식 또는 기기 잠금으로 확인해요.': '使用生物辨識或裝置鎖定確認。',
     '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.': '使用 Face ID、Touch ID 或裝置密碼確認。',
     '일정 알림, 아침 브리핑, D-day 알림': '行程提醒、晨間摘要與 D-day 提醒',
     'Apple, Google, 동기화 및 계정 관리': 'Apple、Google、同步與帳號管理',
@@ -4222,6 +4236,8 @@ const Map<String, Map<String, String>> _translations = {
     '이 기기의 저장 방식이 삭제 기록을 지원하지 않아요. 앱을 업데이트해 주세요.': '此裝置的儲存方式不支援刪除記錄。請更新 App。',
     'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.':
         '可用 Touch ID 或 Apple Watch 代替 PIN 解鎖。',
+    'PIN 대신 생체인식으로 잠금을 해제할 수 있어요.': '可用生物辨識代替 PIN 解鎖。',
+    'PIN 대신 생체인식 또는 기기 잠금으로 잠금을 해제할 수 있어요.': '可用生物辨識或裝置鎖定代替 PIN 解鎖。',
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         '可用 Face ID 或 Touch ID 代替 PIN 解鎖。',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': '此裝置沒有可用的生物辨識。',
