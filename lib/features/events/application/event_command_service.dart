@@ -33,12 +33,13 @@ class EventWritesBlocked implements Exception {
   const EventWritesBlocked();
 }
 
-/// A delete whose caller went stale before its tombstone was written.
-/// The edited event was deleted or removed while its editor was open.
+/// The event was deleted, or is no longer the kind of event that was being
+/// changed, by the time the change was written. Nothing was saved.
 class EventEditTargetGone implements Exception {
   const EventEditTargetGone();
 }
 
+/// A delete whose caller went stale before its tombstone was written.
 class _DeleteCancelled implements Exception {
   const _DeleteCancelled();
 }
@@ -115,11 +116,14 @@ class EventCommandService {
   /// [editDraft] marks an editor save of an existing event: the draft is
   /// applied to the latest stored row inside the write transaction, so changes
   /// made while the editor was open (completion, deletion) are not undone.
-  /// Throws [EventEditTargetGone] when that row was deleted meanwhile.
+  /// [change] does the same for a change that is not a whole draft, such as a
+  /// move. Both throw [EventEditTargetGone] when that row was deleted
+  /// meanwhile.
   Future<void> save(
     CalendarEvent event, {
     bool preserveCategory = false,
     EventDraft? editDraft,
+    CalendarEvent Function(CalendarEvent latest)? change,
   }) async {
     final stopwatch = Stopwatch()..start();
     var updated = event
@@ -180,7 +184,7 @@ class EventCommandService {
         if (mutations.isEmpty) return;
         existing = mutations.single.previous;
         updated = mutations.single.current;
-      } else if (editDraft != null) {
+      } else if (editDraft != null || change != null) {
         if (!_isCurrentOwner(updated)) return;
         _requireWritable();
         final changedAt = updated.updatedAt;
@@ -192,7 +196,7 @@ class EventCommandService {
               throw const EventEditTargetGone();
             }
             if (!_isCurrentOwner(latest)) return latest;
-            var merged = editDraft.applyTo(latest);
+            var merged = change?.call(latest) ?? editDraft!.applyTo(latest);
             if (preserveCategory) {
               merged = merged.copyWith(
                 category: _resolveStoredCategory(latest.category),
@@ -360,6 +364,53 @@ class EventCommandService {
     return !failed;
   });
 
+  /// Moves a single event as it is stored now, so edits made while it was
+  /// being dragged are kept. Throws [EventEditTargetGone] when it was deleted
+  /// or became a repeating event meanwhile.
+  Future<CalendarEvent> moveEvent(
+    CalendarEvent event,
+    CalendarEvent Function(CalendarEvent latest) shift,
+  ) async {
+    var moved = shift(event);
+    await save(
+      moved,
+      change: (latest) {
+        if (latest.recurrence.isRepeating || !calendarEventCanMove(latest)) {
+          throw const EventEditTargetGone();
+        }
+        return moved = shift(latest);
+      },
+    );
+    return moved;
+  }
+
+  /// Moves every occurrence of the series the way [occurrence] moves to
+  /// [targetStart]. Throws [EventEditTargetGone] when the series no longer has
+  /// that occurrence: moving it again would shift the series twice.
+  Future<void> moveRecurringSeries({
+    required CalendarEvent occurrence,
+    required DateTime targetStart,
+  }) => save(
+    occurrence.copyWith(clearOccurrenceId: true),
+    change: (latest) {
+      if (!latest.recurrence.isRepeating ||
+          !calendarEventCanMove(latest) ||
+          !_hasOccurrenceAt(latest, occurrence.startAt)) {
+        throw const EventEditTargetGone();
+      }
+      return moveCalendarSeries(
+        latest,
+        occurrenceStart: occurrence.startAt,
+        targetStart: targetStart,
+      );
+    },
+  );
+
+  bool _hasOccurrenceAt(CalendarEvent series, DateTime start) =>
+      RecurrenceExpander()
+          .expand(series, start, start.add(const Duration(microseconds: 1)))
+          .any((item) => item.startAt == start);
+
   Future<RecurringMoveResult> moveRecurringOccurrence({
     required CalendarEvent occurrence,
     required DateTime targetStart,
@@ -395,13 +446,7 @@ class EventCommandService {
             throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
           }
           source = latest;
-          available = RecurrenceExpander()
-              .expand(
-                latest,
-                occurrence.startAt,
-                occurrence.startAt.add(const Duration(microseconds: 1)),
-              )
-              .any((item) => item.startAt == occurrence.startAt);
+          available = _hasOccurrenceAt(latest, occurrence.startAt);
           if (!available) {
             savedSource = latest;
             return latest; // A retry is resolved by the detached row.
@@ -608,28 +653,37 @@ class EventCommandService {
         _combinedReminderMinutes(source, updated),
       );
       _requireWritable();
-      if (source.lms == null) {
-        await _repository.save(updated);
-      } else {
-        final mutations = await _repository.mergeRestoredEventsAtomically(
-          [updated],
-          resolve: (latest, _) {
-            _requireWritable();
-            if (latest == null) {
-              throw StateError('LMS 일정이 삭제되었습니다. 다시 확인해 주세요.');
+      final mutations = await _repository.mergeRestoredEventsAtomically(
+        [updated],
+        resolve: (latest, _) {
+          _requireWritable();
+          if (source.lms == null) {
+            if (latest == null ||
+                latest.isDeleted ||
+                latest.recurrence.isRepeating !=
+                    source.recurrence.isRepeating) {
+              throw const EventEditTargetGone();
             }
-            if (latest.isDeleted || !_isCurrentOwner(latest)) return latest;
             return latest.copyWith(
               completed: completed,
-              lms: latest.lms?.copyWith(manuallyCompleted: completed),
-              updatedAt: _nextLmsChange(latest),
+              updatedAt: _clock.now(),
               syncStatus: 'pending',
             );
-          },
-        );
-        if (mutations.isEmpty) return source;
-        updated = mutations.single.current;
-      }
+          }
+          if (latest == null) {
+            throw StateError('LMS 일정이 삭제되었습니다. 다시 확인해 주세요.');
+          }
+          if (latest.isDeleted || !_isCurrentOwner(latest)) return latest;
+          return latest.copyWith(
+            completed: completed,
+            lms: latest.lms?.copyWith(manuallyCompleted: completed),
+            updatedAt: _nextLmsChange(latest),
+            syncStatus: 'pending',
+          );
+        },
+      );
+      if (mutations.isEmpty) return source;
+      updated = mutations.single.current;
       saved = updated;
       await retryPendingFollowUps();
     } on Object catch (error) {
@@ -662,13 +716,6 @@ class EventCommandService {
     CalendarEvent? updatedSeries;
     CalendarEvent? detachedOccurrence;
     var available = false;
-    bool isAvailable(CalendarEvent series) => RecurrenceExpander()
-        .expand(
-          series,
-          occurrence.startAt,
-          occurrence.startAt.add(const Duration(microseconds: 1)),
-        )
-        .any((item) => item.startAt == occurrence.startAt);
     _requireWritable();
     // The ID is chosen and used in one transaction: two requests for the same
     // occurrence must not both take the next free one.
@@ -677,7 +724,7 @@ class EventCommandService {
       final detachedID = await _completionId(
         source.id,
         occurrence.startAt,
-        next: stored != null && isAvailable(stored),
+        next: stored != null && _hasOccurrenceAt(stored, occurrence.startAt),
       );
       await _settingsRepository.stageEventFollowUp(
         source.id,
@@ -703,7 +750,7 @@ class EventCommandService {
               throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
             }
             latestSource = latest;
-            available = isAvailable(latest);
+            available = _hasOccurrenceAt(latest, occurrence.startAt);
             updatedSeries = available
                 ? latest.copyWith(
                     recurrence: latest.recurrence.copyWith(

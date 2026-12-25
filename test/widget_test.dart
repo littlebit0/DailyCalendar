@@ -12243,6 +12243,24 @@ class _RecordingStreamingEventRepository extends _StreamingEventRepository {
   Future<void> save(CalendarEvent event) async {
     savedEvents.add(event);
   }
+
+  @override
+  Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
+    Iterable<CalendarEvent> remoteEvents, {
+    required RestoredEventResolver resolve,
+  }) async {
+    final mutations = <EventRestoreMutation>[];
+    for (final incoming in remoteEvents) {
+      final previous = _events
+          .where((event) => event.id == incoming.id)
+          .firstOrNull;
+      final current = resolve(previous, incoming);
+      if (identical(previous, current)) continue;
+      await save(current);
+      mutations.add(EventRestoreMutation(previous: previous, current: current));
+    }
+    return mutations;
+  }
 }
 
 /// Holds the drop's event save open without the app's follow-up effects.
@@ -12263,6 +12281,7 @@ class _GatedSaveCommands extends EventCommandService {
     CalendarEvent event, {
     bool preserveCategory = false,
     EventDraft? editDraft,
+    CalendarEvent Function(CalendarEvent latest)? change,
   }) async {
     saved.add(event);
     await gate.future;
