@@ -172,7 +172,7 @@ Ubuntu/Debian 데스크톱용 `.deb`를 한 번 설치하면 Daily 전용 타이
 
 ## 데이터와 동기화
 
-일정과 설정은 기본적으로 기기의 로컬 SQLite 데이터베이스에 저장됩니다. Google 연결은 선택 사항이며, 앱 전용 `appDataFolder`만 쓰고 일반 Google Drive 파일은 읽거나 고치지 않습니다. 별도의 일정 백엔드 서버는 없습니다.
+일정과 설정은 기본적으로 기기의 로컬 SQLite 데이터베이스에 저장됩니다. Google 연결은 선택 사항이며, 앱 전용 `appDataFolder`만 쓰고 일반 Google Drive 파일은 읽거나 고치지 않습니다. 앱은 일정을 별도 서버로 보내지 않습니다. 선택 기능인 [Claude 연동](duet-mcp/README.md)을 직접 연결했을 때만 연동 서버가 Drive의 일정을 읽고 씁니다.
 
 Google Drive에는 일정마다 파일을 따로 두고 설정은 파일 하나에 저장합니다.
 
