@@ -54,12 +54,14 @@ function instant(v: string): string {
   if (!/(Z|[+-]\d{2}:?\d{2})$/.test(v) || Number.isNaN(Date.parse(v))) {
     throw new EditError(`시각은 오프셋이 있는 ISO 8601이어야 합니다 (예: 2026-12-21T10:00:00+09:00): ${v}`);
   }
+  // Date.parse는 2월 30일을 3월 2일로 넘겨 받아들인다. 다른 날에 저장하지 않게 막는다.
+  if (!isDate(v.slice(0, 10))) throw new EditError(`없는 날짜입니다: ${v}`);
   return new Date(v).toISOString();
 }
 
 /** 앱 형식의 시간 필드. 종일 end는 저장 시 배타적(마지막 날 + 1). */
 function allDayFields(start: string, lastDay: string): Json {
-  if (!isDate(start) || !isDate(lastDay)) throw new EditError('종일 일정 날짜는 YYYY-MM-DD입니다.');
+  if (!isDate(start) || !isDate(lastDay)) throw new EditError('종일 일정 날짜는 실제로 있는 날짜를 YYYY-MM-DD로 줘야 합니다.');
   if (lastDay < start) throw new EditError('끝 날짜가 시작 날짜보다 빠릅니다.');
   const endExclusive = addDays(lastDay, 1);
   return {
