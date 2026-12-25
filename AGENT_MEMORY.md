@@ -786,6 +786,10 @@ Read the [single canonical handoff](docs/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.
 - Full suite ran once: **1743PASS/90FAIL/1skip**. Latest correction rechecks:57-file scope99PASS/21FAIL, additional3 files4PASS/1FAIL. **October10 historical22 failures in17 files were resolved October11**, see current source-validation section; original logs retained. Historical whole-object assertions retain immutable sources; current packaged tests remain current. Do not claim full support/validation complete.
 - Analyzer initial1 interpolation info fixed; narrowed file and changed timetable-test scope clean. Mac152 build/install complete at explicit user update-only request; no launch, production or other-platform update. October11 source-validation22 corrections and Mac update are completed above; broader source queues remain unresolved; no repeated whole suite absent concrete global impact.
 
+## #1488 중앙대 폐강 표시 강좌 확인 남음 — 2026-12-25
+
+- 중앙대·국민대·용인대 변환 도구도 이제 폐강 표시가 있는 강좌를 빼지 않고 비고에만 적는다. 중앙대 배포 자료(서울 2,408개, 다빈치 1,589개)는 예전 도구로 만들어 빠진 강좌가 있을 수 있다. 학교 사이트에 접속되는 곳에서 `fetch_cau_public.py` → `import_cau.py`로 다시 받아 수를 비교할 것.
+
 ## Other historical/deferred work
 
 - Coursemos authentication: independent mobile token/session behavior is not established. Authentication research is deferred; do not restart experiments or login listeners without a separate request. See [session evidence](docs/ISSUE_88_SESSION_EVIDENCE.md) and [SSO research](docs/ISSUE_88_SSO_EXPIRATION_RESEARCH.md).

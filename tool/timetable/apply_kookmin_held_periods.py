@@ -66,16 +66,9 @@ def meetings(course):
     return import_kookmin.meetings_for({'schedule': {'lectureTimes': times}})
 
 
-CLOSED_NOTE = '공식 개설강좌 조회에 폐강(closed) 표기로 게시된 분반'
-
-
 def closed_courses(records, dictionary):
-    rows = [dict(row, closed=False) for row in records
-            if row['standardDeptCode'] == '20000' and row['closed']]
-    courses, _ = import_kookmin.convert(rows, dictionary, [])
-    for course in courses:
-        for department, text in course['departmentRemarks'].items():
-            course['departmentRemarks'][department] = '\n'.join(filter(None, [text, CLOSED_NOTE]))
+    # The converter keeps these rows and notes the mark on each.
+    courses, _ = import_kookmin.convert([row for row in records if row['closed']], dictionary, [])
     return courses
 
 
