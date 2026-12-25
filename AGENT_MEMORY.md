@@ -546,7 +546,7 @@
 ## #1564 공개한 릴리스 다시 쓰기 막기 — 2026-12-25
 
 - Release Installers와 Release Apple Installers는 태그의 릴리스가 이미 공개됐으면 빌드 전과 업로드 직전에 멈춘다. 공개한 뒤 고칠 것이 생기면 패치 번호를 올려 새로 낸다(`docs/RELEASE_CHECKLIST.md`).
-- 이 확인은 `require-platform-builds.yml`에 있다. 공개 뒤에 도는 `release-linux.yml`에서 이 워크플로를 부르면 APT 배포가 막히므로 부르지 않는다.
+- 이 확인은 `require-platform-builds.yml`에 있다. 공개 뒤에 도는 `release-linux.yml`은 `allow_published: true`로 불러 `Platform Builds` 통과만 확인한다(#1337). `false`로 바꾸면 APT 배포가 막힌다.
 
 ## Test app label and analytics version — 2026-10-13
 

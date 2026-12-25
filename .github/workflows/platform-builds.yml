@@ -59,6 +59,8 @@ jobs:
 
       - name: Test bug report receiver
         run: python3 -m unittest discover -s test/tool -p "*receiver_test.py" -v
+      - name: Test Linux packaging and update scripts
+        run: python3 -m unittest discover -s test/linux -v
       - name: Test Linux reminder delivery
         run: python3 -m unittest discover -s tool/tests -p test_linux_reminders_notify.py -v
       - name: Test release gate on Platform Builds

@@ -102,6 +102,8 @@ The archive lives in the `linux-apt` **prerelease**, which does not become the
 latest product release. Published product releases trigger the workflow. For
 releases created by `GITHUB_TOKEN`, which do not trigger further release events,
 dispatch the Linux workflow explicitly with the matching tag and revision.
+Publishing stops unless the newest `Platform Builds` run of the tag's commit
+succeeded; a `stage_only` run only builds and skips that check.
 The checkout's `pubspec.yaml` must match that tag.
 
 Debian versions progress as `3.5.0-1`, `3.5.0-2`, then `3.5.1-1`. The suffix is
