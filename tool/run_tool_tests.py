@@ -30,6 +30,7 @@ POLICY_SUITES = [
     "test_shared_store_namespace",
     "test_siri_lms_visibility",
     "test_wallpaper_shortcut",
+    "test_windows_installer",
 ]
 
 # University timetable import and fetch checks.
@@ -82,7 +83,6 @@ WIDGET_SUITES = [
 # Apple native import checks (compile Swift).
 APPLE_IMPORT_SUITES = [
     "test_ios_import_first_occurrences",
-    "test_windows_installer",
 ]
 
 SUITES = POLICY_SUITES + IMPORT_SUITES + WIDGET_SUITES + APPLE_IMPORT_SUITES + ["test_run_tool_tests"]
