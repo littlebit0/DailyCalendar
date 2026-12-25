@@ -35,9 +35,9 @@ internal fun nextAlarmPermissionStep(
     !notificationsAllowed && (sdk < 33 || (openSettings && (permissionGranted || permissionBlocked))) &&
         attempted.add("notificationSettings") -> AlarmPermissionStep.NOTIFICATION_SETTINGS
     !notificationsAllowed -> AlarmPermissionStep.DENIED
-    !exactAllowed && attempted.add("exact") -> AlarmPermissionStep.EXACT_ALARM
+    !exactAllowed && openSettings && attempted.add("exact") -> AlarmPermissionStep.EXACT_ALARM
     !exactAllowed -> AlarmPermissionStep.DENIED
-    !fullScreenAllowed && attempted.add("fullScreen") -> AlarmPermissionStep.FULL_SCREEN
+    !fullScreenAllowed && openSettings && attempted.add("fullScreen") -> AlarmPermissionStep.FULL_SCREEN
     else -> if (notificationsAllowed && exactAllowed && fullScreenAllowed) AlarmPermissionStep.AUTHORIZED else AlarmPermissionStep.DENIED
 }
 
