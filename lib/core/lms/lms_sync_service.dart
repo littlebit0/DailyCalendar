@@ -168,6 +168,10 @@ class LmsSyncService extends ChangeNotifier {
   static const requestSpacing = Duration(milliseconds: 100);
   static const refreshInterval = Duration(minutes: 5);
 
+  /// The app asks once per [refreshInterval] and a little work runs before each
+  /// check, so a check that started this much less than an interval ago is due.
+  static const refreshLeeway = Duration(seconds: 30);
+
   /// One sync stops starting quiz-detail and learning reads after this (#892).
   static const syncDeadline = refreshInterval;
   LmsSyncState _state = LmsSyncState.idle;
@@ -178,6 +182,10 @@ class LmsSyncService extends ChangeNotifier {
   LmsLoginFailure? needsLoginFailure;
   String? errorCode;
   DateTime? lastSuccess;
+
+  /// When the sync recorded in [lastSuccess] began. Freshness counts from here:
+  /// counted from its end, the next five-minute request would always be early.
+  DateTime? _lastSuccessStartedAt;
   DateTime? retryAfter;
   LmsSyncResult? lastResult;
   List<CoursemosActivity> _activities = const [];
@@ -400,6 +408,7 @@ class LmsSyncService extends ChangeNotifier {
           schoolId: session.schoolId,
           lmsUserId: session.lmsUserId,
         );
+        _lastSuccessStartedAt = null;
       }
       _state = LmsSyncState.fallback;
       _displaySession = session;
@@ -443,6 +452,7 @@ class LmsSyncService extends ChangeNotifier {
         schoolId: session.schoolId,
         lmsUserId: session.lmsUserId,
       );
+      _lastSuccessStartedAt = null;
       lastResult = null;
     }
     _lastSession = session;
@@ -453,7 +463,9 @@ class LmsSyncService extends ChangeNotifier {
         _state == LmsSyncState.ready &&
         _displaySession?.sameAs(session) == true &&
         lastSuccess != null &&
-        _now().difference(lastSuccess!) < refreshInterval) {
+        _lastSuccessStartedAt != null &&
+        _now().difference(_lastSuccessStartedAt!) <
+            refreshInterval - refreshLeeway) {
       return Future.value(lastResult);
     }
     final completer = Completer<LmsSyncResult?>();
@@ -525,6 +537,7 @@ class LmsSyncService extends ChangeNotifier {
 
   Future<LmsSyncResult?> _run(LmsSyncSession session, int epoch) async {
     try {
+      final startedAt = _now();
       final dashboard = await _read(
         session.baseUrl.resolve('/'),
         session,
@@ -800,6 +813,7 @@ class LmsSyncService extends ChangeNotifier {
         );
         _check(session, epoch);
         lastSuccess = checkedAt;
+        _lastSuccessStartedAt = startedAt;
       }
       _activities = List.unmodifiable(fetched);
       _displaySession = session;
