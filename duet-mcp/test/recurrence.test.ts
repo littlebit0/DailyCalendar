@@ -41,7 +41,7 @@ function event(c: Omit<Case, 'name' | 'expected'>, allDay: boolean) {
   })!.event!;
 }
 const days = (c: Omit<Case, 'name' | 'expected'>, from: string, to: string, allDay = true) =>
-  occurrencesInRange(event(c, allDay), from, to).map((o) => o.start.slice(0, 10));
+  occurrencesInRange(event(c, allDay), from, to, 'UTC').map((o) => o.start.slice(0, 10));
 
 describe('앱과 같은 반복 예시', () => {
   for (const c of [...cases('anchor'), ...cases('detail')]) {
@@ -72,7 +72,7 @@ describe('조회 구간', () => {
   });
   it('여러 날 일정의 회차는 걸치는 날 조회에도 나온다', () => {
     const e = { ...event(monWed, true), end: '2026-10-07' };
-    expect(occurrencesInRange(e, '2026-10-08', '2026-10-09').map((o) => [o.start, o.end])).toEqual([['2026-10-07', '2026-10-09']]);
+    expect(occurrencesInRange(e, '2026-10-08', '2026-10-09', 'UTC').map((o) => [o.start, o.end])).toEqual([['2026-10-07', '2026-10-09']]);
   });
   it('읽을 수 없는 상세 규칙은 앱처럼 무시한다', () => {
     const e = event({ start: '2026-10-05', frequency: 'weekly', interval: 1 }, true);
@@ -81,6 +81,6 @@ describe('조회 구간', () => {
       event: { ...e, startDate: e.start, endDate: e.end, recurrenceFrequency: 'weekly', recurrenceDetails: '{broken', createdAt: e.updatedAt },
     })!.event!;
     expect(raw.recurrence.details).toBeNull();
-    expect(occurrencesInRange(raw, '2026-10-05', '2026-10-20')).toHaveLength(3);
+    expect(occurrencesInRange(raw, '2026-10-05', '2026-10-20', 'UTC')).toHaveLength(3);
   });
 });
