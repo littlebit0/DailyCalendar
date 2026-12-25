@@ -231,8 +231,10 @@ $script''');
 
     test('leaves an app that was opened again alone', () async {
       final again = File('${root.path}/DailyCalendar');
-      await Process.run('cp', ['/bin/sleep', again.path]);
-      final running = await Process.start(again.path, ['60']);
+      // Not a copy of `sleep`: on newer systems that is one binary for every
+      // tool, which exits at once under another name. This waits for input.
+      await Process.run('cp', ['/bin/bash', again.path]);
+      final running = await Process.start(again.path, ['-c', 'read -r _']);
       try {
         expect(await run(applicationPath: again.path), (
           result: 'the app is running again',
