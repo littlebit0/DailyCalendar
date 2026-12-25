@@ -169,6 +169,9 @@ class RecordingAlarms extends UnsupportedAlarmService {
 class MemoryEventRepository implements EventRepository {
   final events = <String, CalendarEvent>{};
 
+  /// How often a Drive upload looked for changes to send.
+  var pendingSyncReads = 0;
+
   @override
   Future<List<CalendarEvent>> allEventsForSync() async => [...events.values];
 
@@ -179,7 +182,10 @@ class MemoryEventRepository implements EventRepository {
   Future<void> save(CalendarEvent event) async => events[event.id] = event;
 
   @override
-  Future<List<CalendarEvent>> pendingSyncEvents() async => const [];
+  Future<List<CalendarEvent>> pendingSyncEvents() async {
+    pendingSyncReads++;
+    return const [];
+  }
 
   @override
   Future<List<CalendarEvent>> eventsInRange(DateTime from, DateTime to) async =>
@@ -197,6 +203,21 @@ class MemoryEventRepository implements EventRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Leaves the app for the background and comes back to it.
+Future<void> leaveAndReturn(WidgetTester tester) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await tester.pumpAndSettle();
 }
 
 class _Sync implements SyncService {
