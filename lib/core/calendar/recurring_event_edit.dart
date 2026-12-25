@@ -1,9 +1,36 @@
+import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_draft.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import 'calendar_event_movement.dart';
 
 enum RecurringEditScope { onlyThis, future, all }
+
+/// [series] ending the day before [occurrenceStart], or null when that leaves no
+/// occurrence: it was the first one, or every earlier one is excluded. Such a
+/// row must be deleted, not kept (#882, #1347).
+CalendarEvent? recurringSeriesBefore(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) {
+  final ended = series.copyWith(
+    recurrence: series.recurrence.copyWith(
+      // A calendar day earlier, not 24 hours: the day before may have 23 hours.
+      until: DateTime(
+        occurrenceStart.year,
+        occurrenceStart.month,
+        occurrenceStart.day - 1,
+      ),
+      clearCount: true,
+    ),
+  );
+  final remaining = RecurrenceExpander().expand(
+    ended,
+    series.startAt.subtract(const Duration(microseconds: 1)),
+    occurrenceStart,
+  );
+  return remaining.isEmpty ? null : ended;
+}
 
 /// Translate an occurrence-based editor into a series-based storage operation.
 /// The latest stored series owns exclusions; the editor cannot erase them.

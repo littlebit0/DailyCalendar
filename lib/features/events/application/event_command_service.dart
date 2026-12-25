@@ -438,8 +438,13 @@ class EventCommandService {
       resolve: (latest, incoming) {
         _requireWritable();
         if (incoming.id == occurrence.id) {
+          if (latest != null && latest.isDeleted && _isCurrentOwner(latest)) {
+            // Moving the last occurrences away deletes the series (#1347), so
+            // a retry finds it deleted; the detached row resolves it below.
+            source = savedSource = latest;
+            return latest;
+          }
           if (latest == null ||
-              latest.isDeleted ||
               !calendarEventCanMove(latest) ||
               !_isCurrentOwner(latest) ||
               !latest.recurrence.isRepeating) {
@@ -456,23 +461,23 @@ class EventCommandService {
             occurrence.startAt.month,
             occurrence.startAt.day,
           );
-          final rule = scope == RecurringMoveScope.onlyThis
-              ? latest.recurrence.copyWith(
-                  excludedDates: {
-                    ...latest.recurrence.excludedDates,
-                    day,
-                  }.toList()..sort(),
+          final kept = scope == RecurringMoveScope.onlyThis
+              ? latest.copyWith(
+                  recurrence: latest.recurrence.copyWith(
+                    excludedDates: {
+                      ...latest.recurrence.excludedDates,
+                      day,
+                    }.toList()..sort(),
+                  ),
                 )
-              : latest.recurrence.copyWith(
-                  until: DateTime(day.year, day.month, day.day - 1),
-                  clearCount: true,
-                );
-          savedSource = latest.copyWith(
-            recurrence: rule,
-            updatedAt: now,
-            syncStatus: 'pending',
-          );
-          return savedSource!;
+              : recurringSeriesBefore(latest, occurrence.startAt);
+          return savedSource = kept == null
+              ? latest.copyWith(
+                  deletedAt: now,
+                  updatedAt: now,
+                  syncStatus: 'pending_delete',
+                )
+              : kept.copyWith(updatedAt: now, syncStatus: 'pending');
         }
         if (latest != null) {
           if (available ||
@@ -526,10 +531,29 @@ class EventCommandService {
     );
     // All local writes have committed. Attempt independent effects even when one
     // fails; pending DB rows remain available to the normal sync/startup recovery.
-    return _finishRecurringChange(
-      [savedSource!, moved!],
+    final sourceDeleted = savedSource!.isDeleted;
+    var cleaned = true;
+    if (sourceDeleted) {
+      // The same recoverable cleanup as delete: reminder, alarm, tombstone.
+      try {
+        await _settingsRepository.stageEventFollowUp(
+          savedSource!.id,
+          _uuid.v4(),
+          source!.reminderMinutesBeforeList,
+        );
+        cleaned = await retryPendingFollowUps();
+      } on Object {
+        cleaned = false;
+      }
+    }
+    final result = await _finishRecurringChange(
+      [if (!sourceDeleted) savedSource!, moved!],
       moved!,
       previous: source,
+    );
+    return RecurringMoveResult(
+      result.event,
+      followUpFailed: result.followUpFailed || !cleaned,
     );
   }
 
