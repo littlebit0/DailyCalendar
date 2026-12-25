@@ -4,6 +4,7 @@ import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/onboarding/feature_announcements.dart';
 import 'package:daily/features/onboarding/presentation/welcome_page.dart';
+import 'package:daily/features/settings/application/account_removal_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,6 +117,29 @@ void main() {
     },
     variant: android,
   );
+
+  testWidgets('says once that the account was deleted (#1427)', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(settings),
+        googleDriveAuthServiceProvider.overrideWithValue(auth),
+        googleDriveSyncServiceProvider.overrideWithValue(_Drive()),
+      ],
+    );
+    addTearDown(container.dispose);
+    const notice = 'Daily 계정 탈퇴가 끝났어요.';
+    container.read(accountDeletedNoticeProvider.notifier).state = notice;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: WelcomePage()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(notice), findsOneWidget);
+    expect(container.read(accountDeletedNoticeProvider), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: android);
 
   testWidgets('a Google sign-in failure does not show the exception text', (
     tester,

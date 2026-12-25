@@ -140,6 +140,7 @@ void main() {
   late GoogleDriveSyncService sync;
   late AccountRemovalService removal;
   late int cancelledReminders;
+  late List<bool> deleted;
   late NotificationService notifications;
   late AlarmService alarms;
   late AppleSignInService apple;
@@ -179,6 +180,7 @@ void main() {
       notifications: notifications,
       alarms: alarms,
       onChanged: () {},
+      onDeleted: ({required hadAccount}) => deleted.add(hadAccount),
     );
   }
 
@@ -211,6 +213,7 @@ void main() {
     drive = FakeAppDataDrive();
     hook = (_) async {};
     cancelledReminders = 0;
+    deleted = [];
     start();
   });
 
@@ -351,6 +354,7 @@ void main() {
       await seedAndSync();
       await cutOff(step);
       await expectLater(removal.deleteAccount(), throwsA(anything));
+      expect(deleted, isEmpty);
       // The app may also stay open, so it must ask right away.
       expect(removal.interrupted.value?.kind, AccountRemovalKind.delete);
 
@@ -373,6 +377,7 @@ void main() {
       expect(await sync.hasPendingChanges(), isTrue);
 
       await removal.resume();
+      expect(deleted, [true]);
       expect(drive.names, isEmpty);
       await expectDevice(data: false);
       expect(settings.dailyAccount(), isNull);
