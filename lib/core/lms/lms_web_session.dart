@@ -315,7 +315,9 @@ class LmsWebRequestPolicy {
         return uri.queryParameters.length == 1 &&
             RegExp(r'^[1-9][0-9]*$').hasMatch(uri.queryParameters['id'] ?? '');
       default:
-        // Detail/view, completion, media, grade and token routes are not reads.
+        // Only the quiz detail above is opened, to read its attempt state; the
+        // school may record that as a view (#1451). Other detail, completion,
+        // media, grade and token routes are never opened.
         return false;
     }
   }
