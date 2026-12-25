@@ -1267,15 +1267,20 @@ class _ClassEditorState extends State<_ClassEditor> {
                 spacing: 8,
                 children: [
                   for (final c in {...timetableCourseColors, _color})
-                    IconButton(
-                      tooltip:
-                          '${context.tr('색상')} #${(c & 0xffffff).toRadixString(16).padLeft(6, '0')}',
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _color = c),
-                      icon: Icon(
-                        c == _color ? Icons.check_circle : Icons.circle,
-                        color: Color(c),
+                    MergeSemantics(
+                      child: Semantics(
+                        selected: c == _color,
+                        child: IconButton(
+                          tooltip:
+                              '${context.tr('색상')} #${(c & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _color = c),
+                          icon: Icon(
+                            c == _color ? Icons.check_circle : Icons.circle,
+                            color: Color(c),
+                          ),
+                        ),
                       ),
                     ),
                 ],
