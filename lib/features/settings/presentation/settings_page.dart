@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -135,6 +136,25 @@ Future<bool> clearDeviceSecretsAndLogs(
   } on Object {
     return false;
   }
+}
+
+/// Whether to say that a new account signed in while an earlier one's logins
+/// are still on this device. The app root shows it once.
+final leftoverDeviceSecretsProvider = StateProvider<bool>((_) => false);
+
+/// Tries a cleanup that failed at logout or reset again, right before a new
+/// account is saved: later it would also delete that account's school login.
+/// Returns false when something is still left; signing in goes on.
+Future<bool> clearLeftoverDeviceSecrets(ProviderContainer container) async {
+  final settings = container.read(settingsRepositoryProvider);
+  if (!settings.deviceSecretCleanupPending || settings.dailyAccount() != null) {
+    return true;
+  }
+  return clearDeviceSecretsAndLogs(
+    settings,
+    container.read(lmsControllerProvider),
+    container.read(databaseProvider).databaseFile,
+  );
 }
 
 class SettingsPage extends ConsumerStatefulWidget {
@@ -1658,8 +1678,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _appleBusy = true;
       _appleMessage = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final account = await ref.read(appleSignInServiceProvider).signIn();
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      final account = await container.read(appleSignInServiceProvider).signIn();
+      if (account != null && !cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       if (!mounted) {
         return;
       }
@@ -2491,6 +2516,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final appSettings = ref.read(appSettingsProvider.notifier);
     final authService = ref.read(googleDriveAuthServiceProvider);
     final syncService = ref.read(googleDriveSyncServiceProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
     final attempt = ++_googleDriveConnectAttempt;
     _activeGoogleDriveConnectAttempt = attempt;
     setState(() {
@@ -2505,9 +2531,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (account == null) {
         return;
       }
+      final cleared = await clearLeftoverDeviceSecrets(container);
       await settingsRepository.saveGoogleAccount(
         GoogleAccount(email: account.email, displayName: account.displayName),
       );
+      if (!cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       appSettings.state = settingsRepository.load();
       if (mounted) {
         // The rejected connection was replaced by this login.

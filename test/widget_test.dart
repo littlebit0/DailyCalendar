@@ -9838,6 +9838,131 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final (provider, fails) in [
+    ('Google', false),
+    ('Google', true),
+    ('Apple', false),
+  ]) {
+    testWidgets('signing in with $provider first finishes a failed secret '
+        'cleanup, still failing: $fails (#1554)', (tester) async {
+      if (provider == 'Apple') {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      }
+      SharedPreferences.setMockInitialValues({
+        'deviceSecretCleanupPending.v1': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        'daily.lms.credentials.v1.old-account': '{}',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+      final credentials = _FlakyLmsCredentials();
+      const privacyChannel = MethodChannel('daily/app_lock_privacy');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(privacyChannel, (_) async => null);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(privacyChannel, null),
+      );
+      final authService = _FakeGoogleDriveAuthService(
+        account: null,
+        signInAccount: const GoogleDriveAccount(email: 'new@example.com'),
+      );
+      final eventRepository = _FakeEventRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            universityDirectoryProvider.overrideWith(
+              (_) async => universityDirectory,
+            ),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            alarmServiceProvider.overrideWithValue(
+              const UnsupportedAlarmService(),
+            ),
+            eventRepositoryProvider.overrideWithValue(eventRepository),
+            googleDriveAuthServiceProvider.overrideWithValue(authService),
+            googleDriveSyncServiceProvider.overrideWithValue(
+              _FakeGoogleDriveSyncService(
+                authService: authService,
+                eventRepository: eventRepository,
+                notificationService: _FakeNotification(),
+                settingsRepository: settingsRepository,
+              ),
+            ),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            appleSignInServiceProvider.overrideWithValue(
+              AppleSignInService(
+                settingsRepository: settingsRepository,
+                targetPlatform: TargetPlatform.iOS,
+                availabilityChecker: () async => true,
+                credentialRequester: ({required scopes}) async =>
+                    const AuthorizationCredentialAppleID(
+                      userIdentifier: 'new-apple-user',
+                      givenName: null,
+                      familyName: null,
+                      authorizationCode: 'code',
+                      email: null,
+                      identityToken: null,
+                      state: null,
+                    ),
+              ),
+            ),
+            lmsControllerProvider.overrideWith(
+              (ref) => LmsController(
+                settings: settingsRepository,
+                repository: eventRepository,
+                commands: ref.watch(eventCommandServiceProvider),
+                credentialsStore: credentials,
+              ),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(settingsRepository.deviceSecretCleanupPending, isTrue);
+      // The failure notice covers the button at the bottom until it goes away.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await _openWelcomeStartPage(tester);
+      expect(settingsRepository.dailyAccount(), isNull);
+
+      credentials.fails = fails;
+      final attempts = credentials.attempts;
+      await tester.ensureVisible(find.text('$provider로 계속'));
+      await tester.tap(find.text('$provider로 계속'));
+      // The cleanup also looks for database copies on the real file system.
+      for (
+        var i = 0;
+        i < 50 && settingsRepository.dailyAccount() == null;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(credentials.attempts, attempts + 1);
+      expect(settingsRepository.dailyAccount(), isNotNull);
+      expect(settingsRepository.deviceSecretCleanupPending, fails);
+      expect(
+        await const FlutterSecureStorage().readAll(),
+        fails ? isNotEmpty : isEmpty,
+      );
+      expect(
+        find.textContaining('다음에 로그아웃할 때 다시 지워요', skipOffstage: false),
+        fails ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('keeping the app after a withdrawal that failed once reminders '
       'were cancelled sets reminders and alarms again (#1514)', (tester) async {
     SharedPreferences.setMockInitialValues({
@@ -10547,10 +10672,7 @@ void main() {
       await tester.tap(find.byTooltip('지금 동기화'));
       await tester.pumpAndSettle();
       expect(find.text('동기화 완료'), findsNothing);
-      expect(
-        find.text('학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'),
-        findsOneWidget,
-      );
+      expect(find.text('학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'), findsOneWidget);
       await finish(tester);
     });
 
@@ -10599,7 +10721,8 @@ void main() {
         for (final tooltip in ['오늘', '검색', '검색/필터', '설정']) {
           final action = tester.getRect(
             find.byWidgetPredicate(
-              (widget) => widget is DailyIconAction && widget.tooltip == tooltip,
+              (widget) =>
+                  widget is DailyIconAction && widget.tooltip == tooltip,
             ),
           );
           expect(action.top, greaterThanOrEqualTo(62));
@@ -12620,8 +12743,7 @@ class _GatedSaveSettingsRepository extends SettingsRepository {
 
 class _NoAppFolder extends PathProviderPlatform {
   @override
-  Future<String?> getApplicationSupportPath() =>
-      throw MissingPluginException();
+  Future<String?> getApplicationSupportPath() => throw MissingPluginException();
 }
 
 class _ToolbarLms extends LmsController {
@@ -12730,4 +12852,16 @@ Future<ProviderContainer> _pumpDaySheetSwipeApp(
 class _UndeletableLmsCredentials extends LmsCredentialsStore {
   @override
   Future<void> deleteAll() async => throw StateError('keystore unavailable');
+}
+
+class _FlakyLmsCredentials extends LmsCredentialsStore {
+  var fails = true;
+  var attempts = 0;
+
+  @override
+  Future<void> deleteAll() async {
+    attempts++;
+    if (fails) throw StateError('keystore unavailable');
+    await super.deleteAll();
+  }
 }
