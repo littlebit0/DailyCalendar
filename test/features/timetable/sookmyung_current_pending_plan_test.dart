@@ -118,6 +118,8 @@ void main() {
       var recheckCount = 0;
       var cyberUnscheduled = 0;
       var confirmed = 0;
+      var noTime = 0;
+      const noTimeNote = '학교 자료에 요일과 시각이 없어 시간 미정으로 둡니다.';
       for (final campus in ['first', 'second', 'unknown']) {
         final old = read('${root}sookmyung-$campus-baseline.json');
         final now = read(
@@ -138,6 +140,24 @@ void main() {
             continue;
           }
           if (!ids.contains(c['sourceId'])) {
+            // #1526: 강의시간·강의실이 빈 나머지 강좌도 시간 미정이다.
+            if (c['scheduleStatus'] == 'unscheduled' &&
+                (c['remarks'] as String).endsWith(noTimeNote)) {
+              expect(b['sourceSchedule'], '');
+              expect(b['sourceClassroom'], '');
+              expect(b['scheduleStatus'], 'unrecognized');
+              expect(
+                c['remarks'],
+                '${(b['remarks'] as String).replaceFirst(' 예약 보류: exact current clock/room unavailable.', '').trim()}\n$noTimeNote',
+              );
+              noTime++;
+              final restored =
+                  jsonDecode(jsonEncode(c)) as Map<String, dynamic>;
+              restored['scheduleStatus'] = b['scheduleStatus'];
+              restored['remarks'] = b['remarks'];
+              expect(restored, b);
+              continue;
+            }
             // 2026-10-24 학칙(원격수업 운영 내규 제2조 제3항 제1호: 원격(사이버)수업은
             // 100% 비실시간)에 따라 강의형태 '원격(사이버)'이고 강의시간이 빈 강좌는
             // 시각 미확정에서 정해진 시각 없음으로 바꿨다. 바뀐 두 필드만 허용한다.
@@ -259,6 +279,7 @@ void main() {
       // 수강유의사항에 '1,7,14주차 실시간 수업'과 요일·시각이 적힌 논리적사고와소프트웨어
       // (21104205) 12개 분반은 비실시간 규정으로 지우지 않고, 2026-11-23 사용자 결정에
       // 따라 그 주차·시각으로 확정한다.
+      expect(noTime, 44);
       expect(cyberUnscheduled, 33);
       expect(confirmed, 130);
     },
