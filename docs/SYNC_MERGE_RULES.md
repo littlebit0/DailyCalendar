@@ -73,7 +73,8 @@ later in this document remain the historical 3.5.0 results.
 - Startup restores/checks remote changes before flushing pending changes.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and
-  use bounded retries. Automatic work never requests an interactive login.
+  use bounded retries, counted separately for each kind of sync (#1317).
+  Automatic work never requests an interactive login.
 - Before updating an existing Drive file, read its content and the Drive v2 file
   metadata ETag/checksum. Match the checksum to the downloaded bytes, then use
   `If-Match` on a v2 media update. HTTP 412/404 triggers re-read/re-merge with a
