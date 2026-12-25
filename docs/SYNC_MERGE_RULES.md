@@ -115,6 +115,10 @@ and [conditional update endpoint](https://developers.google.com/workspace/drive/
   register; names and optional `termPeriods` are independent registers. Different
   classes merge independently; concurrent edits within one class select one
   complete snapshot, including its session exceptions.
+- Exception for imported school courses (#1520): when the later snapshot has no
+  meetings, no `period`, or only weekly meetings where the other has published
+  dates for the same weekday and times, those are taken from the other snapshot.
+  Edited times are never replaced. Classes made by hand keep the rule above.
 - The selected term stays local to each device. Legacy `activeTerm` registers
   remain readable/preserved but never move the UI or receive new local selections.
   Verified official defaults seed only absent period registers as an untimed

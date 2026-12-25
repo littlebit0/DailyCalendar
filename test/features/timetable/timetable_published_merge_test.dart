@@ -1,0 +1,150 @@
+import 'package:daily/features/timetable/data/timetable_sync_document.dart';
+import 'package:daily/features/timetable/domain/timetable.dart';
+import 'package:daily/features/timetable/domain/timetable_term.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final _period = TimetablePeriod.fromJson({
+  'startDate': '2026-09-01',
+  'endDate': '2026-10-20',
+});
+
+ClassMeeting _tuesday(String id, {String? date, int start = 540}) =>
+    ClassMeeting(
+      id: id,
+      weekday: DateTime.tuesday,
+      startMinute: start,
+      endMinute: 600,
+      classroom: date == null ? '' : '101',
+      date: date,
+    );
+
+final _dates = [
+  _tuesday('meeting-0', date: '2026-09-01'),
+  _tuesday('meeting-1', date: '2026-09-08'),
+];
+
+TimetableClass _course(
+  List<ClassMeeting> meetings, {
+  TimetablePeriod? period,
+  String note = '',
+  int color = 1,
+  bool manual = false,
+  Map<String, LectureMode> overrides = const {},
+}) => TimetableClass(
+  id: 'source/[2026,"2","s"]',
+  title: '강좌',
+  academicYear: 2026,
+  semester: '2',
+  sourceId: manual ? null : 's',
+  sourceType: manual ? 'manual' : 'universityDataset',
+  meetings: meetings,
+  period: period,
+  note: note,
+  colorValue: color,
+  overrides: overrides,
+);
+
+TimetableSyncDocument _document(TimetableClass course, int day, String device) {
+  final document = TimetableSyncDocument.records(
+    courses: {
+      timetableCourseSyncKey(course): TimetableSyncValue(
+        course.toJson(),
+        DateTime.utc(2026, 9, day),
+        device,
+      ),
+    },
+  );
+  return document;
+}
+
+TimetableClass _merged(TimetableClass published, TimetableClass later) {
+  final a = _document(published, 1, 'pc'), b = _document(later, 2, 'phone');
+  final merged = a.merge(b);
+  expect(merged.sameAs(b.merge(a)), isTrue, reason: 'commutative');
+  expect(merged.merge(a).sameAs(merged), isTrue, reason: 'keeps its result');
+  expect(merged.merge(b).sameAs(merged), isTrue, reason: 'keeps its result');
+  expect(TimetableSyncDocument.fromJson(merged.toJson()).sameAs(merged), true);
+  return merged.materializeClasses().single;
+}
+
+void main() {
+  test('a later course without times keeps the published times and period', () {
+    final course = _merged(
+      _course(
+        _dates,
+        period: _period,
+        overrides: {'meeting-1/2026-09-08': LectureMode.video},
+      ),
+      _course(const [], note: '메모', color: 7),
+    );
+    expect(course.meetings.map((m) => m.date), ['2026-09-01', '2026-09-08']);
+    expect(course.period!.toJson(), _period.toJson());
+    expect(course.overrides, {'meeting-1/2026-09-08': LectureMode.video});
+    expect((course.note, course.colorValue), ('메모', 7));
+  });
+
+  test('a later weekly copy keeps the published dates and its own changes', () {
+    final course = _merged(
+      _course(_dates, period: _period),
+      _course(
+        [_tuesday('meeting-0')],
+        note: '메모',
+        overrides: {
+          'meeting-0/2026-09-08': LectureMode.cancelled,
+          'meeting-0/2026-12-01': LectureMode.cancelled,
+        },
+      ),
+    );
+    expect(course.meetings.map((m) => m.date), ['2026-09-01', '2026-09-08']);
+    expect(course.meetings.first.classroom, '101');
+    expect(course.period!.toJson(), _period.toJson());
+    expect(course.note, '메모');
+    expect(course.overrides, {'meeting-1/2026-09-08': LectureMode.cancelled});
+  });
+
+  test('a later weekly course keeps a published period', () {
+    final course = _merged(
+      _course([_tuesday('meeting-0')], period: _period),
+      _course([_tuesday('meeting-0')], color: 7),
+    );
+    expect(course.period!.toJson(), _period.toJson());
+    expect(course.colorValue, 7);
+  });
+
+  test('times the user edited are not replaced by published ones', () {
+    final course = _merged(
+      _course(_dates, period: _period),
+      _course([_tuesday('meeting-0', start: 570)]),
+    );
+    expect(course.meetings.single.date, isNull);
+    expect(course.meetings.single.originalStartMinute, 570);
+    expect(course.period!.toJson(), _period.toJson());
+  });
+
+  test('a deleted course stays deleted', () {
+    final published = _course(_dates, period: _period);
+    final deleted = TimetableSyncDocument.records(
+      courses: {
+        timetableCourseSyncKey(published): TimetableSyncValue(
+          null,
+          DateTime.utc(2026, 9, 2),
+          'phone',
+        ),
+      },
+    );
+    expect(
+      _document(published, 1, 'pc').merge(deleted).materializeClasses(),
+      isEmpty,
+    );
+  });
+
+  test('a class made by hand still refuses to lose its dates', () {
+    final dated = _document(_course(_dates, manual: true), 1, 'pc');
+    final weekly = _document(
+      _course([_tuesday('meeting-0')], manual: true),
+      2,
+      'phone',
+    );
+    expect(() => dated.merge(weekly), throwsFormatException);
+  });
+}
