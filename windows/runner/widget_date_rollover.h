@@ -81,6 +81,28 @@ inline RolloverDecision DecideRollover(
   return {RolloverAction::kNeedsRefresh, 0};
 }
 
+enum class MonthRollover {
+  kKeep,         // The stored month calendar is still the current month.
+  kUseNext,      // Use the cached calendar of the next month.
+  kNeedsRefresh  // The new month is not cached; ask for a refresh.
+};
+
+// Dates are yyyy-MM-dd and [next_month] is yyyy-MM, empty when the snapshot
+// carries no next month. Only a snapshot that covers today ([covers_today])
+// may show its next month as current (#1422).
+inline MonthRollover DecideMonthRollover(const std::string& snapshot_date,
+                                         const std::string& today,
+                                         const std::string& next_month,
+                                         bool covers_today) {
+  if (snapshot_date.empty() ||
+      snapshot_date.substr(0, 7) == today.substr(0, 7)) {
+    return MonthRollover::kKeep;
+  }
+  return covers_today && next_month == today.substr(0, 7)
+             ? MonthRollover::kUseNext
+             : MonthRollover::kNeedsRefresh;
+}
+
 }  // namespace daily_widgets
 
 #endif  // DAILY_WIDGET_DATE_ROLLOVER_H_
