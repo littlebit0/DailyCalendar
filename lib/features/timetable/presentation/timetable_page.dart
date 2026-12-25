@@ -6,6 +6,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
+import '../../../core/widgets/close_own_route.dart';
 import '../data/timetable_store.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
@@ -873,7 +874,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     });
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -884,7 +885,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     final exam = _selected == LectureMode.exam.name;
     final validTime = _start < _end;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: const ValueKey('occurrence-mode-dialog'),
       title: Text(context.tr(_replaces ? '이번 수업 방식' : '시험 일정')),
       scrollable: true,
@@ -1005,6 +1006,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
         ),
       ],
     );
+    return PopScope(canPop: !_busy, child: dialog);
   }
 }
 
@@ -1174,7 +1176,10 @@ class _ClassEditorState extends State<_ClassEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_busy, child: _content(context));
+
+  Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
         tooltip: context.tr('닫기'),
@@ -1492,7 +1497,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -1524,7 +1529,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     );
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
