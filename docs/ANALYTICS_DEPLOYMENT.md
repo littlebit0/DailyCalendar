@@ -341,7 +341,7 @@ Before publishing an app build that adds an analytics event or attribute:
 2. On the Ubuntu host, confirm the deployed copy matches the repository:
    `sha256sum ~/.local/lib/daily-analytics/analytics_receiver.py` against
    `shasum -a 256 tool/analytics_receiver.py` at the release commit.
-3. Run `python3 -m unittest test/tool/analytics_receiver_test.py`; it includes a
-   batch mixing the new attribute with older events.
+3. Run `python3 -m unittest discover -s test/tool -p "*receiver_test.py"` from
+   the repository root; it includes a batch mixing the new attribute with older events.
 4. After the release, check that the day's aggregate counts both the new event
    and ordinary events such as `screen_view`.
