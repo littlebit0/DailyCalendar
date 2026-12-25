@@ -1001,6 +1001,13 @@ private enum DailySiriText {
     }
   }
 
+  static var invalidReminder: String { localized(
+    "알림은 0분 전부터 2,147,483,647분 전까지로 정할 수 있어요. 저장하지 않았어요.",
+    "Set the reminder from 0 to 2,147,483,647 minutes before. Nothing was saved.",
+    "通知は0分前から2,147,483,647分前までで指定できます。保存していません。",
+    "提醒可設定為 0 到 2,147,483,647 分鐘前。尚未儲存。"
+  ) }
+
   static var occurrenceRequired: String { localized(
     "반복 일정입니다. 바꿀 회차를 선택하거나 범위를 '전체 반복'으로 지정해 주세요.",
     "This event repeats. Choose the occurrence to change, or set the scope to the entire series.",
@@ -2467,6 +2474,7 @@ private enum DailySiriError: Error, CustomLocalizedStringResourceConvertible {
   case ambiguousEvent
   case occurrenceRequired
   case invalidTime
+  case invalidReminder
   case lmsOriginalReadOnly
   case updateRequired
 
@@ -2482,6 +2490,8 @@ private enum DailySiriError: Error, CustomLocalizedStringResourceConvertible {
       LocalizedStringResource(stringLiteral: DailySiriText.occurrenceRequired)
     case .invalidTime:
       LocalizedStringResource(stringLiteral: DailySiriText.invalidTime)
+    case .invalidReminder:
+      LocalizedStringResource(stringLiteral: DailySiriText.invalidReminder)
     case .lmsOriginalReadOnly:
       LocalizedStringResource(stringLiteral: DailySiriText.lmsOriginalReadOnly)
     case .updateRequired:
@@ -2563,6 +2573,7 @@ private enum DailySiriDatabase {
     allDayAlarmMinutes: Int = 540
   ) throws -> DailySiriEvent {
     try requireNoUpdate()
+    try requireValidReminder(reminderMinutesBefore)
     guard endAt > startAt else { throw DailySiriError.invalidTime }
     let id = UUID().uuidString
     let now = Int64(Date().timeIntervalSince1970)
@@ -2596,7 +2607,7 @@ private enum DailySiriDatabase {
       bind(category.id, to: 10, in: statement)
       sqlite3_bind_int64(statement, 11, category.colorValue)
       if let reminderMinutesBefore {
-        sqlite3_bind_int(statement, 12, Int32(reminderMinutesBefore))
+        sqlite3_bind_int64(statement, 12, Int64(reminderMinutesBefore))
         bind("[\(reminderMinutesBefore)]", to: 13, in: statement)
       } else {
         sqlite3_bind_null(statement, 12)
@@ -2779,6 +2790,12 @@ private enum DailySiriDatabase {
     guard !DailySiriUpdateRequirement.isActive else { throw DailySiriError.updateRequired }
   }
 
+  /// A negative time would be dropped by the app and never ring (#1558).
+  private static func requireValidReminder(_ minutes: Int?) throws {
+    guard let minutes else { return }
+    guard (0...Int(Int32.max)).contains(minutes) else { throw DailySiriError.invalidReminder }
+  }
+
   static func requireEditable(id: String) throws {
     try requireNoUpdate()
     guard !id.hasPrefix("lms:") else { throw DailySiriError.lmsOriginalReadOnly }
@@ -2928,6 +2945,7 @@ private enum DailySiriDatabase {
   ) throws -> DailySiriEvent {
     try requireNoUpdate()
     guard !event.isLms else { throw DailySiriError.lmsOriginalReadOnly }
+    try requireValidReminder(reminderMinutesBefore)
     let sourceID = DailySiriOccurrenceIdentity.parse(event.id)?.sourceID ?? event.id
     let base: DailySiriEvent
     if entireSeries {
@@ -3047,7 +3065,8 @@ private enum DailySiriDatabase {
       bind(location: newURL ?? event.url, to: 9, in: statement)
       bind(location: newWeather ?? event.weather, to: 10, in: statement)
       if let first = resolvedReminders.first {
-        sqlite3_bind_int(statement, 11, Int32(first))
+        // The app accepts longer times than a shortcut does; keep a stored one.
+        sqlite3_bind_int64(statement, 11, Int64(first))
       } else {
         sqlite3_bind_null(statement, 11)
       }
@@ -4099,6 +4118,9 @@ struct AddDailyEventIntent: AppIntent {
   }
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
+    guard !eventTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw $eventTitle.requestValue(IntentDialog(stringLiteral: DailySiriText.addTitleRequest))
+    }
     let calendar = DailySiriCalendar.gregorian
     let start = allDay ? calendar.startOfDay(for: startAt) : startAt
     if !allDay && endAt == nil {
