@@ -126,10 +126,13 @@ void main() {
       onClosed: (_) => closed = true,
     );
 
+    await tester.enterText(find.byType(TextField).first, '회의');
     await tester.tap(find.text('저녁 운동'));
     await tester.pumpAndSettle();
     expect(closed, isFalse);
     expect(find.text('템플릿의 분류가 삭제되었습니다.'), findsOneWidget);
+    // #1444: the title is not what failed.
+    expect(find.text('제목을 입력해 주세요.'), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
     // The template can be retried; it is never consumed.
     await tester.tap(find.text('저녁 운동'));
@@ -273,6 +276,11 @@ void main() {
     await tester.tap(find.text('템플릿으로 저장'));
     await tester.pumpAndSettle();
     expect(find.text('기간이 너무 깁니다.'), findsOneWidget);
+    // #1444: the title is not what failed, and editing it dismisses the notice.
+    expect(find.text('제목을 입력해 주세요.'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, '짧은 일정');
+    await tester.pumpAndSettle();
+    expect(find.text('기간이 너무 깁니다.'), findsNothing);
   });
 
   testWidgets('template mode hides repeat, weather and quick add', (
