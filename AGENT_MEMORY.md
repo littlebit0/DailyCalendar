@@ -42,6 +42,11 @@
 
 - `duet-mcp`의 Google 토큰 갱신은 400 `invalid_grant`일 때만 재연결을 안내한다. 나머지는 잠시 뒤 다시 하라고 하고, 로그에는 상태 코드만 남긴다.
 
+## #1512 Drive 401 처리 — 2026-12-25
+
+- `duet-mcp`의 Drive 함수는 토큰 문자열이 아니라 `GetToken`을 받는다. 401이면 그 토큰을 넘겨 새 토큰을 받고 쓰기를 포함해 한 번만 다시 보낸다. 5xx·연결 오류에서 쓰기를 다시 보내지 않는 규칙은 그대로다.
+- 남은 일: 실제 Google 계정에서 권한을 해제하고 다시 연결해 확인하기(배포 뒤).
+
 ## #1294 Claude용 원격 MCP 서버 — 2026-12-22
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.

@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { BRIEFING_PLAN } from './briefing.js';
-import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
+import { changeEvent, createEvent, loadCategories, loadEntries, type GetToken } from './drive.js';
 import { EditError } from './edit.js';
 import { isDate, occurrencesInRange, type DailyEvent } from './events.js';
 import { isTimeZone } from './timezone.js';
@@ -48,8 +48,7 @@ async function write(run: () => Promise<Record<string, unknown>>) {
   }
 }
 
-/** getToken: 현재 요청 사용자의 Drive 접근 토큰을 돌려준다. */
-export function registerTools(server: McpServer, getToken: () => Promise<string>): void {
+export function registerTools(server: McpServer, getToken: GetToken): void {
   server.registerTool(
     'setup_briefing',
     {
@@ -73,7 +72,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
       const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
       if (days <= 0) return failed('to는 from보다 뒤여야 합니다. to 날짜는 결과에 들어가지 않습니다.');
       if (days > MAX_RANGE_DAYS) return failed(`한 번에 ${MAX_RANGE_DAYS}일까지 조회할 수 있습니다. 기간을 나눠 다시 조회하세요.`);
-      const { entries, skipped } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(getToken);
       const items = entries
         .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, timeZone) : []))
         .sort((a, b) => a.start.localeCompare(b.start))
@@ -86,7 +85,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     'get_event',
     { description: 'Daily 일정 한 건 조회(ID).', inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: true } },
     async ({ id }) => {
-      const { entries, skipped } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(getToken);
       const hit = entries.find((e) => e.id === id && e.event);
       return hit?.event
         ? text({ ...describe(hit.event), skippedUnreadableFiles: skipped })
@@ -105,7 +104,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     },
     async ({ query }) => {
       const q = query.toLowerCase();
-      const { entries, skipped } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(getToken);
       const hits = entries
         .map((e) => e.event)
         .filter((e): e is DailyEvent => e !== null)
@@ -119,7 +118,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
   server.registerTool(
     'list_categories',
     { description: 'Daily 앱의 일정 분류 목록. 일정을 만들기 전에 사용자에게 분류를 물을 때 쓴다.', inputSchema: {}, annotations: { readOnlyHint: true } },
-    async () => text({ categories: (await loadCategories(await getToken())).map((c) => c.label) }),
+    async () => text({ categories: (await loadCategories(getToken)).map((c) => c.label) }),
   );
 
   server.registerTool(
@@ -129,7 +128,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
       inputSchema: { ...fields, title: z.string().min(1).max(300), start: z.string(), allDay: z.boolean().optional(), category: z.string().min(1) },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async (input) => write(async () => createEvent(await getToken(), input)),
+    async (input) => write(async () => createEvent(getToken, input)),
   );
 
   server.registerTool(
@@ -139,7 +138,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
       inputSchema: { ...fields, id: z.string().min(1), title: z.string().min(1).max(300).optional(), allDay: z.boolean().optional(), category: z.string().min(1).optional() },
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ id, ...input }) => write(async () => changeEvent(await getToken(), id, { kind: 'update', input })),
+    async ({ id, ...input }) => write(async () => changeEvent(getToken, id, { kind: 'update', input })),
   );
 
   server.registerTool(
@@ -149,7 +148,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
       inputSchema: { id: z.string().min(1) },
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ id }) => write(async () => changeEvent(await getToken(), id, { kind: 'delete' })),
+    async ({ id }) => write(async () => changeEvent(getToken, id, { kind: 'delete' })),
   );
 
   server.registerTool(
@@ -159,6 +158,6 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
       inputSchema: { id: z.string().min(1), completed: z.boolean() },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    async ({ id, completed }) => write(async () => changeEvent(await getToken(), id, { kind: 'complete', completed })),
+    async ({ id, completed }) => write(async () => changeEvent(getToken, id, { kind: 'complete', completed })),
   );
 }
