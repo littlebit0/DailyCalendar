@@ -580,6 +580,11 @@
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
 
+## #1535 공휴일 분류를 개인 일정에 고를 수 없게 함 — 2026-12-25
+
+- 잠긴 공휴일 분류는 일정에 고를 수 없어요(#1535). 일정 창은 `_usableCategories`, Siri는 `DailySiriPreferences.usableCategories`(id `holiday`), Claude 연동은 `usableCategories`에서 빼요. 이미 공휴일로 저장한 개인 일정은 자동으로 바꾸지 않고, 수정 창에서 분류를 다시 고르게 해요.
+- Siri 확인은 `tool/tests/test_siri_category_choice.py`예요. 실제 Siri와 앱 화면은 아직 확인하지 않았어요.
+
 ## University expansion — STOPPED by user 2026-10-12; suspension/issue/Mac update COMPLETE
 
 - Latest user cancels continued expansion and requests incomplete/unprocessed university capabilities temporarily unsupported, one GitHub resumption issue, and canonical Mac test update. No new collection/retries; A/B/C stopped and saved packets. Preserve stored schedules/events, academic profiles, raw sources and huge unrelated dirty diff. No LMS expansion or app launch. The separately authorized 4.0.0 release is tracked above.

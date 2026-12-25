@@ -1565,8 +1565,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   EventCategory? get _selectedCategory =>
       _category == null ? null : _resolveCategory(_category!);
 
+  /// The holiday category is locked to holidays, so no event is put into it.
   List<EventCategory> get _usableCategories {
     final categories = (widget.loadCategories?.call() ?? widget.categories)
+        .where((category) => !category.locked)
         .toList();
     return categories.isEmpty ? const [EventCategory.basic] : categories;
   }

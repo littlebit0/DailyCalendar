@@ -28,6 +28,7 @@ POLICY_SUITES = [
     "test_package_info_privacy_manifest",
     "test_password_input_scope",
     "test_shared_store_namespace",
+    "test_siri_category_choice",
     "test_siri_lms_visibility",
     "test_wallpaper_shortcut",
 ]
