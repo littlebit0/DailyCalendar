@@ -24,6 +24,8 @@ Daily 일정을 Claude(Duet 포함)에 연결하는 원격 MCP 서버. 설계: `
 npm ci && npm test && npm run build
 ```
 
+CI의 `Claude connector server tests`가 모든 PR에서 타입 검사·테스트·빌드를 실행한다. 배포는 하지 않는다. 앱과 주고받는 파일 형식의 예시는 `test/fixtures/mcp_event_files.json` 하나이고, 앱(Dart)과 이 서버의 테스트가 함께 읽는다.
+
 ## Cloud Run 배포
 
 2026-12-22 `daily-496913`의 `daily-duet-mcp`(asia-northeast3)에 배포했다. 실행 계정 `duet-mcp-run`에는 `datastore.user`와 비밀값 2개의 `secretAccessor`, 소스 빌드용 기본 컴퓨트 계정에는 `run.builder`가 필요하다. Cloud Run은 `z`로 끝나는 일부 경로를 예약하므로 `/healthz`는 밖에서 닿지 않는다.

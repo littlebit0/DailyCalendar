@@ -131,6 +131,40 @@ jobs:
       - name: Test
         run: find test/features/timetable -name '*_test.dart' | sort | awk -v shard=${{ matrix.shard }} 'NR % 3 == shard' | xargs flutter test --concurrency=3
 
+  # The Claude connector server reads and writes the app's event files. It runs
+  # on every change, not only duet-mcp/**: the app's storage format and
+  # recurrence rules are shared through test/fixtures. No secrets are needed and
+  # nothing is sent to the deployed server.
+  duet-mcp-test:
+    name: Claude connector server tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: duet-mcp
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Same Node major as duet-mcp/Dockerfile.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: duet-mcp/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check types
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
   apple-lms-test:
     name: Apple LMS session tests
     runs-on: macos-latest
