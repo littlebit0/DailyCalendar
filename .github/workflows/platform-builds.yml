@@ -57,8 +57,8 @@ jobs:
       - name: Test Windows single-instance wiring
         run: python3 -m unittest discover -s tool/tests -p test_windows_single_instance.py -v
 
-      - name: Test bug report receiver
-        run: python3 -m unittest discover -s test/tool -p "*receiver_test.py" -v
+      - name: Test receivers and the DJU timetable import
+        run: python3 -m unittest discover -s test/tool -p "*_test.py" -v
       - name: Test Linux reminder delivery
         run: python3 -m unittest discover -s tool/tests -p test_linux_reminders_notify.py -v
       - name: Test release gate on Platform Builds
