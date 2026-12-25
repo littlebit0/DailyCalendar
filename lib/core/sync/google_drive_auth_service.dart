@@ -100,6 +100,7 @@ class GoogleDriveAuthService {
   static const _mobileSignOutTimeout = Duration(seconds: 3);
   static const _desktopUserApprovalTimeout = Duration(minutes: 2);
   static const _desktopNetworkTimeout = Duration(seconds: 10);
+  static const _revokeTimeout = Duration(seconds: 10);
   static const _iosOAuthChannel = MethodChannel('daily/google_oauth');
 
   final FlutterSecureStorage _secureStorage;
@@ -801,6 +802,24 @@ class GoogleDriveAuthService {
       // Local account state is still cleared below.
     }
     if (generation == _mobileSessionGeneration) _setCurrentUser(null);
+  }
+
+  /// Asks Google to remove every permission this account gave Daily, on all of
+  /// its devices. Only a withdrawal may call it. Returns whether Google did.
+  Future<bool> revokeAccess(Map<String, String> authorization) async {
+    final token = authorization['Authorization']?.replaceFirst('Bearer ', '');
+    if (token == null || token.isEmpty) return false;
+    try {
+      final response = await _httpClient
+          .post(
+            Uri.https('oauth2.googleapis.com', '/revoke'),
+            body: {'token': token},
+          )
+          .timeout(_revokeTimeout);
+      return response.statusCode == 200;
+    } on Object {
+      return false;
+    }
   }
 
   Future<Map<String, String>?> authorizationHeaders({
