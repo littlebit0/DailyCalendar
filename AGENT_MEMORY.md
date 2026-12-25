@@ -499,6 +499,11 @@
 2026-10-10 Markdown consolidation. This file is the current entrypoint; detailed history is archived, not deleted.
 
 
+## #1475 Siri D-day 순서 — 2026-12-25
+
+- `DailySiriDatabase.nearestOccurrence(of:on:)`는 `calendar_widget_service.dart`의 `ddayTarget`과 같은 규칙이다. 위젯의 D-day 회차나 정렬 규칙을 바꾸면 여기도 함께 바꾼다.
+- 남은 실기 확인: Siri D-day 음성 답변.
+
 ## Priority 5–10: #207 / #208 / #201 / #205 / #140 / #142 — 2026-10-16
 
 - User requested the saved priority 5–10 batch; implementation + verification only, matching preceding scope. No install/update/launch, commit/push, issue closure or university work. Preserve all earlier dirty changes.

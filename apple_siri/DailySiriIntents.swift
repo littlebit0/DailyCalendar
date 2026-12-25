@@ -2730,12 +2730,39 @@ private enum DailySiriDatabase {
     }
   }
 
-  static func ddayEvents() throws -> [DailySiriEvent] {
-    try query(
-      whereClause: "deleted_at IS NULL AND show_dday = 1",
-      bindings: [],
-      limit: 10
-    )
+  /// The occurrence a repeating event stands for on [day]: the next one that
+  /// starts that day or later, or the last one of a series that already ended.
+  /// Same rule as `ddayTarget` in calendar_widget_service.dart.
+  private static func nearestOccurrence(of event: DailySiriEvent, on day: Date) -> DailySiriEvent {
+    guard event.recurrenceFrequency != "none" else { return event }
+    let calendar = DailySiriCalendar.gregorian
+    // Widening windows; the last one spans eight repeats of the longest period
+    // (a 29 February yearly rule needs up to eight years per interval).
+    for days in [1, 31, 366, 366 * 8 * max(event.recurrenceInterval, 1)] {
+      guard let end = calendar.date(byAdding: .day, value: days, to: day) else { break }
+      if let next = occurrences(of: event, from: day, to: end)
+        .first(where: { calendar.startOfDay(for: $0.startAt) >= day }) {
+        return next
+      }
+    }
+    return occurrences(of: event, from: event.startAt.addingTimeInterval(-1), to: day).last ?? event
+  }
+
+  /// D-days nearest to today first, as the widgets show them (#1475).
+  static func ddayEvents(now: Date = Date()) throws -> [DailySiriEvent] {
+    let calendar = DailySiriCalendar.gregorian
+    let today = calendar.startOfDay(for: now)
+    func distance(_ event: DailySiriEvent) -> Int {
+      abs(calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: event.startAt)).day ?? 0)
+    }
+    let targets = try query(whereClause: "deleted_at IS NULL AND show_dday = 1", bindings: [])
+      .map { nearestOccurrence(of: $0, on: today) }
+      .map { (event: $0, distance: distance($0)) }
+      .sorted { left, right in
+        left.distance != right.distance
+          ? left.distance < right.distance : left.event.startAt < right.event.startAt
+      }
+    return targets.prefix(10).map(\.event)
   }
 
   static func update(
