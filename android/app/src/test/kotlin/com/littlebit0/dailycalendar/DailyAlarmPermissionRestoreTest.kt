@@ -132,6 +132,34 @@ internal class DailyAlarmWithoutFullScreenPermissionTest : DailyAlarmServiceTest
         assertNotNull(missed(recent))
     }
 
+    @Test fun anExistingAlarmIsReplacedWithItsNewContentAndTime() {
+        val at = future
+        assertTrue(DailyAlarmScheduler.update(context, "kept", "Event", "", 10, listOf(at), reconcile = false))
+        FullScreenIntentShadow.allowed = false
+        assertTrue(DailyAlarmScheduler.onlyFullScreenMissing(context))
+
+        assertTrue(DailyAlarmScheduler.update(context, "kept", "Renamed", "", 10, listOf(at), reconcile = false))
+        assertEquals(listOf("Renamed" to at), DailyAlarmScheduler.alarms(context, "kept").map { it.title to it.fireAt })
+        assertTrue(DailyAlarmScheduler.update(context, "kept", "Renamed", "", 10, listOf(at + 60_000), reconcile = false))
+        assertEquals(listOf(at + 60_000), DailyAlarmScheduler.alarms(context, "kept").map { it.fireAt })
+        assertEquals(1, scheduled.size)
+        assertTrue(DailyAlarmScheduler.update(context, "kept", "Again", "", 10, listOf(at + 60_000), reconcile = true))
+        assertEquals(listOf("Again"), DailyAlarmScheduler.alarms(context, "kept").map { it.title })
+
+        DailyAlarmScheduler.cancel(context, "kept")
+        assertTrue(scheduled.isEmpty())
+    }
+
+    @Test fun anEventWithoutAnAlarmGetsNoneFromTheApp() {
+        FullScreenIntentShadow.allowed = false
+        for (reconcile in listOf(false, true)) {
+            assertFalse(DailyAlarmScheduler.update(context, "new", "Event", "", 10, listOf(future), reconcile))
+        }
+        assertTrue(DailyAlarmScheduler.alarms(context, "new").isEmpty())
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        assertFalse(DailyAlarmScheduler.onlyFullScreenMissing(context))
+    }
+
     @Test fun newAlarmsStillNeedEveryPermission() {
         FullScreenIntentShadow.allowed = false
         assertThrows(IllegalStateException::class.java) {

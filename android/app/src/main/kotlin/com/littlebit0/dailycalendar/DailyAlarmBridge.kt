@@ -59,7 +59,13 @@ internal class DailyAlarmBridge(private val activity: FragmentActivity) {
         MethodChannel(messenger, "daily/android_alarms").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "authorizationState" -> result.success(if (DailyAlarmScheduler.authorized(activity)) "authorized" else "notDetermined")
+                    "authorizationState" -> result.success(
+                        when {
+                            DailyAlarmScheduler.authorized(activity) -> "authorized"
+                            DailyAlarmScheduler.onlyFullScreenMissing(activity) -> "fullScreenOff"
+                            else -> "notDetermined"
+                        },
+                    )
                     "requestAuthorization" -> {
                         check(pending == null) { "Alarm authorization is already in progress" }
                         pending = result
@@ -76,8 +82,7 @@ internal class DailyAlarmBridge(private val activity: FragmentActivity) {
                         val fireTimes = requireNotNull(call.argument<List<Number>>("fireAtMillisecondsList")).map { it.toLong() }
                         val snooze = (call.argument<Number>("snoozeMinutes")?.toInt() ?: 10).coerceIn(1, 60)
                         result.success(
-                            if (call.method == "reconcile") DailyAlarmScheduler.reconcile(activity, eventId, title, memo, snooze, fireTimes)
-                            else DailyAlarmScheduler.scheduleAll(activity, eventId, title, memo, snooze, fireTimes),
+                            DailyAlarmScheduler.update(activity, eventId, title, memo, snooze, fireTimes, reconcile = call.method == "reconcile"),
                         )
                     }
                     "cancel" -> {
