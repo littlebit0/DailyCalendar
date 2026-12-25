@@ -373,8 +373,7 @@ class BugReportSizeContractTests(unittest.TestCase):
             if text == "\n":
                 # Newlines are kept; keep at least one visible character.
                 payload = self.payload("a\n", {k: v // 2 for k, v in lengths.items()})
-            if normalize_bug_report(payload) is None:
-                continue
+            self.assertIsNotNone(normalize_bug_report(payload), text)
             # Dart's jsonEncode writes non-ASCII as raw UTF-8 (no \\u escapes).
             size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
             self.assertLess(size, MAX_BUG_REPORT_BYTES, text)
@@ -422,7 +421,9 @@ class MalformedTypeTests(unittest.TestCase):
         self.assertTrue(valid_batch(self.batch()))
 
 
-class DedupeAcrossMidnightTests(unittest.TestCase):
+class AggregateHelpers:
+    """Shared batch and count helpers; holds no tests of its own."""
+
     def batch(self):
         return {
             'schemaVersion': 1,
@@ -443,6 +444,13 @@ class DedupeAcrossMidnightTests(unittest.TestCase):
             total += sum(group['count'] for group in groups)
         return total
 
+    def event_batch(self, event_id):
+        batch = self.batch()
+        batch['events'][0]['eventId'] = event_id
+        return batch
+
+
+class DedupeAcrossMidnightTests(AggregateHelpers, unittest.TestCase):
     def test_a_retry_after_utc_midnight_is_not_counted_again(self):
         from datetime import datetime, timedelta, timezone
         with tempfile.TemporaryDirectory() as directory:
@@ -464,9 +472,7 @@ class DedupeAcrossMidnightTests(unittest.TestCase):
             self.assertEqual(aggregator.accept(self.batch()), 1)
 
 
-class AtomicAggregateTests(DedupeAcrossMidnightTests):
-    """Same batch/count helpers as the midnight tests."""
-
+class AtomicAggregateTests(AggregateHelpers, unittest.TestCase):
     def test_a_failure_while_counting_leaves_neither_totals_nor_dedupe(self):
         from unittest import mock
         with tempfile.TemporaryDirectory() as directory:
@@ -504,7 +510,7 @@ class AtomicAggregateTests(DedupeAcrossMidnightTests):
             self.assertEqual(self.count(directory), 1)
 
 
-class IncrementalStorageTests(DedupeAcrossMidnightTests):
+class IncrementalStorageTests(AggregateHelpers, unittest.TestCase):
     def test_many_requests_never_write_a_growing_dedupe_file(self):
         with tempfile.TemporaryDirectory() as directory:
             aggregator = Aggregator(directory)
@@ -544,12 +550,7 @@ class IncrementalStorageTests(DedupeAcrossMidnightTests):
             self.assertEqual(self.count(directory), 6)
 
 
-class SqliteStateTests(DedupeAcrossMidnightTests):
-    def event_batch(self, event_id):
-        batch = self.batch()
-        batch['events'][0]['eventId'] = event_id
-        return batch
-
+class SqliteStateTests(AggregateHelpers, unittest.TestCase):
     def test_importing_a_hash_seen_on_several_days_keeps_the_newest_day(self):
         import hashlib
         import sqlite3
@@ -644,7 +645,7 @@ class SqliteStateTests(DedupeAcrossMidnightTests):
             self.assertTrue((Path(directory) / 'analytics-2026-10-14.json').exists())
 
 
-class DayChangeExportTests(SqliteStateTests):
+class DayChangeExportTests(AggregateHelpers, unittest.TestCase):
     """Counts held back by the export interval reach their own day's report."""
 
     IDS = [f'00000000-0000-4000-8000-00000000000{n}' for n in range(1, 6)]

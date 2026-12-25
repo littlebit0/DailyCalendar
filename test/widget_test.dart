@@ -7069,25 +7069,32 @@ void main() {
       findsNothing,
     );
 
-    var rect = tester.getRect(startControl);
-    await tester.tapAt(Offset(rect.left + rect.width * 0.625, rect.center.dy));
-    await tester.pumpAndSettle();
-
-    var stored = settingsRepository.load();
-    expect(stored.appStartView, AppStartView.calendar);
-    expect(stored.defaultCalendarView, CalendarViewMode.month);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(SettingsPage).last),
     );
-    expect(container.read(calendarViewModeProvider), CalendarViewMode.month);
+    // Quick view, week, month and day, left to right.
+    for (final (index, view) in const [
+      (1, CalendarViewMode.week),
+      (3, CalendarViewMode.day),
+      (2, CalendarViewMode.month),
+      (0, null),
+    ]) {
+      final rect = tester.getRect(startControl);
+      await tester.tapAt(
+        Offset(rect.left + rect.width * (index * 2 + 1) / 8, rect.center.dy),
+      );
+      await tester.pumpAndSettle();
 
-    rect = tester.getRect(startControl);
-    await tester.tapAt(Offset(rect.left + rect.width * 0.125, rect.center.dy));
-    await tester.pumpAndSettle();
-
-    stored = settingsRepository.load();
-    expect(stored.appStartView, AppStartView.quickView);
-    expect(stored.defaultCalendarView, CalendarViewMode.month);
+      final stored = settingsRepository.load();
+      expect(
+        stored.appStartView,
+        view == null ? AppStartView.quickView : AppStartView.calendar,
+      );
+      // Quick view keeps the calendar view chosen before it.
+      final calendarView = view ?? CalendarViewMode.month;
+      expect(stored.defaultCalendarView, calendarView);
+      expect(container.read(calendarViewModeProvider), calendarView);
+    }
 
     await tester.pumpWidget(const SizedBox.shrink());
     debugDefaultTargetPlatformOverride = null;

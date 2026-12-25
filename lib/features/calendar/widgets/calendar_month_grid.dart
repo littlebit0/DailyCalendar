@@ -1591,11 +1591,12 @@ class _DayCellBackground extends StatelessWidget {
                         today: today,
                         holiday: holiday,
                       ),
-                      if (lunar != null) ...[
-                        const SizedBox(width: 3),
+                      if (lunar != null)
+                        // The gap gives way first in a cell narrower than it.
                         Flexible(
-                          child: SizedBox(
+                          child: Container(
                             height: 21,
+                            padding: const EdgeInsets.only(left: 3),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: FittedBox(
@@ -1617,7 +1618,6 @@ class _DayCellBackground extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                 ],
