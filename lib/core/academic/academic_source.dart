@@ -58,6 +58,16 @@ typedef AcademicCalendarRecord = ({
   DateTime last,
 });
 
+/// Calendar year of a period's first day when only months are published under
+/// a heading for [headingMonth] of [year]: a winter period listed under January
+/// ("12.22 ~ 1.12") began in the year before.
+int academicRangeStartYear(
+  int year,
+  int headingMonth,
+  int startMonth,
+  int lastMonth,
+) => startMonth > headingMonth && lastMonth < startMonth ? year - 1 : year;
+
 /// Calendar year of a period's last day when only its month is published:
 /// a last month earlier than the start month is in the following year.
 int academicRangeEndYear(DateTime start, int lastMonth) =>
