@@ -97,7 +97,7 @@ assert(DailySiriEventChangeSignal.changes.count == countBefore)
 try sql("DROP TRIGGER fail_clone")
 // #927: a series found by name is its stored row; "this occurrence only" must
 // not fall back to the first occurrence.
-let named = try DailySiriDatabase.searchEditable("same title").first { $0.id == base.id }!
+let named = try DailySiriDatabase.events(withIDs: [base.id]).first!
 func needsOccurrence(_ operation: () throws -> Void) {
   do { try operation(); fatalError("series row must need an occurrence") } catch DailySiriError.occurrenceRequired {} catch { fatalError("unexpected error: \(error)") }
 }
@@ -337,6 +337,53 @@ do {
   assert(shown[1].startAt == day(2026, 12, 20, 9) && shown[3].startAt == day(2027, 1, 5, 9))
 }
 print("Siri D-day checks passed")
+
+// #1476: search and suggestions start with today, not with the oldest event.
+do {
+  func day(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 9) -> Date {
+    Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+  }
+  func add(_ title: String, _ start: Date, daily: Bool = false) throws -> String {
+    let event = try DailySiriDatabase.add(title: title, startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    if daily { try sql("UPDATE event_records SET recurrence_frequency='daily' WHERE id='\(event.id)'") }
+    return event.id
+  }
+  // Without the endless series of the earlier checks.
+  try sql("UPDATE event_records SET deleted_at = 1 WHERE deleted_at IS NULL")
+  let now = day(2045, 12, 25, 15)
+  for index in 1...12 { _ = try add("sync meeting", day(2045, 11, index)) }
+  let tomorrow = try add("sync meeting tomorrow", day(2045, 12, 26))
+  let laterToday = try add("sync meeting today", day(2045, 12, 25))
+  let found = try DailySiriDatabase.searchEditable("sync meeting", now: now)
+  assert(found.count == 10 && found.prefix(2).map(\.id) == [laterToday, tomorrow])
+  assert(found[2].startAt == day(2045, 11, 12) && found[9].startAt == day(2045, 11, 5))
+
+  let standup = try add("standup", day(2045, 11, 1), daily: true)
+  let other = try add("other daily", day(2045, 11, 1), daily: true)
+  let review = try add("yearly review", day(2046, 3, 2))
+  let suggested = try DailySiriDatabase.suggestedEvents(now: now)
+  assert(suggested.allSatisfy { $0.endAt > day(2045, 12, 25, 0) })
+  assert(suggested.contains { $0.id == review } && suggested.contains { $0.id == tomorrow })
+  for series in [standup, other] {
+    assert(suggested.filter { DailySiriOccurrenceIdentity.parse($0.id)?.sourceID == series }.count == 3)
+  }
+
+  // A series is found as its next occurrence, and only that one changes.
+  let match = try DailySiriDatabase.uniqueMatch("standup", now: now)!
+  assert(match.startAt == day(2045, 12, 25) && DailySiriOccurrenceIdentity.parse(match.id)?.sourceID == standup)
+  _ = try DailySiriDatabase.update(id: match.id, newTitle: "standup moved", newStartAt: day(2045, 12, 25, 11), newEndAt: nil)
+  verify(try DailySiriDatabase.events(withIDs: [standup]).first!.recurrenceExcludedDates == ["2045-12-25"])
+  verify(try DailySiriDatabase.uniqueMatch("standup", now: now)!.startAt == day(2045, 12, 26))
+
+  // The old "counsel" is not chosen while another one lies past the tenth match.
+  _ = try add("counsel", day(2045, 6, 1))
+  for index in 1...9 { _ = try add("counsel prep", day(2045, 7, index)) }
+  _ = try add("counsel", day(2045, 12, 26))
+  verify(try DailySiriDatabase.uniqueMatch("counsel", now: now) == nil)
+  verify(try DailySiriDatabase.uniqueMatch("yearly review", now: now)?.id == review)
+}
+print("Siri search checks passed")
 
 // #123: the until day is inclusive and a last occurrence may run past it.
 func localDate(_ day: Int, _ hour: Int) -> Date {

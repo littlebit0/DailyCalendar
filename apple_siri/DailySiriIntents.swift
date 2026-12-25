@@ -1208,6 +1208,12 @@ private enum DailySiriText {
     }
   }
 
+  /// The event with its date, so that one of several with the same name can be
+  /// told apart before it is deleted.
+  static func deleteTarget(title: String, start: Date, allDay: Bool) -> String {
+    "\(title) · \(date(start, includeTime: !allDay))"
+  }
+
   static func deleteConfirmation(_ title: String) -> String {
     switch language {
     case .korean: "\(title) 일정을 삭제할까요?"
@@ -2658,18 +2664,45 @@ private enum DailySiriDatabase {
       from: holidayStart,
       to: holidayEnd
     )
-    return Array((try searchEditable(queryText) + holidays)
-      .sorted { $0.startAt < $1.startAt }
-      .prefix(10))
+    return Array(nearestFirst(try allMatches(queryText, now: now) + holidays, now: now).prefix(10))
   }
 
-  static func searchEditable(_ queryText: String) throws -> [DailySiriEvent] {
+  static func searchEditable(_ queryText: String, now: Date = Date()) throws -> [DailySiriEvent] {
+    Array(try allMatches(queryText, now: now).prefix(10))
+  }
+
+  /// The one event a spoken name stands for, or nil when the person has to
+  /// choose. Looks at every match, not only the ten a list shows (#1476).
+  static func uniqueMatch(_ reference: String, now: Date = Date()) throws -> DailySiriEvent? {
+    let matches = try allMatches(reference, now: now)
+    let exact = matches.filter {
+      $0.title.compare(reference, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+    if !exact.isEmpty { return exact.count == 1 ? exact[0] : nil }
+    return matches.count == 1 ? matches[0] : nil
+  }
+
+  /// Every event matching the text. A series is its next occurrence, so that
+  /// the date shown is the one "this occurrence only" changes (#927).
+  private static func allMatches(_ queryText: String, now: Date) throws -> [DailySiriEvent] {
     let pattern = "%\(queryText)%"
-    return try query(
+    let today = DailySiriCalendar.gregorian.startOfDay(for: now)
+    let matches = try query(
       whereClause: "deleted_at IS NULL AND (title LIKE ? OR memo LIKE ? OR location LIKE ?)",
-      bindings: [.text(pattern), .text(pattern), .text(pattern)],
-      limit: 10
-    )
+      bindings: [.text(pattern), .text(pattern), .text(pattern)]
+    ).map { nearestOccurrence(of: $0, on: today) }
+    return nearestFirst(matches, now: now)
+  }
+
+  /// Today's and coming events by date, then past ones from the most recent.
+  private static func nearestFirst(_ events: [DailySiriEvent], now: Date) -> [DailySiriEvent] {
+    let today = DailySiriCalendar.gregorian.startOfDay(for: now)
+    func isPast(_ event: DailySiriEvent) -> Bool { event.startAt < today && event.endAt <= today }
+    return events.sorted { left, right in
+      if isPast(left) != isPast(right) { return !isPast(left) }
+      if left.startAt != right.startAt { return (left.startAt < right.startAt) != isPast(left) }
+      return left.title < right.title
+    }
   }
 
   static func events(withIDs identifiers: [String], database: OpaquePointer? = nil) throws -> [DailySiriEvent] {
@@ -2691,10 +2724,18 @@ private enum DailySiriDatabase {
     }
   }
 
-  static func suggestedEvents() throws -> [DailySiriEvent] {
-    let start = DailySiriCalendar.gregorian.date(byAdding: .month, value: -1, to: Date()) ?? Date()
-    let end = DailySiriCalendar.gregorian.date(byAdding: .year, value: 1, to: Date()) ?? Date()
-    return Array(try storedEvents(from: start, to: end).prefix(50))
+  /// Events from today on. Each series gives a few occurrences, so a daily one
+  /// cannot fill the list by itself.
+  static func suggestedEvents(now: Date = Date()) throws -> [DailySiriEvent] {
+    let calendar = DailySiriCalendar.gregorian
+    let start = calendar.startOfDay(for: now)
+    let end = calendar.date(byAdding: .year, value: 1, to: start) ?? start
+    var shown: [String: Int] = [:]
+    return Array(try storedEvents(from: start, to: end).filter { event in
+      let sourceID = DailySiriOccurrenceIdentity.parse(event.id)?.sourceID ?? event.id
+      shown[sourceID, default: 0] += 1
+      return shown[sourceID]! <= 3
+    }.prefix(50))
   }
 
   static func indexableEvents() throws -> [DailySiriEvent] {
@@ -4235,7 +4276,9 @@ struct DeleteDailyEventIntent: AppIntent {
     let scope = try DailySiriDatabase.mutationScopeLabel(id: event.id, entireSeries: repeatScope == .entireSeries)
     do {
       try await requestConfirmation(result: .result(
-        dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(scope ?? event.title))
+        dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(
+          scope ?? DailySiriText.deleteTarget(title: event.title, start: event.startAt, allDay: event.allDay)
+        ))
       ))
     } catch {
       DailySiriLogStore.append(
@@ -4590,14 +4633,16 @@ struct DailySignalCommandIntent: AppIntent {
       }
       try DailySiriDatabase.requireEditable(id: event.id)
       let scopeLabel = try DailySiriDatabase.mutationScopeLabel(id: event.id, entireSeries: repeatScope == .entireSeries)
+      let deleteTarget = scopeLabel ??
+        DailySiriText.deleteTarget(title: event.title, start: event.startAt, allDay: event.allDay)
       try await authenticateMutation(DailySiriText.deleteAuthentication)
       if isBridgeExecution && !confirmedInApp {
-        throw DailySignalConfirmationRequired(message: DailySiriText.deleteConfirmation(scopeLabel ?? event.title))
+        throw DailySignalConfirmationRequired(message: DailySiriText.deleteConfirmation(deleteTarget))
       }
       if !confirmedInApp {
         do {
           try await requestConfirmation(result: .result(
-            dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(scopeLabel ?? event.title))
+            dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(deleteTarget))
           ))
         } catch {
           DailySiriLogStore.append(action: "signal-delete", summary: event.title, result: "cancelled", success: false)
@@ -4657,19 +4702,10 @@ struct DailySignalCommandIntent: AppIntent {
 
   private func resolvedEvent(from reference: String?) -> DailyEventEntity? {
     guard let reference = normalized(reference),
-          let matches = try? DailySiriDatabase.searchEditable(reference) else {
+          let match = try? DailySiriDatabase.uniqueMatch(reference) else {
       return nil
     }
-    let exactMatches = matches.filter {
-      $0.title.compare(reference, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-    }
-    if exactMatches.count == 1 {
-      return DailyEventEntity(exactMatches[0])
-    }
-    if matches.count == 1 {
-      return DailyEventEntity(matches[0])
-    }
-    return nil
+    return DailyEventEntity(match)
   }
 
   private func authenticateMutation(_ reason: String) async throws {

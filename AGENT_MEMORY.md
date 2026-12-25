@@ -461,6 +461,12 @@
 - 연도 없이 말한 날짜는 석 달보다 더 지났을 때만 다음 해로 본다. 테스트는 `parse(_, now:)`로 기준 날짜를 넣는다.
 - 남은 실기 확인: iPhone·Mac Siri와 단축어에서 추가 답변에 날짜와 시각이 나오는지.
 
+## #1476 Siri 일정 검색 순서 — 2026-12-25
+
+- Siri 검색과 추천 목록은 오늘 이후를 가까운 순서로 먼저, 지난 일정을 최근 순서로 뒤에 둔다. 검색에서 나온 반복 일정은 다음 회차(끝났으면 마지막 회차)이므로 "이 회차만"으로 고칠 수 있다. 회차 없는 원본에 대한 #927의 거절은 그대로다.
+- 이름 하나로 일정을 고를 때는 잘린 목록이 아니라 `uniqueMatch`를 쓴다. 같은 제목이 둘 이상이면 고르지 않고 묻는다.
+- 남은 실기 확인: 단축어의 일정 선택 화면, 삭제 확인 문구의 날짜.
+
 ## Priority 11 through #97 — implementation and local verification, 2026-10-16
 
 - Latest user decision: finish #97, fix encountered failures, verify, then commit/push; NO test-app update/install/launch and NO CI result review. Earlier request to file problems as new issues was revoked: no new issues created. Normal push CI remains enabled. University expansion remains STOPPED.
