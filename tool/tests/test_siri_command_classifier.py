@@ -69,6 +69,30 @@ expect("내일 회의 추가하고 싶어", .add)
 expect("회의 삭제 부탁해", .delete)
 expect("Can you add a meeting tomorrow?", .add)
 expect("Please edit my meeting.", .update)
+// #1498: Japanese and Traditional Chinese queries without the language model.
+for (text, action) in [
+  ("今日の予定", DailySiriAction.today), ("明日の予定", .tomorrow), ("次の予定", .next), ("予定の検索", .search), ("昨日の予定", .yesterday),
+  ("今天的行程", .today), ("明天的行程", .tomorrow), ("下一個行程", .next), ("搜尋", .search), ("昨天的行程", .yesterday),
+  ("明日の予定を教えて", .tomorrow), ("今日の次の予定は？", .next), ("告訴我今天的行程", .today),
+] { expect(text, action) }
+for text in ["今日の予定を削除", "昨日の予定を削除", "明日の予定を変更", "明日の会議を追加", "予定を検索して削除",
+             "刪除今天的行程", "刪除昨天的行程", "修改明天的行程", "新增明天的會議"] { expect(text, nil) }
+func expectQuery(_ text: String, _ query: String?) {
+  let actual = DailySiriCommandClassifier.searchQuery(from: text)
+  if actual != query { fatalError("\\(text): expected query \\(String(describing: query)), got \\(String(describing: actual))") }
+}
+expectQuery("予定の検索", nil)
+expectQuery("歯医者の予定を検索", "歯医者")
+expectQuery("歯医者を検索して", "歯医者")
+expectQuery("予定から歯医者を探してください", "歯医者")
+expectQuery("歯医者 検索", "歯医者")
+expectQuery("搜尋", nil)
+expectQuery("搜尋牙醫", "牙醫")
+expectQuery("請幫我搜尋牙醫的行程", "牙醫")
+expectQuery("在行程中尋找牙醫", "牙醫")
+expectQuery("치과 일정 검색해줘", "치과")
+expectQuery("Search dentist please", "dentist")
+expectQuery("  ", nil)
 print("Siri command classifier checks passed")
 '''
 
