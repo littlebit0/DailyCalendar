@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / 'apple_siri/DailySiriIntents.swift').read_text()
 
 PARSER_CHECKS = '''
+var deviceCalendar = Calendar.current
 let calendar = Calendar.current
 func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
   calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
@@ -70,6 +71,12 @@ expect("오늘 밤 1시", at(2026, 12, 24, 1))
 // The month of a second date is not an end hour: Siri asks for the end instead.
 expect("12월 30일 오후 3시부터 1월 2일까지", at(2026, 12, 30, 15))
 if !DailySpokenTemporalParser.containsInvalidExplicitDate("2월 30일 오후 3시", now: now) { fatalError("2월 30일") }
+// A device calendar that counts other years still means the Gregorian year (#1495).
+for identifier in [.buddhist, .japanese, .republicOfChina, .islamicUmmAlQura] as [Calendar.Identifier] {
+  deviceCalendar = Calendar(identifier: identifier)
+  expect("2027년 3월 2일 오후 3시", at(2027, 3, 2, 15))
+  expect("1월 3일 오후 3시", at(2027, 1, 3, 15))
+}
 print("Siri spoken time checks passed")
 '''
 
@@ -115,7 +122,9 @@ class SiriSpokenTimesTest(unittest.TestCase):
             self.assertIn(message, result.stdout)
 
     def test_spoken_dates_and_times(self):
-        self.run_swift(PARSER_CHECKS + between('struct DailySpokenTemporalValues', 'enum DailySiriLanguage'),
+        self.run_swift(PARSER_CHECKS + between('// BEGIN SIRI CALENDAR', '// END SIRI CALENDAR')
+                       + between('struct DailySpokenTemporalValues', 'enum DailySiriLanguage').replace(
+                           'Calendar.current', 'deviceCalendar'),
                        'Siri spoken time checks passed')
 
     def test_added_reply_says_date_and_time(self):

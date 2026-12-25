@@ -482,6 +482,12 @@
 - NOT verified: real iPhone and Mac Password AutoFill selection (suggestion shown, saved account filled, "save password" prompt behaviour) — needs a device run on iOS and macOS before release. Android/Windows/Linux autofill behaviour also unverified. Unit/widget tests only check hints and the group.
 - Remaining Apple acceptance checks: (1) iPhone and Mac show a saved ID/password suggestion on the LMS settings form; (2) accepting it fills both fields without exposing them in logs; (3) cancelling the form does not save credentials; (4) the stored-account auto-login and its pause state still work afterwards.
 
+## #1495 Siri의 날짜 계산은 서력 — 2026-12-25
+
+- `DailySiriIntents.swift`에서 저장·비교·날짜 계산·말한 연도 해석은 `DailySiriCalendar.gregorian`만 쓴다. `Calendar.current`는 보여 주거나 읽어 주는 날짜에만 쓴다.
+- 이미 다른 연도로 저장된 제외 날짜는 고치지 않는다. 그 회차는 Siri에도 다시 나오므로 한 번 더 지우면 된다.
+- Siri 테스트는 추출한 코드의 `Calendar.current`를 `deviceCalendar`로 바꿔 불기·일본력·민국력·이슬람력을 흉내 낸다. 남은 실기 확인: 기기 달력을 불기로 바꾼 iPhone.
+
 ## Workspace paths - 2026-10-15
 
 - Canonical repo: `~/Documents/Codex/DailyCalendar`. Previous long repo path no longer exists.

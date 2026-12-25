@@ -89,7 +89,7 @@ class SiriCommandClassifierTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_spoken_duration_is_not_an_end_time(self):
         source = (ROOT / 'apple_siri/DailySiriIntents.swift').read_text()
-        block = 'struct DailySpokenTemporalValues' + source.split('struct DailySpokenTemporalValues', 1)[1].split('enum DailySiriLanguage', 1)[0]
+        block = source.split('// BEGIN SIRI CALENDAR\n', 1)[1].split('// END SIRI CALENDAR', 1)[0] + 'struct DailySpokenTemporalValues' + source.split('struct DailySpokenTemporalValues', 1)[1].split('enum DailySiriLanguage', 1)[0]
         with tempfile.TemporaryDirectory() as d:
             main = Path(d) / 'main.swift'
             main.write_text(DURATION_CHECKS + '\n' + block)
