@@ -2644,13 +2644,14 @@ private enum DailySiriDatabase {
     let baseEvents = try query(
       whereClause: """
         deleted_at IS NULL AND start_at < ? AND (
-          (recurrence_frequency = 'none' AND end_at > ?) OR
+          (recurrence_frequency = 'none' AND (end_at > ? OR (end_at = start_at AND start_at >= ?))) OR
           (recurrence_frequency != 'none' AND (recurrence_until IS NULL OR
             recurrence_until + 172800 + (end_at - start_at) > ?))
         )
         """,
       bindings: [
         .integer(Int64(end.timeIntervalSince1970)),
+        .integer(Int64(start.timeIntervalSince1970)),
         .integer(Int64(start.timeIntervalSince1970)),
         .integer(Int64(start.timeIntervalSince1970)),
       ]
@@ -3559,7 +3560,10 @@ private enum DailySiriDatabase {
     to rangeEnd: Date
   ) -> [DailySiriEvent] {
     guard event.recurrenceFrequency != "none" else {
-      return event.startAt < rangeEnd && event.endAt > rangeStart ? [event] : []
+      // A deadline has no length: due at 00:00 it belongs to that day, while an
+      // event that merely ends at 00:00 does not (#1418).
+      let isDeadline = event.startAt == event.endAt && event.startAt >= rangeStart
+      return event.startAt < rangeEnd && (event.endAt > rangeStart || isDeadline) ? [event] : []
     }
     let calendar = DailySiriCalendar.gregorian
     let duration = event.endAt.timeIntervalSince(event.startAt)

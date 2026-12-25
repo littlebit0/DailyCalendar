@@ -385,6 +385,31 @@ do {
 }
 print("Siri search checks passed")
 
+// #1418: an assignment due at 00:00 starts and ends then. It belongs to its due
+// day only, and an event that ends at 00:00 stays on the day before.
+do {
+  let calendar = Calendar.current
+  let due = calendar.date(from: DateComponents(year: 2031, month: 3, day: 5))!
+  func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: due)! }
+  let category = DailySiriCategory(id: "basic", colorValue: 1)
+  let evening = try DailySiriDatabase.add(title: "evening", startAt: due.addingTimeInterval(-7200), endAt: due,
+    allDay: false, category: category, location: nil, memo: nil)
+  let assignment = try DailySiriDatabase.add(title: "assignment", startAt: due, endAt: due.addingTimeInterval(60),
+    allDay: false, category: category, location: nil, memo: nil)
+  var database: OpaquePointer?
+  assert(sqlite3_open(testURL.path, &database) == SQLITE_OK)
+  assert(sqlite3_exec(database, "UPDATE event_records SET end_at = start_at WHERE id = '\(assignment.id)'", nil, nil, nil) == SQLITE_OK)
+  sqlite3_close(database)
+  func ids(_ offset: Int) throws -> [String] {
+    try DailySiriDatabase.events(from: day(offset), to: day(offset + 1)).map { $0.id }
+      .filter { [evening.id, assignment.id].contains($0) }
+  }
+  verify(try ids(-1) == [evening.id])
+  verify(try ids(0) == [assignment.id])
+  verify(try ids(1).isEmpty)
+}
+print("Siri midnight deadline checks passed")
+
 // #1534: the category is stored the way the app stores it, so that an imported
 // one keeps its id and name.
 do {
