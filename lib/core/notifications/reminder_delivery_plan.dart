@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 import '../../features/events/data/recurrence_expander.dart';
+import '../calendar/calendar_event_movement.dart';
 import '../settings/app_settings.dart';
 import '../../features/events/domain/calendar_event.dart';
+import '../../features/events/domain/recurrence_rule.dart';
 
 /// 일정에 저장된 알림 시각. LMS 과제는 LMS 설정 화면의 마감 알림이 더해진다.
 /// 완료된 일정은 호출하기 전에 이미 제외된다.
@@ -172,3 +174,77 @@ const recurringReminderProbeDays = [32, 128];
 /// Occurrences expanded by [planRecurringReminders]; tests measure work with it.
 @visibleForTesting
 int debugRecurringReminderOccurrences = 0;
+
+/// The next D-day reminder of a repeating [event] for one day [offset]
+/// (negative before the occurrence, positive after it): the first occurrence
+/// whose reminder time [at] is still ahead (#1500).
+///
+/// An offset counts only while it is shorter than the distance to the
+/// neighbouring repeat, so a reminder never falls on or past another
+/// occurrence: a daily series sends D-day only, a weekly one D-3, D-1 and
+/// D-day. Excluded and completed dates still count as repeats here, otherwise
+/// completing one week would add a D-7 to the next.
+({CalendarEvent occurrence, DateTime at})? nextRecurringDdayReminder({
+  required CalendarEvent event,
+  required int offset,
+  required DateTime Function(CalendarEvent occurrence) at,
+  required DateTime now,
+}) {
+  final rule = event.recurrence;
+  final distance = offset.abs();
+  final interval = rule.interval < 1 ? 1 : rule.interval;
+  // Weekly repeats are never further apart than this, with weekdays or not.
+  if (rule.frequency == RecurrenceFrequency.weekly &&
+          distance >= 7 * interval ||
+      rule.frequency == RecurrenceFrequency.daily &&
+          !rule.hasDetails &&
+          distance >= interval) {
+    return null;
+  }
+  final repeats = event.copyWith(
+    recurrence: rule.copyWith(
+      excludedDates: const [],
+      // Clearing exclusions also drops a week-start marker; keep its week.
+      weekStart: rule.hasDetails ? rule.weekStartFor(event.startAt) : null,
+    ),
+  );
+  final today = DateTime(now.year, now.month, now.day);
+  final from = shiftCalendarDateByDays(today, -2 * distance - 1);
+  // The same widening windows as [planRecurringReminders]: they reach a
+  // series whose next occurrence is years away.
+  for (final days in const [32, 128, 800, 3700, 36600]) {
+    // The extra days show whether another repeat follows the last one.
+    final to = shiftCalendarDateByDays(today, days);
+    final occurrences = RecurrenceExpander().expand(
+      repeats,
+      from,
+      shiftCalendarDateByDays(to, distance + 1),
+    )..sort((a, b) => a.startAt.compareTo(b.startAt));
+    debugRecurringReminderOccurrences += occurrences.length;
+    var upcoming = false;
+    for (final (index, occurrence) in occurrences.indexed) {
+      if (!occurrence.startAt.isBefore(to)) break;
+      final time = at(occurrence);
+      if (!time.isAfter(now) || rule.excludes(occurrence.startAt)) continue;
+      upcoming = true;
+      // The first repeat has none before it; the next one tells how often the
+      // series repeats.
+      final neighbour =
+          offset > 0 || occurrence.startAt.isAtSameMomentAs(event.startAt)
+          ? index + 1
+          : index - 1;
+      if (neighbour < 0 ||
+          neighbour >= occurrences.length ||
+          calendarDayDifference(
+                occurrences[neighbour].startAt,
+                occurrence.startAt,
+              ).abs() >
+              distance) {
+        return (occurrence: occurrence, at: time);
+      }
+    }
+    // Repeats that exist but are all too close stay too close.
+    if (upcoming && days >= 800) return null;
+  }
+  return null;
+}
