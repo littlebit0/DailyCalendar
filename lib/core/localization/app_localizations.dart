@@ -508,6 +508,8 @@ const Map<String, Map<String, String>> _translations = {
         'No university data for this semester. You can add classes manually.',
     '분반': 'Section',
     '학점': 'Credits',
+    '학점 정보가 없어요. 학교 원문을 확인해 주세요.':
+        'No credit information. Please check the university source.',
     '학과마다 학점이 달라요. 학교 원문을 확인해 주세요.':
         'Credits differ by department. Please check the original source.',
     '강의 방식을 직접 골라 주세요.': 'Please choose a lecture mode.',
@@ -1941,6 +1943,7 @@ const Map<String, Map<String, String>> _translations = {
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': 'この学期の大学データはありません。授業は手動で追加できます。',
     '분반': 'クラス',
     '학점': '単位',
+    '학점 정보가 없어요. 학교 원문을 확인해 주세요.': '単位の情報がありません。大学の原文を確認してください。',
     '학과마다 학점이 달라요. 학교 원문을 확인해 주세요.': '学科によって単位が異なります。大学の原文を確認してください。',
     '강의 방식을 직접 골라 주세요.': '授業形式を選んでください。',
     '추가하기 전에 실제 수강 내역과 시간을 확인해 주세요.': '追加する前に、履修内容と時間を確認してください。',
@@ -3249,6 +3252,7 @@ const Map<String, Map<String, String>> _translations = {
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': '此學期沒有學校資料。可以手動新增課程。',
     '분반': '班別',
     '학점': '學分',
+    '학점 정보가 없어요. 학교 원문을 확인해 주세요.': '沒有學分資訊，請確認學校原始資料。',
     '학과마다 학점이 달라요. 학교 원문을 확인해 주세요.': '各系所學分不同，請確認學校原始資料。',
     '강의 방식을 직접 골라 주세요.': '請自行選擇授課方式。',
     '추가하기 전에 실제 수강 내역과 시간을 확인해 주세요.': '新增前請確認實際選課紀錄與時間。',
