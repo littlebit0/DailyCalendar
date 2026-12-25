@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/di/app_providers.dart';
 import '../../../core/analytics/product_analytics.dart';
@@ -29,6 +30,7 @@ import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
 import '../domain/event_draft.dart';
 import 'event_editor_dialog.dart';
+import 'event_save_failure.dart';
 import 'event_template_actions.dart';
 import 'lms_event_status.dart';
 import 'event_completion_action.dart';
@@ -388,11 +390,13 @@ class EventDetailsPanel extends ConsumerWidget {
           .catchError((_) {}),
     );
     final templateOptions = eventTemplateEditorOptions(context, ref);
+    final notice = EventChangeNotice.of(context);
     // A quick add saves the event itself and closes the editor without a draft.
     var quickAdded = false;
-    final draft = await showDialog<EventDraft>(
+    Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
       context: context,
       builder: (_) => EventEditorDialog(
+        failedDraft: failed,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
             .read(visibleEventRepositoryProvider)
@@ -410,6 +414,7 @@ class EventDetailsPanel extends ConsumerWidget {
         use24HourTime: ref.read(appSettingsProvider).use24HourTime,
       ),
     );
+    final draft = await openEditor();
     unawaited(
       analytics
           .record(
@@ -428,7 +433,16 @@ class EventDetailsPanel extends ConsumerWidget {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      await ref.read(eventCommandServiceProvider).create(draft);
+      final commandService = ref.read(eventCommandServiceProvider);
+      // One id for every retry: saving again never adds a second event.
+      final id = const Uuid().v4();
+      await saveEditorDraft(
+        draft,
+        notice: notice,
+        canReopen: () => context.mounted,
+        save: (draft) => commandService.create(draft, id: id),
+        reopen: openEditor,
+      );
     }
   }
 
@@ -440,8 +454,8 @@ class EventDetailsPanel extends ConsumerWidget {
     List<int> defaultReminderMinutesList,
   ) async {
     if (blockedByRequiredUpdate(context, ref)) return;
-    final commandService = ref.read(eventCommandServiceProvider);
     final settingsRepository = ref.read(settingsRepositoryProvider);
+    final notice = EventChangeNotice.of(context);
     final analytics = ref.read(productAnalyticsProvider);
     final stopwatch = Stopwatch()..start();
     unawaited(
@@ -454,9 +468,10 @@ class EventDetailsPanel extends ConsumerWidget {
           )
           .catchError((_) {}),
     );
-    final draft = await showDialog<EventDraft>(
+    Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
       context: context,
       builder: (_) => EventEditorDialog(
+        failedDraft: failed,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
             .read(visibleEventRepositoryProvider)
@@ -471,6 +486,7 @@ class EventDetailsPanel extends ConsumerWidget {
         use24HourTime: ref.read(appSettingsProvider).use24HourTime,
       ),
     );
+    final draft = await openEditor();
     unawaited(
       analytics
           .record(
@@ -492,20 +508,28 @@ class EventDetailsPanel extends ConsumerWidget {
       return;
     }
 
+    await saveEditorDraft(
+      draft,
+      notice: notice,
+      canReopen: () => context.mounted,
+      save: (draft) => _saveEdited(context, ref, event, draft),
+      reopen: openEditor,
+    );
+  }
+
+  Future<void> _saveEdited(
+    BuildContext context,
+    WidgetRef ref,
+    CalendarEvent event,
+    EventDraft draft,
+  ) async {
+    final commandService = ref.read(eventCommandServiceProvider);
     if (!event.isRecurring) {
-      try {
-        await commandService.save(
-          _applyDraft(event, draft),
-          preserveCategory: !draft.categoryChanged,
-          editDraft: draft,
-        );
-      } on EventEditTargetGone {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.tr('일정이 바뀌었어요. 다시 확인해 주세요.'))),
-          );
-        }
-      }
+      await commandService.save(
+        _applyDraft(event, draft),
+        preserveCategory: !draft.categoryChanged,
+        editDraft: draft,
+      );
       return;
     }
     if (!context.mounted) {
@@ -525,16 +549,23 @@ class EventDetailsPanel extends ConsumerWidget {
       return;
     }
 
-    await commandService.editRecurringOccurrence(
-      occurrence: event,
-      draft: draft,
-      scope: switch (scope) {
-        _RecurringChangeScope.onlyThis => RecurringEditScope.onlyThis,
-        _RecurringChangeScope.future => RecurringEditScope.future,
-        _RecurringChangeScope.all => RecurringEditScope.all,
-      },
-    );
+    try {
+      await commandService.editRecurringOccurrence(
+        occurrence: event,
+        draft: draft,
+        scope: switch (scope) {
+          _RecurringChangeScope.onlyThis => RecurringEditScope.onlyThis,
+          _RecurringChangeScope.future => RecurringEditScope.future,
+          _RecurringChangeScope.all => RecurringEditScope.all,
+        },
+      );
+    } on StateError {
+      // The recurring edits report a changed occurrence this way.
+      throw const EventEditTargetGone();
+    }
   }
+
+  static const _deleteFailure = '일정을 삭제하지 못했어요. 다시 시도해 주세요.';
 
   Future<void> _deleteEvent(
     BuildContext context,
@@ -543,6 +574,7 @@ class EventDetailsPanel extends ConsumerWidget {
   ) async {
     if (event.lms != null || blockedByRequiredUpdate(context, ref)) return;
     final commandService = ref.read(eventCommandServiceProvider);
+    final notice = EventChangeNotice.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -588,29 +620,37 @@ class EventDetailsPanel extends ConsumerWidget {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      final base =
-          await ref.read(visibleEventRepositoryProvider).findById(event.id) ??
-          event;
-      if (updateRequired(ref)) {
-        if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
-      }
-      switch (scope) {
-        case _RecurringChangeScope.onlyThis:
-        case _RecurringChangeScope.future:
-          final kept = scope == _RecurringChangeScope.onlyThis
-              ? recurringSeriesWithout(base, event.startAt)
-              : recurringSeriesBefore(base, event.startAt);
-          if (kept == null) {
+      try {
+        final base =
+            await ref.read(visibleEventRepositoryProvider).findById(event.id) ??
+            event;
+        if (updateRequired(ref)) {
+          if (context.mounted) showUpdateRequiredNotice(context, ref);
+          return;
+        }
+        switch (scope) {
+          case _RecurringChangeScope.onlyThis:
+          case _RecurringChangeScope.future:
+            final kept = scope == _RecurringChangeScope.onlyThis
+                ? recurringSeriesWithout(base, event.startAt)
+                : recurringSeriesBefore(base, event.startAt);
+            if (kept == null) {
+              await commandService.delete(event.id);
+            } else {
+              await commandService.save(kept);
+            }
+          case _RecurringChangeScope.all:
             await commandService.delete(event.id);
-          } else {
-            await commandService.save(kept);
-          }
-        case _RecurringChangeScope.all:
-          await commandService.delete(event.id);
+        }
+      } on Object {
+        notice.show(_deleteFailure);
       }
     } else {
-      await commandService.delete(event.id);
+      try {
+        await commandService.delete(event.id);
+      } on Object {
+        notice.show(_deleteFailure);
+      }
     }
   }
 

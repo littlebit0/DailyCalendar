@@ -808,6 +808,11 @@
 - Complete the requested work scope before combined verification/review. After fixing failures, recheck only changed/directly affected scope unless broader impact or mandatory checks require more. Do not repeat full tests/build/install per small packet.
 - Preserve existing unrelated dirty/untracked work, user data, accounts and secure storage.
 
+## #1375 일정 저장·이동·삭제 실패 안내 — 2026-12-25
+
+- 편집 창이 돌려준 내용은 `saveEditorDraft`로 저장합니다. 쓰기가 실패하면 입력한 내용(`failedDraft`)으로 편집 창을 다시 엽니다. 새 일정은 다시 시도해도 같은 ID를 씁니다.
+- `EventCommandService`는 쓰기가 안 됐을 때만 예외를 던집니다. 저장 뒤의 알림·동기화 실패는 던지지 않아야 편집 창이 다시 열리지 않습니다.
+
 ## Source validation22 — completed 2026-10-11
 
 - User authorized resolving every recorded22 failure, combined verification after corrections and Mac update. All22 original failures in17 files resolved;34 related tests passed across combined and narrow correction checks. Analyzer clean; no repeated whole suite. Historical logs and original test snapshots retained in `work/source-validation22-20261011/`; see `resolution-receipt.json` for per-failure native evidence and results.
