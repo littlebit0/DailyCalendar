@@ -1789,6 +1789,24 @@ class SettingsRepository {
     }
   }
 
+  /// Whether the academic details of a Google account that is not linked now
+  /// are kept here; they return with that account.
+  bool get keepsAcademicProfileOfUnlinkedAccount {
+    final raw = _preferences.getString(_academicProfileAccountsKey);
+    if (raw == null) return false;
+    final linked = dailyAccount()?.googleAccount?.email.trim().toLowerCase();
+    try {
+      return (jsonDecode(raw) as Map).entries.any(
+        (entry) =>
+            entry.key != '_unassigned' &&
+            entry.key != linked &&
+            (entry.value as Map)['profile'] != null,
+      );
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> _writeAcademicAccountValue(String key, Object? value) async {
     final saved = switch (value) {
       null => await _preferences.remove(key),
