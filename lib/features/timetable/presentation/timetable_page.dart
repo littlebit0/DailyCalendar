@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +9,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/widgets/close_own_route.dart';
+import '../../../core/widgets/unsaved_changes_scope.dart';
 import '../data/timetable_store.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
@@ -1150,6 +1153,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       ? widget.course!.colorValue
       : selectNewCourseColor(widget.store.activeClasses);
   var _busy = false;
+  late final String _initialInput;
   @override
   void initState() {
     super.initState();
@@ -1165,7 +1169,20 @@ class _ClassEditorState extends State<_ClassEditor> {
         ),
       );
     }
+    _initialInput = _input();
   }
+
+  /// Everything the user can change here, to tell whether closing loses it.
+  String _input() => jsonEncode([
+    _title.text,
+    _professor.text,
+    _note.text,
+    [for (final meeting in _meetings) meeting.toJson()],
+    _mode.name,
+    _color,
+  ]);
+
+  bool _hasChanges() => _input() != _initialInput;
 
   @override
   void dispose() {
@@ -1176,14 +1193,19 @@ class _ClassEditorState extends State<_ClassEditor> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      PopScope(canPop: !_busy, child: _content(context));
+  Widget build(BuildContext context) => UnsavedChangesScope(
+    saving: _busy,
+    hasChanges: _hasChanges,
+    child: _content(context),
+  );
 
   Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
         tooltip: context.tr('닫기'),
-        onPressed: _busy ? null : () => Navigator.pop(context),
+        onPressed: _busy
+            ? null
+            : () => closeEditor(context, hasChanges: _hasChanges()),
         icon: const Icon(Icons.close),
       ),
       title: Text(
