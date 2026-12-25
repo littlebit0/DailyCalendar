@@ -5398,6 +5398,8 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
+      insetPadding: _pinDialogInsets(context),
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
@@ -5536,6 +5538,8 @@ class _PinVerificationDialogState extends State<_PinVerificationDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
+      insetPadding: _pinDialogInsets(context),
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
@@ -5580,6 +5584,16 @@ class _PinVerificationDialogState extends State<_PinVerificationDialog> {
     );
   }
 }
+
+/// Whether a PIN dialog has to save height, as on a phone in landscape. Every
+/// supported phone is taller than this in portrait.
+bool _isShortForPin(BuildContext context) =>
+    MediaQuery.sizeOf(context).height < 500;
+
+EdgeInsets _pinDialogInsets(BuildContext context) => EdgeInsets.symmetric(
+  horizontal: 40,
+  vertical: _isShortForPin(context) ? 8 : 24,
+);
 
 class _PinEntryDots extends StatelessWidget {
   const _PinEntryDots({
@@ -5635,27 +5649,39 @@ class _SecurePinKeypad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
-    return GridView.count(
-      crossAxisCount: 3,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.45,
-      children: [
-        for (final digit in digits)
-          digit.isEmpty
-              ? const SizedBox.shrink()
-              : TextButton(
-                  onPressed: enabled ? () => onDigit(digit) : null,
-                  child: Text(
-                    digit,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+    // Rows keep a 44-pixel touch height when the screen is short.
+    final keyShape = _isShortForPin(context) ? 100 / 44 : 1.45;
+    final keys = [
+      for (final digit in digits)
+        digit.isEmpty
+            ? const SizedBox.shrink()
+            : TextButton(
+                onPressed: enabled ? () => onDigit(digit) : null,
+                child: Text(
+                  digit,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-        IconButton(
-          tooltip: context.tr('한 자리 지우기'),
-          onPressed: enabled ? onBackspace : null,
-          icon: const Icon(Icons.backspace_outlined),
-        ),
+              ),
+      IconButton(
+        tooltip: context.tr('한 자리 지우기'),
+        onPressed: enabled ? onBackspace : null,
+        icon: const Icon(Icons.backspace_outlined),
+      ),
+    ];
+    // Not a GridView: the dialog scrolls, and a nested viewport cannot report
+    // the height the dialog asks for.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var start = 0; start < keys.length; start += 3)
+          Row(
+            children: [
+              for (final key in keys.sublist(start, start + 3))
+                Expanded(
+                  child: AspectRatio(aspectRatio: keyShape, child: key),
+                ),
+            ],
+          ),
       ],
     );
   }
