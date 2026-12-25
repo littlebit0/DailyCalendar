@@ -1416,20 +1416,15 @@ class GoogleDriveSyncService implements SyncService {
       if (marker?.lmsOwnerId != null && !_canSyncDeletion(marker!)) continue;
       var event = record.event;
       if (event != null) {
-        if (event.lms == null && local?.lms != null) {
-          event = event.copyWith(lms: local!.lms);
+        // An older writer drops the fields it does not know (#819, #1577);
+        // keep this device's values and re-upload them.
+        final adopted = record.withLocalLegacyFields(local).event!;
+        if (!_sameEventSnapshot(adopted, event)) {
+          event = adopted;
           repairedMetadataIds.add(event.id);
         }
-        // A 4.1.0-or-older writer drops the per-event display choice and the
-        // alarm lists (#819); keep this device's values and re-upload them.
-        final adopted = record.withLocalLegacyFields(local).event!;
-        final repaired = event.copyWith(
-          showOvernightOnFollowingDays: adopted.showOvernightOnFollowingDays,
-          alarmMinutesBeforeList: adopted.alarmMinutesBeforeList,
-          alarmCustomAtList: adopted.alarmCustomAtList,
-        );
-        if (!_sameEventSnapshot(repaired, event)) {
-          event = repaired;
+        if (event.lms == null && local?.lms != null) {
+          event = event.copyWith(lms: local!.lms);
           repairedMetadataIds.add(event.id);
         }
         if (_canSyncEvent(event)) events.add(event);
@@ -2359,6 +2354,7 @@ class GoogleDriveSyncService implements SyncService {
             for (final item in remote) {
               // A file without the key that reads differently still needs it.
               if (item.compareTo(candidate) == 0 &&
+                  !item.restoredFields &&
                   (item.overnightDisplayKnown ||
                       candidate.event?.showOvernightOnFollowingDays != false &&
                           candidate.event?.hasMultipleAlarmTimes != true)) {
@@ -2798,6 +2794,10 @@ class GoogleDriveSyncService implements SyncService {
       overnightDisplayKnown: eventJson.containsKey(
         'showOvernightOnFollowingDays',
       ),
+      unknownFields: {
+        for (final key in _laterEventFields)
+          if (!eventJson.containsKey(key)) key,
+      },
       md5Checksum: md5Checksum,
     );
   }
@@ -3531,6 +3531,70 @@ bool _sameLegacyAlarm(CalendarEvent left, CalendarEvent right) {
       seconds(left.alarmCustomAt) == seconds(right.alarmCustomAt);
 }
 
+/// Event fields the app always writes but its first versions did not know:
+/// `completed` came with 3.2.0, the others with 4.1.0. Absent means the writer
+/// did not know the value; null means it was cleared.
+const _laterEventFields = {
+  'recurrenceDetails',
+  'recurrenceAnchorDay',
+  'alarmMinutesBefore',
+  'alarmCustomAt',
+  'completed',
+};
+
+/// [remote] with [local]'s values for the [unknown] fields of its file, unless
+/// the older writer changed what they belong to (#1577).
+CalendarEvent _withLocalUnknownFields(
+  CalendarEvent remote,
+  CalendarEvent local,
+  Set<String> unknown,
+) {
+  if (unknown.isEmpty || remote.isDeleted) return remote;
+  final theirs = remote.recurrence, ours = local.recurrence;
+  // SQLite keeps whole seconds.
+  int seconds(DateTime value) => value.millisecondsSinceEpoch ~/ 1000;
+  final sameRepeat =
+      theirs.frequency == ours.frequency &&
+      theirs.interval == ours.interval &&
+      seconds(remote.startAt) == seconds(local.startAt);
+  var kept = remote;
+  if (sameRepeat && unknown.contains('recurrenceDetails')) {
+    kept = kept.copyWith(
+      recurrence: RecurrenceRule.withDetailsJson(
+        kept.recurrence,
+        ours.detailsJson,
+      ),
+    );
+  }
+  if (sameRepeat && unknown.contains('recurrenceAnchorDay')) {
+    kept = kept.copyWith(
+      recurrence: kept.recurrence.copyWith(anchorDay: ours.anchorDay),
+    );
+  }
+  if (unknown.contains('alarmMinutesBefore') &&
+      unknown.contains('alarmCustomAt') &&
+      remote.alarmEnabled == local.alarmEnabled) {
+    kept = kept.copyWith(
+      alarmMinutesBefore: local.alarmMinutesBefore,
+      alarmCustomAt: local.alarmCustomAt,
+      alarmMinutesBeforeList: local.alarmMinutesBeforeList,
+      alarmCustomAtList: local.alarmCustomAtList,
+    );
+  }
+  if (unknown.contains('completed')) {
+    kept = kept.copyWith(completed: local.completed);
+  }
+  if (canonicalSyncJson(eventVersionValues(kept)) ==
+      canonicalSyncJson(eventVersionValues(remote))) {
+    return remote;
+  }
+  // Just after the older writer's edit, so every device takes this one over
+  // the file without the values.
+  return kept.copyWith(
+    updatedAt: eventChangedAt(remote).add(const Duration(microseconds: 1)),
+  );
+}
+
 class _DownloadedEvent {
   const _DownloadedEvent({
     this.event,
@@ -3539,6 +3603,8 @@ class _DownloadedEvent {
     this.etag,
     this.fileId,
     this.overnightDisplayKnown = true,
+    this.unknownFields = const {},
+    this.restoredFields = false,
     this.md5Checksum,
   });
 
@@ -3547,23 +3613,38 @@ class _DownloadedEvent {
   /// False when the Drive file has no `showOvernightOnFollowingDays` key.
   final bool overnightDisplayKnown;
 
-  /// This record with [local]'s following-day value and alarm lists when a
-  /// 4.1.0-or-older writer (no following-day key) dropped them.
+  /// The [_laterEventFields] the Drive file does not have.
+  final Set<String> unknownFields;
+
+  /// True when [event] has values the Drive file still lacks.
+  final bool restoredFields;
+
+  /// This record with [local]'s values for the fields an older writer dropped:
+  /// [unknownFields], and the following-day value and alarm lists of a
+  /// 4.1.0-or-older writer (no following-day key).
   _DownloadedEvent withLocalLegacyFields(CalendarEvent? local) {
     final remoteEvent = event;
-    if (overnightDisplayKnown || remoteEvent == null || local == null) {
+    if (remoteEvent == null ||
+        local == null ||
+        overnightDisplayKnown && unknownFields.isEmpty) {
       return this;
     }
-    var adopted = remoteEvent.copyWith(
-      showOvernightOnFollowingDays: local.showOvernightOnFollowingDays,
-    );
-    adopted = _withUnchangedLegacyAlarmLists(adopted, local) ?? adopted;
+    var adopted = _withLocalUnknownFields(remoteEvent, local, unknownFields);
+    final restored = !identical(adopted, remoteEvent);
+    if (!overnightDisplayKnown) {
+      adopted = adopted.copyWith(
+        showOvernightOnFollowingDays: local.showOvernightOnFollowingDays,
+      );
+      adopted = _withUnchangedLegacyAlarmLists(adopted, local) ?? adopted;
+    }
     return _DownloadedEvent(
       event: adopted,
       sourceDeviceId: sourceDeviceId,
       etag: etag,
       fileId: fileId,
-      overnightDisplayKnown: false,
+      overnightDisplayKnown: overnightDisplayKnown,
+      unknownFields: unknownFields,
+      restoredFields: restored,
       md5Checksum: md5Checksum,
     );
   }
