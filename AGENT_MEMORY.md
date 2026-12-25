@@ -444,6 +444,11 @@
 2026-10-10 Markdown consolidation. This file is the current entrypoint; detailed history is archived, not deleted.
 
 
+## #1474 D-day 위젯의 반복 일정 회차 — 2026-12-25
+
+- D-day 항목의 `id`는 오늘 일정과 같이 회차 ID(`일정ID@시작`)이고 `eventId`는 원본, `startAt`은 그 회차의 시작이다. Android D-day 위젯의 완료와 열기가 보인 회차에 적용된다.
+- Kotlin과 Swift는 이미 `id`로 회차를 찾아 완료 표시를 바꾸므로 고치지 않았다. Windows는 D-day의 `id`를 읽지 않는다. 실제 Android 위젯은 확인하지 못했다.
+
 ## Priority 5–10: #207 / #208 / #201 / #205 / #140 / #142 — 2026-10-16
 
 - User requested the saved priority 5–10 batch; implementation + verification only, matching preceding scope. No install/update/launch, commit/push, issue closure or university work. Preserve all earlier dirty changes.

@@ -375,7 +375,11 @@ class CalendarWidgetSnapshotBuilder {
           .map((event) {
             final target = _dateOnly(event.startAt);
             return {
-              'id': event.id,
+              // The occurrence counted towards, as in the event lists: a tap
+              // opens its day and completing it changes only it (#1474).
+              'id': event.occurrenceId ?? event.id,
+              'eventId': event.id,
+              'startAt': event.startAt.millisecondsSinceEpoch,
               'title': l10n.eventTitle(event.title, holiday: event.holiday),
               'dateLabel':
                   '${target.year}.${_two(target.month)}.${_two(target.day)}',
