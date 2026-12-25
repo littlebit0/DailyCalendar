@@ -107,16 +107,14 @@ class KwangwoonAcademicSource implements AcademicSource {
           throw const FormatException('Invalid Kwangwoon calendar period');
         }
         final identity = '${start.toIso8601String()}:$title';
-        if (events.containsKey(identity)) {
-          throw const FormatException('Duplicate Kwangwoon calendar event');
-        }
-        events[identity] = AcademicEvent(
+        final event = AcademicEvent(
           sourceId: identity,
           title: title,
           start: start,
           end: DateTime(last.year, last.month, last.day + 1),
           url: 'https://www.kw.ac.kr/ko/life/bachelor_calendar.jsp',
         );
+        if (!isRepeatedRow(events[identity], event)) events[identity] = event;
       }
     }
     if (months.isEmpty || events.isEmpty) {

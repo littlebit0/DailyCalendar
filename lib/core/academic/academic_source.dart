@@ -63,6 +63,16 @@ typedef AcademicCalendarRecord = ({
 int academicRangeEndYear(DateTime start, int lastMonth) =>
     lastMonth < start.month ? start.year + 1 : start.year;
 
+/// Whether [row] repeats [prior] exactly. Schools sometimes publish a row
+/// twice; another row under the same ID is a conflict, not a repeat.
+bool isRepeatedRow(AcademicEvent? prior, AcademicEvent row) {
+  if (prior == null) return false;
+  if (jsonEncode(prior.toJson()) != jsonEncode(row.toJson())) {
+    throw const FormatException('Conflicting published academic event');
+  }
+  return true;
+}
+
 /// Rejects failed or oversized responses before parsing.
 void checkAcademicResponse(http.Response response) {
   if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {

@@ -179,10 +179,7 @@ class NamhaeAcademicSource implements AcademicSource {
           end: DateTime(last.year, last.month, last.day + 1),
           url: url,
         );
-        if (result.containsKey(id)) {
-          throw const FormatException('Duplicate Namhae calendar row');
-        }
-        result[id] = event;
+        if (!isRepeatedRow(result[id], event)) result[id] = event;
       }
       remaining--;
     }
