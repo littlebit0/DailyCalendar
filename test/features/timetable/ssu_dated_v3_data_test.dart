@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../support/filled_weekdays.dart';
 import '../../support/source_fixture.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:daily/features/timetable/data/timetable_sync_document.dart';
@@ -37,7 +38,7 @@ void main() {
           .toSet();
       selected.removeWhere((c) => !priorIds.contains(c.sourceId));
       expect(selected, hasLength(17));
-      expect(selected.fold<int>(0, (n, c) => n + c.meetings.length), 121);
+      expect(selected.fold<int>(0, (n, c) => n + c.meetings.length), 211);
       final writing = selected.singleWhere(
         (c) => c.sourceId.endsWith('/2150523201'),
       );
@@ -62,7 +63,7 @@ void main() {
         '2150542401': 26,
         '2150222901': 25,
         '2150569301': 26,
-        '2150551501': 4,
+        '2150551501': 25,
       };
       final heldDates = {
         '2150542401': {'2026-10-05', '2026-11-02', '2026-12-09', '2026-12-14'},
@@ -74,6 +75,13 @@ void main() {
           '2026-12-10',
         },
         '2150569301': {'2026-09-24', '2026-10-01', '2026-11-05', '2026-12-08'},
+        '2150551501': {
+          '2026-09-24',
+          '2026-10-20',
+          '2026-10-22',
+          '2026-12-08',
+          '2026-12-10',
+        },
       };
       for (final entry in expectedNewCounts.entries) {
         final c = selected.singleWhere(
@@ -106,7 +114,7 @@ void main() {
       final criticism = selected.singleWhere(
         (c) => c.sourceId.endsWith('/2150551501'),
       );
-      expect(criticism.meetings.map((m) => m.date).toList(), [
+      expect(criticism.meetings.map((m) => m.date).take(4).toList(), [
         '2026-09-01',
         '2026-09-03',
         '2026-09-08',
@@ -124,7 +132,9 @@ void main() {
         final next = selected.singleWhere((n) => n.sourceId == c.sourceId);
         expect(
           next.meetings.map((m) => m.toJson()).toList(),
-          c.meetings.map((m) => m.toJson()).toList(),
+          filledWeekdayCourses.contains(c.sourceId)
+              ? containsAll(c.meetings.map((m) => m.toJson()))
+              : c.meetings.map((m) => m.toJson()).toList(),
         );
       }
       for (final mode in [
@@ -154,8 +164,15 @@ void main() {
             original.meetings.map((m) => m.toJson()).toList(),
           );
           expect(c.note, original.note);
+          // 원문에 있는 요일로 더한 날(#1521)에는 계획서의 수업 방식이 없어 고른 방식을 쓴다.
+          final filled = filledWeekdayCourses.contains(c.sourceId);
           for (final m in c.meetings) {
-            expect(c.modeOn(m, DateTime.parse(m.date!)), LectureMode.inPerson);
+            expect(
+              c.modeOn(m, DateTime.parse(m.date!)),
+              filled && c.dayOverride(m, DateTime.parse(m.date!)) == null
+                  ? mode
+                  : LectureMode.inPerson,
+            );
           }
         }
         final restoredWriting = restored.singleWhere(
