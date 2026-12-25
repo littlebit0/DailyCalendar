@@ -1012,9 +1012,7 @@ class _CourseDetailsState extends State<_CourseDetails>
           if (!course.canAddToTimetable) ...[
             const SizedBox(height: 10),
             Text(
-              context.tr(
-                '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.',
-              ),
+              context.tr('시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.'),
               key: ValueKey('course-schedule-unavailable-${course.sourceId}'),
               style: theme.textTheme.bodySmall,
             ),
@@ -1027,12 +1025,20 @@ class _CourseDetailsState extends State<_CourseDetails>
               style: theme.textTheme.bodySmall,
             ),
           ],
-          if (course.remarks.isNotEmpty) ...[
+          if (course.hasSchedulableMeetings) ...[
+            const SizedBox(height: 6),
+            Text(
+              context.tr('시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.'),
+              key: ValueKey('course-dates-notice-${course.sourceId}'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+          if (course.displayRemarks.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(context.tr('비고'), style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Text(
-              course.remarks,
+              course.displayRemarks,
               key: ValueKey('course-remarks-${course.sourceId}'),
               style: theme.textTheme.bodyMedium,
             ),

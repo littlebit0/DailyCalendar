@@ -145,7 +145,7 @@ void main() {
           );
           expect(restored.toJson(), imported.toJson());
           expect(restored.defaultMode, mode);
-          expect(restored.note, c.remarks);
+          expect(restored.note, c.displayRemarks);
           if (mode == LectureMode.inPerson) {
             final key = timetableCourseSyncKey(imported);
             values[key] = TimetableSyncValue(

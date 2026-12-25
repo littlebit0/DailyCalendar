@@ -115,10 +115,13 @@ void main() {
         id: 'chosen',
         mode: LectureMode.inPerson,
       );
-      expect(added.note, cheonan.remarks);
+      expect(added.note, cheonan.displayRemarks);
       expect(added.defaultMode, LectureMode.inPerson);
       expect(added.sourceId, cheonan.sourceId);
-      expect(TimetableClass.fromJson(added.toJson()).note, cheonan.remarks);
+      expect(
+        TimetableClass.fromJson(added.toJson()).note,
+        cheonan.displayRemarks,
+      );
     },
   );
 

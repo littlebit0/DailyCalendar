@@ -224,7 +224,7 @@ void main() {
             before[c.sourceId]!.meetings.map((m) => m.toJson()).toList(),
           );
           expect(c.period!.end, DateTime(2026, 12, 20));
-          expect(c.note, contains('예약 블록'));
+          expect(c.note, isNot(contains('예약 블록')));
           for (final m in c.meetings) {
             expect(m.teachingDate!.weekday, m.weekday);
             expect(c.period!.contains(m.teachingDate!), isTrue);

@@ -16,12 +16,13 @@ class UniversityDataset {
        sourceUrl = json['sourceUrl'] as String,
        courses = List.unmodifiable(
          (json['courses'] as List).map(
-           (c) => UniversityCourse.fromJson(
-             organizationDirectory?.apply(
+           (c) => UniversityCourse.fromJson({
+             ...organizationDirectory?.apply(
                    Map<String, dynamic>.from(c as Map),
                  ) ??
                  Map<String, dynamic>.from(c as Map),
-           ),
+             'appRemarks': (json['appRemarks'] as Map?)?[c['sourceId']],
+           }),
          ),
        ) {
     if ((json['schemaVersion'] != 1 && json['schemaVersion'] != 2) ||
