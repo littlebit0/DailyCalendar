@@ -97,12 +97,15 @@ class KauAcademicSource implements AcademicSource {
           continue;
         }
         final identity = '${start.toIso8601String()}:$title';
-        events[identity] = AcademicEvent(
-          sourceId: identity,
-          title: title,
-          start: start,
-          end: end,
-          url: 'https://www.kau.ac.kr/kaulife/schedule.php',
+        addByStartAndTitle(
+          events,
+          AcademicEvent(
+            sourceId: identity,
+            title: title,
+            start: start,
+            end: end,
+            url: 'https://www.kau.ac.kr/kaulife/schedule.php',
+          ),
         );
       }
     }

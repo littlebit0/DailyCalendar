@@ -74,12 +74,15 @@ class SuwonAcademicSource implements AcademicSource {
       }
       final title = (row['schdulNm'] as String).trim();
       final identity = '${start.toIso8601String()}:$title';
-      events[identity] = AcademicEvent(
-        sourceId: identity,
-        title: title,
-        start: start,
-        end: end,
-        url: 'https://www.suwon.ac.kr/index.html?menuno=727',
+      addByStartAndTitle(
+        events,
+        AcademicEvent(
+          sourceId: identity,
+          title: title,
+          start: start,
+          end: end,
+          url: 'https://www.suwon.ac.kr/index.html?menuno=727',
+        ),
       );
     }
     if (events.isEmpty || !events.values.any((e) => e.start.year == year)) {
