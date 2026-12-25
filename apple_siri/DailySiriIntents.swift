@@ -3716,6 +3716,7 @@ enum DailySiriCommandClassifier {
     // never be downgraded to a read-only tomorrow query.
     // A refused verb ("삭제하지 마", "don't delete") or one that only describes
     // an event ("취소된 수업", "등록금") is not a request to change anything.
+    // Nor is one inside a question ("내일 추가 근무 있어?") (#1494).
     var refused = false
     func requests(_ verbs: [String]) -> Bool {
       let found = requestedVerb(in: command, verbs)
@@ -3783,12 +3784,31 @@ enum DailySiriCommandClassifier {
   private static let refusalBeforeVerb = #"(?:don't|dont|do not|never)\s+$"#
   private static let descriptionAfterVerb = #"^(?:된|됐|되었|되어|돼)"#
 
+  /// A sentence that ends by asking what there is, or when, where or what it is.
+  private static let questionEnding = [
+    #"(?:있|없)(?:어|어요|니|나|나요|냐|습니까|을까|을까요|는지|지|지요|죠|던가)[\s?!.~]*$"#,
+    #"(?:언제|뭐|무엇|어디|누구|몇\s*시|며칠|몇\s*일)(?:야|이야|예요|에요|이에요|인가|인가요|입니까|지|이지|니|이니|더라|였지|였더라)?[\s?!.~]*$"#,
+    #"(?:언제|뭐|무엇|어디|누구|몇\s*시|며칠|몇\s*일).*\?\s*$"#,
+  ].joined(separator: "|")
+  /// What follows a verb that is still asked for in such a sentence:
+  /// "추가해 줄 수 있어?", "만들 수 있어?", "추가해 줘, 그리고 내일 뭐 있어?".
+  private static let requestAfterVerb = [
+    #"^\s*수\s*(?:가|는|도)?\s*[있없]"#,
+    #"^.{0,8}[할줄들울앨꿀칠될]\s*수\s*(?:가|는|도)?\s*[있없]"#,
+    #"^(?:해|어|하고)?\s*(?:좀\s*)?(?:줘|주세|주시|주실|줄래|놔|둬|싶)"#,
+  ].joined(separator: "|")
+
   /// Whether one of the verbs is asked for, and whether one was refused.
   private static func requestedVerb(in command: String, _ verbs: [String]) -> (requested: Bool, refused: Bool) {
     // Typographic apostrophes (don’t) must match the ASCII form.
     let command = command.replacingOccurrences(of: "\u{2019}", with: "'")
+    let asksAboutEvents = command.range(of: questionEnding, options: .regularExpression) != nil
+    func isEnglishLetter(_ character: Character?) -> Bool {
+      character.map { $0.isASCII && $0.isLetter } ?? false
+    }
     var refused = false
     for verb in verbs {
+      let isEnglish = isEnglishLetter(verb.first)
       var searchRange = command.startIndex..<command.endIndex
       while let found = command.range(of: verb, range: searchRange) {
         searchRange = found.upperBound..<command.endIndex
@@ -3798,9 +3818,15 @@ enum DailySiriCommandClassifier {
             (verb == "등록" && after.hasPrefix("금")) {
           continue
         }
+        // "add" is not asked for in "address", nor "edit" in "credit".
+        if isEnglish, isEnglishLetter(before.last) || isEnglishLetter(after.first) { continue }
         if after.range(of: refusalAfterVerb, options: .regularExpression) != nil ||
             before.range(of: refusalBeforeVerb, options: .regularExpression) != nil {
           refused = true
+          continue
+        }
+        if !isEnglish, asksAboutEvents,
+           after.range(of: requestAfterVerb, options: .regularExpression) == nil {
           continue
         }
         return (true, refused)
