@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -651,13 +652,13 @@ Future<void> showTimetableClassDetails(
       blockedByRequiredUpdateIn(context)) {
     return;
   }
-  if (action == 'edit') {
-    await showClassEditor(context, store, course: course);
-    return;
-  }
   final key = action.startsWith('exam:') ? action.substring(5) : null;
   // The sheet may have stayed open while a sync merge changed the class.
   final latest = store.classes.where((c) => c.id == course.id).firstOrNull;
+  if (action == 'edit') {
+    if (latest != null) await showClassEditor(context, store, course: latest);
+    return;
+  }
   if (latest == null || (key != null && !latest.exams.containsKey(key))) {
     return;
   }
@@ -735,7 +736,11 @@ Future<void> showClassOccurrence(
   // The occurrence dialog may have stayed open while a release was found.
   if (blockedByRequiredUpdateIn(context)) return;
   if (action == 'edit') {
-    await showClassEditor(context, store, course: occurrence.course);
+    // A sync merge may have changed or deleted the class meanwhile.
+    final latest = store.classes
+        .where((c) => c.id == occurrence.course.id)
+        .firstOrNull;
+    if (latest != null) await showClassEditor(context, store, course: latest);
     return;
   }
   if (action != 'mode') return;
@@ -1410,14 +1415,33 @@ class _ClassEditorState extends State<_ClassEditor> {
     }
   }
 
+  /// [latest] with what the user did to each block since [opened]: a block
+  /// left alone keeps the change, or the removal, of the other device.
+  List<ClassMeeting> _mergedMeetings(
+    List<ClassMeeting> opened,
+    List<ClassMeeting> latest,
+  ) {
+    final before = {for (final m in opened) m.id: jsonEncode(m.toJson())};
+    final edited = {
+      for (final m in _meetings)
+        if (before[m.id] != jsonEncode(m.toJson())) m.id: m,
+    };
+    final removed = before.keys.toSet()..removeAll(_meetings.map((m) => m.id));
+    return [
+      for (final m in latest)
+        if (!removed.contains(m.id)) edited.remove(m.id) ?? m,
+      ...edited.values,
+    ];
+  }
+
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     final previous = widget.course;
     final editing = previous != null && !widget.isNew;
     // The editor copied the course when it opened. A sync merge may have
-    // changed or deleted it since, so occurrence changes are read from the
-    // store at save time and a deleted course is not written back.
+    // changed or deleted it since, so what the user did not touch is read from
+    // the store at save time and a deleted course is not written back.
     TimetableClass? stored() => editing
         ? widget.store.classes.where((c) => c.id == previous.id).firstOrNull
         : previous;
@@ -1430,10 +1454,13 @@ class _ClassEditorState extends State<_ClassEditor> {
       setState(() => _busy = false);
     }
 
-    final ids = _meetings.map((m) => m.id).toSet();
     final earlier = storedOverrides();
     if (earlier == null) return reportDeleted();
-    var kept = occurrenceOverridesForMeetings(_meetings, earlier);
+    var meetings = editing
+        ? _mergedMeetings(previous.meetings, stored()!.meetings)
+        : _meetings;
+    final ids = meetings.map((m) => m.id).toSet();
+    var kept = occurrenceOverridesForMeetings(meetings, earlier);
     // Changes of blocks that still exist but whose weekday moved can no longer
     // apply; ask before dropping them (removed blocks drop theirs as before).
     final lost = earlier.keys.where(
@@ -1469,25 +1496,36 @@ class _ClassEditorState extends State<_ClassEditor> {
       // The store may have merged again while the question was open.
       final latest = storedOverrides();
       if (latest == null) return reportDeleted();
-      kept = occurrenceOverridesForMeetings(_meetings, latest);
+      if (editing) {
+        meetings = _mergedMeetings(previous.meetings, stored()!.meetings);
+      }
+      kept = occurrenceOverridesForMeetings(meetings, latest);
     }
+    final base = stored();
+    // The other device's value stays unless the user changed that field here.
+    T changed<T>(T opened, T edited, T latest) =>
+        editing && edited == opened ? latest : edited;
     final course = TimetableClass(
       id: previous?.id ?? const Uuid().v4(),
-      title: _title.text.trim(),
-      meetings: _meetings,
-      academicYear: previous?.academicYear ?? widget.store.activeYear,
-      semester: previous?.semester ?? widget.store.activeSemester,
-      professor: _professor.text.trim(),
-      note: _note.text.trim(),
-      colorValue: _color,
-      defaultMode: _mode,
-      sourceType: previous?.sourceType ?? 'manual',
-      sourceId: previous?.sourceId,
-      period: previous?.period,
+      title: changed(previous?.title, _title.text, base?.title)!.trim(),
+      meetings: meetings,
+      academicYear: base?.academicYear ?? widget.store.activeYear,
+      semester: base?.semester ?? widget.store.activeSemester,
+      professor: changed(
+        previous?.professor,
+        _professor.text,
+        base?.professor,
+      )!.trim(),
+      note: changed(previous?.note, _note.text, base?.note)!.trim(),
+      colorValue: changed(previous?.colorValue, _color, base?.colorValue)!,
+      defaultMode: changed(previous?.defaultMode, _mode, base?.defaultMode)!,
+      sourceType: base?.sourceType ?? 'manual',
+      sourceId: base?.sourceId,
+      period: base?.period,
       overrides: kept,
       // Exams survive a moved or removed block as exams that replace nothing.
       // Exams of a moved or removed block then replace nothing; their keys stay.
-      exams: stored()?.exams ?? const {},
+      exams: base?.exams ?? const {},
     );
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;
