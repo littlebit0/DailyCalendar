@@ -167,12 +167,15 @@ class CalendarImportService {
                   minute: settings.allDayReminderMinute,
                 )
               : external.reminderMinutesBeforeList,
-          recurrence: importedRecurrence(
-            external.recurrenceRule,
-            startAt: external.startAt,
-            allDay: external.allDay,
-            timeZone: external.timeZone,
-          ).copyWith(excludedDates: external.excludedDates),
+          recurrence: keepingSourceOccurrences(
+            importedRecurrence(
+              external.recurrenceRule,
+              startAt: external.startAt,
+              allDay: external.allDay,
+              timeZone: external.timeZone,
+            ).copyWith(excludedDates: external.excludedDates),
+            external,
+          ),
           createdAt: now,
           updatedAt: now,
           deviceId: deviceId,
