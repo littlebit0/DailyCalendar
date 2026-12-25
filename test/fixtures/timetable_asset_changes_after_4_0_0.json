@@ -252,16 +252,16 @@
     "reason": "2026-11-23 사용자 결정: 폐강 표기 강좌 216건을 공식 원문에서 다시 넣음"
   },
   "assets/timetable/yonsei-international-2026-2.json": {
-    "sha256": "4a8eb6a0acfd542b11728846c08aea49273a71f8a9de3a54485f2b155f42e289",
-    "reason": "2026-11-23: 중첩 괄호 강의실 이름 보존"
+    "sha256": "01eb1f33783eb52fe3b432086b92c3f9b8efae40c0bf2635574172987e4ff442",
+    "reason": "2026-11-23: 중첩 괄호 강의실 이름 보존; 강의실이 모두 동영상인 보류 강좌를 시간 미정으로 바꿈(#1525)"
   },
   "assets/timetable/yonsei-mirae-2026-2.json": {
-    "sha256": "9937fcc7aba92cff595caecb3a48b97bdb924d0d82e44e9884552946137ff89a",
-    "reason": "2026-11-23: 중첩 괄호 강의실 이름 보존; 원문에 있는 요일이 빠져 있던 강좌를 공식 요일·시각으로 채움(#1521)"
+    "sha256": "0ed471d8bc69c461c4b3105b9aa328501a0fd9a5f7ca4a8d5263af162956d2fb",
+    "reason": "2026-11-23: 중첩 괄호 강의실 이름 보존; 원문에 있는 요일이 빠져 있던 강좌를 공식 요일·시각으로 채움(#1521); 강의실이 모두 동영상인 보류 강좌를 시간 미정으로 바꿈(#1525)"
   },
   "assets/timetable/yonsei-sinchon-2026-2.json": {
-    "sha256": "966d62cdd2f22cbcfb9809358dc54dbbc28037cd0f397480ecec8d906946da0c",
-    "reason": "2026-11-23: 중첩 괄호 강의실 이름 보존"
+    "sha256": "cfdca7c7551059cc71e3d4aefd32386fce8a6b83ad872998034c5b684be44f0e",
+    "reason": "2026-11-23: 중첩 괄호 강의실 이름 보존; 강의실이 모두 동영상인 보류 강좌를 시간 미정으로 바꿈(#1525)"
   },
   "assets/timetable/yonsei-unknown-2026-2.json": {
     "sha256": "d170bbec4f8f283d0d321db37d27b490abbce1298608c362bc3ff274a2a68417",
