@@ -21,8 +21,11 @@ void main() {
     // the past one is among the nearest six; ten days on, it no longer is and
     // the seventh target has taken its place.
     final events = [
-      _event(id: 'past', title: 'past', startAt: DateTime(2026, 9, 28, 9))
-          .copyWith(showDday: true),
+      _event(
+        id: 'past',
+        title: 'past',
+        startAt: DateTime(2026, 9, 28, 9),
+      ).copyWith(showDday: true),
       for (var i = 0; i < 6; i++)
         _event(
           id: 'later-$i',
@@ -85,7 +88,9 @@ void main() {
     // Each cached day carries its own D-day list, measured from that day.
     final remainingOn = {
       for (final view in views)
-        view['date']: (view['ddays'] as List).cast<Map>().single['daysRemaining'],
+        view['date']: (view['ddays'] as List)
+            .cast<Map>()
+            .single['daysRemaining'],
     };
     expect(remainingOn['2026-10-31'], 10);
     expect(remainingOn['2026-11-01'], 9);
@@ -235,6 +240,41 @@ void main() {
     expect(
       (snapshot['todayEvents'] as List).cast<Map>().map((e) => e['eventId']),
       ['shift'],
+    );
+    // The Lock Screen widgets read the last day from here (#1421).
+    expect(
+      {
+        for (final event in (snapshot['scheduleEvents'] as List).cast<Map>())
+          event['eventId']: event['displayEndAt'],
+      },
+      {
+        'shift': DateTime(2026, 10, 31).millisecondsSinceEpoch,
+        'party': DateTime(2026, 10, 30).millisecondsSinceEpoch,
+      },
+    );
+  });
+
+  test('the schedule list puts holidays first (#1421)', () {
+    final early = _event(
+      id: 'early',
+      title: 'All day',
+      startAt: DateTime(2026, 12, 24),
+    ).copyWith(allDay: true, endAt: DateTime(2026, 12, 26));
+    final holiday = _event(
+      id: 'holiday',
+      title: 'Holiday',
+      startAt: DateTime(2026, 12, 25),
+    ).copyWith(allDay: true, endAt: DateTime(2026, 12, 26), holiday: true);
+    final snapshot = CalendarWidgetSnapshotBuilder.build(
+      now: DateTime(2026, 12, 25, 9),
+      settings: AppSettings(language: AppLanguage.korean),
+      gridStart: DateTime(2026, 11, 29),
+      monthEvents: [early, holiday],
+      allEvents: const [],
+    );
+    expect(
+      (snapshot['scheduleEvents'] as List).cast<Map>().map((e) => e['id']),
+      ['holiday', 'early'],
     );
   });
 
