@@ -1273,6 +1273,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       acknowledged: acknowledged,
       findEvent: repository.findById,
       notificationService: ref.read(notificationServiceProvider),
+      alarmService: ref.read(alarmServiceProvider),
     );
     if (appliedNow.isNotEmpty) {
       try {
