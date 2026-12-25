@@ -433,6 +433,11 @@
 - NOT verified: real iPhone and Mac Password AutoFill selection (suggestion shown, saved account filled, "save password" prompt behaviour) — needs a device run on iOS and macOS before release. Android/Windows/Linux autofill behaviour also unverified. Unit/widget tests only check hints and the group.
 - Remaining Apple acceptance checks: (1) iPhone and Mac show a saved ID/password suggestion on the LMS settings form; (2) accepting it fills both fields without exposing them in logs; (3) cancelling the form does not save credentials; (4) the stored-account auto-login and its pause state still work afterwards.
 
+## #1539 Android 지도 앱 고르는 창 — 2026-12-25
+
+- 카카오맵과 네이버지도가 모두 있으면 메시지(주소)가 앱 목록을 가려 고를 수 없었다. 주소를 창 제목으로 옮겨 목록이 나온다. 닫았을 때와 앱이 하나이거나 없을 때는 그대로다.
+- `MapChooserTest`(Robolectric)는 CI에서 돈다. 실제 기기(삼성 포함)는 확인하지 못했다. 문구 번역은 #1419.
+
 ## Workspace paths - 2026-10-15
 
 - Canonical repo: `~/Documents/Codex/DailyCalendar`. Previous long repo path no longer exists.
