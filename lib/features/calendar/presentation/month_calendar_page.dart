@@ -5083,28 +5083,13 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
   switch (scope) {
     case _RecurringDragScope.onlyThis:
     case _RecurringDragScope.future:
-      Future<RecurringMoveResult> move() =>
-          commandService.moveRecurringOccurrence(
-            occurrence: occurrence,
-            targetStart: targetStart,
-            scope: scope == _RecurringDragScope.onlyThis
-                ? RecurringMoveScope.onlyThis
-                : RecurringMoveScope.future,
-          );
-      final result = await move();
-      if (result.followUpFailed && ref.context.mounted) {
-        ScaffoldMessenger.of(ref.context).showSnackBar(
-          SnackBar(
-            content: Text(ref.context.tr('일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.')),
-            action: SnackBarAction(
-              label: ref.context.tr('다시 시도'),
-              onPressed: () async {
-                await move();
-              },
-            ),
-          ),
-        );
-      }
+      final result = await commandService.moveRecurringOccurrence(
+        occurrence: occurrence,
+        targetStart: targetStart,
+        scope: scope == _RecurringDragScope.onlyThis
+            ? RecurringMoveScope.onlyThis
+            : RecurringMoveScope.future,
+      );
       final created = result.event;
       return created.recurrence.isRepeating
           ? created.copyWith(

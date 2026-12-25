@@ -460,7 +460,6 @@ class EventCommandService {
     final now = _clock.now();
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
-    CalendarEvent? savedSource;
     CalendarEvent? moved;
     bool available = false;
     _requireWritable();
@@ -474,6 +473,19 @@ class EventCommandService {
         occurrence.startAt,
         next: _isAvailable(stored, occurrence.startAt),
       );
+      // Journaled before the write, as in save (#1356).
+      for (final (id, event) in [
+        (occurrence.id, stored),
+        (movedId, occurrence),
+      ]) {
+        if (event == null) continue;
+        await _settingsRepository.stageEventFollowUp(
+          id,
+          _uuid.v4(),
+          event.reminderMinutesBeforeList,
+        );
+      }
+      _requireWritable();
       final placeholder = occurrence.copyWith(
         id: movedId,
         clearOccurrenceId: true,
@@ -487,8 +499,7 @@ class EventCommandService {
             if (latest != null && latest.isDeleted && _isCurrentOwner(latest)) {
               // Moving the last occurrences away deletes the series (#1347), so
               // a retry finds it deleted; the detached row resolves it below.
-              source = savedSource = latest;
-              return latest;
+              return source = latest;
             }
             if (latest == null ||
                 !calendarEventCanMove(latest) ||
@@ -499,10 +510,9 @@ class EventCommandService {
             source = latest;
             available = _hasOccurrenceAt(latest, occurrence.startAt);
             if (!available) {
-              savedSource = latest;
               return latest; // A retry is resolved by the detached row.
             }
-            return savedSource = _keptOrDeleted(
+            return _keptOrDeleted(
               latest,
               scope == RecurringMoveScope.onlyThis
                   ? recurringSeriesWithout(latest, occurrence.startAt)
@@ -560,67 +570,11 @@ class EventCommandService {
         },
       );
     });
-    // All local writes have committed. Attempt independent effects even when one
-    // fails; pending DB rows remain available to the normal sync/startup recovery.
-    final sourceDeleted = savedSource?.isDeleted ?? false;
-    var cleaned = true;
-    if (sourceDeleted) {
-      // The same recoverable cleanup as delete: reminder, alarm, tombstone.
-      try {
-        await _settingsRepository.stageEventFollowUp(
-          savedSource!.id,
-          _uuid.v4(),
-          source!.reminderMinutesBeforeList,
-        );
-        cleaned = await retryPendingFollowUps();
-      } on Object {
-        cleaned = false;
-      }
-    }
-    final result = await _finishRecurringChange(
-      [if (!sourceDeleted) ?savedSource, moved!],
-      moved!,
-      previous: source,
-    );
     return RecurringMoveResult(
-      result.event,
-      followUpFailed: result.followUpFailed || !cleaned,
+      moved!,
+      followUpFailed: !await retryPendingFollowUps(),
     );
   }
-
-  Future<RecurringMoveResult> _finishRecurringChange(
-    List<CalendarEvent> events,
-    CalendarEvent moved, {
-    CalendarEvent? previous,
-  }) => _serializeRecurringEffects(() async {
-    var failed = false;
-    Future<void> attempt(Future<void> Function() effect) async {
-      try {
-        await effect();
-      } on Object {
-        failed = true;
-      }
-    }
-
-    for (final committed in events) {
-      final event = await _repository.findById(committed.id);
-      if (event == null || event.isDeleted || !_isCurrentOwner(event)) continue;
-      await attempt(() async {
-        await _notificationService.cancelEventReminder(
-          event.id,
-          reminderMinutesBeforeList: _combinedReminderMinutes(previous, event),
-        );
-        await _notificationService.scheduleEventReminder(event);
-      });
-      await attempt(() async {
-        await _alarmService.scheduleEventAlarm(event);
-      });
-      await attempt(() => _syncService.queueEventUpsert(event));
-    }
-    await attempt(_rescheduleMorningBriefingIfNeeded);
-    await attempt(_refreshWidgets);
-    return RecurringMoveResult(moved, followUpFailed: failed);
-  });
 
   Future<RecurringMoveResult> editRecurringOccurrence({
     required CalendarEvent occurrence,
@@ -637,8 +591,14 @@ class EventCommandService {
         draft: draft,
       );
     }
-    CalendarEvent? previous;
     CalendarEvent? saved;
+    _requireWritable();
+    final stored = await _repository.findById(occurrence.id);
+    await _settingsRepository.stageEventFollowUp(
+      occurrence.id,
+      _uuid.v4(),
+      (stored ?? occurrence).reminderMinutesBeforeList,
+    );
     _requireWritable();
     await _repository.mergeRestoredEventsAtomically(
       [occurrence],
@@ -651,7 +611,6 @@ class EventCommandService {
             !_isCurrentOwner(latest)) {
           throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
         }
-        previous = latest;
         saved = applyRecurringEventDraft(
           latest: latest,
           occurrence: occurrence,
@@ -661,7 +620,10 @@ class EventCommandService {
         return saved!;
       },
     );
-    return _finishRecurringChange([saved!], saved!, previous: previous);
+    return RecurringMoveResult(
+      saved!,
+      followUpFailed: !await retryPendingFollowUps(),
+    );
   }
 
   /// Returns the event that now carries the completion. For one occurrence of
