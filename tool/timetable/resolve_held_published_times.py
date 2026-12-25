@@ -34,6 +34,10 @@ import importlib.util
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ROOT = Path('assets/timetable')
 # Suspended universities keep their datasets out of the app bundle.
@@ -410,7 +414,7 @@ def process(name, timed=None, note=None, replacement='', path=None, rule_from=No
         if note:
             strip_note(course, note, replacement)
     counts = recount(data)
-    path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(path, data)
     print(name, changed, counts)
 
 
