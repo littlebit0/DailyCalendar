@@ -471,6 +471,11 @@
 - Include intertwined earlier issue implementations/dependencies in commit; preserve concurrent Dot awareness and unrelated deployment/policy/receiver files. Upstream vendored whitespace/CRLF is retained, not treated as changed product failure. Review: docs/reviews/PRIORITY11_CHECKPOINT_2026-10-16.md. Logs: work/priority11-onward-20261016/. No new university source work.
 
 
+## #1343 단축어 종일 일정의 끝 — 2026-12-25
+
+- 단축어·시그널에서 직접 고른 종일 끝 날짜는 마지막 날로 읽는다(`DailySiriDatabase.allDayEnd(including:)`). 말한 문장과 시스템 언어 모델이 준 끝은 이미 다음 날 0시이므로 다시 더하지 않는다.
+- 이미 저장된 일정은 바꾸지 않는다. 남은 실기 확인: 단축어 앱에서 추가·수정.
+
 ## #160 LMS ID label and Apple Password AutoFill — 2026-10-19 (PR #325)
 
 - Changed (shared Dart, all platforms): the LMS login field is labelled `ID`, the username/password fields sit in an `AutofillGroup` (hints username/password, `onDisposeAction` cancel), so the saved login can be reused through the system password manager. Existing stored accounts, pause/retry rules and the Keychain/secure-storage code paths are unchanged.
