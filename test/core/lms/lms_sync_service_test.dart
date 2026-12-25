@@ -46,11 +46,24 @@ class _Repository implements EventRepository {
   final events = <String, CalendarEvent>{};
   int saves = 0;
   bool failWrites = false;
+  int listings = 0;
+  final lookups = <String>[];
+
+  /// Runs before a single row is read, like an editor save in between.
+  void Function(String id)? beforeFind;
   @override
-  Future<List<CalendarEvent>> allEventsForSync() async =>
-      events.values.toList();
+  Future<List<CalendarEvent>> allEventsForSync() async {
+    listings++;
+    return events.values.toList();
+  }
+
   @override
-  Future<CalendarEvent?> findById(String id) async => events[id];
+  Future<CalendarEvent?> findById(String id) async {
+    lookups.add(id);
+    beforeFind?.call(id);
+    return events[id];
+  }
+
   @override
   Future<void> save(CalendarEvent event) async {
     if (failWrites) throw StateError('test write failure');
@@ -929,6 +942,56 @@ void main() {
       },
     );
   }
+
+  test('only events outside the configured category are read again', () async {
+    const category = EventCategory(
+      id: 'study',
+      label: '학업',
+      colorValue: 0xff228844,
+    );
+    await h.settings.save(
+      h.settings.load().copyWith(categories: [EventCategory.basic, category]),
+    );
+    await h.settings.saveAcademicProfile(
+      const AcademicProfile(
+        universityId: 'institution:academyinfo:0000117',
+        universityName: '상명대학교',
+        schoolKind: 'fourYear',
+        lmsCategoryId: 'study',
+      ),
+      expectedGoogleEmail: 'student@example.com',
+    );
+    await h.service.refresh();
+    expect(h.repository.events, hasLength(3));
+
+    h.repository.listings = 0;
+    h.repository.lookups.clear();
+    final saves = h.repository.saves;
+    await h.service.applyConfiguredCategory();
+    expect(h.repository.listings, 1);
+    expect(h.repository.lookups, isEmpty);
+    expect(h.repository.saves, saves);
+
+    final outdated = h.repository.events.values.first;
+    h.repository.events[outdated.id] = outdated.copyWith(
+      category: EventCategory.basic,
+      colorValue: EventCategory.basic.colorValue,
+    );
+    // The user edits the memo while the category is being checked.
+    h.repository.beforeFind = (id) {
+      h.repository.beforeFind = null;
+      h.repository.events[id] = h.repository.events[id]!.copyWith(
+        memo: '확인 중에 쓴 메모',
+      );
+    };
+    await h.service.applyConfiguredCategory();
+    expect(h.repository.lookups.toSet(), {outdated.id});
+    expect(h.repository.saves, saves + 1);
+    final updated = h.repository.events[outdated.id]!;
+    expect(updated.category.id, 'study');
+    expect(updated.colorValue, category.colorValue);
+    expect(updated.memo, '확인 중에 쓴 메모');
+  });
 
   test(
     'withdrawn submission clears completion while unknown state preserves personal completion',

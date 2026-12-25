@@ -917,16 +917,25 @@ class LmsSyncService extends ChangeNotifier {
             owner &&
         _settings.load().academicProfile?.timetableUniversity == school;
     bool valid() => !(_blocked?.call() ?? false) && validAccount();
+    bool matches(CalendarEvent event, EventCategory category) =>
+        event.category.id == category.id &&
+        event.category.label == category.label &&
+        event.colorValue == category.colorValue;
     if (!valid()) return;
     final events = await _repository.allEventsForSync();
-    if (!valid()) return;
+    final wanted = _configuredCategory();
+    if (!valid() || wanted == null) return;
+    final outdated = [
+      for (final event in events)
+        if (!event.isDeleted &&
+            event.lms?.ownerId == owner &&
+            event.lms?.schoolId == school &&
+            !matches(event, wanted))
+          event,
+    ];
+    if (outdated.isEmpty) return;
     await _commands.importBatch(
-      events.where(
-        (e) =>
-            !e.isDeleted &&
-            e.lms?.ownerId == owner &&
-            e.lms?.schoolId == school,
-      ),
+      outdated,
       isCurrent: validAccount,
       lmsCategory: _configuredCategory,
       preserveLmsSource: true,
@@ -941,11 +950,7 @@ class LmsSyncService extends ChangeNotifier {
             latest.lms?.schoolId != school) {
           return null;
         }
-        if (latest.category.id == category.id &&
-            latest.category.label == category.label &&
-            latest.colorValue == category.colorValue) {
-          return null;
-        }
+        if (matches(latest, category)) return null;
         return latest.copyWith(
           category: category,
           colorValue: category.colorValue,
