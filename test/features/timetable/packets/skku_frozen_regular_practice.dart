@@ -100,7 +100,7 @@ void main() {
       expect(count, 52);
     },
   );
-  test('2780 otherwhole and1777 priorwhole48975 plans preserved', () {
+  test('2780 otherwhole and1788 priorwhole49215 plans preserved', () {
     var unchanged = 0, oldscheduled = 0, oldplans = 0;
     for (final dataset in bases.values) {
       for (final b in dataset['courses']) {

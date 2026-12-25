@@ -88,7 +88,7 @@ void main() {
       expect(conflict['withdrawnUnprojectedProposedSchedules'], hasLength(6));
     },
   );
-  test('2776 otherwhole and1777 priorwhole48975 plans preserved', () {
+  test('2776 otherwhole and1773 priorwhole48951 plans preserved', () {
     var unchanged = 0, oldscheduled = 0, oldplans = 0;
     for (final dataset in bases.values) {
       for (final b in dataset['courses']) {
