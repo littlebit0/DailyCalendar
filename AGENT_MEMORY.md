@@ -463,6 +463,11 @@
 - Combined391 tests passed. Narrow corrections: auth66, secure-store11, migration46 (overlapping); PIN save-failure UI default1 passed; Windows1 passed in lock-windows-correction.log after correcting test debug-platform cleanup timing. Final affected static checks clean; iOS arm64 simulator native build succeeded after existing CocoaPods environment and explicit architecture selection. No native login/storage-fault/process-kill/Siri/Windows/Linux/remote-CI acceptance; no installable final artifact claim.
 - Details and logs: docs/reviews/ISSUES_113_131_132_172_2026-10-16.md; work/issues-113-131-132-172-20261016/. No university source/support/classification changes.
 
+## #1566 Linux 업데이트 기준을 APT 저장소로 — 2026-12-25
+
+- 편집 제한에 쓰는 버전을 Linux만 APT 채널의 `Packages`(자기 아키텍처의 가장 높은 버전)에서 읽는다(`UpdateSource.apt`). GitHub 릴리스 기준은 Windows만 쓴다. 이미 배포된 Linux 버전은 계속 GitHub 기준이다.
+- 배포 시간(재검사 20~47분)은 줄이지 않았다. 실제 Linux에서 새 릴리스 직후 편집되는지 확인할 것.
+
 ## 전체 오픈 이슈 우선순위 — 2026-10-16
 
 - 사용자 요청으로 #200/#217/#218/#202/#236 completed 처리. 뒤 두 건은 미커밋·미배포. 원격 상태 확인.

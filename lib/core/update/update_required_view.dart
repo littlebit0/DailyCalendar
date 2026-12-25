@@ -14,7 +14,8 @@ final _releasePage = Uri.parse(
 );
 
 /// Opens where this platform's update comes from: the App Store page from the
-/// last lookup, Play (app first, then web), or the GitHub release.
+/// last lookup, Play (app first, then web), or the GitHub release, which also
+/// has the Linux packages.
 Future<void> _openUpdatePage() async {
   final pages = <Uri>[];
   switch (updateSourceFor(defaultTargetPlatform)) {
@@ -31,6 +32,7 @@ Future<void> _openUpdatePage() async {
           'https://play.google.com/store/apps/details?id=com.littlebit0.dailycalendar',
         ),
       ]);
+    case UpdateSource.apt:
     case UpdateSource.github:
       pages.add(_releasePage);
   }

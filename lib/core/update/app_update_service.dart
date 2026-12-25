@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -46,6 +47,11 @@ class AppUpdateService {
 
   static final _latestReleaseUri = Uri.parse(
     'https://api.github.com/repos/littlebit0/DailyCalendar/releases/latest',
+  );
+
+  /// The index that packaging/linux/dailycalendar.sources points APT at.
+  static final _aptPackagesUri = Uri.parse(
+    'https://github.com/littlebit0/DailyCalendar/releases/download/linux-apt/Packages',
   );
 
   final http.Client _client;
@@ -122,6 +128,27 @@ class AppUpdateService {
         await preferences.setString(storeUrlKey, url);
       }
       return release.version;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The version the signed APT channel offers to this computer, or null when
+  /// it cannot be read. The channel is filled after the GitHub release is
+  /// published, so Linux is only restricted once APT can install the update.
+  Future<String?> aptVersion({String? architecture}) async {
+    try {
+      final response = await _client
+          .get(
+            _aptPackagesUri,
+            headers: const {'User-Agent': 'Daily-Update-Check'},
+          )
+          .timeout(releaseLookupTimeout);
+      if (response.statusCode != HttpStatus.ok) return null;
+      return parseAptVersion(
+        response.body,
+        architecture ?? (Abi.current() == Abi.linuxArm64 ? 'arm64' : 'amd64'),
+      );
     } on Object {
       return null;
     }
@@ -375,11 +402,12 @@ String windowsDeferredInstallScript({
 }
 
 /// Where this platform learns that the installed build is outdated.
-enum UpdateSource { appStore, play, github }
+enum UpdateSource { appStore, play, apt, github }
 
 UpdateSource updateSourceFor(TargetPlatform platform) => switch (platform) {
   TargetPlatform.iOS || TargetPlatform.macOS => UpdateSource.appStore,
   TargetPlatform.android => UpdateSource.play,
+  TargetPlatform.linux => UpdateSource.apt,
   _ => UpdateSource.github,
 };
 
@@ -412,6 +440,29 @@ List<Uri> appStoreAppPages(Uri web, TargetPlatform platform) => [
   final valid =
       url != null && url.scheme == 'https' && url.host == 'apps.apple.com';
   return (version: version, url: valid ? url.toString() : null);
+}
+
+/// The highest Daily version for [architecture] in an APT `Packages` index,
+/// without the package revision (`4.3.1-1` is `4.3.1`), or null.
+@visibleForTesting
+String? parseAptVersion(String packages, String architecture) {
+  String? newest;
+  for (final paragraph in packages.split(RegExp(r'\r?\n\s*\n'))) {
+    String? field(String name) => RegExp(
+      '^$name: *(.*?) *\r?\$',
+      multiLine: true,
+    ).firstMatch(paragraph)?.group(1);
+    if (field('Package') != 'dailycalendar' ||
+        field('Architecture') != architecture) {
+      continue;
+    }
+    final version = RegExp(
+      r'^(\d+\.\d+\.\d+)-\d+$',
+    ).firstMatch(field('Version') ?? '')?.group(1);
+    if (version == null) continue;
+    if (newest == null || isNewerVersion(version, newest)) newest = version;
+  }
+  return newest;
 }
 
 /// The Play versionCode to require, only when Play offers an update to this

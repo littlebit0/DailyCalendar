@@ -46,7 +46,8 @@ Future<Widget> _initializeApplication() async {
   final updates = AppUpdateService();
   Future<String> buildNumber() async =>
       (await PackageInfo.fromPlatform()).buildNumber;
-  // Store platforms wait for the reviewed store release; others follow GitHub.
+  // Store platforms wait for the reviewed store release and Linux for its APT
+  // channel; Windows installs from the GitHub release itself.
   final source = updateSourceFor(defaultTargetPlatform);
   final requirement = UpdateRequirementController(
     preferences: preferences,
@@ -58,6 +59,7 @@ Future<Widget> _initializeApplication() async {
       ),
       UpdateSource.play => () =>
           playRequiredVersionCode(installedVersionCode: buildNumber),
+      UpdateSource.apt => updates.aptVersion,
       UpdateSource.github => updates.latestReleaseVersion,
     },
     currentVersion: source == UpdateSource.play ? buildNumber : null,
