@@ -165,6 +165,9 @@ class GoogleDriveSyncService implements SyncService {
   final int _driveConcurrency;
   final ProductAnalytics _analytics;
   final Future<void> Function()? _onEventsChanged;
+
+  /// A sync changed a stored event since the briefing was last scheduled.
+  bool _briefingOutdated = false;
   final DateTime Function() _now;
   EventSyncMaintenance? get _maintenance =>
       _eventRepository is EventSyncMaintenance
@@ -1043,6 +1046,29 @@ class GoogleDriveSyncService implements SyncService {
       rethrow;
     } finally {
       _validateSyncSession = null;
+      // Also after a later step failed: the events are stored by then.
+      if (generation == _sessionGeneration && identity == _accountIdentity) {
+        await _updateBriefing();
+      }
+    }
+  }
+
+  /// The briefing's text is written when it is scheduled, so events received in
+  /// this sync need a new one. Best effort: a failure does not fail the sync,
+  /// and the next one tries again.
+  Future<void> _updateBriefing() async {
+    if (!_briefingOutdated) return;
+    try {
+      final settings = _settingsRepository.load();
+      if (settings.morningBriefingEnabled) {
+        await _notificationService.scheduleMorningBriefing(
+          hour: settings.morningBriefingHour,
+          minute: settings.morningBriefingMinute,
+        );
+      }
+      _briefingOutdated = false;
+    } on Object {
+      // Kept as outdated.
     }
   }
 
@@ -1315,6 +1341,7 @@ class GoogleDriveSyncService implements SyncService {
 
     final events = <CalendarEvent>[];
     final deletions = <EventDeletion>[];
+    final liveBefore = <String>{};
     final markers = {
       for (final item
           in await _maintenance?.deletionRecords() ?? <EventDeletion>[])
@@ -1324,6 +1351,7 @@ class GoogleDriveSyncService implements SyncService {
       final local = await _eventRepository.findById(record.id);
       _validateSyncSession?.call();
       if (local != null && !_canSyncEvent(local)) continue;
+      if (local != null && !local.isDeleted) liveBefore.add(local.id);
       final marker = markers[record.id];
       if (marker?.lmsOwnerId != null && !_canSyncDeletion(marker!)) continue;
       var event = record.event;
@@ -1381,6 +1409,12 @@ class GoogleDriveSyncService implements SyncService {
       _queuedEventIds.addAll(keptLocalEventIds);
       _queueChangeSync();
     }
+    final eventsChanged = mutations.any(
+      (mutation) =>
+          mutation.previous == null ||
+          !_sameEventSnapshot(mutation.previous!, mutation.current),
+    );
+    _briefingOutdated = _briefingOutdated || eventsChanged;
     await _applyRestoredEventSideEffects(mutations);
     for (final deletion in deletions) {
       _validateSyncSession?.call();
@@ -1388,6 +1422,8 @@ class GoogleDriveSyncService implements SyncService {
       final current = await _eventRepository.findById(deletion.id);
       _validateSyncSession?.call();
       if (current != null && !current.isDeleted) continue;
+      // A deletion record stays on Drive; only its first arrival is a change.
+      if (liveBefore.contains(deletion.id)) _briefingOutdated = true;
       try {
         await _notificationService.cancelEventReminder(deletion.id);
         await _alarmService.cancelEventAlarm(deletion.id);
@@ -1395,12 +1431,7 @@ class GoogleDriveSyncService implements SyncService {
         /* Reconciled again when notification services initialize. */
       }
     }
-    return deletions.isNotEmpty ||
-        mutations.any(
-          (mutation) =>
-              mutation.previous == null ||
-              !_sameEventSnapshot(mutation.previous!, mutation.current),
-        );
+    return deletions.isNotEmpty || eventsChanged;
   }
 
   Future<bool> _detectAndRestoreExternalChanges(
