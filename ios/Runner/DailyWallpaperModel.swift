@@ -119,7 +119,7 @@ struct DailyWallpaperEvent: Codable, Sendable {
           let nextMidnight = calendar.date(byAdding: .day, value: 1,
                                            to: calendar.startOfDay(for: start))
     else { return end }
-    return min(end, nextMidnight)
+    return min(end, calendar.startOfDay(for: nextMidnight))
   }
 }
 
@@ -194,20 +194,26 @@ struct DailyWallpaperMonth {
     calendar.firstWeekday = mondayFirst ? 2 : 1
     self.calendar = calendar
     today = calendar.startOfDay(for: now)
-    start = calendar.date(from: calendar.dateComponents([.year, .month], from: now))!
-    end = calendar.date(byAdding: .month, value: 1, to: start)!
+    // Where daylight saving starts at midnight a day begins at 01:00, and dates
+    // added to it would stay at 01:00, so each one goes to its own start (#1496).
+    func startOfDay(_ date: Date) -> Date { calendar.startOfDay(for: date) }
+    start = startOfDay(calendar.date(from: calendar.dateComponents([.year, .month], from: now))!)
+    end = startOfDay(calendar.date(byAdding: .month, value: 1, to: start)!)
     let offset = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
-    gridStart = calendar.date(byAdding: .day, value: -offset, to: start)!
+    gridStart = startOfDay(calendar.date(byAdding: .day, value: -offset, to: start)!)
     let count = calendar.range(of: .day, in: .month, for: start)!.count
     rows = (offset + count + 6) / 7
     let first = gridStart
-    days = (0..<(rows * 7)).map { calendar.date(byAdding: .day, value: $0, to: first)! }
+    days = (0..<(rows * 7)).map { startOfDay(calendar.date(byAdding: .day, value: $0, to: first)!) }
   }
 
   func segments(events: [DailyWallpaperEvent], row: Int) -> [Segment] {
     guard row >= 0 && row < rows else { return [] }
     let first = days[row * 7]
-    let afterLast = calendar.date(byAdding: .day, value: 7, to: first)!
+    let afterLast = calendar.startOfDay(for: calendar.date(byAdding: .day, value: 7, to: first)!)
+    // The cell whose day has begun by then; elapsed days would lose one when a
+    // day begins at 01:00.
+    func column(of date: Date) -> Int { days[(row * 7)..<(row * 7 + 7)].lastIndex { $0 <= date }! - row * 7 }
     let matching = events.filter { $0.start < min(afterLast, end) && $0.end > max(first, start) }
       .sorted {
         // Holidays hold the top lanes of their days, as in the app (#1300).
@@ -222,13 +228,12 @@ struct DailyWallpaperMonth {
       let visibleStart = max(first, max(start, calendar.startOfDay(for: event.start)))
       let visibleEnd = min(afterLast, min(end, event.end))
       guard visibleEnd > visibleStart else { return nil }
-      let column = calendar.dateComponents([.day], from: first, to: visibleStart).day!
-      let lastDay = calendar.startOfDay(for: visibleEnd.addingTimeInterval(-0.001))
-      let lastColumn = calendar.dateComponents([.day], from: first, to: lastDay).day!
-      let range = column...lastColumn
+      let startColumn = column(of: visibleStart)
+      let lastColumn = column(of: visibleEnd.addingTimeInterval(-0.001))
+      let range = startColumn...lastColumn
       let lane = lanes.firstIndex(where: { $0.allSatisfy { !$0.overlaps(range) } }) ?? lanes.count
       if lane == lanes.count { lanes.append([range]) } else { lanes[lane].append(range) }
-      return Segment(event: event, startColumn: column, endColumn: lastColumn, lane: lane)
+      return Segment(event: event, startColumn: startColumn, endColumn: lastColumn, lane: lane)
     }
   }
 }

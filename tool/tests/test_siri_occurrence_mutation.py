@@ -38,6 +38,7 @@ class SiriOccurrenceMutationTest(unittest.TestCase):
             self.assertIn('Siri recurrence detail fixtures passed', result.stdout)
             self.assertIn('Siri entire-series edit fixtures passed', result.stdout)
             self.assertIn('Siri all-day daylight saving checks passed', result.stdout)
+            self.assertIn('Siri midnight daylight saving checks passed', result.stdout)
             self.assertIn('Siri until-day inclusion checks passed', result.stdout)
             self.assertIn('Siri device calendar checks passed', result.stdout)
             self.assertIn('Siri D-day checks passed', result.stdout)
