@@ -733,6 +733,11 @@
 - Added synthetic incremental letters/digits/special characters/Korean/whitespace test through actual dialog → mocked secure store → fake login driver.27 unique relevant tests pass (combined26pass/1 UI fixture focus failure; narrow2 UI tests then passed). Changed-scope analyzer clean. School form selectors/doLogin rechecked through anonymous HTTPS only, no authentication or token retained. Live Mac typing, real Keychain and SSO success remain unverified.
 - User later confirms input was English and BOTH typing and login became normal. Recovery predates patch live acceptance; root cause unresolved and no claim patch caused recovery. User authorized fake input/cancel; observed existing app, attempted configure while automatic sync busy, then observed calendar; no fake string entered, credentials saved or login initiated. Stopped after user confirms normal login. Mac profile/AOT build and canonical in-place update verified; unchanged identity/team/keychain entitlements and source-built-installed assets/signatures; generated duplicate removed, no launch/restart. Evidence `work/lms-password-input-fix-20261012/`; backup `/private/tmp/daily-test-before-lms-password-input-fix-20261012.tar.gz`.
 
+## #1496 자정에 서머타임이 시작되는 지역 — 2026-12-25
+
+- 산티아고·아바나·베이루트에서는 서머타임 첫날이 01:00에 시작한다. Swift에서 날짜 차이는 `DailySiriCalendar.days`로 세고, 하루의 시작에 날짜를 더한 뒤에는 `startOfDay`로 다시 맞춘다.
+- `tool/tests/test_wallpaper_model.py`가 macOS CI에서 배경화면 모델을 검사한다. Linux에서는 CoreGraphics가 없어 건너뛴다.
+
 ## Device-only LMS automatic login — Mac updated 2026-10-12
 
 - User approved saving LMS username/password ONLY in each device's secure storage, sharing imported schedules through existing Google Drive event sync, and checking session at every Daily launch before automatic login if expired. UI must state automatic login applies only on that device and may log out LMS sessions on other devices/browsers. Independent Coursemos mobile-token research remains deferred; this is ordinary school SSO credential renewal, not mobile-token equivalence or a guaranteed longer session lifetime.
