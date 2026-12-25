@@ -654,6 +654,10 @@
 - 이 기기에서 일정을 바꿀 때 수정 시각은 `nextEventChange(latest, now)`로 적어요(#1433). 받은 시각이 미래이면 그 바로 뒤가 돼요. 일반 설정은 `recordChanges`가 항목마다 같은 일을 해요. 새 저장 경로도 현재 시각을 그대로 적지 마세요.
 - Siri(Swift)는 초 단위 열이라 `nextUpdatedAt` SQL로 1초 뒤를 적어요. 시간표 동기화 문서는 바꾸지 않았어요.
 
+## #1356 반복 일정의 수정·이동 뒤 실패한 알림·동기화도 자동으로 다시 시도 — 2026-12-25
+
+- 반복 일정의 이동·수정도 `stageEventFollowUp`과 `retryPendingFollowUps`를 써요(#1356). `_finishRecurringChange`와 화면별 실패 안내는 없앴고, 실패 안내와 '다시 시도'는 `daily_app.dart`의 공통 안내 한 곳에서만 나와요.
+
 ## Completion strikes and college/department filters — Mac updated 2026-10-12
 
 - Latest user correction applied: BOTH actual opening departments and official department/curriculum-query associations qualify for department filtering. College single selection is ONLY source-proven direct college openings, never all child courses or an ancestor embedded in a composite heading. Unknown colleges are not invented; source-confirmed departments remain flat. Selector hidden where no direct college offerings exist. No expansion outside these organization/filter sources.
