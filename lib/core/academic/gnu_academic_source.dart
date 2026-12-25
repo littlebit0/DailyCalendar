@@ -114,7 +114,8 @@ class GnuAcademicSource implements AcademicSource {
     if (events.isEmpty) {
       throw const FormatException('No GNU undergraduate calendar');
     }
-    return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
+    return withoutRepeatedRows(events.values)
+      ..sort((a, b) => a.start.compareTo(b.start));
   }
 
   @override

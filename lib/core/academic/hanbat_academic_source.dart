@@ -133,7 +133,7 @@ class HanbatAcademicSource implements AcademicSource {
     if (events.isEmpty) {
       throw const FormatException('Empty Hanbat academic year');
     }
-    return events.values.toList();
+    return withoutRepeatedRows(events.values);
   }
 
   @override

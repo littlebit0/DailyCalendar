@@ -121,7 +121,8 @@ class KnuAcademicSource implements AcademicSource {
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete KNU annual calendar');
     }
-    return events..sort((a, b) => a.start.compareTo(b.start));
+    return withoutRepeatedRows(events)
+      ..sort((a, b) => a.start.compareTo(b.start));
   }
 
   static String _title(String text, RegExp singleDate) {

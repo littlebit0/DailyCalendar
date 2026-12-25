@@ -70,6 +70,17 @@ void checkAcademicResponse(http.Response response) {
   }
 }
 
+/// Keeps the first of the rows a school published twice with the same title
+/// and period. Call it after IDs are assigned, so a dropped row still uses up
+/// its number and the IDs after it stay as they were.
+List<AcademicEvent> withoutRepeatedRows(Iterable<AcademicEvent> events) {
+  final published = <(String, DateTime, DateTime)>{};
+  return [
+    for (final event in events)
+      if (published.add((event.title, event.start, event.end))) event,
+  ];
+}
+
 /// Builds date-only events for [year] with stable title/occurrence IDs.
 List<AcademicEvent> academicCalendarEvents(
   List<AcademicCalendarRecord> records,

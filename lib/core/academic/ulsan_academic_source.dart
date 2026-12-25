@@ -130,7 +130,7 @@ class UlsanAcademicSource implements AcademicSource {
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete Ulsan calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override

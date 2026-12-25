@@ -130,7 +130,7 @@ class KmuAcademicSource implements AcademicSource {
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete KMU calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override

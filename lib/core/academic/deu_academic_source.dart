@@ -136,7 +136,7 @@ class DeuAcademicSource implements AcademicSource {
     if (semesters.length != 2 || events.isEmpty || unpublished != 0) {
       throw const FormatException('Incomplete DEU calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override

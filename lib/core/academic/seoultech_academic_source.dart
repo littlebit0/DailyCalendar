@@ -148,7 +148,7 @@ class SeoultechAcademicSource implements AcademicSource {
     if (events.isEmpty) {
       throw const FormatException('No published Seoultech semester');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override
