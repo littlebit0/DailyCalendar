@@ -786,6 +786,10 @@ Read the [single canonical handoff](docs/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.
 - Full suite ran once: **1743PASS/90FAIL/1skip**. Latest correction rechecks:57-file scope99PASS/21FAIL, additional3 files4PASS/1FAIL. **October10 historical22 failures in17 files were resolved October11**, see current source-validation section; original logs retained. Historical whole-object assertions retain immutable sources; current packaged tests remain current. Do not claim full support/validation complete.
 - Analyzer initial1 interpolation info fixed; narrowed file and changed timetable-test scope clean. Mac152 build/install complete at explicit user update-only request; no launch, production or other-platform update. October11 source-validation22 corrections and Mac update are completed above; broader source queues remain unresolved; no repeated whole suite absent concrete global impact.
 
+## #1567 Linux 업데이트 잠금 범위 — 2026-12-25
+
+- `packaging/linux/update`는 파일을 바꾸는 설치 단계에서만 실행 잠금을 쥔다. 저장소 확인·내려받기 앞뒤로 앱 실행 여부를 두 번 본다. 실제 Linux 데스크톱에서 내려받는 동안 앱이 바로 켜지는지는 아직 확인하지 않았다.
+
 ## Other historical/deferred work
 
 - Coursemos authentication: independent mobile token/session behavior is not established. Authentication research is deferred; do not restart experiments or login listeners without a separate request. See [session evidence](docs/ISSUE_88_SESSION_EVIDENCE.md) and [SSO research](docs/ISSUE_88_SSO_EXPIRATION_RESEARCH.md).
