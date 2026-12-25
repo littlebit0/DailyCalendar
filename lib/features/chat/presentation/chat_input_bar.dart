@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/calendar/calendar_event_movement.dart';
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../events/domain/event_draft.dart';
@@ -151,9 +152,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
-          ),
+          SnackBar(content: Text(context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.'))),
         );
       }
     } finally {
@@ -251,7 +250,6 @@ class _DraftConfirmationSheet extends StatelessWidget {
   String _formatScheduleTime(BuildContext context, EventDraft draft) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final dateFormatter = DateFormat.yMMMMd(locale);
-    final timeFormatter = DateFormat.Hm(locale);
     if (draft.allDay) {
       final inclusiveEnd = shiftCalendarDateByDays(draft.endAt, -1);
       if (_sameDay(draft.startAt, inclusiveEnd)) {
@@ -260,9 +258,9 @@ class _DraftConfirmationSheet extends StatelessWidget {
       return '${dateFormatter.format(draft.startAt)} - ${dateFormatter.format(inclusiveEnd)}  ${context.tr('종일')}';
     }
     if (_sameDay(draft.startAt, draft.endAt)) {
-      return '${dateFormatter.format(draft.startAt)}  ${timeFormatter.format(draft.startAt)} - ${timeFormatter.format(draft.endAt)}';
+      return '${dateFormatter.format(draft.startAt)}  ${eventTimeLabel(context, draft.startAt)} - ${eventTimeLabel(context, draft.endAt)}';
     }
-    return '${dateFormatter.format(draft.startAt)} ${timeFormatter.format(draft.startAt)} - ${dateFormatter.format(draft.endAt)} ${timeFormatter.format(draft.endAt)}';
+    return '${dateFormatter.format(draft.startAt)} ${eventTimeLabel(context, draft.startAt)} - ${dateFormatter.format(draft.endAt)} ${eventTimeLabel(context, draft.endAt)}';
   }
 
   String _minutesLabel(BuildContext context, int minutes) {

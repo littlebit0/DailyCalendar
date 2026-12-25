@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_repository.dart';
+import '../calendar/calendar_period_label.dart';
 import '../settings/app_settings.dart';
 import '../localization/app_localizations.dart';
 import '../platform/windows_build_identity.dart';
@@ -860,13 +861,21 @@ class LocalNotificationService implements NotificationService {
     AppSettings settings,
     DateTime briefingDay,
   ) {
-    final title = _localizations(
-      settings,
-    ).eventTitle(event.title, holiday: event.holiday);
+    final l10n = _localizations(settings);
+    final title = l10n.eventTitle(event.title, holiday: event.holiday);
     if (event.allDay) {
-      return '${_localizations(settings).text('종일')} $title';
+      return '${l10n.text('종일')} $title';
     }
-    return '${briefingTimeRange(event, briefingDay)} $title';
+    final time = briefingTimeRange(
+      event,
+      briefingDay,
+      clock: (value) => calendarTimeLabel(
+        value,
+        locale: l10n.locale.toLanguageTag(),
+        use24HourTime: settings.use24HourTime,
+      ),
+    );
+    return '$time $title';
   }
 
   @override
