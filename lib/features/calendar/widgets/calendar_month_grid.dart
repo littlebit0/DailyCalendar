@@ -112,11 +112,19 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
 
   @override
   void dispose() {
-    if (_eventDragActive) {
-      widget.onEventDragStateChanged?.call(false);
-    }
-    if (_eventDragInteractionActive) {
-      widget.onEventDragInteractionStateChanged?.call(false);
+    if (_eventDragActive || _eventDragInteractionActive) {
+      final dragStateChanged = _eventDragActive
+          ? widget.onEventDragStateChanged
+          : null;
+      final interactionStateChanged = _eventDragInteractionActive
+          ? widget.onEventDragInteractionStateChanged
+          : null;
+      // The page rebuilds itself in these, which the framework forbids while
+      // it is removing this grid.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        dragStateChanged?.call(false);
+        interactionStateChanged?.call(false);
+      });
     }
     widget.onRangeHitTestBoxChanged?.call(null);
     super.dispose();
