@@ -292,6 +292,7 @@ class LmsController extends ChangeNotifier {
         owner,
         school,
         LmsLocalCredentials(username, password),
+        clearUnreadable: true,
       );
     } catch (_) {
       if (!_disposed && _desiredKey == '${normalizeLmsOwner(owner)}|$school') {
