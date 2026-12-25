@@ -463,6 +463,10 @@
 - Combined391 tests passed. Narrow corrections: auth66, secure-store11, migration46 (overlapping); PIN save-failure UI default1 passed; Windows1 passed in lock-windows-correction.log after correcting test debug-platform cleanup timing. Final affected static checks clean; iOS arm64 simulator native build succeeded after existing CocoaPods environment and explicit architecture selection. No native login/storage-fault/process-kill/Siri/Windows/Linux/remote-CI acceptance; no installable final artifact claim.
 - Details and logs: docs/reviews/ISSUES_113_131_132_172_2026-10-16.md; work/issues-113-131-132-172-20261016/. No university source/support/classification changes.
 
+## #1338 Dart 분석 수신기 삭제 — 2026-12-25
+
+분석 이벤트를 바꾸면 `DAILY_UPDATE_ANALYTICS_EXAMPLE=1 flutter test test/core/analytics/app_events_example_test.dart`로 `app_events.json`을 다시 만듭니다. Python 수신기 테스트가 같은 파일을 읽습니다.
+
 ## 전체 오픈 이슈 우선순위 — 2026-10-16
 
 - 사용자 요청으로 #200/#217/#218/#202/#236 completed 처리. 뒤 두 건은 미커밋·미배포. 원격 상태 확인.

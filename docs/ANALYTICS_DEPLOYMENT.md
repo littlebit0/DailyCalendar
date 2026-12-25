@@ -131,7 +131,8 @@ until the user explicitly enables anonymous usage analytics in Daily.
 Automated coverage for these boundaries is in:
 
 - `test/core/analytics/privacy_analytics_service_test.dart`
-- `test/core/analytics/analytics_receiver_test.dart`
+- `test/core/analytics/app_events_example_test.dart`: writes down everything the
+  app can send; `test/tool/analytics_receiver_test.py` reads the same file
 - `test/core/support/bug_report_service_test.dart`
 - `test/tool/analytics_receiver_test.py`
 
@@ -139,7 +140,7 @@ Automated coverage for these boundaries is in:
 
 Packages ending in `.test` retain their actual installed version and report
 `appVersion` as `<version>-test` (for example, `4.0.0-test`). Production packages
-continue reporting the numeric version. Both Python and Dart receivers accept
+continue reporting the numeric version. The app and the receiver accept
 only this optional suffix and aggregate the two versions separately. The app's
 settings label identifies a test version without changing its bundle identity,
 version number, analytics consent, or user data.
