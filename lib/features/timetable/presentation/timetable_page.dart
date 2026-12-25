@@ -6,6 +6,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
+import '../../../core/widgets/close_own_route.dart';
 import '../data/timetable_store.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
@@ -47,28 +48,19 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   DateTime _date = DateTime.now();
   bool _showWeekChanges = false;
 
-  /// The term and period [_date] was last aligned to.
-  (int, String, TimetablePeriod?)? _alignedTerm;
-
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(timetableStoreProvider);
     final settings = ref.watch(appSettingsProvider);
+    final monday = DateTime(
+      _date.year,
+      _date.month,
+      _date.day - _date.weekday + 1,
+    );
     final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        // Opening the page, changing the term, or a period that arrives later.
-        final term = (
-          store.activeYear,
-          store.activeSemester,
-          store.activePeriod,
-        );
-        if (_alignedTerm != term) {
-          _alignedTerm = term;
-          _alignWeek(store);
-        }
-        final monday = _mondayOf(_date);
         final courses = store.activeClasses;
         final hasDatedMeetings = courses.any(
           (course) => course.meetings.any((meeting) => meeting.date != null),
@@ -122,14 +114,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               showTimetableClassDetails(context, store, occurrence.course);
             }
           },
-          onEmptySlotTap: (weekday, startMinute) => _add(
+          onEmptySlotTap: (weekday, startMinute) => showClassEditor(
+            context,
             store,
-            () => showClassEditor(
-              context,
-              store,
-              initialWeekday: weekday,
-              initialStartMinute: startMinute,
-            ),
+            initialWeekday: weekday,
+            initialStartMinute: startMinute,
           ),
         );
         return Center(
@@ -186,29 +175,26 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             tooltip: context.tr('강의 검색'),
                             onPressed: store.loadError != null
                                 ? null
-                                : () => _add(
-                                    store,
-                                    () =>
-                                        Navigator.of(
-                                          context,
-                                          rootNavigator: true,
-                                        ).push<void>(
-                                          MaterialPageRoute(
-                                            builder: (_) => UniversityCoursePage(
-                                              store: store,
-                                              loadCatalog: widget.loadCatalog,
-                                              university:
-                                                  settings
-                                                      .academicProfile
-                                                      ?.timetableUniversity ??
-                                                  'smu',
-                                              initialCampus: settings
-                                                  .academicProfile
-                                                  ?.timetableCampus,
-                                            ),
+                                : () =>
+                                      Navigator.of(
+                                        context,
+                                        rootNavigator: true,
+                                      ).push<void>(
+                                        MaterialPageRoute(
+                                          builder: (_) => UniversityCoursePage(
+                                            store: store,
+                                            loadCatalog: widget.loadCatalog,
+                                            university:
+                                                settings
+                                                    .academicProfile
+                                                    ?.timetableUniversity ??
+                                                'smu',
+                                            initialCampus: settings
+                                                .academicProfile
+                                                ?.timetableCampus,
                                           ),
                                         ),
-                                  ),
+                                      ),
                             icon: const Icon(Icons.search),
                           ),
                           IconButton(
@@ -216,10 +202,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             tooltip: context.tr('직접 추가'),
                             onPressed: store.loadError != null
                                 ? null
-                                : () => _add(
-                                    store,
-                                    () => showClassEditor(context, store),
-                                  ),
+                                : () => showClassEditor(context, store),
                             icon: const Icon(Icons.add),
                           ),
                           IconButton(
@@ -436,54 +419,45 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     return defaults.periodFor(year, semester, university: university);
   }
 
-  /// Runs an add flow and shows the added classes, which may not meet this week.
-  Future<void> _add(TimetableStore store, Future<void> Function() open) async {
-    final before = {for (final course in store.activeClasses) course.id};
-    await open();
-    if (!mounted) return;
-    if (store.activeClasses.any((course) => !before.contains(course.id))) {
+  void _alignWeek(TimetableStore store) {
+    final period = store.activePeriod;
+    if (period == null || period.contains(_date)) return;
+    final today = DateTime.now();
+    _date = period.contains(today) ? today : period.start;
+  }
+
+  Future<void> _openSettings(BuildContext context, TimetableStore store) async {
+    final previous = (
+      store.activeYear,
+      store.activeSemester,
+      store.activePeriod,
+    );
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
+    );
+    if (mounted &&
+        previous !=
+            (store.activeYear, store.activeSemester, store.activePeriod)) {
       setState(() => _alignWeek(store));
     }
   }
 
-  /// Moves a week without classes to the closest term week: the first one
-  /// before the term, the last one after it. Without a saved period the
-  /// published class dates decide.
-  void _alignWeek(TimetableStore store) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final period = store.activePeriod;
-    if (period != null) {
-      if (period.contains(_date)) return;
-      _date = today.isBefore(period.start)
-          ? period.start
-          : today.isAfter(period.end)
-          ? period.end
-          : today;
-      return;
+  Future<void> _term(BuildContext context, TimetableStore store) async {
+    final previous = (
+      store.activeYear,
+      store.activeSemester,
+      store.activePeriod,
+    );
+    await showTimetablePicker(context, store, suggestPeriod: _suggestPeriod);
+    if (mounted &&
+        previous !=
+            (store.activeYear, store.activeSemester, store.activePeriod)) {
+      setState(() {
+        _alignWeek(store);
+      });
     }
-    final dates = [
-      for (final course in store.activeClasses)
-        for (final meeting in course.meetings)
-          ?meeting.teachingDate,
-    ];
-    final monday = _mondayOf(_date);
-    if (dates.isEmpty || dates.any((date) => _mondayOf(date) == monday)) return;
-    int distance(DateTime date) => date.difference(today).abs().inHours;
-    _date = dates.reduce((a, b) => distance(b) < distance(a) ? b : a);
   }
-
-  Future<void> _openSettings(BuildContext context, TimetableStore store) =>
-      Navigator.of(context, rootNavigator: true).push<void>(
-        MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
-      );
-
-  Future<void> _term(BuildContext context, TimetableStore store) =>
-      showTimetablePicker(context, store, suggestPeriod: _suggestPeriod);
 }
-
-DateTime _mondayOf(DateTime date) =>
-    DateTime(date.year, date.month, date.day - date.weekday + 1);
 
 String _detailTime(BuildContext context, int minute) {
   final use24HourTime = ProviderScope.containerOf(
@@ -900,7 +874,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     });
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -911,7 +885,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     final exam = _selected == LectureMode.exam.name;
     final validTime = _start < _end;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: const ValueKey('occurrence-mode-dialog'),
       title: Text(context.tr(_replaces ? '이번 수업 방식' : '시험 일정')),
       scrollable: true,
@@ -1032,6 +1006,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
         ),
       ],
     );
+    return PopScope(canPop: !_busy, child: dialog);
   }
 }
 
@@ -1201,7 +1176,10 @@ class _ClassEditorState extends State<_ClassEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_busy, child: _content(context));
+
+  Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
         tooltip: context.tr('닫기'),
@@ -1519,7 +1497,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -1551,7 +1529,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     );
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
