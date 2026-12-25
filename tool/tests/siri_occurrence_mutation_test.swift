@@ -310,6 +310,34 @@ for identifier in [nil, .buddhist, .japanese, .republicOfChina, .islamicUmmAlQur
 deviceCalendarID = nil
 print("Siri device calendar checks passed")
 
+// #1475: D-days are the occurrences nearest to today, not the oldest rows.
+do {
+  func day(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) -> Date {
+    Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+  }
+  let category = DailySiriCategory(id: "basic", colorValue: 1)
+  func dday(_ title: String, _ start: Date, repeats: String? = nil, until: Date? = nil) throws {
+    let event = try DailySiriDatabase.add(title: title, startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: category, location: nil, memo: nil, showDday: true)
+    if let repeats {
+      let limit = until.map { String(Int64($0.timeIntervalSince1970)) } ?? "NULL"
+      try sql("UPDATE event_records SET recurrence_frequency='\(repeats)', recurrence_until=\(limit) WHERE id='\(event.id)'")
+    }
+  }
+  let now = day(2026, 12, 25, 15)
+  verify(try DailySiriDatabase.ddayEvents(now: now).isEmpty)
+  try dday("birthday", day(2024, 1, 5, 9), repeats: "yearly")
+  try dday("ended", day(2026, 12, 1, 9), repeats: "daily", until: day(2026, 12, 20))
+  for index in 1...10 { try dday("past \(index)", day(2026, 11, index, 9)) }
+  try dday("exam", day(2027, 1, 1, 9))
+  try dday("today", day(2026, 12, 25, 9))
+  let shown = try DailySiriDatabase.ddayEvents(now: now)
+  assert(shown.count == 10)
+  if shown.prefix(5).map(\.title) != ["today", "ended", "exam", "birthday", "past 10"] { fatalError("\(shown.map(\.title))") }
+  assert(shown[1].startAt == day(2026, 12, 20, 9) && shown[3].startAt == day(2027, 1, 5, 9))
+}
+print("Siri D-day checks passed")
+
 // #123: the until day is inclusive and a last occurrence may run past it.
 func localDate(_ day: Int, _ hour: Int) -> Date {
   Calendar.current.date(from: DateComponents(year: 2026, month: 8, day: day, hour: hour))!
