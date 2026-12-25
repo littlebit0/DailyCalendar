@@ -23,7 +23,7 @@ void main() {
           .where((c) => c.hasSchedulableMeetings)
           .toList();
       expect(selected, hasLength(2183));
-      expect(selected.fold<int>(0, (n, c) => n + c.meetings.length), 59046);
+      expect(selected.fold<int>(0, (n, c) => n + c.meetings.length), 59136);
       final baseline =
           jsonDecode(
                 fixtureFile(

@@ -105,7 +105,7 @@ void main() {
         model.courses.where((c) => c.hasSchedulableMeetings),
         hasLength(2183),
       );
-      expect(model.courses.expand((c) => c.meetings), hasLength(59046));
+      expect(model.courses.expand((c) => c.meetings), hasLength(59136));
       const allowed = [
         '이수구분(주전공)',
         '이수구분(다전공)',
@@ -338,7 +338,7 @@ void main() {
           'research',
         );
       }
-      expect(count, 59046);
+      expect(count, 59136);
       expect(values, hasLength(2183));
       final json =
           jsonDecode(

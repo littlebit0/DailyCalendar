@@ -212,7 +212,7 @@ void main() {
       expect(newMeetings, 1241);
       expect(all, hasLength(5339));
       expect(all.where((c) => c.hasSchedulableMeetings), hasLength(4283));
-      expect(all.fold<int>(0, (n, c) => n + c.meetings.length), 91963);
+      expect(all.fold<int>(0, (n, c) => n + c.meetings.length), 92047);
       for (final mode in [
         LectureMode.inPerson,
         LectureMode.liveOnline,
