@@ -412,6 +412,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                           onTap: _dismissInput,
                           key: ValueKey(_selectedCategory?.id),
                           initialValue: _selectedCategory,
+                          isExpanded: true,
                           decoration: InputDecoration(
                             labelText: context.tr('분류'),
                             errorText: _selectedCategory == null
@@ -434,10 +435,13 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                                         ),
                                       ),
                                       const SizedBox(width: 8),
-                                      Text(
-                                        context.l10n.categoryName(
-                                          id: category.id,
-                                          label: category.label,
+                                      Expanded(
+                                        child: Text(
+                                          context.l10n.categoryName(
+                                            id: category.id,
+                                            label: category.label,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     ],
