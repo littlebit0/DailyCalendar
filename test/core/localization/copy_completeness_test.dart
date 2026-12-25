@@ -125,6 +125,44 @@ void main() {
     expectNone('zh_Hant', '應用程式', except: '設定 > 應用程式');
   });
 
+  test('every translated text is used by the app (#1424)', () {
+    // Put together in code, so the whole text appears nowhere.
+    const composed = {
+      '반복 간격 단위: 일',
+      '반복 간격 단위: 주',
+      '반복 간격 단위: 개월',
+      '반복 간격 단위: 년',
+      '반복 간격 단위: 번',
+      // Kept for #1414.
+      '{year}년',
+    };
+    final source = StringBuffer();
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      final text = file.readAsStringSync();
+      source.write(
+        file.path.endsWith('app_localizations.dart')
+            ? text.substring(0, text.indexOf('_englishSingular = {'))
+            : text,
+      );
+    }
+    // A text written over several lines is one text.
+    final joined = source.toString().replaceAll(RegExp(r"'\s*\n\s*'"), '');
+    final unused = translations['en']!.keys.where((key) {
+      if (composed.contains(key)) return false;
+      final escaped = key.replaceAll('\n', r'\n').replaceAll(r'$', r'\$');
+      return !joined.contains("'${escaped.replaceAll("'", r"\'")}'") &&
+          !joined.contains('"$escaped"');
+    }).toList();
+    expect(unused, isEmpty, reason: 'delete these from every language');
+    expect(
+      debugEnglishSingular.keys.toSet().difference(
+        translations['en']!.keys.toSet(),
+      ),
+      isEmpty,
+    );
+  });
+
   test('every static context.tr key has a translation in all languages', () {
     final keys = _staticTrKeys();
     expect(keys, isNotEmpty);

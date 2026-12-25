@@ -1015,7 +1015,9 @@ private final class DailyAlarmKit {
     return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 
-  private static func fingerprintKey(_ id: UUID) -> String { "daily.alarm.source.\(id.uuidString)" }
+  private static let fingerprintKeyPrefix = "daily.alarm.source."
+
+  private static func fingerprintKey(_ id: UUID) -> String { fingerprintKeyPrefix + id.uuidString }
 
   private static func idsKey(_ eventID: String) -> String { "daily.alarm.ids.\(eventID)" }
 
@@ -1058,8 +1060,17 @@ private final class DailyAlarmKit {
       return
     }
     do {
+      var cancelled = true
       for alarm in try AlarmManager.shared.alarms {
-        try? AlarmManager.shared.cancel(id: alarm.id)
+        do { try AlarmManager.shared.cancel(id: alarm.id) } catch { cancelled = false }
+      }
+      // The records of the cancelled alarms go with them (#1424). They stay
+      // while an alarm is left, so it can still be found and cancelled.
+      if cancelled {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys
+        where key.hasPrefix(idsKey("")) || key.hasPrefix(fingerprintKeyPrefix) {
+          UserDefaults.standard.removeObject(forKey: key)
+        }
       }
       result(nil)
     } catch {
