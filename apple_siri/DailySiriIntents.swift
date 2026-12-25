@@ -2498,6 +2498,14 @@ private enum DailySiriDatabase {
     }
   }
 
+  /// The stored end of an all-day event whose last day is the date a person
+  /// picked: that day is included, as in the app's editor, so the exclusive end
+  /// is the next midnight (#1343). A spoken or generated end already is one.
+  static func allDayEnd(including lastDay: Date) -> Date {
+    let calendar = Calendar.current
+    return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: lastDay))!
+  }
+
   static func add(
     title: String,
     startAt: Date,
@@ -3994,12 +4002,12 @@ struct AddDailyEventIntent: AppIntent {
     guard let resolvedCategory = DailySiriPreferences.category(matching: category) else {
       throw $category.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
     }
-    let fallbackEnd = calendar.date(byAdding: .day, value: 1, to: start)!
+    let resolvedEnd = allDay ? DailySiriDatabase.allDayEnd(including: endAt ?? start) : endAt!
     let event = try loggedSiriOperation(action: "add", summary: eventTitle) {
       try DailySiriDatabase.add(
         title: eventTitle,
         startAt: start,
-        endAt: endAt ?? fallbackEnd,
+        endAt: resolvedEnd,
         allDay: allDay,
         category: resolvedCategory,
         location: location,
@@ -4140,7 +4148,8 @@ struct UpdateDailyEventIntent: AppIntent {
           let resolvedCategory = DailySiriPreferences.category(matching: newCategory) else {
       throw $newCategory.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
     }
-    let resolvedEnd = newEndAt ?? Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: newStartAt))!
+    let resolvedStart = newAllDay ? Calendar.current.startOfDay(for: newStartAt) : newStartAt
+    let resolvedEnd = newAllDay ? DailySiriDatabase.allDayEnd(including: newEndAt ?? newStartAt) : newEndAt!
     if let scope {
       try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: scope + " · " + DailySiriText.commandConfirmation)))
     }
@@ -4148,7 +4157,7 @@ struct UpdateDailyEventIntent: AppIntent {
       try DailySiriDatabase.update(
         id: event.id,
         newTitle: newTitle,
-        newStartAt: newStartAt,
+        newStartAt: resolvedStart,
         newEndAt: resolvedEnd,
         newAllDay: newAllDay,
         newCategory: resolvedCategory,
@@ -4427,7 +4436,8 @@ struct DailySignalCommandIntent: AppIntent {
       }
       let calendar = Calendar.current
       let start = isAllDay ? calendar.startOfDay(for: startAt) : startAt
-      let suppliedEnd = endAt ?? spokenTemporal?.endAt ?? generatedUnderstanding?.endAt
+      let suppliedEnd = endAt.map { isAllDay ? DailySiriDatabase.allDayEnd(including: $0) : $0 } ??
+        spokenTemporal?.endAt ?? generatedUnderstanding?.endAt
       if !isAllDay && suppliedEnd == nil {
         throw $endAt.requestValue(IntentDialog(stringLiteral: DailySiriText.endRequest))
       }
@@ -4485,7 +4495,9 @@ struct DailySignalCommandIntent: AppIntent {
           generatedUnderstanding?.newAllDay else {
         throw $newAllDay.requestValue(IntentDialog(stringLiteral: DailySiriText.allDayRequest))
       }
-      let suppliedNewEnd = newEndAt ??
+      let suppliedNewEnd = newEndAt.map {
+        resolvedNewAllDay ? DailySiriDatabase.allDayEnd(including: $0) : $0
+      } ??
         spokenTemporal?.endAt ??
         generatedUnderstanding?.newEndAt
       if !resolvedNewAllDay && suppliedNewEnd == nil {
@@ -4495,11 +4507,7 @@ struct DailySignalCommandIntent: AppIntent {
             let resolvedNewCategory = DailySiriPreferences.category(matching: categoryName) else {
         throw $newCategory.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
       }
-      let resolvedNewEnd = suppliedNewEnd ?? Calendar.current.date(
-        byAdding: .day,
-        value: 1,
-        to: Calendar.current.startOfDay(for: resolvedNewStartAt)
-      )!
+      let resolvedNewEnd = suppliedNewEnd ?? DailySiriDatabase.allDayEnd(including: resolvedNewStartAt)
       if isBridgeExecution && !confirmedInApp {
         throw DailySignalConfirmationRequired(message: scopeLabel.map { $0 + " · " + DailySiriText.commandConfirmation } ?? DailySiriText.commandConfirmation)
       }
@@ -4511,7 +4519,8 @@ struct DailySignalCommandIntent: AppIntent {
         try DailySiriDatabase.update(
           id: event.id,
           newTitle: resolvedNewTitle,
-          newStartAt: resolvedNewStartAt,
+          newStartAt: resolvedNewAllDay
+            ? Calendar.current.startOfDay(for: resolvedNewStartAt) : resolvedNewStartAt,
           newEndAt: resolvedNewEnd,
           newAllDay: resolvedNewAllDay,
           newCategory: resolvedNewCategory,
