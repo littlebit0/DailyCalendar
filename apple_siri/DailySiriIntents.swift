@@ -474,6 +474,20 @@ final class DailySignalVoiceBridge: NSObject {
   }
 }
 
+// BEGIN SIRI CALENDAR
+/// Stored day keys, date arithmetic and spoken years are Gregorian, as in the
+/// app: with a Buddhist, Japanese or Minguo device calendar `Calendar.current`
+/// counts other years (#1495). Only dates that are shown or read aloud follow
+/// the device calendar.
+enum DailySiriCalendar {
+  static var gregorian: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = Calendar.current.timeZone
+    return calendar
+  }
+}
+// END SIRI CALENDAR
+
 struct DailySpokenTemporalValues: Sendable {
   let startAt: Date
   let endAt: Date?
@@ -492,7 +506,7 @@ enum DailySpokenTemporalParser {
   /// instead of falling back to another source.
   static func containsInvalidExplicitDate(_ value: String?, now: Date = Date()) -> Bool {
     guard let value else { return false }
-    if case .invalid = explicitDateRange(in: value, now: now, calendar: Calendar.current) {
+    if case .invalid = explicitDateRange(in: value, now: now, calendar: DailySiriCalendar.gregorian) {
       return true
     }
     return false
@@ -504,7 +518,7 @@ enum DailySpokenTemporalParser {
     // reading clock times, so "3시부터 2시간" cannot end at 2 o'clock.
     let duration = spokenDuration(in: spoken)
     let value = duration?.remainder ?? spoken
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let explicitRange: (start: Date, end: Date?)?
     switch explicitDateRange(in: value, now: now, calendar: calendar) {
     case .absent: explicitRange = nil
@@ -2502,7 +2516,7 @@ private enum DailySiriDatabase {
   /// picked: that day is included, as in the app's editor, so the exclusive end
   /// is the next midnight (#1343). A spoken or generated end already is one.
   static func allDayEnd(including lastDay: Date) -> Date {
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: lastDay))!
   }
 
@@ -2630,12 +2644,12 @@ private enum DailySiriDatabase {
   }
 
   static func nextEvent(after date: Date) throws -> DailySiriEvent? {
-    let horizon = Calendar.current.date(byAdding: .year, value: 10, to: date)!
+    let horizon = DailySiriCalendar.gregorian.date(byAdding: .year, value: 10, to: date)!
     return try events(from: date, to: horizon).first
   }
 
   static func search(_ queryText: String) throws -> [DailySiriEvent] {
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let now = Date()
     let holidayStart = calendar.date(byAdding: .year, value: -1, to: now) ?? now
     let holidayEnd = calendar.date(byAdding: .year, value: 10, to: now) ?? now
@@ -2678,8 +2692,8 @@ private enum DailySiriDatabase {
   }
 
   static func suggestedEvents() throws -> [DailySiriEvent] {
-    let start = Calendar.current.date(byAdding: .month, value: -1, to: Date()) ?? Date()
-    let end = Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date()
+    let start = DailySiriCalendar.gregorian.date(byAdding: .month, value: -1, to: Date()) ?? Date()
+    let end = DailySiriCalendar.gregorian.date(byAdding: .year, value: 1, to: Date()) ?? Date()
     return Array(try storedEvents(from: start, to: end).prefix(50))
   }
 
@@ -2828,7 +2842,7 @@ private enum DailySiriDatabase {
     // "Entire series" keeps the series start. Only the day difference between
     // the chosen occurrence and the new start moves it, with the new time, as
     // the app's all-occurrences edit does (#930).
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     var dayShift = 0
     let updatedStart: Date
     if entireSeries, let newStartAt {
@@ -3005,7 +3019,7 @@ private enum DailySiriDatabase {
   private static func movedSeriesLimits(
     _ source: DailySiriEvent, days: Int
   ) -> (until: Date?, exclusions: Set<String>) {
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let shiftedUntil = source.recurrenceUntil.map { calendar.date(byAdding: .day, value: days, to: $0) ?? $0 }
     let shiftedExclusions = Set(source.recurrenceExcludedDates.map { shiftedDayKey($0, days: days) })
     let unit: Calendar.Component = source.recurrenceFrequency == "monthly" ? .month : .year
@@ -3074,12 +3088,12 @@ private enum DailySiriDatabase {
   private static func day(fromKey key: String) -> Date? {
     let parts = key.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return nil }
-    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    return DailySiriCalendar.gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
 
   private static func shiftedDayKey(_ key: String, days: Int) -> String {
     guard let date = day(fromKey: key),
-          let shifted = Calendar.current.date(byAdding: .day, value: days, to: date) else { return key }
+          let shifted = DailySiriCalendar.gregorian.date(byAdding: .day, value: days, to: date) else { return key }
     return dayKey(shifted)
   }
 
@@ -3461,7 +3475,7 @@ private enum DailySiriDatabase {
     guard event.recurrenceFrequency != "none" else {
       return event.startAt < rangeEnd && event.endAt > rangeStart ? [event] : []
     }
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let duration = event.endAt.timeIntervalSince(event.startAt)
     let allDaySpan = event.allDay
       ? calendar.dateComponents(
@@ -3731,7 +3745,7 @@ private enum DailySiriDatabase {
   }
 
   private static func dayKey(_ date: Date) -> String {
-    let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    let parts = DailySiriCalendar.gregorian.dateComponents([.year, .month, .day], from: date)
     return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
   }
 }
@@ -3994,7 +4008,7 @@ struct AddDailyEventIntent: AppIntent {
   }
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let start = allDay ? calendar.startOfDay(for: startAt) : startAt
     if !allDay && endAt == nil {
       throw $endAt.requestValue(IntentDialog(stringLiteral: DailySiriText.endRequest))
@@ -4037,8 +4051,8 @@ struct GetTodayDailyEventsIntent: AppIntent {
   static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
-    let start = Calendar.current.startOfDay(for: Date())
-    let response = try await eventDialog(action: "today", label: DailySiriText.todayLabel(), from: start, to: Calendar.current.date(byAdding: .day, value: 1, to: start)!)
+    let start = DailySiriCalendar.gregorian.startOfDay(for: Date())
+    let response = try await eventDialog(action: "today", label: DailySiriText.todayLabel(), from: start, to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!)
     return .result(dialog: response.dialog, view: DailySiriSnippetView(message: response.message))
   }
 }
@@ -4049,9 +4063,9 @@ struct GetTomorrowDailyEventsIntent: AppIntent {
   static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
-    let today = Calendar.current.startOfDay(for: Date())
-    let start = Calendar.current.date(byAdding: .day, value: 1, to: today)!
-    let response = try await eventDialog(action: "tomorrow", label: DailySiriText.tomorrowLabel(), from: start, to: Calendar.current.date(byAdding: .day, value: 1, to: start)!)
+    let today = DailySiriCalendar.gregorian.startOfDay(for: Date())
+    let start = DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: today)!
+    let response = try await eventDialog(action: "tomorrow", label: DailySiriText.tomorrowLabel(), from: start, to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!)
     return .result(dialog: response.dialog, view: DailySiriSnippetView(message: response.message))
   }
 }
@@ -4063,8 +4077,8 @@ struct GetDailyEventsOnDateIntent: AppIntent {
   @Parameter(title: "Date") var date: Date
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
-    let start = Calendar.current.startOfDay(for: date)
-    let response = try await eventDialog(action: "date", label: DailySiriText.date(date, includeTime: false), from: start, to: Calendar.current.date(byAdding: .day, value: 1, to: start)!)
+    let start = DailySiriCalendar.gregorian.startOfDay(for: date)
+    let response = try await eventDialog(action: "date", label: DailySiriText.date(date, includeTime: false), from: start, to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!)
     return .result(dialog: response.dialog, view: DailySiriSnippetView(message: response.message))
   }
 }
@@ -4148,7 +4162,7 @@ struct UpdateDailyEventIntent: AppIntent {
           let resolvedCategory = DailySiriPreferences.category(matching: newCategory) else {
       throw $newCategory.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
     }
-    let resolvedStart = newAllDay ? Calendar.current.startOfDay(for: newStartAt) : newStartAt
+    let resolvedStart = newAllDay ? DailySiriCalendar.gregorian.startOfDay(for: newStartAt) : newStartAt
     let resolvedEnd = newAllDay ? DailySiriDatabase.allDayEnd(including: newEndAt ?? newStartAt) : newEndAt!
     if let scope {
       try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: scope + " · " + DailySiriText.commandConfirmation)))
@@ -4329,8 +4343,8 @@ struct DailySignalCommandIntent: AppIntent {
 
     switch resolvedAction {
     case .yesterday:
-      let today = Calendar.current.startOfDay(for: Date())
-      let start = Calendar.current.date(byAdding: .day, value: -1, to: today)!
+      let today = DailySiriCalendar.gregorian.startOfDay(for: Date())
+      let start = DailySiriCalendar.gregorian.date(byAdding: .day, value: -1, to: today)!
       let response = try await executing { try await eventDialog(
         action: "signal-yesterday",
         label: DailySiriText.yesterdayLabel(),
@@ -4339,34 +4353,34 @@ struct DailySignalCommandIntent: AppIntent {
       ) }
       return response.message
     case .today:
-      let start = Calendar.current.startOfDay(for: Date())
+      let start = DailySiriCalendar.gregorian.startOfDay(for: Date())
       let response = try await executing { try await eventDialog(
         action: "signal-today",
         label: DailySiriText.todayLabel(),
         from: start,
-        to: Calendar.current.date(byAdding: .day, value: 1, to: start)!
+        to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
       ) }
       return response.message
     case .tomorrow:
-      let today = Calendar.current.startOfDay(for: Date())
-      let start = Calendar.current.date(byAdding: .day, value: 1, to: today)!
+      let today = DailySiriCalendar.gregorian.startOfDay(for: Date())
+      let start = DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: today)!
       let response = try await executing { try await eventDialog(
         action: "signal-tomorrow",
         label: DailySiriText.tomorrowLabel(),
         from: start,
-        to: Calendar.current.date(byAdding: .day, value: 1, to: start)!
+        to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
       ) }
       return response.message
     case .date:
       guard let date = date ?? generatedUnderstanding?.startAt else {
         throw $date.requestValue(IntentDialog(stringLiteral: DailySiriText.dateRequest))
       }
-      let start = Calendar.current.startOfDay(for: date)
+      let start = DailySiriCalendar.gregorian.startOfDay(for: date)
       let response = try await executing { try await eventDialog(
         action: "signal-date",
         label: DailySiriText.date(date, includeTime: false),
         from: start,
-        to: Calendar.current.date(byAdding: .day, value: 1, to: start)!
+        to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
       ) }
       return response.message
     case .next:
@@ -4434,7 +4448,7 @@ struct DailySignalCommandIntent: AppIntent {
             let resolvedCategory = DailySiriPreferences.category(matching: categoryName) else {
         throw $category.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
       }
-      let calendar = Calendar.current
+      let calendar = DailySiriCalendar.gregorian
       let start = isAllDay ? calendar.startOfDay(for: startAt) : startAt
       let suppliedEnd = endAt.map { isAllDay ? DailySiriDatabase.allDayEnd(including: $0) : $0 } ??
         spokenTemporal?.endAt ?? generatedUnderstanding?.endAt
@@ -4520,7 +4534,7 @@ struct DailySignalCommandIntent: AppIntent {
           id: event.id,
           newTitle: resolvedNewTitle,
           newStartAt: resolvedNewAllDay
-            ? Calendar.current.startOfDay(for: resolvedNewStartAt) : resolvedNewStartAt,
+            ? DailySiriCalendar.gregorian.startOfDay(for: resolvedNewStartAt) : resolvedNewStartAt,
           newEndAt: resolvedNewEnd,
           newAllDay: resolvedNewAllDay,
           newCategory: resolvedNewCategory,
