@@ -602,13 +602,14 @@ class EventDetailsPanel extends ConsumerWidget {
       }
       switch (scope) {
         case _RecurringChangeScope.onlyThis:
-          await commandService.save(_excludeOccurrence(base, event.startAt));
         case _RecurringChangeScope.future:
-          final ended = recurringSeriesBefore(base, event.startAt);
-          if (ended == null) {
+          final kept = scope == _RecurringChangeScope.onlyThis
+              ? recurringSeriesWithout(base, event.startAt)
+              : recurringSeriesBefore(base, event.startAt);
+          if (kept == null) {
             await commandService.delete(event.id);
           } else {
-            await commandService.save(ended);
+            await commandService.save(kept);
           }
         case _RecurringChangeScope.all:
           await commandService.delete(event.id);
@@ -620,23 +621,6 @@ class EventDetailsPanel extends ConsumerWidget {
 
   CalendarEvent _applyDraft(CalendarEvent event, EventDraft draft) =>
       draft.applyTo(event);
-
-  CalendarEvent _excludeOccurrence(CalendarEvent base, DateTime occurrence) {
-    final occurrenceDay = DateTime(
-      occurrence.year,
-      occurrence.month,
-      occurrence.day,
-    );
-    final excluded = {
-      ...base.recurrence.excludedDates.map(
-        (date) => DateTime(date.year, date.month, date.day),
-      ),
-      occurrenceDay,
-    }.toList()..sort((a, b) => a.compareTo(b));
-    return base.copyWith(
-      recurrence: base.recurrence.copyWith(excludedDates: excluded),
-    );
-  }
 
   Future<_RecurringChangeScope?> _showRecurringScopeDialog(
     BuildContext context, {

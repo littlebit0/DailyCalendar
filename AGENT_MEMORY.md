@@ -618,6 +618,11 @@
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
 
+## #1501 마지막 회차까지 따로 지우거나 완료하거나 옮기면 빈 반복 원본도 삭제 — 2026-12-25
+
+- '이 일정만' 삭제·완료·이동·수정은 `recurringSeriesWithout`를 써요(#1501). null이면 남은 회차가 없다는 뜻이고, 원본을 삭제해야 해요. '이후 일정'의 `recurringSeriesBefore`와 같은 판단을 써요.
+- 원본이 삭제됐거나 행이 정리된 뒤에도 따로 저장한 회차의 완료는 바꿀 수 있어요. Siri(Swift)도 같은 규칙이고, 예전에 생긴 빈 원본은 정리하지 않았어요.
+
 ## University expansion — STOPPED by user 2026-10-12; suspension/issue/Mac update COMPLETE
 
 - Latest user cancels continued expansion and requests incomplete/unprocessed university capabilities temporarily unsupported, one GitHub resumption issue, and canonical Mac test update. No new collection/retries; A/B/C stopped and saved packets. Preserve stored schedules/events, academic profiles, raw sources and huge unrelated dirty diff. No LMS expansion or app launch. The separately authorized 4.0.0 release is tracked above.

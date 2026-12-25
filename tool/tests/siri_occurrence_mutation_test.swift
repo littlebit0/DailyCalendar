@@ -349,6 +349,26 @@ do {
   }
 }
 func secondIDOf(_ id: String) -> String { DailySiriOccurrenceIdentity.make(sourceID: id, start: second) }
+// #1501: the change that takes the last occurrence away deletes the series.
+do {
+  for detaching in [false, true] {
+    let short = try DailySiriDatabase.add(title: "short \(detaching)", startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='daily', recurrence_until=\(Int64(third.timeIntervalSince1970)) WHERE id='\(short.id)'")
+    for (index, day) in [start, second, third].enumerated() {
+      verify(try DailySiriDatabase.events(withIDs: [short.id]).count == 1)
+      let id = DailySiriOccurrenceIdentity.make(sourceID: short.id, start: day)
+      if detaching && index == 2 {
+        let moved = try DailySiriDatabase.update(id: id, newTitle: "short moved", newStartAt: nil, newEndAt: nil)
+        verify(try DailySiriDatabase.events(withIDs: [moved.id]).count == 1)
+      } else {
+        _ = try DailySiriDatabase.delete(id: id)
+      }
+    }
+    verify(try DailySiriDatabase.events(withIDs: [short.id]).isEmpty)
+    verify(try !DailySiriDatabase.searchEditable("short \(detaching)").contains { $0.id == short.id })
+  }
+}
 // The schema page is intact, so preparing succeeds and only stepping reports the
 // damaged table page: that must be an error, not "no events".
 var rootPage: Int32 = 0

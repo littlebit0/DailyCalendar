@@ -3136,7 +3136,22 @@ private enum DailySiriDatabase {
     let status = sqlite3_step(statement)
     sqlite3_finalize(statement)
     guard status == SQLITE_DONE, sqlite3_changes(database) == 1 else { throw DailySiriError.databaseUnavailable }
-    if deleting { return sourceID }
+    let isEmpty = !hasOccurrence(source, excluding: exclusions)
+    // After the clone below, which copies this row.
+    func deleteIfEmpty() throws {
+      guard isEmpty else { return }
+      let sql = "UPDATE event_records SET deleted_at = ?, sync_status = 'pending_delete' WHERE id = ?"
+      guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else { throw DailySiriError.databaseUnavailable }
+      sqlite3_bind_int64(statement, 1, Int64(Date().timeIntervalSince1970))
+      bind(sourceID, to: 2, in: statement)
+      let status = sqlite3_step(statement)
+      sqlite3_finalize(statement)
+      guard status == SQLITE_DONE else { throw DailySiriError.databaseUnavailable }
+    }
+    if deleting {
+      try deleteIfEmpty()
+      return sourceID
+    }
 
     // Copy all native/Flutter fields (including completion and future columns).
     var columns: [String] = []
@@ -3170,7 +3185,26 @@ private enum DailySiriDatabase {
     let inserted = sqlite3_step(statement)
     sqlite3_finalize(statement)
     guard inserted == SQLITE_DONE, sqlite3_changes(database) == 1 else { throw DailySiriError.databaseUnavailable }
+    try deleteIfEmpty()
     return newID
+  }
+
+  /// Whether a series still has a date that is not excluded, as the app's
+  /// `recurringSeriesWithout` (#1501).
+  private static func hasOccurrence(_ source: DailySiriEvent, excluding exclusions: Set<String>) -> Bool {
+    if source.recurrenceCount == nil && source.recurrenceUntil == nil { return true }
+    // One date more than there are exclusions settles it.
+    let first = DailySiriEvent(
+      id: source.id, title: source.title, memo: nil, location: nil, startAt: source.startAt,
+      endAt: source.endAt, allDay: source.allDay, showDday: false,
+      recurrenceFrequency: source.recurrenceFrequency, recurrenceInterval: source.recurrenceInterval,
+      recurrenceUntil: source.recurrenceUntil,
+      recurrenceCount: min(source.recurrenceCount ?? .max, exclusions.count + 1),
+      recurrenceAnchorDay: source.recurrenceAnchorDay, recurrenceDetails: source.recurrenceDetails,
+      recurrenceExcludedDates: exclusions
+    )
+    let end = source.recurrenceUntil.flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) } ?? .distantFuture
+    return !occurrences(of: first, from: .distantPast, to: end).isEmpty
   }
 
   private enum Binding {

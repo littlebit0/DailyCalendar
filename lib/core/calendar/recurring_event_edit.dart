@@ -24,12 +24,44 @@ CalendarEvent? recurringSeriesBefore(
       clearCount: true,
     ),
   );
-  final remaining = RecurrenceExpander().expand(
-    ended,
-    series.startAt.subtract(const Duration(microseconds: 1)),
-    occurrenceStart,
+  return _hasOccurrence(ended) ? ended : null;
+}
+
+/// [series] without its occurrence on the day of [occurrenceStart], or null
+/// when that was the last one left: the row must be deleted then (#1501).
+CalendarEvent? recurringSeriesWithout(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) {
+  final excluded = {
+    for (final date in [...series.recurrence.excludedDates, occurrenceStart])
+      DateTime(date.year, date.month, date.day),
+  }.toList()..sort();
+  final kept = series.copyWith(
+    recurrence: series.recurrence.copyWith(excludedDates: excluded),
   );
-  return remaining.isEmpty ? null : ended;
+  return _hasOccurrence(kept) ? kept : null;
+}
+
+/// Whether [series] still has a date that is not excluded.
+bool _hasOccurrence(CalendarEvent series) {
+  final rule = series.recurrence;
+  if (rule.count == null && rule.until == null) return true;
+  // One date more than there are exclusions settles it, however long the
+  // series is.
+  final enough = rule.excludedDates.length + 1;
+  final first = rule.count != null && rule.count! <= enough
+      ? series
+      : series.copyWith(recurrence: rule.copyWith(count: enough));
+  final expander = RecurrenceExpander();
+  const instant = Duration(microseconds: 1);
+  return expander
+      .expand(
+        first,
+        first.startAt.subtract(instant),
+        expander.lastPlannedEnd(first).add(instant),
+      )
+      .isNotEmpty;
 }
 
 /// Splits [edited] when it makes the completed single event [latest] repeat:
@@ -52,9 +84,8 @@ CalendarEvent? recurringSeriesBefore(
     latest.startAt.month,
     latest.startAt.day,
   );
-  final expander = RecurrenceExpander();
   var series = edited.normalizeAllDayBounds().copyWith(completed: false);
-  final repeatsThatDay = expander
+  final repeatsThatDay = RecurrenceExpander()
       .expand(series, day, shiftCalendarDateByDays(day, 1))
       .any((occurrence) => !occurrence.startAt.isBefore(day));
   if (repeatsThatDay) {
@@ -65,13 +96,7 @@ CalendarEvent? recurringSeriesBefore(
       ),
     );
   }
-  final rule = series.recurrence;
-  if ((rule.count != null || rule.until != null) &&
-      expander
-          .expand(series, series.startAt, expander.lastPlannedEnd(series))
-          .isEmpty) {
-    return null;
-  }
+  if (!_hasOccurrence(series)) return null;
   final sameDay = calendarDayDifference(edited.startAt, latest.startAt) == 0;
   return (
     series: series,
