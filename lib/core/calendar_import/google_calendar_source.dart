@@ -81,9 +81,13 @@ class GoogleCalendarSource {
     return calendars;
   }
 
+  /// Events of [calendars]. A calendar that cannot be read to its end adds no
+  /// events: it is given to [onFailed] and the others are still read, or, with
+  /// no [onFailed], its error ends the call.
   Future<List<ExternalCalendarEvent>> loadEvents(
-    Iterable<ImportableCalendar> calendars,
-  ) async {
+    Iterable<ImportableCalendar> calendars, {
+    void Function(ImportableCalendar calendar, Object error)? onFailed,
+  }) async {
     final selected = calendars
         .where((calendar) => calendar.provider == CalendarImportProvider.google)
         .toList(growable: false);
@@ -99,7 +103,10 @@ class GoogleCalendarSource {
       headers = await _headers(promptIfNecessary: true);
     }
     final events = <ExternalCalendarEvent>[];
-    for (final calendar in selected) {
+    var asked = false;
+    Future<List<ExternalCalendarEvent>> load(
+      ImportableCalendar calendar,
+    ) async {
       // Exceptions may arrive on any page, before or after their series, so the
       // whole calendar is read before series and exceptions are joined.
       final items = <Map<String, dynamic>>[];
@@ -110,7 +117,9 @@ class GoogleCalendarSource {
           headers,
           pageToken: pageToken,
         );
-        if (_needsAdditionalAuthorization(response)) {
+        // Asked once: a declined login is not repeated for each calendar.
+        if (!asked && _needsAdditionalAuthorization(response)) {
+          asked = true;
           headers = await _headers(promptIfNecessary: true);
           response = await _getEvents(
             calendar.id,
@@ -126,7 +135,16 @@ class GoogleCalendarSource {
         );
         pageToken = body['nextPageToken'] as String?;
       } while (pageToken != null && pageToken.isNotEmpty);
-      events.addAll(_eventsFromItems(calendar, items));
+      return _eventsFromItems(calendar, items);
+    }
+
+    for (final calendar in selected) {
+      try {
+        events.addAll(await load(calendar));
+      } on Object catch (error) {
+        if (onFailed == null) rethrow;
+        onFailed(calendar, error);
+      }
     }
     return events;
   }
@@ -705,8 +723,12 @@ class GoogleCalendarSource {
     );
   }
 
+  /// 403 also means a request limit or a calendar this account cannot open,
+  /// which another login does not change.
   bool _needsAdditionalAuthorization(http.Response response) =>
-      response.statusCode == 401 || response.statusCode == 403;
+      response.statusCode == 401 ||
+      (response.statusCode == 403 &&
+          response.body.toLowerCase().contains('insufficient'));
 
   void _ensureSuccess(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
