@@ -5,7 +5,6 @@ import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_draft.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../support/event_command_harness.dart';
 
@@ -113,23 +112,18 @@ void main() {
 
     test('$name keeps the series when the write fails', () async {
       final harness = await series();
-      // The new series' ID is already taken by a deleted event.
-      final id = const Uuid().v5(
-        Namespace.url.value,
-        'daily:recurrence-move:series:${first.toIso8601String()}',
-      );
-      await harness.repository.save(
-        harnessEvent(id, first).copyWith(deletedAt: DateTime(2026, 5, 1)),
-      );
       final occurrence = await harness.occurrence('series', first);
+      await harness.database.customStatement(
+        'CREATE TRIGGER full BEFORE INSERT ON event_records '
+        "WHEN NEW.id != 'series' BEGIN SELECT RAISE(ABORT, 'full'); END",
+      );
       await expectLater(
         change(harness, occurrence, edit: edit),
-        throwsStateError,
+        throwsA(anything),
       );
       final source = (await harness.repository.findById('series'))!;
       expect(source.isDeleted, isFalse);
       expect(source.recurrence.count, 5);
-      expect((await harness.repository.findById(id))!.isDeleted, isTrue);
     });
   }
 

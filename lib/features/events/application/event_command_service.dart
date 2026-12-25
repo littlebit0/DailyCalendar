@@ -217,7 +217,12 @@ class EventCommandService {
           final done = completedDay;
           if (done == null) return;
           // Stored the way completing one occurrence stores it.
-          final id = await _completionId(done.id, done.startAt, next: true);
+          final id = await _detachedId(
+            'completion',
+            done.id,
+            done.startAt,
+            next: true,
+          );
           await _settingsRepository.stageEventFollowUp(
             id,
             _uuid.v4(),
@@ -453,104 +458,111 @@ class EventCommandService {
     EventDraft? draft,
   }) async {
     final now = _clock.now();
-    // Stable across retries/restarts; only one split may consume this occurrence.
-    final movedId = _uuid.v5(
-      Namespace.url.value,
-      'daily:recurrence-move:${occurrence.id}:${occurrence.startAt.toIso8601String()}',
-    );
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
     CalendarEvent? savedSource;
     CalendarEvent? moved;
     bool available = false;
-    final placeholder = occurrence.copyWith(
-      id: movedId,
-      clearOccurrenceId: true,
-    );
     _requireWritable();
-    await _repository.mergeRestoredEventsAtomically(
-      [occurrence, placeholder],
-      resolve: (latest, incoming) {
-        _requireWritable();
-        if (incoming.id == occurrence.id) {
-          if (latest != null && latest.isDeleted && _isCurrentOwner(latest)) {
-            // Moving the last occurrences away deletes the series (#1347), so
-            // a retry finds it deleted; the detached row resolves it below.
-            source = savedSource = latest;
+    // Chosen and used in one transaction, and stable across retries: once the
+    // occurrence left the series, its last ID is the one already stored.
+    await _inTransaction(() async {
+      final stored = await _repository.findById(occurrence.id);
+      final movedId = await _detachedId(
+        'move',
+        occurrence.id,
+        occurrence.startAt,
+        next: _isAvailable(stored, occurrence.startAt),
+      );
+      final placeholder = occurrence.copyWith(
+        id: movedId,
+        clearOccurrenceId: true,
+      );
+      await _repository.mergeRestoredEventsAtomically(
+        // A purged series can still have the detached row a retry is after.
+        [if (stored != null) occurrence, placeholder],
+        resolve: (latest, incoming) {
+          _requireWritable();
+          if (incoming.id == occurrence.id) {
+            if (latest != null && latest.isDeleted && _isCurrentOwner(latest)) {
+              // Moving the last occurrences away deletes the series (#1347), so
+              // a retry finds it deleted; the detached row resolves it below.
+              source = savedSource = latest;
+              return latest;
+            }
+            if (latest == null ||
+                !calendarEventCanMove(latest) ||
+                !_isCurrentOwner(latest) ||
+                !latest.recurrence.isRepeating) {
+              throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+            }
+            source = latest;
+            available = _hasOccurrenceAt(latest, occurrence.startAt);
+            if (!available) {
+              savedSource = latest;
+              return latest; // A retry is resolved by the detached row.
+            }
+            return savedSource = _keptOrDeleted(
+              latest,
+              scope == RecurringMoveScope.onlyThis
+                  ? recurringSeriesWithout(latest, occurrence.startAt)
+                  : recurringSeriesBefore(latest, occurrence.startAt),
+            );
+          }
+          if (latest != null) {
+            if (available ||
+                latest.isDeleted ||
+                !calendarEventCanMove(latest) ||
+                !_isCurrentOwner(latest)) {
+              throw StateError('이미 처리된 반복 일정입니다. 다시 확인해 주세요.');
+            }
+            moved = latest;
             return latest;
           }
-          if (latest == null ||
-              !calendarEventCanMove(latest) ||
-              !_isCurrentOwner(latest) ||
-              !latest.recurrence.isRepeating) {
-            throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+          if (!available || source == null) {
+            throw StateError('해당 반복 회차가 변경되었습니다. 다시 확인해 주세요.');
           }
-          source = latest;
-          available = _hasOccurrenceAt(latest, occurrence.startAt);
-          if (!available) {
-            savedSource = latest;
-            return latest; // A retry is resolved by the detached row.
-          }
-          return savedSource = _keptOrDeleted(
-            latest,
-            scope == RecurringMoveScope.onlyThis
-                ? recurringSeriesWithout(latest, occurrence.startAt)
-                : recurringSeriesBefore(latest, occurrence.startAt),
+          final currentOccurrence = source!.copyWith(
+            startAt: occurrence.startAt,
+            endAt: calendarEventEndForStart(source!, occurrence.startAt),
           );
-        }
-        if (latest != null) {
-          if (available ||
-              latest.isDeleted ||
-              !calendarEventCanMove(latest) ||
-              !_isCurrentOwner(latest)) {
-            throw StateError('이미 처리된 반복 일정입니다. 다시 확인해 주세요.');
-          }
-          moved = latest;
-          return latest;
-        }
-        if (!available || source == null) {
-          throw StateError('해당 반복 회차가 변경되었습니다. 다시 확인해 주세요.');
-        }
-        final currentOccurrence = source!.copyWith(
-          startAt: occurrence.startAt,
-          endAt: calendarEventEndForStart(source!, occurrence.startAt),
-        );
-        final rule = scope == RecurringMoveScope.onlyThis
-            ? const RecurrenceRule()
-            : recurrenceRuleForMovedFuture(
-                base: source!,
-                occurrence: currentOccurrence,
-                targetDate: targetStart,
-              );
-        final edited = draft == null
-            ? shiftCalendarEventToStart(
-                currentOccurrence,
-                targetStart,
-              ).copyWith(recurrence: rule)
-            : applyRecurringEventDraft(
-                latest: source!,
-                occurrence: occurrence,
-                draft: draft,
-                scope: scope == RecurringMoveScope.onlyThis
-                    ? RecurringEditScope.onlyThis
-                    : RecurringEditScope.future,
-              );
-        moved = edited
-            .copyWith(
-              id: movedId,
-              clearOccurrenceId: true,
-              deviceId: deviceId,
-              createdAt: now,
-              updatedAt: now,
-              syncStatus: 'pending',
-            )
-            .normalizeAllDayBounds();
-        return moved!;
-      },
-    );
+          final rule = scope == RecurringMoveScope.onlyThis
+              ? const RecurrenceRule()
+              : recurrenceRuleForMovedFuture(
+                  base: source!,
+                  occurrence: currentOccurrence,
+                  targetDate: targetStart,
+                );
+          final edited = draft == null
+              ? shiftCalendarEventToStart(
+                  currentOccurrence,
+                  targetStart,
+                ).copyWith(recurrence: rule)
+              : applyRecurringEventDraft(
+                  latest: source!,
+                  occurrence: occurrence,
+                  draft: draft,
+                  scope: scope == RecurringMoveScope.onlyThis
+                      ? RecurringEditScope.onlyThis
+                      : RecurringEditScope.future,
+                );
+          moved = edited
+              .copyWith(
+                id: movedId,
+                clearOccurrenceId: true,
+                deviceId: deviceId,
+                createdAt: now,
+                updatedAt: now,
+                syncStatus: 'pending',
+              )
+              .normalizeAllDayBounds();
+          return moved!;
+        },
+      );
+    });
     // All local writes have committed. Attempt independent effects even when one
     // fails; pending DB rows remain available to the normal sync/startup recovery.
-    final sourceDeleted = savedSource!.isDeleted;
+    final sourceDeleted = savedSource?.isDeleted ?? false;
     var cleaned = true;
     if (sourceDeleted) {
       // The same recoverable cleanup as delete: reminder, alarm, tombstone.
@@ -566,7 +578,7 @@ class EventCommandService {
       }
     }
     final result = await _finishRecurringChange(
-      [if (!sourceDeleted) savedSource!, moved!],
+      [if (!sourceDeleted) ?savedSource, moved!],
       moved!,
       previous: source,
     );
@@ -758,13 +770,11 @@ class EventCommandService {
     // occurrence must not both take the next free one.
     await _inTransaction(() async {
       final stored = await _repository.findById(source.id);
-      final detachedID = await _completionId(
+      final detachedID = await _detachedId(
+        'completion',
         source.id,
         occurrence.startAt,
-        next:
-            stored != null &&
-            !stored.isDeleted &&
-            _hasOccurrenceAt(stored, occurrence.startAt),
+        next: _isAvailable(stored, occurrence.startAt),
       );
       await _settingsRepository.stageEventFollowUp(
         source.id,
@@ -860,14 +870,19 @@ class EventCommandService {
         : action();
   }
 
-  /// ID of the event that holds the completion of the occurrence of
-  /// [seriesId] starting at [start].
+  /// Whether the stored [series] still has the occurrence starting at [start].
+  bool _isAvailable(CalendarEvent? series, DateTime start) =>
+      series != null && !series.isDeleted && _hasOccurrenceAt(series, start);
+
+  /// ID of the event that holds the occurrence of [seriesId] starting at
+  /// [start] once [kind], a completion or a move, detached it.
   ///
-  /// A moved series can bring a new occurrence to a start that was completed
-  /// before (#1581). Each of those gets its own numbered ID: [next] is the
+  /// A changed series can bring a new occurrence to a start that was detached
+  /// before (#1355, #1581). Each of those gets its own numbered ID: [next] is the
   /// first unused one, otherwise the last used one, which a repeated request
   /// or an undo belongs to. A compacted deletion still uses its number.
-  Future<String> _completionId(
+  Future<String> _detachedId(
+    String kind,
     String seriesId,
     DateTime start, {
     required bool next,
@@ -881,7 +896,7 @@ class EventCommandService {
     };
     String id(int number) => _uuid.v5(
       Namespace.url.value,
-      'daily:recurrence-completion:$seriesId:${start.toIso8601String()}'
+      'daily:recurrence-$kind:$seriesId:${start.toIso8601String()}'
       '${number == 1 ? '' : '#$number'}',
     );
     var number = 1;
