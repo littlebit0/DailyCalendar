@@ -463,6 +463,11 @@
 - Combined391 tests passed. Narrow corrections: auth66, secure-store11, migration46 (overlapping); PIN save-failure UI default1 passed; Windows1 passed in lock-windows-correction.log after correcting test debug-platform cleanup timing. Final affected static checks clean; iOS arm64 simulator native build succeeded after existing CocoaPods environment and explicit architecture selection. No native login/storage-fault/process-kill/Siri/Windows/Linux/remote-CI acceptance; no installable final artifact claim.
 - Details and logs: docs/reviews/ISSUES_113_131_132_172_2026-10-16.md; work/issues-113-131-132-172-20261016/. No university source/support/classification changes.
 
+## #1403 연구 자료 테스트 이름을 frozen으로 바꿈 — 2026-12-25
+
+배포 자료를 읽지 않는 `*_current_*` 시간표 테스트 108개를 `*_frozen_*`로 바꿨습니다. 단언과 테스트 수는 같습니다.
+이름에 `current`가 남은 9개는 실제로 배포 자료를 읽습니다. 배포 자료의 변경은 `release_asset_integrity_test.dart`가 해시로 잡습니다.
+
 ## 전체 오픈 이슈 우선순위 — 2026-10-16
 
 - 사용자 요청으로 #200/#217/#218/#202/#236 completed 처리. 뒤 두 건은 미커밋·미배포. 원격 상태 확인.
