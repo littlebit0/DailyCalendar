@@ -439,6 +439,11 @@
   unchanged. Decided 2026-10-25 instead of changing 1st-tier adapter IDs.
 - Dart-only; no native counterpart. Mac/iPhone: not device-verified.
 
+## #1515 시간표 저장 중 창을 닫아도 달력 유지 — 2026-12-25
+
+- 시간표의 학기 선택·기간·수업 편집·회차 방식 창도 저장 중에는 `PopScope`로 닫기를 막고 `closeOwnRoute`로 닫아요. 학기 선택 시트를 끌어내리는 동작은 `PopScope`로 막히지 않으니 두 처리를 함께 써야 해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## University support reset — 1st tier start, 2026-10-22
 
 - User decision: academic calendar feature removed entirely (all sources, service, store,
