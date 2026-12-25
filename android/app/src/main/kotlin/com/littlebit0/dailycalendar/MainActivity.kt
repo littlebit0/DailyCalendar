@@ -243,8 +243,9 @@ class MainActivity : FlutterFragmentActivity() {
                         method != CalendarContract.Reminders.METHOD_ALARM
                     ) continue
                     val minutes = cursor.getInt(minutesIndex)
-                    if (minutes < 0) continue
-                    reminders.getOrPut(cursor.getLong(eventIndex).toString()) { mutableSetOf() }
+                    val eventId = cursor.getLong(eventIndex).toString()
+                    if (!CalendarImportRows.keepsReminder(minutes, events[eventId]?.get("allDay") == true)) continue
+                    reminders.getOrPut(eventId) { mutableSetOf() }
                         .add(minutes)
                 }
             }
