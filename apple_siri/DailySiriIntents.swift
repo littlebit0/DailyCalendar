@@ -2649,9 +2649,18 @@ private enum DailySiriDatabase {
       .sorted { $0.startAt < $1.startAt }
   }
 
+  /// The first of the person's own events that starts after [date]. One already
+  /// running and public holidays are not "next" (#1342).
   static func nextEvent(after date: Date) throws -> DailySiriEvent? {
-    let horizon = DailySiriCalendar.gregorian.date(byAdding: .year, value: 10, to: date)!
-    return try events(from: date, to: horizon).first
+    let calendar = DailySiriCalendar.gregorian
+    // Widening windows, so a daily series is not expanded over ten years.
+    for days in [1, 31, 366, 3660] {
+      guard let end = calendar.date(byAdding: .day, value: days, to: date) else { break }
+      if let next = try storedEvents(from: date, to: end).first(where: { $0.startAt > date }) {
+        return next
+      }
+    }
+    return nil
   }
 
   static func search(_ queryText: String) throws -> [DailySiriEvent] {
