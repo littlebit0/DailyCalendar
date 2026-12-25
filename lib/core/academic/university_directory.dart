@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'academic_profile.dart';
@@ -53,8 +54,6 @@ class University {
     'academyinfo:0002959' => 'smu/cheonan',
     _ => null,
   };
-
-  bool get supportsSangmyung => integrationId != null;
 
   AcademicProfile get _supportProfile => AcademicProfile(
     universityId: institutionId,
@@ -361,6 +360,7 @@ String _initialFor(int rune) {
   return String.fromCharCode(rune);
 }
 
+@visibleForTesting
 String hangulInitials(String value) => value.runes.map(_initialFor).join();
 
 String _compact(String value) =>

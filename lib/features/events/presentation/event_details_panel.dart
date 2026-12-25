@@ -317,7 +317,6 @@ class EventDetailsPanel extends ConsumerWidget {
       key: const ValueKey('event-details-date-drop-target'),
       date: date,
       onEventDropped: onEventDropped,
-      borderRadius: BorderRadius.zero,
       child: panel,
     );
   }

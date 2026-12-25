@@ -144,12 +144,11 @@ void main() {
 
   test('Daily coalesces rapid Apple widget theme refreshes', () async {
     final sources = await Future.wait([
-      _readNormalized('lib/core/widgets/apple_widget_service.dart'),
       _readNormalized('lib/core/widgets/calendar_widget_service.dart'),
       _readNormalized('lib/app/daily_app.dart'),
     ]);
-    final serviceSource = '${sources[0]}\n${sources[1]}';
-    final appSource = sources[2];
+    final serviceSource = sources[0];
+    final appSource = sources[1];
 
     expect(
       serviceSource,

@@ -100,12 +100,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           for (final course in courses)
             if (course.meetings.isEmpty) course,
         ];
-        Widget grid({bool compact = false}) => WeeklyTimetableGrid(
+        Widget grid() => WeeklyTimetableGrid(
           days: days,
           occurrences: occurrences,
           use24HourTime: settings.use24HourTime,
           showDates: showWeekChanges,
-          compact: compact,
           onOccurrenceTap: (occurrence) {
             if (showWeekChanges) {
               showClassOccurrence(context, store, occurrence);

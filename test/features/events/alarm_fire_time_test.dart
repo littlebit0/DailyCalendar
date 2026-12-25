@@ -45,34 +45,34 @@ void main() {
     );
   }
 
-  group('alarmFireAt', () {
+  group('the first alarm time', () {
     test('legacy defaults keep the previous fire times', () {
-      expect(event().alarmFireAt, DateTime(2026, 11, 10, 14, 0));
+      expect(event().alarmFireTimes.first, DateTime(2026, 11, 10, 14, 0));
       expect(
         event(
           startAt: DateTime(2026, 11, 10),
           allDay: true,
           allDayAlarmMinutes: 7 * 60 + 30,
-        ).alarmFireAt,
+        ).alarmFireTimes.first,
         DateTime(2026, 11, 10, 7, 30),
       );
     });
 
     test('relative alarms follow a changed start, custom alarms do not', () {
       final relative = event(alarmMinutesBefore: 30);
-      expect(relative.alarmFireAt, DateTime(2026, 11, 10, 13, 30));
+      expect(relative.alarmFireTimes.first, DateTime(2026, 11, 10, 13, 30));
       final moved = relative.copyWith(startAt: DateTime(2026, 11, 12, 9, 0));
-      expect(moved.alarmFireAt, DateTime(2026, 11, 12, 8, 30));
+      expect(moved.alarmFireTimes.first, DateTime(2026, 11, 12, 8, 30));
 
       final customAt = DateTime(2026, 11, 9, 20, 15);
       final custom = event(alarmMinutesBefore: 30, alarmCustomAt: customAt);
-      expect(custom.alarmFireAt, customAt);
+      expect(custom.alarmFireTimes.first, customAt);
       expect(
-        custom.copyWith(startAt: DateTime(2026, 12, 1, 9)).alarmFireAt,
+        custom.copyWith(startAt: DateTime(2026, 12, 1, 9)).alarmFireTimes.first,
         customAt,
       );
       expect(
-        custom.copyWith(clearAlarmCustomAt: true).alarmFireAt,
+        custom.copyWith(clearAlarmCustomAt: true).alarmFireTimes.first,
         DateTime(2026, 11, 10, 13, 30),
       );
     });
@@ -82,7 +82,7 @@ void main() {
         event(
           startAt: DateTime(2027, 1, 1, 0, 10),
           alarmMinutesBefore: 1440,
-        ).alarmFireAt,
+        ).alarmFireTimes.first,
         DateTime(2026, 12, 31, 0, 10),
       );
       // All-day offsets are measured from the all-day alarm clock time.
@@ -92,14 +92,17 @@ void main() {
           allDay: true,
           allDayAlarmMinutes: 9 * 60,
           alarmMinutesBefore: 600,
-        ).alarmFireAt,
+        ).alarmFireTimes.first,
         DateTime(2026, 11, 30, 23, 0),
       );
     });
 
     test('offsets are elapsed minutes before the start', () {
       final start = DateTime(2026, 3, 8, 3, 30);
-      final fireAt = event(startAt: start, alarmMinutesBefore: 120).alarmFireAt;
+      final fireAt = event(
+        startAt: start,
+        alarmMinutesBefore: 120,
+      ).alarmFireTimes.first;
       expect(start.difference(fireAt), const Duration(minutes: 120));
     });
 
@@ -186,7 +189,7 @@ void main() {
         DateTime(2026, 11, 10, 13, 50),
         DateTime(2026, 11, 10, 14),
       ]);
-      expect(multi.alarmFireAt, customAt);
+      expect(multi.alarmFireTimes.first, customAt);
       expect(multi.alarmCustomAt, customAt);
       expect(multi.hasMultipleAlarmTimes, isTrue);
 
@@ -195,7 +198,7 @@ void main() {
       expect(moved.alarmCustomAt, isNull);
       expect(moved.alarmMinutesBefore, 30);
       expect(moved.alarmCustomAtList, multi.alarmCustomAtList);
-      expect(moved.alarmFireAt, DateTime(2026, 11, 10, 8, 30));
+      expect(moved.alarmFireTimes.first, DateTime(2026, 11, 10, 8, 30));
     });
 
     test('a legacy single trigger change replaces the list', () {

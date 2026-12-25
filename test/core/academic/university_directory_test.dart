@@ -67,7 +67,7 @@ void main() {
     expect(seoul.integrationId, 'smu/seoul');
     expect(cheonan.integrationId, 'smu/cheonan');
     expect(
-      directory.universities.where((school) => school.supportsSangmyung),
+      directory.universities.where((school) => school.integrationId != null),
       hasLength(2),
     );
     expect(directory.byId('unknown'), isNull);
@@ -76,8 +76,8 @@ void main() {
         id: 'other',
         name: '상명대학교',
         kind: UniversityKind.fourYear,
-      ).supportsSangmyung,
-      isFalse,
+      ).integrationId,
+      isNull,
     );
   });
 
