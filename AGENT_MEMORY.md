@@ -698,6 +698,10 @@
 - MacDebug build succeeded, canonical `~/Applications/Daily Test.app` updated IN PLACE (3.6.0/com.littlebit0.daily.test/team A6Y73X2ZLS/keychain rights unchanged). All source/built/installed timetable/academic JSON and logo hashes, kernel change and strict signatures verified. Backup `/private/tmp/daily-test-before-public8-20261012.tar.gz`; generated launchable duplicate removed. No launch/restart; process11931 still old loaded code and needs user restart. No production app/data/accounts/keychain changes, no other-platform build/device/liveUI/multidevice acceptance. Shared code applies to other platforms, their build/device verification remains unperformed. Install receipt in current folder.
 - Further source work starts from these per-school blocker records and acquired originals, not replaying SDK/global verification. Sources have scoped partial support; full university support remains incomplete. No commit/push/release performed.
 
+## #1556 학교 로그인 팝업과 색상 창의 접근성 이름 — 2026-12-25
+
+- 남은 확인: 실제 VoiceOver와 TalkBack에서 팝업의 "닫기"와 사용자 지정 색상의 막대, 입력칸("빨강", "초록", "파랑")을 읽는 말.
+
 ## Additional 17 universities — Mac updated 2026-10-12
 
 - Approved scope: 17 requested academic calendar/timetable integrations, then DEU/SNUE/CUE/CNUE timetable re-investigation. All17 academic sources implemented and real2026 fetch passed.13 universities/17 campus-semester datasets/16,052 courses integrated in existing SMU/DKU/JNU model/UI; partial/department/untimed scope remains. No whole-university completion claim. Evidence and per-school table: `work/university-research/expansion17-20261011/REPORT.md`; current status inventory `docs/UNIVERSITY_SUPPORT_STATUS_2026-10-06.json`.
