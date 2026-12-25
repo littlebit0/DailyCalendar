@@ -69,6 +69,12 @@
 - macOS·Windows는 기본이 데스크톱이라 변경 없음.
 - 남은 일: Android 에뮬레이터·실기기 LMS 화면(에뮬레이터는 대학 선택에 Google 로그인이 필요해 못 감), iPhone 실기기에서 수동·자동 로그인, 로그인 후 동기화 확인(시뮬레이터에서는 계정 입력 안 함).
 
+## #1505 올라간 설정을 완료로 표시 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 설정을 올린 뒤 문서의 값과 기기의 값을 이 앱이 읽는 방식으로 똑같이 풀어서 비교한다. 숨긴 분류의 순서, 다른 버전만 아는 항목(4.1.0의 `calendarShowOvernightEventsOnFollowingDays` 등)은 차이로 보지 않고 Drive 문서에는 그대로 둔다.
+- 아직 적용하지 않은 학교 정보, 올리는 동안 바꾼 설정은 전처럼 올릴 변경으로 남는다. Drive 형식은 그대로다.
+- 미확인: 실제 기기와 실제 Drive.
+
 ## #1253 수신기 건당 파일 저장 — 2026-11-30
 
 - `tool/analytics_receiver.py`: 새로 센 분석 이벤트는 `analytics-events/`, 오류 리포트(늘어난 건수가 있을 때)는 `error-report-events/`에 `YYYY-MM-DD_HHMMSS[_N].json`(UTC)으로 추가 저장한다. 하루 합본·sqlite·정리 로직은 그대로. 건별 파일은 파일 이름 날짜(UTC) 기준 90일(`DAILY_ANALYTICS_EVENT_RETENTION_DAYS`) 뒤 자동 삭제.

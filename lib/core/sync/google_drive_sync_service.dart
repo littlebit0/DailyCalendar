@@ -2018,6 +2018,7 @@ class GoogleDriveSyncService implements SyncService {
       _validateSyncSession?.call();
       await _settingsRepository.acknowledgeSettingsSyncDocument(
         merged,
+        decode: _decodeSettings,
         validateSession: _validateSyncSession,
       );
       return;
@@ -2042,16 +2043,23 @@ class GoogleDriveSyncService implements SyncService {
     return _DownloadedSettings(document: merged);
   }
 
+  /// The settings a document stands for on this device, whose own choices
+  /// that are never synced come from [current].
+  AppSettings _decodeSettings(
+    Map<String, Object?> values,
+    AppSettings current,
+  ) => _settingsFromJson(values).copyWith(
+    onboardingCompleted: current.onboardingCompleted,
+    appLockEnabled: current.appLockEnabled,
+    appLockBiometricsEnabled: current.appLockBiometricsEnabled,
+    appLockMethod: current.appLockMethod,
+    language: current.language,
+  );
+
   Future<bool> _applyDownloadedSettings(_DownloadedSettings remote) async {
     final changed = await _settingsRepository.mergeSettingsSyncDocument(
       remote.document,
-      (values, current) => _settingsFromJson(values).copyWith(
-        onboardingCompleted: current.onboardingCompleted,
-        appLockEnabled: current.appLockEnabled,
-        appLockBiometricsEnabled: current.appLockBiometricsEnabled,
-        appLockMethod: current.appLockMethod,
-        language: current.language,
-      ),
+      _decodeSettings,
       validateSession: _validateSyncSession,
     );
     if (changed) settingsRevisionNotifier.value += 1;
