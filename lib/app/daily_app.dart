@@ -209,16 +209,21 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
       return;
     }
     final lms = ref.read(lmsControllerProvider);
+    final databaseFile = ref.read(databaseProvider).databaseFile;
     unawaited(
       Future(() async {
-        final cleared = await clearDeviceSecretsAndLogs(settings, lms);
+        final cleared = await clearDeviceSecretsAndLogs(
+          settings,
+          lms,
+          databaseFile,
+        );
         if (cleared) await removal.settle().catchError((_) {});
         if (cleared || !mounted) return;
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(
               context.tr(
-                '저장된 학교 로그인 정보나 Siri 작업 기록을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+                '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
               ),
             ),
           ),
@@ -435,9 +440,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                           ],
                         ] else if (lockMethod == AppLockMethod.system) ...[
                           Text(
-                            context.tr(
-                              '기기의 Face ID, Touch ID, 암호로 확인해요.',
-                            ),
+                            context.tr('기기의 Face ID, Touch ID, 암호로 확인해요.'),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
@@ -1459,9 +1462,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     ref.listen(eventFollowUpFailureProvider, (_, _) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
-          content: Text(
-            context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
-          ),
+          content: Text(context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.')),
           action: SnackBarAction(
             label: context.tr('다시 시도'),
             onPressed: () {
@@ -1476,7 +1477,8 @@ class _AppHomeState extends ConsumerState<_AppHome>
     ref.listen<AppSettings>(appSettingsProvider, (previous, next) {
       if (previous != next) {
         ref.read(lmsControllerProvider).settingsChanged();
-        if (previous != null && previous.lmsDueReminder != next.lmsDueReminder) {
+        if (previous != null &&
+            previous.lmsDueReminder != next.lmsDueReminder) {
           unawaited(
             _applyNotificationSettingsChange(
               NotificationSettingsChange.between(previous, next),

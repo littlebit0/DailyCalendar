@@ -54,6 +54,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+// ignore: depend_on_referenced_packages
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/university_regions_override.dart';
 
@@ -91,6 +93,8 @@ void main() {
     universityDirectory = await UniversityDirectory.load();
   });
   setUp(() {
+    // The fake clock never finishes real file access in the app folder.
+    PathProviderPlatform.instance = _NoAppFolder();
     // Calendar tests are independent of the separately tested update catalog.
     PackageInfo.setMockInitialValues(
       appName: 'Daily',
@@ -12612,6 +12616,12 @@ class _GatedSaveSettingsRepository extends SettingsRepository {
       ),
     );
   }
+}
+
+class _NoAppFolder extends PathProviderPlatform {
+  @override
+  Future<String?> getApplicationSupportPath() =>
+      throw MissingPluginException();
 }
 
 class _ToolbarLms extends LmsController {
