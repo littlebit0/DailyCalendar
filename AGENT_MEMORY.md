@@ -197,6 +197,12 @@
 - Limit: recovery needs a 4.1.1+ device that still holds the list locally.
 - Not verified on devices or production Drive; test apps not updated.
 
+## #1440 완료한 일정을 반복으로 바꾸면 그날만 완료 — 2026-12-25
+
+- 완료한 단일 일정의 편집에서 반복을 켜면 `splitCompletedDay`(`recurring_event_edit.dart`)가 나눈다. 원본은 미완료 반복이 되고, 끝낸 날은 회차 완료와 같은 ID 규칙의 완료 일정으로 같은 트랜잭션에서 저장한다. 반복에 그날이 들어 있으면 제외 날짜로 넣는다.
+- 날짜까지 바꿨으면 끝낸 날의 일정은 예전 내용과 시각 그대로 남긴다. 반복 회차가 그날 하나뿐이면 나누지 않는다. '전체 반복' 수정의 완료 상태(#165)와 `RecurrenceExpander`는 그대로다.
+- 공통 Dart(전 플랫폼). Siri와 `duet-mcp`는 단일 일정을 반복으로 바꾸는 기능이 없다. 이미 모두 완료로 저장된 반복은 고치지 않는다. 미확인: 실제 기기의 알림 도착.
+
 ## #802 요일 지정 주간 반복의 주를 시작일 요일부터 — 2026-11-09
 
 - User decision: weekly rules with BYDAY (any interval, incl. BYSETPOS) group
