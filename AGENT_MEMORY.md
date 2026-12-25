@@ -689,6 +689,11 @@
 - Evidence `work/university-research/dju-planned-20261012/REPORT.md` and integration/verification/install receipts. Original preliminary held candidate/parser/source receipts in public8/b unchanged. All prior164 datasets byte-identical.36 related tests and4-file analyzer pass, MacDebug build pass. Only one combined verification/build/install after full scope.
 - Canonical `~/Applications/Daily Test.app` updated IN PLACE, unchanged3.6.0/com.littlebit0.daily.test/teamA6Y73X2ZLS/secure-storage entitlements. All packaged academic/timetable/logo source-built-installed hashes, changed kernel and strict signatures pass. Backup `/private/tmp/daily-test-before-dju-planned-20261012.tar.gz`. Generated launchable duplicate removed; no launch/restart/production/data/account/keychain mutation, no other-platform build/device/liveUI acceptance. User restart is needed for already running old code. No commit/push/release.
 
+## #1445 일정 링크로 여는 주소 형식 — 2026-12-25
+
+- 일정 링크는 `event_details_panel.dart`의 `_eventLinkSchemes`에 있는 형식(http, https, mailto, tel, zoommtg)만 연다. 다른 회의 앱은 이 목록에 더한다.
+- 남은 확인: 실제 기기에서 메일, 전화, Zoom 앱이 열리는지.
+
 ## Previous native classification filters and public8 research — verified Mac update 2026-10-12
 
 - Latest request implemented: only actual classifications for selected university/campus/term/department form filters; hide whole row when absent. Blank course labels/details no longer create unknown categories. Required/elective general education split from explicit source labels; university-specific native labels retained, no mandatory-status guesses. Switching school/campus/term/department clears stale filters; replacement catalog future waits for its current snapshot, preventing stale campus dropdown crash. No persistence/sync schema/LMS changes.
