@@ -39,6 +39,7 @@ import '../core/sync/google_drive_auth_service.dart';
 import '../core/support/error_report_service.dart';
 import '../core/sync/google_drive_sync_service.dart';
 import 'daily_theme.dart';
+import 'mac_menu.dart';
 
 class DailyApp extends ConsumerWidget {
   const DailyApp({super.key});
@@ -96,6 +97,7 @@ class DailyApp extends ConsumerWidget {
           AppThemeMode.dark => ThemeMode.dark,
         },
         builder: (context, child) {
+          updateMacMenuLanguage(Localizations.localeOf(context));
           Widget content = InterruptedRemovalGate(
             child: child ?? const SizedBox.shrink(),
           );
@@ -136,7 +138,7 @@ class DailyApp extends ConsumerWidget {
         home: !settings.onboardingCompleted
             ? const WelcomePage()
             : consentPromptCompleted
-            ? const _AppHome()
+            ? const MacSettingsMenu(locked: _isLocked, child: _AppHome())
             : AnalyticsConsentPage(onCompleted: () {}),
       ),
     );
@@ -229,6 +231,11 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+bool _isLocked(BuildContext context) {
+  final gate = context.findAncestorStateOfType<_AppLockGateState>();
+  return gate != null && gate.widget.enabled && !gate._unlocked;
 }
 
 class _AppLockGate extends ConsumerStatefulWidget {

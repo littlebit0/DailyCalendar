@@ -127,6 +127,16 @@ Future<bool> clearDeviceSecretsAndLogs(
   }
 }
 
+Route<void>? _settingsRoute;
+
+/// Opens the settings, unless they are already open.
+void openSettingsPage(BuildContext context) {
+  if (_settingsRoute?.isActive ?? false) return;
+  final route = MaterialPageRoute<void>(builder: (_) => const SettingsPage());
+  _settingsRoute = route;
+  unawaited(Navigator.of(context).push(route));
+}
+
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key}) : _destination = null;
 
