@@ -57,8 +57,8 @@ jobs:
       - name: Test Windows single-instance wiring
         run: python3 -m unittest discover -s tool/tests -p test_windows_single_instance.py -v
 
-      - name: Test bug report receiver
-        run: python3 -m unittest discover -s test/tool -p "*receiver_test.py" -v
+      - name: Test bug report receivers and timetable import tools
+        run: python3 -m unittest discover -s test/tool -p "*_test.py" -v
       - name: Test Linux reminder delivery
         run: python3 -m unittest discover -s tool/tests -p test_linux_reminders_notify.py -v
       - name: Test release gate on Platform Builds
@@ -81,20 +81,26 @@ jobs:
           TZ: America/New_York
         run: >-
           flutter test --no-pub
+          test/core/all_day_dst_date_math_test.dart
           test/core/calendar_clock_test.dart
           test/core/calendar_event_movement_test.dart
           test/core/calendar_event_span_test.dart
+          test/core/calendar_import/calendar_import_service_test.dart
           test/core/calendar_import/google_calendar_source_test.dart
+          test/core/korean_holiday_service_test.dart
           test/features/calendar/calendar_day_range_dst_test.dart
+          test/features/calendar/calendar_month_grid_test.dart
           test/features/calendar/schedule_timeline_view_test.dart
           test/features/chat/chat_input_bar_test.dart
           test/features/chat/rule_based_schedule_parser_test.dart
           test/features/events/alarm_fire_time_test.dart
+          test/features/events/event_command_service_optimization_test.dart
           test/features/events/event_details_panel_test.dart
           test/features/events/event_editor_dialog_test.dart
           test/features/events/event_template_quick_add_test.dart
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
+          test/features/timetable/timetable_week_number_test.dart
 
       - name: Test Windows widget date rollover helpers
         run: python3 -m unittest discover -s tool/tests -p test_widget_date_rollover_cpp.py -v
