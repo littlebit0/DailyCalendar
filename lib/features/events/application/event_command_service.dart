@@ -1007,7 +1007,11 @@ class EventCommandService {
         previous: previous,
         updated: updated,
         isCurrent: isCurrent,
-        matchLegacyLabel: matchLegacyLabel ?? _matchesLegacyLabel(previous),
+        // A category the user edits takes its legacy label rows along even when
+        // an academic category has the same name, but never rows that read back
+        // as another category.
+        matchLegacyLabel:
+            matchLegacyLabel ?? !_labelReadsAsOtherCategory(previous),
       ),
     );
     _categoryUpdateTail = operation.then<void>(
@@ -1122,12 +1126,20 @@ class EventCommandService {
         readsAs == EventCategory.holiday.id) {
       return readsAs == category.id;
     }
+    if (_labelReadsAsOtherCategory(category)) return false;
     return !_settingsRepository.load().categories.any(
       (other) =>
           other.id != category.id &&
-          (other.label == category.label ||
-              other.id == category.label ||
-              other.id == readsAs),
+          (other.label == category.label || other.id == category.label),
+    );
+  }
+
+  /// Whether a row that stored only the label of [category] reads back as
+  /// another category, such as one renamed from this label (#1516).
+  bool _labelReadsAsOtherCategory(EventCategory category) {
+    final readsAs = EventCategory.fromStored(category.label).id;
+    return _settingsRepository.load().categories.any(
+      (other) => other.id != category.id && other.id == readsAs,
     );
   }
 
