@@ -383,6 +383,33 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       ),
   ];
 
+  Widget _organizationTile({
+    required Key key,
+    required String title,
+    String? subtitle,
+    required bool initiallyExpanded,
+    required List<Widget> chips,
+  }) => ExpansionTile(
+    key: key,
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+          ),
+    initiallyExpanded: initiallyExpanded,
+    tilePadding: EdgeInsets.zero,
+    childrenPadding: const EdgeInsets.only(bottom: 12),
+    children: [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(spacing: 8, runSpacing: 6, children: chips),
+      ),
+    ],
+  );
+
   Widget _sourceChip(String label) => ChoiceChip(
     key: ValueKey('course-source-$label'),
     label: Text(label),
@@ -415,6 +442,19 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     final all = prepared.all;
     final organizationGroups = prepared.organizationGroups;
     final sourceDepartments = prepared.sourceDepartments;
+    // Items whose college no official source settles keep their published name
+    // and share one bundle under the colleges (#1395).
+    final otherChips = [
+      for (final group in organizationGroups.where((g) => g.title == null))
+        ..._organizationChips(group),
+      for (final label in sourceDepartments) _sourceChip(label),
+    ];
+    final topLevelChips = [
+      for (final group in organizationGroups.where(
+        (group) => group.title != null && _isTopLevel(group),
+      ))
+        ..._organizationChips(group),
+    ];
     final saved = widget.store.activeClasses;
     if (!listEquals(_conflictInputs, saved)) {
       _conflictInputs = List.of(saved);
@@ -743,11 +783,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                             ),
                             style: theme.textTheme.labelLarge,
                           ),
-                          // Units without a parent stand on their own: departments
-                          // with no published college, colleges that only run
-                          // their own courses, and source opening labels.
-                          if (organizationGroups.any(_isTopLevel) ||
-                              sourceDepartments.isNotEmpty)
+                          // Colleges that only run their own courses stand on their
+                          // own.
+                          if (topLevelChips.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: Align(
@@ -755,56 +793,38 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                                 child: Wrap(
                                   spacing: 8,
                                   runSpacing: 6,
-                                  children: [
-                                    for (final group
-                                        in organizationGroups.where(
-                                          _isTopLevel,
-                                        ))
-                                      ..._organizationChips(group),
-                                    for (final label in sourceDepartments)
-                                      _sourceChip(label),
-                                  ],
+                                  children: topLevelChips,
                                 ),
                               ),
                             ),
                           for (final group in organizationGroups.where(
                             (group) => !_isTopLevel(group),
                           ))
-                            ExpansionTile(
+                            _organizationTile(
                               key: ValueKey(
                                 'course-college-departments-${group.title}',
                               ),
-                              title: Text(group.title!),
+                              title: group.title!,
                               subtitle:
                                   group.departments.any(
                                     (unit) => unit.affiliationUnconfirmed,
                                   )
-                                  ? Text(context.tr('소속을 확인하지 못해 이름으로 나눴어요'))
+                                  ? context.tr('소속을 확인하지 못해 이름으로 나눴어요')
                                   : null,
-                              expansionAnimationStyle:
-                                  MediaQuery.disableAnimationsOf(context)
-                                  ? AnimationStyle.noAnimation
-                                  : const AnimationStyle(
-                                      duration: Duration(milliseconds: 180),
-                                      curve: Curves.easeOutCubic,
-                                    ),
                               initiallyExpanded:
                                   _organization != null &&
                                   _organization?.displayGroup == group.title,
-                              tilePadding: EdgeInsets.zero,
-                              childrenPadding: const EdgeInsets.only(
-                                bottom: 12,
-                              ),
-                              children: [
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: _organizationChips(group),
-                                  ),
-                                ),
-                              ],
+                              chips: _organizationChips(group),
+                            ),
+                          if (otherChips.isNotEmpty)
+                            _organizationTile(
+                              key: const ValueKey('course-other-departments'),
+                              title: context.tr('기타·공통'),
+                              initiallyExpanded:
+                                  _sourceDepartment != null ||
+                                  (_organization != null &&
+                                      _organization?.displayGroup == null),
+                              chips: otherChips,
                             ),
                         ] else
                           Text(context.tr('학교가 공개한 주관 학과 정보가 없어요.')),

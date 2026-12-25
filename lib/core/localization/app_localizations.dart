@@ -1496,6 +1496,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': 'Select region',
     '학과 선택': 'Department',
     '학과·전공 선택': 'Select department or major',
+    '기타·공통': 'Other / common',
     '단과대·학과 선택': 'Select college or department',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.':
         'LMS connection for this university is not supported yet.',
@@ -2834,6 +2835,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': '地域を選択',
     '학과 선택': '学科を選択',
     '학과·전공 선택': '学科・専攻を選択',
+    '기타·공통': 'その他・共通',
     '단과대·학과 선택': '学部・学科を選択',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.': 'この大学のLMS接続はまだ対応していません。',
     'Daily 계정 탈퇴가 끝났어요.': 'Dailyアカウントの退会が完了しました。',
@@ -4115,6 +4117,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': '選擇地區',
     '학과 선택': '選擇系所',
     '학과·전공 선택': '選擇系所／主修',
+    '기타·공통': '其他・共同',
     '단과대·학과 선택': '選擇學院／系所',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.': '尚未支援此大學的 LMS 連線。',
     'Daily 계정 탈퇴가 끝났어요.': 'Daily 帳號已退出。',
