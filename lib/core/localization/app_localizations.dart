@@ -1170,6 +1170,8 @@ const Map<String, Map<String, String>> _translations = {
         'Allow Daily full calendar access in Settings.',
     '캘린더 접근이 허용되지 않았어요.': 'Calendar access was not allowed.',
     'Google 계정으로 로그인해 주세요.': 'Please sign in to your Google account.',
+    'Google 캘린더가 응답하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
+        'Google Calendar isn\'t responding. Check your internet connection and try again.',
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.':
         'Couldn\'t read the info from Google Calendar. Please try again.',
     '{title} 불러오기': 'Load {title}',
@@ -2516,6 +2518,8 @@ const Map<String, Map<String, String>> _translations = {
     '설정에서 Daily의 캘린더 전체 접근을 허용해 주세요.': '設定でDailyにカレンダーへのフルアクセスを許可してください。',
     '캘린더 접근이 허용되지 않았어요.': 'カレンダーへのアクセスが許可されていません。',
     'Google 계정으로 로그인해 주세요.': 'Googleアカウントでログインしてください。',
+    'Google 캘린더가 응답하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
+        'Googleカレンダーが応答していません。インターネット接続を確認して、もう一度お試しください。',
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.':
         'Googleカレンダーから受け取った情報を読み取れませんでした。もう一度お試しください。',
     '{title} 불러오기': '{title}を読み込む',
@@ -3810,6 +3814,8 @@ const Map<String, Map<String, String>> _translations = {
     '설정에서 Daily의 캘린더 전체 접근을 허용해 주세요.': '請在「設定」中允許 Daily 完整存取行事曆。',
     '캘린더 접근이 허용되지 않았어요.': '尚未允許存取行事曆。',
     'Google 계정으로 로그인해 주세요.': '請登入 Google 帳號。',
+    'Google 캘린더가 응답하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
+        'Google 日曆沒有回應。請檢查網路連線後再試一次。',
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.': '無法讀取 Google 日曆傳來的資訊。請再試一次。',
     '{title} 불러오기': '載入 {title}',
     '잠금 상태에서는 화면을 볼 수 없어요.': '鎖定時無法查看畫面。',
