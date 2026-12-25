@@ -553,6 +553,11 @@
 
 - Remaining scope boundaries: these are mocked LMS policy tests, not live login/native WebView/multi-device acceptance. Unrelated current analytics/settings/instruction changes remain uncommitted and are not covered by this commit's CI claim. Deferred university completeness/affiliation/source work remains issue92 and STOPPED; green fixture CI does not establish complete university support. Memory/documentation-only recording does not authorize app update/launch or university resumption.
 
+## #1360 Android 알람 자동 종료 — 2026-12-25
+
+- 답이 없는 알람은 울리기 시작한 지 10분 뒤 스스로 멈추고 놓친 알람 알림을 남긴다(`DailyAlarmService.RING_LIMIT`). 알람마다 따로 센다.
+- 실기 확인이 남았다: 화면이 꺼진 상태에서 10분 뒤 소리·진동·전체 화면이 함께 끝나는지.
+
 ## Confirmed user feedback — 2026-10-13
 
 - Actual errors: announced continued work after ending the turn without an active continuation mechanism; gave an insufficiently grounded 20–40 minute estimate; initial CI fixture repair missed macOS-only output paths and transitive absolute input references, resulting in 11 further remote failures.
