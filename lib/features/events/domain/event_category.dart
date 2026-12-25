@@ -31,16 +31,8 @@ class EventCategory {
 
   static const values = <EventCategory>[basic, holiday];
 
-  // Backward-compatible aliases for old saved data and tests. They are no
-  // longer shown as default categories.
+  // Remove once the open test of #1582 no longer names it.
   static const other = basic;
-  static const health = basic;
-  static const work = basic;
-  static const appointment = basic;
-  static const family = basic;
-  static const personal = basic;
-  static const travel = basic;
-  static const deadline = basic;
 
   EventCategory copyWith({
     String? id,

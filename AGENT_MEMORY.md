@@ -795,6 +795,10 @@
 - Complete the requested work scope before combined verification/review. After fixing failures, recheck only changed/directly affected scope unless broader impact or mandatory checks require more. Do not repeat full tests/build/install per small packet.
 - Preserve existing unrelated dirty/untracked work, user data, accounts and secure storage.
 
+## #1361 쓰지 않는 코드 정리 — 2026-12-25
+
+- 검색 화면은 달력 안의 검색(`_InlineSearchPanel`) 하나뿐이다. 매일 반복 알림 옵션(`repeatsDaily`)은 없앴고, Linux에 남은 옛 기록의 값은 무시하고 한 번만 알린다.
+
 ## Source validation22 — completed 2026-10-11
 
 - User authorized resolving every recorded22 failure, combined verification after corrections and Mac update. All22 original failures in17 files resolved;34 related tests passed across combined and narrow correction checks. Analyzer clean; no repeated whole suite. Historical logs and original test snapshots retained in `work/source-validation22-20261011/`; see `resolution-receipt.json` for per-failure native evidence and results.

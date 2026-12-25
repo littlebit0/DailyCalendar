@@ -28,7 +28,6 @@ class LinuxNotificationScheduler {
     required String title,
     required String body,
     required DateTime scheduled,
-    required bool repeatsDaily,
   }) async {
     await _run(
       ['schedule'],
@@ -37,7 +36,6 @@ class LinuxNotificationScheduler {
         'title': title,
         'body': body,
         'scheduledAt': scheduled.millisecondsSinceEpoch ~/ 1000,
-        'repeatsDaily': repeatsDaily,
       }),
     );
   }

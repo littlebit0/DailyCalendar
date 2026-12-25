@@ -3,15 +3,10 @@ import '../../features/events/domain/event_category.dart';
 import 'korean_lunar_calendar.dart';
 
 class KoreanHoliday {
-  const KoreanHoliday({
-    required this.date,
-    required this.title,
-    this.publicHoliday = true,
-  });
+  const KoreanHoliday({required this.date, required this.title});
 
   final DateTime date;
   final String title;
-  final bool publicHoliday;
 }
 
 class KoreanHolidayService {
@@ -72,7 +67,7 @@ class KoreanHolidayService {
             syncStatus: 'synced',
             readOnly: true,
             systemEvent: true,
-            holiday: holiday.publicHoliday,
+            holiday: true,
           ),
         )
         .toList();
@@ -82,7 +77,7 @@ class KoreanHolidayService {
     final day = _dayStart(date);
     return _holidaysForYear(
       day.year,
-    ).any((holiday) => holiday.publicHoliday && _sameDay(holiday.date, day));
+    ).any((holiday) => _sameDay(holiday.date, day));
   }
 
   List<KoreanHoliday> _holidaysForYear(int year) {
