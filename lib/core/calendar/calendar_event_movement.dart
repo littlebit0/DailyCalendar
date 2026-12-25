@@ -227,7 +227,7 @@ CalendarEvent moveCalendarSeries(
   );
   return base.copyWith(
     startAt: start,
-    endAt: start.add(base.duration),
+    endAt: calendarEventEndForStart(base, start),
     recurrence: recurrenceRuleForMovedSeries(base, days),
   );
 }

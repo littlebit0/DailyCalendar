@@ -143,6 +143,12 @@
   (`LmsLoginFailure`가 기준). #1255 화면 문구는 이 이름에 붙인다. 배포는 수신기
   허용 목록 먼저, 앱 나중. iOS·macOS·Android·Windows 실기기 로그인 실패 확인은 미수행.
 
+## #1349 여러 날 종일 반복의 길이는 날짜 수로 — 2026-12-25
+
+- 회차 완료·이동, 반복 편집, '전체 반복' 이동, 위젯 완료 대상이 모두 `calendarEventEndForStart`로 끝을 구한다. 종일 일정은 날짜 수, 시간이 있는 일정은 흐른 시간을 유지한다. 끝을 구할 때 `startAt.add(duration)`을 새로 쓰지 않는다.
+- Siri(`DailySiriIntents.swift`)도 회차를 펼칠 때와 그 회차만 옮길 때 같은 규칙을 쓴다. Android·Windows·Apple 위젯은 일정을 저장하지 않아 바꾸지 않았다.
+- 이미 하루 짧아진 일정은 원래 길이를 알 수 없어 고치지 않는다. 미확인: 실제 기기, 음성으로 부른 Siri.
+
 ## #838 LMS 학교 설정 목록과 6개 대학 추가 — 2026-11-12
 
 - LMS support is one list: `LmsSchool.all` (`lib/core/lms/lms_school.dart`).

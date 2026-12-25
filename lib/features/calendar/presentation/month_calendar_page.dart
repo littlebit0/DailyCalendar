@@ -5120,7 +5120,7 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
       return occurrence.copyWith(
         occurrenceId: '${base.id}@${targetStart.toIso8601String()}',
         startAt: targetStart,
-        endAt: targetStart.add(occurrence.duration),
+        endAt: calendarEventEndForStart(occurrence, targetStart),
       );
   }
 }
