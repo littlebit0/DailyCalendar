@@ -135,7 +135,12 @@ String sanitizeErrorText(String value, {int maxLength = 4000}) {
     result = result.replaceAllMapped(pattern, replace);
   }
   result = result.replaceAll(RegExp(r'[\u0000-\u0008\u000b-\u001f]'), '');
-  return result.length > maxLength ? result.substring(0, maxLength) : result;
+  if (result.length <= maxLength) return result;
+  // Never cut an emoji in half: the receiver refuses half a character (#1473).
+  final end = (result.codeUnitAt(maxLength - 1) & 0xFC00) == 0xD800
+      ? maxLength - 1
+      : maxLength;
+  return result.substring(0, end);
 }
 
 const _maxStackFrames = 15;
