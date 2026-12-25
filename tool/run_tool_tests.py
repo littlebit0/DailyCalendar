@@ -37,6 +37,7 @@ IMPORT_SUITES = [
     "test_dankook_import",
     "test_expanded_university_courses",
     "test_fetch_konkuk",
+    "test_fetch_truncated_response",
     "test_gachon_fetch",
     "test_hansung_import",
     "test_resolve_held_published_times",
