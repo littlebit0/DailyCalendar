@@ -965,9 +965,11 @@ void main() {
         'document': {'schemaVersion': 999, 'classes': []},
       });
 
-      await expectLater(
-        device.service.checkForRemoteChangesNow(),
-        throwsA(isA<GoogleDriveSyncException>()),
+      // Only this document is left out (#1316).
+      await device.service.checkForRemoteChangesNow();
+      expect(
+        device.service.statusNotifier.value.message,
+        contains('Google Drive에서 읽을 수 없는 시간표 데이터는 건너뛰었어요'),
       );
       expect(jsonEncode(device.store.syncDocument().toJson()), before);
       expect(device.settings.driveChangePageToken(device.auth.email), token);

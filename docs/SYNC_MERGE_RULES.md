@@ -100,14 +100,20 @@ later in this document remain the historical 3.5.0 results.
   file for: events, settings, timetable, imogi and the current account's
   templates. Each non-empty one is stored as pending and uploaded by the normal
   backup (#347, #1318). "No file" means the listing succeeded and was empty; a
-  listing, download or decoding failure ends the restore before anything is
-  marked. Linking another account therefore uploads the shared data to it, while
+  listing or download failure ends the restore before anything is marked, and a
+  file that cannot be read is not a missing one. Linking another account therefore uploads the shared data to it, while
   templates, the academic profile and LMS events stay with their own account.
 - An event file that can be downloaded but not read is skipped by restore and by
   backup (#845, #1315). It is not overwritten, since it may hold a newer change
   of another device; the local change or deletion of that event stays pending,
   does not fail the run, and the completion message counts the skipped files.
   Network and sign-in errors still fail the run.
+- A settings, timetable, imogi or template file on Drive that cannot be read,
+  or whose values this version cannot apply (such as a new school kind), is left
+  out of restore, change check and backup (#1316). Neither side changes, a local
+  change to it stays pending without failing the run, and the completion message
+  names the document. The change cursor stays, so the next check reads it again.
+  A settings value replaced here later is not a reason to leave the file out.
 - A timetable, imogi list or template store of this device that cannot be read
   is left out of the run (#867, #1320): it is neither uploaded nor overwritten,
   counts as not backed up, and the completion message names it. When Drive had a
@@ -179,7 +185,8 @@ and [conditional update endpoint](https://developers.google.com/workspace/drive/
   edit. Restore also merges remote winners into the local timetable.
 - Account/session changes invalidate in-flight apply/acknowledgement work.
   Unsent timetable changes participate in the incomplete-backup/sign-out check.
-  Corrupt or unsupported remote documents fail without replacing local data.
+  A corrupt or unsupported remote document never replaces local data and does
+  not stop the other data (see Backup, Restore And Concurrency).
 
 See [Timetable](TIMETABLE.md) for the UI and data model. Current tests and
 installation evidence are recorded in `AGENT_MEMORY.md`; component/HTTP tests

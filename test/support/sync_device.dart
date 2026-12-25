@@ -40,12 +40,16 @@ class SyncDevice {
 
   static const _email = 'a@example.com';
 
-  static Future<SyncDevice> create(String name, FakeAppDataDrive drive) async {
+  static Future<SyncDevice> create(
+    String name,
+    FakeAppDataDrive drive, {
+    bool eventsOnly = true,
+  }) async {
     final settings = SettingsRepository(
       preferences: _MemoryPreferences({
         'deviceId': name,
-        // Only the events matter: no first upload of the other documents.
-        'driveDocumentsBootstrapped': [_email],
+        // Only the events matter: no first check of the other documents.
+        if (eventsOnly) 'driveDocumentsBootstrapped': [_email],
       }),
     );
     final device = SyncDevice._(
