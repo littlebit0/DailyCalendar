@@ -75,9 +75,11 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     'get_event',
     { description: 'Daily 일정 한 건 조회(ID).', inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: true } },
     async ({ id }) => {
-      const { entries } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(await getToken());
       const hit = entries.find((e) => e.id === id && e.event);
-      return hit?.event ? text(describe(hit.event)) : { ...text({ error: '일정을 찾지 못했습니다.' }), isError: true };
+      return hit?.event
+        ? text({ ...describe(hit.event), skippedUnreadableFiles: skipped })
+        : { ...text({ error: '일정을 찾지 못했습니다.', skippedUnreadableFiles: skipped }), isError: true };
     },
   );
 
@@ -90,14 +92,14 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     },
     async ({ query }) => {
       const q = query.toLowerCase();
-      const { entries } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(await getToken());
       const hits = entries
         .map((e) => e.event)
         .filter((e): e is DailyEvent => e !== null)
         .filter((e) => [e.title, e.memo, e.location].some((f) => f?.toLowerCase().includes(q)))
         .slice(0, 50)
         .map(describe);
-      return text({ count: hits.length, events: hits });
+      return text({ count: hits.length, skippedUnreadableFiles: skipped, events: hits });
     },
   );
 
