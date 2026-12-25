@@ -74,6 +74,7 @@ IMPORT_SUITES += sorted(
 
 # Apple widget behaviour checks (compile Swift).
 WIDGET_SUITES = [
+    "test_mini_calendar_layout",
     "test_widget_unreadable_snapshot",
     "test_widget_timeline_plan",
     "test_apple_widget_text",
