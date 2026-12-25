@@ -5428,6 +5428,83 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+    testWidgets('typing on the lock screen never reaches the page, $platform', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+      });
+      final settingsRepository = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+        secureStorage: _MemorySecureStorage(),
+      );
+      await settingsRepository.saveAppLockPin('13579');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> unlock() async {
+        await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+        await tester.pumpAndSettle();
+        for (final digit in ['1', '3', '5', '7', '9']) {
+          if (platform == TargetPlatform.macOS) {
+            await tester.sendKeyEvent(
+              LogicalKeyboardKey(digit.codeUnitAt(0)),
+              character: digit,
+            );
+          } else {
+            await tester.tap(find.widgetWithText(TextButton, digit));
+          }
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
+      }
+
+      await unlock();
+      await tester.tap(find.byTooltip('검색').first);
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextField, '제목, 메모, 장소 검색');
+      await tester.enterText(field, '회의');
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      tester.testTextInput.enterText('13579');
+      await tester.pumpAndSettle();
+
+      await unlock();
+      expect(tester.widget<TextField>(field).controller!.text, '회의');
+      await tester.pumpWidget(const SizedBox.shrink());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   group('PIN recovery when the stored PIN cannot be read (#968)', () {
     Future<SettingsRepository> pumpLockedApp(
       WidgetTester tester, {
