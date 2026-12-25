@@ -529,6 +529,10 @@
 - Live Console: uploaded codes350/331/301, local upload key matches current Console SHA256424c0bb7...947029. User-provided certificates.zip deployment certificate Play SHA1=2F:31:F0:38:6F:37:D6:93:4E:10:C2:A3:8D:73:8D:49:98:E1:62:5A; OAuth registration status unverified. Production access blocked:9opted-in vs12/14consecutive days. FGS declaration incomplete; existing data safety covers name/email/calendar but not new analytics/performance categories. Policy publicURL works but baseline3.5.0/LMS disclosure need update. See dist/google-play/4.0.0/submission-checklist.md for concrete draft/remaining acceptance.
 - No upload/declaration saving/submission/publication/OAuth changes/installation/launch/commit/push. University work remains STOPPED. Browser initial tab download wait stalled; fresh same-browser tab restored read access. SDK/JDK existing, no global settings or license acceptance changes.
 
+## #1406 시간표 테스트의 증거 파일을 한 번만 읽음 — 2026-12-25
+
+성균관대 19개·경희대 1개·한국기술교육대 테스트가 반복문 안에서 같은 증거 파일을 다시 읽지 않습니다. 단언과 기대값은 그대로입니다.
+
 ## Issues130/143 — implemented 2026-10-13; final CI recorded 2026-10-14
 
 - #130: snapshot bootstrap reuses Drift generated-column schema repair instead of adding only three recent columns. Historical defaults/constraints and single→list reminders handled; stored category/color/recurrence/completion/alarms/deletions preserved. Already-mislabeled v9 structures detected and repaired on snapshot copy; final SQLite integrity/structure/IDs checked before replacement. Schema8→9/current9 repair remain local with no remote full migration or pending-state reset. Schema helper connections do not emit actual DB startup timings.
