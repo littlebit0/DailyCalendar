@@ -149,6 +149,7 @@ struct DailyWidgetEvent: Codable, Identifiable {
   let endAt: Int64?
   let allDay: Bool?
   let completed: Bool?
+  var holiday: Bool? = nil
 
   var startDate: Date? { startAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
   var endDate: Date? { endAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
@@ -555,7 +556,10 @@ private struct DailyTodoToggle: View {
 
   @ViewBuilder
   var body: some View {
-    if #available(iOS 17.0, macOS 14.0, *) {
+    if event.holiday == true {
+      // A holiday cannot be completed; keep its row aligned (#1455).
+      Color.clear.frame(width: 16, height: 16).accessibilityHidden(true)
+    } else if #available(iOS 17.0, macOS 14.0, *) {
       Button(
         intent: DailyToggleTodoIntent(
           eventId: event.eventId ?? event.id,

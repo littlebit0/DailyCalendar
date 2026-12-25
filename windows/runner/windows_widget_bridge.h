@@ -44,6 +44,7 @@ class WindowsWidgetBridge final {
     std::wstring time_label;
     std::uint32_t color = 0xFF2563EB;
     bool completed = false;
+    bool holiday = false;
   };
 
   struct DdayEvent {

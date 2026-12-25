@@ -453,6 +453,7 @@ bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
       event.color = static_cast<std::uint32_t>(
           IntegerValue(*event_map, "color", 0xFF2563EB));
       event.completed = BoolValue(*event_map, "completed");
+      event.holiday = BoolValue(*event_map, "holiday");
       parsed_events.push_back(std::move(event));
     }
     return parsed_events;
@@ -805,28 +806,31 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
       }
       RECT checkbox{row.left + Scale(8), row.top + Scale(10),
                     row.left + Scale(26), row.top + Scale(28)};
-      HPEN checkbox_pen = CreatePen(PS_SOLID, Scale(1),
-                                    event.completed ? blue : secondary);
-      HBRUSH checkbox_brush =
-          CreateSolidBrush(event.completed ? blue : background);
-      HGDIOBJ old_pen = SelectObject(dc, checkbox_pen);
-      HGDIOBJ old_brush = SelectObject(dc, checkbox_brush);
-      Ellipse(dc, checkbox.left, checkbox.top, checkbox.right, checkbox.bottom);
-      if (event.completed) {
-        HPEN check_pen = CreatePen(PS_SOLID, Scale(2), RGB(255, 255, 255));
-        SelectObject(dc, check_pen);
-        MoveToEx(dc, checkbox.left + Scale(4), checkbox.top + Scale(9), nullptr);
-        LineTo(dc, checkbox.left + Scale(8), checkbox.bottom - Scale(4));
-        LineTo(dc, checkbox.right - Scale(4), checkbox.top + Scale(5));
-        SelectObject(dc, old_pen);
-        DeleteObject(check_pen);
-      } else {
-        SelectObject(dc, old_pen);
+      // A holiday cannot be completed; its row keeps the space (#1455).
+      if (!event.holiday) {
+        HPEN checkbox_pen = CreatePen(PS_SOLID, Scale(1),
+                                      event.completed ? blue : secondary);
+        HBRUSH checkbox_brush =
+            CreateSolidBrush(event.completed ? blue : background);
+        HGDIOBJ old_pen = SelectObject(dc, checkbox_pen);
+        HGDIOBJ old_brush = SelectObject(dc, checkbox_brush);
+        Ellipse(dc, checkbox.left, checkbox.top, checkbox.right, checkbox.bottom);
+        if (event.completed) {
+          HPEN check_pen = CreatePen(PS_SOLID, Scale(2), RGB(255, 255, 255));
+          SelectObject(dc, check_pen);
+          MoveToEx(dc, checkbox.left + Scale(4), checkbox.top + Scale(9), nullptr);
+          LineTo(dc, checkbox.left + Scale(8), checkbox.bottom - Scale(4));
+          LineTo(dc, checkbox.right - Scale(4), checkbox.top + Scale(5));
+          SelectObject(dc, old_pen);
+          DeleteObject(check_pen);
+        } else {
+          SelectObject(dc, old_pen);
+        }
+        SelectObject(dc, old_brush);
+        DeleteObject(checkbox_pen);
+        DeleteObject(checkbox_brush);
+        event_hit_targets_.push_back(EventHitTarget{checkbox, index});
       }
-      SelectObject(dc, old_brush);
-      DeleteObject(checkbox_pen);
-      DeleteObject(checkbox_brush);
-      event_hit_targets_.push_back(EventHitTarget{checkbox, index});
 
       RECT color_bar{checkbox.right + Scale(8), row.top + Scale(9),
                      checkbox.right + Scale(11), row.bottom - Scale(9)};

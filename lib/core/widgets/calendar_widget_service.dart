@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../calendar/calendar_event_movement.dart';
+import '../calendar/korean_holiday_service.dart';
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_repository.dart';
@@ -43,11 +44,13 @@ class CalendarWidgetService {
     MethodChannel? channel,
     bool Function(CalendarEvent)? isEventVisible,
     DateTime? Function()? lmsVerifiedAt,
+    KoreanHolidayService? holidayService,
     Duration themeRefreshDelay = const Duration(milliseconds: 400),
   }) : _eventRepository = eventRepository,
        _settingsRepository = settingsRepository,
        _isEventVisible = isEventVisible,
        _lmsVerifiedAt = lmsVerifiedAt,
+       _holidayService = holidayService ?? KoreanHolidayService(),
        _targetPlatform = targetPlatform ?? defaultTargetPlatform,
        _themeRefreshDelay = themeRefreshDelay {
     final channelName = CalendarWidgetChannelContract.channelNameFor(
@@ -63,6 +66,7 @@ class CalendarWidgetService {
   final EventRepository _eventRepository;
   final bool Function(CalendarEvent)? _isEventVisible;
   final DateTime? Function()? _lmsVerifiedAt;
+  final KoreanHolidayService _holidayService;
   final SettingsRepository _settingsRepository;
   final TargetPlatform _targetPlatform;
   late final MethodChannel? _channel;
@@ -216,9 +220,15 @@ class CalendarWidgetService {
       now: current,
       settings: settings,
       gridStart: gridStart,
-      monthEvents: results[0]
-          .where((event) => _isEventVisible?.call(event) ?? true)
-          .toList(),
+      monthEvents: [
+        ...results[0].where((event) => _isEventVisible?.call(event) ?? true),
+        // Holidays are calculated, not stored (#1455).
+        ..._holidayService.holidayEventsInRange(
+          gridStart,
+          gridEnd,
+          category: settings.holidayCategory,
+        ),
+      ],
       allEvents: results[1]
           .where((event) => _isEventVisible?.call(event) ?? true)
           .toList(),
@@ -455,13 +465,16 @@ class CalendarWidgetSnapshotBuilder {
       'todayRemainingCount': todayEvents.length > 8
           ? todayEvents.length - 8
           : 0,
+      // The Lock Screen shows what is left to do today: an all-day holiday
+      // would hide the actual next event there (#1455).
       'scheduleEvents':
-          (visibleMonthEvents.toList()..sort((left, right) {
-                if (left.allDay != right.allDay) {
-                  return left.allDay ? -1 : 1;
-                }
-                return left.startAt.compareTo(right.startAt);
-              }))
+          (visibleMonthEvents.where((event) => !event.holiday).toList()
+                ..sort((left, right) {
+                  if (left.allDay != right.allDay) {
+                    return left.allDay ? -1 : 1;
+                  }
+                  return left.startAt.compareTo(right.startAt);
+                }))
               .map((event) => _eventJson(event, l10n))
               .toList(growable: false),
       'ddays': ddaysFor(today),

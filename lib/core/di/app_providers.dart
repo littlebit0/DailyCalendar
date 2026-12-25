@@ -143,6 +143,7 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
         settingsRepository: ref.watch(settingsRepositoryProvider),
         isEventVisible: presentation.isEventVisible,
         lmsVerifiedAt: () => presentation.verifiedAt,
+        holidayService: ref.watch(koreanHolidayServiceProvider),
       );
       ref.onDispose(service.dispose);
       return service;

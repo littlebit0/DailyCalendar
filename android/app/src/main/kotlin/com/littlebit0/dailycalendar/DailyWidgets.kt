@@ -537,14 +537,19 @@ private class DailyEventWidgetFactory(
             if (completed) R.drawable.ic_widget_todo_checked
             else R.drawable.ic_widget_todo_unchecked,
         )
-        views.setContentDescription(
-            R.id.widget_todo_button,
-            localizedString(context, snapshot, R.string.widget_toggle_todo),
-        )
-        views.setOnClickFillInIntent(
-            R.id.widget_todo_button,
-            DailyWidgetActionReceiver.toggleFillInIntent(eventId, !completed, event.optString("id")),
-        )
+        // A holiday cannot be completed; its row keeps the space (#1455).
+        val holiday = event.optBoolean("holiday")
+        views.setViewVisibility(R.id.widget_todo_button, if (holiday) View.INVISIBLE else View.VISIBLE)
+        if (!holiday) {
+            views.setContentDescription(
+                R.id.widget_todo_button,
+                localizedString(context, snapshot, R.string.widget_toggle_todo),
+            )
+            views.setOnClickFillInIntent(
+                R.id.widget_todo_button,
+                DailyWidgetActionReceiver.toggleFillInIntent(eventId, !completed, event.optString("id")),
+            )
+        }
         views.setOnClickFillInIntent(
             R.id.widget_item_root,
             DailyWidgetActionReceiver.openFillInIntent(

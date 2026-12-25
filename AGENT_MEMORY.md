@@ -433,6 +433,11 @@
 - NOT verified: real iPhone and Mac Password AutoFill selection (suggestion shown, saved account filled, "save password" prompt behaviour) — needs a device run on iOS and macOS before release. Android/Windows/Linux autofill behaviour also unverified. Unit/widget tests only check hints and the group.
 - Remaining Apple acceptance checks: (1) iPhone and Mac show a saved ID/password suggestion on the LMS settings form; (2) accepting it fills both fields without exposing them in logs; (3) cancelling the form does not save credentials; (4) the stored-account auto-login and its pause state still work afterwards.
 
+## #1455 위젯의 공휴일 — 2026-12-25
+
+- `CalendarWidgetService`가 공휴일을 계산해 월간·주간·오늘 자료에 더한다. iPhone 잠금화면이 쓰는 `scheduleEvents`에는 넣지 않는다. 네이티브 위젯은 `holiday`가 true인 줄에 완료 버튼을 넣지 않고 자리만 비워 둔다.
+- 실제 위젯 화면은 네 플랫폼 모두 확인하지 못했다. 위젯 정렬을 앱의 직접 정한 순서와 맞추는 일은 별도 이슈로 남아 있다.
+
 ## Workspace paths - 2026-10-15
 
 - Canonical repo: `~/Documents/Codex/DailyCalendar`. Previous long repo path no longer exists.

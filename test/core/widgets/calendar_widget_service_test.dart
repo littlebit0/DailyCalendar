@@ -435,6 +435,10 @@ void main() {
       await settings.saveGoogleAccount(
         const GoogleAccount(email: 'student@example.com'),
       );
+      // Only the event counts here; 26 September 2026 is also a holiday.
+      await settings.save(
+        settings.load().copyWith(calendarShowHolidays: false),
+      );
       var visible = true;
       DateTime? verified = now.subtract(const Duration(minutes: 1));
       final service = CalendarWidgetService(
