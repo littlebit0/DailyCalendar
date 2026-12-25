@@ -159,6 +159,11 @@ class LmsController extends ChangeNotifier {
   static bool supportsSchool(String? schoolId) =>
       LmsSchool.of(schoolId) != null;
   bool get supported => supportsSchool(schoolId);
+
+  /// The school's login page needs a web view, which Linux does not have
+  /// (#1540). LMS events synced from other devices are still shown there.
+  static bool get loginAvailable =>
+      defaultTargetPlatform != TargetPlatform.linux;
   bool get restoring => _restoring || _disconnecting;
   bool get connected =>
       !_disconnecting &&
@@ -166,7 +171,8 @@ class LmsController extends ChangeNotifier {
       _key == _desiredKey &&
       _matchesSelectedPrincipal(_session?.principalId ?? _restoredPrincipal) &&
       (_stored || _session?.isAuthenticated == true);
-  bool get needsLogin => sync.state == LmsSyncState.needsLogin;
+  bool get needsLogin =>
+      loginAvailable && sync.state == LmsSyncState.needsLogin;
 
   /// True while a refresh is running, including the session recovery and saved
   /// login it may try; its needsLogin state is not final until it ends.
@@ -294,7 +300,11 @@ class LmsController extends ChangeNotifier {
   Future<void> saveAutomaticLogin(String username, String password) async {
     final owner = _settings.dailyAccount()?.googleAccount?.email;
     final school = schoolId;
-    if (owner == null || !supported || school == null || _isBlocked) {
+    if (!loginAvailable ||
+        owner == null ||
+        !supported ||
+        school == null ||
+        _isBlocked) {
       return;
     }
     lastLoginFailure = null;
@@ -342,7 +352,9 @@ class LmsController extends ChangeNotifier {
   Future<void> retryAutomaticLogin() async {
     final owner = _settings.dailyAccount()?.googleAccount?.email;
     final school = schoolId;
-    if (owner == null || !supported || school == null) return;
+    if (!loginAvailable || owner == null || !supported || school == null) {
+      return;
+    }
     final key = _desiredKey;
     LmsLocalCredentials? stored;
     try {
@@ -489,7 +501,9 @@ class LmsController extends ChangeNotifier {
     bool Function() valid,
   ) async {
     final key = _desiredKey;
-    if (_preparingLogin || key == null || !valid()) return false;
+    if (!loginAvailable || _preparingLogin || key == null || !valid()) {
+      return false;
+    }
     if (_automaticAttempts.contains(key)) {
       _reportAutomaticSkip(key, AnalyticsLmsSkipReason.attemptLimit);
       return false;
