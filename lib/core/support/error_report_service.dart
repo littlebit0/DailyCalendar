@@ -485,7 +485,10 @@ class ErrorReportService {
       final lastSent = DateTime.tryParse(
         sent['fingerprints']?[report.fingerprint]?.toString() ?? '',
       );
-      if (lastSent != null && now.difference(lastSent) < fingerprintInterval) {
+      // A send time in the future comes from a clock that ran ahead (#1508).
+      if (lastSent != null &&
+          now.difference(lastSent) < fingerprintInterval &&
+          !lastSent.isAfter(now)) {
         continue;
       }
       if (_recentDaily(sent, now).length >= maxReportsPerDay) return;
@@ -531,7 +534,11 @@ class ErrorReportService {
       (sent['daily'] as List? ?? const [])
           .map((value) => DateTime.tryParse(value.toString()))
           .whereType<DateTime>()
-          .where((time) => now.difference(time) < const Duration(days: 1))
+          .where(
+            (time) =>
+                now.difference(time) < const Duration(days: 1) &&
+                !time.isAfter(now),
+          )
           .toList();
 
   Future<_SendOutcome> _send(
