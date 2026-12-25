@@ -1,6 +1,5 @@
 import 'package:daily/core/weather/kma_weather_service.dart';
 import 'package:daily/core/weather/weather_controller.dart';
-import 'package:daily/core/weather/weather_forecast.dart';
 import 'package:daily/core/weather/weather_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
