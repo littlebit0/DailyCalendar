@@ -10,8 +10,9 @@ enum DailySiriUpdateRequirement { static var isActive = false }
 enum DailySiriText {
   static func recurrenceScope(title: String, start: Date, entireSeries: Bool) -> String { "scope" }
 }
+var testHolidays: [DailySiriEvent] = []
 enum DailyKoreanHolidayService {
-  static func events(from: Date, to: Date) -> [DailySiriEvent] { [] }
+  static func events(from: Date, to: Date) -> [DailySiriEvent] { testHolidays }
   static func search(_ text: String, from: Date, to: Date) -> [DailySiriEvent] { [] }
 }
 enum DailySiriSearchIndexer { static func scheduleRefresh() {} }
@@ -384,6 +385,34 @@ do {
   verify(try DailySiriDatabase.uniqueMatch("yearly review", now: now)?.id == review)
 }
 print("Siri search checks passed")
+
+// #1342: "next" is the first event still to start, not one already running or a holiday.
+do {
+  func day(_ day: Int, _ hour: Int = 0) -> Date {
+    Calendar.current.date(from: DateComponents(year: 2055, month: 6, day: day, hour: hour))!
+  }
+  func add(_ title: String, _ start: Date, _ end: Date, allDay: Bool = false, repeats: String = "none", count: String = "NULL") throws {
+    let event = try DailySiriDatabase.add(title: title, startAt: start, endAt: end, allDay: allDay,
+      category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='\(repeats)', recurrence_count=\(count) WHERE id='\(event.id)'")
+  }
+  try sql("UPDATE event_records SET deleted_at = 1 WHERE deleted_at IS NULL")
+  let now = day(10, 9)
+  testHolidays = [DailySiriEvent(id: "holiday", title: "holiday", memo: nil, location: nil,
+    startAt: day(11), endAt: day(12), allDay: true, showDday: false, isHoliday: true)]
+  try add("trip", day(9), day(13), allDay: true)
+  verify(try DailySiriDatabase.nextEvent(after: now) == nil)
+  try add("exam", day(9, 9).addingTimeInterval(400 * 86400), day(9, 10).addingTimeInterval(400 * 86400))
+  verify(try DailySiriDatabase.nextEvent(after: now)?.title == "exam")
+  try add("class", day(8, 9), day(8, 11), repeats: "daily", count: "10")
+  verify(try DailySiriDatabase.nextEvent(after: day(10, 10))?.startAt == day(11, 9))
+  verify(try DailySiriDatabase.nextEvent(after: now)?.startAt == day(11, 9))
+  try add("meeting", day(10, 10), day(10, 11))
+  verify(try DailySiriDatabase.nextEvent(after: now)?.title == "meeting")
+  verify(try DailySiriDatabase.events(from: day(11), to: day(12)).contains { $0.isHoliday })
+  testHolidays = []
+}
+print("Siri next event checks passed")
 
 // #123: the until day is inclusive and a last occurrence may run past it.
 func localDate(_ day: Int, _ hour: Int) -> Date {
