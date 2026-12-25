@@ -2906,12 +2906,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return error.message;
     }
 
-    final text = error.toString().trim();
-    if (text.isEmpty) {
-      return context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    }
+    final text = error.toString();
     final lower = text.toLowerCase();
-    if (lower.contains('socketexception') ||
+    if (isNetworkError(error) ||
+        lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
         lower.contains('network') ||
         lower.contains('timeoutexception')) {
@@ -2933,7 +2931,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (RegExp(r'HTTP 5\d\d').hasMatch(text)) {
       return context.tr('Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.');
     }
-    return text;
+    // The text of an unknown error can hold a request address or an ID.
+    return context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
   }
 }
 
