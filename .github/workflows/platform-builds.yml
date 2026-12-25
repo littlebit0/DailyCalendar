@@ -96,6 +96,14 @@ jobs:
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
 
+      # Chile, Egypt, Cuba and Lebanon skip 00:00 itself, unlike New York.
+      - name: Test daylight saving that starts at midnight
+        run: |
+          for zone in America/Santiago Africa/Cairo America/Havana Asia/Beirut; do
+            echo "$zone"
+            TZ=$zone flutter test --no-pub test/features/calendar/calendar_midnight_dst_test.dart
+          done
+
       - name: Test Windows widget date rollover helpers
         run: python3 -m unittest discover -s tool/tests -p test_widget_date_rollover_cpp.py -v
 

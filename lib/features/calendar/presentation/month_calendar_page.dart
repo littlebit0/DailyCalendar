@@ -3230,7 +3230,7 @@ class _CalendarWeekPage extends ConsumerWidget {
         if (settings.weekDayLayoutMode == WeekDayLayoutMode.schedule) {
           final days = List.generate(
             7,
-            (index) => shiftCalendarDateByDays(range.start, index),
+            (index) => calendarDayAfter(range.start, index),
           );
           return TimetableSchedule(
             days: days,
@@ -4892,7 +4892,7 @@ Future<List<CalendarEvent>?> _calendarDropRangeEvents(
   final rangeLastDate = sourceDate.isAfter(targetDate)
       ? sourceDate
       : targetDate;
-  final rangeEnd = shiftCalendarDateByDays(rangeLastDate, 1);
+  final rangeEnd = calendarDayAfter(rangeLastDate, 1);
   final repository = ref.read(visibleEventRepositoryProvider);
   final storedEvents = await repository.eventsInRange(rangeStart, rangeEnd);
   final holidayEvents = ref
@@ -4934,7 +4934,7 @@ Future<void> _handleCalendarEventTimeDrop(
   final rangeLastDate = sourceDate.isAfter(targetDate)
       ? sourceDate
       : targetDate;
-  final rangeEnd = shiftCalendarDateByDays(rangeLastDate, 1);
+  final rangeEnd = calendarDayAfter(rangeLastDate, 1);
   final settings = ref.read(appSettingsProvider);
   final repository = ref.read(visibleEventRepositoryProvider);
   final storedEvents = await repository.eventsInRange(rangeStart, rangeEnd);
@@ -5129,7 +5129,7 @@ Future<void> _saveCalendarManualOrderAfterDrop(
       !calendarEventListedOnDay(
         movedEvent,
         sourceDate,
-        shiftCalendarDateByDays(sourceDate, 1),
+        calendarDayAfter(sourceDate, 1),
       )) {
     final sourceEvents = _eventsForDay(visibleEvents, sourceDate)
         .where(
@@ -7782,7 +7782,7 @@ class _CalendarWeekViewState extends State<_CalendarWeekView> {
     final range = _weekRangeFor(widget.selectedDate, widget.weekStartsOnMonday);
     final days = List.generate(
       7,
-      (index) => shiftCalendarDateByDays(range.start, index),
+      (index) => calendarDayAfter(range.start, index),
     );
     final compact = MediaQuery.sizeOf(context).width < 720;
 
@@ -8549,20 +8549,20 @@ CalendarRange _monthRangeFor(DateTime month, bool weekStartsOnMonday) {
   final leadingDays = weekStartsOnMonday
       ? first.weekday - 1
       : first.weekday % 7;
-  final gridStart = shiftCalendarDateByDays(first, -leadingDays);
-  return CalendarRange(gridStart, shiftCalendarDateByDays(gridStart, 42));
+  final gridStart = calendarDayAfter(first, -leadingDays);
+  return CalendarRange(gridStart, calendarDayAfter(gridStart, 42));
 }
 
 CalendarRange _weekRangeFor(DateTime date, bool weekStartsOnMonday) {
   final day = DateTime(date.year, date.month, date.day);
   final leadingDays = weekStartsOnMonday ? day.weekday - 1 : day.weekday % 7;
-  final start = shiftCalendarDateByDays(day, -leadingDays);
-  return CalendarRange(start, shiftCalendarDateByDays(start, 7));
+  final start = calendarDayAfter(day, -leadingDays);
+  return CalendarRange(start, calendarDayAfter(start, 7));
 }
 
 CalendarRange _dayRangeFor(DateTime date) {
   final start = DateTime(date.year, date.month, date.day);
-  return CalendarRange(start, shiftCalendarDateByDays(start, 1));
+  return CalendarRange(start, calendarDayAfter(start, 1));
 }
 
 /// Manual order keys for stored events; timetable projections are positional
@@ -8575,7 +8575,7 @@ List<DateTime> _calendarDaysIn(CalendarRange range) => [
   for (
     var day = range.start;
     day.isBefore(range.end);
-    day = shiftCalendarDateByDays(day, 1)
+    day = calendarDayAfter(day, 1)
   )
     day,
 ];
@@ -8594,7 +8594,7 @@ List<CalendarEvent> _eventsForDay(
   bool allOverlapping = false,
 }) {
   final start = DateTime(date.year, date.month, date.day);
-  final end = shiftCalendarDateByDays(start, 1);
+  final end = calendarDayAfter(start, 1);
   return events
       .where(
         (event) => allOverlapping
