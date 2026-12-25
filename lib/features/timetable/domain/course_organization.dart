@@ -7,6 +7,7 @@ class CourseOrganization {
     required this.sourceLabel,
     this.group,
     this.affiliationUnconfirmed = false,
+    this.isDepartment = true,
   });
 
   factory CourseOrganization.fromJson(Map<String, dynamic> json) {
@@ -26,6 +27,7 @@ class CourseOrganization {
       group: json['group'] as String?,
       affiliationUnconfirmed:
           json['affiliationStatus'] == 'unresolvedNameGroup',
+      isDepartment: json['isDepartment'] != false,
     );
   }
 
@@ -39,6 +41,10 @@ class CourseOrganization {
   /// This display group is not a college or evidence of direct course ownership.
   final String? group;
   final bool affiliationUnconfirmed;
+
+  /// False for an administrative office that opens courses. Its courses stay in
+  /// whole search, but the office is not offered as a department.
+  final bool isDepartment;
   String? get displayGroup => college ?? group;
   bool get isCollegeHosted => college != null && department == null;
   String get key => '${college ?? ''}\u0000${department ?? ''}';
