@@ -1034,7 +1034,7 @@ WindowsWidgetBridge::BuildCurrentMonthFallback() {
   Snapshot snapshot;
   std::time_t now_time = std::time(nullptr);
   std::tm now{};
-  localtime_s(&now, &now_time);
+  daily_widgets::LocalTime(now_time, &now);
   const int year = now.tm_year + 1900;
   const int month = now.tm_mon + 1;
   std::wstringstream title;
