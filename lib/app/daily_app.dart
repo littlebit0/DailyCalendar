@@ -127,6 +127,7 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
+                now: ref.watch(calendarNowProvider),
                 child: _DeviceCleanupRetry(child: content),
               ),
             ),
@@ -1070,6 +1071,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
   String? _scheduledLmsOwner;
   late final bool _requiresStartupSync;
   bool _startupGateOpen = false;
+  DateTime? _schedulesFilledOn;
   Future<void>? _startupOperation;
   // Set when the startup sync ran while Daily was not in the foreground.
   bool _startupInterrupted = false;
@@ -1135,6 +1137,22 @@ class _AppHomeState extends ConsumerState<_AppHome>
     _connectErrorReports();
     _interruptedRemoval = ref.read(accountRemovalServiceProvider).interrupted
       ..addListener(_rebuildSchedulesAfterRemoval);
+  }
+
+  /// Repeating reminders and briefings are scheduled a limited number ahead, so
+  /// an app that keeps running needs them topped up. The date from
+  /// [CalendarClockScope] changes at midnight and on returning to the app, at
+  /// most once a day.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final today = CalendarClock.todayOf(context);
+    final previous = _schedulesFilledOn;
+    _schedulesFilledOn = today;
+    // The first one is the startup itself.
+    if (previous == null || previous == today) return;
+    if (_interruptedRemoval.value != null) return;
+    unawaited(_refillLocalNotifications());
   }
 
   /// A withdrawal cancels every reminder and alarm before it deletes the events.
@@ -1900,26 +1918,34 @@ class _AppHomeState extends ConsumerState<_AppHome>
   /// Every step runs even when an earlier one fails: a refused permission or a
   /// failed briefing must not leave the events without reminders.
   Future<void> _startLocalNotificationServices() async {
-    Future<void> attempt(Future<void> Function() step) async {
-      if (!mounted) return;
-      try {
-        await step();
-      } on Object catch (error, stackTrace) {
-        debugPrint('Local notification startup failed: $error\n$stackTrace');
-      }
+    await _attemptNotificationStep(
+      () => ref.read(notificationServiceProvider).initialize(),
+    );
+    await _attemptNotificationStep(
+      () => ref.read(alarmServiceProvider).requestAuthorization(),
+    );
+    await _refillLocalNotifications();
+    if (mounted) {
+      await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
     }
+  }
 
-    await attempt(() => ref.read(notificationServiceProvider).initialize());
-    await attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
-    await attempt(() async {
+  Future<void> _refillLocalNotifications() async {
+    await _attemptNotificationStep(() async {
       final settings = ref.read(appSettingsProvider);
       if (settings.morningBriefingEnabled) {
         await _applyBriefingSettings(settings);
       }
     });
-    await attempt(_reconcileAllEventSchedules);
-    if (mounted) {
-      await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
+    await _attemptNotificationStep(_reconcileAllEventSchedules);
+  }
+
+  Future<void> _attemptNotificationStep(Future<void> Function() step) async {
+    if (!mounted) return;
+    try {
+      await step();
+    } on Object catch (error, stackTrace) {
+      debugPrint('Local notification scheduling failed: $error\n$stackTrace');
     }
   }
 }
