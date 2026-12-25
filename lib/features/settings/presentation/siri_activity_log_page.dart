@@ -22,6 +22,7 @@ class SiriActivityLogPage extends StatefulWidget {
 class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
   var _logs = const <_SiriActivityLog>[];
   var _loading = true;
+  var _loadFailed = false;
   DateTime? _selectedDate;
 
   @override
@@ -41,9 +42,17 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
             ..sort(
               (left, right) => right.occurredAt.compareTo(left.occurredAt),
             );
-      if (mounted) setState(() => _logs = logs);
+      if (mounted) {
+        setState(() {
+          _logs = logs;
+          _loadFailed = false;
+        });
+      }
     } on MissingPluginException {
       if (mounted) setState(() => _logs = const []);
+    } on PlatformException {
+      // Not the same as having no records.
+      if (mounted) setState(() => _loadFailed = true);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -83,7 +92,7 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
               onPressed: () => setState(() => _selectedDate = null),
               icon: const Icon(Icons.filter_alt_off_outlined),
             ),
-          if (_logs.isNotEmpty)
+          if (_logs.isNotEmpty || _loadFailed)
             IconButton(
               tooltip: context.tr('기록 전체 삭제'),
               onPressed: _clearLogs,
@@ -93,6 +102,22 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+          ? DailyAdaptiveBody(
+              child: Column(
+                children: [
+                  DailyInfoCallout(
+                    icon: Icons.error_outline,
+                    title: context.tr('Siri 작업 기록을 불러오지 못했어요.'),
+                    text: context.tr('잠시 후 다시 시도해 주세요.'),
+                  ),
+                  TextButton(
+                    onPressed: _load,
+                    child: Text(context.tr('다시 시도')),
+                  ),
+                ],
+              ),
+            )
           : visible.isEmpty
           ? DailyAdaptiveBody(
               child: DailyInfoCallout(
@@ -172,11 +197,18 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
       await clearSiriActivityLogs();
     } on PlatformException {
       // The file is still there, so the list keeps showing it.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('Siri 작업 기록을 지우지 못했어요. 다시 시도해 주세요.')),
+        ),
+      );
       return;
     }
     if (!mounted) return;
     setState(() {
       _logs = const [];
+      _loadFailed = false;
       _selectedDate = null;
     });
   }

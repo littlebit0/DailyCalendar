@@ -104,6 +104,58 @@ void main() {
     expect(cleared, isTrue);
     expect(find.text('No Siri activity yet.'), findsOneWidget);
   });
+
+  testWidgets('a failed read is not shown as an empty log (#1415)', (
+    tester,
+  ) async {
+    var failing = true;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (failing) throw PlatformException(code: 'siri_log_read_failed');
+          return <Object?>[];
+        });
+    await tester.pumpWidget(_testApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Couldn’t load Siri activity.'), findsOneWidget);
+    expect(find.text('No Siri activity yet.'), findsNothing);
+
+    failing = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Couldn’t load Siri activity.'), findsNothing);
+    expect(find.text('No Siri activity yet.'), findsOneWidget);
+  });
+
+  testWidgets('a failed clear is reported and keeps the list (#1415)', (
+    tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'clearLogs') {
+            throw PlatformException(code: 'siri_log_clear_failed');
+          }
+          return <Object?>[
+            <String, Object?>{
+              'occurredAt': DateTime(2026, 8, 13).millisecondsSinceEpoch,
+              'action': 'open',
+              'summary': 'Daily calendar',
+              'result': 'completed',
+              'success': true,
+            },
+          ];
+        });
+    await tester.pumpWidget(_testApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Clear all activity'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Couldn’t clear Siri activity. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.text('Daily calendar'), findsOneWidget);
+  });
 }
 
 Widget _testApp() {

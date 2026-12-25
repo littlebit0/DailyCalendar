@@ -326,12 +326,24 @@ class ErrorReportService {
 
   /// Debug builds never report, so deliberate errors during development do
   /// not become production reports.
-  bool get _active => enabled && _buildMode != 'debug';
+  bool get _active => enabled && !_stopped && _buildMode != 'debug';
 
-  Future<void> setEnabled(bool value) async {
+  /// The user turned reporting off in this run, even if that was not saved.
+  bool _stopped = false;
+
+  /// Returns whether the choice was saved. An opt-out that could not be saved
+  /// shows the stored value again but still stops reporting for this run.
+  Future<bool> setEnabled(bool value) async {
+    final previous = _enabled.value;
+    _stopped = !value;
     _enabled.value = value;
+    var saved = false;
     try {
-      await _preferences.setBool(_enabledKey, value);
+      saved = await _preferences.setBool(_enabledKey, value);
+    } on Object {
+      /* reported to the caller below */
+    }
+    try {
       if (!value) {
         await _preferences.remove(_queueKey);
         // Again after any record/flush already queued, which recheck the
@@ -339,8 +351,10 @@ class ErrorReportService {
         await _enqueue(() => _preferences.remove(_queueKey));
       }
     } on Object {
-      // The in-memory switch still stops reporting for this run.
+      // Reports left in the queue are not sent while reporting is off.
     }
+    if (!saved) _enabled.value = previous;
+    return saved;
   }
 
   /// Hooks Flutter framework errors (non-fatal) and uncaught errors
