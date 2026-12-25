@@ -1277,7 +1277,7 @@ class _EventTile extends StatelessWidget {
                             if (event.weather != null &&
                                 event.weather!.isNotEmpty)
                               Text(
-                                '날씨: ${event.weather!}',
+                                '${context.tr('날씨')}: ${event.weather!}',
                                 style: Theme.of(context).textTheme.labelMedium,
                               ),
                             if (event.url != null && event.url!.isNotEmpty)
