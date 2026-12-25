@@ -13,6 +13,7 @@ import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
 import '../domain/timetable_colors.dart';
 import '../domain/university_course.dart';
+import 'timetable_term_picker.dart';
 
 /// A full-screen host for callers that do not have a timetable preview beside it.
 class UniversityCoursePage extends StatelessWidget {
@@ -395,6 +396,18 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     _sourceDepartment = label;
     _category = null;
   });
+
+  /// The term stays the user's choice: only this tap moves the timetable to it.
+  Widget _latestTermButton((int, String) term) => FilledButton.tonal(
+    key: const ValueKey('course-open-latest-term'),
+    onPressed: () => widget.store.selectTerm(term.$1, term.$2),
+    child: Text(
+      context.tr(
+        '{term} 자료 보기',
+        args: {'term': timetableTermLabel(context, term.$1, term.$2)},
+      ),
+    ),
+  );
 
   Widget _catalogView(List<UniversityDataset> catalog) {
     final theme = Theme.of(context);
@@ -837,7 +850,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                           : '검색 결과가 없어요.',
                     ),
                     action: all.isEmpty
-                        ? null
+                        ? prepared.latestTerm == null
+                              ? null
+                              : _latestTermButton(prepared.latestTerm!)
                         : TextButton(
                             onPressed: () => _changeFilter(() {
                               _search.clear();
@@ -1424,6 +1439,15 @@ class _PreparedCourses {
         .expand((d) => d.courses)
         .where((c) => c.academicYear == year && c.semester == semester)
         .toList();
+    if (all.isEmpty) {
+      final terms = {
+        for (final dataset in catalog)
+          if (dataset.universityId == university && dataset.campus == campus)
+            for (final course in dataset.courses)
+              (course.academicYear, course.semester),
+      }.toList()..sort(compareTermsNewestFirst);
+      latestTerm = terms.firstOrNull;
+    }
     final organizations = <String, CourseOrganization>{
       for (final course in all)
         for (final unit in course.offeringOrganizations)
@@ -1511,6 +1535,9 @@ class _PreparedCourses {
   }
   late final List<UniversityDataset> datasets;
   late final List<UniversityCourse> all;
+
+  /// Latest term this campus publishes, when the chosen term has no courses.
+  (int, String)? latestTerm;
   late final List<String> colleges;
   late List<String> sourceDepartments;
   late List<_OrganizationGroup> organizationGroups;
