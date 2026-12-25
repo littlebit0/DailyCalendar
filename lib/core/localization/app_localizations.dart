@@ -361,8 +361,8 @@ const Map<String, Map<String, String>> _translations = {
         'Titles, deadlines and submission status update from school. Events you complete manually stay complete even if school reports incomplete. Notes, categories and reminders are kept separately.',
     '과제': 'Assignment',
     '일정': 'Event',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정만 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        'Your ID and password are stored only in this device’s secure storage and are not synced to other devices. Auto login applies only to this device. Only events imported from the LMS are synced with your Google account. Auto login may end LMS sign-ins on other devices or browsers and sign you out there.',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
+        'Your ID and password are stored only in this device’s secure storage and are not synced to other devices. Auto login applies only to this device. Events imported from the LMS, your school account number and the connection status are synced with your Google account. Auto login may end LMS sign-ins on other devices or browsers and sign you out there.',
     '퀴즈': 'Quiz',
     '강의': 'Lecture',
     '학교 제출 상태: {status}': 'School submission status: {status}',
@@ -582,8 +582,8 @@ const Map<String, Map<String, String>> _translations = {
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.':
         'Could not save the timetable. Please try again.',
     '이 수업과 회차별 변경을 삭제할까요?': 'Delete this class and its session changes?',
-    '이번 학기의 모든 수업과 회차별 변경을 삭제할까요?':
-        'Delete all classes and session changes in this semester?',
+    '{term}의 모든 수업과 회차별 변경을 삭제할까요?':
+        'Delete all classes and session changes in {term}?',
     '날씨 예보': 'Weather forecast',
     '장소 관리': 'Manage places',
     '자동 장소 추천': 'Suggest frequent places',
@@ -1348,8 +1348,10 @@ const Map<String, Map<String, String>> _translations = {
         'Restore events and settings from Google Drive AppData to this device? Newer or not-yet-backed-up changes on this device will be kept.',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
         'Disconnect the Google account? You can keep or delete the Google Drive AppData backup. Local events and settings will remain.',
-    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
-        'Google access is used only for backup and sync in the app-only Drive storage. Daily does not read or modify regular Drive files.',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google access is used for backup and sync in the app-only Drive storage, the contact address of bug reports, and the account check of error reports. Daily does not read or modify regular Drive files.',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google access is used for backup and sync in the app-only Drive storage, importing from Google Calendar, the contact address of bug reports, and the account check of error reports. Daily does not read or modify regular Drive files.',
     'Siri 단축어 추가하기': 'Add Siri Shortcut',
     'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.':
         'Actions you run in Daily with Siri or Shortcuts show up here by date.',
@@ -1801,8 +1803,8 @@ const Map<String, Map<String, String>> _translations = {
         'タイトル・締切・提出状態は学校から更新されます。手動で完了にした予定は、学校側で未完了でも未完了に戻りません。メモ・分類・通知は別途保持されます。',
     '과제': '課題',
     '일정': '予定',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정만 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        'IDとパスワードはこの端末の安全な保存領域にのみ保存され、他の端末には同期されません。自動ログインはこの端末にのみ適用されます。LMSから取り込んだ予定のみがGoogleアカウントで同期されます。自動ログインすると、他の端末やブラウザのLMSログインが終了し、ログアウトされる場合があります。',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
+        'IDとパスワードはこの端末の安全な保存領域にのみ保存され、他の端末には同期されません。自動ログインはこの端末にのみ適用されます。LMSから取り込んだ予定、学校のアカウント番号、接続状態はGoogleアカウントで同期されます。自動ログインすると、他の端末やブラウザのLMSログインが終了し、ログアウトされる場合があります。',
     '퀴즈': '小テスト',
     '강의': '講義',
     '학교 제출 상태: {status}': '大学での提出状況：{status}',
@@ -2006,7 +2008,7 @@ const Map<String, Map<String, String>> _translations = {
     '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.': '同期中に時間割が変更されました。もう一度同期してください。',
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.': '時間割を保存できませんでした。もう一度お試しください。',
     '이 수업과 회차별 변경을 삭제할까요?': 'この授業と各回の変更を削除しますか？',
-    '이번 학기의 모든 수업과 회차별 변경을 삭제할까요?': 'この学期の授業と各回の変更をすべて削除しますか？',
+    '{term}의 모든 수업과 회차별 변경을 삭제할까요?': '{term}の授業と各回の変更をすべて削除しますか？',
     '날씨 예보': '天気予報',
     '장소 관리': '場所を管理',
     '자동 장소 추천': 'よく使う場所を提案',
@@ -2700,8 +2702,10 @@ const Map<String, Map<String, String>> _translations = {
         'Google Drive AppDataの予定と設定をこのデバイスに復元しますか？このデバイス上の新しい変更や未バックアップの変更は保持されます。',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
         'Googleアカウントの連携を解除しますか？Google Drive AppDataのバックアップは保持または削除できます。ローカルの予定と設定は保持されます。',
-    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
-        'Google連携は、アプリ専用のDrive保存領域でのバックアップと同期にのみ使います。通常のDriveファイルは読み取りも変更もしません。',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google連携は、アプリ専用のDrive保存領域でのバックアップと同期、不具合報告の連絡先、エラー報告のアカウント確認に使います。通常のDriveファイルは読み取りも変更もしません。',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google連携は、アプリ専用のDrive保存領域でのバックアップと同期、Googleカレンダーの読み込み、不具合報告の連絡先、エラー報告のアカウント確認に使います。通常のDriveファイルは読み取りも変更もしません。',
     'Siri 단축어 추가하기': 'Siriショートカットを追加',
     'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.':
         'SiriやショートカットでDailyの操作をすると、日付ごとにここに表示されます。',
@@ -3111,8 +3115,8 @@ const Map<String, Map<String, String>> _translations = {
         '標題、期限和提交狀態會從學校更新。手動完成的行程不會因學校的未完成狀態而變更。備註、分類和提醒會分別保留。',
     '과제': '作業',
     '일정': '行程',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정만 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        '帳號與密碼只會儲存在此裝置的安全儲存空間，不會同步到其他裝置。自動登入僅適用於此裝置。只有從 LMS 匯入的行程會透過 Google 帳戶同步。自動登入時，其他裝置或瀏覽器上的 LMS 登入可能會結束並登出。',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
+        '帳號與密碼只會儲存在此裝置的安全儲存空間，不會同步到其他裝置。自動登入僅適用於此裝置。從 LMS 匯入的行程、學校帳號編號和連線狀態會透過 Google 帳戶同步。自動登入時，其他裝置或瀏覽器上的 LMS 登入可能會結束並登出。',
     '퀴즈': '測驗',
     '강의': '課程',
     '학교 제출 상태: {status}': '學校繳交狀態：{status}',
@@ -3312,7 +3316,7 @@ const Map<String, Map<String, String>> _translations = {
     '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.': '同步期間課表有其他變更，請重新同步。',
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.': '無法儲存課表，請再試一次。',
     '이 수업과 회차별 변경을 삭제할까요?': '要刪除此課程及各次授課變更嗎？',
-    '이번 학기의 모든 수업과 회차별 변경을 삭제할까요?': '要刪除此學期所有課程及授課變更嗎？',
+    '{term}의 모든 수업과 회차별 변경을 삭제할까요?': '要刪除{term}的所有課程及授課變更嗎？',
     '날씨 예보': '天氣預報',
     '장소 관리': '管理地點',
     '자동 장소 추천': '推薦常用地點',
@@ -3982,8 +3986,10 @@ const Map<String, Map<String, String>> _translations = {
         '要將 Google Drive AppData 中的行程與設定還原到此裝置嗎？此裝置上較新的變更或尚未備份的變更會保留。',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
         '要中斷 Google 帳號連結嗎？您可以保留或一併刪除 Google Drive AppData 備份。本機行程與設定會保留。',
-    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
-        'Google 連結只用於 App 專用 Drive 儲存空間的備份與同步，不會讀取或修改一般 Drive 檔案。',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google 連結用於 App 專用 Drive 儲存空間的備份與同步、問題回報的聯絡方式，以及錯誤回報的帳號確認，不會讀取或修改一般 Drive 檔案。',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google 連結用於 App 專用 Drive 儲存空間的備份與同步、從 Google 日曆匯入、問題回報的聯絡方式，以及錯誤回報的帳號確認，不會讀取或修改一般 Drive 檔案。',
     'Siri 단축어 추가하기': '加入 Siri 捷徑',
     'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.':
         '用 Siri 或捷徑操作 Daily 後，記錄會依日期顯示在這裡。',
