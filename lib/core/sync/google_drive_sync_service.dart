@@ -198,6 +198,8 @@ class GoogleDriveSyncService implements SyncService {
   final _syncStageDurationsMs = <AnalyticsSyncStage, int>{};
   final _syncStageStopwatch = Stopwatch();
   AnalyticsSyncStage? _syncStage;
+  // Above 0 while [whilePaused] runs.
+  var _pauses = 0;
   var _started = false;
   var _automaticRetryIndex = 0;
   var _manualRestoreDepth = 0;
@@ -502,20 +504,49 @@ class GoogleDriveSyncService implements SyncService {
               const <EventDeletion>[])
           .any(_canSyncDeletion);
 
+  /// Runs [action], which deletes the Drive backup, with no sync running and
+  /// none allowed to start: an upload that Drive has not received yet would put
+  /// a file back. The waiting retry is dropped as well. The changes stay
+  /// stored as pending, and are tried again when [action] fails.
+  Future<T> whilePaused<T>(Future<T> Function() action) async {
+    _pauses++;
+    var failed = true;
+    try {
+      _dropWaitingSyncs();
+      await whenIdle();
+      final result = await action();
+      failed = false;
+      return result;
+    } finally {
+      _pauses--;
+      if (_pauses == 0) {
+        _dropWaitingSyncs();
+        if (failed && _started && !_syncBlocked) {
+          unawaited(syncPendingChangesNow().catchError((_) {}));
+        }
+      }
+    }
+  }
+
+  void _dropWaitingSyncs() {
+    _changeSyncTimer?.cancel();
+    _changeSyncTimer = null;
+    _automaticRetryTimer?.cancel();
+    _automaticRetryTimer = null;
+    _automaticRetryKind = null;
+    _automaticRetryIndex = 0;
+    _queuedEventIds.clear();
+    _cancelQueuedRequests();
+  }
+
+  bool get _syncBlocked => _pauses > 0 || _backupRemovalUnfinished;
+
   /// [beforeDelete] runs once, after Drive answered and before the first file is
   /// deleted. When it was not called, the backup is untouched.
   Future<void> deleteCloudBackup({
     bool promptIfNecessary = false,
     Future<void> Function()? beforeDelete,
-  }) async {
-    _changeSyncTimer?.cancel();
-    _queuedEventIds.clear();
-    _cancelQueuedRequests();
-    final inFlight = _syncInFlight;
-    if (inFlight != null) {
-      await inFlight;
-    }
-
+  }) => whilePaused(() async {
     final headers = await _authService.authorizationHeaders(
       promptIfNecessary: promptIfNecessary,
     );
@@ -535,14 +566,14 @@ class GoogleDriveSyncService implements SyncService {
     ];
 
     if (files.isNotEmpty) await beforeDelete?.call();
-    for (final file in files) {
+    await _mapConcurrently(files, (file) async {
       final response = await _httpClient.delete(
         Uri.https(_driveHost, '/drive/v3/files/${file.id}'),
         headers: headers,
       );
       _throwIfFailed(response);
-    }
-  }
+    });
+  });
 
   Future<void> stop() async {
     _sessionGeneration++;
@@ -601,7 +632,7 @@ class GoogleDriveSyncService implements SyncService {
     bool initializeChangeToken = false,
     bool prioritize = false,
   }) {
-    if (_backupRemovalUnfinished) {
+    if (_syncBlocked) {
       const error = GoogleDriveSyncException('탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.');
       statusNotifier.value = statusNotifier.value.copyWith(
         syncing: false,
@@ -1071,7 +1102,8 @@ class GoogleDriveSyncService implements SyncService {
   }
 
   void _scheduleAutomaticRetry(_PendingSyncRequest request, Object error) {
-    if (request.promptIfNecessary ||
+    if (_pauses > 0 ||
+        request.promptIfNecessary ||
         !_isRetryableSyncError(error) ||
         _automaticRetryTimer != null ||
         _automaticRetryIndex >= _retryDelays.length) {

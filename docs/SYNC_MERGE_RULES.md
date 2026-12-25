@@ -202,6 +202,10 @@ backup to check:
   and `hasPendingChanges` is true: Drive may hold only part of the backup. The
   app asks whether to finish or keep using. Keep using marks every event, deletion and
   document as pending and drops the change cursor.
+- From the first Drive request of a withdrawal or 'delete backup and unlink' to
+  the sign-out, no sync starts and the waiting automatic retry is dropped; an
+  upload already running finishes first (#1319). When the deletion fails before
+  the record is stored, the pending changes are uploaded again right away.
 - A logout drops the change cursor right before it clears the events, so the
   next connection restores everything. A withdrawal must not do only that: the
   full comparison would upload what is left again.
