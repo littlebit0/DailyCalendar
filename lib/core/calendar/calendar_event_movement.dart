@@ -206,24 +206,56 @@ RecurrenceRule shiftRecurrenceRuleByDays(RecurrenceRule rule, int days) {
   );
 }
 
+/// [day] at the time of day of [time].
+DateTime dateAtTimeOf(DateTime day, DateTime time) => DateTime(
+  day.year,
+  day.month,
+  day.day,
+  time.hour,
+  time.minute,
+  time.second,
+  time.millisecond,
+  time.microsecond,
+);
+
+bool sameTimeOfDay(DateTime a, DateTime b) =>
+    a.hour == b.hour &&
+    a.minute == b.minute &&
+    a.second == b.second &&
+    a.millisecond == b.millisecond &&
+    a.microsecond == b.microsecond;
+
+/// The date whose time of day the changed [series] repeats at. An occurrence
+/// that daylight saving shows an hour later (02:30 as 03:30) must not move the
+/// series when its time was left alone (#1504).
+DateTime _seriesTime(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+  DateTime targetStart,
+) => sameTimeOfDay(targetStart, occurrenceStart) ? series.startAt : targetStart;
+
+/// Where [series] starts when its occurrence at [occurrenceStart] goes to
+/// [targetStart] on [day].
+DateTime seriesStartOn(
+  DateTime day,
+  CalendarEvent series, {
+  required DateTime occurrenceStart,
+  required DateTime targetStart,
+}) => dateAtTimeOf(day, _seriesTime(series, occurrenceStart, targetStart));
+
 /// [base] with every occurrence moved the way [occurrenceStart] moves to
-/// [targetStart]: by whole days, at the new time.
+/// [targetStart]: by whole days, and to the new time if that changed.
 CalendarEvent moveCalendarSeries(
   CalendarEvent base, {
   required DateTime occurrenceStart,
   required DateTime targetStart,
 }) {
   final days = calendarDayDifference(targetStart, occurrenceStart);
-  final day = shiftCalendarDateByDays(base.startAt, days);
-  final start = DateTime(
-    day.year,
-    day.month,
-    day.day,
-    targetStart.hour,
-    targetStart.minute,
-    targetStart.second,
-    targetStart.millisecond,
-    targetStart.microsecond,
+  final start = seriesStartOn(
+    shiftCalendarDateByDays(base.startAt, days),
+    base,
+    occurrenceStart: occurrenceStart,
+    targetStart: targetStart,
   );
   return base.copyWith(
     startAt: start,

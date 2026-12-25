@@ -96,6 +96,7 @@ jobs:
           test/features/events/event_template_quick_add_test.dart
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
+          test/features/events/recurring_dst_time_test.dart
 
       - name: Test Windows widget date rollover helpers
         run: python3 -m unittest discover -s tool/tests -p test_widget_date_rollover_cpp.py -v
