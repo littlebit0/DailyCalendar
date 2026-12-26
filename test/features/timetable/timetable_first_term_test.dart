@@ -270,4 +270,56 @@ void main() {
     expect(grid.days.first, start);
     expect(grid.occurrences, hasLength(1));
   });
+
+  testWidgets('the weekly view follows the first term received from Drive', (
+    tester,
+  ) async {
+    final start = DateTime(2020, 8, 31);
+    final other = TimetableStore(preferences, deviceId: 'other');
+    await other.save(_class('saved', 2020, '2'));
+    await other.setTermPeriod(
+      2020,
+      '2',
+      TimetablePeriod(start: start, end: DateTime(2020, 12, 20)),
+    );
+    final received = other.syncDocument();
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    final device = settings.timetableStore;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(settings),
+          timetableStoreProvider.overrideWithValue(device),
+          appSettingsProvider.overrideWith((_) => settings.load()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ko'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: TimetablePage(loadCatalog: () async => [_dataset(2020, '2')]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
+    await tester.pumpAndSettle();
+    await device.mergeSyncDocument(received);
+    await tester.pumpAndSettle();
+    expect(device.activeYear, 2020);
+    final grid = tester.widget<WeeklyTimetableGrid>(
+      find.byType(WeeklyTimetableGrid),
+    );
+    expect(grid.days.first, start);
+    expect(grid.occurrences, hasLength(1));
+  });
 }
