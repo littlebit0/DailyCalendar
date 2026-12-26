@@ -122,4 +122,40 @@ void main() {
       });
     }
   }
+
+  for (final (locale, names) in [
+    (const Locale('ko'), ['빨강', '초록', '파랑']),
+    (const Locale('en'), ['Red', 'Green', 'Blue']),
+    (const Locale('ja'), ['赤', '緑', '青']),
+    (
+      const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+      ['紅色', '綠色', '藍色'],
+    ),
+  ]) {
+    testWidgets('custom color controls name their channel, $locale', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester, (_) {}, locale: locale);
+      final custom = tester.element(find.byType(AlertDialog)).tr('사용자 지정 색상');
+      await tester.tap(find.byTooltip(custom));
+      await tester.pumpAndSettle();
+      const channels = [0x25, 0x63, 0xeb];
+      for (final (index, name) in names.indexed) {
+        final slider = tester.getSemantics(find.byType(Slider).at(index));
+        expect(slider, isSemantics(isSlider: true));
+        expect(slider.getSemanticsData().label, startsWith(name));
+        expect(slider.getSemanticsData().value, isNotEmpty);
+        expect(
+          tester.getSemantics(find.byType(EditableText).at(index)),
+          isSemantics(
+            label: name,
+            value: '${channels[index]}',
+            isTextField: true,
+          ),
+        );
+      }
+      semantics.dispose();
+    });
+  }
 }

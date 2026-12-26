@@ -36,6 +36,7 @@
 		D53333333333333333333333 /* DailySiriIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D54444444444444444444444 /* DailySiriIntents.swift */; };
 		D5A000000000000000000001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = D5A000000000000000000011 /* AppShortcuts.strings */; };
 		D5A000000000000000000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D5A000000000000000000012 /* Localizable.xcstrings */; };
+		D5A000000000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D5A000000000000000000012 /* Localizable.xcstrings */; };
 		D81000000000000000000001 /* DailyEventPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81000000000000000000011 /* DailyEventPalette.swift */; };
 		EA52C5B2E1BD412CFA0D0065 /* DailyWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 609A6B6568DD37F77D02DE96 /* DailyWidgets.swift */; };
 		F2922B7F66E1D16EB8E20128 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7F99C849E34B586D918C3621 /* Cocoa.framework */; };
@@ -460,6 +461,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D5A000000000000000000003 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

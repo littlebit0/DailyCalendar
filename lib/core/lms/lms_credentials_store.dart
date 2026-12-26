@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../settings/settings_repository.dart';
 import 'lms_school.dart';
 
 /// Never serialized into settings, events, diagnostics or Drive payloads.
@@ -58,18 +59,23 @@ class LmsCredentialsStore {
     }
   }
 
+  /// [clearUnreadable] is for a login the user asked to save: when Android lost
+  /// the key under this store, its values can never be read again and would
+  /// block every save, so they are cleared and the login is saved once more.
+  /// Other failures clear nothing.
   Future<void> save(
     String owner,
     String school,
-    LmsLocalCredentials value,
-  ) async {
+    LmsLocalCredentials value, {
+    bool clearUnreadable = false,
+  }) async {
     if (owner.trim().isEmpty ||
         LmsSchool.of(school) == null ||
         value.username.trim().isEmpty ||
         value.password.isEmpty) {
       throw ArgumentError('Invalid local LMS credential configuration');
     }
-    await _storage.write(
+    Future<void> write() => _storage.write(
       key: _key(owner, school),
       value: jsonEncode({
         'username': value.username.trim(),
@@ -77,6 +83,16 @@ class LmsCredentialsStore {
         'paused': value.paused,
       }),
     );
+    try {
+      await write();
+    } on Object catch (error) {
+      if (!clearUnreadable ||
+          !SettingsRepository.isSecureStorageKeyLost(error)) {
+        rethrow;
+      }
+      await _storage.deleteAll();
+      await write();
+    }
   }
 
   Future<void> delete(String owner, String school) =>
@@ -84,7 +100,16 @@ class LmsCredentialsStore {
 
   /// Deletes the saved login of every account and school on this device.
   Future<void> deleteAll() async {
-    for (final key in (await _storage.readAll()).keys.toList()) {
+    final Map<String, String> stored;
+    try {
+      stored = await _storage.readAll();
+    } on Object catch (error) {
+      if (!SettingsRepository.isSecureStorageKeyLost(error)) rethrow;
+      // Nothing can be read, but this store holds only these logins.
+      await _storage.deleteAll();
+      return;
+    }
+    for (final key in stored.keys.toList()) {
       if (key.startsWith('daily.lms.credentials.v1.')) {
         await _storage.delete(key: key);
       }

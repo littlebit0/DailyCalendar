@@ -18,7 +18,7 @@ Record available SDKs/devices first with `bash tool/flutter.sh doctor -v` and, w
 | Shared Flutter | `bash tool/flutter.sh analyze --no-pub`, `bash tool/flutter.sh test --no-pub` | Static and Dart/widget behavior, not native device acceptance |
 | Android on supported host | `bash tool/flutter.sh build apk --debug --no-pub` | Debug compilation; CI configures Java 17 |
 | iOS on macOS | `bash tool/flutter.sh build ios --debug --simulator --no-pub` | Simulator build; no signed device/install proof |
-| iOS release check on macOS | `bash tool/flutter.sh build ios --release --no-codesign --no-pub` | Unsigned compilation, matching `release-apple.yml`; no App Store submission proof |
+| iOS release check on macOS | `bash tool/flutter.sh build ios --release --no-codesign --no-pub` | Unsigned compilation, matching `build-apple.yml`; no App Store submission proof |
 | macOS | `bash tool/flutter.sh build macos --debug --no-pub` | Native debug build; wrapper may load local desktop OAuth configuration without printing it |
 | Windows on Windows | `.\tool\flutter.ps1 build windows --debug --no-pub` | Windows compilation, matching the platform CI target |
 | Linux on Linux | `bash tool/flutter.sh build linux --debug --no-pub`, `python3 -m unittest discover -s test/linux -v` | Linux build and packaging/reminder unit checks; no desktop acceptance |

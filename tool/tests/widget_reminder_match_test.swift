@@ -67,6 +67,14 @@ struct WidgetReminderMatchTest {
     check(iosDate == atDate, "iOS calendar trigger \(String(describing: iosDate))")
     check(DailyWidgetReminderCanceller.matchingIdentifiers(
       targets: targets, pending: [(iosRequest.identifier, iosDate)]) == ["-34"], "iOS end to end")
+
+    // Alarms of the completed event only, with the 4.1.0 name as well (#1351).
+    let alarms = DailyWidgetReminderCanceller.alarmIdentifiers(eventId: "a", requests: [
+      ("daily-event-alarm-a", nil), ("daily-event-alarm-a#\(at)", "a"),
+      ("daily-event-alarm-ab", "ab"), ("daily-event-alarm-b#\(at)", "b"),
+      ("-34", nil), ("other", "a"),
+    ])
+    check(alarms == ["daily-event-alarm-a", "daily-event-alarm-a#\(at)"], "alarms \(alarms)")
     print("widget reminder match: ok")
   }
 }

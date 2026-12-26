@@ -1319,7 +1319,7 @@ class _ScheduleTimeDropTarget extends StatelessWidget {
     );
     final dayShift = (startMinute / (24 * 60)).floor();
     final minuteOfDay = startMinute - dayShift * 24 * 60;
-    final startDay = shiftCalendarDateByDays(
+    final startDay = calendarDayAfter(
       DateTime(day.year, day.month, day.day),
       dayShift,
     );
@@ -1392,7 +1392,7 @@ List<_TimelineSegment> _segmentsForDate(
   Comparator<CalendarEvent> eventComparator,
 ) {
   final dayStart = DateTime(date.year, date.month, date.day);
-  final dayEnd = shiftCalendarDateByDays(dayStart, 1);
+  final dayEnd = calendarDayAfter(dayStart, 1);
   final segments = <_TimelineSegment>[];
   for (final event in events) {
     if (event.allDay || !event.overlaps(dayStart, dayEnd)) {
@@ -1486,7 +1486,7 @@ double scheduleInitialScrollOffset(
   } else {
     for (final day in days) {
       final dayStart = DateTime(day.year, day.month, day.day);
-      final dayEnd = shiftCalendarDateByDays(dayStart, 1);
+      final dayEnd = calendarDayAfter(dayStart, 1);
       for (final event in events) {
         if (event.allDay || !event.overlaps(dayStart, dayEnd)) continue;
         final start = event.startAt.isAfter(dayStart)
@@ -1509,7 +1509,7 @@ bool _isSameDay(DateTime first, DateTime second) =>
 
 bool _eventOccursOnDate(CalendarEvent event, DateTime date) {
   final start = DateTime(date.year, date.month, date.day);
-  final end = shiftCalendarDateByDays(start, 1);
+  final end = calendarDayAfter(start, 1);
   return event.overlaps(start, end);
 }
 
