@@ -3049,7 +3049,7 @@ private enum DailySiriDatabase {
         UPDATE event_records SET title = ?, start_at = ?, end_at = ?, all_day = ?,
           category = ?, color_value = ?, location = ?, memo = ?, url = ?, weather = ?,
           reminder_minutes_before = ?, reminder_minutes_before_list = ?,
-          show_dday = ?, alarm_enabled = ?, updated_at = ?, sync_status = 'pending'\(extraUpdate)
+          show_dday = ?, alarm_enabled = ?, \(nextUpdatedAt), sync_status = 'pending'\(extraUpdate)
         WHERE id = ? AND id NOT LIKE 'lms:%' \(try lmsMutationPredicate(database))
         """
       var statement: OpaquePointer?
@@ -3270,7 +3270,7 @@ private enum DailySiriDatabase {
         committed = true
         return
       }
-      let sql = "UPDATE event_records SET deleted_at = ?, updated_at = ?, sync_status = 'pending_delete' WHERE id = ? AND id NOT LIKE 'lms:%' \(try lmsMutationPredicate(database))"
+      let sql = "UPDATE event_records SET deleted_at = ?, \(nextUpdatedAt), sync_status = 'pending_delete' WHERE id = ? AND id NOT LIKE 'lms:%' \(try lmsMutationPredicate(database))"
       var statement: OpaquePointer?
       guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
         throw DailySiriError.databaseUnavailable
@@ -3295,6 +3295,10 @@ private enum DailySiriDatabase {
     )
     return event
   }
+
+  /// Now, or just after what is stored when that came from a device whose clock
+  /// is ahead, as the app's `nextEventChange` (#1433).
+  private static let nextUpdatedAt = "updated_at = MAX(?, updated_at + 1, created_at + 1)"
 
   private static func beginMutation(_ database: OpaquePointer) throws {
     guard sqlite3_exec(database, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
@@ -3328,7 +3332,7 @@ private enum DailySiriDatabase {
     exclusions.insert(dayKey(occurrence.startAt))
     let encoded = String(data: try JSONEncoder().encode(exclusions.sorted()), encoding: .utf8)!
     var statement: OpaquePointer?
-    let sql = "UPDATE event_records SET recurrence_excluded_dates = ?, updated_at = ?, sync_status = 'pending' WHERE id = ? AND deleted_at IS NULL"
+    let sql = "UPDATE event_records SET recurrence_excluded_dates = ?, \(nextUpdatedAt), sync_status = 'pending' WHERE id = ? AND deleted_at IS NULL"
     guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else { throw DailySiriError.databaseUnavailable }
     bind(encoded, to: 1, in: statement)
     sqlite3_bind_int64(statement, 2, Int64(Date().timeIntervalSince1970))
@@ -3703,7 +3707,8 @@ private enum DailySiriDatabase {
     before rangeEnd: Date,
     calendar: Calendar
   ) -> [Date] {
-    let interval = max(event.recurrenceInterval, 1)
+    // Held to a size that can be multiplied below: ten thousand years of days.
+    let interval = min(max(event.recurrenceInterval, 1), 3_700_000)
     let start = event.startAt
     let startParts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .nanosecond], from: start)
     let startDay = calendar.startOfDay(for: start)
