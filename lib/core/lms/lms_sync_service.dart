@@ -589,6 +589,7 @@ class LmsSyncService extends ChangeNotifier {
             key: 'quiz:${course.id}:${activity.id}',
             run: () async {
               CoursemosQuizStatus? status;
+              var failed = false;
               try {
                 final detail = await readOptional(activity.url);
                 status = _parser.quizStatus(
@@ -601,8 +602,14 @@ class LmsSyncService extends ChangeNotifier {
               } on Object catch (error) {
                 _check(session, epoch);
                 if (_authenticationFailure(error)) rethrow;
+                failed = true;
               }
-              return () => quizStatuses[activity] = status;
+              // A failed read says nothing about the quiz: it stays unread and
+              // keeps the stored status. A page read without a known status
+              // clears it, as the school may have changed it.
+              return () {
+                if (!failed) quizStatuses[activity] = status;
+              };
             },
           ));
         }
@@ -683,7 +690,8 @@ class LmsSyncService extends ChangeNotifier {
         commit();
       }
       final fetched = <CoursemosActivity>[];
-      // Quizzes the deadline skipped: they keep the stored status (#892).
+      // Quizzes the deadline skipped (#892) or whose page could not be read:
+      // they keep the stored status.
       final carriedQuizStatuses = Set<CoursemosActivity>.identity();
       // Activities whose learning values the school confirmed in this sync.
       final confirmedLearning = Set<CoursemosActivity>.identity();
