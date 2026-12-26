@@ -26,9 +26,7 @@ class BuAcademicSource implements AcademicSource {
             body: {'year': '$requestedYear'},
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('BU calendar unavailable');
-      }
+      checkAcademicResponse(response);
       for (final event in parse(
         utf8.decode(response.bodyBytes),
         requestedYear,
@@ -58,11 +56,7 @@ class BuAcademicSource implements AcademicSource {
         throw const FormatException('Invalid BU calendar date');
       }
       final p = value.split('.').map(int.parse).toList();
-      final date = DateTime(p[0], p[1], p[2]);
-      if (date.year != p[0] || date.month != p[1] || date.day != p[2]) {
-        throw const FormatException('Invalid BU calendar date');
-      }
-      return date;
+      return academicDate(p[0], p[1], p[2]);
     }
 
     final events = <String, AcademicEvent>{};

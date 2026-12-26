@@ -122,11 +122,7 @@ class MokpoAcademicSource implements AcademicSource {
           throw const FormatException('Invalid Mokpo event');
         }
         DateTime date(int y, int m, int d) {
-          final result = DateTime(y, m, d);
-          if (result.year != y || result.month != m || result.day != d) {
-            throw const FormatException('Invalid Mokpo date');
-          }
-          return result;
+          return academicDate(y, m, d);
         }
 
         final startMonth = int.parse(match[1]!);
@@ -143,16 +139,14 @@ class MokpoAcademicSource implements AcademicSource {
           throw const FormatException('Invalid Mokpo period');
         }
         final sourceId = '$title:${start.toIso8601String()}';
-        if (events.containsKey(sourceId)) {
-          throw const FormatException('Duplicate Mokpo event identity');
-        }
-        events[sourceId] = AcademicEvent(
+        final event = AcademicEvent(
           sourceId: sourceId,
           title: title,
           start: start,
           end: DateTime(last.year, last.month, last.day + 1),
           url: 'https://www.mokpo.ac.kr/www/148/subview.do',
         );
+        if (!isRepeatedRow(events[sourceId], event)) events[sourceId] = event;
       }
     }
     if (months.length != 6 || events.isEmpty) {

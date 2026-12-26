@@ -138,4 +138,29 @@ void main() {
     await expectLater(kau.fetch(2026), throwsFormatException);
     kau.close();
   });
+
+  test('KAU rows differing only in their last day are all kept', () {
+    final row = RegExp(
+      r'<tr>\s*<td[^>]*>2026\. 6\. 9\(화\) ~ 15\(월\)</td>\s*<td>기말시험</td>\s*</tr>',
+    ).firstMatch(fixture())!.group(0)!;
+    final before = KauAcademicSource.parse(fixture(), 2026);
+    final shorter = row.replaceFirst('15(월)', '12(금)');
+    final after = KauAcademicSource.parse(
+      fixture().replaceFirst(row, '$shorter$row$shorter$row'),
+      2026,
+    );
+    expect(after, hasLength(before.length + 1));
+    expect(
+      after
+          .where((e) => e.title == '기말시험' && e.start == DateTime(2026, 6, 9))
+          .map((e) => e.end)
+          .toSet(),
+      {DateTime(2026, 6, 13), DateTime(2026, 6, 16)},
+    );
+    // Every row that was imported before keeps its ID and dates.
+    final byId = {for (final e in after) e.sourceId: e.toJson()};
+    for (final e in before) {
+      expect(byId[e.sourceId], e.toJson());
+    }
+  });
 }

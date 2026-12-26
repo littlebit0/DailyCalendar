@@ -189,6 +189,9 @@ CourseCategory courseCategory(String classification) {
 class UniversityCourse {
   UniversityCourse.fromJson(Map<String, dynamic> json)
     : sourceId = json['sourceId'] as String,
+      sourceIdAliases = List<String>.unmodifiable(
+        json['sourceIdAliases'] as List? ?? const [],
+      ),
       campus = json['campus'] as String,
       academicYear = json['academicYear'] as int,
       semester = json['semester'] as String,
@@ -265,6 +268,12 @@ class UniversityCourse {
   }
   final String sourceId, campus, semester, code, title, section, professor;
 
+  /// Identities of the per-department rows this course was merged from. A class
+  /// saved from one of them is the same class (#1394).
+  final List<String> sourceIdAliases;
+  bool isSavedAs(TimetableClass saved) =>
+      saved.sourceId == sourceId || sourceIdAliases.contains(saved.sourceId);
+
   /// Alternate names published for the same native offering, never joined into its title.
   final List<String> titleAliases;
 
@@ -305,9 +314,6 @@ class UniversityCourse {
   String get codeAndSection => code.isEmpty
       ? (section.isEmpty ? '' : '분반 $section')
       : (section.isEmpty ? code : '$code-$section');
-
-  String remarkForDepartment(String department) =>
-      departmentRemarks[department] ?? '';
 
   String get remarks {
     if (departmentRemarks.isEmpty) return sourceRemarks;
