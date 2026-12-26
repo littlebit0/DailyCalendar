@@ -122,13 +122,7 @@ class PknuAcademicSource implements AcademicSource {
         int.parse(value.substring(4, 6)),
         int.parse(value.substring(6, 8)),
       ];
-      final result = DateTime(parts[0], parts[1], parts[2]);
-      if (result.year != parts[0] ||
-          result.month != parts[1] ||
-          result.day != parts[2]) {
-        throw const FormatException('Invalid PKNU date');
-      }
-      return result;
+      return academicDate(parts[0], parts[1], parts[2]);
     }
 
     final events = <AcademicEvent>[];

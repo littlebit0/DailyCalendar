@@ -21,9 +21,7 @@ class DeuAcademicSource implements AcademicSource {
       final response = await _client
           .get(website.replace(queryParameters: {'schYear': '$academicYear'}))
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('DEU calendar unavailable');
-      }
+      checkAcademicResponse(response);
       events.addAll(
         parse(
           utf8.decode(response.bodyBytes),
@@ -96,13 +94,7 @@ class DeuAcademicSource implements AcademicSource {
           final year = start == null
               ? academicYear + (month <= 2 ? 1 : 0)
               : academicRangeEndYear(start, month);
-          final result = DateTime(year, month, day);
-          if (result.year != year ||
-              result.month != month ||
-              result.day != day) {
-            throw const FormatException('Invalid DEU date');
-          }
-          return result;
+          return academicDate(year, month, day);
         }
 
         final start = date(m, int.parse(range[2]!));
@@ -136,7 +128,7 @@ class DeuAcademicSource implements AcademicSource {
     if (semesters.length != 2 || events.isEmpty || unpublished != 0) {
       throw const FormatException('Incomplete DEU calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override

@@ -47,19 +47,31 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   DateTime _date = DateTime.now();
   bool _showWeekChanges = false;
 
+  /// The term and period [_date] was last aligned to.
+  (int, String, DateTime?, DateTime?)? _alignedTerm;
+
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(timetableStoreProvider);
     final settings = ref.watch(appSettingsProvider);
-    final monday = DateTime(
-      _date.year,
-      _date.month,
-      _date.day - _date.weekday + 1,
-    );
     final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
+        // The term can change here, in course search, or by a sync.
+        final term = (
+          store.activeYear,
+          store.activeSemester,
+          store.activePeriod?.start,
+          store.activePeriod?.end,
+        );
+        if (_alignedTerm != null && _alignedTerm != term) _alignWeek(store);
+        _alignedTerm = term;
+        final monday = DateTime(
+          _date.year,
+          _date.month,
+          _date.day - _date.weekday + 1,
+        );
         final courses = store.activeClasses;
         final hasDatedMeetings = courses.any(
           (course) => course.meetings.any((meeting) => meeting.date != null),
@@ -188,6 +200,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                                     .academicProfile
                                                     ?.timetableUniversity ??
                                                 'smu',
+                                            universityName:
+                                                settings
+                                                    .academicProfile
+                                                    ?.displayName ??
+                                                '상명대학교',
                                             initialCampus: settings
                                                 .academicProfile
                                                 ?.timetableCampus,
@@ -207,7 +224,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                           IconButton(
                             key: const ValueKey('timetable-menu'),
                             tooltip: context.tr('시간표 설정'),
-                            onPressed: () => _openSettings(context, store),
+                            onPressed: () => _openSettings(context),
                             icon: const Icon(Icons.settings_outlined),
                           ),
                         ],
@@ -225,7 +242,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                               key: const ValueKey('timetable-period'),
                               onPressed: store.loadError != null
                                   ? null
-                                  : () => _openSettings(context, store),
+                                  : () => _openSettings(context),
                               icon: const Icon(Icons.date_range, size: 18),
                               label: Text(
                                 store.activePeriod != null
@@ -425,37 +442,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     _date = period.contains(today) ? today : period.start;
   }
 
-  Future<void> _openSettings(BuildContext context, TimetableStore store) async {
-    final previous = (
-      store.activeYear,
-      store.activeSemester,
-      store.activePeriod,
-    );
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
-    );
-    if (mounted &&
-        previous !=
-            (store.activeYear, store.activeSemester, store.activePeriod)) {
-      setState(() => _alignWeek(store));
-    }
-  }
+  Future<void> _openSettings(BuildContext context) =>
+      Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
+      );
 
-  Future<void> _term(BuildContext context, TimetableStore store) async {
-    final previous = (
-      store.activeYear,
-      store.activeSemester,
-      store.activePeriod,
-    );
-    await showTimetablePicker(context, store, suggestPeriod: _suggestPeriod);
-    if (mounted &&
-        previous !=
-            (store.activeYear, store.activeSemester, store.activePeriod)) {
-      setState(() {
-        _alignWeek(store);
-      });
-    }
-  }
+  Future<void> _term(BuildContext context, TimetableStore store) =>
+      showTimetablePicker(context, store, suggestPeriod: _suggestPeriod);
 }
 
 String _detailTime(BuildContext context, int minute) {

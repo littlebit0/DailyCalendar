@@ -192,5 +192,28 @@ class BatchTest(unittest.TestCase):
             self.assertEqual((root / 'cnu-unknown-2026-2.json').read_text(encoding='utf-8'), before)
 
 
+class CnuPartialTest(unittest.TestCase):
+    def test_first_class_only_row_gets_every_week_and_keeps_its_plan_fact(self):
+        course = cnu_course(partialSchedule=True, periodMeaning='x', unconfirmedScheduleParts=['x'])
+        known = {'date': '2026-09-03', 'weekday': 4, 'startMinute': 630, 'endMinute': 720,
+                 'classroom': '', 'deliveryMode': 'liveOnline'}
+        course.update(scheduleStatus='scheduled', schedules=[known],
+                      period={'startDate': '2026-09-03', 'endDate': '2026-09-03'},
+                      departmentRemarks={'학과': '원문 비고\n일반 수업 날짜 확인 중: 1회입니다.'})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'cnu.json'
+            path.write_text(json.dumps({'courses': [course]}, ensure_ascii=False), encoding='utf-8')
+            module.process('cnu-unknown', module.cnu_meetings, module.CNU_HOLD, module.CNU_PLAN, path)
+            first = path.read_text(encoding='utf-8')
+            module.process('cnu-unknown', module.cnu_meetings, module.CNU_HOLD, module.CNU_PLAN, path)
+            self.assertEqual(first, path.read_text(encoding='utf-8'))
+        result = json.loads(first)['courses'][0]
+        self.assertEqual(result['schedules'][0], known)
+        self.assertEqual(len(result['schedules']), 14)
+        self.assertEqual(result['period'], {'startDate': '2026-09-01', 'endDate': '2026-12-18'})
+        self.assertEqual(result['departmentRemarks'], {'학과': '원문 비고\n' + module.CNU_PLAN})
+        self.assertNotIn('partialSchedule', result['sourceEducation'])
+
+
 if __name__ == '__main__':
     unittest.main()

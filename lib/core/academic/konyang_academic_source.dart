@@ -92,11 +92,7 @@ class KonyangAcademicSource implements AcademicSource {
         if (match == null) throw const FormatException('Invalid Konyang date');
         final m = match[1] == null ? month : int.parse(match[1]!);
         final y = current + (m < month ? 1 : 0), d = int.parse(match[2]!);
-        final value = DateTime(y, m, d);
-        if (value.year != y || value.month != m || value.day != d) {
-          throw const FormatException('Invalid Konyang date');
-        }
-        return value;
+        return academicDate(y, m, d);
       }
 
       final parts = cells.first.text.trim().split('~');

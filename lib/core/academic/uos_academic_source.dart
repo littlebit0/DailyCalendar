@@ -40,11 +40,7 @@ class UosAcademicSource implements AcademicSource {
     }
     DateTime date(int y, String m, String d) {
       final month = int.parse(m), day = int.parse(d);
-      final value = DateTime(y, month, day);
-      if (value.month != month || value.day != day) {
-        throw const FormatException('Invalid UOS calendar date');
-      }
-      return value;
+      return academicDate(y, month, day);
     }
 
     String day(DateTime d) => d.toIso8601String().substring(0, 10);
