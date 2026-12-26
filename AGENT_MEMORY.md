@@ -378,6 +378,11 @@
 - 달력 화면 전체를 띄우는 테스트는 `test/support/calendar_page_harness.dart`를 써요(저장 지연은 `events.held`).
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1366 닫히는 중인 하루 시트와 새 시트를 나눔 — 2026-12-25
+
+- 하루 시트의 `DraggableScrollableController`와 `_daySheetSurfaceKey`는 시트마다 새로 만들어요. `controller.closed`는 닫히는 애니메이션보다 먼저 끝나므로 정리는 `_DaySheetScope.dispose`에서 해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #698 / PR #699 Update-required restriction — 2026-11-01
 
 - Changed (shared Dart, all platforms, plus iOS/macOS Siri Swift): once a newer
