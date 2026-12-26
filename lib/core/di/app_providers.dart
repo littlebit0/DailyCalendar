@@ -425,6 +425,14 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             final lms = ref.read(lmsControllerProvider);
             return [...events.where(lms.isEventVisible), ...holidays]
               ..sort((a, b) => a.startAt.compareTo(b.startAt));
+          })
+          .handleError((Object error, StackTrace stackTrace) {
+            // The kind only: the text may quote event contents.
+            debugPrint(
+              'Calendar events could not be read: ${error.runtimeType} '
+              '(${categorizeAnalyticsError(error).name})',
+            );
+            Error.throwWithStackTrace(error, stackTrace);
           });
     });
 
