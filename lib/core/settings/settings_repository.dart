@@ -297,6 +297,35 @@ class SettingsRepository {
     };
   });
 
+  /// Records that the reminders and alarm of event [id] could not be rebuilt,
+  /// keeping whatever an earlier save of it still has to finish.
+  ///
+  /// The event itself did not change, so `reconcileAlarm` makes the retry keep
+  /// a ringing or snoozed alarm, unless a save still has to replace it.
+  Future<void> stageEventScheduleRetry(String id, List<int> reminders) =>
+      _changeEventFollowUps((entries) {
+        final old = entries[id];
+        List<T> previous<T>(String key) => old is Map
+            ? (old[key] as List? ?? const []).whereType<T>().toList()
+            : <T>[];
+        final alarmOfSavePending =
+            previous<String>('stages').contains('alarm') &&
+            old['reconcileAlarm'] != true;
+        entries[id] = {
+          'token': const Uuid().v4(),
+          'reconcileAlarm': !alarmOfSavePending,
+          'stages': <String>{
+            ...previous<String>('stages'),
+            'notification',
+            'alarm',
+          }.toList(),
+          'reminders': <int>{
+            ...previous<int>('reminders'),
+            ...reminders,
+          }.toList(),
+        };
+      });
+
   Future<void> completeEventFollowUpStage(
     String id,
     String token,
@@ -560,6 +589,7 @@ class SettingsRepository {
   static const _settingsSyncPendingKey = 'settingsSyncPending';
   static const _settingsSyncRevisionKey = 'settingsSyncRevision';
   static const _settingsSyncDocumentKey = 'settingsSyncDocument.v1';
+  static const _settingsChangeInProgressKey = 'settingsChangeInProgress.v1';
   static const _driveChangeTokenKey = 'driveChangePageToken';
   static const _driveChangeAccountKey = 'driveChangeAccount';
   static const _driveDocumentsBootstrappedKey = 'driveDocumentsBootstrapped';
@@ -930,6 +960,22 @@ class SettingsRepository {
     final previous = load();
     final changedAt = _now();
     final previousSyncDocument = settingsSyncDocument();
+    final before = syncSettingsValues(previous);
+    if (markSyncPending &&
+        canonicalSyncJson(before) !=
+            canonicalSyncJson(syncSettingsValues(settings))) {
+      // If the app is closed between the writes below, the next start still
+      // knows what these values were and registers the change (#1506).
+      await _persist(
+        _preferences.setString(
+          _settingsChangeInProgressKey,
+          jsonEncode({
+            'before': before,
+            'changedAt': changedAt.toUtc().toIso8601String(),
+          }),
+        ),
+      );
+    }
     try {
       await _writeSettingsValues(
         settings,
@@ -943,7 +989,7 @@ class SettingsRepository {
         // Fields written before the failure stay stored, so register them.
         try {
           await _recordSettingsSyncChanges(
-            previous,
+            before,
             previousSyncDocument,
             changedAt,
           );
@@ -955,12 +1001,40 @@ class SettingsRepository {
     }
     if (!markSyncPending) return;
     try {
+      await _recordSettingsSyncChanges(before, previousSyncDocument, changedAt);
+    } on Object {
+      await _resyncPreferences();
+      rethrow;
+    }
+  }
+
+  /// Registers the settings that a save stored before the app was closed in
+  /// the middle of it, so they reach the other devices and are not undone by
+  /// them. Call at start, before sync; every later change runs it too.
+  Future<void> recoverInterruptedSettingsChange() =>
+      _enqueueSettingsMutation(() async {});
+
+  Future<void> _finishInterruptedSettingsChange() async {
+    final raw = _preferences.getString(_settingsChangeInProgressKey);
+    if (raw == null) return;
+    final Map<String, Object?> before;
+    final DateTime changedAt;
+    try {
+      final record = jsonDecode(raw) as Map;
+      before = Map<String, Object?>.from(record['before'] as Map);
+      changedAt = DateTime.parse(record['changedAt'] as String);
+    } on Object {
+      await _persist(_preferences.remove(_settingsChangeInProgressKey));
+      return;
+    }
+    try {
       await _recordSettingsSyncChanges(
-        previous,
-        previousSyncDocument,
+        before,
+        settingsSyncDocument(),
         changedAt,
       );
     } on Object {
+      // Or the next try would take the failed value for a stored one.
       await _resyncPreferences();
       rethrow;
     }
@@ -1339,14 +1413,14 @@ class SettingsRepository {
   }
 
   Future<void> _recordSettingsSyncChanges(
-    AppSettings previous,
+    Map<String, Object?> before,
     SettingsSyncDocument previousSyncDocument,
     DateTime changedAt,
   ) async {
-    if (canonicalSyncJson(syncSettingsValues(previous)) !=
+    if (canonicalSyncJson(before) !=
         canonicalSyncJson(syncSettingsValues(load()))) {
       final document = previousSyncDocument.recordChanges(
-        before: syncSettingsValues(previous),
+        before: before,
         after: syncSettingsValues(load()),
         changedAt: changedAt,
         deviceId: await deviceId(),
@@ -1370,6 +1444,9 @@ class SettingsRepository {
         settingsSyncRevision + 1,
       );
       if (!revisionSaved) throw StateError('Settings revision write failed');
+    }
+    if (_preferences.containsKey(_settingsChangeInProgressKey)) {
+      await _persist(_preferences.remove(_settingsChangeInProgressKey));
     }
   }
 
@@ -1460,8 +1537,16 @@ class SettingsRepository {
     return changed;
   }
 
+  /// Ends the pending state when [uploaded], now on Drive, holds nothing this
+  /// device lacks and nothing here changed since.
+  ///
+  /// With [decode] the document counts by what this app reads from it: a field
+  /// only another app version knows, or another order of the hidden categories,
+  /// is no difference (#1505). Such fields stay in the document.
   Future<bool> acknowledgeSettingsSyncDocument(
     SettingsSyncDocument uploaded, {
+    AppSettings Function(Map<String, Object?> values, AppSettings current)?
+    decode,
     void Function()? validateSession,
   }) async {
     var acknowledged = false;
@@ -1469,10 +1554,25 @@ class SettingsRepository {
       validateSession?.call();
       final current = settingsSyncDocument();
       final merged = current.merge(uploaded);
-      final values = syncSettingsValues(load());
-      acknowledged =
-          merged.sameAs(uploaded) &&
-          canonicalSyncJson(merged.values(values)) == canonicalSyncJson(values);
+      final settings = load();
+      final values = syncSettingsValues(settings);
+      String read(SettingsSyncDocument document) {
+        final fields = document.values(values);
+        return canonicalSyncJson(
+          decode == null
+              ? fields
+              : syncSettingsValues(decode(fields, settings)),
+        );
+      }
+
+      try {
+        acknowledged =
+            merged.sameAs(uploaded) &&
+            read(merged) == read(const SettingsSyncDocument());
+      } on FormatException {
+        // A value this version cannot apply is not on this device.
+        acknowledged = false;
+      }
       if (acknowledged) {
         await _preferences.setString(
           _settingsSyncDocumentKey,
@@ -1498,38 +1598,6 @@ class SettingsRepository {
     }
     await _persist(_preferences.setBool(_settingsSyncPendingKey, true));
   });
-
-  Future<void> markSettingsSyncedIfRevision(int revision) {
-    return _enqueueSettingsMutation(() async {
-      if (settingsSyncRevision != revision) {
-        return;
-      }
-      await _preferences.setBool(_settingsSyncPendingKey, false);
-    });
-  }
-
-  /// Applies a downloaded settings snapshot only while the local settings
-  /// state observed before the download is still current.
-  ///
-  /// [buildRestoredSettings] runs inside the settings mutation queue so it can
-  /// preserve device-local fields from the latest persisted snapshot.
-  Future<bool> applyRestoredSettingsIfUnchanged({
-    required int expectedRevision,
-    required int expectedMutationGeneration,
-    required AppSettings Function(AppSettings current) buildRestoredSettings,
-  }) {
-    var applied = false;
-    return _enqueueSettingsMutation(() async {
-      if (hasPendingSettingsSync ||
-          settingsSyncRevision != expectedRevision ||
-          settingsMutationGeneration != expectedMutationGeneration) {
-        return;
-      }
-      final restored = buildRestoredSettings(load());
-      await _saveSettings(restored, markSyncPending: false, changedFrom: null);
-      applied = true;
-    }).then((_) => applied);
-  }
 
   String? driveChangePageToken(String accountEmail) {
     final storedAccount = _preferences.getString(_driveChangeAccountKey);
@@ -1566,6 +1634,18 @@ class SettingsRepository {
     await _preferences.setStringList(_driveDocumentsBootstrappedKey, [
       ...accounts,
       email,
+    ]);
+  }
+
+  /// The next check then reads those documents again for [accountEmail].
+  Future<void> unmarkDriveDocumentsBootstrapped(String accountEmail) async {
+    final email = accountEmail.trim().toLowerCase();
+    final accounts =
+        _preferences.getStringList(_driveDocumentsBootstrappedKey) ?? const [];
+    if (!accounts.contains(email)) return;
+    await _preferences.setStringList(_driveDocumentsBootstrappedKey, [
+      for (final account in accounts)
+        if (account != email) account,
     ]);
   }
 
@@ -1802,6 +1882,24 @@ class SettingsRepository {
     }
   }
 
+  /// Whether the academic details of a Google account that is not linked now
+  /// are kept here; they return with that account.
+  bool get keepsAcademicProfileOfUnlinkedAccount {
+    final raw = _preferences.getString(_academicProfileAccountsKey);
+    if (raw == null) return false;
+    final linked = dailyAccount()?.googleAccount?.email.trim().toLowerCase();
+    try {
+      return (jsonDecode(raw) as Map).entries.any(
+        (entry) =>
+            entry.key != '_unassigned' &&
+            entry.key != linked &&
+            (entry.value as Map)['profile'] != null,
+      );
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> _writeAcademicAccountValue(String key, Object? value) async {
     final saved = switch (value) {
       null => await _preferences.remove(key),
@@ -1823,10 +1921,6 @@ class SettingsRepository {
 
   Future<String?> geminiApiKey() {
     return _secureStorage.read(key: _geminiKey);
-  }
-
-  Future<void> saveGeminiApiKey(String value) {
-    return _secureStorage.write(key: _geminiKey, value: value.trim());
   }
 
   Future<void> deleteGeminiApiKey() {
@@ -1891,7 +1985,7 @@ class SettingsRepository {
     timetableStore.invalidate();
     imogiStore.invalidate();
     _settingsMutationGeneration += 1;
-    return _enqueueSettingsMutation(_resetAll);
+    return _enqueueSettingsMutation(_resetAll, recover: false);
   }
 
   Future<void> _resetAll() async {
@@ -1950,6 +2044,7 @@ class SettingsRepository {
     await _preferences.remove(_settingsSyncPendingKey);
     await _preferences.remove(_settingsSyncRevisionKey);
     await _preferences.remove(_settingsSyncDocumentKey);
+    await _preferences.remove(_settingsChangeInProgressKey);
     await clearDriveChangePageToken();
     await _preferences.remove(_deviceIdKey);
     await _preferences.remove(_eventFollowUpKey);
@@ -1967,8 +2062,18 @@ class SettingsRepository {
     await deleteAppLockPin();
   }
 
-  Future<void> _enqueueSettingsMutation(Future<void> Function() mutation) {
-    final operation = _settingsMutationTail.then((_) => mutation());
+  Future<void> _enqueueSettingsMutation(
+    Future<void> Function() mutation, {
+    bool recover = true,
+  }) {
+    final operation = _settingsMutationTail.then((_) {
+      // With nothing to recover the change starts at once, so an account
+      // switch queued behind another change is not delayed past its effects.
+      if (!recover || !_preferences.containsKey(_settingsChangeInProgressKey)) {
+        return mutation();
+      }
+      return _finishInterruptedSettingsChange().then((_) => mutation());
+    });
     _settingsMutationTail = operation.catchError((Object _) {});
     return operation;
   }

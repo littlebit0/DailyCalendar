@@ -19,6 +19,8 @@ class WidgetDateRolloverWiringTest(unittest.TestCase):
         self.assertIn("DailyWidgetDateRollover.rollForward", store)
         # Completion toggles must reach the per-day views too.
         self.assertIn('optJSONArray("dailyViews")', store)
+        self.assertIn('optJSONObject("nextMonth")', store)
+        self.assertEqual(widgets.count('optBoolean("monthNeedsRefresh")'), 2)
 
     def test_android_rollover_returns_null_outside_the_cached_grid(self):
         source = (KOTLIN / "DailyWidgetDateRollover.kt").read_text()
@@ -33,6 +35,8 @@ class WidgetDateRolloverWiringTest(unittest.TestCase):
         self.assertIn("snapshot_ = std::move(parsed);\n  RollSnapshotToToday();", CPP)
         self.assertIn("apply(view.today_events)", CPP)
         self.assertIn("daily_widgets::DecideRollover", CPP)
+        self.assertIn("daily_widgets::DecideMonthRollover", CPP)
+        self.assertIn('MapValue(map, "nextMonth")', CPP)
         self.assertIn("view.ddays", CPP)  # D-days come from the day's own ranked list
 
     def test_apple_provider_and_midnight_refresh(self):
@@ -41,6 +45,8 @@ class WidgetDateRolloverWiringTest(unittest.TestCase):
         self.assertNotIn("startOfDay(for: start).addingTimeInterval", SWIFT)
         # Every widget family shows the refresh state, not only the today view.
         self.assertGreaterEqual(SWIFT.count("snapshot.needsRefresh == true"), 3)
+        month = SWIFT[SWIFT.index("struct DailyMonthWidgetView") : SWIFT.index("struct DailyWeekWidgetView")]
+        self.assertIn("entry.snapshot.monthNeedsRefresh == true", month)
 
     @unittest.skipUnless(subprocess.run(["which", "swiftc"], capture_output=True).returncode == 0, "swiftc missing")
     def test_apple_rollover_logic(self):

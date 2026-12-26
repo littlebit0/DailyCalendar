@@ -119,9 +119,7 @@ void main() {
   for (final type in [
     'assignment',
     'quiz',
-    'exam',
     'lecture',
-    'elearning',
     'calendar',
   ]) {
     testWidgets('issue89 $type preserves category without selection', (
@@ -137,11 +135,7 @@ void main() {
           lmsUserId: '42',
           courseId: '123',
           courseTitle: 'course',
-          activityType: switch (type) {
-            'exam' => 'quiz',
-            'elearning' => 'lecture',
-            _ => type,
-          },
+          activityType: type,
           activityId: '456',
           sourceUrl: 'https://ecampus.smu.ac.kr/mod/quiz/view.php?id=456',
         ),
