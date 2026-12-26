@@ -16,6 +16,7 @@ import '../core/auth/account_removal.dart';
 import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
+import '../core/security/app_lock_text.dart';
 import '../core/notifications/local_notification_service.dart';
 import '../core/notifications/notification_settings_change.dart';
 import '../core/settings/app_settings.dart';
@@ -443,7 +444,11 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                           ],
                         ] else if (lockMethod == AppLockMethod.system) ...[
                           Text(
-                            context.tr('기기의 Face ID, Touch ID, 암호로 확인해요.'),
+                            context.tr(
+                              systemLockScreenDescription(
+                                defaultTargetPlatform,
+                              ),
+                            ),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
