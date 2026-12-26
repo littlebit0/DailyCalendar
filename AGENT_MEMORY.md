@@ -480,6 +480,11 @@
 - 끌기 중 달력 넘기기의 좌우 끝은 페이지가 아니라 달력 영역(`_calendarDragSurfaceKey`) 기준이고, 옆 목록 안에서는 넘기기를 취소해요.
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1491 휴대전화 가로 화면에서 월간 달력이 겹치지 않게 함 — 2026-12-25
+
+- 월간 달력의 한 주는 `calendarMinimumWeekHeight`보다 낮아지지 않아요. 좌우 넘김은 iPhone·Android에서 `month-grid-scroll`로, 상하 넘김은 한 달의 높이(`itemExtent`)로 늘려요. 막대·"+N" 크기를 바꾸면 `_MonthFlagMetrics.minimumRowHeight`도 맞춰야 해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## High-effort issues #98 / #173 / #174 / #176 / #177 / #188 / #111 — 2026-10-17
 
 - User asked to process the issues needing high reasoning effort; #113/#201/#205 were already implemented and committed in 06a79148 (third_party secure-storage overrides), so not reworked. NO commit/push, NO issue closure, NO app launch. Dot stays suspended; university expansion STOPPED.

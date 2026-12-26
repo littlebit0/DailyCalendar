@@ -3813,14 +3813,18 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
                     if (notification is ScrollUpdateNotification &&
                         !_applyingExternalPage &&
                         !_preservingVerticalExtent) {
-                      final index = (verticalController.offset / itemExtent)
-                          .round();
+                      final index = _pageAtCenter(
+                        verticalController,
+                        itemExtent,
+                      );
                       _currentPage = index;
                     } else if (notification is ScrollEndNotification &&
                         !_applyingExternalPage &&
                         !_preservingVerticalExtent) {
-                      final index = (verticalController.offset / itemExtent)
-                          .round();
+                      final index = _pageAtCenter(
+                        verticalController,
+                        itemExtent,
+                      );
                       _currentPage = index;
                       if (index != _reportedPage) {
                         final delta = index - _reportedPage;
@@ -4159,6 +4163,12 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
     return replacement;
   }
 
+  /// The month in the middle of the view; a month can be taller than it.
+  int _pageAtCenter(ScrollController controller, double itemExtent) =>
+      ((controller.offset + controller.position.viewportDimension / 2) /
+              itemExtent)
+          .floor();
+
   double _stableVerticalItemExtent(
     BuildContext context,
     BoxConstraints constraints,
@@ -4171,7 +4181,15 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
         constraints.maxHeight > _verticalStableItemExtent!) {
       _verticalStableItemExtent = constraints.maxHeight;
     }
-    return _verticalStableItemExtent!;
+    // iOS can lay out before the window has a size.
+    if (_verticalStableItemExtent == 0) return 0;
+    return math.max(
+      _verticalStableItemExtent!,
+      _MonthBoundaryLabel.heightOf(context) +
+          calendarMinimumGridHeight(
+            compact: calendarMonthGridIsCompact(context, constraints.maxWidth),
+          ),
+    );
   }
 
   bool _sameMonth(DateTime a, DateTime b) {
@@ -4373,22 +4391,43 @@ class _MonthBoundaryLabel extends StatelessWidget {
 
   final DateTime month;
 
+  static const _padding = EdgeInsets.fromLTRB(16, 8, 12, 10);
+
+  static TextStyle? _style(BuildContext context) =>
+      Theme.of(context).textTheme.headlineMedium?.copyWith(
+        color: Theme.of(context).colorScheme.onSurface,
+        fontSize: 34,
+        fontWeight: FontWeight.w800,
+      );
+
+  static double heightOf(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: DateFormat.MMMM(
+          Localizations.localeOf(context).toLanguageTag(),
+        ).format(DateTime(2026)),
+        style: DefaultTextStyle.of(context).style.merge(_style(context)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    return height + _padding.vertical;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 12, 10),
+      padding: _padding,
       child: Row(
         children: [
           Text(
             DateFormat.MMMM(
               Localizations.localeOf(context).toLanguageTag(),
             ).format(month),
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              color: colorScheme.onSurface,
-              fontSize: 34,
-              fontWeight: FontWeight.w800,
-            ),
+            style: _style(context),
           ),
           const SizedBox(width: 14),
           Expanded(child: Divider(color: colorScheme.outlineVariant)),
