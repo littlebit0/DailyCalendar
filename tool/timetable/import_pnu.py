@@ -10,6 +10,10 @@ half-hour timetable rendering policy.
 import argparse,json,re
 from pathlib import Path
 from html import unescape
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 DAYS='월화수목금토일'
 CAMPUS_NAMES={'busan':'부산캠퍼스','yangsan':'양산캠퍼스','miryang':'밀양캠퍼스','ami':'아미캠퍼스','shared':'온라인·외부·위치 미지정','multiple':'여러 캠퍼스'}
 
@@ -80,5 +84,5 @@ if __name__=='__main__':
     courses=parse_rows(rows,manifest['year'],manifest['semester']);a.output.mkdir(parents=True,exist_ok=True)
     for campus in sorted({c['campus'] for c in courses}):
         selected=[c for c in courses if c['campus']==campus]
-        (a.output/f'pnu-{campus}-2026-2.json').write_text(json.dumps({'schemaVersion':1,'universityId':'pnu','campus':campus,'campusName':CAMPUS_NAMES[campus],'academicYear':manifest['year'],'semester':manifest['semester'],'publishedDate':a.checked_at,'sourceUrl':manifest['sourceUrl'],'courses':selected},ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+        write_asset(a.output/f'pnu-{campus}-2026-2.json', {'schemaVersion':1,'universityId':'pnu','campus':campus,'campusName':CAMPUS_NAMES[campus],'academicYear':manifest['year'],'semester':manifest['semester'],'publishedDate':a.checked_at,'sourceUrl':manifest['sourceUrl'],'courses':selected})
         print(campus,len(selected),sum(bool(c['schedules']) for c in selected))
