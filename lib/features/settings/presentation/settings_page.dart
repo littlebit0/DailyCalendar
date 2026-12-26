@@ -1175,7 +1175,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         title: Text(context.tr('앱 잠금')),
                         subtitle: _SettingsDescription(
                           settings.appLockEnabled
-                              ? '앱을 열 때 ${settings.appLockMethod.label}으로 확인해요.'
+                              ? context.tr(
+                                  // The Korean particle depends on the name before it.
+                                  settings.appLockMethod == AppLockMethod.system
+                                      ? '앱을 열 때 {method}로 확인해요.'
+                                      : '앱을 열 때 {method}으로 확인해요.',
+                                  args: {
+                                    'method': context.l10n.lockMethodName(
+                                      settings.appLockMethod,
+                                    ),
+                                  },
+                                )
                               : context.tr('앱을 다시 열 때 본인인지 확인해요.'),
                         ),
                         onChanged: (value) => _runSettingChange(
@@ -1942,7 +1952,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         if (_deviceAuthenticationAvailable) {
           return AppLockPrivacyService().duringConfigurationAuthentication(
             () => BiometricAuthService().authenticate(
-              localizedReason: '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.',
+              localizedReason: context.tr('시스템 잠금 방식으로 Daily 앱 잠금을 켜요.'),
               allowDeviceCredentials: true,
             ),
           );
@@ -1979,7 +1989,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ? Icons.radio_button_checked
                       : Icons.radio_button_off,
                 ),
-                title: Text(method.label),
+                title: Text(context.l10n.lockMethodName(method)),
                 subtitle: Text(_lockMethodDescription(method)),
                 enabled:
                     method != AppLockMethod.system ||
@@ -2009,11 +2019,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ? await AppLockPrivacyService().duringConfigurationAuthentication(
             () => defaultTargetPlatform == TargetPlatform.macOS
                 ? BiometricAuthService().authenticateWithBiometricsOrCompanion(
-                    localizedReason:
-                        'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.',
+                    localizedReason: context.tr(
+                      'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.',
+                    ),
                   )
                 : BiometricAuthService().authenticate(
-                    localizedReason: 'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.',
+                    localizedReason: context.tr(
+                      'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.',
+                    ),
                   ),
           )
         : await _confirmCurrentLockMethod(AppLockMethod.appPin);
@@ -2065,7 +2078,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       case AppLockMethod.system:
         return AppLockPrivacyService().duringConfigurationAuthentication(
           () => BiometricAuthService().authenticate(
-            localizedReason: 'Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.',
+            localizedReason: context.tr('Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.'),
             allowDeviceCredentials: true,
           ),
         );
@@ -4263,7 +4276,7 @@ class _AppVersionTile extends StatelessWidget {
       future: versionInfo,
       builder: (context, snapshot) {
         final info = snapshot.data;
-        final version = info?.version ?? '확인 중';
+        final version = info?.version ?? context.tr('확인 중');
         final buildNumber = info?.buildNumber.trim() ?? '';
         final versionLabel = buildNumber.isEmpty
             ? version
@@ -4734,7 +4747,7 @@ class _CategoryTile extends StatelessWidget {
         children: [
           if (onEdit == null && onDelete == null)
             Tooltip(
-              message: '수정 불가',
+              message: context.tr('수정 불가'),
               child: Icon(
                 Icons.lock_outline,
                 color: Theme.of(context).disabledColor,
@@ -4862,7 +4875,7 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
         if (message.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
-            context.tr(message),
+            context.l10n.notice(message),
             style: Theme.of(context).textTheme.labelMedium,
           ),
         ],
@@ -4936,7 +4949,7 @@ class _AppleSignInSettings extends StatelessWidget {
         if (message.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
-            context.tr(message),
+            context.l10n.notice(message),
             style: Theme.of(context).textTheme.labelMedium,
           ),
         ],
@@ -5110,7 +5123,7 @@ class _SyncStatusTile extends StatelessWidget {
       builder: (context, status, _) {
         final lastSyncedAt = status.lastSyncedAt;
         final error = status.error;
-        final phase = context.tr(status.message);
+        final phase = context.l10n.notice(status.message);
         final message = status.totalItems == null
             ? phase
             : '$phase · ${status.completedItems}/${status.totalItems}';
@@ -5122,7 +5135,7 @@ class _SyncStatusTile extends StatelessWidget {
               args: {'time': _formatDateTime(context, lastSyncedAt)},
             ),
           if (message.isNotEmpty) message,
-          if (error != null && error.isNotEmpty) context.tr(error),
+          if (error != null && error.isNotEmpty) context.l10n.notice(error),
         ].join('\n');
         return ListTile(
           contentPadding: EdgeInsets.zero,
