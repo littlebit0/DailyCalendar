@@ -457,7 +457,7 @@ class EventCommandService {
     required RecurringMoveScope scope,
     EventDraft? draft,
   }) async {
-    final now = _clock.now();
+    late DateTime now;
     // Stable across retries/restarts; only one split may consume this occurrence.
     final movedId = recurrenceMoveEventId(occurrence.id, occurrence.startAt);
     final deviceId = await _settingsRepository.deviceId();
@@ -519,14 +519,17 @@ class EventCommandService {
             // Changed since it was read below; its cleanup is not journaled.
             throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
           }
+          // One time for both events: the sync tells by it that this change made
+          // the detached one.
+          now = _nextChange(latest);
           return savedSource = kept == null
               ? latest.copyWith(
                   deletedAt: now,
-                  updatedAt: _nextChange(latest),
+                  updatedAt: now,
                   syncStatus: 'pending_delete',
                 )
               : kept.copyWith(
-                  updatedAt: _nextChange(latest),
+                  updatedAt: now,
                   syncStatus: 'pending',
                 );
         }
