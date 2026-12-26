@@ -51,18 +51,6 @@ def validate(record):
         raise ValueError("Invalid reminder content")
     if type(record.get("scheduledAt")) is not int or record["scheduledAt"] < 0:
         raise ValueError("Invalid reminder date")
-    if type(record.get("repeatsDaily")) is not bool:
-        raise ValueError("Invalid repeat flag")
-
-
-def finish(path, record, now):
-    """Marks a handled reminder: repeating ones move to their next day."""
-    if record["repeatsDaily"]:
-        due = record["scheduledAt"]
-        record["scheduledAt"] = due + (int((now - due) // 86400) + 1) * 86400
-        save(path, record)
-    else:
-        path.unlink()
 
 
 def deliver(directory, now, notify):
@@ -87,7 +75,7 @@ def deliver(directory, now, notify):
                 if due > now:
                     continue
                 if now - due > 300:
-                    finish(path, record, now)  # too late to announce
+                    path.unlink()  # too late to announce
                 else:
                     ready.append((path, raw, record))
             except Exception:
@@ -104,16 +92,16 @@ def deliver(directory, now, notify):
             continue
         try:
             if notify(record):
-                delivered.append((path, raw, record))
+                delivered.append((path, raw))
         except Exception:
             continue
     with locked(directory):
-        for path, raw, record in delivered:
+        for path, raw in delivered:
             try:
                 # Cancelled or rescheduled meanwhile: keep whatever is there now.
                 if path.read_text() != raw:
                     continue
-                finish(path, record, now)
+                path.unlink()
             except Exception:
                 continue
 
@@ -279,6 +267,10 @@ def main():
         identifier = int(sys.argv[2])
         with locked(directory):
             (directory / f"{identifier}.json").unlink(missing_ok=True)
+    elif command == "cancel-all":
+        with locked(directory):
+            for path in directory.glob("*.json"):
+                path.unlink(missing_ok=True)
     elif command == "count":
         with locked(directory):
             print(len(list(directory.glob("*.json"))))

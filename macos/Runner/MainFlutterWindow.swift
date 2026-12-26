@@ -727,6 +727,8 @@ private final class DailyNativeNotifications {
         cancel(call, result)
       case "cancelPending":
         cancelPending(call, result)
+      case "cancelReminders":
+        cancelReminders(result)
       case "pendingCount":
         pendingCount(result)
       case "deliveredCount":
@@ -784,19 +786,10 @@ private final class DailyNativeNotifications {
     }
 
     let scheduledDate = Date(timeIntervalSince1970: TimeInterval(scheduledAtMillis) / 1000.0)
-    let repeatsDaily = arguments["repeatsDaily"] as? Bool == true
-    let trigger: UNNotificationTrigger
-    var calendar = Calendar.current
-    calendar.timeZone = TimeZone.current
-    if repeatsDaily {
-      let components = calendar.dateComponents([.hour, .minute, .second, .timeZone], from: scheduledDate)
-      trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-    } else {
-      trigger = UNTimeIntervalNotificationTrigger(
-        timeInterval: max(scheduledDate.timeIntervalSinceNow, 1.0),
-        repeats: false
-      )
-    }
+    let trigger = UNTimeIntervalNotificationTrigger(
+      timeInterval: max(scheduledDate.timeIntervalSinceNow, 1.0),
+      repeats: false
+    )
     DailyNotificationCenterDelegate.install()
     addNotification(from: arguments, trigger: trigger, result)
   }
@@ -813,6 +806,30 @@ private final class DailyNativeNotifications {
     center.removeDeliveredNotifications(withIdentifiers: identifiers)
     result(nil)
   }
+
+  /// Removes every event and briefing notification, delivered ones included.
+  private static func cancelReminders(_ result: @escaping FlutterResult) {
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { pending in
+      center.getDeliveredNotifications { delivered in
+        center.removePendingNotificationRequests(
+          withIdentifiers: reminderIdentifiers(pending.map(\.identifier))
+        )
+        center.removeDeliveredNotifications(
+          withIdentifiers: reminderIdentifiers(delivered.map(\.request.identifier))
+        )
+        finish(result)
+      }
+    }
+  }
+
+  // BEGIN REMINDER IDENTIFIERS
+  /// Event and briefing requests are named by a whole number. Wallpaper results
+  /// and event alarms have names of their own and stay (#1573).
+  static func reminderIdentifiers(_ identifiers: [String]) -> [String] {
+    identifiers.filter { Int32($0) != nil }
+  }
+  // END REMINDER IDENTIFIERS
 
   private static func cancelPending(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],

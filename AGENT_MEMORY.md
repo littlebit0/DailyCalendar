@@ -423,6 +423,11 @@
 - 한 일정이 실패하면 `stageEventScheduleRetry`로 후속 기록(`eventFollowUps.v1`)에 알림·알람 단계만 더한다. 저장이 남긴 단계는 지우지 않는다.
 - 앱 화면까지 띄우는 알림 테스트는 `test/support/notification_app_harness.dart`를 쓴다.
 
+## #1435 앱을 켜 둔 채로도 알림을 계속 채움 — 2026-12-25
+
+- 반복 알림(8회)과 아침 브리핑(14일)은 `CalendarClockScope`의 날짜가 바뀔 때 `_AppHomeState.didChangeDependencies`에서 다시 채웁니다. 자정 타이머와 앱 복귀가 같은 신호라 하루 한 번이며, 따로 타이머를 두지 않습니다.
+- 앱의 오늘 날짜를 바꾸는 테스트는 `calendarNowProvider`를 바꿉니다(`NotificationAppHarness.clockOffset`).
+
 ## #91 Automatic error reports — 2026-11-05
 
 - Client: `lib/core/support/error_report_service.dart` (on by default, Settings >
@@ -498,6 +503,11 @@
 - 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
 - 아침 브리핑의 켜기·시각은 바꾼 쪽(설정 화면, Drive 복원)이 예약하고, 언어가 바뀐 경우만 리스너가 다시 예약한다.
 
+## #1573 로그아웃 때 알림을 한 번에 취소 — 2026-12-25
+
+- `LocalNotificationService.cancelAllReminders`가 일정·브리핑 알림만 한 번에 지웁니다. iOS·macOS는 `daily/native_notifications`의 `cancelReminders`(식별자가 정수인 것만), Android는 예약 전체와 `daily_reminders` 채널의 표시된 알림입니다. 새 알림 종류를 만들 때 정수 식별자나 이 채널을 쓰면 로그아웃 때 함께 지워집니다.
+- 남은 정리는 `_DeviceCleanupRetry`가 어느 화면에서든 `resumeCleanup()`으로 이어 갑니다. 취소 경로는 `_prepare()`만 부르고 권한을 묻지 않습니다.
+
 ## #694 Day sheet long-drag dismiss — 2026-11-05
 
 - Changed (shared Dart, iOS/Android only): the day sheet in
@@ -511,6 +521,11 @@
 - macOS/Windows/web keep the old 0.4 minimum with no drag close.
 - Verified: analyze, full `flutter test`. Not verified: real iPhone/Android touch
   feel, test apps not updated (deferred by user).
+
+## #1409 놓친 사전 알림은 시작 시각에 한 번만 — 2026-12-25
+
+- 지난 사전 알림을 일정 시작으로 옮기는 판단은 `movesPassedReminderToStart` 한 곳입니다. 정시 알림이 있거나 이미 울린 것은 옮기지 않고, 한 일정(회차)에서 하나만 옮깁니다. 즉시·예약·iOS 한도 계산이 모두 이 함수를 써야 합니다.
+- `notificationTargets.v1`의 세 번째 값은 기록을 남겨 둘 시각(일정 시작)입니다. 지난 기록은 "울렸음"으로 읽으므로, 울리기 전에 취소한 알림은 `forgetNotificationTargets`로 지워야 합니다.
 
 ## #697 Event templates with one-tap quick add — 2026-11-05
 
@@ -906,6 +921,11 @@
 - 답이 없는 알람은 울리기 시작한 지 10분 뒤 스스로 멈추고 놓친 알람 알림을 남긴다(`DailyAlarmService.RING_LIMIT`). 알람마다 따로 센다.
 - 실기 확인이 남았다: 화면이 꺼진 상태에서 10분 뒤 소리·진동·전체 화면이 함께 끝나는지.
 
+## #1502 지난 알림 바로 보내기 — 2026-12-25
+
+- 바로 보내는 알림은 새 일정이거나 시작 시각·종일·반복·알림 설정이 바뀐 저장에서만 나간다(`EventCommandService._remindsAnew`). 이미 울린 알림은 `notificationFired`로도 걸러서, 바뀐 값을 모르는 Siri 변경 처리도 되풀이하지 않는다.
+- 그래서 울린 기록은 일정이 끝날 때까지 남긴다(`_keepUntil`). 바로 보내는 문구는 `_immediateBody`가 실제 남은 시간으로 만든다.
+
 ## Confirmed user feedback — 2026-10-13
 
 - Actual errors: announced continued work after ending the turn without an active continuation mechanism; gave an insufficiently grounded 20–40 minute estimate; initial CI fixture repair missed macOS-only output paths and transitive absolute input references, resulting in 11 further remote failures.
@@ -1219,6 +1239,10 @@
 - Communicate facts independently: distinguish verified facts, estimates, unknowns and historical evidence; do not agree merely to appease.
 - Complete the requested work scope before combined verification/review. After fixing failures, recheck only changed/directly affected scope unless broader impact or mandatory checks require more. Do not repeat full tests/build/install per small packet.
 - Preserve existing unrelated dirty/untracked work, user data, accounts and secure storage.
+
+## #1361 쓰지 않는 코드 정리 — 2026-12-25
+
+- 검색 화면은 달력 안의 검색(`_InlineSearchPanel`) 하나뿐이다. 매일 반복 알림 옵션(`repeatsDaily`)은 없앴고, Linux에 남은 옛 기록의 값은 무시하고 한 번만 알린다.
 
 ## Source validation22 — completed 2026-10-11
 

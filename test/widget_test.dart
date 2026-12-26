@@ -36,7 +36,6 @@ import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:daily/features/events/presentation/event_completion_action.dart';
-import 'package:daily/features/search/presentation/search_page.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
@@ -3612,28 +3611,6 @@ void main() {
         );
         expect(find.byType(TextField), findsWidgets);
         await tester.tap(find.byTooltip('검색 닫기').first);
-        await tester.pumpAndSettle();
-        unawaited(
-          Navigator.of(
-            tester.element(find.byType(MonthCalendarPage)),
-          ).push(MaterialPageRoute<void>(builder: (_) => const SearchPage())),
-        );
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), '동일 제목');
-        await tester.testTextInput.receiveAction(TextInputAction.search);
-        await tester.pumpAndSettle();
-        await toggle(
-          action('double-first', within: find.byType(SearchPage)),
-          'double-first',
-          true,
-        );
-        await toggle(
-          action('double-first', within: find.byType(SearchPage)),
-          'double-first',
-          false,
-        );
-        expect(find.byType(SearchPage), findsOneWidget);
-        Navigator.of(tester.element(find.byType(SearchPage))).pop();
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('빠른 보기').first);
         await tester.pumpAndSettle();

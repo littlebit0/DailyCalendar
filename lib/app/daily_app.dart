@@ -19,6 +19,7 @@ import '../core/security/app_lock_text.dart';
 import '../core/notifications/local_notification_service.dart';
 import '../core/notifications/event_schedule_reconciliation.dart';
 import '../core/notifications/notification_settings_change.dart';
+import '../core/notifications/recoverable_notification_service.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/settings_repository.dart';
 import '../core/localization/app_localizations.dart';
@@ -139,6 +140,7 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
+                now: ref.watch(calendarNowProvider),
                 child: _DeviceCleanupRetry(
                   child: MacMenuLanguage(child: content),
                 ),
@@ -210,6 +212,14 @@ class _DeviceCleanupRetry extends ConsumerStatefulWidget {
 }
 
 class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
+  /// Reminders of a signed-out account must not wait for the calendar screen.
+  void _finishNotificationCleanup() {
+    final notifications = ref.read(notificationServiceProvider);
+    if (notifications is RecoverableNotificationService) {
+      unawaited(notifications.resumeCleanup());
+    }
+  }
+
   /// Logout and reset only set the mark; the deletion runs here, outside the
   /// settings screen they close, so a failure can still be shown. They end on
   /// the welcome screen, whose `MaterialApp` key differs from the home one, so
@@ -217,6 +227,7 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
   @override
   void initState() {
     super.initState();
+    _finishNotificationCleanup();
     final settings = ref.read(settingsRepositoryProvider);
     final removal = ref.read(accountRemovalServiceProvider);
     if (!removal.secretCleanupDue) {
@@ -1117,6 +1128,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
   String? _scheduledLmsOwner;
   late final bool _requiresStartupSync;
   bool _startupGateOpen = false;
+  DateTime? _schedulesFilledOn;
   Future<void>? _startupOperation;
   // Set when the startup sync ran while Daily was not in the foreground.
   bool _startupInterrupted = false;
@@ -1182,6 +1194,22 @@ class _AppHomeState extends ConsumerState<_AppHome>
     _connectErrorReports();
     _interruptedRemoval = ref.read(accountRemovalServiceProvider).interrupted
       ..addListener(_rebuildSchedulesAfterRemoval);
+  }
+
+  /// Repeating reminders and briefings are scheduled a limited number ahead, so
+  /// an app that keeps running needs them topped up. The date from
+  /// [CalendarClockScope] changes at midnight and on returning to the app, at
+  /// most once a day.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final today = CalendarClock.todayOf(context);
+    final previous = _schedulesFilledOn;
+    _schedulesFilledOn = today;
+    // The first one is the startup itself.
+    if (previous == null || previous == today) return;
+    if (_interruptedRemoval.value != null) return;
+    unawaited(_refillLocalNotifications());
   }
 
   /// A withdrawal cancels every reminder and alarm before it deletes the events.
@@ -1397,10 +1425,14 @@ class _AppHomeState extends ConsumerState<_AppHome>
           }
         }
       }
+      final briefingUpdated = await _updateBriefingAfterSiri(showFailure);
       await ref.read(calendarWidgetServiceProvider).refresh();
-      await _siriEventChangesChannel.invokeMethod<void>('acknowledgeChanges', {
-        'tokens': changes.map((change) => change.token).toList(),
-      });
+      if (briefingUpdated) {
+        await _siriEventChangesChannel.invokeMethod<void>(
+          'acknowledgeChanges',
+          {'tokens': changes.map((change) => change.token).toList()},
+        );
+      }
       try {
         await ref.read(googleDriveSyncServiceProvider).syncPendingChangesNow();
       } catch (error, stackTrace) {
@@ -1424,6 +1456,30 @@ class _AppHomeState extends ConsumerState<_AppHome>
           ),
         );
       }
+    }
+  }
+
+  /// The briefing's text is written when it is scheduled, so one pass over the
+  /// changes needs one new briefing. False leaves the changes to be read again;
+  /// their Drive sync does not wait for that.
+  Future<bool> _updateBriefingAfterSiri(bool showFailure) async {
+    final settings = ref.read(appSettingsProvider);
+    if (!settings.morningBriefingEnabled) return true;
+    try {
+      await _applyBriefingSettings(settings);
+      return true;
+    } on Object catch (error, stackTrace) {
+      debugPrint('Siri event briefing deferred: $error\n$stackTrace');
+      if (showFailure && mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
+            ),
+          ),
+        );
+      }
+      return false;
     }
   }
 
@@ -1947,26 +2003,34 @@ class _AppHomeState extends ConsumerState<_AppHome>
   /// Every step runs even when an earlier one fails: a refused permission or a
   /// failed briefing must not leave the events without reminders.
   Future<void> _startLocalNotificationServices() async {
-    Future<void> attempt(Future<void> Function() step) async {
-      if (!mounted) return;
-      try {
-        await step();
-      } on Object catch (error, stackTrace) {
-        debugPrint('Local notification startup failed: $error\n$stackTrace');
-      }
+    await _attemptNotificationStep(
+      () => ref.read(notificationServiceProvider).initialize(),
+    );
+    await _attemptNotificationStep(
+      () => ref.read(alarmServiceProvider).requestAuthorization(),
+    );
+    await _refillLocalNotifications();
+    if (mounted) {
+      await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
     }
+  }
 
-    await attempt(() => ref.read(notificationServiceProvider).initialize());
-    await attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
-    await attempt(() async {
+  Future<void> _refillLocalNotifications() async {
+    await _attemptNotificationStep(() async {
       final settings = ref.read(appSettingsProvider);
       if (settings.morningBriefingEnabled) {
         await _applyBriefingSettings(settings);
       }
     });
-    await attempt(_reconcileAllEventSchedules);
-    if (mounted) {
-      await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
+    await _attemptNotificationStep(_reconcileAllEventSchedules);
+  }
+
+  Future<void> _attemptNotificationStep(Future<void> Function() step) async {
+    if (!mounted) return;
+    try {
+      await step();
+    } on Object catch (error, stackTrace) {
+      debugPrint('Local notification scheduling failed: $error\n$stackTrace');
     }
   }
 }
