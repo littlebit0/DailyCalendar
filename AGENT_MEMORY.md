@@ -24,6 +24,12 @@
 - 서버가 Drive v2 일정 파일을 직접 읽고 쓴다(`deviceId`/`sourceDeviceId` = `mcp-duet`). 앱의 일정 JSON 형식·병합 규칙을 바꾸면 `duet-mcp/src/events.ts`·`edit.ts`도 함께 바꾼다.
 - 남은 일: 반복 일정 쓰기, 알림 지정, Duet에서 사용 확인.
 
+## #1499 매월·매년 반복 이동 때 제외 날짜와 종료일 — 2026-12-25
+
+- 매월·매년 반복을 옮기면 제외 날짜와 종료일을 일수로만 밀지 않는다. 제외한 회차는 같은 달(해)의 새 회차로 옮기고, 마지막 회차는 그대로 마지막으로 남긴다. 회차가 아닌 제외 날짜는 전처럼 일수만 민다. 매일·매주는 그대로다.
+- 공용 Dart는 `recurrenceRuleForMovedSeries`·`recurrenceRuleForMovedFuture`(`calendar_event_movement.dart`), Siri는 `movedSeriesLimits`(`DailySiriIntents.swift`). 한쪽을 바꾸면 다른 쪽과 `test/fixtures/recurrence_series_edit_cases.json`도 함께 바꾼다.
+- 이미 어긋나게 저장된 제외 날짜는 고치지 않는다. 미확인: 실제 기기, 음성으로 부른 Siri.
+
 ## #1268 시간표 시험 — 2026-12-16
 
 - 공통 Dart(전 플랫폼): `LectureMode.exam`은 회차 변경에서만 고른다(기본 방식·`overrides` 값으로는 무효). 시험은 `TimetableClass.exams`(`ClassExam`: 날짜·시작·종료·장소)에 저장한다. 키는 대체한 회차 `meetingId/yyyy-MM-dd`, 대체할 회차가 없으면 `/uuid`. 블록이 삭제·요일 변경되어도 키는 다시 쓰지 않는다: `replacesOccurrence(key)`가 지금 회차와 맞을 때만 대체하고, 아니면 추가 시험으로 보여 준다(블록을 되돌리면 다시 대체).
@@ -72,6 +78,11 @@
 - 앱이 대기열을 적용한 뒤 완료 동작이 반영되지 않았거나 해제된 일정은 `restoreRemindersAfterWidgetCompletions`가 다시 예약한다. 위젯에서 완료 해제한 알림은 앱이 대기열을 처리할 때(실행·복귀) 다시 예약된다.
 - 미구현: 다른 기기에서 완료한 일정(이슈에서 보류), 알람(AlarmService)도 같은 빈틈이 있음(후속).
 - 확인: iOS 시뮬레이터에서 앱 종료 후 위젯 완료 → 해당 대기 알림만 사라짐. Android 실기기·Mac 위젯 실화면은 아래 PR 참고.
+
+## #1414 서비스 문구와 지역 이름 번역 — 2026-12-25
+
+- 동기화·인증 서비스는 한국어 문장을 그대로 만들고, 화면이 `context.l10n.notice(...)`로 번역한다. 값이 섞인 문장을 새로 만들면 `_noticeTemplates`에 더한다. 빠지면 `literal_translation_coverage_test.dart`가 실패한다.
+- 지역 지도 버튼은 번역된 이름의 너비를 재고, 이웃과 겹치면 겹치지 않을 만큼 줄인다(`regionButtons`).
 
 ## #1259 앱 문구를 쉬운 말로 — 2026-11-30
 
@@ -226,6 +237,10 @@
 - 로그아웃·초기화·탈퇴 때는 `clearDeviceSecretsAndLogs`가 폴더째 지우고, 실패하면 기존 정리 표시로 다음 시작에 다시 지운다. 이 폴더에 새 종류의 파일을 두면 함께 지워진다.
 - 남은 확인: Windows·Linux·macOS·iOS·Android 실기의 폴더 위치.
 
+## #1553 연동 해지 안내 — 2026-12-25
+
+- 연동을 해지하면 LMS 일정, 대학 설정, 시간표 화면, 템플릿이 같은 계정을 다시 연결할 때까지 숨는다. 계정별로 나누는 자료를 더하거나 빼면 해지 확인 창과 완료 문구, `AcademicFeatureGate`의 안내도 고친다.
+
 ## #1434 PIN 자릿수 다시 읽기 — 2026-12-25
 
 - 잠금 화면은 잠길 때마다 PIN 자릿수를 비우고 다시 읽는다. 읽기 전이나 읽기 실패 때는 자릿수를 모를 때의 지연 확인을 쓴다. 잠기는 순간의 읽기 실패는 화면에 알리지 않는다.
@@ -247,6 +262,11 @@
   `DailyWallpaperEvent.displayEnd`. Siri answers by real interval (unchanged).
 - Not verified on devices; test apps not updated (main session).
 
+## #1537 손상되거나 없어진 저장 파일 — 2026-12-25
+
+- 시작할 때 저장 파일 문제는 `TodoMigrationFailure`(손상, 사용 중, 그 밖)로 나눈다. 새 파일은 손상일 때 사용자가 확인한 뒤에만 만들고, 손상된 파일은 `Daily Migration Backups/daily-damaged-<시각>.sqlite`로 옮긴다.
+- 저장 파일이나 일정 표가 없으면 Drive 변경 커서를 지워 전체를 다시 받는다. 온전한 빈 파일에서는 지우지 않는다. 새 파일을 만들 때도 커서를 먼저 지운다.
+
 ## #1516 분류 이름을 바꿔도 ID 유지 — 2026-12-25
 
 - 직접 만든 분류의 이름을 바꾸면 ID는 처음 이름의 것을 그대로 쓴다. 이름에서 만든 해시와 저장된 ID가 다를 수 있으니, 이름으로 분류를 찾을 때는 ID를 계산하지 말고 저장된 분류 목록에서 찾는다.
@@ -258,6 +278,11 @@
 - 시간표·잊모기·템플릿·학사 설정 부트스트랩: 앱 세션(메모리)마다 → 계정별 기기 저장 1회(`driveDocumentsBootstrapped`). 이후에는 변경 목록에 파일이 있을 때만 받음. 초기화 시 토큰과 함께 지움.
 - `sync_succeeded`/`sync_failed`에 선택 필드 `backupMs`·`changesMs`·`downloadMs`·`applyMs`(0~120000). 앱 검증기와 `tool/analytics_receiver.py` 함께 갱신. 수신기를 먼저 배포해야 새 필드가 거부되지 않음.
 - Dart 공통 코드만 변경, 네이티브 대응 없음. 실제 기기 동기화 시간은 측정하지 않음.
+
+## #1458 수업 수정 창은 바꾼 항목만 저장 — 2026-12-25
+
+- 수업 수정 창은 열 때의 값과 다른 항목만 저장하고, 나머지는 저장하는 순간의 `TimetableStore` 값을 쓴다. 수업 시간은 ID로 하나씩 비교한다(`_mergedMeetings`).
+- 창을 여는 쪽은 오래된 사본이 아니라 `store.classes`의 최신 수업을 넘긴다. 수정 창에 항목을 더하면 이 비교에도 넣는다.
 
 ## #771 시간표 강의 방식 변경을 캘린더에 표시 — 2026-11-07
 
@@ -535,6 +560,11 @@
 - Combined391 tests passed. Narrow corrections: auth66, secure-store11, migration46 (overlapping); PIN save-failure UI default1 passed; Windows1 passed in lock-windows-correction.log after correcting test debug-platform cleanup timing. Final affected static checks clean; iOS arm64 simulator native build succeeded after existing CocoaPods environment and explicit architecture selection. No native login/storage-fault/process-kill/Siri/Windows/Linux/remote-CI acceptance; no installable final artifact claim.
 - Details and logs: docs/reviews/ISSUES_113_131_132_172_2026-10-16.md; work/issues-113-131-132-172-20261016/. No university source/support/classification changes.
 
+## #1568 Windows 업데이트 뒤 남는 옛 파일 — 2026-12-25
+
+- 설치 프로그램이 새 파일을 모두 복사한 뒤 `data\flutter_assets`에서 새 버전에 없는 파일만 지운다. 자동 업데이트(`/NOCLOSEAPPLICATIONS`)는 앱이 켜져 있으면 파일을 바꾸기 전에 끝난다. `[InstallDelete]`에 이 폴더를 넣거나 `AppMutex`를 쓰지 말 것.
+- Wine에서 가짜 앱 파일로만 확인했다. Windows 실기에서 4.0.0 → 새 버전, 앱이 켜진 채 자동/직접 설치를 확인할 것.
+
 ## #1566 Linux 업데이트 기준을 APT 저장소로 — 2026-12-25
 
 - 편집 제한에 쓰는 버전을 Linux만 APT 채널의 `Packages`(자기 아키텍처의 가장 높은 버전)에서 읽는다(`UpdateSource.apt`). `InRelease`에 적힌 SHA-256과 다르면(배포가 중간에 멈춤) 답이 없는 것으로 본다. GitHub 릴리스 기준은 Windows만 쓴다. 이미 배포된 Linux 버전은 계속 GitHub 기준이다.
@@ -595,6 +625,11 @@
 - Combined requested-scope tests332passed/2failed; failures were new slow-restore test's missing region fixture and narrow UI test click before settled layout. Corrected onboarding2pass/layout1pass; corrected analysis clean. Added native iOS/Android certificate/timeout classification unit2pass; narrow analyzer clean. Actual JS22checks pass including no-submit inspect and safe school-error classification. Existing completion/cache/account-switch/restore protections retained. Not full remoteCI or live fresh-sign-in acceptance.
 - Signed iOS final build succeeded; same-identity simulator app updated and relaunched (PID79334), accounts/data retained. Mac optimized profile build succeeded after regenerating plugin metadata and CocoaPods paths for relocated SDK/cache; dependency lock versions unchanged. Canonical Mac ~/Applications/Daily Test.app updated in place; strict signature, same identity/secure entitlements/AOT framework and unchanged academic assets verified. Compressed backup retained, generated duplicate removed, Mac not launched. Receipt: work/login-background-errors-20261015/install-receipt.json. No reset/uninstall/fresh login/account change or deliberately wrong school credentials. University work remains STOPPED; unrelated diff preserved. No commit/push/release. Evidence work/login-background-errors-20261015/.
 
+## #1485 경희대 빠진 수업 주 — 2026-12-25
+
+- `apply_khu_syllabus_weeks.py`의 목록에 있는 강좌만 채운다. `add`·`skip`·`only`는 저장소에 보관된 2026-10-08 강의계획서의 주차에서 정했다.
+- GEC0103-S25, ELC411-00, FT4061-00, JP378-00은 최신 계획서가 있어야 날짜를 정할 수 있어 그대로 뒀다.
+
 ## Issues158/260 — current status 2026-10-15
 
 -158 mobile manual login: user confirms normal recognition without PC switch. Simulator Google Keychain blocker was our unsigned build; signed same-identity update fixed it, user confirmed Google connection. Physical iPhone untouched.
@@ -611,6 +646,10 @@
 - 분석·오류 보고의 저장 항목이나 보관 기간, Claude 연동 서버(`duet-mcp`)가 저장하는 값을 바꾸면 `docs/PRIVACY_POLICY.md`도 함께 고친다.
 - 남은 일(사용자): 방침 문구 검토, 문의 주소 `littlebits12n@gmail.com`의 수신 확인, 웹에 올린 방침과 스토어 개인정보 신고 대조.
 
+## #1451 퀴즈 열람 기록 안내 — 2026-12-25
+
+- 앱은 퀴즈 상태를 읽으려고 `mod/quiz/view.php`를 연다. 학교에 열람 기록이 남을 수 있어 처리방침과 LMS 설정 화면에 적었다. LMS에서 여는 주소를 바꾸면 이 문구도 함께 고친다.
+
 ## Google Play4.0.0 preparation — 2026-10-14
 
 - User chose CI-passing e20494b8, excluding unrelated dirty changes. Signed Release AAB at dist/google-play/4.0.0/Daily-4.0.0-code-400.aab; isolated source changes only versionCode360→400, lock unchanged, workflow endpoints preserved. Bundle validation/993payload signatures/API36/min24/nondebug/10ELF64 libraries16KB alignment and bundle alignment pass. No real device/runtime16KB claim.
@@ -621,6 +660,11 @@
 
 `tool/research-archive`(1,918개)를 저장소에서 뺐습니다. 앱·CI·테스트·문서가 쓰지 않는 기록용 폴더였습니다.
 필요하면 `git archive 8667c2b3b389 tool/research-archive`로 원본을 꺼냅니다. 꺼낸 스크립트는 실행하지 않습니다.
+
+## #1378 쓰지 않는 앱 코드 정리 — 2026-12-25
+
+부르는 곳이 없던 앱 코드와 온보딩 이미지 6장을 지웠습니다. 이미지가 다시 필요하면 Git 기록에서 꺼냅니다.
+`installationPrepared`는 PR 1626이 고치는 중이라 두었습니다.
 
 ## #1571 전북대 빈 강의실 ':' — 2026-12-25
 
@@ -706,6 +750,11 @@
 - Mac/iOS Release archives/app-store-connect exports and production app/widget4.0.0 identity/team/distribution signatures verified. Files under dist/transporter-upload/4.0.0; no Apple upload/submission. Mac test4.0.0 build/install verified in place; same identity/team/secure entitlements, all academic/timetable/logo hashes and strict signatures preserved, generated duplicate removed. No launch. GitHub v4.0.0 PUBLISHED with six installers and SHA256SUMS; remote names/bytes/digests verified. Source commit9a2791d. User chose LinuxAMD64/APT3.6.0 retained; ARM64 manual4.0.0 offered. Release pipeline38222353676 and automatic APT38224703714 canceled to preserve this choice.
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
+
+## #1579 목록에 없는 분류에 남은 일정을 숨기거나 옮길 수 있게 함 — 2026-12-25
+
+- 목록에 없지만 일정이 남은 분류는 `unlistedCategoriesProvider`로 찾아 필터와 분류 설정에 보여 줘요(#1579). 일정의 분류를 자동으로 바꾸지 않고, 다른 계정만 쓰는 분류는 보여 주지 않아요. 옮기거나 지우는 처리는 분류 삭제와 같은 코드예요.
+- 이름을 표시하거나 검색할 때는 `AppSettings.currentCategory`로 목록의 지금 이름을 써요. 공통 Dart라 모든 플랫폼에 적용되고, 동기화 형식은 그대로예요.
 
 ## #1549 LMS 정보가 깨진 일정 하나가 달력·동기화·업데이트를 막지 않게 하기 — 2026-12-25
 
@@ -886,6 +935,12 @@
 -36 unique related tests passed across the one combined run and narrow corrections. Initial new-test field-name/map-identity matcher errors corrected only in that test; product needed no corrections after verification. Final changed-test analyzer clean. Mac Debug build passed; canonical ~/Applications/Daily Test.app updated IN PLACE with unchanged3.6.0 identity/team/keychain entitlements; all timetable/academic JSON and182 logo source/built/installed hashes and strict signatures verified. Generated duplicate removed; no launch, other-platform build/live acceptance or production/data/account/keychain change. Backup /private/tmp/daily-test-before-resumed-sources-20261011.tar.gz. See verification-receipt.json/install-receipt.json in current pass folder.
 - Full85 support remains incomplete; source integrations85 and packaged timetable81 are NOT whole operating completion. Four timetable integrations remain unconnected: 동의대·서울교대·진주교대·춘천교대. No university proven impossible. Other source-dependent per-course holds remain. All previously recorded22 test failures remain resolved. Current actual coverage is current-packaged-coverage.json, not older149/152 count summaries. Current source agents/SDK/install tasks completed; further progress depends on new exact native source evidence, not repeating SDK checks or frozen projection. Only shared model/storage and Mac installation verified; iPhone/Android/Windows/Linux live/device acceptance unverified.
 
+## #1470 아직 게시되지 않은 달 — 2026-12-25
+
+- 고려대·부경대·서울시립대는 일정이 **시작하는** 마지막 달 뒤의 빈 달만 허용한다(`checkUnpublishedMonths`). 서울시립대는 달마다 "자료가 없습니다." 행이 있어야 하고, 한성대는 연간·12월 페이지가 모두 비었을 때만 12월을 비워 둔다.
+- 동국대 WISE는 게시 전 달의 행이 아예 없어 잘린 응답과 구분할 수 없으므로 12달이 모두 있을 때까지 실패로 둔다.
+- 학교 사이트의 실제 2027년 응답으로는 실행하지 못했다.
+
 ## Regional branch auto-selection — Mac updated 2026-10-11
 
 - Latest request: choosing a university through a regional filter automatically selects its local administrative campus, e.g. 고려대 서울→서울캠퍼스 / 세종→세종캠퍼스. Applied generically to all campusSelectionRequired institutions from existing sourced campusLocations, using identical province/경기남북/천안아산 classification. No guessed campus-name or region-string matching.
@@ -916,6 +971,12 @@
 -26 unique related tests passed across combined run24pass/2 assertion failures and corrected narrow runs. Failures were asserting a lazily unbuilt logo tile before searching; test assertions moved after search. Subsequent image-only whitespace trims rechecked by all183 image decoding, light/dark captures awaited image decoding then reviewed. Five-file analyzer clean. No repeated full university suite. Other native platforms/device acceptance not performed.
 - Mac Debug succeeded; canonical ~/Applications/Daily Test.app updated in place. Identity/team/keychain entitlements, deep strict signature, changed kernel, all academic/timetable JSON and ALL183 logo source/built/installed hashes verified. Generated duplicate build app removed/unregistered; Spotlight resolves canonical only. Data/accounts/keychain/production preserved; no launch/restart, release or other platform installation. Running processes may need user restart.
 - Current evidence work/academic-region-logos-20261011/ (verification-receipt.json, install-receipt.json, source caches and actual Flutter renders). Earlier work/academic-region-ui-correction-20261011/ and work/academic-region-ui-20261011/ retained as superseded historical UI evidence. Broader university expansion is separately paused/outstanding; no full-support claim.
+
+## #1557 버그 제보의 날짜와 영어 문장 — 2026-12-25
+
+- 사용자가 쓴 제보 글은 `sanitize_report_text`, 자동 오류 보고는 `sanitize_error_text`로 가린다. 뒤의 규칙은
+  앱의 `sanitizeErrorText`와 짝이므로 한쪽만 바꾸지 않는다.
+- 운영 서버에 `tool/analytics_receiver.py`를 다시 배포해야 적용된다(`docs/ANALYTICS_DEPLOYMENT.md`). 아직 배포하지 않았다.
 
 ## Persistent instructions
 
@@ -974,6 +1035,11 @@ Read the [single canonical handoff](docs/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.
 - University Coursemos discovery is a separate [research list](docs/COURSEMOS_UNIVERSITY_DISCOVERY_2026-10-07.md), not additional LMS support.
 - Daily Study website is separate: [README](outputs/daily-study/README.md), [verification](outputs/daily-study/VERIFICATION.md). Personal use now embeds the dashboard in the Chrome/Edge extension (no server required). 2026-10-13: 16 Node and 28 anonymous browser checks passed; Chrome 1.1.1 installed (kjfbfkihcfelngdmkkcacekipafbhaad). Live collection reached connected state and displayed 13 pending assignments, 2 pending lectures, 21 notices; coverage warnings remain. Added collection progress and automatic recovery after direct school-tab login; 29 browser and 4 focused recovery checks passed.
 - Release 3.6.0 and earlier platform/auth/design decisions are historical entries; verify current source/artifacts before reuse.
+
+## #1570 작업 폴더별 빌드 폴더 — 2026-12-25
+
+- `tool/flutter.sh`는 `build`를 작업 폴더마다 다른 `/tmp/daily-flutter-build-<번호>`로 연결한다. 옛 공용 폴더 연결은 다음 실행 때 저절로 바뀌고, 옛 `/tmp/daily-flutter-build` 폴더는 남으므로 필요 없으면 직접 지운다.
+- `tool/flutter.ps1`에는 `-d`, `-v` 같은 짧은 옵션을 넘길 수 없다. `--device-id`, `--verbose`를 쓴다.
 
 ## #1513 main 커밋마다 CI 끝까지 — 2026-12-25
 

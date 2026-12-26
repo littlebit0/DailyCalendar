@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Privacy and platform policy checks.
 POLICY_SUITES = [
+    "test_flutter_build_folder",
     "test_inappwebview_android_keep_rules",
     "test_ios_location_privacy",
     "test_lms_cookie_read_policy",
@@ -31,6 +32,7 @@ POLICY_SUITES = [
     "test_shared_store_namespace",
     "test_siri_lms_visibility",
     "test_wallpaper_shortcut",
+    "test_windows_installer",
 ]
 
 # University timetable import and fetch checks.
