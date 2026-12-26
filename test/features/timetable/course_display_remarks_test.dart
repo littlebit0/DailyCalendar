@@ -68,6 +68,39 @@ void main() {
     expect(course.displayRemarks, '  1학년만\n수강 ');
   });
 
+  test('English notices written by the school stay', () {
+    const notices = {
+      ('skku-humanities', 'skku-2026-2-BUS2003-07'):
+          'Exam will be held in the classroom.',
+      ('skku-icampus', 'skku-2026-2-BIZ2022-I1'):
+          'all exams would be held OFFLINE',
+      ('skku-naturalScience', 'skku-2026-2-GEDB002-43'):
+          'The midterm exam will be held in week 8 (Oct. 20, 18:00 - 19:00)',
+      ('skku-naturalScience', 'skku-2026-2-GEDB002-57'):
+          'Missing 1/4 or more of total classes will result in an F.',
+      ('skku-naturalScience', 'skku-2026-2-SPT4009-41'):
+          'The instructor needs a letter of documentation.',
+      ('khu-seoul', 'khu/2026/2/seoul/TRADE305200'):
+          'Classes are held in person, except on holidays',
+      ('gachon-global', 'gachon/20/2026/2/10959/001'):
+          'being physically present to participate in this class',
+      ('cnu-unknown', 'cnu/unknown/2026-2/1102-7011-00'):
+          'a native speaker of English',
+    };
+    for (final MapEntry(key: (file, id), value: notice) in notices.entries) {
+      final dataset = UniversityDataset.fromJson(
+        Map<String, dynamic>.from(
+          jsonDecode(
+                File('assets/timetable/$file-2026-2.json').readAsStringSync(),
+              )
+              as Map,
+        ),
+      );
+      final course = dataset.courses.singleWhere((item) => item.sourceId == id);
+      expect(course.displayRemarks, contains(notice), reason: id);
+    }
+  });
+
   test('no school shows conversion notes in course remarks', () {
     final files =
         Directory('assets/timetable')
