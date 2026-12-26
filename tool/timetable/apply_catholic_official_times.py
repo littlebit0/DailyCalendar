@@ -28,6 +28,10 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 PATH = Path('assets/timetable/catholic-songsim-2026-2.json')
 CLOCK_URL = ('https://www.catholic.ac.kr/ko/campuslife/notice.do'
@@ -167,8 +171,7 @@ def main():
         'scope': '2026-2 개설과목조회 1459행 전체 재조회·대조, 다른 행은 강의실 2건뿐',
         'changes': {f'{k[0]}-{k[1]}': v for k, v in REFRESH.items()},
     }
-    PATH.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-                    + ('\n' if raw.endswith('\n') else ''), encoding='utf-8')
+    write_asset(PATH, data)
     print(f'refreshed={refreshed} confirmed={confirmed} held={len(held)}')
     for item in held:
         print('held', *item)

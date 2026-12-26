@@ -140,6 +140,10 @@ class RecurrenceExpander {
     return _FastForwardResult(candidate, skipped);
   }
 
+  /// Start of occurrence [index] (0 is [start]) of a rule without details.
+  DateTime occurrenceStart(DateTime start, RecurrenceRule rule, int index) =>
+      _at(start, rule, index);
+
   DateTime _at(DateTime current, RecurrenceRule rule, int index) {
     if (index == 0) return current;
     final interval = (rule.interval < 1 ? 1 : rule.interval) * index;

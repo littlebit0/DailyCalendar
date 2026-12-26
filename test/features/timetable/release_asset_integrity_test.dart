@@ -15,11 +15,6 @@ void main() {
                 ).readAsStringSync(),
               )
               as Map<String, dynamic>;
-      // The index files were pruned to the retained universities by design.
-      const pruned = {
-        'assets/timetable/catalog.json',
-        'assets/timetable/term-periods.json',
-      };
       final actual = {
         for (final file
             in Directory('assets/timetable')
@@ -45,8 +40,14 @@ void main() {
           entry.key: (entry.value as Map<String, dynamic>)['sha256'],
       };
       expect(actual.keys, everyElement(isIn(expected.keys)));
+      expect(
+        actual.keys,
+        containsAll([
+          'assets/timetable/catalog.json',
+          'assets/timetable/term-periods.json',
+        ]),
+      );
       for (final entry in actual.entries) {
-        if (pruned.contains(entry.key)) continue;
         expect(entry.value, expected[entry.key], reason: entry.key);
       }
     },

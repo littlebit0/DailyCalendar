@@ -229,7 +229,7 @@ internal object DailyAlarmScheduler {
         passed.filter { now - it.fireAt <= MISSED_WINDOW }.forEach { notifyMissed(context, it) }
     }
 
-    private fun notifyMissed(context: Context, alarm: DailyAlarm) {
+    internal fun notifyMissed(context: Context, alarm: DailyAlarm) {
         createChannel(context)
         val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(alarm.fireAt))
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)

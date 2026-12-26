@@ -8,6 +8,10 @@
 """
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ASSET = Path('assets/timetable/daegu-main-2026-2.json')
 HEAD = ' / 2026-11-23 확인: 공식 수업시간표(종합)의 강의시간이 공란이고, '
@@ -47,7 +51,7 @@ def main():
         c['remarks'] += note
         c['departmentRemarks'] = {k: v + note for k, v in c['departmentRemarks'].items()}
         moved.append(c['courseCode'])
-    ASSET.write_text(json.dumps(asset, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    write_asset(ASSET, asset)
     print(json.dumps({'moved': len(moved), 'codes': moved}, ensure_ascii=False))
 
 
