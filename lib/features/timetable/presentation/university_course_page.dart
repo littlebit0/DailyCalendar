@@ -67,7 +67,6 @@ class UniversityCoursePanel extends StatefulWidget {
     required this.store,
     this.loadCatalog = UniversityCatalog.load,
     required this.onAdd,
-    this.onPreviewChanged,
     this.initialCampus,
     this.university = 'smu',
     this.universityName,
@@ -75,7 +74,6 @@ class UniversityCoursePanel extends StatefulWidget {
   final TimetableStore store;
   final Future<List<UniversityDataset>> Function() loadCatalog;
   final Future<bool> Function(UniversityCourse, LectureMode) onAdd;
-  final ValueChanged<UniversityCourse?>? onPreviewChanged;
   final String? initialCampus;
   final String university;
 
@@ -194,12 +192,6 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     final termChanged =
         _year != widget.store.activeYear ||
         _semester != widget.store.activeSemester;
-    final selectedWasSaved =
-        _selected != null &&
-        widget.store.activeClasses.any(
-          (course) => course.sourceId == _selected!.sourceId,
-        );
-    final clearPreview = _selected != null && (termChanged || selectedWasSaved);
     setState(() {
       if (termChanged) {
         _year = widget.store.activeYear;
@@ -210,7 +202,6 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       }
       if (termChanged) _resetSelection();
     });
-    if (clearPreview) widget.onPreviewChanged?.call(null);
   }
 
   void _resetSelection() {
@@ -219,12 +210,10 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
 
   void _changeFilter(VoidCallback update) {
     if (_adding) return;
-    final hadPreview = _selected != null;
     setState(() {
       update();
       _resetSelection();
     });
-    if (hadPreview) widget.onPreviewChanged?.call(null);
   }
 
   void _select(UniversityCourse course) {
@@ -234,19 +223,13 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       _selected = _selected?.sourceId == course.sourceId ? null : course;
       _filtersVisible = false;
     });
-    final alreadyAdded = widget.store.activeClasses.any(
-      (saved) => saved.sourceId == _selected?.sourceId,
-    );
-    widget.onPreviewChanged?.call(alreadyAdded ? null : _selected);
   }
 
   Future<bool> _add(UniversityCourse course, LectureMode mode) async {
     if (_adding) return false;
     setState(() => _adding = true);
     try {
-      final success = await widget.onAdd(course, mode);
-      if (success && mounted) widget.onPreviewChanged?.call(null);
-      return success;
+      return await widget.onAdd(course, mode);
     } finally {
       if (mounted) setState(() => _adding = false);
     }

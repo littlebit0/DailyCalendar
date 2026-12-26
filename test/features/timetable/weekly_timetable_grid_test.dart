@@ -54,8 +54,6 @@ void main() {
     bool dark = false,
     bool showDates = false,
     bool use24HourTime = true,
-    bool compact = false,
-    Set<String> previewCourseIds = const {},
     double textScale = 1,
     Locale locale = const Locale('ko'),
   }) => MaterialApp(
@@ -76,8 +74,6 @@ void main() {
           occurrences: courses,
           use24HourTime: use24HourTime,
           showDates: showDates,
-          compact: compact,
-          previewCourseIds: previewCourseIds,
           onOccurrenceTap: onOccurrenceTap ?? (_) {},
           onEmptySlotTap: onEmptySlotTap ?? (_, _) {},
         ),
@@ -184,33 +180,27 @@ void main() {
     },
   );
 
-  for (final compact in [false, true]) {
-    testWidgets(
-      'phone grid fits the 1.3 maximum text scale (compact: $compact)',
-      (tester) async {
-        await tester.binding.setSurfaceSize(const Size(390, 700));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(
-          app(
-            courses: [
-              occurrence('a', 540, 600),
-              occurrence('b', 570, 630),
-              occurrence('c', 600, 630, weekday: 5),
-            ],
-            textScale: 1.3,
-            showDates: true,
-            compact: compact,
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          tester.getRect(find.byKey(const ValueKey('timetable-day-5'))).right,
-          lessThanOrEqualTo(390),
-        );
-        expect(tester.takeException(), isNull);
-      },
+  testWidgets('phone grid fits the 1.3 maximum text scale', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      app(
+        courses: [
+          occurrence('a', 540, 600),
+          occurrence('b', 570, 630),
+          occurrence('c', 600, 630, weekday: 5),
+        ],
+        textScale: 1.3,
+        showDates: true,
+      ),
     );
-  }
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(const ValueKey('timetable-day-5'))).right,
+      lessThanOrEqualTo(390),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('weekdays follow the selected locale', (tester) async {
     await tester.pumpWidget(app(locale: const Locale('en')));
@@ -221,162 +211,62 @@ void main() {
     expect(find.text('화'), findsNothing);
   });
 
-  for (final dark in [false, true]) {
-    testWidgets(
-      'unsaved candidates have a readable outline and a distinct accessible label in ${dark ? 'dark' : 'light'} mode',
-      (tester) async {
-        final semantics = tester.ensureSemantics();
-        try {
-          final saved = occurrence('saved', 540, 630);
-          final preview = occurrence('preview/course', 570, 660);
-          ClassOccurrence? selected;
-          await tester.pumpWidget(
-            app(
-              courses: [saved, preview],
-              dark: dark,
-              previewCourseIds: {preview.course.id},
-              onOccurrenceTap: (value) => selected = value,
-            ),
-          );
-          await tester.pumpAndSettle();
-          final previewFinder = find.byKey(
-            ValueKey('timetable-occurrence-${preview.id}'),
-          );
-          final savedFinder = find.byKey(
-            ValueKey('timetable-occurrence-${saved.id}'),
-          );
-          expect(
-            tester.getSemantics(previewFinder).label,
-            startsWith('추가 미리보기, 자료구조 preview/course'),
-          );
-          expect(
-            tester.getSemantics(savedFinder).label,
-            isNot(contains('추가 미리보기')),
-          );
-          final outline = tester.widget<Material>(
-            find.byKey(
-              ValueKey('timetable-preview-border-${preview.course.id}'),
-            ),
-          );
-          final border = outline.shape! as RoundedRectangleBorder;
-          expect(border.side.width, 2);
-          expect(
-            calendarEventContrast(border.side.color, outline.color!),
-            greaterThanOrEqualTo(4.5),
-          );
-          expect(
-            find.byKey(
-              ValueKey('timetable-preview-badge-${preview.course.id}'),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            tester.getRect(savedFinder).right,
-            lessThanOrEqualTo(tester.getRect(previewFinder).left),
-          );
-          await tester.tap(previewFinder);
-          expect(selected, isNull);
-          expect(
-            tester
-                .getSemantics(previewFinder)
-                .getSemanticsData()
-                .hasAction(SemanticsAction.tap),
-            isFalse,
-          );
-          await tester.tap(savedFinder);
-          expect(selected, same(saved));
-          expect(tester.takeException(), isNull);
-        } finally {
-          semantics.dispose();
-        }
-      },
+  testWidgets('days fit a phone and headers stay fixed when scrolled', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 180));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(app(courses: [occurrence('saved', 540, 600)]));
+    await tester.pumpAndSettle();
+    for (var day = 1; day <= 5; day++) {
+      expect(
+        tester.getRect(find.byKey(ValueKey('timetable-day-$day'))).right,
+        lessThanOrEqualTo(393),
+      );
+    }
+    final slot = find.byKey(const ValueKey('timetable-slot-5-540'));
+    expect(tester.getSize(slot).height, 48);
+    final title = tester.widget<Text>(find.text('자료구조 saved'));
+    expect(title.style!.fontSize, 12);
+    final header = find.byKey(const ValueKey('timetable-day-5'));
+    final before = tester.getRect(header);
+    await tester.drag(
+      find.byKey(const ValueKey('timetable-grid-scroll')),
+      const Offset(0, -100),
     );
-  }
+    await tester.pumpAndSettle();
+    expect(tester.getRect(header), before);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
-    'compact picker grid fits five days and keeps headers fixed when scrolled',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(393, 180));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final saved = occurrence('saved', 540, 600);
-      final preview = occurrence('preview/course', 540, 660);
-      await tester.pumpWidget(
-        app(
-          courses: [saved, preview],
-          previewCourseIds: {preview.course.id},
-          compact: true,
-        ),
-      );
-      await tester.pumpAndSettle();
-      for (var day = 1; day <= 5; day++) {
-        expect(
-          tester.getRect(find.byKey(ValueKey('timetable-day-$day'))).right,
-          lessThanOrEqualTo(393),
-        );
-      }
-      final slot = find.byKey(const ValueKey('timetable-slot-5-540'));
-      expect(tester.getSize(slot).height, 22);
-      final header = find.byKey(const ValueKey('timetable-day-5'));
-      final before = tester.getRect(header);
-      await tester.drag(
-        find.byKey(const ValueKey('timetable-grid-scroll')),
-        const Offset(0, -100),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.getRect(header), before);
-      expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(app(courses: [saved]));
-      await tester.pumpAndSettle();
-      expect(tester.getSize(slot).height, 48);
-      final title = tester.widget<Text>(find.text('자료구조 saved'));
-      expect(title.style!.fontSize, 12);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'compact preview preserves early and late weekend candidates at large text sizes',
+    'early and late weekend classes stay reachable at large text sizes',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(393, 210));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final early = occurrence('early', 420, 470);
-      final preview = occurrence('preview/late', 1380, 1440, weekday: 7);
-      final days = List.generate(
-        7,
-        (index) => monday.add(Duration(days: index)),
-      );
+      final late = occurrence('late', 1380, 1440, weekday: 7);
       await tester.pumpWidget(
         app(
-          days: days,
-          courses: [early, preview],
-          previewCourseIds: {preview.course.id},
-          compact: true,
+          days: List.generate(7, (index) => monday.add(Duration(days: index))),
+          courses: [early, late],
           textScale: 2.5,
           showDates: true,
           use24HourTime: false,
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .getSize(find.byKey(const ValueKey('timetable-slot-1-420')))
-            .height,
-        greaterThanOrEqualTo(28),
-      );
       final header = find.byKey(const ValueKey('timetable-day-7'));
       final before = tester.getRect(header);
       expect(before.right, lessThanOrEqualTo(393));
-      final previewBlock = find.byKey(
-        ValueKey('timetable-occurrence-${preview.id}'),
-      );
+      final block = find.byKey(ValueKey('timetable-occurrence-${late.id}'));
       await tester.scrollUntilVisible(
-        previewBlock,
+        block,
         150,
         scrollable: find.byType(Scrollable),
       );
       expect(tester.getRect(header), before);
-      expect(tester.getRect(previewBlock).bottom, lessThanOrEqualTo(210));
+      expect(tester.getRect(block).bottom, lessThanOrEqualTo(210));
       expect(tester.takeException(), isNull);
     },
   );
