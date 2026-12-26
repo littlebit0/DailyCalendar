@@ -183,6 +183,30 @@ void main() {
     }, ['7 회의', '15 회의', '22 회의', '29 회의']);
   });
 
+  group('the same occurrence completed and moved (#1580)', () {
+    scenario("A completes, then B '이 일정만'", () async {
+      await a.complete('series', day(14));
+      await move(b, 14, 15, scope: RecurringMoveScope.onlyThis);
+    }, ['7 회의', '15 회의', '21 회의', '28 회의']);
+    scenario("B '이 일정만', then A completes", () async {
+      await move(b, 14, 15, scope: RecurringMoveScope.onlyThis);
+      await a.complete('series', day(14));
+    }, ['7 회의', '14 회의*', '21 회의', '28 회의']);
+    scenario("A completes, then B '이후 일정'", () async {
+      await a.complete('series', day(14));
+      await move(b, 14, 15);
+    }, ['7 회의', '15 회의', '22 회의', '29 회의']);
+    scenario(
+      "B '이후 일정', then A completes",
+      () async {
+        await move(b, 14, 15);
+        await a.complete('series', day(14));
+      },
+      // A's completed event took the place of B's series: the rest stays.
+      ['7 회의', '14 회의*', '21 회의', '28 회의'],
+    );
+  });
+
   test('an extended end is not cut back by an old end', () async {
     await a.endAfter('series', DateTime(2026, 12, 15));
     await settle([a, b]);
@@ -224,6 +248,10 @@ void main() {
       await a.deleteFrom('series', day(21));
       await b.complete('series', day(28));
     }, ['7 회의', '14 회의', '28 회의*']);
+    scenario('B completes the first deleted day', () async {
+      await a.deleteFrom('series', day(14));
+      await b.complete('series', day(14));
+    }, ['7 회의', '14 회의*', '21 회의', '28 회의']);
   });
 
   test('three devices agree', () async {
