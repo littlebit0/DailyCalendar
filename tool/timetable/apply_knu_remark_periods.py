@@ -16,6 +16,10 @@ from pathlib import Path
 import re
 
 from import_knu import DAYS
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ROOT = Path(__file__).parents[2]
 PATH = ROOT/'assets/timetable/knu-unassigned-2026-2.json'
@@ -65,8 +69,7 @@ def main():
     evidence = dict(EVIDENCE, courses=sorted(set(changed) | set(
         data.get('periodEvidence', {}).get('courses', []))))
     data['periodEvidence'] = evidence
-    ending = raw[len(raw.rstrip('\n')):]
-    PATH.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ending, encoding='utf-8')
+    write_asset(PATH, data)
     print('confirmed', len(changed), changed)
 
 
