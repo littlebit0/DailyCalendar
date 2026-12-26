@@ -119,7 +119,8 @@ CalendarEvent harnessEvent(
   );
 }
 
-class RecordingNotifications implements NotificationService {
+class RecordingNotifications
+    implements NotificationService, NotificationPermissionRequester {
   RecordingNotifications(this.calls);
 
   final List<String> calls;
@@ -130,6 +131,15 @@ class RecordingNotifications implements NotificationService {
   Future<void> _record(String call) async {
     calls.add(call);
     if (fails(call)) throw StateError('$call failed');
+  }
+
+  /// Whether the system dialog was needed and the user allowed it.
+  var permissionGranted = false;
+
+  @override
+  Future<bool> requestPermission() async {
+    await _record('permission');
+    return permissionGranted;
   }
 
   @override
@@ -168,15 +178,17 @@ class RecordingAlarms extends UnsupportedAlarmService
   RecordingAlarms(this.calls);
 
   final List<String> calls;
-  var failPermission = false;
+  var state = AlarmAuthorizationState.unsupported;
+
+  @override
+  Future<AlarmAuthorizationState> authorizationState() async => state;
 
   @override
   Future<AlarmAuthorizationState> requestAuthorization({
     bool openSettings = false,
   }) async {
     calls.add('alarm permission');
-    if (failPermission) throw StateError('alarm permission failed');
-    return AlarmAuthorizationState.authorized;
+    return state = AlarmAuthorizationState.authorized;
   }
 
   @override
@@ -202,6 +214,18 @@ class MemoryEventRepository implements EventRepository {
 
   @override
   Future<void> save(CalendarEvent event) async => events[event.id] = event;
+
+  @override
+  Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
+    Iterable<CalendarEvent> remoteEvents, {
+    required RestoredEventResolver resolve,
+  }) async => [
+    for (final event in remoteEvents)
+      EventRestoreMutation(
+        previous: events[event.id],
+        current: events[event.id] = resolve(events[event.id], event),
+      ),
+  ];
 
   @override
   Future<List<CalendarEvent>> pendingSyncEvents() async {
