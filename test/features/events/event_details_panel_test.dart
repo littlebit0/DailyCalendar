@@ -387,6 +387,7 @@ void main() {
     for (final (url, opened) in [
       ('mailto:a@example.com', 'mailto:a@example.com'),
       ('tel:010-1234-5678', 'tel:010-1234-5678'),
+      ('tel:12345', 'tel:12345'),
       ('zoommtg://zoom.us/join?confno=1', 'zoommtg://zoom.us/join?confno=1'),
       ('HTTPS://example.com/x', 'https://example.com/x'),
       ('example.com:8080/x', 'https://example.com:8080/x'),

@@ -1784,12 +1784,13 @@ Uri? _eventLinkUri(String value) {
     '^([a-z][a-z0-9+.-]*):',
     caseSensitive: false,
   ).firstMatch(raw);
-  if (scheme == null ||
-      RegExp(r'^\d+(?:[/?#]|$)').hasMatch(raw.substring(scheme.end))) {
-    return Uri.tryParse('https://$raw');
+  // Checked before a port: `tel:12345` is a phone number, not a host.
+  if (_eventLinkSchemes.contains(scheme?.group(1)!.toLowerCase())) {
+    return Uri.tryParse(raw);
   }
-  return _eventLinkSchemes.contains(scheme.group(1)!.toLowerCase())
-      ? Uri.tryParse(raw)
+  return scheme == null ||
+          RegExp(r'^\d+(?:[/?#]|$)').hasMatch(raw.substring(scheme.end))
+      ? Uri.tryParse('https://$raw')
       : null;
 }
 
