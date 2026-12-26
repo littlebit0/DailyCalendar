@@ -22,6 +22,10 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSET = ROOT / 'assets/timetable/kookmin-main-2026-2.json'
@@ -66,16 +70,9 @@ def meetings(course):
     return import_kookmin.meetings_for({'schedule': {'lectureTimes': times}})
 
 
-CLOSED_NOTE = '공식 개설강좌 조회에 폐강(closed) 표기로 게시된 분반'
-
-
 def closed_courses(records, dictionary):
-    rows = [dict(row, closed=False) for row in records
-            if row['standardDeptCode'] == '20000' and row['closed']]
-    courses, _ = import_kookmin.convert(rows, dictionary, [])
-    for course in courses:
-        for department, text in course['departmentRemarks'].items():
-            course['departmentRemarks'][department] = '\n'.join(filter(None, [text, CLOSED_NOTE]))
+    # The converter keeps these rows and notes the mark on each.
+    courses, _ = import_kookmin.convert([row for row in records if row['closed']], dictionary, [])
     return courses
 
 
@@ -117,8 +114,7 @@ def main():
         print('closed sections added', len(added))
     changed = apply(data)
     if changed or added:
-        ASSET.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')),
-                         encoding='utf-8')
+        write_asset(ASSET, data)
     print('confirmed', len(changed), changed)
 
 

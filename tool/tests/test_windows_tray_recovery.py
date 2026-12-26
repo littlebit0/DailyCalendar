@@ -70,6 +70,14 @@ class WindowsTrayRecoveryTest(unittest.TestCase):
         )
         self.assertIn("MSGFLT_ALLOW", create)
 
+    def test_update_exit_is_the_tray_exit_and_waits_for_the_handler(self):
+        # Destroying the engine inside its own channel handler would crash (#1565).
+        channel = body("void FlutterWindow::RegisterAppExitChannel")
+        self.assertIn('"daily/app_exit"', channel)
+        self.assertIn("PostMessage(GetHandle(), WM_COMMAND, kTrayExitCommand, 0)", channel)
+        self.assertNotIn("ExitFromTray();", channel)
+        self.assertIn("RegisterAppExitChannel();", body("bool FlutterWindow::OnCreate"))
+
     def test_header_declares_what_the_source_uses(self):
         for name in ("EnsureTrayIcon", "BeginTrayRecovery", "FillTrayIconData", "tray_retry_attempts_"):
             self.assertIn(name, HEADER)

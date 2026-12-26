@@ -120,14 +120,20 @@ class EwhaAcademicSource implements AcademicSource {
         if (matches.isEmpty || matches.length > 2) {
           throw const FormatException('Invalid EWHA event');
         }
-        DateTime date(RegExpMatch v) =>
-            _date(y, v[1] == null ? m : int.parse(v[1]!), int.parse(v[2]!));
-        final event = _event(
-          li.text,
-          date(matches.first),
-          date(matches.last),
-          url,
+        int month(RegExpMatch v) => v[1] == null ? m : int.parse(v[1]!);
+        final startMonth = month(matches.first);
+        final lastMonth = month(matches.last);
+        final start = _date(
+          academicRangeStartYear(y, m, startMonth, lastMonth),
+          startMonth,
+          int.parse(matches.first[2]!),
         );
+        final last = _date(
+          academicRangeEndYear(start, lastMonth),
+          lastMonth,
+          int.parse(matches.last[2]!),
+        );
+        final event = _event(li.text, start, last, url);
         final prior = events[event.sourceId];
         if (prior != null &&
             jsonEncode(prior.toJson()) != jsonEncode(event.toJson())) {
@@ -146,11 +152,7 @@ class EwhaAcademicSource implements AcademicSource {
   static final _monthHeading = RegExp(r'^(?:(\d{4})년\s*)?(\d{1,2})월$');
 
   static DateTime _date(int year, int month, int day) {
-    final date = DateTime(year, month, day);
-    if (date.year != year || date.month != month || date.day != day) {
-      throw const FormatException('Invalid published academic date');
-    }
-    return date;
+    return academicDate(year, month, day);
   }
 
   static AcademicEvent _event(

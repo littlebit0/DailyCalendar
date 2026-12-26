@@ -128,6 +128,13 @@ void main() {
       final fixed = recover(body);
       expect(fixed.unresolvedRowCount, 1);
       expect(fixed.activities.single.id, 'report:cm:vod:7001');
+      // A broken link elsewhere on the course page is ignored (#1380).
+      final withBroken = recover(
+        body
+            .replaceFirst('<li ', '<a href="http://zoom.us:abc/j/1">회의</a><li ')
+            .replaceFirst('<span ', '<a href="https://[abc">x</a><span '),
+      );
+      expect(withBroken.activities.single.id, 'report:cm:vod:7001');
       expect(fixed.activities.single.openAt, DateTime.utc(2026, 9, 30, 15));
       expect(fixed.activities.single.dueAt, DateTime.utc(2026, 10, 18, 14, 59));
       expect(fixed.activities.single.learnedSeconds, isNull);

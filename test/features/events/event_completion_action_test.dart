@@ -31,12 +31,16 @@ void main() {
         recurrence: recurrence,
       );
 
+  var completions = 0;
+  setUp(() => completions = 0);
+
   /// Double-taps [shown] the way a search result row does; returns the stored
   /// events afterwards.
   Future<List<CalendarEvent>> doubleTap(
     WidgetTester tester, {
     required CalendarEvent stored,
     required CalendarEvent shown,
+    int taps = 1,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsRepository(
@@ -65,6 +69,7 @@ void main() {
           home: Scaffold(
             body: EventCompletionAction(
               event: shown,
+              onCompletedChanged: (_) => completions++,
               builder: (onDoubleTap) {
                 toggle = onDoubleTap;
                 return const SizedBox();
@@ -74,7 +79,9 @@ void main() {
         ),
       ),
     );
-    toggle!();
+    for (var i = 0; i < taps; i++) {
+      toggle!();
+    }
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 200)),
     );
@@ -101,6 +108,19 @@ void main() {
     final single = event();
     final events = await doubleTap(tester, stored: single, shown: single);
     expect(events.single.completed, isTrue);
+  });
+
+  testWidgets('double taps while a completion is saved are ignored', (
+    tester,
+  ) async {
+    final events = await doubleTap(
+      tester,
+      stored: event(),
+      shown: event(),
+      taps: 2,
+    );
+    expect(events.single.completed, isTrue);
+    expect(completions, 1);
   });
 
   testWidgets('an expanded occurrence still completes only itself', (
