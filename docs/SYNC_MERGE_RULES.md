@@ -37,7 +37,9 @@ later in this document remain the historical 3.5.0 results.
   - when one side moved the whole series to other days, days the other side
     excluded move with it (daily and weekly series only);
   - when '이 일정만' replaced the series that '이후 일정' had detached at the same
-    occurrence, the early end is dropped, so later occurrences stay;
+    occurrence, the early end is dropped, so later occurrences stay. Moving or
+    editing '이후 일정' therefore also excludes the first detached day; deleting
+    '이후 일정' does not, and its end always stays;
   - title, memo, colour and the like still come from the later version.
 - The later version wins as a whole when no agreed schedule is known (before the
   first sync after the update, or after switching accounts), when both sides
@@ -48,6 +50,8 @@ later in this document remain the historical 3.5.0 results.
     again before upload and another device excluded a day meanwhile, the old
     excluded days come back;
   - when two devices each split '이후 일정', both new series stay and overlap;
+  - an app version without that excluded day looks like a deletion, so when
+    '이 일정만' replaced its new series the later occurrences are gone;
   - an occurrence completed or moved on one device after the point where the
     other split or ended the series stays as its own event, next to the new
     series;

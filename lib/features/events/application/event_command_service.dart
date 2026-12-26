@@ -419,6 +419,12 @@ class EventCommandService {
               : latest.recurrence.copyWith(
                   until: DateTime(day.year, day.month, day.day - 1),
                   clearCount: true,
+                  // Hides nothing after the end. It tells the sync that a new
+                  // series went on from here; a deletion leaves no such day.
+                  excludedDates: {
+                    ...latest.recurrence.excludedDates,
+                    day,
+                  }.toList()..sort(),
                 );
           savedSource = latest.copyWith(
             recurrence: rule,
