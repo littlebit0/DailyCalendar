@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:daily/core/localization/app_localizations.dart';
@@ -154,6 +155,14 @@ void main() {
             ? text.substring(0, text.indexOf('_englishSingular = {'))
             : text,
       );
+    }
+    // The course search translates the notices of the timetables.
+    for (final path
+        in jsonDecode(File('assets/timetable/catalog.json').readAsStringSync())
+            as List) {
+      final timetable =
+          jsonDecode(File(path as String).readAsStringSync()) as Map;
+      source.write(jsonEncode(timetable['notices']));
     }
     // The app translates the school and region names of these files.
     for (final name in ['universities', 'university_regions']) {
