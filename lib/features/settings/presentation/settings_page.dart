@@ -1217,6 +1217,34 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               ),
                         ),
                       ],
+                      if (ref
+                          .watch(calendarWidgetServiceProvider)
+                          .isSupported) ...[
+                        const Divider(height: 1),
+                        _AnimatedSettingsSwitchListTile(
+                          tileKey: const ValueKey('widget-hide-titles-toggle'),
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const _SettingsLeadingIcon(
+                            Icons.visibility_off_outlined,
+                          ),
+                          value: settings.widgetHideTitles,
+                          title: Text(context.tr('위젯에서 제목 숨기기')),
+                          subtitle: _SettingsDescription(
+                            context.tr(
+                              defaultTargetPlatform == TargetPlatform.windows
+                                  ? '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.'
+                                  : '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.',
+                            ),
+                          ),
+                          onChanged: (value) => _runSettingChange(
+                            () => _save(
+                              settings.copyWith(widgetHideTitles: value),
+                              changedFrom: settings,
+                              backup: false,
+                            ),
+                          ),
+                        ),
+                      ],
                       const Divider(height: 1),
                       _AnimatedSettingsSwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -3139,7 +3167,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await sync
           .syncPendingChangesNow(promptIfNecessary: false)
           .timeout(syncBudget);
-      return !await sync.hasPendingChanges();
+      return !await sync.hasPendingChanges() &&
+          !ref
+              .read(settingsRepositoryProvider)
+              .eventTemplates
+              .hasPendingSyncElsewhere;
     } on Object {
       return false;
     }
