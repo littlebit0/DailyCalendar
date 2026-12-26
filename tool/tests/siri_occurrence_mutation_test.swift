@@ -246,6 +246,34 @@ do {
 NSTimeZone.default = savedZone
 print("Siri entire-series edit fixtures passed")
 
+// #1343: the end date picked in Shortcuts is the last day of an all-day event.
+do {
+  func picked(_ day: Int, _ hour: Int) -> Date {
+    Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+  }
+  let category = DailySiriCategory(id: "basic", colorValue: 1)
+  let other = try DailySiriDatabase.add(title: "picked end update", startAt: picked(1, 9), endAt: picked(1, 10),
+    allDay: false, category: category, location: nil, memo: nil)
+  for (from, to, end) in [
+    (picked(25, 9), picked(27, 9), picked(28, 0)), (picked(25, 0), picked(27, 0), picked(28, 0)),
+    (picked(25, 0), picked(25, 0), picked(26, 0)), (picked(25, 9), picked(25, 18), picked(26, 0)),
+  ] {
+    let start = Calendar.current.startOfDay(for: from)
+    let added = try DailySiriDatabase.add(title: "picked end", startAt: start,
+      endAt: DailySiriDatabase.allDayEnd(including: to), allDay: true, category: category, location: nil, memo: nil)
+    let updated = try DailySiriDatabase.update(id: other.id, newTitle: nil, newStartAt: start,
+      newEndAt: DailySiriDatabase.allDayEnd(including: to), newAllDay: true)
+    for id in [added.id, updated.id] {
+      let stored = try DailySiriDatabase.events(withIDs: [id]).first!
+      if stored.startAt != picked(25, 0) || stored.endAt != end { fatalError("picked all-day end: \(stored.startAt) ... \(stored.endAt)") }
+    }
+  }
+  rejected {
+    _ = try DailySiriDatabase.add(title: "end before start", startAt: picked(25, 0),
+      endAt: DailySiriDatabase.allDayEnd(including: picked(24, 9)), allDay: true, category: category, location: nil, memo: nil)
+  }
+}
+
 // #123: the until day is inclusive and a last occurrence may run past it.
 func localDate(_ day: Int, _ hour: Int) -> Date {
   Calendar.current.date(from: DateComponents(year: 2026, month: 8, day: day, hour: hour))!
