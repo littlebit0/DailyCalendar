@@ -110,6 +110,82 @@ void main() {
     }
   });
 
+  test('departments whose courses have no classification are listed', () {
+    for (final (file, count) in [
+      ('sogang-unknown', 33),
+      ('nsu-unknown', 4),
+      ('ut-unknown', 2),
+    ]) {
+      final data = _dataset('assets/timetable/$file-2026-2.json');
+      final departments = {
+        for (final course in data.courses)
+          for (final unit in course.offeringOrganizations)
+            if (unit.department != null && course.isListedForOrganization(unit))
+              unit.label,
+      };
+      expect(departments, hasLength(count), reason: file);
+    }
+
+    final sogang = _dataset('assets/timetable/sogang-unknown-2026-2.json');
+    final computer = _listed(sogang, '컴퓨터공학과');
+    expect(computer, hasLength(52));
+    for (final course in computer) {
+      final unit = course.offeringOrganizations.firstWhere(
+        (unit) => unit.department == '컴퓨터공학과',
+      );
+      expect(course.isMajorForOrganization(unit), isFalse);
+      expect(course.listedClassificationLabelsForOrganization(unit), isEmpty);
+    }
+  });
+
+  test('a classification of another department is not borrowed', () {
+    final raw = Map<String, dynamic>.from(
+      _json('assets/timetable/sogang-unknown-2026-2.json')['courses'][0] as Map,
+    );
+    final course = UniversityCourse.fromJson({
+      ...raw,
+      'classification': '',
+      'departments': ['가학과', '나학과'],
+      'departmentClassifications': {'가학과': '전공선택'},
+      'departmentRemarks': <String, String>{},
+    });
+
+    expect(course.isListedForSourceDepartment('가학과'), isTrue);
+    expect(course.isListedForSourceDepartment('나학과'), isFalse);
+  });
+
+  // A department with courses must be searchable. The fixture names the ones
+  // that stay hidden and why.
+  test('every department with courses is listed or has a reason not to be', () {
+    final hidden = <String, Set<String>>{};
+    for (final path
+        in (jsonDecode(File('assets/timetable/catalog.json').readAsStringSync())
+                as List)
+            .cast<String>()) {
+      final linked = <String>{}, listed = <String>{};
+      for (final course in _dataset(path).courses) {
+        for (final unit in course.offeringOrganizations) {
+          if (unit.department == null) continue;
+          linked.add(unit.label);
+          if (course.isListedForOrganization(unit)) listed.add(unit.label);
+        }
+      }
+      final missing = linked.difference(listed);
+      if (missing.isNotEmpty) {
+        hidden[path.split('/').last.split('-2026').first] = missing;
+      }
+    }
+
+    final reasons = _json(
+      'test/fixtures/timetable_departments_without_listed_courses.json',
+    );
+    expect(hidden, {
+      for (final MapEntry(:key, :value) in reasons.entries)
+        key: (value as Map).keys.toSet(),
+    });
+    expect(reasons['sookmyung-first'], contains('학생경력설계팀'));
+  });
+
   // An unmapped label hides its courses from department search. Decide whether
   // it is a major before adding it to the fixture.
   test('every classification the app does not list is a reviewed one', () {
