@@ -92,7 +92,64 @@ void main() {
     });
   }
 
+  for (final scope in RecurringMoveScope.values) {
+    test('deleting the last occurrence ($scope) is one write', () async {
+      final h = await series(rules['count']!);
+      for (final day in days.take(2)) {
+        await h.commands.deleteRecurringOccurrence(
+          await h.occurrence('series', day),
+          scope: RecurringMoveScope.onlyThis,
+        );
+      }
+      final last = await h.occurrence('series', days.last);
+      final stored = <bool>[];
+      final watch = h.database
+          .customSelect(
+            "SELECT deleted_at IS NOT NULL AS gone FROM event_records "
+            "WHERE id = 'series'",
+            readsFrom: {h.database.eventRecords},
+          )
+          .watch()
+          .listen((rows) => stored.add(rows.single.read<bool>('gone')));
+      await pumpEventQueue();
+      await h.commands.deleteRecurringOccurrence(last, scope: scope);
+      await pumpEventQueue();
+      await watch.cancel();
+      expect(stored, [false, true]);
+      expect(h.sync.deletes, ['series']);
+      expect(h.settings.pendingEventFollowUps(), isEmpty);
+      await expectOnly(h, 0);
+
+      // A second tap on the open panel changes nothing.
+      await h.commands.deleteRecurringOccurrence(last, scope: scope);
+      expect(h.sync.deletes, ['series']);
+    });
+  }
+
+  test('a series made longer meanwhile keeps its new occurrences', () async {
+    final h = await series(rules['count']!);
+    for (final day in days.take(2)) {
+      await h.commands.setCompleted(await h.occurrence('series', day), true);
+    }
+    final last = await h.occurrence('series', days.last);
+    final source = (await h.repository.findById('series'))!;
+    await h.commands.save(
+      source.copyWith(recurrence: source.recurrence.copyWith(count: 4)),
+    );
+    await h.commands.deleteRecurringOccurrence(
+      last,
+      scope: RecurringMoveScope.onlyThis,
+    );
+    expect(await h.titlesOn(days.last), isEmpty);
+    expect(await h.titlesOn(DateTime(2026, 6, 4)), ['운동']);
+  });
+
   test('a series keeps its row while one occurrence is left', () {
+    CalendarEvent? recurringSeriesWithout(CalendarEvent series, DateTime day) {
+      final kept = excludingOccurrence(series, day);
+      return seriesHasOccurrence(kept) ? kept : null;
+    }
+
     CalendarEvent event(RecurrenceRule rule) =>
         harnessEvent('series', days.first, recurrence: rule);
     final monthly = event(
