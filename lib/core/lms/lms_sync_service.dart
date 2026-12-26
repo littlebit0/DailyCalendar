@@ -696,6 +696,8 @@ class LmsSyncService extends ChangeNotifier {
       // resolved, including undated and nonattendance rows. A recovered row
       // keeps its report module id too, so both identities are listed.
       final learningRows = <String, List<(String, List<String>)>>{};
+      // Title and required time of the rows no lecture could be read from.
+      final unreadLectures = <(String, String, int?)>{};
       for (var index = 0; index < courses.length; index++) {
         final course = courses[index];
         fetched.addAll(assignmentsByCourse[index]);
@@ -732,6 +734,13 @@ class LmsSyncService extends ChangeNotifier {
         fetched.addAll(reported);
         confirmedLearning.addAll(reported);
         unresolvedLearningActivities += learning.unresolvedRowCount;
+        for (final row in learning.unresolvedRows) {
+          unreadLectures.add((
+            course.id,
+            row.title,
+            row.requiredLearningSeconds,
+          ));
+        }
         if (learning.unresolvedRowCount == 0) {
           learningRows[course.id] = [
             for (final row in learning.rows)
@@ -771,6 +780,7 @@ class LmsSyncService extends ChangeNotifier {
         fetched,
         confirmedLearning: confirmedLearning,
         learningRows: learningRows,
+        unreadLectures: unreadLectures,
         unresolvedLearningActivities: unresolvedLearningActivities,
         excludedLearningActivities: excludedLearningActivities,
         failedLearningCourses: failedLearningCourses,
@@ -975,6 +985,7 @@ class LmsSyncService extends ChangeNotifier {
     List<CoursemosActivity> activities, {
     required Set<CoursemosActivity> confirmedLearning,
     required Map<String, List<(String, List<String>)>> learningRows,
+    required Set<(String, String, int?)> unreadLectures,
     required int unresolvedLearningActivities,
     required int excludedLearningActivities,
     required int failedLearningCourses,
@@ -994,38 +1005,80 @@ class LmsSyncService extends ChangeNotifier {
     final keepStatusIds = <String>{};
     final now = _now();
     final previousIds = {for (final event in previous) event.id};
-    for (final activity in activities) {
-      final due = activity.dueAt;
-      if (due == null) continue;
-      var activityId = activity.id;
-      if (activity.type == 'lecture') {
-        final title = lmsEventTitle(activity.course.title, activity.title);
-        final sameTitle = previous.where((event) {
-          final source = event.lms;
-          if (source == null) return false;
-          // Events saved before the short title format (#1276) still match,
-          // built from the stored course name: it may still carry `NEW`.
-          final legacyTitle = '[${source.courseTitle}] ${activity.title}';
-          return !event.isDeleted &&
-              source.schoolId == session.schoolId &&
-              source.ownerId == session.ownerId &&
-              source.lmsUserId == session.lmsUserId &&
-              source.courseId == activity.course.id &&
-              source.activityType == 'lecture' &&
-              (event.title == title || event.title == legacyTitle);
-        }).toList();
-        final aliases = sameTitle.where((event) {
+    List<CalendarEvent> sameTitled(CoursemosActivity activity) {
+      final title = lmsEventTitle(activity.course.title, activity.title);
+      return previous.where((event) {
+        final source = event.lms;
+        if (source == null) return false;
+        // Events saved before the short title format (#1276) still match,
+        // built from the stored course name: it may still carry `NEW`.
+        final legacyTitle = '[${source.courseTitle}] ${activity.title}';
+        return !event.isDeleted &&
+            source.schoolId == session.schoolId &&
+            source.ownerId == session.ownerId &&
+            source.lmsUserId == session.lmsUserId &&
+            source.courseId == activity.course.id &&
+            source.activityType == 'lecture' &&
+            (event.title == title || event.title == legacyTitle);
+      }).toList();
+    }
+
+    // Stored events of the same lecture under the other kind of ID.
+    List<CalendarEvent> aliases(CoursemosActivity activity) =>
+        sameTitled(activity).where((event) {
           final source = event.lms!;
           return source.openAt == activity.openAt &&
-              source.dueAt == due &&
+              source.dueAt == activity.dueAt &&
               source.requiredLearningSeconds ==
                   activity.requiredLearningSeconds &&
               (activity.id.startsWith('report:cm:') ||
                   source.activityId.startsWith('report:cm:'));
         }).toList();
-        if (aliases.length == 1) {
-          activityId = aliases.single.lms!.activityId;
-        } else if (aliases.isEmpty &&
+    // Lectures can share title, period and required time, so each stored event
+    // is continued by one of them only: never by one read next to the stored
+    // lecture itself or to an unread row that may be it. Of several candidates
+    // the first without an event of its own continues it, so every lecture has
+    // one event and later syncs choose the same one.
+    final readIds = {
+      for (final activity in activities) _activityEventId(session, activity),
+    };
+    final claims = <String, List<CoursemosActivity>>{};
+    for (final activity in activities) {
+      if (activity.type != 'lecture' || activity.dueAt == null) continue;
+      final event = aliases(activity).singleOrNull;
+      if (event == null ||
+          readIds.contains(event.id) ||
+          unreadLectures.any(
+            (row) =>
+                row.$1 == activity.course.id &&
+                row.$2 == activity.title &&
+                (row.$3 == null || row.$3 == activity.requiredLearningSeconds),
+          )) {
+        continue;
+      }
+      (claims[event.lms!.activityId] ??= []).add(activity);
+    }
+    final linked = Map<CoursemosActivity, String>.identity();
+    for (final MapEntry(key: id, value: lectures) in claims.entries) {
+      final lecture =
+          lectures.singleOrNull ??
+          lectures
+              .where(
+                (activity) =>
+                    !previousIds.contains(_activityEventId(session, activity)),
+              )
+              .firstOrNull;
+      if (lecture != null) linked[lecture] = id;
+    }
+    for (final activity in activities) {
+      final due = activity.dueAt;
+      if (due == null) continue;
+      var activityId = activity.id;
+      if (activity.type == 'lecture') {
+        final sameTitle = sameTitled(activity);
+        if (linked[activity] case final previousId?) {
+          activityId = previousId;
+        } else if (aliases(activity).isEmpty &&
             sameTitle.length == 1 &&
             // An event under the incoming id itself (even renamed) wins.
             !previousIds.contains(_activityEventId(session, activity)) &&
