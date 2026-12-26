@@ -8,6 +8,10 @@ import argparse
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = {d: i + 1 for i, d in enumerate('월화수목금토일')}
 SLOT = re.compile(r'^([월화수목금토일]) (\d+[AB])~(\d+[AB])\((\d\d):(\d\d)~(\d\d):(\d\d)\)$')
@@ -134,7 +138,7 @@ def main():
         'completionClaim': False,
         'courses': courses,
     }
-    Path(args.output).write_text(json.dumps(dataset, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    write_asset(args.output, dataset)
     print(len(rows), closed, status)
 
 

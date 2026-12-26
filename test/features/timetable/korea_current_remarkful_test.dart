@@ -128,7 +128,10 @@ void main() {
             source['APPLY_DEPT'],
           );
           expect(row['personalEnrollmentEligibilityClaim'], false);
-          expect(row['remarks'], contains(source['APPLY_DEPT']));
+          expect(
+            row['remarks'],
+            contains(koreaLineBreaks(source['APPLY_DEPT'] as String)),
+          );
           expect(source['MOOC_YN'], '0');
           expect(source['FLEXIBLE_FR_DT'], '');
           expect(source['FLEXIBLE_TO_DT'], '');
