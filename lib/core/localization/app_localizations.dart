@@ -1631,7 +1631,8 @@ const Map<String, Map<String, String>> _translations = {
     '대학 1개': '1 university',
     '대학 {count}개': '{count} universities',
     '소속을 확인하지 못해 이름으로 나눴어요': 'Affiliation unconfirmed, grouped by name',
-    '시간 선택 화면의 기본 표시 방식을 정해요.': 'Sets the default style of the time picker.',
+    '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.':
+        'Sets how times look in the calendar, events, widgets, and morning briefing.',
     '원자료 분류': 'Source classification',
     '이 기기 자동 로그인': 'Auto login on this device',
     '이 기기 자동 로그인 설정': 'Auto login settings for this device',
@@ -3078,7 +3079,8 @@ const Map<String, Map<String, String>> _translations = {
     '대학 1개': '大学1校',
     '대학 {count}개': '大学{count}校',
     '소속을 확인하지 못해 이름으로 나눴어요': '所属を確認できず、名称で分類しました',
-    '시간 선택 화면의 기본 표시 방식을 정해요.': '時間選択画面の既定の表示方式を設定します。',
+    '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.':
+        'カレンダー、予定、ウィジェット、朝のブリーフィングでの時刻の表示方式を設定します。',
     '원자료 분류': '元資料の分類',
     '이 기기 자동 로그인': 'この端末で自動ログイン',
     '이 기기 자동 로그인 설정': 'この端末の自動ログイン設定',
@@ -4460,7 +4462,7 @@ const Map<String, Map<String, String>> _translations = {
     '대학 1개': '1 所大學',
     '대학 {count}개': '{count} 所大學',
     '소속을 확인하지 못해 이름으로 나눴어요': '無法確認所屬，已依名稱分類',
-    '시간 선택 화면의 기본 표시 방식을 정해요.': '設定時間選擇畫面的預設顯示方式。',
+    '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.': '設定日曆、行程、小工具和早晨簡報中的時間顯示方式。',
     '원자료 분류': '原始資料分類',
     '이 기기 자동 로그인': '此裝置自動登入',
     '이 기기 자동 로그인 설정': '此裝置自動登入設定',

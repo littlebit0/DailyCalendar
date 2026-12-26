@@ -858,6 +858,16 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
     cursor_y += Scale(39);
   } else {
     const int row_height = Scale(38);
+    // One column wide enough for every row: 12-hour times are longer.
+    int time_width = Scale(54);
+    SelectObject(dc, caption_font);
+    for (std::size_t index = 0; index < visible_today; ++index) {
+      RECT measured{0, 0, 0, 0};
+      DrawTextW(dc, snapshot_.today_events[index].time_label.c_str(), -1,
+                &measured, DT_SINGLELINE | DT_CALCRECT);
+      time_width =
+          std::max(time_width, static_cast<int>(measured.right) + Scale(2));
+    }
     for (std::size_t index = 0; index < visible_today; ++index) {
       const auto& event = snapshot_.today_events[index];
       RECT row{padding, cursor_y, width - padding, cursor_y + row_height};
@@ -895,7 +905,7 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
       SelectObject(dc, caption_font);
       SetTextColor(dc, secondary);
       RECT time_bounds{color_bar.right + Scale(8), row.top,
-                       color_bar.right + Scale(62), row.bottom};
+                       color_bar.right + Scale(8) + time_width, row.bottom};
       DrawTextW(dc, event.time_label.c_str(), -1, &time_bounds,
                 DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
       SelectObject(dc,

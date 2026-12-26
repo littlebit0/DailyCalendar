@@ -25,6 +25,7 @@ import '../../../core/calendar/calendar_event_ordering.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/calendar_period_label.dart';
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -2856,7 +2857,7 @@ class _InlineSearchResultTile extends StatelessWidget {
     final date = DateFormat.yMMMMd(locale).format(event.startAt);
     final time = event.allDay
         ? context.tr('종일')
-        : DateFormat.Hm(locale).format(event.startAt);
+        : eventTimeLabel(context, event.startAt);
     final color = Color(event.colorValue);
     return Material(
       color: DailyUi.groupedSurface(context),
@@ -5413,7 +5414,14 @@ class _CalendarHeader extends ConsumerWidget {
     final androidTablet =
         platform == TargetPlatform.android &&
         dailyWindowClassFor(windowSize) != DailyWindowClass.compact;
-    final actionSize = androidTablet ? 48.0 : 40.0;
+    // The narrowest desktop window (640) holds ten actions, the view switch and
+    // a readable month only with smaller buttons.
+    final narrowDesktop = desktop && compact;
+    final actionSize = androidTablet
+        ? 48.0
+        : narrowDesktop
+        ? 32.0
+        : 40.0;
     final lms = ref.watch(lmsControllerProvider);
     // Another account's sync still running must not hold this one's button.
     final lmsSyncRequested = ref.watch(
@@ -5454,7 +5462,6 @@ class _CalendarHeader extends ConsumerWidget {
           : monthNavigationMode,
       locale: locale,
       weekStartsOnMonday: settings.weekStartsOnMonday,
-      compactHorizontalYearOnly: compact && !mobile,
       showFullDay: fullDayLabel,
     );
     final periodLabelMaxWidth = fullDayLabel && mobile
@@ -5485,11 +5492,13 @@ class _CalendarHeader extends ConsumerWidget {
     final monthButton = TextButton.icon(
       key: const ValueKey('calendar-period-button'),
       onPressed: () => _showMonthPicker(context, ref),
-      icon: Icon(
-        Icons.date_range_rounded,
-        size: 20,
-        color: colorScheme.onSurface,
-      ),
+      icon: narrowDesktop
+          ? null
+          : Icon(
+              Icons.date_range_rounded,
+              size: 20,
+              color: colorScheme.onSurface,
+            ),
       label: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: mobile
@@ -5629,7 +5638,7 @@ class _CalendarHeader extends ConsumerWidget {
         style: ButtonStyle(
           visualDensity: VisualDensity.compact,
           padding: WidgetStateProperty.all(
-            const EdgeInsets.symmetric(horizontal: 8),
+            EdgeInsets.symmetric(horizontal: narrowDesktop ? 4 : 8),
           ),
           minimumSize: WidgetStateProperty.all(const Size(38, 34)),
           foregroundColor: WidgetStateProperty.resolveWith(
@@ -5676,6 +5685,7 @@ class _CalendarHeader extends ConsumerWidget {
         onPressed: onQuickAccessPressed,
         icon: Icons.view_agenda_outlined,
         selectedIcon: Icons.view_agenda_rounded,
+        size: actionSize,
         borderless: true,
       );
 
@@ -5706,6 +5716,7 @@ class _CalendarHeader extends ConsumerWidget {
               selected: timetableSelected,
               icon: Icons.school_outlined,
               selectedIcon: Icons.school_rounded,
+              size: actionSize,
               borderless: true,
             ),
             ImogiTabIcon(
@@ -5715,6 +5726,7 @@ class _CalendarHeader extends ConsumerWidget {
                 selected: imogiSelected,
                 icon: imogiIcon,
                 selectedIcon: imogiSelectedIcon,
+                size: actionSize,
                 borderless: true,
               ),
             ),
@@ -6828,7 +6840,7 @@ class _QuickTodoRow extends StatelessWidget {
     final dateLabel = DateFormat.Md(locale).format(event.startAt);
     final timeLabel = event.allDay
         ? context.tr('종일')
-        : DateFormat.Hm(locale).format(event.startAt);
+        : eventTimeLabel(context, event.startAt);
     final titleStyle = calendarEventCompletionStyle(
       context,
       Theme.of(

@@ -461,7 +461,7 @@ void main() {
       expect(tester.getSemantics(blocks()).label, contains('09:00–12:00'));
     });
 
-    testWidgets('합쳐진 블록을 누르면 구간을 고를 수 있고 각각 눌린다', (tester) async {
+    testWidgets('합쳐진 블록을 누르면 고르는 창 없이 바로 열린다', (tester) async {
       final parts = split('seg', [(540, 600), (600, 660), (660, 720)]);
       final tapped = <String>[];
       await tester.pumpWidget(
@@ -474,80 +474,37 @@ void main() {
       expect(blocks(), findsOneWidget);
       await tester.tap(blocks());
       await tester.pumpAndSettle();
-      for (final part in parts) {
-        expect(
-          find.byKey(ValueKey('timetable-segment-${part.id}')),
-          findsOneWidget,
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(tapped, [parts.first.id]);
+    });
+
+    testWidgets('같은 날 이어진 두 시험은 합치지 않고 각각 열린다', (tester) async {
+      final exams = [
+        for (final (index, part)
+            in split('exam', [(540, 600), (610, 670)]).indexed)
+          ClassOccurrence(
+            part.course,
+            part.meeting,
+            part.date,
+            LectureMode.exam,
+            examKey: '/exam-$index',
+          ),
+      ];
+      final tapped = <String?>[];
+      await tester.pumpWidget(
+        app(
+          courses: exams,
+          onOccurrenceTap: (occurrence) => tapped.add(occurrence.examKey),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(blocks(), findsNWidgets(2));
+      for (final exam in exams) {
+        await tester.tap(
+          find.byKey(ValueKey('timetable-occurrence-${exam.id}')),
         );
       }
-      expect(find.text('10:00–11:00'), findsOneWidget);
-      // 가운데 구간도 따로 열 수 있다.
-      await tester.tap(
-        find.byKey(ValueKey('timetable-segment-${parts[1].id}')),
-      );
-      await tester.pumpAndSettle();
-      expect(tapped, [parts[1].id]);
-      // 마지막 구간도 마찬가지다.
-      await tester.tap(blocks());
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(ValueKey('timetable-segment-${parts[2].id}')),
-      );
-      await tester.pumpAndSettle();
-      expect(tapped, [parts[1].id, parts[2].id]);
-    });
-
-    testWidgets('낮은 가로 화면에서도 구간 선택 목록을 스크롤해 끝 구간을 고른다', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(720, 260));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final parts = split('low', [
-        (540, 600),
-        (600, 660),
-        (660, 720),
-        (720, 780),
-        (780, 840),
-      ]);
-      final tapped = <String>[];
-      await tester.pumpWidget(
-        app(
-          courses: parts,
-          onOccurrenceTap: (occurrence) => tapped.add(occurrence.id),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(blocks());
-      await tester.pumpAndSettle();
-      final last = find.byKey(ValueKey('timetable-segment-${parts.last.id}'));
-      await tester.scrollUntilVisible(
-        last,
-        60,
-        scrollable: find.descendant(
-          of: find.byType(BottomSheet),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.ensureVisible(last);
-      await tester.pumpAndSettle();
-      await tester.tap(last);
-      await tester.pumpAndSettle();
-      expect(tapped, [parts.last.id]);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('구간 선택을 닫으면 아무 구간도 열리지 않는다', (tester) async {
-      final tapped = <String>[];
-      await tester.pumpWidget(
-        app(
-          courses: split('close', [(540, 600), (600, 660)]),
-          onOccurrenceTap: (occurrence) => tapped.add(occurrence.id),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(blocks());
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pumpAndSettle();
-      expect(tapped, isEmpty);
+      expect(tapped, ['/exam-0', '/exam-1']);
     });
 
     testWidgets('합쳐지지 않은 블록은 바로 열린다', (tester) async {
