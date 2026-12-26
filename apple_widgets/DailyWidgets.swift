@@ -368,6 +368,9 @@ struct DailyToggleTodoIntent: AppIntent {
 /// schedules them again when the completion is undone.
 enum DailyWidgetReminderCanceller {
   static func cancel(eventId: String, occurrenceId: String?) async {
+    #if os(macOS)
+    await cancelAlarms(eventId: eventId)
+    #endif
     guard let containerURL = dailySharedStoreDirectory(FileManager.default.containerURL(
       forSecurityApplicationGroupIdentifier: appGroup
     )),
@@ -385,10 +388,36 @@ enum DailyWidgetReminderCanceller {
       center.removePendingNotificationRequests(withIdentifiers: identifiers)
     }
   }
+
+  #if os(macOS)
+  /// A macOS event alarm is a notification request of its own, snoozed ones
+  /// included (#1351). iOS alarms belong to AlarmKit and are cancelled by the
+  /// app when it applies the completion.
+  private static func cancelAlarms(eventId: String) async {
+    let center = UNUserNotificationCenter.current()
+    let pending = await center.pendingNotificationRequests()
+    let delivered = await center.deliveredNotifications().map(\.request)
+    let identifiers = alarmIdentifiers(eventId: eventId, requests: (pending + delivered).map {
+      ($0.identifier, $0.content.userInfo["dailyAlarmEventId"] as? String)
+    })
+    guard !identifiers.isEmpty else { return }
+    center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    center.removeDeliveredNotifications(withIdentifiers: identifiers)
+  }
+  #endif
 }
 
 // BEGIN WIDGET REMINDER MATCH
 extension DailyWidgetReminderCanceller {
+  /// The alarm requests of an event, as `DailyMacAlarms` in the app names them:
+  /// one per fire time, or one named after the event alone (4.1.0).
+  static func alarmIdentifiers(eventId: String, requests: [(String, String?)]) -> [String] {
+    let prefix = "daily-event-alarm-"
+    return requests.filter { identifier, owner in
+      identifier == prefix + eventId || (identifier.hasPrefix(prefix) && owner == eventId)
+    }.map(\.0)
+  }
+
   static func matchingIdentifiers(targets: [[Any]], pending: [(String, Date?)]) -> [String] {
     var expected: [String: Double] = [:]
     for pair in targets where pair.count == 2 {

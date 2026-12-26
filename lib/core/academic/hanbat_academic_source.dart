@@ -97,11 +97,7 @@ class HanbatAcademicSource implements AcademicSource {
           final y = int.parse(match[1]!);
           final m = int.parse(match[2]!);
           final d = int.parse(match[3]!);
-          final result = DateTime(y, m, d);
-          if (result.year != y || result.month != m || result.day != d) {
-            throw const FormatException('Invalid Hanbat date');
-          }
-          return result;
+          return academicDate(y, m, d);
         }
 
         final start = date(row['bgnde']);
@@ -133,7 +129,7 @@ class HanbatAcademicSource implements AcademicSource {
     if (events.isEmpty) {
       throw const FormatException('Empty Hanbat academic year');
     }
-    return events.values.toList();
+    return withoutRepeatedRows(events.values);
   }
 
   @override
