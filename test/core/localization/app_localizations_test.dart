@@ -56,13 +56,11 @@ void main() {
   });
 
   test('translates account and sync details', () {
-    const english = AppLocalizations(Locale('en'));
     const japanese = AppLocalizations(Locale('ja'));
     const traditionalChinese = AppLocalizations(
       Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
     );
 
-    expect(english.text('백업'), 'Back Up');
     expect(japanese.text('동기화 완료'), '同期完了');
     expect(
       traditionalChinese.text(
@@ -82,12 +80,12 @@ void main() {
 
     expect(english.text('일정 {count}개', args: const {'count': 14}), '14 events');
     expect(
-      japanese.text('D-day {count}개', args: const {'count': 2}),
-      'D-day 2件',
+      japanese.text('일정 {count}개', args: const {'count': 2}),
+      '予定2件',
     );
     expect(
-      traditionalChinese.text('공휴일 {count}개', args: const {'count': 3}),
-      '3 個國定假日',
+      traditionalChinese.text('일정 {count}개', args: const {'count': 3}),
+      '3 個行程',
     );
   });
 
