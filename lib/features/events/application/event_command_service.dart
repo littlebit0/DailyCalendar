@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/product_analytics.dart';
@@ -7,6 +8,8 @@ import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/recurrence_move_id.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../data/recurrence_expander.dart';
+import '../../../core/notifications/local_notification_service.dart'
+    show runNotificationReconciliation;
 import '../../../core/notifications/notification_service.dart';
 import '../../../core/alarms/alarm_service.dart';
 import '../../../core/settings/settings_repository.dart';
@@ -119,7 +122,7 @@ class EventCommandService {
   /// made while the editor was open (completion, deletion) are not undone.
   /// [change] does the same for a change that is not a whole draft, such as a
   /// move. Both throw [EventEditTargetGone] when that row was deleted
-  /// meanwhile.
+  /// meanwhile, and [editDraft] also when it became a repeating event.
   Future<void> save(
     CalendarEvent event, {
     bool preserveCategory = false,
@@ -176,10 +179,7 @@ class EventCommandService {
                     : edited.colorValue,
               ),
               latest,
-            ).copyWith(
-              updatedAt: _nextLmsChange(latest),
-              syncStatus: 'pending',
-            );
+            ).copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending');
           },
         );
         if (mutations.isEmpty) return;
@@ -188,31 +188,78 @@ class EventCommandService {
       } else if (editDraft != null || change != null) {
         if (!_isCurrentOwner(updated)) return;
         _requireWritable();
-        final changedAt = updated.updatedAt;
-        final mutations = await _repository.mergeRestoredEventsAtomically(
-          [updated],
-          resolve: (latest, _) {
-            _requireWritable();
-            if (latest == null || latest.isDeleted) {
-              throw const EventEditTargetGone();
-            }
-            if (!_isCurrentOwner(latest)) return latest;
-            var merged = change?.call(latest) ?? editDraft!.applyTo(latest);
-            if (preserveCategory) {
-              merged = merged.copyWith(
-                category: _resolveStoredCategory(latest.category),
-                colorValue: latest.colorValue,
+        final now = updated.updatedAt;
+        var mutations = const <EventRestoreMutation>[];
+        Future<void> write() async {
+          CalendarEvent? completedDay;
+          late DateTime completedStart;
+          mutations = await _repository.mergeRestoredEventsAtomically(
+            [updated],
+            resolve: (latest, _) {
+              _requireWritable();
+              if (latest == null || latest.isDeleted) {
+                throw const EventEditTargetGone();
+              }
+              if (!_isCurrentOwner(latest)) return latest;
+              // Only an event that did not repeat is edited this way. Its draft
+              // would drop the days the series now leaves out (#1440).
+              if (editDraft != null && latest.recurrence.isRepeating) {
+                throw const EventEditTargetGone();
+              }
+              var merged = change?.call(latest) ?? editDraft!.applyTo(latest);
+              if (preserveCategory) {
+                merged = merged.copyWith(
+                  category: _resolveStoredCategory(latest.category),
+                  colorValue: latest.colorValue,
+                );
+              }
+              final split = splitCompletedDay(latest, merged);
+              if (split != null) {
+                merged = split.series;
+                completedDay = split.completed;
+                completedStart = latest.startAt;
+              }
+              return merged.copyWith(
+                updatedAt: _nextChange(latest),
+                syncStatus: 'pending',
               );
-            }
-            return merged.copyWith(updatedAt: changedAt, syncStatus: 'pending');
-          },
-        );
+            },
+          );
+          final done = completedDay;
+          if (done == null) return;
+          // Stored the way completing one occurrence stores it. The ID holds the
+          // start that was completed: another device can give the same event
+          // another time, and both must write the same row.
+          final id = await _completionId(done.id, completedStart, next: true);
+          await _settingsRepository.stageEventFollowUp(
+            id,
+            _uuid.v4(),
+            done.reminderMinutesBeforeList,
+          );
+          _requireWritable();
+          await _repository.save(
+            done
+                .copyWith(
+                  id: id,
+                  createdAt: now,
+                  updatedAt: now,
+                  syncStatus: 'pending',
+                )
+                .normalizeAllDayBounds(),
+          );
+        }
+
+        // Only a draft that repeats can add the completed day's row.
+        editDraft?.recurrence.isRepeating ?? false
+            ? await _inTransaction(write)
+            : await write();
         if (mutations.isEmpty) return;
         existing = mutations.single.previous;
         updated = mutations.single.current;
       } else {
         if (!_isCurrentOwner(updated)) return;
         _requireWritable();
+        updated = updated.copyWith(updatedAt: _nextChange(existing));
         await _repository.save(updated);
       }
     } on Object catch (error) {
@@ -232,7 +279,9 @@ class EventCommandService {
     // From here the write succeeded: failures must not keep the draft in the
     // input or invite another create with a fresh ID.
     final followUpWatch = Stopwatch()..start();
-    final succeeded = await retryPendingFollowUps(allowImmediate: true);
+    final succeeded = await retryPendingFollowUps(
+      allowImmediate: _remindsAnew(existing, updated),
+    );
     unawaited(
       _analytics
           .record(
@@ -249,6 +298,22 @@ class EventCommandService {
     );
   }
 
+  /// Whether a save may show a reminder that is already due right away: a new
+  /// event, or one whose times or reminders changed. A new title or memo is no
+  /// reason to remind again (#1502).
+  static bool _remindsAnew(CalendarEvent? existing, CalendarEvent updated) =>
+      existing == null ||
+      existing.isDeleted ||
+      existing.startAt != updated.startAt ||
+      existing.allDay != updated.allDay ||
+      existing.recurrence.frequency != updated.recurrence.frequency ||
+      existing.recurrence.interval != updated.recurrence.interval ||
+      existing.recurrence.detailsJson != updated.recurrence.detailsJson ||
+      !setEquals(
+        existing.reminderMinutesBeforeList.toSet(),
+        updated.reminderMinutesBeforeList.toSet(),
+      );
+
   Future<bool> retryPendingFollowUps({
     bool allowImmediate = false,
   }) => _serializeRecurringEffects(() async {
@@ -263,6 +328,9 @@ class EventCommandService {
 
     await attempt(() async {
       final entries = _settingsRepository.pendingEventFollowUps();
+      final tokens = <String, String>{};
+      final shared = <String, Set<String>>{};
+      final failedIds = <String>{};
       for (final entry in entries.entries) {
         var entryFailed = false;
         Future<void> run(Future<void> Function() effect) async {
@@ -293,11 +361,9 @@ class EventCommandService {
                 return;
               }
               await effect();
-              await _settingsRepository.completeEventFollowUpStage(
-                entry.key,
-                token,
-                name,
-              );
+              await _settingsRepository.completeEventFollowUpStages({
+                entry.key: token,
+              }, name);
             });
           }
 
@@ -345,18 +411,47 @@ class EventCommandService {
               await _syncService.queueEventUpsert(event);
             }
           });
-          await stage('briefing', _rescheduleMorningBriefingIfNeeded);
-          await stage('widgets', () async {
-            await _onEventsChanged?.call();
-          });
-          if (!entryFailed && (event == null || _isCurrentOwner(event))) {
-            await _settingsRepository.acknowledgeEventFollowUp(
-              entry.key,
-              token,
-            );
+          if (event != null && !_isCurrentOwner(event)) return;
+          tokens[entry.key] = token;
+          for (final name in stages) {
+            (shared[name] ??= {}).add(entry.key);
           }
         });
-        failed = failed || entryFailed;
+        if (entryFailed) failedIds.add(entry.key);
+      }
+
+      // The briefing and the widgets are rebuilt as a whole, so all entries
+      // share one run of each (#1352).
+      Future<void> sharedStage(
+        String name,
+        Future<void> Function() effect,
+      ) async {
+        final done = <String, String>{};
+        try {
+          for (final id in shared[name] ?? const <String>{}) {
+            final latest = await _repository.findById(id);
+            if (latest != null && !_isCurrentOwner(latest)) {
+              failedIds.add(id);
+            } else {
+              done[id] = tokens[id]!;
+            }
+          }
+          if (done.isEmpty) return;
+          await effect();
+          await _settingsRepository.completeEventFollowUpStages(done, name);
+        } on Object {
+          failedIds.addAll(shared[name]!);
+        }
+      }
+
+      await sharedStage('briefing', _rescheduleMorningBriefingIfNeeded);
+      await sharedStage('widgets', () async {
+        await _onEventsChanged?.call();
+      });
+      failed = failedIds.isNotEmpty;
+      tokens.removeWhere((id, _) => failedIds.contains(id));
+      if (tokens.isNotEmpty) {
+        await _settingsRepository.acknowledgeEventFollowUps(tokens);
       }
     });
     if (failed) {
@@ -422,7 +517,7 @@ class EventCommandService {
     required RecurringMoveScope scope,
     EventDraft? draft,
   }) async {
-    final now = _clock.now();
+    late DateTime now;
     // Stable across retries/restarts; only one split may consume this occurrence.
     final movedId = recurrenceMoveEventId(occurrence.id, occurrence.startAt);
     final deviceId = await _settingsRepository.deviceId();
@@ -435,13 +530,19 @@ class EventCommandService {
       clearOccurrenceId: true,
     );
     _requireWritable();
-    await _repository.mergeRestoredEventsAtomically(
+    var staged = false;
+    Future<void> commit() => _repository.mergeRestoredEventsAtomically(
       [occurrence, placeholder],
       resolve: (latest, incoming) {
         _requireWritable();
         if (incoming.id == occurrence.id) {
+          if (latest != null && latest.isDeleted && _isCurrentOwner(latest)) {
+            // Moving the last occurrences away deletes the series (#1347), so
+            // a retry finds it deleted; the detached row resolves it below.
+            source = savedSource = latest;
+            return latest;
+          }
           if (latest == null ||
-              latest.isDeleted ||
               !calendarEventCanMove(latest) ||
               !_isCurrentOwner(latest) ||
               !latest.recurrence.isRepeating) {
@@ -458,31 +559,44 @@ class EventCommandService {
             occurrence.startAt.month,
             occurrence.startAt.day,
           );
+          final excluded = {...latest.recurrence.excludedDates, day}.toList()
+            ..sort();
           final goesOn = draft?.recurrence.isRepeating ?? true;
-          final rule = scope == RecurringMoveScope.onlyThis
-              ? latest.recurrence.copyWith(
-                  excludedDates: {
-                    ...latest.recurrence.excludedDates,
-                    day,
-                  }.toList()..sort(),
+          // The excluded day hides nothing after the end. It tells the sync
+          // that a new series went on from here; a deletion or an edit to a
+          // single event leaves no such day.
+          final marked = scope == RecurringMoveScope.onlyThis || goesOn
+              ? latest.copyWith(
+                  recurrence: latest.recurrence.copyWith(
+                    excludedDates: excluded,
+                  ),
                 )
-              : latest.recurrence.copyWith(
-                  until: DateTime(day.year, day.month, day.day - 1),
-                  clearCount: true,
-                  // Hides nothing after the end. It tells the sync that a new
-                  // series went on from here; a deletion or an edit to a single
-                  // event leaves no such day.
-                  excludedDates: {
-                    ...latest.recurrence.excludedDates,
-                    if (goesOn) day,
-                  }.toList()..sort(),
+              : latest;
+          final kept = scope == RecurringMoveScope.onlyThis
+              ? marked
+              : recurringSeriesBefore(marked, occurrence.startAt);
+          if (kept == null && !staged) {
+            // Changed since it was read below; its cleanup is not journaled.
+            throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+          }
+          // One time for both events: the sync tells by it that this change made
+          // the detached one.
+          now = _nextChange(latest);
+          // The tombstone has the end as well: the sync tells by it that a new
+          // event took the place of the series.
+          return savedSource = kept == null
+              ? endingRecurringSeriesBefore(
+                  marked,
+                  occurrence.startAt,
+                ).copyWith(
+                  deletedAt: now,
+                  updatedAt: now,
+                  syncStatus: 'pending_delete',
+                )
+              : kept.copyWith(
+                  updatedAt: now,
+                  syncStatus: 'pending',
                 );
-          savedSource = latest.copyWith(
-            recurrence: rule,
-            updatedAt: now,
-            syncStatus: 'pending',
-          );
-          return savedSource!;
         }
         if (latest != null) {
           if (available ||
@@ -534,12 +648,48 @@ class EventCommandService {
         return moved!;
       },
     );
+    final stored = scope == RecurringMoveScope.future
+        ? await _repository.findById(occurrence.id)
+        : null;
+    if (stored != null &&
+        !stored.isDeleted &&
+        stored.recurrence.isRepeating &&
+        _isCurrentOwner(stored) &&
+        recurringSeriesBefore(stored, occurrence.startAt) == null) {
+      // The series goes away. Journal its cleanup before the write, serialized
+      // with replay, as delete does.
+      await _serializeRecurringEffects(() async {
+        await _settingsRepository.stageEventFollowUp(
+          stored.id,
+          _uuid.v4(),
+          stored.reminderMinutesBeforeList,
+        );
+        staged = true;
+        await commit();
+      });
+    } else {
+      await commit();
+    }
     // All local writes have committed. Attempt independent effects even when one
     // fails; pending DB rows remain available to the normal sync/startup recovery.
-    return _finishRecurringChange(
-      [savedSource!, moved!],
+    final sourceDeleted = savedSource!.isDeleted;
+    var cleaned = true;
+    if (sourceDeleted) {
+      // The same recoverable cleanup as delete: reminder, alarm, tombstone.
+      try {
+        cleaned = await retryPendingFollowUps();
+      } on Object {
+        cleaned = false;
+      }
+    }
+    final result = await _finishRecurringChange(
+      [if (!sourceDeleted) savedSource!, moved!],
       moved!,
       previous: source,
+    );
+    return RecurringMoveResult(
+      result.event,
+      followUpFailed: result.followUpFailed || !cleaned,
     );
   }
 
@@ -612,7 +762,7 @@ class EventCommandService {
           occurrence: occurrence,
           draft: draft,
           scope: scope,
-        ).copyWith(updatedAt: _clock.now(), syncStatus: 'pending');
+        ).copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending');
         return saved!;
       },
     );
@@ -653,7 +803,7 @@ class EventCommandService {
       }
       var updated = source.copyWith(
         completed: completed,
-        updatedAt: _clock.now(),
+        updatedAt: _nextChange(source),
         syncStatus: 'pending',
       );
       _requireWritable();
@@ -676,7 +826,7 @@ class EventCommandService {
             }
             return latest.copyWith(
               completed: completed,
-              updatedAt: _clock.now(),
+              updatedAt: _nextChange(latest),
               syncStatus: 'pending',
             );
           }
@@ -687,7 +837,7 @@ class EventCommandService {
           return latest.copyWith(
             completed: completed,
             lms: latest.lms?.copyWith(manuallyCompleted: completed),
-            updatedAt: _nextLmsChange(latest),
+            updatedAt: _nextChange(latest),
             syncStatus: 'pending',
           );
         },
@@ -771,7 +921,7 @@ class EventCommandService {
                         occurrenceDay,
                       }.toList()..sort(),
                     ),
-                    updatedAt: now,
+                    updatedAt: _nextChange(latest),
                     syncStatus: 'pending',
                   )
                 : latest;
@@ -783,7 +933,7 @@ class EventCommandService {
             }
             detachedOccurrence = latest.copyWith(
               completed: completed,
-              updatedAt: now,
+              updatedAt: _nextChange(latest),
               syncStatus: 'pending',
             );
           } else {
@@ -872,6 +1022,7 @@ class EventCommandService {
     // that was already saved: its reminder, alarm and upload still complete.
     bool writable() => !(_blocked?.call() ?? false) && current();
     final importedIds = <String>{};
+    final saved = <CalendarEvent>[];
     for (final event in events) {
       if (!writable()) break;
       CalendarEvent imported;
@@ -891,7 +1042,7 @@ class EventCommandService {
               return latest;
             }
             decided = result
-                .copyWith(updatedAt: _clock.now(), syncStatus: 'pending')
+                .copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending')
                 .normalizeAllDayBounds();
             return decided!;
           }
@@ -918,7 +1069,10 @@ class EventCommandService {
           if (!writable()) break;
           if (prepared == null) continue;
           imported = prepared
-              .copyWith(updatedAt: _clock.now(), syncStatus: 'pending')
+              .copyWith(
+                updatedAt: _nextChange(await _repository.findById(prepared.id)),
+                syncStatus: 'pending',
+              )
               .normalizeAllDayBounds();
           if (imported.lms == null) {
             await _repository.save(imported);
@@ -986,7 +1140,7 @@ class EventCommandService {
                               ? latest.completed
                               : source.lms?.sourceCompleted ?? latest.completed,
                           createdAt: latest.createdAt,
-                          updatedAt: _nextLmsChange(latest),
+                          updatedAt: _nextChange(latest),
                           syncStatus: 'pending',
                         );
                 return imported;
@@ -999,38 +1153,20 @@ class EventCommandService {
       }
 
       importedIds.add(imported.id);
+      saved.add(imported);
       if (!current()) break;
-      if (imported.isDeleted || !_isCurrentOwner(imported)) continue;
-      try {
-        if (imported.lms != null && imported.completed) {
-          await _notificationService.cancelEventReminder(
-            imported.id,
-            reminderMinutesBeforeList: imported.reminderMinutesBeforeList,
-          );
-        } else {
-          await _notificationService.scheduleEventReminder(imported);
+    }
+
+    // One batch once every event is stored: planning the reminders reads the
+    // whole event list, which is then shared and already holds all of them.
+    if (saved.isNotEmpty) {
+      await runNotificationReconciliation(() async {
+        for (final event in saved) {
+          if (!current()) break;
+          if (event.isDeleted || !_isCurrentOwner(event)) continue;
+          if (!await _followUpImported(event.id, current)) break;
         }
-      } on Object {
-        // Import must preserve the event even if notification scheduling fails.
-      }
-      if (!current()) break;
-      if (!_isCurrentOwner(imported)) break;
-      try {
-        if (imported.lms != null && imported.completed) {
-          await _alarmService.cancelEventAlarm(imported.id);
-        } else {
-          await _alarmService.scheduleEventAlarm(imported);
-        }
-      } on Object {
-        // Imported events do not enable alarms by default; keep this best-effort.
-      }
-      if (!current()) break;
-      if (!_isCurrentOwner(imported)) break;
-      try {
-        await _syncService.queueEventUpsert(imported);
-      } on Object {
-        // The pending sync status lets a later lifecycle sync retry the upload.
-      }
+      });
     }
 
     if (importedIds.isNotEmpty && (isCurrent == null || isCurrent())) {
@@ -1038,6 +1174,53 @@ class EventCommandService {
       if (isCurrent == null || isCurrent()) await _refreshWidgets();
     }
     return importedIds;
+  }
+
+  /// Reminder, alarm and upload of one imported event, from its row as it is
+  /// now: the event may have been edited, completed or deleted while the ones
+  /// before it were handled. False when the account or session changed.
+  Future<bool> _followUpImported(String id, bool Function() current) async {
+    Future<CalendarEvent?> read() async {
+      final event = await _repository.findById(id);
+      return event == null || event.isDeleted ? null : event;
+    }
+
+    bool valid(CalendarEvent event) => current() && _isCurrentOwner(event);
+
+    var event = await read();
+    if (event == null) return current();
+    if (!valid(event)) return false;
+    try {
+      if (event.lms != null && event.completed) {
+        await _notificationService.cancelEventReminder(
+          event.id,
+          reminderMinutesBeforeList: event.reminderMinutesBeforeList,
+        );
+      } else {
+        await _notificationService.scheduleEventReminder(event);
+      }
+    } on Object {
+      // Import must preserve the event even if notification scheduling fails.
+    }
+    event = await read();
+    if (event == null) return current();
+    if (!valid(event)) return false;
+    try {
+      if (event.lms != null && event.completed) {
+        await _alarmService.cancelEventAlarm(event.id);
+      } else {
+        await _alarmService.scheduleEventAlarm(event);
+      }
+    } on Object {
+      // Imported events do not enable alarms by default; keep this best-effort.
+    }
+    if (!valid(event)) return false;
+    try {
+      await _syncService.queueEventUpsert(event);
+    } on Object {
+      // The pending sync status lets a later lifecycle sync retry the upload.
+    }
+    return true;
   }
 
   Future<void> delete(String eventId, {bool Function()? isCurrent}) async {
@@ -1362,13 +1545,8 @@ class EventCommandService {
     _settingsRepository.dailyAccount()?.googleAccount?.email,
   );
 
-  DateTime _nextLmsChange(CalendarEvent latest) {
-    final now = _clock.now();
-    final previous = eventChangedAt(latest);
-    return now.isAfter(previous)
-        ? now
-        : previous.add(const Duration(microseconds: 1));
-  }
+  DateTime _nextChange(CalendarEvent? latest) =>
+      nextEventChange(latest, _clock.now());
 
   CalendarEvent _withLmsSource(CalendarEvent personal, CalendarEvent source) =>
       personal.copyWith(

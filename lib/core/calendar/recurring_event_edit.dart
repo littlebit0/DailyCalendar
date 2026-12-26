@@ -1,9 +1,101 @@
+import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_draft.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import 'calendar_event_movement.dart';
 
 enum RecurringEditScope { onlyThis, future, all }
+
+/// [series] ending the day before [occurrenceStart], or null when that leaves no
+/// occurrence: it was the first one, or every earlier one is excluded. Such a
+/// row must be deleted, not kept (#882, #1347).
+CalendarEvent? recurringSeriesBefore(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) {
+  final ended = endingRecurringSeriesBefore(series, occurrenceStart);
+  return seriesHasOccurrence(ended) ? ended : null;
+}
+
+/// [series] ending the day before [occurrenceStart], even if none is left.
+CalendarEvent endingRecurringSeriesBefore(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) => series.copyWith(
+  recurrence: series.recurrence.copyWith(
+    // A calendar day earlier, not 24 hours: the day before may have 23 hours.
+    until: DateTime(
+      occurrenceStart.year,
+      occurrenceStart.month,
+      occurrenceStart.day - 1,
+    ),
+    clearCount: true,
+  ),
+);
+
+/// Whether [series] still has a date that is not excluded.
+bool seriesHasOccurrence(CalendarEvent series) {
+  final rule = series.recurrence;
+  if (rule.count == null && rule.until == null) return true;
+  // One date more than there are exclusions settles it, however long the
+  // series is.
+  final enough = rule.excludedDates.length + 1;
+  final first = rule.count != null && rule.count! <= enough
+      ? series
+      : series.copyWith(recurrence: rule.copyWith(count: enough));
+  final expander = RecurrenceExpander();
+  const instant = Duration(microseconds: 1);
+  return expander
+      .expand(
+        first,
+        first.startAt.subtract(instant),
+        expander.lastPlannedEnd(first).add(instant),
+      )
+      .isNotEmpty;
+}
+
+/// Splits [edited] when it makes the completed single event [latest] repeat:
+/// only the day that was done stays completed, and the series starts open
+/// (#1440). Otherwise, or when the series would have no other occurrence, null.
+///
+/// The done day keeps the edited content, unless the edit moved the event to
+/// another day: then what was done stays on its own day, unchanged.
+({CalendarEvent series, CalendarEvent completed})? splitCompletedDay(
+  CalendarEvent latest,
+  CalendarEvent edited,
+) {
+  if (!latest.completed ||
+      latest.recurrence.isRepeating ||
+      !edited.recurrence.isRepeating) {
+    return null;
+  }
+  final day = DateTime(
+    latest.startAt.year,
+    latest.startAt.month,
+    latest.startAt.day,
+  );
+  final expander = RecurrenceExpander();
+  var series = edited.normalizeAllDayBounds().copyWith(completed: false);
+  final repeatsThatDay = expander
+      .expand(series, day, shiftCalendarDateByDays(day, 1))
+      .any((occurrence) => !occurrence.startAt.isBefore(day));
+  if (repeatsThatDay) {
+    series = series.copyWith(
+      recurrence: series.recurrence.copyWith(
+        excludedDates: {...series.recurrence.excludedDates, day}.toList()
+          ..sort(),
+      ),
+    );
+  }
+  if (!seriesHasOccurrence(series)) return null;
+  final sameDay = calendarDayDifference(edited.startAt, latest.startAt) == 0;
+  return (
+    series: series,
+    completed: (sameDay ? edited : latest).copyWith(
+      recurrence: const RecurrenceRule(),
+    ),
+  );
+}
 
 /// Translate an occurrence-based editor into a series-based storage operation.
 /// The latest stored series owns exclusions; the editor cannot erase them.

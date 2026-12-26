@@ -786,11 +786,37 @@ private final class DailyNativeNotifications {
       switch call.method {
       case "cancelPending":
         cancelPending(call, result)
+      case "cancelReminders":
+        cancelReminders(result)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
   }
+
+  /// Removes every event and briefing notification, delivered ones included.
+  private static func cancelReminders(_ result: @escaping FlutterResult) {
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { pending in
+      center.getDeliveredNotifications { delivered in
+        center.removePendingNotificationRequests(
+          withIdentifiers: reminderIdentifiers(pending.map(\.identifier))
+        )
+        center.removeDeliveredNotifications(
+          withIdentifiers: reminderIdentifiers(delivered.map(\.request.identifier))
+        )
+        DispatchQueue.main.async { result(nil) }
+      }
+    }
+  }
+
+  // BEGIN REMINDER IDENTIFIERS
+  /// Event and briefing requests are named by a whole number. Wallpaper results
+  /// and event alarms have names of their own and stay (#1573).
+  static func reminderIdentifiers(_ identifiers: [String]) -> [String] {
+    identifiers.filter { Int32($0) != nil }
+  }
+  // END REMINDER IDENTIFIERS
 
   private static func cancelPending(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],
@@ -909,6 +935,26 @@ struct DailyAlarmPlan {
     stale.forEach(cancel)
     store(scheduled)
     return scheduled
+  }
+}
+
+/// What the app remembers about the alarms it scheduled.
+enum DailyAlarmRecords {
+  static let idsPrefix = "daily.alarm.ids."
+  static let fingerprintPrefix = "daily.alarm.source."
+
+  /// Cancels [alarms] and then removes every record (#1424). The records stay
+  /// while an alarm is left, so it can still be found and cancelled.
+  static func cancelAll(_ alarms: [UUID], cancel: (UUID) throws -> Void, in defaults: UserDefaults) {
+    var cancelled = true
+    for id in alarms {
+      do { try cancel(id) } catch { cancelled = false }
+    }
+    guard cancelled else { return }
+    for key in defaults.dictionaryRepresentation().keys
+    where key.hasPrefix(idsPrefix) || key.hasPrefix(fingerprintPrefix) {
+      defaults.removeObject(forKey: key)
+    }
   }
 }
 
@@ -1090,9 +1136,9 @@ private final class DailyAlarmKit {
     return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 
-  private static func fingerprintKey(_ id: UUID) -> String { "daily.alarm.source.\(id.uuidString)" }
+  private static func fingerprintKey(_ id: UUID) -> String { DailyAlarmRecords.fingerprintPrefix + id.uuidString }
 
-  private static func idsKey(_ eventID: String) -> String { "daily.alarm.ids.\(eventID)" }
+  private static func idsKey(_ eventID: String) -> String { DailyAlarmRecords.idsPrefix + eventID }
 
   /// The per-time alarm IDs of an event (the legacy event-id UUID is implied).
   private static func storedIDs(for eventID: String) -> Set<UUID> {
@@ -1133,9 +1179,11 @@ private final class DailyAlarmKit {
       return
     }
     do {
-      for alarm in try AlarmManager.shared.alarms {
-        try? AlarmManager.shared.cancel(id: alarm.id)
-      }
+      DailyAlarmRecords.cancelAll(
+        try AlarmManager.shared.alarms.map(\.id),
+        cancel: { try AlarmManager.shared.cancel(id: $0) },
+        in: .standard
+      )
       result(nil)
     } catch {
       result(FlutterError(code: "alarm_cancel_failed", message: error.localizedDescription, details: nil))

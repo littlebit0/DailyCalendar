@@ -122,10 +122,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   final _bottomBarKey = GlobalKey();
-  final _daySheetSurfaceKey = GlobalKey();
+
+  /// The open day sheet's own key; a sheet that is still closing keeps its old
+  /// one.
+  var _daySheetSurfaceKey = GlobalKey();
   final _calendarDragSurfaceKey = GlobalKey();
   final _eventSidebarSurfaceKey = GlobalKey();
-  final _daySheetScrollController = DraggableScrollableController();
   final _daySheetRevealsCalendar = ValueNotifier(false);
   final _aiOpen = ValueNotifier(false);
   final _bottomBarUiState = ValueNotifier(const _BottomBarUiState());
@@ -182,7 +184,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _eventDragEdgeTimer?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
-    _daySheetScrollController.dispose();
     _daySheetRevealsCalendar.dispose();
     _aiOpen.dispose();
     _bottomBarUiState.dispose();
@@ -660,7 +661,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
 
   void _setEventDragVisualActive(bool value) {
     if (!mounted) return;
-    if (!value) {
+    // A slow save can end while the next event is being dragged.
+    if (!value && activeCalendarEventDrag.value == null) {
       activeCalendarEventDragFeedbackSpec.value =
           const CalendarEventDragFeedbackSpec.source();
     }
@@ -681,6 +683,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       return;
     }
     final position = renderObject.globalToLocal(globalPosition);
+    // The event sidebar covers the page's right edge, so the calendar's own
+    // edges turn the period.
+    final surface = _calendarDragSurfaceKey.currentContext?.findRenderObject();
+    final calendar = surface is RenderBox && surface.hasSize
+        ? surface.localToGlobal(Offset.zero, ancestor: renderObject) &
+              surface.size
+        : Offset.zero & renderObject.size;
     final viewMode = ref.read(calendarViewModeProvider);
     final settings = ref.read(appSettingsProvider);
     final vertical =
@@ -695,9 +704,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
               : position.dy >= renderObject.size.height - threshold
               ? 1
               : null
-        : position.dx <= threshold
+        : position.dx <= calendar.left + threshold
         ? -1
-        : position.dx >= renderObject.size.width - threshold
+        : position.dx >= calendar.right - threshold
         ? 1
         : null;
     _setEventDragEdgeDirection(direction);
@@ -746,7 +755,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       _setActiveDragFeedbackSpec(const CalendarEventDragFeedbackSpec.source());
       return;
     }
-    _handleEventDragGlobalPosition(globalPosition);
 
     final sidebarRenderObject = _eventSidebarSurfaceKey.currentContext
         ?.findRenderObject();
@@ -755,6 +763,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
           sidebarRenderObject.localToGlobal(Offset.zero) &
           sidebarRenderObject.size;
       if (sidebarBounds.contains(globalPosition)) {
+        // Reordering the list must not turn the calendar beside it.
+        _cancelEventDragEdgeNavigation();
         final event = activeCalendarEventDrag.value?.event;
         _setActiveDragFeedbackSpec(
           CalendarEventDragFeedbackSpec.target(
@@ -769,6 +779,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         return;
       }
     }
+    _handleEventDragGlobalPosition(globalPosition);
 
     final renderObject = _calendarDragSurfaceKey.currentContext
         ?.findRenderObject();
@@ -965,14 +976,24 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                 .read(visibleEventRepositoryProvider)
                 .search(query)
                 .then<List<CalendarEvent>?>(
-                  (events) => events
-                      .where(ref.read(lmsControllerProvider).isEventVisible)
-                      .toList(),
+                  (events) => _searchResultsByDate(
+                    events.where(
+                      ref.read(lmsControllerProvider).isEventVisible,
+                    ),
+                  ),
                   // Handled here so a failure is shown instead of reported as an
                   // unhandled error; the panel offers a retry.
                   onError: (Object _) => null,
                 );
     });
+  }
+
+  /// A series is listed, sorted and opened at its next occurrence.
+  List<CalendarEvent> _searchResultsByDate(Iterable<CalendarEvent> events) {
+    final expander = RecurrenceExpander();
+    final now = DateTime.now();
+    return [for (final event in events) expander.atNextOccurrence(event, now)]
+      ..sort((a, b) => b.startAt.compareTo(a.startAt));
   }
 
   void _selectSearchResult(CalendarEvent event) {
@@ -1526,12 +1547,18 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     // The sheet owns its displayed date so swipes can move it without
     // reopening, while drag edge navigation only moves the background range.
     final sheetDate = ValueNotifier(date);
+    // The previous sheet stays attached to its own while it animates away.
+    final sizeController = DraggableScrollableController();
+    final surfaceKey = _daySheetSurfaceKey = GlobalKey();
     final platform = Theme.of(context).platform;
     final dragDismiss =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final controller = scaffold.showBottomSheet(
-      (_) => SafeArea(
-        top: false,
+      (_) => _DaySheetScope(
+        onDispose: () {
+          sizeController.dispose();
+          sheetDate.dispose();
+        },
         child: ValueListenableBuilder<bool>(
           valueListenable: _daySheetRevealsCalendar,
           builder: (context, revealed, child) => IgnorePointer(
@@ -1549,8 +1576,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                       factor +
                       (1 - factor) *
                           (_daySheetReturnHandleHeight /
-                                  (_daySheetScrollController.isAttached
-                                      ? _daySheetScrollController.pixels
+                                  (sizeController.isAttached
+                                      ? sizeController.pixels
                                       : _daySheetReturnHandleHeight))
                               .clamp(0.0, 1.0),
                   child: child,
@@ -1559,11 +1586,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
             ),
           ),
           child: DaySheetDragDismissListener(
-            controller: _daySheetScrollController,
+            controller: sizeController,
             smallestStage: 0.4,
             isSuspended: () => !dragDismiss || _eventDragActive,
             child: DraggableScrollableSheet(
-              controller: _daySheetScrollController,
+              controller: sizeController,
               expand: false,
               initialChildSize: 0.68,
               // Touch platforms close by dragging below the smallest stage.
@@ -1578,7 +1605,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                   enabled: () => !_eventDragActive,
                   onDayDelta: (delta) => _shiftDaySheetDate(sheetDate, delta),
                   child: EventDetailsPanel(
-                    key: _daySheetSurfaceKey,
+                    key: surfaceKey,
                     date: shownDate,
                     // Opening events belong to the opening date only; other dates
                     // wait for their own live query instead of showing stale items.
@@ -1589,8 +1616,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     scrollController: scrollController,
                     scrollPhysics: DaySheetScrollPhysics(
                       isCollapsed: () =>
-                          _daySheetScrollController.isAttached &&
-                          _daySheetScrollController.size <= 0.4001,
+                          sizeController.isAttached &&
+                          sizeController.size <= 0.4001,
                     ),
                     onEventDropped: (drag, targetDate, targetIndex) =>
                         _handleCalendarEventDrop(
@@ -1626,7 +1653,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       _daySheetRevealsCalendar.value = false;
     });
     await controller.closed;
-    sheetDate.dispose();
     if (mounted && identical(_daySheetController, controller)) {
       setState(() {
         _daySheetController = null;
@@ -1676,6 +1702,30 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         );
     }
   }
+}
+
+/// Owns what one day sheet uses until it has animated away, which is later than
+/// [PersistentBottomSheetController.closed].
+class _DaySheetScope extends StatefulWidget {
+  const _DaySheetScope({required this.onDispose, required this.child});
+
+  final VoidCallback onDispose;
+  final Widget child;
+
+  @override
+  State<_DaySheetScope> createState() => _DaySheetScopeState();
+}
+
+class _DaySheetScopeState extends State<_DaySheetScope> {
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SafeArea(top: false, child: widget.child);
 }
 
 /// Moves the day schedule sheet one day per horizontal swipe: left swipe goes
@@ -4983,14 +5033,18 @@ Future<List<CalendarEvent>?> _calendarDropRangeEvents(
   if (!context.mounted) {
     return null;
   }
-  // Lists show lecture-mode rows; include them so the drop index matches.
+  // Lists show lecture-mode rows and only the searched events; match both so
+  // the drop index counts the rows the user saw.
+  final searchQuery = ref.read(calendarSearchQueryProvider);
   return withLectureModeChanges(
     context,
     ref.read(timetableStoreProvider),
-    lectureModeChangesShown(settings, ref.read(calendarSearchQueryProvider))
-        ? [targetDate]
-        : const [],
-    _filterVisibleEvents([...storedEvents, ...holidayEvents], settings, ''),
+    lectureModeChangesShown(settings, searchQuery) ? [targetDate] : const [],
+    _filterVisibleEvents(
+      [...storedEvents, ...holidayEvents],
+      settings,
+      searchQuery,
+    ),
   );
 }
 
@@ -5000,7 +5054,9 @@ Future<void> _handleCalendarEventTimeDrop(
   CalendarEvent event,
   DateTime targetStart,
 ) async {
-  if (!calendarEventCanMove(event) || event.allDay) {
+  if (!calendarEventCanMove(event) ||
+      event.allDay ||
+      event.startAt == targetStart) {
     return;
   }
   if (blockedByRequiredUpdate(context, ref)) return;
@@ -5036,40 +5092,37 @@ Future<void> _handleCalendarEventTimeDrop(
     return;
   }
 
-  var movedEvent = event;
-  if (event.startAt != targetStart) {
-    if (event.isRecurring) {
-      final scope = await _showCalendarRecurringDragScopeDialog(context);
-      if (scope == null || !context.mounted) {
-        return;
-      }
-      if (updateRequired(ref)) {
-        if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
-      }
-      final result = await _saveCalendarDrop(
-        ref,
-        () =>
-            _moveRecurringCalendarEventToStart(ref, event, targetStart, scope),
-      );
-      if (result == null) {
-        return;
-      }
-      movedEvent = result;
-    } else {
-      final commands = ref.read(eventCommandServiceProvider);
-      final result = await _saveCalendarDrop(
-        ref,
-        () => commands.moveEvent(
-          event,
-          (latest) => shiftCalendarEventToStart(latest, targetStart),
-        ),
-      );
-      if (result == null) {
-        return;
-      }
-      movedEvent = result;
+  final CalendarEvent movedEvent;
+  if (event.isRecurring) {
+    final scope = await _showCalendarRecurringDragScopeDialog(context);
+    if (scope == null || !context.mounted) {
+      return;
     }
+    if (updateRequired(ref)) {
+      if (context.mounted) showUpdateRequiredNotice(context, ref);
+      return;
+    }
+    final result = await _saveCalendarDrop(
+      ref,
+      () => _moveRecurringCalendarEventToStart(ref, event, targetStart, scope),
+    );
+    if (result == null) {
+      return;
+    }
+    movedEvent = result;
+  } else {
+    final commands = ref.read(eventCommandServiceProvider);
+    final result = await _saveCalendarDrop(
+      ref,
+      () => commands.moveEvent(
+        event,
+        (latest) => shiftCalendarEventToStart(latest, targetStart),
+      ),
+    );
+    if (result == null) {
+      return;
+    }
+    movedEvent = result;
   }
 
   final existingTarget =
@@ -5095,6 +5148,8 @@ Future<void> _handleCalendarEventTimeDrop(
     movedEvent: movedEvent,
     visibleEvents: visibleEvents,
     settings: settings,
+    // Dragging to a time is not choosing an order for the day.
+    createsTargetOrder: false,
   );
 }
 
@@ -5180,6 +5235,7 @@ Future<void> _saveCalendarManualOrderAfterDrop(
   required CalendarEvent movedEvent,
   required List<CalendarEvent> visibleEvents,
   required AppSettings settings,
+  bool createsTargetOrder = true,
 }) async {
   final sourceKey = calendarDateKey(sourceDate);
   final targetKey = calendarDateKey(targetDate);
@@ -5195,55 +5251,72 @@ Future<void> _saveCalendarManualOrderAfterDrop(
   final now = DateTime.now();
 
   // A multi-day event can still cover the day it was dragged from; that day's
-  // order is then left alone.
-  if (sourceKey != targetKey &&
+  // order is then left alone. Without a stored order the day keeps following
+  // the default sort.
+  final sourceOrder = manualOrders[sourceKey]?.eventKeys;
+  if (sourceOrder != null &&
+      sourceKey != targetKey &&
       !calendarEventListedOnDay(
         movedEvent,
         sourceDate,
         calendarDayAfter(sourceDate, 1),
       )) {
-    final sourceEvents = _eventsForDay(visibleEvents, sourceDate)
-        .where(
-          (candidate) =>
-              calendarEventOrderKey(candidate) != originalOrderKey &&
-              candidate.id != originalEvent.id,
-        )
-        .toList();
     manualOrders[sourceKey] = CalendarManualEventOrder(
-      eventKeys: _storedOrderKeys(sourceEvents),
+      eventKeys: [
+        for (final key in sourceOrder)
+          if (key != originalOrderKey) key,
+      ],
       updatedAt: now,
       deviceId: deviceId,
     );
   }
 
-  final existingTarget = _eventsForDay(visibleEvents, targetDate)
-      .where(
-        (candidate) =>
-            calendarEventOrderKey(candidate) != originalOrderKey &&
-            calendarEventOrderKey(candidate) != movedOrderKey &&
-            candidate.id != originalEvent.id,
-      )
-      .toList();
-  final sortedTarget = sortedCalendarEvents(
-    existingTarget,
-    priority: settings.calendarEventSortPriority,
-    categoryOrder: categoryOrder,
-    manualOrder:
-        settings.calendarManualEventOrders[targetKey]?.eventKeys ??
-        const <String>[],
-  );
-  final insertionIndex = calendarEventInsertionIndex(
-    sortedTarget,
-    movedEvent,
-    targetIndex,
-  );
-  sortedTarget.insert(insertionIndex, movedEvent);
-  manualOrders[targetKey] = CalendarManualEventOrder(
-    eventKeys: _storedOrderKeys(sortedTarget),
-    updatedAt: now,
-    deviceId: deviceId,
-  );
+  final targetOrder = manualOrders[targetKey]?.eventKeys;
+  if (createsTargetOrder || targetOrder != null) {
+    final existingTarget = _eventsForDay(visibleEvents, targetDate)
+        .where(
+          (candidate) =>
+              calendarEventOrderKey(candidate) != originalOrderKey &&
+              calendarEventOrderKey(candidate) != movedOrderKey &&
+              candidate.id != originalEvent.id,
+        )
+        .toList();
+    final sortedTarget = sortedCalendarEvents(
+      existingTarget,
+      priority: settings.calendarEventSortPriority,
+      categoryOrder: categoryOrder,
+      manualOrder: targetOrder ?? const <String>[],
+    );
+    final insertionIndex = calendarEventInsertionIndex(
+      sortedTarget,
+      movedEvent,
+      targetIndex,
+    );
+    sortedTarget.insert(insertionIndex, movedEvent);
+    manualOrders[targetKey] = CalendarManualEventOrder(
+      eventKeys: calendarOrderKeepingHidden(
+        _storedOrderKeys(sortedTarget),
+        // Rows hidden by a category or a search keep their place.
+        previous: [
+          for (final key in targetOrder ?? const <String>[])
+            if (key != originalOrderKey) key,
+        ],
+      ),
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+  }
 
+  if (identical(
+        manualOrders[sourceKey],
+        settings.calendarManualEventOrders[sourceKey],
+      ) &&
+      identical(
+        manualOrders[targetKey],
+        settings.calendarManualEventOrders[targetKey],
+      )) {
+    return;
+  }
   final updatedSettings = settings.copyWith(
     calendarManualEventOrders: manualOrders,
   );

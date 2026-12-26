@@ -10,6 +10,7 @@ import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/twelve_hour_material_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../../core/widgets/close_own_route.dart';
 import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
@@ -97,6 +98,14 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
   late bool _allDay;
+
+  /// Set while the all-day switch hides an end time of midnight, whose stored
+  /// end date is the day after the last day the event covers.
+  var _hidesMidnightEnd = false;
+
+  /// An imported end can lie seconds after the minute the time field shows, so
+  /// 00:00 is then not midnight. Picking a time clears it.
+  var _endHasSeconds = false;
   EventCategory? _category;
   bool _categoryChanged = false;
   late List<int> _reminders;
@@ -142,12 +151,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _startDate = DateTime(sourceDate.year, sourceDate.month, sourceDate.day);
     final initialEndDate = widget.initialEndDate ?? widget.initialDate;
     final sourceEnd = event == null
-        ? DateTime(
-            initialEndDate.year,
-            initialEndDate.month,
-            initialEndDate.day,
-            10,
-          )
+        ? initialEndDate
         : event.allDay
         // Calendar-day steps, not 24 hours, so DST days keep their date.
         ? DateTime(event.endAt.year, event.endAt.month, event.endAt.day - 1)
@@ -156,16 +160,26 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     if (_endDate.isBefore(_startDate)) {
       _endDate = _startDate;
     }
-    _startTime = TimeOfDay.fromDateTime(
-      event?.startAt ??
+    // An all-day event stores no time of day, so turning all-day off starts
+    // from the same hours as a new event.
+    final hasTimes = event != null && !event.allDay;
+    _startTime = hasTimes
+        ? TimeOfDay.fromDateTime(event.startAt)
+        : const TimeOfDay(hour: 9, minute: 0);
+    _endTime = hasTimes
+        ? TimeOfDay.fromDateTime(event.endAt)
+        : const TimeOfDay(hour: 10, minute: 0);
+    _endHasSeconds =
+        hasTimes &&
+        event.endAt.isAfter(
           DateTime(
-            widget.initialDate.year,
-            widget.initialDate.month,
-            widget.initialDate.day,
-            9,
+            event.endAt.year,
+            event.endAt.month,
+            event.endAt.day,
+            event.endAt.hour,
+            event.endAt.minute,
           ),
-    );
-    _endTime = TimeOfDay.fromDateTime(sourceEnd);
+        );
     _allDay = event?.allDay ?? widget.initialAllDay ?? false;
     final usableCategories = _usableCategories;
     _category = event == null
@@ -248,7 +262,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ),
     );
 
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
@@ -341,9 +355,12 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             onTapOutside: (_) => _dismissInput(),
                             textInputAction: TextInputAction.next,
                             onChanged: (_) {
-                              if (_validationTarget ==
-                                      _ValidationTarget.title &&
-                                  _titleController.text.trim().isNotEmpty) {
+                              if (_validationTarget == null ||
+                                  _validationTarget ==
+                                          _ValidationTarget.title &&
+                                      _titleController.text
+                                          .trim()
+                                          .isNotEmpty) {
                                 _clearValidation();
                               }
                             },
@@ -402,7 +419,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             value: _allDay,
                             onChanged: (value) {
                               _clearValidation();
-                              setState(() => _allDay = value);
+                              setState(() => _setAllDay(value));
                             },
                             title: Text(context.tr('종일')),
                             contentPadding: EdgeInsets.zero,
@@ -793,7 +810,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             ),
             const SizedBox(width: 8),
             OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: _quickAdding
+                  ? null
+                  : () => Navigator.of(context).pop(),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(64, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -822,6 +841,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
         ),
       ],
     );
+    // Closing while a template saves would look like a cancelled add.
+    return PopScope(canPop: !_quickAdding, child: dialog);
   }
 
   List<int> _reminderOptions() {
@@ -886,6 +907,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ),
       initialValue: _recurrenceInterval,
       minValue: 1,
+      maxValue: 999,
     );
     if (picked != null) {
       _clearValidation();
@@ -919,6 +941,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       label: context.tr('몇 회 반복할까요?'),
       initialValue: _recurrenceCount ?? 10,
       minValue: 1,
+      maxValue: 9999,
     );
     if (picked != null) {
       _clearValidation();
@@ -984,6 +1007,24 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     );
   }
 
+  void _setAllDay(bool value) {
+    _allDay = value;
+    if (value) {
+      _hidesMidnightEnd =
+          _endTime == const TimeOfDay(hour: 0, minute: 0) &&
+          !_endHasSeconds &&
+          _endDate.isAfter(_startDate);
+    }
+    if (_hidesMidnightEnd) {
+      _endDate = DateTime(
+        _endDate.year,
+        _endDate.month,
+        _endDate.day + (value ? -1 : 1),
+      );
+    }
+    if (!value) _hidesMidnightEnd = false;
+  }
+
   Future<void> _pickStartDate() async {
     _dismissInput();
     final picked = await showDatePicker(
@@ -1036,12 +1077,17 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     final picked = await _showTimePicker(_endTime);
     if (picked != null) {
       _clearValidation();
-      setState(() => _endTime = picked);
+      setState(() {
+        _endTime = picked;
+        _endHasSeconds = false;
+      });
     }
   }
 
   void _dismissInput() {
-    FocusManager.instance.primaryFocus?.unfocus();
+    final focus = FocusManager.instance.primaryFocus;
+    // Unfocusing the dialog's own scope would send Esc to the page below.
+    if (focus is! FocusScopeNode) focus?.unfocus();
   }
 
   bool get _showsQuickAdd =>
@@ -1069,7 +1115,6 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
         error is EventTemplateUnavailable
             ? context.tr(error.message)
             : context.tr('템플릿으로 일정을 추가하지 못했어요. 다시 시도해 주세요.'),
-        target: _ValidationTarget.title,
       );
       return;
     }
@@ -1079,7 +1124,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       '\'{name}\' 일정을 추가했어요.',
       args: {'name': template.title},
     );
-    Navigator.of(context).pop();
+    closeOwnRoute(context);
     messenger?.showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -1095,7 +1140,6 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
           error is EventTemplateUnavailable
               ? context.tr(error.message)
               : context.tr('템플릿을 저장하지 못했어요. 다시 시도해 주세요.'),
-          target: _ValidationTarget.title,
         );
       }
     } finally {
@@ -1237,7 +1281,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       _frequency != RecurrenceFrequency.none &&
       _frequency == widget.event!.recurrence.frequency;
 
-  void _showValidation(String message, {required _ValidationTarget target}) {
+  /// [target] is the field to fix; a failure no field caused has none.
+  void _showValidation(String message, {_ValidationTarget? target}) {
     setState(() {
       _validationMessage = message;
       _validationTarget = target;
@@ -1715,6 +1760,7 @@ Future<int?> _showNumberDialog({
   required String label,
   required int initialValue,
   required int minValue,
+  int? maxValue,
 }) => showDialog<int>(
   context: context,
   builder: (_) => _NumberDialog(
@@ -1722,6 +1768,7 @@ Future<int?> _showNumberDialog({
     label: label,
     initialValue: initialValue,
     minValue: minValue,
+    maxValue: maxValue,
   ),
 );
 
@@ -1733,12 +1780,17 @@ class _NumberDialog extends StatefulWidget {
     required this.label,
     required this.initialValue,
     required this.minValue,
+    this.maxValue,
   });
 
   final String title;
   final String label;
   final int initialValue;
   final int minValue;
+
+  /// A larger initial value, from before the limit or from another calendar,
+  /// can be kept as it is.
+  final int? maxValue;
 
   @override
   State<_NumberDialog> createState() => _NumberDialogState();
@@ -1766,6 +1818,16 @@ class _NumberDialogState extends State<_NumberDialog> {
                 '{count} 이상의 숫자를 입력해 주세요.',
                 args: {'count': widget.minValue},
               );
+      });
+      return;
+    }
+    final maxValue = widget.maxValue;
+    if (maxValue != null && value > maxValue && value != widget.initialValue) {
+      setState(() {
+        _errorText = context.tr(
+          '{count} 이하의 숫자를 입력해 주세요.',
+          args: {'count': maxValue},
+        );
       });
       return;
     }
