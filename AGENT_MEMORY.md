@@ -493,6 +493,11 @@
 - `DriftEventRepository(savedCategories:)`가 ID만 있는 행의 이름을 설정에서 채운다. 이미 `custom_…`으로 잘못 저장된 일정은 화면에서만 원래 분류로 보이고, 동기화용 읽기(`allEventsForSync`, `pendingSyncEvents`)는 저장된 값을 그대로 돌려준다. 저장할 때 바로잡힌다.
 - 실제 iPhone·Mac의 Siri로는 확인하지 못했다.
 
+## #1493 Siri와 배경화면의 음력 공휴일 — 2026-12-25
+
+- **2027-02-05 전에 iPhone과 Mac에 배포해야 한다**(배경화면은 2월 1일부터 틀린다). `DailyKoreanHolidayService`는 중국 음력 대신 앱의 `klc` 표에서 뽑은 1900~2050년 날짜를 쓴다.
+- 공휴일 규칙을 바꾸면 `tool/tests/fixtures/korean-holidays-2000-2051.txt`도 새로 만든다. Dart(`korean_holiday_swift_parity_test.dart`)와 Swift(`test_siri_korean_holidays.py`)가 같은 파일과 비교한다.
+
 ## #160 LMS ID label and Apple Password AutoFill — 2026-10-19 (PR #325)
 
 - Changed (shared Dart, all platforms): the LMS login field is labelled `ID`, the username/password fields sit in an `AutofillGroup` (hints username/password, `onDisposeAction` cancel), so the saved login can be reused through the system password manager. Existing stored accounts, pause/retry rules and the Keychain/secure-storage code paths are unchanged.

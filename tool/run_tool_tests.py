@@ -78,6 +78,7 @@ WIDGET_SUITES = [
     "test_widget_timeline_plan",
     "test_apple_widget_text",
     "test_siri_spoken_times",
+    "test_siri_korean_holidays",
 ]
 
 # Apple native import checks (compile Swift).
