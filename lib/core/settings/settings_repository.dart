@@ -998,7 +998,17 @@ class SettingsRepository {
       await _persist(_preferences.remove(_settingsChangeInProgressKey));
       return;
     }
-    await _recordSettingsSyncChanges(before, settingsSyncDocument(), changedAt);
+    try {
+      await _recordSettingsSyncChanges(
+        before,
+        settingsSyncDocument(),
+        changedAt,
+      );
+    } on Object {
+      // Or the next try would take the failed value for a stored one.
+      await _resyncPreferences();
+      rethrow;
+    }
   }
 
   Future<void> _persist(Future<bool> write) async {

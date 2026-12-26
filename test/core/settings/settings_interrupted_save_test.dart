@@ -105,6 +105,43 @@ void main() {
     });
   }
 
+  test('a recovery whose write failed is done in full the next time', () async {
+    final disk = <String, Object>{'flutter.deviceId': 'this'};
+    final running = await open(disk);
+    final before = running.load();
+    await running.acknowledgeSettingsSyncDocument(
+      running.settingsSyncDocument(),
+    );
+    final base = Map.of(disk);
+    var recovered = 0;
+    for (var stop = 1; stop < 30; stop++) {
+      final left = Map.of(base);
+      unawaited(
+        (await open(
+          left,
+          stop: stop,
+        )).save(before.copyWith(use24HourTime: !before.use24HourTime)),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      if (!left.containsKey('flutter.settingsChangeInProgress.v1')) continue;
+
+      final restarted = await open(left);
+      if (restarted.load().use24HourTime == before.use24HourTime) continue;
+      final store = SharedPreferencesStorePlatform.instance as _Store;
+      store.failing = 'flutter.settingsSyncPending';
+      try {
+        await restarted.recoverInterruptedSettingsChange();
+        continue; // This stop had stored the flag already.
+      } on StateError {
+        recovered++;
+      }
+      store.failing = null;
+      await restarted.recoverInterruptedSettingsChange();
+      expect((await open(left)).hasPendingSettingsSync, isTrue);
+    }
+    expect(recovered, greaterThan(0));
+  });
+
   test('a damaged record is dropped and settings can still be saved', () async {
     final disk = <String, Object>{
       'flutter.settingsChangeInProgress.v1': '{"before":',
@@ -133,6 +170,9 @@ class _Store extends SharedPreferencesStorePlatform {
   final int? stop;
   int _writes = 0;
 
+  /// A key whose writes report failure.
+  String? failing;
+
   Future<bool> _write(void Function() write) {
     if (stop != null && _writes >= stop!) return Completer<bool>().future;
     _writes++;
@@ -144,7 +184,7 @@ class _Store extends SharedPreferencesStorePlatform {
   Future<Map<String, Object>> getAll() async => Map.of(disk);
   @override
   Future<bool> setValue(String valueType, String key, Object value) =>
-      _write(() => disk[key] = value);
+      key == failing ? Future.value(false) : _write(() => disk[key] = value);
   @override
   Future<bool> remove(String key) => _write(() => disk.remove(key));
   @override
