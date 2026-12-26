@@ -10,9 +10,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request replaces the older run; main runs finish.
+# A newer push to the same pull request replaces the older run. Every push to
+# main gets its own group, because GitHub keeps only one waiting run per group
+# and would cancel the runs of the commits in between.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
