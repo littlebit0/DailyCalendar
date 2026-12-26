@@ -1644,6 +1644,8 @@ const Map<String, Map<String, String>> _translations = {
     '학과 선택': 'Department',
     '학과·전공 선택': 'Select department or major',
     '단과대·학과 선택': 'Select college or department',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        'School LMS sign-in is not available on Linux. Connect on another device and the events will sync here.',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.':
         'LMS connection for this university is not supported yet.',
     'Daily 계정 탈퇴가 끝났어요.': 'Your Daily account has been deleted.',
@@ -3074,6 +3076,8 @@ const Map<String, Map<String, String>> _translations = {
     '학과 선택': '学科を選択',
     '학과·전공 선택': '学科・専攻を選択',
     '단과대·학과 선택': '学部・学科を選択',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        'Linuxでは学校のLMSにログインできません。ほかの端末で接続すると、予定が同期されます。',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.': 'この大学のLMS接続はまだ対応していません。',
     'Daily 계정 탈퇴가 끝났어요.': 'Dailyアカウントの退会が完了しました。',
     'Google Drive 계정 정보를 확인하지 못했어요.': 'Google Driveのアカウント情報を確認できませんでした。',
@@ -4442,6 +4446,8 @@ const Map<String, Map<String, String>> _translations = {
     '학과 선택': '選擇系所',
     '학과·전공 선택': '選擇系所／主修',
     '단과대·학과 선택': '選擇學院／系所',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        '在 Linux 上無法登入學校 LMS。在其他裝置上連線後，行程會同步到這裡。',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.': '尚未支援此大學的 LMS 連線。',
     'Daily 계정 탈퇴가 끝났어요.': 'Daily 帳號已退出。',
     'Google Drive 계정 정보를 확인하지 못했어요.': '無法確認 Google Drive 帳號資訊。',

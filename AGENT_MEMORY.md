@@ -842,6 +842,11 @@
 -225 unique affected tests passed: combined non-UI220, narrow UI4 and added merge1 (narrow merge/persistence/Drive52 includes previously passed cases). Initial synthetic screenshot test awaited rendering in fake async and hung; stopped and fixed capture in runAsync; UI4 passed. Actual Daily light/dark synthetic renders with host fonts reviewed (opt-in DAILY_LMS_UI_AUDIT=1, visual2pass). Initial controller brace and later test unused import analyzer infos fixed with narrow clean checks. Tests include manual/auto/uncheck/concurrent editor, JSON/SQLite/mocked two-device Drive, owner switch, late credential read/error, username/delete,360px2x text. No personal live LMS or new-build interactive acceptance performed.
 - Mac optimized profile/AOT build and canonical ~/Applications/Daily Test.app update complete. Same identity/version/team/keychain entitlements, strict signatures and academic/timetable/logo source-built-installed hashes verified. Backup /private/tmp/daily-test-before-lms-manual-completion-ui-20261012.tar.gz; generated duplicate removed/unregistered. No launch/restart, user data/accounts/production change or other-platform install. Evidence work/lms-manual-completion-ui-20261012/verification-receipt.json and install-receipt.json. Running app requires user restart.
 
+## #1540 Linux 학교 LMS — 2026-12-25
+
+- Linux에는 학교 로그인 웹 화면(`flutter_inappwebview`)이 없어 `LmsController.loginAvailable`이 false다. 로그인·저장·재로그인을 숨기고 자동 로그인도 하지 않는다. 저장된 로그인 삭제, 분류, 마감 알림은 남긴다.
+- `LmsWebSession._activate`에서 쿠키 지우기가 실패하면 `_active`를 되돌려 다음 시도에서 다시 지운다(모든 플랫폼 공통).
+
 ## Quiz attempt completion — implemented 2026-10-12
 
 - User reports attempted/unattempted quizzes not affecting calendar completion. Confirmed cause: quiz index parser deliberately assigned null completion/status (index has grade only). Added paced same-origin numeric-ID quiz landing GET, strict CoursemosQuizParser for matching course + quiz identity + quizattemptsummary state column; documented Finished/종료됨/제출됨 means submitted, in-progress/overdue/never-submitted means incomplete, any submitted attempt satisfies completed. Matching first-attempt POST form without summary/preview/attempt proves unattempted; never actually POST/start. Grade, generic ticks and review links remain non-evidence. Answers/review/start/process routes remain blocked.
