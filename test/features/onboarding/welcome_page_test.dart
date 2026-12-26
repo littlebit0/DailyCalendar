@@ -4,6 +4,7 @@ import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/onboarding/feature_announcements.dart';
 import 'package:daily/features/onboarding/presentation/welcome_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,6 +117,22 @@ void main() {
     },
     variant: android,
   );
+
+  testWidgets('the Google notice names every use of the account (#1555)', (
+    tester,
+  ) async {
+    await openAccountStep(tester);
+    final phone =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    final notice = find.textContaining('Google 연결은');
+    expect(notice, findsOneWidget);
+    final text = tester.widget<Text>(notice).data!;
+    for (final use in ['백업과 동기화', '버그 제보의 연락처', '오류 보고의 계정 확인']) {
+      expect(text, contains(use));
+    }
+    expect(text.contains('Google 캘린더 가져오기'), phone);
+  }, variant: TargetPlatformVariant.all(excluding: {TargetPlatform.fuchsia}));
 
   testWidgets('a Google sign-in failure does not show the exception text', (
     tester,

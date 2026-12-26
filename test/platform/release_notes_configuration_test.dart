@@ -18,6 +18,33 @@ void main() {
     expect(workflow, contains(r'docs/RELEASE_NOTES_${version}.md is missing'));
   });
 
+  test(
+    'Both release workflows check the version first and build one commit',
+    () {
+      for (final name in ['release-installers', 'release-apple']) {
+        final workflow = source('.github/workflows/$name.yml');
+        expect(
+          workflow,
+          contains('uses: ./.github/workflows/resolve-release.yml'),
+        );
+        expect(workflow, contains('uses: ./.github/workflows/build-apple.yml'));
+        expect(workflow, contains('  verify:\n    needs: resolve\n'));
+        // Every checkout of the app is the resolved commit, not the movable tag.
+        expect(
+          RegExp(
+            r'^ +ref: (.*)$',
+            multiLine: true,
+          ).allMatches(workflow).map((match) => match.group(1)).toSet(),
+          {r'${{ needs.resolve.outputs.sha }}'},
+        );
+      }
+      expect(
+        source('.github/workflows/release-linux.yml'),
+        contains(r'ref: ${{ inputs.sha || inputs.tag ||'),
+      );
+    },
+  );
+
   test('4.1.0 notes ask to update every device for unscheduled courses', () {
     final notes = source('docs/RELEASE_NOTES_4.1.0.md');
 

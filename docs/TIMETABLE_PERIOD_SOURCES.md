@@ -105,3 +105,25 @@ remain under the timetable store's existing preservation rules.
 
 Each added period records the exact official source title(s), URL and check
 date. No generic month estimate is used for unpublished years.
+
+## 기본 기간이 빠져 있던 11개 대학 (2026-12-25, #1388)
+
+시간표 자료가 있는데 2026년 2학기 기본 기간이 없던 대학을 더했다. 저장소에 보관한 각 대학 공식 학사일정
+(`test/fixtures/academic/`)에서 개강일부터 기말고사·보강의 마지막 날까지로 정했고, 방학과 성적 기간은 뺐다.
+
+| 대학 | 시작일 | 종료일 | 근거 일정 | 보관 자료 |
+| --- | --- | --- | --- | --- |
+| [조선대](https://csu.chosun.ac.kr/chosun/224/subview.do) | 2026-09-01 | 2026-12-21 | 2학기 개강(2학기 개시), 기말고사 | `chosun-2026.html` |
+| [동국대(서울·WISE)](https://www.dongguk.edu/schedule/detail?schedule_info_seq=22&schedule_start_date=2026) | 2026-09-01 | 2026-12-21 | 개강/학기개시일, 2026학년도 2학기 보강 시행기간 | `dongguk-seoul-2026.html` |
+| [한양대(서울·ERICA)](https://www.hanyang.ac.kr/-33) | 2026-09-01 | 2026-12-21 | 2026학년도 2학기 개강, 2026학년도 2학기 종강 | `hanyang-seoul-2026.json` |
+| [호서대](https://www.hoseo.ac.kr/Home/Contents.mbz?action=MAPP_2405312496) | 2026-08-31 | 2026-12-18 | 2026학년도 2학기 개강, 학기종료일 | `hoseo-2026-revised.pdf` |
+| [전북대](https://www.jbnu.ac.kr/mobile/academic/schedule.do) | 2026-09-01 | 2026-12-22 | 제2학기 개강, 제2학기 종강, 기말시험 완료 | `jbnu-2026-2.html` |
+| [고려대(서울·세종)](https://www.korea.ac.kr/ko/460/subview.do) | 2026-09-01 | 2026-12-18 | 2026학년도 제2학기 개강, 제2학기 종강(16주차) | `korea-2026-09.html`, `korea-2026-12.html` |
+| [남서울대](https://nsu.ac.kr/?m1=page&menu_id=218) | 2026-08-31 | 2026-12-20 | 2학기 개강일, 동계방학 | `nsu-2026-08.json`, `nsu-2026-12.json` |
+| [숙명여대](https://www.sookmyung.ac.kr/kr/university-life/academic-calendar.do?mode=list&selectedYear=2026) | 2026-09-01 | 2026-12-21 | 2학기 개강, 2학기 보강 및 기말고사 | `sookmyung-2026.json` |
+| [수원대](https://www.suwon.ac.kr/index.html?menuno=727) | 2026-09-01 | 2026-12-22 | 제2학기 개강(Fall Semester begins), 보강기간 | `suwon-2026.json` |
+| [한국교통대](https://www.ut.ac.kr/prog/schedule/kor/sub05_01/1/scheduleList.do) | 2026-09-01 | 2026-12-21 | 제2학기 개강일(학기개시일), 기말고사기간 | `ut-2026-09.json`, `ut-2026-12.json` |
+| [영남대](https://www.yu.ac.kr/main/bachelor/calendar.do) | 2026-09-01 | 2026-12-18 | 개강, 기말시험 | `yu-2026.html` |
+
+남서울대는 종강일을 따로 적지 않아 동계방학 시작일(12월 21일) 전날까지로 정했다. 한양대는 종강일까지로 정하고
+그다음 날의 "보강가능일"은 넣지 않았다.

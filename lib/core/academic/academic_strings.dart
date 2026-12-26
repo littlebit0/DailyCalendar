@@ -26,6 +26,7 @@ enum AcademicText {
   result,
   preserved,
   failed,
+  supplementMissing,
   connected,
   show,
   yearRange,
@@ -148,6 +149,12 @@ const _strings = <AcademicText, List<String>>{
     '{count} events you changed or deleted are kept',
     'ご自身で変更・削除した予定{count}件は保持されます',
     '你自行修改或刪除的 {count} 個行程會保留',
+  ],
+  AcademicText.supplementMissing: [
+    '따로 공지되는 일부 일정(계절학기 등)을 읽지 못했어요. 이미 가져온 일정은 그대로예요. 나중에 다시 업데이트해 주세요.',
+    'Some separately announced dates, such as seasonal terms, could not be read. Events you already imported are unchanged. Please update again later.',
+    '別途告知される一部の予定（季節学期など）を読み込めませんでした。取り込み済みの予定はそのままです。後でもう一度更新してください。',
+    '部分另行公告的行程（例如季節學期）無法讀取。已匯入的行程保持不變，請稍後再更新。',
   ],
   AcademicText.failed: [
     '저장하지 못한 일정 {count}개가 있어요. 다시 업데이트해 주세요.',

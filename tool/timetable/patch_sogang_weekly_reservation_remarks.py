@@ -16,6 +16,10 @@ Re-running is a no-op.
 """
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ASSET = Path('assets/timetable/sogang-unknown-2026-2.json')
 OLD_HEAD, NEW_HEAD = '공식 현재2026-2 공개 시험 약속만 제공:', '공식 현재2026-2 공개 시험 약속:'
@@ -67,7 +71,7 @@ def patch(data):
 def main():
     data = json.loads(ASSET.read_text(encoding='utf-8'))
     changed = patch(data)
-    ASSET.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(ASSET, data)
     print(f'patched {changed}')
 
 

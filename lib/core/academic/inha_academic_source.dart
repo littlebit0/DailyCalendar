@@ -74,13 +74,7 @@ class InhaAcademicSource implements AcademicSource {
           if (m == null) throw const FormatException('Invalid INHA date');
           final mm = int.parse(m[1]!);
           final dd = int.parse(m[2]!);
-          final result = DateTime(dateYear, mm, dd);
-          if (result.year != dateYear ||
-              result.month != mm ||
-              result.day != dd) {
-            throw const FormatException('Invalid INHA date');
-          }
-          return result;
+          return academicDate(dateYear, mm, dd);
         }
 
         final start = date(range.first, sectionYear);

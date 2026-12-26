@@ -29,9 +29,7 @@ class HansungAcademicSource implements AcademicSource {
             body: {'kind': '', 'year': '$selected'},
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('Hansung calendar unavailable');
-      }
+      checkAcademicResponse(response);
       await Future<void>.delayed(const Duration(milliseconds: 250));
       final december = await _client
           .post(
@@ -42,9 +40,7 @@ class HansungAcademicSource implements AcademicSource {
             body: {'kind': '', 'year': '$selected', 'month': '12'},
           )
           .timeout(const Duration(seconds: 20));
-      if (december.statusCode != 200 || december.bodyBytes.length > 8000000) {
-        throw const FormatException('Hansung December calendar unavailable');
-      }
+      checkAcademicResponse(december);
       for (final event in parse(
         utf8.decode(response.bodyBytes),
         selected,
@@ -88,7 +84,17 @@ class HansungAcademicSource implements AcademicSource {
         }
         decemberDates[title] = dateCell.text;
       }
-      if (decemberDates.isEmpty) {
+      // December may not be published yet; the annual page must then list no
+      // December row either (checked below).
+      if (decemberDates.isEmpty &&
+          monthly
+                  .querySelectorAll('table')
+                  .last
+                  .querySelector('caption')
+                  ?.text
+                  .trim()
+                  .startsWith('12월') !=
+              true) {
         throw const FormatException('Missing Hansung December rows');
       }
     }
@@ -129,11 +135,7 @@ class HansungAcademicSource implements AcademicSource {
           final y = int.parse(m[1]!);
           final mm = int.parse(m[2]!);
           final d = int.parse(m[3]!);
-          final result = DateTime(y, mm, d);
-          if (result.year != y || result.month != mm || result.day != d) {
-            throw const FormatException('Invalid Hansung date');
-          }
-          return result;
+          return academicDate(y, mm, d);
         }
 
         final start = date(dates.first);
