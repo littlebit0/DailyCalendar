@@ -314,6 +314,34 @@ void main() {
     },
   );
 
+  test('a slow sync is still checked every five minutes', () async {
+    final checks = <int>[];
+    final first = h.now;
+    h.intercept = (url) async {
+      if (url.path == '/') {
+        checks.add(h.now.difference(first).inMinutes);
+        // One sync takes 20 seconds.
+        h.now = h.now.add(const Duration(seconds: 20));
+      }
+      return LmsHtmlPage(url: url, html: h.pages[url.path]!);
+    };
+    for (var minute = 0; minute <= 30; minute += 5) {
+      h.now = first.add(Duration(minutes: minute));
+      await h.service.refresh();
+      // Coming back to the app shortly after does not check again.
+      final after = h.now;
+      h.now = after.add(const Duration(minutes: 2));
+      await h.service.refresh();
+      h.now = after;
+      expect(
+        h.service.lastSuccess,
+        isNot(first.add(Duration(minutes: minute))),
+      );
+    }
+    expect(checks, [0, 5, 10, 15, 20, 25, 30]);
+    expect(h.maxActive, 1);
+  });
+
   test(
     'partial learning imports verified deadlines and dynamic coverage counts',
     () async {
