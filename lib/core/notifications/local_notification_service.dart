@@ -563,6 +563,7 @@ class LocalNotificationService implements NotificationService {
   /// Cancels slot [fromSlot] and later of one `<id>:reminder:<min>` key.
   Future<void> _cancelSlotsFrom(String baseKey, int fromSlot) async {
     final existing = _settingsRepository.notificationIdsWithPrefix(baseKey);
+    final ids = <int>{};
     for (final entry in existing.entries) {
       final suffix = entry.key.substring(baseKey.length);
       final slot = suffix.isEmpty
@@ -570,9 +571,11 @@ class LocalNotificationService implements NotificationService {
           : suffix.startsWith(':s')
           ? int.tryParse(suffix.substring(2))
           : null;
-      if (slot != null && slot >= fromSlot) {
-        await _cancelPendingNotification(entry.value);
-      }
+      if (slot != null && slot >= fromSlot) ids.add(entry.value);
+    }
+    await _forgetUndelivered(ids);
+    for (final id in ids) {
+      await _cancelPendingNotification(id);
     }
   }
 
@@ -888,18 +891,17 @@ class LocalNotificationService implements NotificationService {
     );
   }
 
-  /// The system may deliver a reminder late (Android without exact alarms).
-  /// One that is still waiting after its time is about to be cancelled, so it
-  /// did not fire.
-  Future<void> _forgetLateReminders(String eventId) async {
-    final passed = _settingsRepository.passedNotificationIds(
-      _settingsRepository
-          .notificationIdsWithPrefix('$eventId:reminder:')
-          .values,
-    );
-    if (passed.isEmpty) return;
-    final pending = await _pendingIds();
-    if (pending != null) await _forgetTargets(passed.intersection(pending));
+  /// The requests [ids] are about to be cancelled. The ones that did not fire
+  /// yet never will, so nothing may count on them. The system may deliver a
+  /// reminder late (Android without exact alarms), so one that is still waiting
+  /// after its time did not fire either.
+  Future<void> _forgetUndelivered(Set<int> ids) async {
+    final passed = _settingsRepository.passedNotificationIds(ids);
+    final pending = passed.isEmpty ? null : await _pendingIds();
+    await _forgetTargets({
+      ...ids.difference(passed),
+      ...?pending?.intersection(passed),
+    });
   }
 
   @override
@@ -911,7 +913,14 @@ class LocalNotificationService implements NotificationService {
   }) => _reconcile(() async {
     await _prepare();
     final settings = _settingsRepository.load();
-    if (!includeDelivered) await _forgetLateReminders(eventId);
+    if (!includeDelivered) {
+      await _forgetUndelivered(
+        _settingsRepository
+            .notificationIdsWithPrefix('$eventId:reminder:')
+            .values
+            .toSet(),
+      );
+    }
     final cancel = includeDelivered
         ? _cancelNotification
         : _cancelPendingNotification;
