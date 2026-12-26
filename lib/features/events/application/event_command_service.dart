@@ -666,95 +666,141 @@ class EventCommandService {
       occurrence.startAt.month,
       occurrence.startAt.day,
     );
-    final detachedID = _uuid.v5(
-      Namespace.url.value,
-      'daily:recurrence-completion:${source.id}:${occurrence.startAt.toIso8601String()}',
-    );
     CalendarEvent? latestSource;
     CalendarEvent? updatedSeries;
     CalendarEvent? detachedOccurrence;
     var available = false;
+    bool isAvailable(CalendarEvent series) => RecurrenceExpander()
+        .expand(
+          series,
+          occurrence.startAt,
+          occurrence.startAt.add(const Duration(microseconds: 1)),
+        )
+        .any((item) => item.startAt == occurrence.startAt);
     _requireWritable();
-    await _settingsRepository.stageEventFollowUp(
-      source.id,
-      _uuid.v4(),
-      source.reminderMinutesBeforeList,
-    );
-    await _settingsRepository.stageEventFollowUp(
-      detachedID,
-      _uuid.v4(),
-      occurrence.reminderMinutesBeforeList,
-    );
-    _requireWritable();
-    await _repository.mergeRestoredEventsAtomically(
-      [source, occurrence.copyWith(id: detachedID, clearOccurrenceId: true)],
-      resolve: (latest, incoming) {
-        _requireWritable();
-        if (incoming.id == source.id) {
-          if (latest == null ||
-              latest.isDeleted ||
-              !latest.recurrence.isRepeating ||
-              !calendarEventCanMove(latest) ||
-              !_isCurrentOwner(latest)) {
-            throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+    // The ID is chosen and used in one transaction: two requests for the same
+    // occurrence must not both take the next free one.
+    await _inTransaction(() async {
+      final stored = await _repository.findById(source.id);
+      final detachedID = await _completionId(
+        source.id,
+        occurrence.startAt,
+        next: stored != null && isAvailable(stored),
+      );
+      await _settingsRepository.stageEventFollowUp(
+        source.id,
+        _uuid.v4(),
+        source.reminderMinutesBeforeList,
+      );
+      await _settingsRepository.stageEventFollowUp(
+        detachedID,
+        _uuid.v4(),
+        occurrence.reminderMinutesBeforeList,
+      );
+      _requireWritable();
+      await _repository.mergeRestoredEventsAtomically(
+        [source, occurrence.copyWith(id: detachedID, clearOccurrenceId: true)],
+        resolve: (latest, incoming) {
+          _requireWritable();
+          if (incoming.id == source.id) {
+            if (latest == null ||
+                latest.isDeleted ||
+                !latest.recurrence.isRepeating ||
+                !calendarEventCanMove(latest) ||
+                !_isCurrentOwner(latest)) {
+              throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+            }
+            latestSource = latest;
+            available = isAvailable(latest);
+            updatedSeries = available
+                ? latest.copyWith(
+                    recurrence: latest.recurrence.copyWith(
+                      excludedDates: {
+                        ...latest.recurrence.excludedDates.map(
+                          (date) => DateTime(date.year, date.month, date.day),
+                        ),
+                        occurrenceDay,
+                      }.toList()..sort(),
+                    ),
+                    updatedAt: now,
+                    syncStatus: 'pending',
+                  )
+                : latest;
+            return updatedSeries!;
           }
-          latestSource = latest;
-          available = RecurrenceExpander()
-              .expand(
-                latest,
-                occurrence.startAt,
-                occurrence.startAt.add(const Duration(microseconds: 1)),
-              )
-              .any((item) => item.startAt == occurrence.startAt);
-          updatedSeries = available
-              ? latest.copyWith(
-                  recurrence: latest.recurrence.copyWith(
-                    excludedDates: {
-                      ...latest.recurrence.excludedDates.map(
-                        (date) => DateTime(date.year, date.month, date.day),
-                      ),
-                      occurrenceDay,
-                    }.toList()..sort(),
-                  ),
+          if (latest != null) {
+            if (latest.isDeleted || !_isCurrentOwner(latest)) {
+              throw StateError('해당 회차가 삭제되었습니다. 다시 확인해 주세요.');
+            }
+            detachedOccurrence = latest.copyWith(
+              completed: completed,
+              updatedAt: now,
+              syncStatus: 'pending',
+            );
+          } else {
+            if (!available || latestSource == null) {
+              throw StateError('해당 반복 회차가 변경되었습니다. 다시 확인해 주세요.');
+            }
+            detachedOccurrence = latestSource!
+                .copyWith(
+                  id: detachedID,
+                  clearOccurrenceId: true,
+                  recurrence: const RecurrenceRule(),
+                  startAt: occurrence.startAt,
+                  endAt: occurrence.startAt.add(latestSource!.duration),
+                  completed: completed,
+                  createdAt: now,
                   updatedAt: now,
                   syncStatus: 'pending',
                 )
-              : latest;
-          return updatedSeries!;
-        }
-        if (latest != null) {
-          if (latest.isDeleted || !_isCurrentOwner(latest)) {
-            throw StateError('해당 회차가 삭제되었습니다. 다시 확인해 주세요.');
+                .normalizeAllDayBounds();
           }
-          detachedOccurrence = latest.copyWith(
-            completed: completed,
-            updatedAt: now,
-            syncStatus: 'pending',
-          );
-        } else {
-          if (!available || latestSource == null) {
-            throw StateError('해당 반복 회차가 변경되었습니다. 다시 확인해 주세요.');
-          }
-          detachedOccurrence = latestSource!
-              .copyWith(
-                id: detachedID,
-                clearOccurrenceId: true,
-                recurrence: const RecurrenceRule(),
-                startAt: occurrence.startAt,
-                endAt: occurrence.startAt.add(latestSource!.duration),
-                completed: completed,
-                createdAt: now,
-                updatedAt: now,
-                syncStatus: 'pending',
-              )
-              .normalizeAllDayBounds();
-        }
-        return detachedOccurrence!;
-      },
-    );
+          return detachedOccurrence!;
+        },
+      );
+    });
 
     await retryPendingFollowUps();
     return detachedOccurrence!;
+  }
+
+  Future<T> _inTransaction<T>(Future<T> Function() action) {
+    final repository = _repository;
+    return repository is EventTransactions
+        ? (repository as EventTransactions).inTransaction(action)
+        : action();
+  }
+
+  /// ID of the event that holds the completion of the occurrence of
+  /// [seriesId] starting at [start].
+  ///
+  /// A moved series can bring a new occurrence to a start that was completed
+  /// before (#1581). Each of those gets its own numbered ID: [next] is the
+  /// first unused one, otherwise the last used one, which a repeated request
+  /// or an undo belongs to. A compacted deletion still uses its number.
+  Future<String> _completionId(
+    String seriesId,
+    DateTime start, {
+    required bool next,
+  }) async {
+    final repository = _repository;
+    final deleted = {
+      if (repository is EventSyncMaintenance)
+        for (final record
+            in await (repository as EventSyncMaintenance).deletionRecords())
+          record.id,
+    };
+    String id(int number) => _uuid.v5(
+      Namespace.url.value,
+      'daily:recurrence-completion:$seriesId:${start.toIso8601String()}'
+      '${number == 1 ? '' : '#$number'}',
+    );
+    var number = 1;
+    while (deleted.contains(id(number)) ||
+        await _repository.findById(id(number)) != null) {
+      number++;
+    }
+    return id(next || number == 1 ? number : number - 1);
   }
 
   Future<Set<String>> importBatch(
