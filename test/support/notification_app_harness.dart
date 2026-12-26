@@ -1,0 +1,202 @@
+import 'package:daily/app/daily_app.dart';
+import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/di/app_providers.dart';
+import 'package:daily/core/notifications/notification_service.dart';
+import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/core/sync/google_drive_auth_service.dart';
+import 'package:daily/core/sync/sync_service.dart';
+import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/event_category.dart';
+import 'package:daily/features/events/domain/event_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'university_regions_override.dart';
+
+/// Runs the real [DailyApp] over in-memory events and records every reminder,
+/// alarm and briefing call it makes, in order.
+class NotificationAppHarness {
+  NotificationAppHarness(Iterable<CalendarEvent> events) {
+    for (final event in events) {
+      repository.events[event.id] = event;
+    }
+  }
+
+  final repository = MemoryEventRepository();
+  late final notifications = RecordingNotifications(calls);
+  late final alarms = RecordingAlarms(calls);
+  late final SettingsRepository settings;
+  final calls = <String>[];
+
+  Future<ProviderContainer> pump(
+    WidgetTester tester, {
+    Map<String, Object> preferences = const {},
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({
+      'onboardingCompleted': true,
+      ...preferences,
+    });
+    settings = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          universityRegionsFromAsset(),
+          settingsRepositoryProvider.overrideWithValue(settings),
+          notificationServiceProvider.overrideWithValue(notifications),
+          alarmServiceProvider.overrideWithValue(alarms),
+          syncServiceProvider.overrideWithValue(_Sync()),
+          eventRepositoryProvider.overrideWithValue(repository),
+          googleDriveAuthServiceProvider.overrideWithValue(_Auth()),
+        ],
+        child: const DailyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return ProviderScope.containerOf(tester.element(find.byType(DailyApp)));
+  }
+}
+
+CalendarEvent harnessEvent(
+  String id, {
+  DateTime? start,
+  List<int> reminders = const [10],
+  bool alarm = false,
+}) {
+  final now = DateTime.now();
+  final at = start ?? DateTime(now.year, now.month, now.day + 1, 15);
+  return CalendarEvent(
+    id: id,
+    title: id,
+    startAt: at,
+    endAt: at.add(const Duration(hours: 1)),
+    allDay: false,
+    category: EventCategory.basic,
+    colorValue: EventCategory.basic.colorValue,
+    createdAt: at,
+    updatedAt: at,
+    reminderMinutesBeforeList: reminders,
+    alarmEnabled: alarm,
+  );
+}
+
+class RecordingNotifications implements NotificationService {
+  RecordingNotifications(this.calls);
+
+  final List<String> calls;
+
+  /// Throws for the calls it is given, for example `schedule a`.
+  bool Function(String call) fails = (_) => false;
+
+  Future<void> _record(String call) async {
+    calls.add(call);
+    if (fails(call)) throw StateError('$call failed');
+  }
+
+  @override
+  Future<void> initialize() => _record('initialize');
+
+  @override
+  Future<void> scheduleEventReminder(
+    CalendarEvent event, {
+    bool allowImmediate = false,
+  }) => _record('schedule ${event.id}');
+
+  @override
+  Future<void> cancelEventReminder(
+    String eventId, {
+    List<int> reminderMinutesBeforeList = const [],
+  }) => _record('cancel $eventId');
+
+  @override
+  Future<void> scheduleMorningBriefing({
+    required int hour,
+    required int minute,
+  }) => _record('briefing $hour:$minute');
+
+  @override
+  Future<void> cancelMorningBriefing() => _record('briefing off');
+
+  @override
+  Future<int> pendingNotificationCount() async => 0;
+
+  @override
+  Future<String> permissionSummary() async => '';
+}
+
+class RecordingAlarms extends UnsupportedAlarmService
+    implements ReconciliableAlarmService {
+  RecordingAlarms(this.calls);
+
+  final List<String> calls;
+  var failPermission = false;
+
+  @override
+  Future<AlarmAuthorizationState> requestAuthorization({
+    bool openSettings = false,
+  }) async {
+    calls.add('alarm permission');
+    if (failPermission) throw StateError('alarm permission failed');
+    return AlarmAuthorizationState.authorized;
+  }
+
+  @override
+  Future<void> scheduleEventAlarm(CalendarEvent event) async =>
+      calls.add('alarm ${event.id}');
+
+  @override
+  Future<void> reconcileEventAlarm(CalendarEvent event) async =>
+      calls.add('reconcile alarm ${event.id}');
+}
+
+class MemoryEventRepository implements EventRepository {
+  final events = <String, CalendarEvent>{};
+
+  @override
+  Future<List<CalendarEvent>> allEventsForSync() async => [...events.values];
+
+  @override
+  Future<CalendarEvent?> findById(String id) async => events[id];
+
+  @override
+  Future<void> save(CalendarEvent event) async => events[event.id] = event;
+
+  @override
+  Future<List<CalendarEvent>> pendingSyncEvents() async => const [];
+
+  @override
+  Future<List<CalendarEvent>> eventsInRange(DateTime from, DateTime to) async =>
+      [
+        for (final event in events.values)
+          if (!event.isDeleted &&
+              event.startAt.isBefore(to) &&
+              event.endAt.isAfter(from))
+            event,
+      ];
+
+  @override
+  Stream<List<CalendarEvent>> watchEventsInRange(DateTime from, DateTime to) =>
+      Stream.fromFuture(eventsInRange(from, to));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Sync implements SyncService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
+}
+
+class _Auth extends GoogleDriveAuthService {
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<GoogleDriveAccount?> restorePreviousSignIn() async => null;
+}

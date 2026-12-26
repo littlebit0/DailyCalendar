@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 
 import '../localization/app_localizations.dart';
 import 'google_drive_auth_service.dart';
@@ -341,11 +339,7 @@ enum _StartupFailure {
   final String message;
 
   static _StartupFailure fromError(Object error) {
-    if (error is TimeoutException ||
-        error is SocketException ||
-        error is http.ClientException) {
-      return network;
-    }
+    if (isNetworkError(error)) return network;
     if (error is FormatException) return malformedData;
     // These exact messages originate in our auth/Drive adapters. Arbitrary
     // exception strings, API response bodies, account IDs and paths stay private.

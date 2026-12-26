@@ -47,11 +47,15 @@ class KookminHeldPeriodsTest(unittest.TestCase):
             (ROOT / 'tool/tests/fixtures/kookmin-real-rows.json').read_text())
         courses = apply_kookmin.closed_courses(fixture['rows'], fixture['dictionary'])
         self.assertEqual([c['courseCode'] for c in courses], ['1655101'])
-        self.assertIn(apply_kookmin.CLOSED_NOTE,
+        self.assertIn(apply_kookmin.import_kookmin.CLOSED_NOTE,
                       next(iter(courses[0]['departmentRemarks'].values())))
         data = {'courses': []}
         self.assertEqual(len(apply_kookmin.add_closed(data, courses)), 1)
         self.assertEqual(apply_kookmin.add_closed(data, courses), [])
+        # The converter alone already keeps the closed row; it is not doubled.
+        converted, _ = apply_kookmin.import_kookmin.convert(
+            fixture['rows'], fixture['dictionary'], fixture['shortPeriods'])
+        self.assertEqual(apply_kookmin.add_closed({'courses': converted}, courses), [])
 
     def test_rerun_changes_nothing(self):
         data = self.data()

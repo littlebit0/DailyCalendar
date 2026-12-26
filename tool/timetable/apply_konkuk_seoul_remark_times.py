@@ -18,6 +18,10 @@ Usage: python3 tool/timetable/apply_konkuk_seoul_remark_times.py
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 SEOUL = Path('assets/timetable/konkuk-seoul-2026-2.json')
 DAYS = '월화수목금토일'
@@ -41,26 +45,27 @@ def meeting(remark):
 assert meeting('강의요시: 금 15:00~17:50') == {
     'weekday': 5, 'startMinute': 900, 'endMinute': 1070, 'classroom': ''}
 
-raw = SEOUL.read_text(encoding='utf-8')
-data = json.loads(raw)
-changed = 0
-for course in data['courses']:
-    remarks = course.get('departmentRemarks', {})
-    timed = {d: r for d, r in remarks.items() if TIME.search(r)}
-    if not timed or course['sourceSchedule'] or course['scheduleStatus'] == 'unrecognized':
-        continue
-    meetings = [meeting(r) for r in timed.values()]
-    if any(m != meetings[0] for m in meetings):
-        raise ValueError('Conflicting 강의요시 ' + course['courseCode'])
-    course['scheduleStatus'] = 'scheduled'
-    course['schedules'] = meetings[:1]
-    for department in timed:
-        if NOTE not in remarks[department]:
-            remarks[department] += ' · ' + NOTE
-    changed += 1
-SEOUL.write_text(
-    json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-    + ('\n' if raw.endswith('\n') else ''),
-    encoding='utf-8',
-)
-print('seoul remark times scheduled', changed)
+
+def main():
+    data = json.loads(SEOUL.read_text(encoding='utf-8'))
+    changed = 0
+    for course in data['courses']:
+        remarks = course.get('departmentRemarks', {})
+        timed = {d: r for d, r in remarks.items() if TIME.search(r)}
+        if not timed or course['sourceSchedule'] or course['scheduleStatus'] == 'unrecognized':
+            continue
+        meetings = [meeting(r) for r in timed.values()]
+        if any(m != meetings[0] for m in meetings):
+            raise ValueError('Conflicting 강의요시 ' + course['courseCode'])
+        course['scheduleStatus'] = 'scheduled'
+        course['schedules'] = meetings[:1]
+        for department in timed:
+            if NOTE not in remarks[department]:
+                remarks[department] += ' · ' + NOTE
+        changed += 1
+    write_asset(SEOUL, data)
+    print('seoul remark times scheduled', changed)
+
+
+if __name__ == '__main__':
+    main()

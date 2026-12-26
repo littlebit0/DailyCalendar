@@ -128,6 +128,12 @@ int calendarDayDifference(DateTime target, DateTime source) {
   return targetDate.difference(sourceDate).inDays;
 }
 
+/// The start of the day [days] after the day of [value], for the edges of days,
+/// weeks and months. [shiftCalendarDateByDays] keeps the time of day instead,
+/// so from a day whose 00:00 daylight saving skips it returns 01:00.
+DateTime calendarDayAfter(DateTime value, int days) =>
+    DateTime(value.year, value.month, value.day + days);
+
 DateTime shiftCalendarDateByDays(DateTime value, int days) {
   return DateTime(
     value.year,
