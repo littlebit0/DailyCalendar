@@ -52,6 +52,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
+  // Half of a Full HD screen at 150%; the calendar toolbar still fits.
+  window.SetMinimumSize(Win32Window::Size(640, 480));
   if (!window.Create(daily::app_identity::kDisplayName, origin, size)) {
     return EXIT_FAILURE;
   }

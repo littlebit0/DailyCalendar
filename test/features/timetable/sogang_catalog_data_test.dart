@@ -40,7 +40,9 @@ void main() {
           isFalse,
         );
       }
-      final defaults = await TimetablePeriodDefaults.load(bundle: FileAssetBundle());
+      final defaults = await TimetablePeriodDefaults.load(
+        bundle: FileAssetBundle(),
+      );
       final period = defaults.periodFor(2026, '2', university: 'sogang');
       expect(period?.start, DateTime(2026, 9, 1));
       expect(period?.end, DateTime(2026, 12, 21));
@@ -307,8 +309,27 @@ void main() {
       mode: LectureMode.inPerson,
     );
     final japanRestored = TimetableClass.fromJson(japanSaved.toJson());
-    expect(japanRestored.meetings, hasLength(12));
+    // 원문은 '월,수'다. 빠져 있던 월요일을 #1521에서 13주까지 채웠다.
+    expect(japanRestored.meetings, hasLength(22));
+    expect(
+      japanRestored.meetings
+          .where((m) => m.weekday == DateTime.monday)
+          .map((m) => m.date),
+      [
+        '2026-09-07',
+        '2026-09-14',
+        '2026-09-21',
+        '2026-09-28',
+        '2026-10-12',
+        '2026-10-19',
+        '2026-11-02',
+        '2026-11-09',
+        '2026-11-16',
+        '2026-11-23',
+      ],
+    );
     expect(japanRestored.meetings.map((m) => m.weekday).toSet(), {
+      DateTime.monday,
       DateTime.wednesday,
     });
     expect(japanRestored.meetings.map((m) => m.classroom).toSet(), {'J211'});
@@ -316,7 +337,7 @@ void main() {
       classOccurrences(
         [japanRestored],
         [
-          DateTime(2026, 9, 7),
+          DateTime(2026, 10, 5),
           DateTime(2026, 10, 21),
           DateTime(2026, 10, 26),
           DateTime(2026, 12, 2),
@@ -325,7 +346,7 @@ void main() {
       ),
       isEmpty,
     );
-    expect(japan.remarks, contains('월요일 실제 수업일'));
+    expect(japan.remarks, contains('13주까지의 수업을 넣었습니다'));
     expect(
       japanRestored.meetings.map((m) => m.toJson()).toList(),
       japanSaved.meetings.map((m) => m.toJson()).toList(),
