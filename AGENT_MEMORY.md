@@ -425,6 +425,12 @@
   stop timetable and event / settings restore) and all-platform artifacts (#676).
   PR #699 stays open for the user to merge.
 
+## #1364 일정을 옮겨도 직접 정한 순서를 지킴 — 2026-12-25
+
+- 일정을 옮긴 뒤 순서 저장(`_saveCalendarManualOrderAfterDrop`)은 정한 순서가 있는 날짜만 고쳐요. 시간표의 시각 끌기는 `createsTargetOrder: false`로 순서를 새로 만들지 않아요.
+- 보이지 않는 일정의 순서 키는 `calendarOrderKeepingHidden`으로 앞 일정 뒤에 다시 끼워 넣어요. 저장할 때 지우면 안 돼요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #679 Academic correction linking — 2026-10-25
 
 - Shared `AcademicCalendarService` now links a school-corrected record whose

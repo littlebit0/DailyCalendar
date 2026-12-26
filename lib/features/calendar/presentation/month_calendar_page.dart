@@ -4955,7 +4955,9 @@ Future<void> _handleCalendarEventTimeDrop(
   CalendarEvent event,
   DateTime targetStart,
 ) async {
-  if (!calendarEventCanMove(event) || event.allDay) {
+  if (!calendarEventCanMove(event) ||
+      event.allDay ||
+      event.startAt == targetStart) {
     return;
   }
   if (blockedByRequiredUpdate(context, ref)) return;
@@ -4991,40 +4993,37 @@ Future<void> _handleCalendarEventTimeDrop(
     return;
   }
 
-  var movedEvent = event;
-  if (event.startAt != targetStart) {
-    if (event.isRecurring) {
-      final scope = await _showCalendarRecurringDragScopeDialog(context);
-      if (scope == null || !context.mounted) {
-        return;
-      }
-      if (updateRequired(ref)) {
-        if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
-      }
-      final result = await _saveCalendarDrop(
-        ref,
-        () =>
-            _moveRecurringCalendarEventToStart(ref, event, targetStart, scope),
-      );
-      if (result == null) {
-        return;
-      }
-      movedEvent = result;
-    } else {
-      final commands = ref.read(eventCommandServiceProvider);
-      final result = await _saveCalendarDrop(
-        ref,
-        () => commands.moveEvent(
-          event,
-          (latest) => shiftCalendarEventToStart(latest, targetStart),
-        ),
-      );
-      if (result == null) {
-        return;
-      }
-      movedEvent = result;
+  final CalendarEvent movedEvent;
+  if (event.isRecurring) {
+    final scope = await _showCalendarRecurringDragScopeDialog(context);
+    if (scope == null || !context.mounted) {
+      return;
     }
+    if (updateRequired(ref)) {
+      if (context.mounted) showUpdateRequiredNotice(context, ref);
+      return;
+    }
+    final result = await _saveCalendarDrop(
+      ref,
+      () => _moveRecurringCalendarEventToStart(ref, event, targetStart, scope),
+    );
+    if (result == null) {
+      return;
+    }
+    movedEvent = result;
+  } else {
+    final commands = ref.read(eventCommandServiceProvider);
+    final result = await _saveCalendarDrop(
+      ref,
+      () => commands.moveEvent(
+        event,
+        (latest) => shiftCalendarEventToStart(latest, targetStart),
+      ),
+    );
+    if (result == null) {
+      return;
+    }
+    movedEvent = result;
   }
 
   final existingTarget =
@@ -5050,6 +5049,8 @@ Future<void> _handleCalendarEventTimeDrop(
     movedEvent: movedEvent,
     visibleEvents: visibleEvents,
     settings: settings,
+    // Dragging to a time is not choosing an order for the day.
+    createsTargetOrder: false,
   );
 }
 
@@ -5135,6 +5136,7 @@ Future<void> _saveCalendarManualOrderAfterDrop(
   required CalendarEvent movedEvent,
   required List<CalendarEvent> visibleEvents,
   required AppSettings settings,
+  bool createsTargetOrder = true,
 }) async {
   final sourceKey = calendarDateKey(sourceDate);
   final targetKey = calendarDateKey(targetDate);
@@ -5150,55 +5152,72 @@ Future<void> _saveCalendarManualOrderAfterDrop(
   final now = DateTime.now();
 
   // A multi-day event can still cover the day it was dragged from; that day's
-  // order is then left alone.
-  if (sourceKey != targetKey &&
+  // order is then left alone. Without a stored order the day keeps following
+  // the default sort.
+  final sourceOrder = manualOrders[sourceKey]?.eventKeys;
+  if (sourceOrder != null &&
+      sourceKey != targetKey &&
       !calendarEventListedOnDay(
         movedEvent,
         sourceDate,
         shiftCalendarDateByDays(sourceDate, 1),
       )) {
-    final sourceEvents = _eventsForDay(visibleEvents, sourceDate)
-        .where(
-          (candidate) =>
-              calendarEventOrderKey(candidate) != originalOrderKey &&
-              candidate.id != originalEvent.id,
-        )
-        .toList();
     manualOrders[sourceKey] = CalendarManualEventOrder(
-      eventKeys: _storedOrderKeys(sourceEvents),
+      eventKeys: [
+        for (final key in sourceOrder)
+          if (key != originalOrderKey) key,
+      ],
       updatedAt: now,
       deviceId: deviceId,
     );
   }
 
-  final existingTarget = _eventsForDay(visibleEvents, targetDate)
-      .where(
-        (candidate) =>
-            calendarEventOrderKey(candidate) != originalOrderKey &&
-            calendarEventOrderKey(candidate) != movedOrderKey &&
-            candidate.id != originalEvent.id,
-      )
-      .toList();
-  final sortedTarget = sortedCalendarEvents(
-    existingTarget,
-    priority: settings.calendarEventSortPriority,
-    categoryOrder: categoryOrder,
-    manualOrder:
-        settings.calendarManualEventOrders[targetKey]?.eventKeys ??
-        const <String>[],
-  );
-  final insertionIndex = calendarEventInsertionIndex(
-    sortedTarget,
-    movedEvent,
-    targetIndex,
-  );
-  sortedTarget.insert(insertionIndex, movedEvent);
-  manualOrders[targetKey] = CalendarManualEventOrder(
-    eventKeys: _storedOrderKeys(sortedTarget),
-    updatedAt: now,
-    deviceId: deviceId,
-  );
+  final targetOrder = manualOrders[targetKey]?.eventKeys;
+  if (createsTargetOrder || targetOrder != null) {
+    final existingTarget = _eventsForDay(visibleEvents, targetDate)
+        .where(
+          (candidate) =>
+              calendarEventOrderKey(candidate) != originalOrderKey &&
+              calendarEventOrderKey(candidate) != movedOrderKey &&
+              candidate.id != originalEvent.id,
+        )
+        .toList();
+    final sortedTarget = sortedCalendarEvents(
+      existingTarget,
+      priority: settings.calendarEventSortPriority,
+      categoryOrder: categoryOrder,
+      manualOrder: targetOrder ?? const <String>[],
+    );
+    final insertionIndex = calendarEventInsertionIndex(
+      sortedTarget,
+      movedEvent,
+      targetIndex,
+    );
+    sortedTarget.insert(insertionIndex, movedEvent);
+    manualOrders[targetKey] = CalendarManualEventOrder(
+      eventKeys: calendarOrderKeepingHidden(
+        _storedOrderKeys(sortedTarget),
+        // Rows hidden by a category or a search keep their place.
+        previous: [
+          for (final key in targetOrder ?? const <String>[])
+            if (key != originalOrderKey) key,
+        ],
+      ),
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+  }
 
+  if (identical(
+        manualOrders[sourceKey],
+        settings.calendarManualEventOrders[sourceKey],
+      ) &&
+      identical(
+        manualOrders[targetKey],
+        settings.calendarManualEventOrders[targetKey],
+      )) {
+    return;
+  }
   final updatedSettings = settings.copyWith(
     calendarManualEventOrders: manualOrders,
   );
