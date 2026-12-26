@@ -110,15 +110,12 @@ void main() {
       courses.where((c) => c.scheduleStatus == 'unscheduled'),
       hasLength(681),
     );
-    expect(
-      courses.where((c) => c.scheduleStatus == 'unrecognized'),
-      isEmpty,
-    );
+    expect(courses.where((c) => c.scheduleStatus == 'unrecognized'), isEmpty);
     expect(
       courses.where((c) => c.remarks.contains('현재 폐강된 강좌')),
       hasLength(142),
     );
-    expect(courses.expand((c) => c.meetings), hasLength(83143));
+    expect(courses.expand((c) => c.meetings), hasLength(83280));
     for (final id in [
       '1372-2007-00',
       '1372-3004-00',
@@ -132,92 +129,78 @@ void main() {
       expect(field.hasSchedulableMeetings, isTrue);
       expect(field.sourceSchedule, isNotEmpty);
     }
-    final firstNormal = courses.singleWhere(
-      (c) => c.codeAndSection == '1109-1003-00',
-    );
-    final normalSaved = firstNormal.toTimetable(
-      id: firstNormal.sourceId,
-      mode: LectureMode.video,
-    );
-    final normalRestored = TimetableClass.fromJson(normalSaved.toJson());
-    expect(normalRestored.meetings, hasLength(1));
-    expect(normalRestored.meetings.single.date, '2026-09-01');
-    expect(normalRestored.meetings.single.originalStartMinute, 840);
-    expect(normalRestored.meetings.single.originalEndMinute, 900);
-    expect(normalRestored.meetings.single.classroom, '인0236');
-    expect(
-      normalRestored.modeOn(
-        normalRestored.meetings.single,
-        DateTime(2026, 9, 1),
-      ),
-      LectureMode.inPerson,
-    );
-    expect(
-      classOccurrences(
-        [normalRestored],
-        [DateTime(2026, 9, 3), DateTime(2026, 9, 8)],
-      ),
-      isEmpty,
-    );
-    final openingLive = courses.singleWhere(
-      (c) => c.codeAndSection == '1004-7005-01',
-    );
-    final openingSaved = openingLive.toTimetable(
-      id: openingLive.sourceId,
-      mode: LectureMode.inPerson,
-    );
-    final openingRestored = TimetableClass.fromJson(openingSaved.toJson());
-    expect(openingRestored.meetings, hasLength(1));
-    expect(openingRestored.meetings.single.date, '2026-09-01');
-    expect(openingRestored.meetings.single.originalStartMinute, 600);
-    expect(openingRestored.meetings.single.originalEndMinute, 720);
-    expect(openingRestored.meetings.single.classroom, isEmpty);
-    expect(
-      openingRestored.modeOn(
-        openingRestored.meetings.single,
-        DateTime(2026, 9, 1),
-      ),
-      LectureMode.liveOnline,
-    );
-    expect(
-      classOccurrences(
-        [openingRestored],
-        [DateTime(2026, 9, 4), DateTime(2026, 9, 8), DateTime(2026, 12, 17)],
-      ),
-      isEmpty,
-    );
-    expect(openingLive.remarks, contains('일반 수업 날짜 확인 중'));
-    final firstDay = courses.singleWhere(
-      (c) => c.codeAndSection == '1293-1002-00',
-    );
-    expect(firstDay.meetings, hasLength(1));
-    expect(firstDay.meetings.single.date, '2026-09-01');
-    expect(firstDay.meetings.single.originalStartMinute, 600);
-    expect(firstDay.meetings.single.originalEndMinute, 660);
-    expect(firstDay.meetings.single.classroom, '생120');
-    expect(firstDay.remarks, contains('9월 1일'));
-    expect(
-      classOccurrences(
-        [
-          firstDay.toTimetable(
-            id: firstDay.sourceId,
-            mode: LectureMode.inPerson,
-          ),
-        ],
-        [DateTime(2026, 9, 7), DateTime(2026, 9, 8)],
-      ),
-      isEmpty,
-    );
-    for (final section in ['06', '08']) {
-      final c = courses.singleWhere(
-        (c) => c.codeAndSection == '1004-7003-$section',
-      );
-      expect(c.meetings.map((m) => m.date).toSet(), {
+    // Courses that used to hold only a first class or exam dates now have
+    // every published week; the plan's own dates keep their published mode.
+    for (final (id, slots, count, special, specialMode) in [
+      (
+        '1004-7003-06',
+        [(2, 810, 900), (4, 720, 810)],
+        29,
         '2026-10-22',
+        'inPerson',
+      ),
+      (
+        '1004-7003-08',
+        [(2, 630, 720), (4, 540, 630)],
+        29,
         '2026-12-17',
+        'inPerson',
+      ),
+      (
+        '1004-7005-01',
+        [(2, 600, 720), (5, 960, 1080)],
+        28,
+        '2026-09-01',
+        'liveOnline',
+      ),
+      (
+        '1109-1003-00',
+        [(2, 840, 900), (4, 600, 720)],
+        29,
+        '2026-09-01',
+        'inPerson',
+      ),
+      (
+        '1293-1002-00',
+        [(1, 780, 900), (2, 600, 660)],
+        29,
+        '2026-09-01',
+        'inPerson',
+      ),
+    ]) {
+      final course = courses.singleWhere((c) => c.codeAndSection == id);
+      expect(course.meetings, hasLength(count), reason: id);
+      expect(
+        course.meetings
+            .map((m) => (m.weekday, m.originalStartMinute, m.originalEndMinute))
+            .toSet(),
+        slots.toSet(),
+      );
+      expect(course.period!.toJson(), {
+        'startDate': '2026-09-01',
+        'endDate': '2026-12-18',
       });
-      expect(c.remarks, contains('일반 수업 날짜 확인 중'));
-      expect(c.meetings, hasLength(2));
+      expect(course.remarks, isNot(contains('일반 수업 날짜 확인 중')));
+      final saved = course.toTimetable(id: id, mode: LectureMode.video);
+      final dated = saved.meetings.singleWhere((m) => m.date == special);
+      expect(
+        saved.modeOn(dated, dated.teachingDate!),
+        LectureMode.values.byName(specialMode),
+      );
+      // The second week of September and late November show both weekdays.
+      for (final monday in [DateTime(2026, 9, 7), DateTime(2026, 11, 23)]) {
+        expect(
+          classOccurrences(
+            [course.toTimetable(id: id, mode: LectureMode.inPerson)],
+            [
+              for (var i = 0; i < 5; i++)
+                DateTime(monday.year, monday.month, monday.day + i),
+            ],
+          ),
+          hasLength(2),
+          reason: '$id $monday',
+        );
+      }
     }
     final rawCourses = <String, Map>{
       for (final campus in ['unknown', 'daedeok'])

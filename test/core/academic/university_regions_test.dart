@@ -98,9 +98,7 @@ void main() {
     () async {
       final sources =
           jsonDecode(
-                File(
-                  'assets/academic/university_logo_sources.json',
-                ).readAsStringSync(),
+                File('docs/university_logo_sources.json').readAsStringSync(),
               )
               as Map;
       final logos = sources['logos'] as Map;

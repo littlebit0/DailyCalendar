@@ -193,6 +193,21 @@ void main() {
       } finally {
         await session.retire();
         session.dispose();
+        // The next activation waits for the last one, which ended on the fake
+        // clock. Wait for it here, or every later test would hang.
+        final next = LmsWebSession(
+          ownerId: 'student@example.com',
+          schoolId: 'smu',
+        );
+        var activated = false;
+        final login = next.beginLogin().whenComplete(() => activated = true);
+        for (var turn = 0; turn < 100 && !activated; turn++) {
+          async.flushMicrotasks();
+          await Future<void>.delayed(Duration.zero);
+        }
+        await login;
+        await next.retire();
+        next.dispose();
         if (oldPlatform != null) InAppWebViewPlatform.instance = oldPlatform;
         _clearMockCookieBridge();
       }
@@ -235,6 +250,36 @@ void main() {
           ),
         );
         expect(session.isAuthenticated, isFalse);
+      } finally {
+        await session.retire();
+        session.dispose();
+        _clearMockCookieBridge();
+      }
+    },
+    skip: !Platform.isMacOS && !Platform.isIOS,
+  );
+
+  test(
+    'a broken link on the first page does not stop the login check (#1380)',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      _mockCookieBridge([]);
+      final session = LmsWebSession(
+        ownerId: 'student@example.com',
+        schoolId: 'smu',
+      );
+      final web = _AuthenticatedWebController()
+        ..verification = {
+          'principal': '123',
+          'url': base.toString(),
+          'identityVerified': true,
+          'dashboard':
+              '<html><body><a href="http://zoom.us:abc/j/1">회의</a></body></html>',
+        };
+      try {
+        await session.beginLogin();
+        session.attachLoginController(web);
+        expect(await session.verifyAuthentication(), '123');
       } finally {
         await session.retire();
         session.dispose();
