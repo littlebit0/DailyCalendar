@@ -60,7 +60,13 @@ class ExpandedUniversityCoursesTest(unittest.TestCase):
         self.assertEqual(courses[0]['credits'], 0.5)
         self.assertEqual(courses[0]['period']['endDate'], '2026-10-26')
         self.assertIn('소속 학생만 수강', courses[0]['departmentRemarks']['국어국문학과'])
-        self.assertEqual(len(cau.parse_rows([row, dict(other, clsefg='폐강')], 2026, '2')), 1)
+        # A closed course stays, with the mark in its remarks (2026-11-23).
+        opened, closed = cau.parse_rows([row, dict(other, clsefg='폐강')], 2026, '2')
+        self.assertNotIn('폐강', opened['departmentRemarks']['국어국문학과'])
+        self.assertIn('폐강', closed['departmentRemarks']['영어영문학과'])
+        self.assertEqual(closed['schedules'], opened['schedules'])
+        with self.assertRaises(ValueError):
+            cau.parse_rows([dict(row, clsefg='보류')], 2026, '2')
         with self.assertRaises(ValueError):
             cau.parse_rows([dict(row, flx='Term5')], 2026, '2')
 

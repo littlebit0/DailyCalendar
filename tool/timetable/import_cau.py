@@ -25,6 +25,7 @@ from asset_json import write_asset  # noqa: E402
 DAYS = '월화수목금토일'
 FLEX = {'Term3': {'startDate': '2026-09-01', 'endDate': '2026-10-26'},
         'Term4': {'startDate': '2026-10-27', 'endDate': '2026-12-21'}}
+CLOSED_NOTE = '학교 강의 목록에 폐강으로 표시된 강좌'
 
 
 def meetings(text, campus):
@@ -95,10 +96,8 @@ def parse_rows(rows, year, semester):
         code, section, title = (row.get(k) for k in ['sbjtno', 'clssno', 'clssnm'])
         if campus not in ['1','2'] or not all(isinstance(v,str) and v.strip() for v in [code,section,title]):
             raise ValueError('Invalid CAU course identity')
-        # Public menu includes classes already closed by the university.
-        if row.get('clsefg') == '폐강':
-            continue
-        if row.get('clsefg') not in [None, '']:
+        # 2026-11-23 사용자 결정: 폐강 표시가 있어도 빼지 않고 표시만 남긴다.
+        if row.get('clsefg') not in [None, '', '폐강']:
             raise ValueError('Unknown CAU closure marker')
         name = 'seoul' if campus == '1' else 'davinci'
         offering_department = row.get('sust')
@@ -114,7 +113,7 @@ def parse_rows(rows, year, semester):
         credits = float(Decimal(credit_match[1]))
         schedule = html.unescape(row.get('ltbdrm') or '')
         parsed, status = meetings(schedule, campus)
-        remarks = '\n'.join(html.unescape(str(v)) for v in [row.get('remk'),row.get('usktp'),row.get('flx')] if v)
+        remarks = '\n'.join(html.unescape(str(v)) for v in [row.get('remk'),row.get('usktp'),row.get('flx'),CLOSED_NOTE if row.get('clsefg') else ''] if v)
         current = {'sourceId':identity,'universityId':'cau','campus':name,'academicYear':year,'semester':semester,
             'courseCode':code,'section':section,'courseName':title,'professor':row.get('profnm') or '',
             'credits':credits,'sourceSchedule':schedule,'sourceClassroom':' / '.join(dict.fromkeys(m['classroom'] for m in parsed if m['classroom'])),
@@ -162,7 +161,8 @@ def main():
         target = Path(f'assets/timetable/cau-{campus}-2026-2.json')
         write_asset(target, {'schemaVersion':1,'publishedDate':'2026-10-06','universityId':'cau','campus':campus,'academicYear':2026,'semester':'2',
             'sourceUrl':'https://mportal.cau.ac.kr/std/usk/sUskSif001/search.do','courses':selected})
-        print(campus,len(selected),{status:sum(c['scheduleStatus']==status for c in selected) for status in ['scheduled','unscheduled','unrecognized']})
+        print(campus,len(selected),{status:sum(c['scheduleStatus']==status for c in selected) for status in ['scheduled','unscheduled','unrecognized']},
+              '폐강 표시', sum(any(CLOSED_NOTE in r for r in c['departmentRemarks'].values()) for c in selected))
 
 
 if __name__ == '__main__':
