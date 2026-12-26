@@ -11,6 +11,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/siri/siri_shortcut_installer.dart';
 import '../../../core/support/error_report_service.dart';
+import '../../../core/support/unexpected_failure.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import 'analytics_consent_page.dart';
@@ -111,6 +112,15 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     );
   }
 
+  Widget _content({required double top, required List<Widget> children}) =>
+      Padding(
+        padding: EdgeInsets.only(top: top),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+
   Widget _buildWelcomePage(BuildContext context) {
     return Scaffold(
       body: DailyOnboardingFrame(
@@ -121,8 +131,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         description: context.tr('일정과 할 일을 한곳에서 보고, 필요한 순간에만 알림을 받으세요.'),
         primaryLabel: context.tr('계속'),
         onPrimary: _advance,
-        content: ListView(
-          padding: const EdgeInsets.only(top: 24),
+        content: _content(
+          top: 24,
           children: [
             Center(
               child: Container(
@@ -141,27 +151,18 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
               ),
             ),
             const SizedBox(height: 28),
-            SizedBox(
-              height: 140,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.view_week_outlined,
-                      title: context.tr('한눈에 보는 일정'),
-                      description: context.tr('월간, 주간, 일간 보기'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.check_circle_outline_rounded,
-                      title: context.tr('일정과 할 일'),
-                      description: context.tr('기록부터 완료까지'),
-                      color: DailyUi.success,
-                    ),
-                  ),
-                ],
+            DailyFeatureCardPair(
+              minHeight: 140,
+              first: DailyFeatureCard(
+                icon: Icons.view_week_outlined,
+                title: context.tr('한눈에 보는 일정'),
+                description: context.tr('월간, 주간, 일간 보기'),
+              ),
+              second: DailyFeatureCard(
+                icon: Icons.check_circle_outline_rounded,
+                title: context.tr('일정과 할 일'),
+                description: context.tr('기록부터 완료까지'),
+                color: DailyUi.success,
               ),
             ),
           ],
@@ -212,8 +213,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         secondaryLabel: context.tr('나중에'),
         onSecondary: _busy ? null : _advance,
         busy: _busyAction == _WelcomeAction.siri,
-        content: ListView(
-          padding: const EdgeInsets.only(top: 22),
+        content: _content(
+          top: 22,
           children: [
             Center(
               child: Container(
@@ -271,30 +272,21 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         secondaryLabel: context.tr('나중에'),
         onSecondary: _busy ? null : _advance,
         busy: _busyAction == _WelcomeAction.permissions,
-        content: ListView(
-          padding: const EdgeInsets.only(top: 24),
+        content: _content(
+          top: 24,
           children: [
-            SizedBox(
-              height: 150,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.notifications_none_rounded,
-                      title: context.tr('일정 알림'),
-                      description: context.tr('시작 전 알림과 브리핑'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.alarm_rounded,
-                      title: context.tr('일정 알람'),
-                      description: context.tr('지원 기기에서 선택 사용'),
-                      color: DailyUi.warning,
-                    ),
-                  ),
-                ],
+            DailyFeatureCardPair(
+              minHeight: 150,
+              first: DailyFeatureCard(
+                icon: Icons.notifications_none_rounded,
+                title: context.tr('일정 알림'),
+                description: context.tr('시작 전 알림과 브리핑'),
+              ),
+              second: DailyFeatureCard(
+                icon: Icons.alarm_rounded,
+                title: context.tr('일정 알람'),
+                description: context.tr('지원 기기에서 선택 사용'),
+                color: DailyUi.warning,
               ),
             ),
             const SizedBox(height: 14),
@@ -338,8 +330,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         primaryIcon: Icons.calendar_today_outlined,
         onPrimary: _busy ? null : _startLocal,
         busy: _busyAction == _WelcomeAction.local,
-        content: ListView(
-          padding: const EdgeInsets.only(top: 22),
+        content: _content(
+          top: 22,
           children: [
             if (showAppleSignIn) ...[
               _OnboardingAccountButton(
@@ -628,10 +620,14 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   /// Shows a translated notice; the exception text only goes to the report.
   void _showFailure(Object error, StackTrace stack) {
     if (!mounted) return;
-    _report(error, stack);
-    setState(() {
-      _message = context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    });
+    final message = unexpectedFailureNotice(
+      context,
+      ref,
+      error,
+      stack,
+      feature: 'onboarding',
+    );
+    setState(() => _message = message);
   }
 
   void _report(Object error, StackTrace stack) {
