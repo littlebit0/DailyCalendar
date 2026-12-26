@@ -112,10 +112,11 @@ enum DailySiriLogStore {
   static let fileName = "daily-siri-action-logs.json"
   private static let lock = NSLock()
 
-  static func load() -> [DailySiriLogRecord] {
+  /// A missing file means no records; a file that cannot be read throws.
+  static func load() throws -> [DailySiriLogRecord] {
     lock.lock()
     defer { lock.unlock() }
-    return loadUnlocked()
+    return try readUnlocked()
   }
 
   /// A missing file is already cleared; a file that cannot be removed throws.
@@ -127,13 +128,16 @@ enum DailySiriLogStore {
     try FileManager.default.removeItem(at: url)
   }
 
-  private static func loadUnlocked() -> [DailySiriLogRecord] {
-    guard let url = fileURL(),
-          let data = try? Data(contentsOf: url),
-          let records = try? JSONDecoder().decode([DailySiriLogRecord].self, from: data) else {
-      return []
-    }
+  private static func readUnlocked() throws -> [DailySiriLogRecord] {
+    guard let url = fileURL(), FileManager.default.fileExists(atPath: url.path)
+    else { return [] }
+    let records = try JSONDecoder().decode(
+      [DailySiriLogRecord].self, from: Data(contentsOf: url))
     return records.sorted { $0.occurredAt > $1.occurredAt }
+  }
+
+  private static func loadUnlocked() -> [DailySiriLogRecord] {
+    (try? readUnlocked()) ?? []
   }
 
   static func append(

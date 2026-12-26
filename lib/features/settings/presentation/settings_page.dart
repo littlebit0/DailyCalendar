@@ -1114,7 +1114,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인해요. 일정 내용과 계정 정보는 보내지 않아요.',
                                   ),
                                 ),
-                                onChanged: errorReports.setEnabled,
+                                onChanged: (value) => _runSettingChange(() async {
+                                  if (!await errorReports.setEnabled(value)) {
+                                    throw StateError('Opt-out was not saved');
+                                  }
+                                }),
                               ),
                         ),
                       ],
@@ -1131,7 +1135,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               ? '앱을 열 때 ${settings.appLockMethod.label}으로 확인해요.'
                               : context.tr('앱을 다시 열 때 본인인지 확인해요.'),
                         ),
-                        onChanged: (value) => _runLockChange(
+                        onChanged: (value) => _runSettingChange(
                           () => value
                               ? _enableAppLock(settings)
                               : _disableAppLock(settings),
@@ -1143,7 +1147,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           method: settings.appLockMethod,
                           systemAuthenticationAvailable:
                               _deviceAuthenticationAvailable,
-                          onChanged: (method) => _runLockChange(
+                          onChanged: (method) => _runSettingChange(
                             () => _changeAppLockMethod(settings, method),
                           ),
                         ),
@@ -1166,7 +1170,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
                             ),
                             onChanged: _biometricAuthenticationAvailable
-                                ? (value) => _runLockChange(
+                                ? (value) => _runSettingChange(
                                     () => _changePinBiometricUnlock(
                                       settings,
                                       value,
@@ -1777,7 +1781,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   /// Runs a settings change from a control. On failure the control shows the
   /// stored value again and the user is told; returns whether it succeeded.
-  Future<bool> _runLockChange(Future<void> Function() change) async {
+  Future<bool> _runSettingChange(Future<void> Function() change) async {
     final windowsSaveRevision = _windowsSettingsSaveRevision;
     try {
       await change();
@@ -1802,7 +1806,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Future<bool> _saveSetting(
     AppSettings settings, {
     required AppSettings changedFrom,
-  }) => _runLockChange(() => _save(settings, changedFrom: changedFrom));
+  }) => _runSettingChange(() => _save(settings, changedFrom: changedFrom));
 
   Future<void> _applyMorningBriefing(Future<void> Function() change) async {
     try {
@@ -2091,14 +2095,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (category == null) {
       return;
     }
-    await _updateLatestSettings(
-      (latest) => latest.copyWith(
-        categories: _normalizeCategories([
-          ...latest.categories.where((item) => item.id != category.id),
-          category,
-        ]),
+    final saved = await _runSettingChange(
+      () => _updateLatestSettings(
+        (latest) => latest.copyWith(
+          categories: _normalizeCategories([
+            ...latest.categories.where((item) => item.id != category.id),
+            category,
+          ]),
+        ),
       ),
     );
+    if (!saved || !mounted) return;
     _queueCategoryBackup();
   }
 
@@ -2126,10 +2133,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       } else {
         hidden.add(category.id);
       }
-      await _save(
+      final saved = await _saveSetting(
         settings.copyWith(hiddenCategoryIds: hidden.toList()),
         changedFrom: settings,
       );
+      if (!saved || !mounted) return;
       await ref.read(calendarWidgetServiceProvider).refresh();
       return;
     }
@@ -2140,7 +2148,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settingsNotifier = ref.read(appSettingsProvider.notifier);
     final backupService = ref.read(googleDriveSyncServiceProvider);
     final widgetService = ref.read(calendarWidgetServiceProvider);
-    await repository.setCategoryHidden(category.id, !visible);
+    final saved = await _runSettingChange(
+      () => repository.setCategoryHidden(category.id, !visible),
+    );
+    if (!saved) return;
     if (settingsNotifier.mounted) settingsNotifier.state = repository.load();
     unawaited(backupService.queueSettingsBackup().catchError((_) {}));
     await widgetService.refresh();
@@ -2205,39 +2216,46 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     EventCategory category,
   ) async {
     if (blockedByRequiredUpdate(context, ref)) return;
-    final updatedCategory = await _showCategoryDialog(
+    final others = settings.categories.where((item) => item.id != category.id);
+    final edited = await _showCategoryDialog(
       context,
       initialCategory: category,
-      // The edited category keeps its own id when the new name hashes to it.
-      existingCategories: settings.categories.where(
-        (item) => item.id != category.id,
-      ),
+      existingCategories: others,
     );
-    if (updatedCategory == null) {
+    if (edited == null) {
       return;
     }
-    // Replaces [from] with [to] in the list and hidden ids as stored now.
-    AppSettings replace(
-      AppSettings latest,
-      EventCategory from,
-      EventCategory to,
-    ) => latest.copyWith(
-      categories: _normalizeCategories([
-        for (final item in latest.categories) item.id == from.id ? to : item,
-      ]),
-      hiddenCategoryIds: latest.hiddenCategoryIds
-          .map((id) => id == from.id ? to.id : id)
-          .toSet()
-          .toList(),
-    );
     if (!mounted || blockedByRequiredUpdate(context, ref)) return;
+    // A sync may have removed or added a category while the dialog was open.
+    // Without that one, this is a plain rename to a free name.
+    if (edited.id != category.id &&
+        ref
+            .read(settingsRepositoryProvider)
+            .load()
+            .categories
+            .any((item) => item.id == edited.id)) {
+      await _mergeCategory(category, edited);
+      return;
+    }
+    // Events, the LMS category and templates refer to the id, so a new name
+    // keeps it (#1516).
+    final updatedCategory = edited.copyWith(id: category.id);
+    AppSettings replace(AppSettings latest, EventCategory category) =>
+        latest.copyWith(
+          categories: _normalizeCategories([
+            for (final item in latest.categories)
+              item.id == category.id ? category : item,
+          ]),
+        );
     var found = false;
-    await _updateLatestSettings((latest) {
-      found = latest.categories.any((item) => item.id == category.id);
-      return replace(latest, category, updatedCategory);
-    });
+    final saved = await _runSettingChange(
+      () => _updateLatestSettings((latest) {
+        found = latest.categories.any((item) => item.id == category.id);
+        return replace(latest, updatedCategory);
+      }),
+    );
     // Deleted while the dialog was open: nothing to rename.
-    if (!found) return;
+    if (!saved || !found || !mounted) return;
     try {
       await ref
           .read(eventCommandServiceProvider)
@@ -2246,9 +2264,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       // The event rows are updated in one transaction, so a failure leaves them
       // on the old category. Put the settings back so both stay consistent.
       try {
-        await _updateLatestSettings(
-          (latest) => replace(latest, updatedCategory, category),
-        );
+        await _updateLatestSettings((latest) => replace(latest, category));
       } on Object {
         /* the snackbar below still asks the user to retry */
       }
@@ -2260,6 +2276,36 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
     _queueCategoryBackup();
+  }
+
+  /// [category] was given the name of [target], so it joins that category.
+  Future<void> _mergeCategory(
+    EventCategory category,
+    EventCategory target,
+  ) async {
+    final templates = ref.read(settingsRepositoryProvider).eventTemplates;
+    final widgets = ref.read(calendarWidgetServiceProvider);
+    final removeCategory = _categoryRemover(
+      category,
+      replacement: target,
+      merge: true,
+    );
+    try {
+      await ref
+          .read(eventCommandServiceProvider)
+          .moveCategoryEvents(category, target);
+      await templates.moveCategory(category.id, target.id);
+      await removeCategory();
+    } on Object {
+      // The category stays until everything has moved, so the user can retry.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('선택을 저장하지 못했어요. 다시 시도해 주세요.'))),
+        );
+      }
+      return;
+    }
+    await widgets.refresh();
   }
 
   Future<void> _deleteCategory(
@@ -2358,7 +2404,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       return;
     }
-    await removeCategory();
+    // The events are done; an empty category can simply be deleted again.
+    await _runSettingChange(removeCategory);
   }
 
   Future<void> _deleteEmptyCategory(EventCategory category) async {
@@ -2393,16 +2440,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (confirmed != true) {
       return;
     }
-    await _categoryRemover(category)();
+    await _runSettingChange(_categoryRemover(category));
   }
 
   /// [replacement] received the events; it also becomes the LMS category
   /// when [category] was it, so the next LMS refresh keeps them there.
+  /// With [merge], [category] took the name of [replacement]: that category is
+  /// saved as edited, also when a sync removed it meanwhile, and stays hidden
+  /// when [category] was.
   /// The providers are read when this is called, so the returned removal
   /// still completes after the screen is disposed.
   Future<void> Function() _categoryRemover(
     EventCategory category, {
     EventCategory? replacement,
+    bool merge = false,
   }) {
     final repository = ref.read(settingsRepositoryProvider);
     final settingsNotifier = ref.read(appSettingsProvider.notifier);
@@ -2411,12 +2462,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await repository.updateLatest((latest) {
         final profile = latest.academicProfile;
         return latest.copyWith(
-          categories: _normalizeCategories(
-            latest.categories.where((item) => item.id != category.id).toList(),
-          ),
-          hiddenCategoryIds: latest.hiddenCategoryIds
-              .where((id) => id != category.id)
-              .toList(),
+          categories: _normalizeCategories([
+            for (final item in latest.categories)
+              if (item.id != category.id)
+                merge && item.id == replacement!.id ? replacement : item,
+            if (merge &&
+                !latest.categories.any((item) => item.id == replacement!.id))
+              replacement!,
+          ]),
+          hiddenCategoryIds: {
+            for (final id in latest.hiddenCategoryIds)
+              if (id != category.id) id else if (merge) replacement!.id,
+          }.toList(),
           academicProfile:
               replacement != null && profile?.lmsCategoryId == category.id
               ? profile!.withLmsCategory(replacement.id)
