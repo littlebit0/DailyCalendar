@@ -342,7 +342,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         : storedSettings;
     final unlistedCategories =
         widget._destination == _SettingsDestination.categories
-        ? ref.watch(unlistedCategoriesProvider).valueOrNull ?? const []
+        ? ref.watch(unlistedCategoriesProvider).value ?? const []
         : const <EventCategory>[];
     final analytics = ref.watch(productAnalyticsProvider);
     final appleSignInService = ref.watch(appleSignInServiceProvider);

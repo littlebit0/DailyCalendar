@@ -35,6 +35,8 @@ class _Drive extends Fake implements GoogleDriveSyncService {
     bool promptIfNecessary = false,
     bool restoreAfterBackup = false,
   }) async {}
+  @override
+  Future<void> queueSettingsBackup() async {}
 }
 
 class _Sync extends Fake implements SyncService {
@@ -144,6 +146,12 @@ void main() {
     }
   }
 
+  // The database stream behind the page ends on a timer.
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  }
+
   Future<void> open(WidgetTester tester) async {
     tester.view.physicalSize = const Size(900, 2600);
     tester.view.devicePixelRatio = 1;
@@ -234,7 +242,7 @@ void main() {
     await rename(tester, second, '다른 과제');
     expect(await storedCategory(tester, 'homework'), homework.id);
     expect(await storedCategory(tester, 'new'), second);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await close(tester);
   });
 
   testWidgets('a rename whose events cannot be updated changes nothing', (
@@ -247,7 +255,7 @@ void main() {
     expect(categories(), {homework.id: '과제', study.id: '공부'});
     expect(settings.load().academicProfile!.lmsCategoryId, homework.id);
     expect(templateCategory(), homework.id);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await close(tester);
   });
 
   for (final fails in [false, true]) {
@@ -262,7 +270,7 @@ void main() {
       expect(templateCategory(), expected);
       expect(await storedCategory(tester, 'homework'), expected);
       expect(await storedCategory(tester, 'study'), study.id);
-      await tester.pumpWidget(const SizedBox.shrink());
+      await close(tester);
     });
   }
 
@@ -292,7 +300,7 @@ void main() {
     expect(await storedCategory(tester, 'report'), EventCategory.basic.id);
     expect(settings.load().hiddenCategoryIds, isNot(contains(gone.id)));
     expect(tile, findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await close(tester);
   });
 
   test('a name that a renamed category has now is found again', () {

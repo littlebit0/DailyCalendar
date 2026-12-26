@@ -5544,7 +5544,7 @@ class _CalendarHeader extends ConsumerWidget {
     final listedIds = {for (final item in settings.categories) item.id};
     final unlisted = settings.hiddenCategoryIds.every(listedIds.contains)
         ? const <EventCategory>[]
-        : ref.watch(unlistedCategoriesProvider).valueOrNull ?? const [];
+        : ref.watch(unlistedCategoriesProvider).value ?? const [];
     final utilityActions = [
       DailyIconAction(
         tooltip: context.tr(searchOpen ? '검색 닫기' : '검색'),
@@ -5935,7 +5935,7 @@ class _CalendarHeader extends ConsumerWidget {
               final live = sheetRef.watch(appSettingsProvider);
               final liveHidden = live.hiddenCategoryIds.toSet();
               final unlisted =
-                  sheetRef.watch(unlistedCategoriesProvider).valueOrNull ??
+                  sheetRef.watch(unlistedCategoriesProvider).value ??
                   const <EventCategory>[];
               bool shown(String key, bool liveValue) =>
                   pending[key] ?? liveValue;
