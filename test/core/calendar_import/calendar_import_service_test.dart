@@ -545,6 +545,16 @@ void main() {
     expect(await import([moved]), (1, 0));
     expect(await import([moved]), (0, 1));
 
+    // 원본보다 앞으로 옮긴 회차가 예전에 원본 ID를 차지했으면 그것을 찾는다.
+    expect(await import([event('early')]), (1, 0));
+    expect(
+      await import([
+        event('early#1', before: 'early'),
+        event('early', rule: 'RRULE:FREQ=DAILY'),
+      ]),
+      (0, 2),
+    );
+
     // 예전 ID로 가져온 회차를 지웠으면 기록을 정리한 뒤에도 되살리지 않는다.
     await commands.delete(CalendarImportService.externalEventId(event('own')));
     expect(await import([event('own#1', before: 'own')]), (0, 1));

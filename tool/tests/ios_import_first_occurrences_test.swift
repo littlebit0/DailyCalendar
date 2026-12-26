@@ -43,16 +43,25 @@ struct IosImportFirstOccurrencesTest {
     // Before, "own" was imported under its EventKit id and "daily" was the series.
     precondition(DailyAppleCalendarImport.previousSourceIds(collected) == [nil, nil, nil, nil, "own"])
     // Two moved occurrences share an id: without one, or without the series, the
-    // other keeps its own.
+    // other keeps its own. Only the earliest can have been imported before.
     let moved = [1, 2].map { Occurrence(id: "s", start: at($0 + 0.5), movedFrom: at($0)) }
-    for window in [[Occurrence(id: "s", start: at(0))] + moved, moved, [moved[1]]] {
+    let before: [[String?]] = [[nil, nil, nil], ["s", nil, nil], ["s", nil], ["s"]]
+    let groups = [
+      [Occurrence(id: "s", start: at(0))] + moved,
+      // The series begins after both.
+      moved + [Occurrence(id: "s", start: at(3))],
+      moved,
+      [moved[1]],
+    ]
+    for (window, previous) in zip(groups, before) {
       var seen: [String: Int] = [:]
       var items: [DailyAppleCalendarImport.ImportedItem<Occurrence>] = []
       DailyAppleCalendarImport.appendOccurrences(
         of: window, into: &items, seen: &seen,
         id: { $0.id }, start: { $0.start }, movedFrom: { $0.movedFrom }
       )
-      precondition(items.last!.sourceId == "s#\(ms(2))")
+      precondition(items.last { $0.movedFrom != nil }!.sourceId == "s#\(ms(2))")
+      precondition(DailyAppleCalendarImport.previousSourceIds(items) == previous)
     }
     // The series' times skip what was deleted or moved, in a few numbers.
     let day = ms(1)

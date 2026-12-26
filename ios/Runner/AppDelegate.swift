@@ -530,12 +530,13 @@ private final class DailyCalendarImport {
     }
   }
 
-  /// The id a moved occurrence had before #1420, when only the first item of an
-  /// EventKit id was imported and under that id. Nil for all others.
+  /// The id a moved occurrence had before #1420, when only the earliest item of an
+  /// EventKit id was imported and under that id. Nil for all others. [items] are
+  /// oldest first; a moved occurrence can come before its series.
   static func previousSourceIds<Item>(_ items: [ImportedItem<Item>]) -> [String?] {
-    var used = Set(items.filter { $0.movedFrom == nil }.map { $0.id })
+    var used = Set<String>()
     return items.map { item in
-      item.movedFrom != nil && used.insert(item.id).inserted ? item.id : nil
+      used.insert(item.id).inserted && item.movedFrom != nil ? item.id : nil
     }
   }
   // END FIRST OCCURRENCES
