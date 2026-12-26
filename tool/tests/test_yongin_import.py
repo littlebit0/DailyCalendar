@@ -41,6 +41,7 @@ class YonginImportTest(unittest.TestCase):
         self.assertIn('시험 일시는 별도',next(iter(c['departmentRemarks'].values())))
         self.assertEqual(sum(c['courseCode'].startswith(('W','K')) for c in self.c),22)
 
+    @unittest.skipUnless(importlib.util.find_spec('pdfplumber'),'pdfplumber is required')
     def test_actual_pdf_room_text_survives_missing_grid_segments(self):
         import pdfplumber
         spec=importlib.util.spec_from_file_location('extract',Path(__file__).parents[1]/'timetable'/'extract_yongin.py')
