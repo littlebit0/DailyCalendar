@@ -92,7 +92,8 @@ export function* occurrenceStartDays(startDay: number, rule: Recurrence, fromDay
   for (const day of starts) {
     generated += 1;
     if (rule.count !== null && generated > rule.count) return;
-    if (day > until || day >= toDay) return;
+    // 날짜를 계산할 수 없으면(NaN) 비교가 늘 거짓이라, 거꾸로 견줘 멈춘다.
+    if (day > until || !(day < toDay)) return;
     if (day >= fromDay && !excluded.has(day)) yield day;
   }
 }
@@ -232,7 +233,7 @@ function* detailedStarts(
       candidates = months.flatMap((m) => monthDays(y, m, byDay, byMonthDay, anchorDay).map((d) => dayNumber(y, m, d)));
       candidates = atPositions(candidates, bySetPos);
     }
-    if (periodStart > lastDay || split(periodStart).y > 9999) return;
+    if (!(periodStart <= lastDay) || split(periodStart).y > 9999) return;
     for (const day of candidates) if (day > startDay) yield day;
   }
 }

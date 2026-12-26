@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { decodeEventFile, occurrencesInRange } from '../src/events.js';
+import { registerTools } from '../src/tools.js';
 
 // 앱의 test/features/events/recurrence_expander_test.dart와 같은 예시를 읽는다.
 interface Case {
@@ -82,5 +84,26 @@ describe('조회 구간', () => {
     })!.event!;
     expect(raw.recurrence.details).toBeNull();
     expect(occurrencesInRange(raw, '2026-10-05', '2026-10-20', 'UTC')).toHaveLength(3);
+  });
+});
+
+describe('없는 날짜', () => {
+  it('list_events는 달력에 없는 날짜를 받지 않는다', () => {
+    let schema: z.ZodRawShape = {};
+    const server = { registerTool: (name: string, config: { inputSchema: z.ZodRawShape }) => { if (name === 'list_events') schema = config.inputSchema; } };
+    registerTools(server as unknown as Parameters<typeof registerTools>[0], async () => '');
+    const from = z.object({ from: schema.from! });
+    for (const bad of ['2026-13-01', '2026-02-30', '2026-1-1']) expect(from.safeParse({ from: bad }).success, bad).toBe(false);
+    expect(from.safeParse({ from: '2028-02-29' }).success).toBe(true);
+  });
+  // 멈추지 않으면 이 테스트는 실패 표시 없이 끝나지 않는다.
+  it('조회 날짜나 저장된 날짜를 계산할 수 없어도 끝난다', () => {
+    for (const frequency of ['daily', 'weekly', 'monthly', 'yearly']) {
+      for (const detail of [{}, { byMonth: [1] }]) {
+        const good = event({ start: '2026-01-01', frequency, interval: 1, ...detail }, true);
+        expect(occurrencesInRange(good, '2026-13-01', '2026-13-02', 'UTC')).toEqual([]);
+        expect(occurrencesInRange({ ...good, start: '2026-13-01' }, '2026-01-01', '2026-02-01', 'UTC')).toEqual([]);
+      }
+    }
   });
 });
