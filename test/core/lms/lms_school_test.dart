@@ -180,22 +180,18 @@ void main() {
     );
   });
 
-  test('Apple cookie bridges accept exactly the listed LMS hosts', () {
-    for (final path in [
-      'ios/Runner/AppDelegate.swift',
-      'macos/Runner/MainFlutterWindow.swift',
-    ]) {
-      final source = File(path).readAsStringSync();
-      final declared = RegExp(
-        r'private static let hosts: Set<String> = \[(.*?)\]',
-        dotAll: true,
-      ).firstMatch(source)!.group(1)!;
-      expect(
-        RegExp(r'"([^"]+)"').allMatches(declared).map((m) => m.group(1)).toSet(),
-        LmsSchool.all.map((s) => s.host).toSet(),
-        reason: path,
-      );
-    }
+  test('Apple cookie bridge accepts exactly the listed LMS hosts', () {
+    final source = File(
+      'apple_lms/DailyLmsCookieStore.swift',
+    ).readAsStringSync();
+    final declared = RegExp(
+      r'private static let hosts: Set<String> = \[(.*?)\]',
+      dotAll: true,
+    ).firstMatch(source)!.group(1)!;
+    expect(
+      RegExp(r'"([^"]+)"').allMatches(declared).map((m) => m.group(1)).toSet(),
+      LmsSchool.all.map((s) => s.host).toSet(),
+    );
   });
 
   group('automatic login script', () {

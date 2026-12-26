@@ -39,6 +39,9 @@
 		D81000000000000000000002 /* DailyEventPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81000000000000000000011 /* DailyEventPalette.swift */; };
 		E0682F69220361A92396D6D6 /* DailyWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6849C20408FC9AC20030F39E /* DailyWidgets.swift */; };
 		EFAD5ACED22B6E145781F37D /* DailyWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 8AF852A827346A4275EEEAB0 /* DailyWidgets.appex */; };
+		D14250000000000000000001 /* DailyAppleWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14250000000000000000011 /* DailyAppleWidgets.swift */; };
+		D14250000000000000000002 /* DailySiriBridges.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14250000000000000000012 /* DailySiriBridges.swift */; };
+		D14250000000000000000003 /* DailyLmsCookieStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14250000000000000000013 /* DailyLmsCookieStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -136,6 +139,9 @@
 		D81000000000000000000011 /* DailyEventPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyEventPalette.swift; sourceTree = "<group>"; };
 		DECDF0DE9F90073879A8DC07 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		F58CFA4419A9BE62C66DAB13 /* DailyWidgets.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = DailyWidgets.xcconfig; sourceTree = "<group>"; };
+		D14250000000000000000011 /* DailyAppleWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyAppleWidgets.swift; sourceTree = "<group>"; };
+		D14250000000000000000012 /* DailySiriBridges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DailySiriBridges.swift; path = ../../apple_siri/DailySiriBridges.swift; sourceTree = "<group>"; };
+		D14250000000000000000013 /* DailyLmsCookieStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DailyLmsCookieStore.swift; path = ../../apple_lms/DailyLmsCookieStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -180,6 +186,7 @@
 			children = (
 				6849C20408FC9AC20030F39E /* DailyWidgets.swift */,
 				D81000000000000000000011 /* DailyEventPalette.swift */,
+				D14250000000000000000011 /* DailyAppleWidgets.swift */,
 				442F8F4DFCC4066F0BCB7D1E /* Info.plist */,
 				29EB6F741D6857E667F322C0 /* DailyWidgets.entitlements */,
 				2CC54DBD089C7F46E65000F0 /* DailyAlarmMetadata.swift */,
@@ -250,6 +257,8 @@
 				D66000000000000000000017 /* DailyCalendar Wallpaper Setup.shortcut */,
 				D66000000000000000000016 /* WallpaperIntents.xcstrings */,
 				D52222222222222222222222 /* DailySiriIntents.swift */,
+				D14250000000000000000012 /* DailySiriBridges.swift */,
+				D14250000000000000000013 /* DailyLmsCookieStore.swift */,
 				D5A000000000000000000011 /* AppShortcuts.strings */,
 				D5A000000000000000000012 /* Localizable.xcstrings */,
 				A10000000000000000000020 /* InfoPlist.strings */,
@@ -578,6 +587,9 @@
 				D66000000000000000000003 /* DailyWallpaperText.swift in Sources */,
 				D66000000000000000000004 /* DailyWallpaperSettingsView.swift in Sources */,
 				D51111111111111111111111 /* DailySiriIntents.swift in Sources */,
+				D14250000000000000000001 /* DailyAppleWidgets.swift in Sources */,
+				D14250000000000000000002 /* DailySiriBridges.swift in Sources */,
+				D14250000000000000000003 /* DailyLmsCookieStore.swift in Sources */,
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
