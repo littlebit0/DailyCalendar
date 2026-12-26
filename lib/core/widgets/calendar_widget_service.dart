@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../alarms/alarm_service.dart';
 import '../calendar/calendar_event_movement.dart';
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
@@ -627,8 +628,8 @@ class CalendarWidgetTodoAction {
   }
 }
 
-/// A widget completion already cancelled its occurrence's pending reminders
-/// natively (#1266). Once the app has applied the queued actions, an event a
+/// A widget completion already cancelled its occurrence's pending reminders and
+/// its event's alarms natively (#1266, #1351). Once the app has applied the queued actions, an event a
 /// completion left incomplete (a no-op, a stale occurrence, a later
 /// un-complete, the other occurrences of a series) gets them back.
 Future<void> restoreRemindersAfterWidgetCompletions({
@@ -636,6 +637,7 @@ Future<void> restoreRemindersAfterWidgetCompletions({
   required List<String> acknowledged,
   required Future<CalendarEvent?> Function(String id) findEvent,
   required NotificationService notificationService,
+  required AlarmService alarmService,
 }) async {
   final eventIds = {
     for (final action in actions)
@@ -647,6 +649,11 @@ Future<void> restoreRemindersAfterWidgetCompletions({
     if (event == null || event.isDeleted || event.completed) continue;
     try {
       await notificationService.scheduleEventReminder(event);
+    } on Object {
+      // The next full reconciliation schedules it again.
+    }
+    try {
+      await reconcileEventAlarm(alarmService, event);
     } on Object {
       // The next full reconciliation schedules it again.
     }
