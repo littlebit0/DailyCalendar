@@ -41,7 +41,8 @@ void main() {
         final expected = saved.toJson();
         expected['id'] = 'source/${jsonEncode([2026, '2', course.sourceId])}';
         expect(restored.toJson(), expected);
-        expect(restored.note, contains('공시 수업 계획'));
+        expect(restored.note, course.displayRemarks);
+        expect(restored.note, contains('수강대상'));
         final exam = restored.meetings.singleWhere(
           (m) => m.date == (id == 'GME3001-01' ? '2026-10-21' : '2026-10-26'),
         );
