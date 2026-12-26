@@ -591,6 +591,11 @@
 - NOT verified: real iPhone and Mac Password AutoFill selection (suggestion shown, saved account filled, "save password" prompt behaviour) — needs a device run on iOS and macOS before release. Android/Windows/Linux autofill behaviour also unverified. Unit/widget tests only check hints and the group.
 - Remaining Apple acceptance checks: (1) iPhone and Mac show a saved ID/password suggestion on the LMS settings form; (2) accepting it fills both fields without exposing them in logs; (3) cancelling the form does not save credentials; (4) the stored-account auto-login and its pause state still work afterwards.
 
+## #1455 위젯의 공휴일 — 2026-12-25
+
+- `CalendarWidgetService`가 공휴일을 계산해 월간·주간·오늘 자료에 더한다. iPhone 잠금화면이 쓰는 `scheduleEvents`에는 넣지 않는다. 네이티브 위젯은 `holiday`가 true인 줄에 완료 버튼을 넣지 않고 자리만 비워 둔다.
+- 실제 위젯 화면은 네 플랫폼 모두 확인하지 못했다. 위젯 정렬을 앱의 직접 정한 순서와 맞추는 일은 별도 이슈로 남아 있다.
+
 ## #1539 Android 지도 앱 고르는 창 — 2026-12-25
 
 - 카카오맵과 네이버지도가 모두 있으면 메시지(주소)가 앱 목록을 가려 고를 수 없었다. 주소를 창 제목으로 옮겨 목록이 나온다. 닫았을 때와 앱이 하나이거나 없을 때는 그대로다.
