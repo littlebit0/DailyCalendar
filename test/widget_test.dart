@@ -52,6 +52,7 @@ import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
@@ -10165,6 +10166,225 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final (provider, fails) in [
+    ('Google', false),
+    ('Google', true),
+    ('Apple', false),
+  ]) {
+    testWidgets('signing in with $provider first finishes a failed secret '
+        'cleanup, still failing: $fails (#1554)', (tester) async {
+      if (provider == 'Apple') {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      }
+      SharedPreferences.setMockInitialValues({
+        'deviceSecretCleanupPending.v1': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        'daily.lms.credentials.v1.old-account': '{}',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+      final credentials = _FlakyLmsCredentials();
+      const privacyChannel = MethodChannel('daily/app_lock_privacy');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(privacyChannel, (_) async => null);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(privacyChannel, null),
+      );
+      final authService = _FakeGoogleDriveAuthService(
+        account: null,
+        signInAccount: const GoogleDriveAccount(email: 'new@example.com'),
+      );
+      final eventRepository = _FakeEventRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            universityDirectoryProvider.overrideWith(
+              (_) async => universityDirectory,
+            ),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            alarmServiceProvider.overrideWithValue(
+              const UnsupportedAlarmService(),
+            ),
+            eventRepositoryProvider.overrideWithValue(eventRepository),
+            googleDriveAuthServiceProvider.overrideWithValue(authService),
+            googleDriveSyncServiceProvider.overrideWithValue(
+              _FakeGoogleDriveSyncService(
+                authService: authService,
+                eventRepository: eventRepository,
+                notificationService: _FakeNotification(),
+                settingsRepository: settingsRepository,
+              ),
+            ),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            appleSignInServiceProvider.overrideWithValue(
+              AppleSignInService(
+                settingsRepository: settingsRepository,
+                targetPlatform: TargetPlatform.iOS,
+                availabilityChecker: () async => true,
+                credentialRequester: ({required scopes}) async =>
+                    const AuthorizationCredentialAppleID(
+                      userIdentifier: 'new-apple-user',
+                      givenName: null,
+                      familyName: null,
+                      authorizationCode: 'code',
+                      email: null,
+                      identityToken: null,
+                      state: null,
+                    ),
+              ),
+            ),
+            lmsControllerProvider.overrideWith(
+              (ref) => LmsController(
+                settings: settingsRepository,
+                repository: eventRepository,
+                commands: ref.watch(eventCommandServiceProvider),
+                credentialsStore: credentials,
+              ),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(settingsRepository.deviceSecretCleanupPending, isTrue);
+      // The failure notice covers the button at the bottom until it goes away.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await _openWelcomeStartPage(tester);
+      expect(settingsRepository.dailyAccount(), isNull);
+
+      credentials.fails = fails;
+      final attempts = credentials.attempts;
+      await tester.ensureVisible(find.text('$provider로 계속'));
+      await tester.tap(find.text('$provider로 계속'));
+      // The cleanup also looks for database copies on the real file system.
+      for (
+        var i = 0;
+        i < 50 && settingsRepository.dailyAccount() == null;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(credentials.attempts, attempts + 1);
+      expect(settingsRepository.dailyAccount(), isNotNull);
+      expect(settingsRepository.deviceSecretCleanupPending, fails);
+      expect(
+        await const FlutterSecureStorage().readAll(),
+        fails ? isNotEmpty : isEmpty,
+      );
+      expect(
+        find.textContaining('다음에 로그아웃할 때 다시 지워요', skipOffstage: false),
+        fails ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final page in ['welcome', 'settings']) {
+    testWidgets('Google cancelled on the $page page while the old secrets are '
+        'being deleted saves no account (#1554)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'deviceSecretCleanupPending.v1': true,
+        if (page == 'settings') 'onboardingCompleted': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+      final credentials = _FlakyLmsCredentials();
+      const privacyChannel = MethodChannel('daily/app_lock_privacy');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(privacyChannel, (_) async => null);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(privacyChannel, null),
+      );
+      final notificationService = _FakeNotification();
+      final eventRepository = _FakeEventRepository();
+      final authService = _FakeGoogleDriveAuthService(
+        account: null,
+        signInAccount: const GoogleDriveAccount(email: 'new@example.com'),
+        canCancelOnResume: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(notificationService),
+            eventRepositoryProvider.overrideWithValue(eventRepository),
+            googleDriveAuthServiceProvider.overrideWithValue(authService),
+            googleDriveSyncServiceProvider.overrideWithValue(
+              _FakeGoogleDriveSyncService(
+                authService: authService,
+                eventRepository: eventRepository,
+                notificationService: notificationService,
+                settingsRepository: settingsRepository,
+              ),
+            ),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            lmsControllerProvider.overrideWith(
+              (ref) => LmsController(
+                settings: settingsRepository,
+                repository: eventRepository,
+                commands: ref.watch(eventCommandServiceProvider),
+                credentialsStore: credentials,
+              ),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The failure notice covers the button at the bottom until it goes away.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      if (page == 'welcome') {
+        await _openWelcomeStartPage(tester);
+      } else {
+        await tester.tap(find.byTooltip('설정'));
+        await tester.pumpAndSettle();
+        await _openAccountSettings(tester);
+        await tester.drag(find.byType(ListView), const Offset(0, -2200));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Google로 계속'));
+      await tester.pumpAndSettle();
+
+      final deleting = credentials.gate = Completer<void>();
+      final attempts = credentials.attempts;
+      await tester.tap(find.text('Google로 계속'));
+      for (var i = 0; i < 20 && credentials.attempts == attempts; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(credentials.attempts, attempts + 1);
+      await tester.ensureVisible(find.text('연결 취소'));
+      await tester.tap(find.text('연결 취소'));
+      await tester.pump();
+      deleting.complete();
+      // The cleanup also looks for database copies on the real file system.
+      for (var i = 0; i < 15; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      expect(settingsRepository.dailyAccount(), isNull);
+      expect(find.text('Google로 계속'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('keeping the app after a withdrawal that failed once reminders '
       'were cancelled sets reminders and alarms again (#1514)', (tester) async {
     SharedPreferences.setMockInitialValues({
@@ -10754,6 +10974,55 @@ void main() {
     Future<void> finish(WidgetTester tester) async {
       debugDefaultTargetPlatformOverride = null;
       await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    // The narrowest window allows 640; Windows counts its borders in that.
+    for (final (platform, width) in [
+      (TargetPlatform.windows, 624.0),
+      (TargetPlatform.linux, 640.0),
+    ]) {
+      testWidgets('the whole toolbar fits the narrowest $platform (#1519)', (
+        tester,
+      ) async {
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        for (final locale in const [
+          Locale('ko'),
+          Locale('en'),
+          Locale('ja'),
+          Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+        ]) {
+          tester.platformDispatcher.localesTestValue = [locale];
+          await pumpToolbar(
+            tester,
+            connected: false,
+            needsLogin: true,
+            integrationEnabled: true,
+            platform: platform,
+            size: Size(width, 480),
+          );
+          expect(tester.takeException(), isNull, reason: '$locale');
+          final sync = find.byIcon(Icons.sync_rounded);
+          final settings = find.byIcon(Icons.settings_rounded);
+          for (final control in [
+            sync,
+            settings,
+            find.byType(SegmentedButton<CalendarViewMode>),
+          ]) {
+            expect(control.hitTestable(), findsOneWidget, reason: '$locale');
+            expect(tester.getRect(control).right, lessThanOrEqualTo(width));
+          }
+          final month = find.descendant(
+            of: find.byKey(const ValueKey('calendar-period-button')),
+            matching: find.text(
+              DateFormat.yMMMM(locale.toLanguageTag()).format(DateTime.now()),
+              findRichText: true,
+            ),
+          );
+          expect(month, findsOneWidget, reason: '$locale');
+          expect(tester.getRect(month).width, greaterThan(24));
+          await finish(tester);
+        }
+      });
     }
 
     testWidgets('is hidden when the school is not connected', (tester) async {
@@ -12945,8 +13214,7 @@ class _GatedSaveSettingsRepository extends SettingsRepository {
 
 class _NoAppFolder extends PathProviderPlatform {
   @override
-  Future<String?> getApplicationSupportPath() =>
-      throw MissingPluginException();
+  Future<String?> getApplicationSupportPath() => throw MissingPluginException();
 }
 
 class _ToolbarLms extends LmsController {
@@ -13055,4 +13323,18 @@ Future<ProviderContainer> _pumpDaySheetSwipeApp(
 class _UndeletableLmsCredentials extends LmsCredentialsStore {
   @override
   Future<void> deleteAll() async => throw StateError('keystore unavailable');
+}
+
+class _FlakyLmsCredentials extends LmsCredentialsStore {
+  var fails = true;
+  var attempts = 0;
+  Completer<void>? gate;
+
+  @override
+  Future<void> deleteAll() async {
+    attempts++;
+    await gate?.future;
+    if (fails) throw StateError('keystore unavailable');
+    await super.deleteAll();
+  }
 }

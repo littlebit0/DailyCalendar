@@ -65,6 +65,11 @@ abstract interface class WidgetEventSource {
   Future<List<CalendarEvent>> widgetEvents();
 }
 
+/// Runs reads and writes of one repository as a single transaction.
+abstract interface class EventTransactions {
+  Future<T> inTransaction<T>(Future<T> Function() action);
+}
+
 /// The category values live rows are stored under, updated with the rows.
 abstract interface class CategoryValueStore {
   Stream<Set<String>> watchCategoryValues();
