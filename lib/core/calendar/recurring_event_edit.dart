@@ -13,19 +13,25 @@ CalendarEvent? recurringSeriesBefore(
   CalendarEvent series,
   DateTime occurrenceStart,
 ) {
-  final ended = series.copyWith(
-    recurrence: series.recurrence.copyWith(
-      // A calendar day earlier, not 24 hours: the day before may have 23 hours.
-      until: DateTime(
-        occurrenceStart.year,
-        occurrenceStart.month,
-        occurrenceStart.day - 1,
-      ),
-      clearCount: true,
-    ),
-  );
+  final ended = endingRecurringSeriesBefore(series, occurrenceStart);
   return seriesHasOccurrence(ended) ? ended : null;
 }
+
+/// [series] ending the day before [occurrenceStart], even if none is left.
+CalendarEvent endingRecurringSeriesBefore(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) => series.copyWith(
+  recurrence: series.recurrence.copyWith(
+    // A calendar day earlier, not 24 hours: the day before may have 23 hours.
+    until: DateTime(
+      occurrenceStart.year,
+      occurrenceStart.month,
+      occurrenceStart.day - 1,
+    ),
+    clearCount: true,
+  ),
+);
 
 /// [series] without its occurrence on the day of [occurrenceStart], or null
 /// when that was the last one left: the row must be deleted then (#1501).

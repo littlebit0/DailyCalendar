@@ -23,11 +23,10 @@ import 'sync_version.dart';
 /// [singleDetachedAt] tells when the single event was made that the occurrence
 /// starting at that time now exists as, if it does; see [_end].
 ///
-/// A deletion wins or loses as a whole. The exception is a series that
-/// '이후 일정' ended and whose earlier occurrences were then taken out one by
-/// one: that only used up its first part (see [_ranEmpty]), so it is merged like
-/// a series that still exists. It stays deleted unless it gets its later
-/// occurrences back.
+/// A deletion wins or loses as a whole. The exception is a series that ran out
+/// of occurrences: '이후 일정' replaced it, or they were taken out one by one (see
+/// [_ranEmpty]). It is merged like a series that still exists, and stays deleted
+/// unless it gets later occurrences back.
 ///
 /// Returns [a] or [b] itself when nothing had to be combined.
 CalendarEvent mergeEventVersions(
@@ -51,7 +50,7 @@ CalendarEvent mergeEventVersions(
           _pattern(w) != _pattern(l) ||
           base == null ||
           !_comeFrom(base, a, b) ||
-          !_ranEmpty(base.schedule, gone))) {
+          !_ranEmpty(gone))) {
     return winner;
   }
   final merged = base != null && _comeFrom(base, a, b)
@@ -86,15 +85,10 @@ CalendarEvent mergeEventVersions(
   );
 }
 
-/// Whether [series] is deleted because no occurrence was left of the part that
-/// '이후 일정' kept since [base], not because someone deleted the series.
-bool _ranEmpty(EventSchedule base, CalendarEvent series) {
-  final ended = EventSchedule.of(series);
-  final next = occurrenceAfterEnd(base, ended);
-  return next != null &&
-      _days(ended).difference(_days(base)).contains(_day(next)) &&
-      !seriesHasOccurrence(series);
-}
+/// Whether [series] is deleted because no occurrence is left in it, not because
+/// someone deleted the series (#1347, #1501).
+bool _ranEmpty(CalendarEvent series) =>
+    series.recurrence.isRepeating && !seriesHasOccurrence(series);
 
 /// A version older than the base does not come from it: Drive was emptied and
 /// filled again by a device that had been away.
@@ -118,8 +112,7 @@ bool _comeFrom(SeriesBase base, CalendarEvent a, CalendarEvent b) =>
   final (ended, open) = xEnded ? (x, y) : (y, x);
   if (!_detachedByBoth(base.schedule, ended, open)) return null;
   final (endedEvent, openEvent) = xEnded ? (a, b) : (b, a);
-  if (openEvent.isDeleted ||
-      endedEvent.isDeleted && !_ranEmpty(base.schedule, endedEvent)) {
+  if (openEvent.isDeleted || endedEvent.isDeleted && !_ranEmpty(endedEvent)) {
     return null;
   }
   return xEnded ? (ended: a, open: b) : (ended: b, open: a);

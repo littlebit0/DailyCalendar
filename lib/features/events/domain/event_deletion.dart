@@ -1,3 +1,4 @@
+import '../../../core/calendar/recurring_event_edit.dart';
 import 'calendar_event.dart';
 import '../../../core/lms/lms_models.dart';
 import '../data/recurrence_expander.dart';
@@ -50,18 +51,13 @@ bool canCompactDeletedEvent(CalendarEvent event, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   var end = event.endAt;
   if (event.recurrence.isRepeating) {
+    // Its occurrences left it, nobody deleted it. The sync still needs that
+    // schedule when another device changed the series (#1347, #1501).
+    if (!seriesHasOccurrence(event)) return false;
     final until = event.recurrence.until;
     final count = event.recurrence.count;
     // An unbounded deleted series still has future planned dates.
     if (until == null && count == null) return false;
-    // '이후 일정' ended it and excluded the next day. The sync still needs that
-    // schedule when another device moved the same occurrence (#1501).
-    if (until != null &&
-        event.recurrence.excludes(
-          DateTime(until.year, until.month, until.day + 1),
-        )) {
-      return false;
-    }
     end = RecurrenceExpander().lastPlannedEnd(event);
   }
   // endAt is exclusive; an event ending at midnight is past on that date.

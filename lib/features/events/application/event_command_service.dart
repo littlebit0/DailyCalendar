@@ -469,16 +469,17 @@ class EventCommandService {
       id: movedId,
       clearOccurrenceId: true,
     );
-    CalendarEvent? keptOf(CalendarEvent series) {
+    CalendarEvent leftOf(CalendarEvent series) {
       if (scope == RecurringMoveScope.onlyThis) {
-        return recurringSeriesWithout(series, occurrence.startAt);
+        return excludingOccurrence(series, occurrence.startAt);
       }
-      final kept = recurringSeriesBefore(series, occurrence.startAt);
-      if (kept == null || !(draft?.recurrence.isRepeating ?? true)) return kept;
+      final ended = endingRecurringSeriesBefore(series, occurrence.startAt);
       // The excluded day hides nothing after the end. It tells the sync that a
       // new series went on from here; a deletion or an edit to a single event
       // leaves no such day.
-      return recurringSeriesWithout(kept, occurrence.startAt);
+      return draft?.recurrence.isRepeating ?? true
+          ? excludingOccurrence(ended, occurrence.startAt)
+          : ended;
     }
 
     _requireWritable();
@@ -506,17 +507,15 @@ class EventCommandService {
             savedSource = latest;
             return latest; // A retry is resolved by the detached row.
           }
-          final kept = keptOf(latest);
-          if (kept == null && !staged) {
+          final left = leftOf(latest);
+          if (!staged && !seriesHasOccurrence(left)) {
             // Changed since it was read below; its cleanup is not journaled.
             throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
           }
           // One time for both events: the sync tells by it that this change made
           // the detached one.
           now = _nextChange(latest);
-          return savedSource = scope == RecurringMoveScope.onlyThis
-              ? _withoutOccurrence(latest, occurrence.startAt, now)
-              : _keptOrDeleted(latest, kept, now);
+          return savedSource = _leftOrDeleted(left, now);
         }
         if (latest != null) {
           if (available ||
@@ -573,7 +572,7 @@ class EventCommandService {
         !stored.isDeleted &&
         stored.recurrence.isRepeating &&
         _isCurrentOwner(stored) &&
-        keptOf(stored) == null) {
+        !seriesHasOccurrence(leftOf(stored))) {
       // The series goes away. Journal its cleanup before the write, serialized
       // with replay, as delete does.
       await _serializeRecurringEffects(() async {
@@ -834,9 +833,8 @@ class EventCommandService {
             latestSource = latest;
             available = _hasOccurrenceAt(latest, occurrence.startAt);
             return available
-                ? _withoutOccurrence(
-                    latest,
-                    occurrence.startAt,
+                ? _leftOrDeleted(
+                    excludingOccurrence(latest, occurrence.startAt),
                     _nextChange(latest),
                   )
                 : latest;
@@ -880,29 +878,17 @@ class EventCommandService {
     return detachedOccurrence!;
   }
 
-  /// What to store for [series] once some of its occurrences left it: [kept],
-  /// or its tombstone when none is left.
-  CalendarEvent _keptOrDeleted(
-    CalendarEvent series,
-    CalendarEvent? kept,
-    DateTime changedAt,
-  ) => (kept ?? series).copyWith(
-    deletedAt: kept == null ? changedAt : null,
-    updatedAt: changedAt,
-    syncStatus: kept == null ? 'pending_delete' : 'pending',
-  );
-
-  /// The same for the one occurrence at [start]. A tombstone lists that day too:
-  /// the sync tells by it that a series ended by '이후 일정' ran empty.
-  CalendarEvent _withoutOccurrence(
-    CalendarEvent series,
-    DateTime start,
-    DateTime changedAt,
-  ) => _keptOrDeleted(
-    excludingOccurrence(series, start),
-    recurringSeriesWithout(series, start),
-    changedAt,
-  );
+  /// What to store for a series once some of its occurrences left it: [left], or
+  /// its tombstone when none is left. The tombstone has the same end and excluded
+  /// days: the sync tells by them that nobody deleted the series.
+  CalendarEvent _leftOrDeleted(CalendarEvent left, DateTime changedAt) {
+    final deleted = !seriesHasOccurrence(left);
+    return left.copyWith(
+      deletedAt: deleted ? changedAt : null,
+      updatedAt: changedAt,
+      syncStatus: deleted ? 'pending_delete' : 'pending',
+    );
+  }
 
   Future<T> _inTransaction<T>(Future<T> Function() action) {
     final repository = _repository;
