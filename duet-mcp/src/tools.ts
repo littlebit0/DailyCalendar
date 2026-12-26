@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { BRIEFING_PLAN } from './briefing.js';
 import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
 import { EditError } from './edit.js';
-import { occurrencesInRange, type DailyEvent } from './events.js';
+import { isDate, occurrencesInRange, type DailyEvent } from './events.js';
 import { isTimeZone } from './timezone.js';
 
-const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식');
+const ymd = z.string().refine(isDate, { error: '실제로 있는 날짜를 YYYY-MM-DD로 줘야 합니다.' });
 const TIME_ZONE_HELP = 'timeZone에 사용자가 있는 곳의 시간대 이름을 넣는다. 예: Asia/Seoul, America/New_York';
 const timeZone = z.string({ error: TIME_ZONE_HELP }).refine(isTimeZone, { error: TIME_ZONE_HELP }).describe('사용자가 있는 곳의 시간대 이름(IANA). 예: Asia/Seoul');
 
