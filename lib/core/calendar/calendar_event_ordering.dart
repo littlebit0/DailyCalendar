@@ -119,6 +119,26 @@ int calendarEventInsertionIndex(
       : index.clamp(holidayCount, others.length).toInt();
 }
 
+/// [shown] with every key of [previous] it lacks put back right after the key
+/// it followed there, or first when it followed none that is left.
+List<String> calendarOrderKeepingHidden(
+  List<String> shown, {
+  required List<String> previous,
+}) {
+  final result = [...shown];
+  final known = {...shown};
+  var position = 0;
+  for (final key in previous) {
+    if (known.add(key)) {
+      result.insert(position, key);
+      position += 1;
+    } else {
+      position = result.indexOf(key) + 1;
+    }
+  }
+  return result;
+}
+
 String calendarDateKey(DateTime date) {
   final year = date.year.toString().padLeft(4, '0');
   final month = date.month.toString().padLeft(2, '0');
