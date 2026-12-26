@@ -936,6 +936,11 @@
 - 달력 화면을 띄우는 테스트는 `test/support/calendar_page_host.dart`의 `pumpCalendarPage`를 씁니다. 준비 코드를 새로 복사하지 않습니다.
 - 실행할 수 있는 Dart 코드는 소스 문자열이 아니라 실행 결과로 확인합니다.
 
+## #1394 아주대 학과별 행 합치기 — 2026-12-25
+
+- 배포 자료의 `sourceIdAliases`는 합치기 전 행의 번호다. 저장한 수업과 비교할 때는 `sourceId`를 직접 비교하지 말고 `UniversityCourse.isSavedAs`를 쓴다.
+- 아주대 자료를 새로 받으면 `import_ajou.py`가 같은 규칙(`merge_ajou_shared_rows.py`)으로 합친다. 옛 번호를 빼면 추가한 수업의 "추가됨"이 풀린다.
+
 ## DJU preliminary source approved — verified Mac update 2026-10-12
 
 - Latest user decision supersedes public8 holds: **apply Daejeon University preliminary offerings**, leave remaining6 timetable integrations unapplied and stop research until explicitly resumed. These6 are KENTECH/KONYANG/DEU/SNUE/CUE/CNUE; no impossible claim. Existing academic calendars and Sunmoon partial10 remain enabled.
