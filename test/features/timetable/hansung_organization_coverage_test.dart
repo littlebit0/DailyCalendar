@@ -1,6 +1,8 @@
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/organization_gaps.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -8,33 +10,17 @@ void main() {
     'Hansung leaves only user-held labels without an official affiliation',
     () async {
       final catalog = await UniversityCatalog.load(university: 'hansung');
-      final raw = <String>{};
-      final orphans = <String>{};
+      final gaps = OrganizationGaps();
       for (final dataset in catalog.where((d) => d.universityId == 'hansung')) {
         for (final course in dataset.courses) {
-          for (final label in course.departments) {
-            if (course.isMajorForSourceDepartment(label) &&
-                !course.offeringOrganizations.any(
-                  (o) => o.sourceLabel == label,
-                )) {
-              raw.add(label);
-            }
-          }
-          for (final o in course.offeringOrganizations) {
-            if (o.department != null &&
-                o.college == null &&
-                o.group == null &&
-                course.isMajorForOrganization(o)) {
-              orphans.add(o.department!);
-            }
-          }
+          gaps.add(course);
         }
       }
       // These need a user decision: former pre-track units, older tracks and
       // program labels whose college is only implied by page order, labels
       // that differ from the official Micro Degree name, and units whose only
       // source is the robots-restricted timetable tree.
-      expect(raw, {
+      expect(gaps.raw, {
         'IPP',
         '단과대학구분없음',
         '디지털 사진 영상촬영 아카데미',
@@ -48,7 +34,7 @@ void main() {
         '학점인정',
         '회화과',
       });
-      expect(orphans, {
+      expect(gaps.orphans, {
         'IT응용시스템공학과',
         '경영학부',
         '경제학과',

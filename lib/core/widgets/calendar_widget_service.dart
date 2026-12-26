@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../alarms/alarm_service.dart';
 import '../calendar/calendar_event_movement.dart';
 import '../calendar/calendar_period_label.dart';
+import '../calendar/korean_holiday_service.dart';
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
@@ -46,11 +47,13 @@ class CalendarWidgetService {
     MethodChannel? channel,
     bool Function(CalendarEvent)? isEventVisible,
     DateTime? Function()? lmsVerifiedAt,
+    KoreanHolidayService? holidayService,
     Duration themeRefreshDelay = const Duration(milliseconds: 400),
   }) : _eventRepository = eventRepository,
        _settingsRepository = settingsRepository,
        _isEventVisible = isEventVisible,
        _lmsVerifiedAt = lmsVerifiedAt,
+       _holidayService = holidayService ?? KoreanHolidayService(),
        _targetPlatform = targetPlatform ?? defaultTargetPlatform,
        _themeRefreshDelay = themeRefreshDelay {
     final channelName = CalendarWidgetChannelContract.channelNameFor(
@@ -66,6 +69,7 @@ class CalendarWidgetService {
   final EventRepository _eventRepository;
   final bool Function(CalendarEvent)? _isEventVisible;
   final DateTime? Function()? _lmsVerifiedAt;
+  final KoreanHolidayService _holidayService;
   final SettingsRepository _settingsRepository;
   final TargetPlatform _targetPlatform;
   late final MethodChannel? _channel;
@@ -214,27 +218,38 @@ class CalendarWidgetService {
       settings,
     );
 
+    final repository = _eventRepository;
     final results = await Future.wait([
-      _eventRepository.eventsInRange(gridStart, gridEnd),
-      _eventRepository.allEventsForSync(),
-      _eventRepository.eventsInRange(
+      repository.eventsInRange(gridStart, gridEnd),
+      repository is WidgetEventSource
+          ? (repository as WidgetEventSource).widgetEvents()
+          : repository.allEventsForSync(),
+      repository.eventsInRange(
         nextGridStart,
         calendarDayAfter(nextGridStart, 42),
       ),
     ]);
+    // Holidays are calculated, not stored (#1455).
+    List<CalendarEvent> gridEvents(
+      List<CalendarEvent> stored,
+      DateTime start,
+    ) => [
+      ...stored.where((event) => _isEventVisible?.call(event) ?? true),
+      ..._holidayService.holidayEventsInRange(
+        start,
+        calendarDayAfter(start, 42),
+        category: settings.holidayCategory,
+      ),
+    ];
     final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: current,
       settings: settings,
       gridStart: gridStart,
-      monthEvents: results[0]
-          .where((event) => _isEventVisible?.call(event) ?? true)
-          .toList(),
+      monthEvents: gridEvents(results[0], gridStart),
       allEvents: results[1]
           .where((event) => _isEventVisible?.call(event) ?? true)
           .toList(),
-      nextMonthEvents: results[2]
-          .where((event) => _isEventVisible?.call(event) ?? true)
-          .toList(),
+      nextMonthEvents: gridEvents(results[2], nextGridStart),
     );
 
     // Lets a widget completion cancel the occurrence's pending reminders
@@ -299,6 +314,11 @@ class CalendarWidgetSnapshotBuilder {
     );
     final localeName = locale.toLanguageTag();
     final l10n = AppLocalizations(locale);
+    // Holiday names are public, so they stay (#1363).
+    String titleOf(CalendarEvent event) =>
+        settings.widgetHideTitles && !event.holiday
+        ? l10n.text('일정')
+        : l10n.eventTitle(event.title, holiday: event.holiday);
     String weekTitleFor(DateTime day) {
       final offset = settings.weekStartsOnMonday
           ? day.weekday - DateTime.monday
@@ -404,7 +424,7 @@ class CalendarWidgetSnapshotBuilder {
               'id': event.occurrenceId ?? event.id,
               'eventId': event.id,
               'startAt': event.startAt.millisecondsSinceEpoch,
-              'title': l10n.eventTitle(event.title, holiday: event.holiday),
+              'title': titleOf(event),
               'dateLabel':
                   '${target.year}.${_two(target.month)}.${_two(target.day)}',
               'daysRemaining': calendarDayDifference(target, day),
@@ -433,7 +453,7 @@ class CalendarWidgetSnapshotBuilder {
               (event) => {
                 'id': event.occurrenceId ?? event.id,
                 'eventId': event.id,
-                'title': l10n.eventTitle(event.title, holiday: event.holiday),
+                'title': titleOf(event),
                 'color': event.colorValue,
                 'completed': event.completed,
               },
@@ -469,7 +489,7 @@ class CalendarWidgetSnapshotBuilder {
           'weekTitle': weekTitleFor(day),
           'todayEvents': dayEvents
               .take(8)
-              .map((event) => _eventJson(event, l10n, settings))
+              .map((event) => _eventJson(event, l10n, settings, titleOf(event)))
               .toList(growable: false),
           'todayRemainingCount': dayEvents.length > 8
               ? dayEvents.length - 8
@@ -500,24 +520,24 @@ class CalendarWidgetSnapshotBuilder {
       'todayTitle': DateFormat.MMMd(localeName).format(now),
       'todayEvents': todayEvents
           .take(8)
-          .map((event) => _eventJson(event, l10n, settings))
+          .map((event) => _eventJson(event, l10n, settings, titleOf(event)))
           .toList(growable: false),
       'todayRemainingCount': todayEvents.length > 8
           ? todayEvents.length - 8
           : 0,
+      // The Lock Screen shows what is left to do today: an all-day holiday
+      // would hide the actual next event there (#1455).
       'scheduleEvents':
-          (visibleMonthEvents.toList()..sort((left, right) {
-                if (left.holiday != right.holiday) {
-                  return left.holiday ? -1 : 1;
-                }
-                if (left.allDay != right.allDay) {
-                  return left.allDay ? -1 : 1;
-                }
-                return left.startAt.compareTo(right.startAt);
-              }))
+          (visibleMonthEvents.where((event) => !event.holiday).toList()
+                ..sort((left, right) {
+                  if (left.allDay != right.allDay) {
+                    return left.allDay ? -1 : 1;
+                  }
+                  return left.startAt.compareTo(right.startAt);
+                }))
               .map(
                 (event) => {
-                  ..._eventJson(event, l10n, settings),
+                  ..._eventJson(event, l10n, settings, titleOf(event)),
                   // Midnight after the last day the app shows the event on
                   // (#1421).
                   'displayEndAt': calendarDayAfter(
@@ -594,11 +614,12 @@ class CalendarWidgetSnapshotBuilder {
     CalendarEvent event,
     AppLocalizations localizations,
     AppSettings settings,
+    String title,
   ) {
     return {
       'id': event.occurrenceId ?? event.id,
       'eventId': event.id,
-      'title': localizations.eventTitle(event.title, holiday: event.holiday),
+      'title': title,
       'timeLabel': event.allDay
           ? localizations.text('종일')
           : calendarTimeLabel(
