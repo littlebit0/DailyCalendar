@@ -4,6 +4,7 @@ import '../../features/imogi/data/imogi_store.dart';
 import '../../features/timetable/data/timetable_store.dart';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -108,11 +109,58 @@ class SettingsRepository {
   static const _notificationIdsKey = 'notificationIds.v2';
   static final _notificationIdTails = Expando<Future<void>>();
 
-  Set<int> retiredLegacyNotificationIds({required bool delivered}) =>
-      (_preferences.getStringList('notificationLegacyRetired.v2.$delivered') ??
-              const [])
-          .map(int.parse)
-          .toSet();
+  /// Tables decoded from [_preferences], shared by every repository over the
+  /// same store. Reminder scheduling looks them up many times per event, so
+  /// each is parsed again only when its stored text changed.
+  static final _decodedTables = Expando<Map<String, (String, Object)>>();
+
+  /// How often a notification table was parsed; tests measure work with it.
+  @visibleForTesting
+  static int debugNotificationTableDecodes = 0;
+
+  T _decodedTable<T extends Object>(
+    String key,
+    T empty,
+    T Function(String raw) decode,
+  ) {
+    final raw = _preferences.getString(key);
+    if (raw == null) return empty;
+    final tables = _decodedTables[_preferences] ??= {};
+    if (tables[key] case (final known, final T table) when known == raw) {
+      // A reload replaces the string object; keep it so the next lookup
+      // compares by identity again.
+      if (!identical(known, raw)) tables[key] = (raw, table);
+      return table;
+    }
+    debugNotificationTableDecodes++;
+    final table = decode(raw);
+    tables[key] = (raw, table);
+    return table;
+  }
+
+  static final _retiredLegacyIds =
+      Expando<Map<bool, ({dynamic raw, Set<int> ids})>>();
+
+  Set<int> retiredLegacyNotificationIds({required bool delivered}) {
+    final key = 'notificationLegacyRetired.v2.$delivered';
+    // getStringList copies the list on every call; compare the stored object.
+    final raw = _preferences.get(key);
+    final cache = _retiredLegacyIds[_preferences] ??= {};
+    final known = cache[delivered];
+    if (known != null) {
+      if (identical(known.raw, raw)) return known.ids;
+      if (raw is List && known.raw is List && listEquals(known.raw, raw)) {
+        cache[delivered] = (raw: raw, ids: known.ids);
+        return known.ids;
+      }
+    }
+    debugNotificationTableDecodes++;
+    final ids = Set<int>.unmodifiable(
+      (_preferences.getStringList(key) ?? const []).map(int.parse),
+    );
+    cache[delivered] = (raw: raw, ids: ids);
+    return ids;
+  }
 
   Future<void> retireLegacyNotificationIds(
     Set<int> ids, {
@@ -125,13 +173,16 @@ class SettingsRepository {
         ...ids,
       };
       final key = 'notificationLegacyRetired.v2.$delivered';
-      final encoded = all.map((id) => '$id').toList()..sort();
+      final encoded = all.map((id) => '$id').toList();
       final success = await _preferences.setStringList(key, encoded);
       await _preferences.reload();
-      if (!success ||
-          jsonEncode(_preferences.getStringList(key)) != jsonEncode(encoded)) {
+      if (!success || !listEquals(_preferences.getStringList(key), encoded)) {
         throw StateError('기존 알림 전환 기록을 저장하지 못했습니다.');
       }
+      (_retiredLegacyIds[_preferences] ??= {})[delivered] = (
+        raw: _preferences.get(key),
+        ids: all,
+      );
     });
     _notificationIdTails[_preferences] = operation.then<void>(
       (_) {},
@@ -140,33 +191,36 @@ class SettingsRepository {
     return operation;
   }
 
-  Map<String, int> _notificationIds() {
-    final raw = _preferences.getString(_notificationIdsKey);
-    final values = raw == null
-        ? <String, int>{}
-        : Map<String, int>.from(jsonDecode(raw) as Map);
-    if (values.values.any((id) => id >= 0 || id < -2147483647) ||
-        values.values.toSet().length != values.length) {
-      throw StateError('알림 식별 기록을 확인할 수 없습니다.');
-    }
-    return values;
-  }
+  _NotificationIds _notificationIds() => _decodedTable(
+    _notificationIdsKey,
+    const _NotificationIds({}, {}),
+    _NotificationIds.decode,
+  );
 
-  int? existingNotificationId(String key) => _notificationIds()[key];
+  int? existingNotificationId(String key) => _notificationIds().all[key];
 
   /// Allocated notification ids whose logical key starts with [prefix].
-  Map<String, int> notificationIdsWithPrefix(String prefix) => {
-    for (final entry in _notificationIds().entries)
-      if (entry.key.startsWith(prefix)) entry.key: entry.value,
-  };
+  Map<String, int> notificationIdsWithPrefix(String prefix) {
+    final ids = _notificationIds();
+    final group = _NotificationIds.groupOf(prefix);
+    final candidates = group == null ? ids.all : ids.groups[group] ?? const {};
+    return {
+      for (final entry in candidates.entries)
+        if (entry.key.startsWith(prefix)) entry.key: entry.value,
+    };
+  }
 
   static const _notificationTargetsKey = 'notificationTargets.v1';
 
   /// Scheduled notification id -> `[occurrence key, fire time ms]`. Widgets
   /// cancel a completed occurrence's pending reminders with it (#1266).
-  Map<String, List<Object?>> _notificationTargets() {
-    final raw = _preferences.getString(_notificationTargetsKey);
-    if (raw == null) return {};
+  Map<String, List<Object?>> _notificationTargets() => _decodedTable(
+    _notificationTargetsKey,
+    const {},
+    _decodeNotificationTargets,
+  );
+
+  static Map<String, List<Object?>> _decodeNotificationTargets(String raw) {
     try {
       return {
         for (final entry in (jsonDecode(raw) as Map).entries)
@@ -208,14 +262,18 @@ class SettingsRepository {
         return;
       }
       final cutoff = DateTime.now().millisecondsSinceEpoch;
-      targets
-        ..removeWhere((_, entry) => (entry[1] as int) < cutoff)
-        ..['$id'] = value;
+      final updated = {
+        for (final entry in targets.entries)
+          if ((entry.value[1] as int) >= cutoff) entry.key: entry.value,
+        '$id': value,
+      };
       // Best effort: a missed record only means the app, not the widget,
       // cancels that reminder.
-      await _preferences.setString(
-        _notificationTargetsKey,
-        jsonEncode(targets),
+      final encoded = jsonEncode(updated);
+      await _preferences.setString(_notificationTargetsKey, encoded);
+      (_decodedTables[_preferences] ??= {})[_notificationTargetsKey] = (
+        encoded,
+        updated,
       );
     });
     _notificationIdTails[_preferences] = operation.then<void>(
@@ -228,14 +286,14 @@ class SettingsRepository {
   Future<int> notificationId(String key) {
     final prior = _notificationIdTails[_preferences] ?? Future<void>.value();
     final operation = prior.then((_) async {
-      final ids = _notificationIds();
-      if (ids.containsKey(key)) return ids[key]!;
+      final known = _notificationIds().all;
+      if (known[key] case final id?) return id;
       // Old hashes are nonnegative. The negative range isolates migration and
       // all new logical keys share this one durable allocation table.
-      final next = ids.values.fold<int>(0, (a, b) => a < b ? a : b) - 1;
+      final next = known.values.fold<int>(0, (a, b) => a < b ? a : b) - 1;
       if (next < -2147483647) throw StateError('알림 식별 공간이 부족합니다.');
-      ids[key] = next;
-      final encoded = jsonEncode(ids);
+      final ids = _notificationIds().adding(key, next);
+      final encoded = jsonEncode(ids.all);
       final success = await _preferences.setString(
         _notificationIdsKey,
         encoded,
@@ -244,6 +302,10 @@ class SettingsRepository {
       if (!success || _preferences.getString(_notificationIdsKey) != encoded) {
         throw StateError('알림 식별 기록을 저장하지 못했습니다.');
       }
+      (_decodedTables[_preferences] ??= {})[_notificationIdsKey] = (
+        encoded,
+        ids,
+      );
       return next;
     });
     _notificationIdTails[_preferences] = operation.then<void>(
@@ -2226,5 +2288,53 @@ class SettingsRepository {
 
   String _hashPin(String pin) {
     return sha256.convert(utf8.encode(pin)).toString();
+  }
+}
+
+/// The durable notification id table, grouped by the event and kind part of
+/// each key (`<event id>:reminder:`, `<event id>:dday:`) so one event's ids are
+/// found without walking every other event's.
+class _NotificationIds {
+  const _NotificationIds(this.all, this.groups);
+
+  factory _NotificationIds.of(Map<String, int> all) {
+    final groups = <String, Map<String, int>>{};
+    for (final MapEntry(:key, :value) in all.entries) {
+      final group = groupOf(key);
+      if (group != null) (groups[group] ??= {})[key] = value;
+    }
+    return _NotificationIds(all, groups);
+  }
+
+  _NotificationIds adding(String key, int id) {
+    final group = groupOf(key);
+    return _NotificationIds(
+      {...all, key: id},
+      group == null
+          ? groups
+          : {
+              ...groups,
+              group: {...?groups[group], key: id},
+            },
+    );
+  }
+
+  factory _NotificationIds.decode(String raw) {
+    final values = Map<String, int>.from(jsonDecode(raw) as Map);
+    if (values.values.any((id) => id >= 0 || id < -2147483647) ||
+        values.values.toSet().length != values.length) {
+      throw StateError('알림 식별 기록을 확인할 수 없습니다.');
+    }
+    return _NotificationIds.of(values);
+  }
+
+  final Map<String, int> all;
+  final Map<String, Map<String, int>> groups;
+
+  static final _kind = RegExp(':(?:reminder|dday):');
+
+  static String? groupOf(String key) {
+    final match = _kind.firstMatch(key);
+    return match == null ? null : key.substring(0, match.end);
   }
 }
