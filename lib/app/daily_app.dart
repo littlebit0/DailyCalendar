@@ -22,6 +22,7 @@ import '../core/notifications/notification_settings_change.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/settings_repository.dart';
 import '../core/localization/app_localizations.dart';
+import '../core/localization/native_language.dart';
 import '../core/platform/windows_build_identity.dart';
 import '../features/calendar/presentation/month_calendar_page.dart';
 import '../features/onboarding/presentation/analytics_consent_page.dart';
@@ -40,6 +41,7 @@ import '../core/sync/google_drive_auth_service.dart';
 import '../core/support/error_report_service.dart';
 import '../core/sync/google_drive_sync_service.dart';
 import 'daily_theme.dart';
+import 'mac_menu.dart';
 
 class DailyApp extends ConsumerWidget {
   const DailyApp({super.key});
@@ -52,6 +54,14 @@ class DailyApp extends ConsumerWidget {
       AppLockPrivacyService().setEnabled(
         settings.appLockEnabled,
         method: settings.appLockMethod,
+      ),
+    );
+    unawaited(
+      NativeLanguage.apply(
+        resolvedLocaleForLanguage(
+          settings.language,
+          PlatformDispatcher.instance.locale,
+        ),
       ),
     );
 
@@ -129,7 +139,9 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
-                child: _DeviceCleanupRetry(child: content),
+                child: _DeviceCleanupRetry(
+                  child: MacMenuLanguage(child: content),
+                ),
               ),
             ),
           );
@@ -137,7 +149,7 @@ class DailyApp extends ConsumerWidget {
         home: !settings.onboardingCompleted
             ? const WelcomePage()
             : consentPromptCompleted
-            ? const _AppHome()
+            ? const MacSettingsMenu(locked: _isLocked, child: _AppHome())
             : AnalyticsConsentPage(onCompleted: () {}),
       ),
     );
@@ -237,6 +249,11 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+bool _isLocked(BuildContext context) {
+  final gate = context.findAncestorStateOfType<_AppLockGateState>();
+  return gate != null && gate.widget.enabled && !gate._unlocked;
 }
 
 class _AppLockGate extends ConsumerStatefulWidget {
