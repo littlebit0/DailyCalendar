@@ -974,14 +974,24 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                 .read(visibleEventRepositoryProvider)
                 .search(query)
                 .then<List<CalendarEvent>?>(
-                  (events) => events
-                      .where(ref.read(lmsControllerProvider).isEventVisible)
-                      .toList(),
+                  (events) => _searchResultsByDate(
+                    events.where(
+                      ref.read(lmsControllerProvider).isEventVisible,
+                    ),
+                  ),
                   // Handled here so a failure is shown instead of reported as an
                   // unhandled error; the panel offers a retry.
                   onError: (Object _) => null,
                 );
     });
+  }
+
+  /// A series is listed, sorted and opened at its next occurrence.
+  List<CalendarEvent> _searchResultsByDate(Iterable<CalendarEvent> events) {
+    final expander = RecurrenceExpander();
+    final now = DateTime.now();
+    return [for (final event in events) expander.atNextOccurrence(event, now)]
+      ..sort((a, b) => b.startAt.compareTo(a.startAt));
   }
 
   void _selectSearchResult(CalendarEvent event) {

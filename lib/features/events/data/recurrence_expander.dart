@@ -43,6 +43,36 @@ class RecurrenceExpander {
     );
   }
 
+  /// [event] at its first occurrence that ends today or later, or at its last
+  /// one when none is left. It stays the series: it has no occurrence id.
+  CalendarEvent atNextOccurrence(CalendarEvent event, DateTime now) {
+    final rule = event.recurrence;
+    if (!rule.isRepeating) return event;
+    CalendarEvent at(CalendarEvent occurrence) =>
+        event.copyWith(startAt: occurrence.startAt, endAt: occurrence.endAt);
+    final ends = rule.until != null || rule.count != null;
+    final today = DateTime(now.year, now.month, now.day);
+    final seriesEnd = ends
+        ? shiftCalendarDateByDays(lastPlannedEnd(event), 1)
+        : DateTime(today.year + 100);
+    // Growing windows find the occurrence without expanding the whole series.
+    var from = event.startAt.isAfter(today) ? event.startAt : today;
+    for (var days = 32; from.isBefore(seriesEnd); days *= 2) {
+      final to = shiftCalendarDateByDays(from, days);
+      final found = expand(event, from, to);
+      if (found.isNotEmpty) return at(found.first);
+      from = to;
+    }
+    var to = seriesEnd.isBefore(today) ? seriesEnd : today;
+    for (var days = 32; to.isAfter(event.startAt); days *= 2) {
+      final from = shiftCalendarDateByDays(to, -days);
+      final found = expand(event, from, to);
+      if (found.isNotEmpty) return at(found.last);
+      to = from;
+    }
+    return event;
+  }
+
   List<CalendarEvent> expand(
     CalendarEvent event,
     DateTime rangeStart,
