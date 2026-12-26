@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 Future<List<AcademicEvent>> _fetch(
   Map<int, List<String>> added, {
   bool sejong = false,
+  List<String> lastDecember = const [],
 }) async {
   final source = KoreaAcademicSource(
     sejong: sejong,
@@ -20,15 +21,16 @@ Future<List<AcademicEvent>> _fetch(
         'test/fixtures/academic/korea-${sejong ? 'sejong-' : ''}'
         '${query['year']}-$month.html',
       ).readAsStringSync();
-      if (query['year'] == '2026') {
-        for (final date in added[int.parse(month)] ?? const <String>[]) {
-          final end = body.lastIndexOf('</tbody>');
-          body = body.replaceRange(
-            end,
-            end,
-            '<tr><th>$date</th><td>시험용 일정</td></tr>',
-          );
-        }
+      final dates = query['year'] == '2026'
+          ? added[int.parse(month)] ?? const <String>[]
+          : lastDecember;
+      for (final date in dates) {
+        final end = body.lastIndexOf('</tbody>');
+        body = body.replaceRange(
+          end,
+          end,
+          '<tr><th>$date</th><td>시험용 일정</td></tr>',
+        );
       }
       return http.Response(
         body,
@@ -98,6 +100,38 @@ void main() {
           }, sejong),
         fails({
           11: ['11.20 ~ 11.10', '11.20 ~ 11.10'],
+        }, sejong),
+      ]);
+    });
+
+    test('$campus checks a December row against its own year', () async {
+      await Future.wait([
+        // Listed only by the preceding December: 2026's own row is missing.
+        expectLater(
+          _fetch(
+            {
+              11: ['12.19'],
+            },
+            sejong: sejong,
+            lastDecember: ['12.19'],
+          ),
+          unexpected,
+        ),
+        // January's table shows last December's row, which that table lists.
+        () async {
+          final events = await _fetch(
+            {
+              1: ['12.19'],
+            },
+            sejong: sejong,
+            lastDecember: ['12.19'],
+          );
+          expect(added(events), isEmpty);
+        }(),
+        // January's table shows it, but only this December lists it.
+        fails({
+          1: ['12.19'],
+          12: ['12.19'],
         }, sejong),
       ]);
     });

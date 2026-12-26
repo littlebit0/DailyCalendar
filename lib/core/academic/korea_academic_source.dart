@@ -25,8 +25,8 @@ class KoreaAcademicSource implements AcademicSource {
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
     final events = <String, AcademicEvent>{};
-    final published = <int, Set<String>>{};
-    final outside = <(int, String)>[];
+    final published = <(int, int), Set<String>>{};
+    final outside = <((int, int), String)>[];
     final empty = <int>{};
     var lastStarted = 0;
     // Include the preceding December to retain any published cross-year period.
@@ -64,7 +64,7 @@ class KoreaAcademicSource implements AcademicSource {
         y,
         month,
         url: website.toString(),
-        published: published.putIfAbsent(month, () => {}),
+        published: published.putIfAbsent((y, month), () => {}),
         outside: outside,
       );
       if (rows.isEmpty) {
@@ -94,7 +94,8 @@ class KoreaAcademicSource implements AcademicSource {
   }
 
   /// Collects the rows of this month in [published], and those of another month
-  /// in [outside] with the month they start in, both as printed. Without
+  /// in [outside] with the year and month they start in, both as printed. The
+  /// year is not printed, so it is the one nearest to this month. Without
   /// [outside] such a row is an error.
   static List<AcademicEvent> parse(
     String body,
@@ -102,7 +103,7 @@ class KoreaAcademicSource implements AcademicSource {
     int month, {
     String url = 'https://www.korea.ac.kr/ko/460/subview.do',
     Set<String>? published,
-    List<(int, String)>? outside,
+    List<((int, int), String)>? outside,
   }) {
     final d = html.parse(body);
     final tables = d.querySelectorAll('.sche-comt table');
@@ -160,7 +161,13 @@ class KoreaAcademicSource implements AcademicSource {
         if (outside == null) {
           throw const FormatException('Unexpected KU period');
         }
-        outside.add((start.month, printed));
+        final gap = start.month - month;
+        final nearest = gap > 6
+            ? year - 1
+            : gap < -6
+            ? year + 1
+            : year;
+        outside.add(((nearest, start.month), printed));
         continue;
       }
       published?.add(printed);
