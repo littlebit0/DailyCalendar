@@ -75,6 +75,7 @@ class CalendarImportResult {
     required this.skipped,
     required this.failed,
     this.unsupportedRecurrence = 0,
+    this.failedCalendars = const <String>[],
   });
 
   final int imported;
@@ -83,4 +84,7 @@ class CalendarImportResult {
 
   /// Imported once, because their repeat rule cannot be represented.
   final int unsupportedRecurrence;
+
+  /// Names of the calendars that could not be read; nothing of them was saved.
+  final List<String> failedCalendars;
 }
