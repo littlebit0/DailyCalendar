@@ -701,7 +701,7 @@
     }
   },
   "assets": {
-    "ajou-main": {"courses": 2237},
+    "ajou-main": {"courses": 1805},
     "baekseok-unknown": {"courses": 2571, "credits": 2571, "classification": 2536, "department": 2571},
     "catholic-songsim": {"courses": 1459, "credits": 1052},
     "cau-davinci": {"courses": 1589},
