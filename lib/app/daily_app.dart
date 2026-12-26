@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'coalescing_runner.dart';
 import '../core/di/app_providers.dart';
-import '../core/alarms/alarm_service.dart';
 import '../core/lms/lms_controller.dart';
 import '../core/analytics/product_analytics.dart';
 import '../core/analytics/startup_milestones.dart';
@@ -16,11 +15,13 @@ import '../core/auth/account_removal.dart';
 import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
-import '../core/notifications/local_notification_service.dart';
+import '../core/notifications/event_schedule_reconciliation.dart';
+import '../core/security/app_lock_text.dart';
 import '../core/notifications/notification_settings_change.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/settings_repository.dart';
 import '../core/localization/app_localizations.dart';
+import '../core/localization/native_language.dart';
 import '../core/platform/windows_build_identity.dart';
 import '../features/calendar/presentation/month_calendar_page.dart';
 import '../features/onboarding/presentation/analytics_consent_page.dart';
@@ -39,6 +40,7 @@ import '../core/sync/google_drive_auth_service.dart';
 import '../core/support/error_report_service.dart';
 import '../core/sync/google_drive_sync_service.dart';
 import 'daily_theme.dart';
+import 'mac_menu.dart';
 
 class DailyApp extends ConsumerWidget {
   const DailyApp({super.key});
@@ -51,6 +53,14 @@ class DailyApp extends ConsumerWidget {
       AppLockPrivacyService().setEnabled(
         settings.appLockEnabled,
         method: settings.appLockMethod,
+      ),
+    );
+    unawaited(
+      NativeLanguage.apply(
+        resolvedLocaleForLanguage(
+          settings.language,
+          PlatformDispatcher.instance.locale,
+        ),
       ),
     );
 
@@ -128,7 +138,9 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
-                child: _DeviceCleanupRetry(child: content),
+                child: _DeviceCleanupRetry(
+                  child: MacMenuLanguage(child: content),
+                ),
               ),
             ),
           );
@@ -136,7 +148,7 @@ class DailyApp extends ConsumerWidget {
         home: !settings.onboardingCompleted
             ? const WelcomePage()
             : consentPromptCompleted
-            ? const _AppHome()
+            ? const MacSettingsMenu(locked: _isLocked, child: _AppHome())
             : AnalyticsConsentPage(onCompleted: () {}),
       ),
     );
@@ -236,6 +248,11 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+bool _isLocked(BuildContext context) {
+  final gate = context.findAncestorStateOfType<_AppLockGateState>();
+  return gate != null && gate.widget.enabled && !gate._unlocked;
 }
 
 class _AppLockGate extends ConsumerStatefulWidget {
@@ -443,7 +460,11 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                           ],
                         ] else if (lockMethod == AppLockMethod.system) ...[
                           Text(
-                            context.tr('기기의 Face ID, Touch ID, 암호로 확인해요.'),
+                            context.tr(
+                              systemLockScreenDescription(
+                                defaultTargetPlatform,
+                              ),
+                            ),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
@@ -506,7 +527,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     }
   }
 
-  Future<void> _loadPinLength() async {
+  Future<void> _loadPinLength({bool reportFailure = true}) async {
     final repository = ref.read(settingsRepositoryProvider);
     try {
       final pinLength = await repository.appLockPinLength();
@@ -522,7 +543,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       setState(() {
         if (SettingsRepository.isSecureStorageKeyLost(error)) {
           _pinRecoveryRequired = true;
-        } else {
+        } else if (reportFailure) {
           _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
         }
       });
@@ -553,8 +574,15 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
           FocusManager.instance.primaryFocus?.unfocus();
         }
       });
-      // A PIN set since (in Settings) ends the recovery state.
-      if (_pinRecoveryRequired) unawaited(_loadPinLength());
+      // A PIN set since (in Settings) can have another length (#1434), and it
+      // ends the recovery state. Until its length is known, input is checked
+      // after a pause. The phone may be locking right now, when its secure
+      // storage cannot be read; entering the PIN then reports a real problem.
+      if (_pinRecoveryRequired ||
+          ref.read(appSettingsProvider).appLockMethod == AppLockMethod.appPin) {
+        _pinLength = null;
+        unawaited(_loadPinLength(reportFailure: _pinRecoveryRequired));
+      }
     }
   }
 
@@ -1287,6 +1315,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       acknowledged: acknowledged,
       findEvent: repository.findById,
       notificationService: ref.read(notificationServiceProvider),
+      alarmService: ref.read(alarmServiceProvider),
     );
     if (appliedNow.isNotEmpty) {
       try {
@@ -1394,41 +1423,20 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
   }
 
-  // One reconciliation shares the app-wide reminder snapshot across events.
   Future<void> _reconcileAllEventSchedules() async {
-    await runNotificationReconciliation(_reconcileEachEventSchedule);
+    final settings = ref.read(settingsRepositoryProvider);
+    await reconcileEventSchedules(
+      repository: ref.read(eventRepositoryProvider),
+      notificationService: ref.read(notificationServiceProvider),
+      alarmService: ref.read(alarmServiceProvider),
+      currentOwner: () => settings.dailyAccount()?.googleAccount?.email,
+      onEventFailure: (event) => settings.stageEventScheduleRetry(
+        event.id,
+        event.reminderMinutesBeforeList,
+      ),
+    );
     // Widgets cancel reminders by the ids and times just recorded (#1266).
     if (mounted) _refreshCalendarWidgets();
-  }
-
-  Future<void> _reconcileEachEventSchedule() async {
-    final events = await ref.read(eventRepositoryProvider).allEventsForSync();
-    final notificationService = ref.read(notificationServiceProvider);
-    final alarmService = ref.read(alarmServiceProvider);
-    for (final event in events) {
-      // App Intents writes outside EventCommandService, so first remove every
-      // previous reservation for the event before applying its current state.
-      await notificationService.cancelEventReminder(
-        event.id,
-        reminderMinutesBeforeList: event.reminderMinutesBeforeList,
-      );
-      if (event.isDeleted ||
-          !event.isVisibleToOwner(
-            ref
-                .read(settingsRepositoryProvider)
-                .dailyAccount()
-                ?.googleAccount
-                ?.email,
-          )) {
-        await alarmService.cancelEventAlarm(event.id);
-        continue;
-      }
-      await notificationService.scheduleEventReminder(
-        event,
-        allowImmediate: false,
-      );
-      await reconcileEventAlarm(alarmService, event);
-    }
   }
 
   @override
@@ -1923,28 +1931,34 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
   }
 
+  /// Every step runs even when an earlier one fails: a refused permission or a
+  /// failed briefing must not leave the events without reminders.
   Future<void> _startLocalNotificationServices() async {
-    try {
-      final notificationService = ref.read(notificationServiceProvider);
-      await notificationService.initialize();
-      final alarmService = ref.read(alarmServiceProvider);
-      await alarmService.requestAuthorization();
+    Future<void> attempt(Future<void> Function() step) async {
+      if (!mounted) return;
+      try {
+        await step();
+      } on Object catch (error, stackTrace) {
+        debugPrint('Local notification startup failed: $error\n$stackTrace');
+      }
+    }
 
+    await attempt(() => ref.read(notificationServiceProvider).initialize());
+    await attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
+    await attempt(() async {
       final settings = ref.read(appSettingsProvider);
       if (settings.morningBriefingEnabled) {
-        await notificationService.scheduleMorningBriefing(
-          hour: settings.morningBriefingHour,
-          minute: settings.morningBriefingMinute,
-        );
+        await ref
+            .read(notificationServiceProvider)
+            .scheduleMorningBriefing(
+              hour: settings.morningBriefingHour,
+              minute: settings.morningBriefingMinute,
+            );
       }
-
-      await _reconcileAllEventSchedules();
-    } catch (error, stackTrace) {
-      debugPrint('Local notification startup failed: $error\n$stackTrace');
-    } finally {
-      if (mounted) {
-        await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
-      }
+    });
+    await attempt(_reconcileAllEventSchedules);
+    if (mounted) {
+      await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
     }
   }
 }

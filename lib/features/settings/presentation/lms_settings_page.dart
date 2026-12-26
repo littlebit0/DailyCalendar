@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/update/update_required_view.dart';
 import '../../../core/di/app_providers.dart';
+import '../../../core/lms/lms_controller.dart';
 import '../../../core/lms/lms_models.dart';
 import '../../../core/lms/lms_sync_service.dart';
 import '../../../core/settings/app_settings.dart';
@@ -224,6 +225,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
         ref.read(settingsRepositoryProvider).dailyAccount()?.googleAccount !=
         null;
     final sync = controller.sync;
+    final loginAvailable = LmsController.loginAvailable;
     final busy =
         _opening ||
         _savingLogin ||
@@ -286,138 +288,164 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                   else if (!controller.supported)
                     Text(context.tr('이 대학의 LMS 연결은 아직 지원하지 않아요.'))
                   else ...[
-                    Text(
-                      context.tr(
-                        '학교 공식 로그인 화면에서 로그인하면 과제·퀴즈 마감을 자동으로 가져와요. 출석 조건을 확인한 학습 일정도 함께 가져와요.',
+                    if (!loginAvailable)
+                      Text(
+                        context.tr(
+                          'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.',
+                        ),
+                        key: const ValueKey('lms-login-unavailable'),
+                      )
+                    else ...[
+                      Text(
+                        context.tr(
+                          '학교 공식 로그인 화면에서 로그인하면 과제·퀴즈 마감을 자동으로 가져와요. 출석 조건을 확인한 학습 일정도 함께 가져와요.',
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      context.tr(
-                        '연결하면 학교 LMS에서 수업명과 과제·퀴즈·학습 콘텐츠의 제목, 마감, 제출·학습 진행 상태를 읽어 일정으로 만들어요. Google Drive 동기화를 쓰면 가져온 일정과 학교 계정 번호, 연결 여부가 Google 계정의 앱 전용 저장 영역에 함께 저장돼요. 학교 비밀번호와 로그인 기록은 Drive로 보내지 않아요.',
+                      const SizedBox(height: 12),
+                      Text(
+                        context.tr(
+                          '연결하면 학교 LMS에서 수업명과 과제·퀴즈·학습 콘텐츠의 제목, 마감, 제출·학습 진행 상태를 읽어 일정으로 만들어요. Google Drive 동기화를 쓰면 가져온 일정과 학교 계정 번호, 연결 여부가 Google 계정의 앱 전용 저장 영역에 함께 저장돼요. 학교 비밀번호와 로그인 기록은 Drive로 보내지 않아요.',
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      context.tr(
-                        '앱을 켜거나 돌아올 때, 그리고 쓰는 동안 5분마다 확인해요. 학교 로그인이 끝나면 다시 로그인해야 해요.',
+                      const SizedBox(height: 12),
+                      Text(context.tr('퀴즈 상태를 읽을 때 학교에 열람 기록이 남을 수 있어요.')),
+                      const SizedBox(height: 12),
+                      Text(
+                        context.tr(
+                          '앱을 켜거나 돌아올 때, 그리고 쓰는 동안 5분마다 확인해요. 학교 로그인이 끝나면 다시 로그인해야 해요.',
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 16),
-                    DailyGroupedSection(
-                      label: context.tr('이 기기 자동 로그인'),
-                      footer: context.tr(_localLoginNotice),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const DailySettingsIcon(
-                                    icon: Icons.lock_outline,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          context.tr('ID'),
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.labelLarge,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          controller.localLoginLoading
-                                              ? context.tr('로그인 정보를 확인하고 있어요.')
-                                              : controller.localLoginReadFailed
-                                              ? context.tr(
-                                                  '저장된 로그인 정보를 확인하지 못했어요.',
-                                                )
-                                              : controller.localLoginUsername ??
-                                                    context.tr(
-                                                      '저장된 로그인 정보가 없어요.',
-                                                    ),
-                                          key: const ValueKey(
-                                            'lms-local-login-username',
+                    // Without a login page only an already saved login is
+                    // shown, to be deleted.
+                    if (loginAvailable || controller.localLoginUsername != null)
+                      DailyGroupedSection(
+                        label: context.tr('이 기기 자동 로그인'),
+                        footer: context.tr(_localLoginNotice),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const DailySettingsIcon(
+                                      icon: Icons.lock_outline,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            context.tr('ID'),
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.labelLarge,
                                           ),
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.bodyLarge,
-                                        ),
-                                      ],
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            controller.localLoginLoading
+                                                ? context.tr(
+                                                    '로그인 정보를 확인하고 있어요.',
+                                                  )
+                                                : controller
+                                                      .localLoginReadFailed
+                                                ? context.tr(
+                                                    '저장된 로그인 정보를 확인하지 못했어요.',
+                                                  )
+                                                : controller
+                                                          .localLoginUsername ??
+                                                      context.tr(
+                                                        '저장된 로그인 정보가 없어요.',
+                                                      ),
+                                            key: const ValueKey(
+                                              'lms-local-login-username',
+                                            ),
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.bodyLarge,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (controller.lastLoginFailure != null) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    context.tr(
+                                      controller.lastLoginFailure!.message,
+                                    ),
+                                    key: const ValueKey(
+                                      'lms-login-failure-reason',
                                     ),
                                   ),
                                 ],
-                              ),
-                              if (controller.lastLoginFailure != null) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  context.tr(
-                                    controller.lastLoginFailure!.message,
+                                if (loginAvailable &&
+                                    controller.automaticLoginPaused) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    context.tr(
+                                      '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.',
+                                    ),
                                   ),
-                                  key: const ValueKey(
-                                    'lms-login-failure-reason',
+                                ],
+                                const SizedBox(height: 16),
+                                if (loginAvailable)
+                                  OutlinedButton.icon(
+                                    key: const ValueKey(
+                                      'lms-local-login-configure',
+                                    ),
+                                    onPressed:
+                                        busy || controller.localLoginLoading
+                                        ? null
+                                        : _configureAutomaticLogin,
+                                    icon: const Icon(Icons.edit_outlined),
+                                    label: Text(context.tr('로그인 정보 저장·변경')),
                                   ),
-                                ),
+                                // Not while connected: a retry only signs in again
+                                // when the school session has ended.
+                                if (loginAvailable &&
+                                    controller.localLoginUsername != null &&
+                                    !controller.connected)
+                                  FilledButton.tonalIcon(
+                                    key: const ValueKey(
+                                      'lms-local-login-retry',
+                                    ),
+                                    onPressed:
+                                        busy || controller.localLoginLoading
+                                        ? null
+                                        : _retrySavedLogin,
+                                    icon: const Icon(Icons.login_rounded),
+                                    label: Text(context.tr('저장된 정보로 재로그인')),
+                                  ),
+                                if (controller.localLoginUsername != null)
+                                  TextButton.icon(
+                                    key: const ValueKey(
+                                      'lms-local-login-remove',
+                                    ),
+                                    onPressed:
+                                        busy || controller.localLoginLoading
+                                        ? null
+                                        : _removeAutomaticLogin,
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: DailyUi.destructive,
+                                    ),
+                                    icon: const Icon(Icons.delete_outline),
+                                    label: Text(
+                                      context.tr('이 기기의 저장된 로그인 정보 삭제'),
+                                    ),
+                                  ),
                               ],
-                              if (controller.automaticLoginPaused) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  context.tr(
-                                    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.',
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              OutlinedButton.icon(
-                                key: const ValueKey(
-                                  'lms-local-login-configure',
-                                ),
-                                onPressed: busy || controller.localLoginLoading
-                                    ? null
-                                    : _configureAutomaticLogin,
-                                icon: const Icon(Icons.edit_outlined),
-                                label: Text(context.tr('로그인 정보 저장·변경')),
-                              ),
-                              // Not while connected: a retry only signs in again
-                              // when the school session has ended.
-                              if (controller.localLoginUsername != null &&
-                                  !controller.connected)
-                                FilledButton.tonalIcon(
-                                  key: const ValueKey('lms-local-login-retry'),
-                                  onPressed:
-                                      busy || controller.localLoginLoading
-                                      ? null
-                                      : _retrySavedLogin,
-                                  icon: const Icon(Icons.login_rounded),
-                                  label: Text(context.tr('저장된 정보로 재로그인')),
-                                ),
-                              if (controller.localLoginUsername != null)
-                                TextButton.icon(
-                                  key: const ValueKey('lms-local-login-remove'),
-                                  onPressed:
-                                      busy || controller.localLoginLoading
-                                      ? null
-                                      : _removeAutomaticLogin,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: DailyUi.destructive,
-                                  ),
-                                  icon: const Icon(Icons.delete_outline),
-                                  label: Text(
-                                    context.tr('이 기기의 저장된 로그인 정보 삭제'),
-                                  ),
-                                ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                     const SizedBox(height: 20),
                     DailyGroupedSection(
                       label: context.tr('LMS 일정 분류'),
@@ -440,7 +468,10 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                     DropdownMenuItem(
                                       value: category.id,
                                       child: Text(
-                                        category.label,
+                                        context.l10n.categoryName(
+                                          id: category.id,
+                                          label: category.label,
+                                        ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
@@ -465,160 +496,172 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                       value: settings.lmsDueReminder,
                       onChanged: _saveDueReminder,
                     ),
-                    const SizedBox(height: 20),
-                    DailyGroupedSection(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (busy || _savingCategory)
-                                const LinearProgressIndicator(),
-                              const SizedBox(height: 12),
-                              Text(
-                                context.tr(status),
-                                key: const ValueKey('lms-sync-status'),
-                              ),
-                              if (last != null)
-                                Text(
-                                  context.tr(
-                                    '최근 확인: {time}',
-                                    args: {
-                                      'time': DateFormat.yMd(
-                                        context.l10n.locale.toLanguageTag(),
-                                      ).add_Hm().format(last.toLocal()),
-                                    },
-                                  ),
-                                ),
-                              if (result != null)
-                                Text(
-                                  context.tr(
-                                    '수업 {courses}개 · 일정 {activities}개',
-                                    args: {
-                                      'courses': result.courses,
-                                      'activities':
-                                          result.activities -
-                                          result.unscheduled,
-                                    },
-                                  ),
-                                ),
-                              if (result != null && result.unscheduled > 0)
-                                Text(
-                                  context.tr(
-                                    '마감일이 없는 항목 {count}개는 달력에 표시하지 않아요.',
-                                    args: {'count': result.unscheduled},
-                                  ),
-                                ),
-                              if (result != null &&
-                                  result.undatedLearning.isNotEmpty)
-                                _UndatedLearningList(
-                                  items: result.undatedLearning,
-                                ),
-                              if ((result?.learningCoverageIncomplete == true ||
-                                  (result?.unresolvedQuizStatuses ?? 0) >
-                                      0)) ...[
-                                const SizedBox(height: 12),
-                                DecoratedBox(
-                                  key: const ValueKey(
-                                    'lms-learning-coverage-notice',
-                                  ),
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.outlineVariant,
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (result!
-                                                .unresolvedLearningActivities >
-                                            0)
-                                          Text(
-                                            context.tr(
-                                              '학습 정보가 부족한 항목 {count}개는 추가하지 않았어요.',
-                                              args: {
-                                                'count': result
-                                                    .unresolvedLearningActivities,
-                                              },
-                                            ),
-                                          ),
-                                        if (result.unresolvedQuizStatuses > 0)
-                                          Text(
-                                            context.tr(
-                                              '퀴즈 {count}개의 응시 상태를 확인하지 못했어요. 기존 완료 상태는 그대로 둬요.',
-                                              args: {
-                                                'count': result
-                                                    .unresolvedQuizStatuses,
-                                              },
-                                            ),
-                                          ),
-                                        if (result.failedLearningCourses > 0)
-                                          Text(
-                                            context.tr(
-                                              '강좌 {count}개의 학습 정보를 확인하지 못했어요. 기존 학습 일정은 그대로 둬요.',
-                                              args: {
-                                                'count': result
-                                                    .failedLearningCourses,
-                                              },
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              if (_failed)
-                                Text(
-                                  context.tr(
-                                    (controller.lastLoginFailure ??
-                                                _failureReason)
-                                            ?.message ??
-                                        '학교에 연결하지 못했어요. 다시 시도해 주세요.',
-                                  ),
-                                ),
-                              const SizedBox(height: 20),
-                              if (!controller.connected ||
-                                  controller.needsLogin)
-                                FilledButton.icon(
-                                  key: const ValueKey('lms-connect'),
-                                  onPressed: busy ? null : _login,
-                                  icon: const Icon(Icons.school_outlined),
-                                  label: Text(context.tr('학교 계정으로 로그인')),
-                                )
-                              else ...[
-                                FilledButton.icon(
-                                  onPressed: busy
-                                      ? null
-                                      : () => controller.refresh(force: true),
-                                  icon: const Icon(Icons.sync),
-                                  label: Text(context.tr('지금 동기화')),
-                                ),
-                                const SizedBox(height: 8),
-                                OutlinedButton(
-                                  onPressed: busy
-                                      ? null
-                                      : controller.disconnect,
-                                  child: Text(context.tr('학교 연결 해제')),
-                                ),
-                              ],
-                            ],
-                          ),
+                    if (!loginAvailable && _failed) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        context.tr(
+                          _failureReason?.message ??
+                              '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      context.tr(
-                        '연결을 해제하면 이 기기에 저장된 로그인 정보와 학교 로그인 기록이 삭제되고, 새 항목을 가져오지 않아요. 이미 가져온 일정은 삭제되지 않아요. 학교 계정 번호는 다시 연결할 때까지 설정에 남아요. Drive에 저장된 데이터는 Google 계정의 앱 데이터 관리에서 삭제할 수 있어요.',
                       ),
-                    ),
+                    ],
+                    if (loginAvailable) ...[
+                      const SizedBox(height: 20),
+                      DailyGroupedSection(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (busy || _savingCategory)
+                                  const LinearProgressIndicator(),
+                                const SizedBox(height: 12),
+                                Text(
+                                  context.tr(status),
+                                  key: const ValueKey('lms-sync-status'),
+                                ),
+                                if (last != null)
+                                  Text(
+                                    context.tr(
+                                      '최근 확인: {time}',
+                                      args: {
+                                        'time': DateFormat.yMd(
+                                          context.l10n.locale.toLanguageTag(),
+                                        ).add_Hm().format(last.toLocal()),
+                                      },
+                                    ),
+                                  ),
+                                if (result != null)
+                                  Text(
+                                    context.tr(
+                                      '수업 {courses}개 · 일정 {activities}개',
+                                      args: {
+                                        'courses': result.courses,
+                                        'activities':
+                                            result.activities -
+                                            result.unscheduled,
+                                      },
+                                    ),
+                                  ),
+                                if (result != null && result.unscheduled > 0)
+                                  Text(
+                                    context.tr(
+                                      '마감일이 없는 항목 {count}개는 달력에 표시하지 않아요.',
+                                      args: {'count': result.unscheduled},
+                                    ),
+                                  ),
+                                if (result != null &&
+                                    result.undatedLearning.isNotEmpty)
+                                  _UndatedLearningList(
+                                    items: result.undatedLearning,
+                                  ),
+                                if ((result?.learningCoverageIncomplete ==
+                                        true ||
+                                    (result?.unresolvedQuizStatuses ?? 0) >
+                                        0)) ...[
+                                  const SizedBox(height: 12),
+                                  DecoratedBox(
+                                    key: const ValueKey(
+                                      'lms-learning-coverage-notice',
+                                    ),
+                                    decoration: BoxDecoration(
+                                      border: Border.all(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.outlineVariant,
+                                      ),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (result!
+                                                  .unresolvedLearningActivities >
+                                              0)
+                                            Text(
+                                              context.tr(
+                                                '학습 정보가 부족한 항목 {count}개는 추가하지 않았어요.',
+                                                args: {
+                                                  'count': result
+                                                      .unresolvedLearningActivities,
+                                                },
+                                              ),
+                                            ),
+                                          if (result.unresolvedQuizStatuses > 0)
+                                            Text(
+                                              context.tr(
+                                                '퀴즈 {count}개의 응시 상태를 확인하지 못했어요. 기존 완료 상태는 그대로 둬요.',
+                                                args: {
+                                                  'count': result
+                                                      .unresolvedQuizStatuses,
+                                                },
+                                              ),
+                                            ),
+                                          if (result.failedLearningCourses > 0)
+                                            Text(
+                                              context.tr(
+                                                '강좌 {count}개의 학습 정보를 확인하지 못했어요. 기존 학습 일정은 그대로 둬요.',
+                                                args: {
+                                                  'count': result
+                                                      .failedLearningCourses,
+                                                },
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                if (_failed)
+                                  Text(
+                                    context.tr(
+                                      (controller.lastLoginFailure ??
+                                                  _failureReason)
+                                              ?.message ??
+                                          '학교에 연결하지 못했어요. 다시 시도해 주세요.',
+                                    ),
+                                  ),
+                                const SizedBox(height: 20),
+                                if (!controller.connected ||
+                                    controller.needsLogin)
+                                  FilledButton.icon(
+                                    key: const ValueKey('lms-connect'),
+                                    onPressed: busy ? null : _login,
+                                    icon: const Icon(Icons.school_outlined),
+                                    label: Text(context.tr('학교 계정으로 로그인')),
+                                  )
+                                else ...[
+                                  FilledButton.icon(
+                                    onPressed: busy
+                                        ? null
+                                        : () => controller.refresh(force: true),
+                                    icon: const Icon(Icons.sync),
+                                    label: Text(context.tr('지금 동기화')),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  OutlinedButton(
+                                    onPressed: busy
+                                        ? null
+                                        : controller.disconnect,
+                                    child: Text(context.tr('학교 연결 해제')),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        context.tr(
+                          '연결을 해제하면 이 기기에 저장된 로그인 정보와 학교 로그인 기록이 삭제되고, 새 항목을 가져오지 않아요. 이미 가져온 일정은 삭제되지 않아요. 학교 계정 번호는 다시 연결할 때까지 설정에 남아요. Drive에 저장된 데이터는 Google 계정의 앱 데이터 관리에서 삭제할 수 있어요.',
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Text(
                       context.tr(

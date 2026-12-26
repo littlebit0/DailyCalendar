@@ -25,6 +25,10 @@ inline long long DaysFromCivil(int year, int month, int day) {
 
 inline bool LocalTime(std::time_t t, std::tm* out) {
 #ifdef _WIN32
+  // The C runtime reads the time zone once per process, while the app reads the
+  // current one for each snapshot. Read it again, or a zone changed while Daily
+  // stays in the tray looks like an old snapshot until a restart (#1482).
+  _tzset();
   return localtime_s(out, &t) == 0;
 #else
   return localtime_r(&t, out) != nullptr;
@@ -79,6 +83,28 @@ inline RolloverDecision DecideRollover(
     if (view_dates[index] == today) return {RolloverAction::kUseView, index};
   }
   return {RolloverAction::kNeedsRefresh, 0};
+}
+
+enum class MonthRollover {
+  kKeep,         // The stored month calendar is still the current month.
+  kUseNext,      // Use the cached calendar of the next month.
+  kNeedsRefresh  // The new month is not cached; ask for a refresh.
+};
+
+// Dates are yyyy-MM-dd and [next_month] is yyyy-MM, empty when the snapshot
+// carries no next month. Only a snapshot that covers today ([covers_today])
+// may show its next month as current (#1422).
+inline MonthRollover DecideMonthRollover(const std::string& snapshot_date,
+                                         const std::string& today,
+                                         const std::string& next_month,
+                                         bool covers_today) {
+  if (snapshot_date.empty() ||
+      snapshot_date.substr(0, 7) == today.substr(0, 7)) {
+    return MonthRollover::kKeep;
+  }
+  return covers_today && next_month == today.substr(0, 7)
+             ? MonthRollover::kUseNext
+             : MonthRollover::kNeedsRefresh;
 }
 
 }  // namespace daily_widgets

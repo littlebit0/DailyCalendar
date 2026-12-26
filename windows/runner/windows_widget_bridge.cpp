@@ -325,6 +325,21 @@ void WindowsWidgetBridge::RollSnapshotToToday() {
   if (decision.action == daily_widgets::RolloverAction::kKeep) {
     return;
   }
+  switch (daily_widgets::DecideMonthRollover(
+      snapshot_.snapshot_date, today, snapshot_.next_month,
+      decision.action == daily_widgets::RolloverAction::kUseView)) {
+    case daily_widgets::MonthRollover::kKeep:
+      break;
+    case daily_widgets::MonthRollover::kUseNext:
+      snapshot_.month_title = std::move(snapshot_.next_month_title);
+      snapshot_.month_days = std::move(snapshot_.next_month_days);
+      snapshot_.next_month.clear();
+      break;
+    case daily_widgets::MonthRollover::kNeedsRefresh:
+      snapshot_.month_title = OpenLabel(snapshot_.locale_tag);
+      snapshot_.month_days.clear();
+      break;
+  }
   for (auto& day : snapshot_.month_days) {
     day.is_today = !day.date.empty() && day.date == today;
   }
@@ -349,6 +364,26 @@ void WindowsWidgetBridge::RollSnapshotToToday() {
   snapshot_.snapshot_date = today;
 }
 
+WindowsWidgetBridge::TrayLabels WindowsWidgetBridge::TrayMenuLabels(
+    const std::wstring& app_name) const {
+  switch (ResolveUiLanguage(snapshot_.locale_tag)) {
+    case UiLanguage::kKorean:
+      return {app_name + L" " L"\xC5F4\xAE30",
+              L"\xBBF8\xB2C8" L" " L"\xB2EC\xB825",
+              L"\xC885\xB8CC"};
+    case UiLanguage::kJapanese:
+      return {app_name + L"\x3092\x958B\x304F",
+              L"\x30DF\x30CB\x30AB\x30EC\x30F3\x30C0\x30FC",
+              L"\x7D42\x4E86"};
+    case UiLanguage::kTraditionalChinese:
+      return {L"\x958B\x555F" L" " + app_name,
+              L"\x8FF7\x4F60\x884C\x4E8B\x66C6",
+              L"\x7D50\x675F"};
+    default:
+      return {L"Open " + app_name, L"Mini Calendar", L"Exit"};
+  }
+}
+
 bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
   Snapshot parsed = BuildCurrentMonthFallback();
   parsed.month_title = Utf16FromUtf8(StringValue(map, "monthTitle"));
@@ -366,9 +401,11 @@ bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
   parsed.today_remaining_count = static_cast<int>(std::clamp<std::int64_t>(
       IntegerValue(map, "todayRemainingCount"), 0, 100000));
 
-  if (const auto* days = AsList(MapValue(map, "monthDays"));
-      days != nullptr && !days->empty()) {
+  const auto parse_month_days = [](const flutter::EncodableList* days) {
     std::vector<MonthDay> parsed_days;
+    if (days == nullptr) {
+      return parsed_days;
+    }
     parsed_days.reserve(std::min<std::size_t>(days->size(), 42));
     for (const auto& encoded_day : *days) {
       const auto* day_map = std::get_if<flutter::EncodableMap>(&encoded_day);
@@ -402,8 +439,19 @@ bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
         break;
       }
     }
-    if (!parsed_days.empty()) {
-      parsed.month_days = std::move(parsed_days);
+    return parsed_days;
+  };
+  if (auto days = parse_month_days(AsList(MapValue(map, "monthDays")));
+      !days.empty()) {
+    parsed.month_days = std::move(days);
+  }
+  if (const auto* next = MapValue(map, "nextMonth")) {
+    if (const auto* next_map = std::get_if<flutter::EncodableMap>(next)) {
+      parsed.next_month = StringValue(*next_map, "month");
+      parsed.next_month_title =
+          Utf16FromUtf8(StringValue(*next_map, "monthTitle"));
+      parsed.next_month_days =
+          parse_month_days(AsList(MapValue(*next_map, "monthDays")));
     }
   }
 
@@ -1047,7 +1095,7 @@ WindowsWidgetBridge::BuildCurrentMonthFallback() {
   Snapshot snapshot;
   std::time_t now_time = std::time(nullptr);
   std::tm now{};
-  localtime_s(&now, &now_time);
+  daily_widgets::LocalTime(now_time, &now);
   const int year = now.tm_year + 1900;
   const int month = now.tm_mon + 1;
   std::wstringstream title;

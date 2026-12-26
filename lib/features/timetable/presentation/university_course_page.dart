@@ -13,6 +13,7 @@ import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
 import '../domain/timetable_colors.dart';
 import '../domain/university_course.dart';
+import 'timetable_term_picker.dart';
 
 /// A full-screen host for callers that do not have a timetable preview beside it.
 class UniversityCoursePage extends StatelessWidget {
@@ -66,7 +67,6 @@ class UniversityCoursePanel extends StatefulWidget {
     required this.store,
     this.loadCatalog = UniversityCatalog.load,
     required this.onAdd,
-    this.onPreviewChanged,
     this.initialCampus,
     this.university = 'smu',
     this.universityName,
@@ -74,7 +74,6 @@ class UniversityCoursePanel extends StatefulWidget {
   final TimetableStore store;
   final Future<List<UniversityDataset>> Function() loadCatalog;
   final Future<bool> Function(UniversityCourse, LectureMode) onAdd;
-  final ValueChanged<UniversityCourse?>? onPreviewChanged;
   final String? initialCampus;
   final String university;
 
@@ -193,12 +192,6 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     final termChanged =
         _year != widget.store.activeYear ||
         _semester != widget.store.activeSemester;
-    final selectedWasSaved =
-        _selected != null &&
-        widget.store.activeClasses.any(
-          (course) => course.sourceId == _selected!.sourceId,
-        );
-    final clearPreview = _selected != null && (termChanged || selectedWasSaved);
     setState(() {
       if (termChanged) {
         _year = widget.store.activeYear;
@@ -209,7 +202,6 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       }
       if (termChanged) _resetSelection();
     });
-    if (clearPreview) widget.onPreviewChanged?.call(null);
   }
 
   void _resetSelection() {
@@ -218,12 +210,10 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
 
   void _changeFilter(VoidCallback update) {
     if (_adding) return;
-    final hadPreview = _selected != null;
     setState(() {
       update();
       _resetSelection();
     });
-    if (hadPreview) widget.onPreviewChanged?.call(null);
   }
 
   void _select(UniversityCourse course) {
@@ -233,19 +223,13 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       _selected = _selected?.sourceId == course.sourceId ? null : course;
       _filtersVisible = false;
     });
-    final alreadyAdded = widget.store.activeClasses.any(
-      (saved) => saved.sourceId == _selected?.sourceId,
-    );
-    widget.onPreviewChanged?.call(alreadyAdded ? null : _selected);
   }
 
   Future<bool> _add(UniversityCourse course, LectureMode mode) async {
     if (_adding) return false;
     setState(() => _adding = true);
     try {
-      final success = await widget.onAdd(course, mode);
-      if (success && mounted) widget.onPreviewChanged?.call(null);
-      return success;
+      return await widget.onAdd(course, mode);
     } finally {
       if (mounted) setState(() => _adding = false);
     }
@@ -392,6 +376,33 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       ),
   ];
 
+  Widget _organizationTile({
+    required Key key,
+    required String title,
+    String? subtitle,
+    required bool initiallyExpanded,
+    required List<Widget> chips,
+  }) => ExpansionTile(
+    key: key,
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+          ),
+    initiallyExpanded: initiallyExpanded,
+    tilePadding: EdgeInsets.zero,
+    childrenPadding: const EdgeInsets.only(bottom: 12),
+    children: [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(spacing: 8, runSpacing: 6, children: chips),
+      ),
+    ],
+  );
+
   Widget _sourceChip(String label) => ChoiceChip(
     key: ValueKey('course-source-$label'),
     label: Text(label),
@@ -404,6 +415,18 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     _sourceDepartment = label;
     _category = null;
   });
+
+  /// The term stays the user's choice: only this tap moves the timetable to it.
+  Widget _latestTermButton((int, String) term) => FilledButton.tonal(
+    key: const ValueKey('course-open-latest-term'),
+    onPressed: () => openTimetableTerm(context, widget.store, term.$1, term.$2),
+    child: Text(
+      context.tr(
+        '{term} 자료 보기',
+        args: {'term': timetableTermLabel(context, term.$1, term.$2)},
+      ),
+    ),
+  );
 
   Widget _catalogView(List<UniversityDataset> catalog) {
     final theme = Theme.of(context);
@@ -421,9 +444,29 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     }
     final prepared = _prepared!;
     final datasets = prepared.datasets;
+    final sourceDates = {
+      for (final dataset in datasets)
+        if (dataset.publishedDate.isNotEmpty)
+          dataset.publishedDate
+        else if (dataset.collectedDate case final date?)
+          context.tr('게시일 없음(수집일 {date})', args: {'date': date}),
+    };
     final all = prepared.all;
     final organizationGroups = prepared.organizationGroups;
     final sourceDepartments = prepared.sourceDepartments;
+    // Items whose college no official source settles keep their published name
+    // and share one bundle under the colleges (#1395).
+    final otherChips = [
+      for (final group in organizationGroups.where((g) => g.title == null))
+        ..._organizationChips(group),
+      for (final label in sourceDepartments) _sourceChip(label),
+    ];
+    final topLevelChips = [
+      for (final group in organizationGroups.where(
+        (group) => group.title != null && _isTopLevel(group),
+      ))
+        ..._organizationChips(group),
+    ];
     final saved = widget.store.activeClasses;
     if (!listEquals(_conflictInputs, saved)) {
       _conflictInputs = List.of(saved);
@@ -668,13 +711,13 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                               color: theme.colorScheme.primary,
                             ),
                           ),
-                          if (datasets.isNotEmpty)
+                          if (sourceDates.isNotEmpty)
                             Tooltip(
                               message: datasets
                                   .map((d) => d.sourceUrl)
                                   .join('\n'),
                               child: Text(
-                                '${context.tr('자료 기준일')}: ${datasets.map((d) => d.publishedDate).toSet().join(', ')}',
+                                '${context.tr('자료 기준일')}: ${sourceDates.join(', ')}',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
@@ -729,11 +772,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                             ),
                             style: theme.textTheme.labelLarge,
                           ),
-                          // Units without a parent stand on their own: departments
-                          // with no published college, colleges that only run
-                          // their own courses, and source opening labels.
-                          if (organizationGroups.any(_isTopLevel) ||
-                              sourceDepartments.isNotEmpty)
+                          // Colleges that only run their own courses stand on their
+                          // own.
+                          if (topLevelChips.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: Align(
@@ -741,56 +782,38 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                                 child: Wrap(
                                   spacing: 8,
                                   runSpacing: 6,
-                                  children: [
-                                    for (final group
-                                        in organizationGroups.where(
-                                          _isTopLevel,
-                                        ))
-                                      ..._organizationChips(group),
-                                    for (final label in sourceDepartments)
-                                      _sourceChip(label),
-                                  ],
+                                  children: topLevelChips,
                                 ),
                               ),
                             ),
                           for (final group in organizationGroups.where(
                             (group) => !_isTopLevel(group),
                           ))
-                            ExpansionTile(
+                            _organizationTile(
                               key: ValueKey(
                                 'course-college-departments-${group.title}',
                               ),
-                              title: Text(group.title!),
+                              title: group.title!,
                               subtitle:
                                   group.departments.any(
                                     (unit) => unit.affiliationUnconfirmed,
                                   )
-                                  ? Text(context.tr('소속을 확인하지 못해 이름으로 나눴어요'))
+                                  ? context.tr('소속을 확인하지 못해 이름으로 나눴어요')
                                   : null,
-                              expansionAnimationStyle:
-                                  MediaQuery.disableAnimationsOf(context)
-                                  ? AnimationStyle.noAnimation
-                                  : const AnimationStyle(
-                                      duration: Duration(milliseconds: 180),
-                                      curve: Curves.easeOutCubic,
-                                    ),
                               initiallyExpanded:
                                   _organization != null &&
                                   _organization?.displayGroup == group.title,
-                              tilePadding: EdgeInsets.zero,
-                              childrenPadding: const EdgeInsets.only(
-                                bottom: 12,
-                              ),
-                              children: [
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: _organizationChips(group),
-                                  ),
-                                ),
-                              ],
+                              chips: _organizationChips(group),
+                            ),
+                          if (otherChips.isNotEmpty)
+                            _organizationTile(
+                              key: const ValueKey('course-other-departments'),
+                              title: context.tr('기타·공통'),
+                              initiallyExpanded:
+                                  _sourceDepartment != null ||
+                                  (_organization != null &&
+                                      _organization?.displayGroup == null),
+                              chips: otherChips,
                             ),
                         ] else
                           Text(context.tr('학교가 공개한 주관 학과 정보가 없어요.')),
@@ -823,7 +846,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                           : '검색 결과가 없어요.',
                     ),
                     action: all.isEmpty
-                        ? null
+                        ? prepared.latestTerm == null
+                              ? null
+                              : _latestTermButton(prepared.latestTerm!)
                         : TextButton(
                             onPressed: () => _changeFilter(() {
                               _search.clear();
@@ -847,7 +872,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         : null,
                     itemBuilder: (context, index) {
                       final course = courses[index];
-                      final added = addedIds.contains(course.sourceId);
+                      final added =
+                          addedIds.contains(course.sourceId) ||
+                          course.sourceIdAliases.any(addedIds.contains);
                       final selected = _selected?.sourceId == course.sourceId;
                       return _CourseCard(
                         key: ValueKey('course-card-${course.sourceId}'),
@@ -975,10 +1002,18 @@ class _CourseDetailsState extends State<_CourseDetails>
               style: theme.textTheme.bodySmall,
             )
           else ...[
-            Text(
-              context.tr('학과마다 학점이 달라요. 학교 원문을 확인해 주세요.'),
-              style: theme.textTheme.bodySmall,
-            ),
+            if (course.departmentCredits.values.toSet().length > 1)
+              Text(
+                context.tr('학과마다 학점이 달라요. 학교 원문을 확인해 주세요.'),
+                style: theme.textTheme.bodySmall,
+              )
+            else if (course.departmentCredits.isEmpty)
+              Text(
+                context.tr('학점 정보가 없어요. 학교 원문을 확인해 주세요.'),
+                style: theme.textTheme.bodySmall,
+              )
+            else
+              Text(context.tr('학점'), style: theme.textTheme.bodySmall),
             for (final entry in course.departmentCredits.entries)
               Text(
                 '${entry.key}: ${_creditText(entry.value)}',
@@ -998,9 +1033,7 @@ class _CourseDetailsState extends State<_CourseDetails>
           if (!course.canAddToTimetable) ...[
             const SizedBox(height: 10),
             Text(
-              context.tr(
-                '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.',
-              ),
+              context.tr('시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.'),
               key: ValueKey('course-schedule-unavailable-${course.sourceId}'),
               style: theme.textTheme.bodySmall,
             ),
@@ -1344,7 +1377,7 @@ List<TimetableClass> _conflictingClasses(
 ) => saved
     .where(
       (existing) =>
-          existing.sourceId != course.sourceId &&
+          !course.isSavedAs(existing) &&
           existing.defaultMode != LectureMode.video &&
           existing.meetings.any(
             (meeting) => course.meetings.any(
@@ -1379,7 +1412,7 @@ String _meetingText(BuildContext context, ClassMeeting meeting) {
   final day = DateFormat.E(
     Localizations.localeOf(context).toLanguageTag(),
   ).format(DateTime(2026, 1, 5 + meeting.weekday - 1));
-  return '$day ${_time(meeting.startMinute)}–${_time(meeting.endMinute)}${meeting.classroom.isEmpty ? '' : ' · ${meeting.classroom}'}';
+  return '$day ${_time(meeting.startMinute)}–${_time(meeting.endMinute)}${meeting.roomLabel.isEmpty ? '' : ' · ${meeting.roomLabel}'}';
 }
 
 String _time(int minute) =>
@@ -1410,6 +1443,15 @@ class _PreparedCourses {
         .expand((d) => d.courses)
         .where((c) => c.academicYear == year && c.semester == semester)
         .toList();
+    if (all.isEmpty) {
+      final terms = {
+        for (final dataset in catalog)
+          if (dataset.universityId == university && dataset.campus == campus)
+            for (final course in dataset.courses)
+              (course.academicYear, course.semester),
+      }.toList()..sort(compareTermsNewestFirst);
+      latestTerm = terms.firstOrNull;
+    }
     final organizations = <String, CourseOrganization>{
       for (final course in all)
         for (final unit in course.offeringOrganizations)
@@ -1497,6 +1539,9 @@ class _PreparedCourses {
   }
   late final List<UniversityDataset> datasets;
   late final List<UniversityCourse> all;
+
+  /// Latest term this campus publishes, when the chosen term has no courses.
+  (int, String)? latestTerm;
   late final List<String> colleges;
   late List<String> sourceDepartments;
   late List<_OrganizationGroup> organizationGroups;

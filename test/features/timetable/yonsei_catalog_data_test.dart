@@ -301,7 +301,7 @@ void main() {
           }
         }
       }
-      expect(checked, 78177);
+      expect(checked, 78236);
       // Nested venue names survive unwrapping the outer schedule parentheses.
       final sinchon =
           jsonDecode(

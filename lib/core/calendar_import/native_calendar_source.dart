@@ -4,10 +4,14 @@ import 'package:flutter/services.dart';
 import 'calendar_import_models.dart';
 
 class NativeCalendarSource {
-  NativeCalendarSource({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel('daily/calendar_import');
+  NativeCalendarSource({MethodChannel? channel, String Function(String)? tr})
+    : _channel = channel ?? const MethodChannel('daily/calendar_import'),
+      _tr = tr ?? ((korean) => korean);
 
   final MethodChannel _channel;
+
+  /// Names what the calendar app left without a title, in the app language.
+  final String Function(String korean) _tr;
 
   bool get isSupported =>
       defaultTargetPlatform == TargetPlatform.iOS ||
@@ -67,13 +71,13 @@ class NativeCalendarSource {
     CalendarImportProvider provider,
   ) {
     final id = value['id'] as String?;
-    final title = value['title'] as String?;
-    if (id == null || id.isEmpty || title == null || title.trim().isEmpty) {
+    final title = (value['title'] as String?)?.trim() ?? '';
+    if (id == null || id.isEmpty) {
       return null;
     }
     return ImportableCalendar(
       id: id,
-      title: title.trim(),
+      title: title.isEmpty ? _tr('내 캘린더') : title,
       provider: provider,
       accountName: value['accountName'] as String?,
       colorValue: (value['colorValue'] as num?)?.toInt(),
@@ -108,7 +112,7 @@ class NativeCalendarSource {
       provider: provider,
       title: ((value['title'] as String?)?.trim().isNotEmpty ?? false)
           ? (value['title'] as String).trim()
-          : '제목 없음',
+          : _tr('제목 없음'),
       memo: value['memo'] as String?,
       location: value['location'] as String?,
       url: value['url'] as String?,

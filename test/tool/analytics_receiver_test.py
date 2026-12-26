@@ -13,6 +13,7 @@ from tool.analytics_receiver import (
     InvalidGoogleToken,
     MAX_BUG_REPORT_BYTES,
     normalize_bug_report,
+    sanitize_report_text,
     expire_event_files,
     valid_batch,
 )
@@ -52,6 +53,38 @@ class AnalyticsEventFileTests(unittest.TestCase):
             later = Aggregator(directory, now=lambda: now + timedelta(days=200))
             later.accept(self.batch('dddddddd-dddd-4ddd-8ddd-dddddddddddd'))
             self.assertEqual(len(list(folder.glob('*.json'))), 3)
+
+
+class AppEventsTests(unittest.TestCase):
+    """The app's own list of what it can send, kept true by app_events_example_test.dart."""
+
+    def batch(self, name, attributes):
+        return {
+            'schemaVersion': 1,
+            'sessionId': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+            'environment': {'appVersion': '4.1.2', 'platform': 'ios', 'osMajor': 27},
+            'events': [{
+                'eventId': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                'name': name,
+                'occurredAt': '2026-11-30T00:00:00Z',
+                'attributes': attributes,
+            }],
+        }
+
+    def test_everything_the_app_sends_is_accepted_and_nothing_else(self):
+        source = Path(__file__).resolve().parents[1] / 'core/analytics/app_events.json'
+        events = json.loads(source.read_text(encoding='utf-8'))
+        self.assertGreater(len(events), 100)
+        for event in events:
+            name, attributes = event['name'], event['attributes']
+            with self.subTest(name=name, attributes=attributes):
+                self.assertTrue(valid_batch(self.batch(name, attributes)))
+                self.assertFalse(valid_batch(self.batch(name, {**attributes, 'memo': 'private'})))
+                self.assertFalse(valid_batch(self.batch(f'{name}_x', attributes)))
+                for key in attributes:
+                    self.assertFalse(
+                        valid_batch(self.batch(name, {**attributes, key: 'private'})), key
+                    )
 
 
 class EventFileRetentionTests(unittest.TestCase):
@@ -812,6 +845,32 @@ class BugReportBackendTest(unittest.TestCase):
         invalid = _payload()
         invalid["report"]["title"] = " "
         self.assertIsNone(normalize_bug_report(invalid))
+
+    def test_dates_and_sentences_stay_but_private_text_is_masked(self):
+        # #1557
+        for text in (
+            "2026-12-24 09:00 일정이 2026-12-25 로 보여요",
+            "2026-12-24 2026-12-25",
+            "I can't open the calendar after the update, it doesn't show July events.",
+            "my friends' events don't sync",
+        ):
+            self.assertEqual(sanitize_report_text(text), text)
+        for text, stored in {
+            "I can't see 'Doctor visit' tomorrow": "I can't see '***' tomorrow",
+            "'Doctor's visit' is gone": "'***' is gone",
+            "users' list hides 'Dentist'": "users' list hides '***'",
+            "일정'치과 예약'이 사라짐": "일정'***'이 사라짐",
+            "it's 'cut off": "it's '***'",
+            '"치과" 2026-12-24': '"***" 2026-12-24',
+            "2026-12-24 010-1234-5678": "2026-12-24 <number>",
+            "010-1234-5678 2026-12-24": "<number> 2026-12-24",
+            "2026-12-24 +82 10 1234 5678 2026-12-25": "2026-12-24 <number> 2026-12-25",
+            "010-1234-5678": "<number>",
+            "1234-2026-12-24": "<number>",
+            "2026-12-2456": "<number>",
+            "kim@example.com token=abc 20261224": "***@*** token=*** <number>",
+        }.items():
+            self.assertEqual(sanitize_report_text(text), stored)
 
     def test_half_an_emoji_is_refused(self):
         value = _payload()

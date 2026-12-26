@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../alarms/alarm_service.dart';
 import '../calendar/calendar_event_movement.dart';
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
@@ -201,16 +202,23 @@ class CalendarWidgetService {
   Future<void> _refreshOnce({DateTime? now}) async {
     final current = now ?? DateTime.now();
     final settings = _settingsRepository.load();
-    final monthStart = DateTime(current.year, current.month);
-    final leadingDays = settings.weekStartsOnMonday
-        ? monthStart.weekday - DateTime.monday
-        : monthStart.weekday % DateTime.daysPerWeek;
-    final gridStart = shiftCalendarDateByDays(monthStart, -leadingDays);
-    final gridEnd = shiftCalendarDateByDays(gridStart, 42);
+    final gridStart = CalendarWidgetSnapshotBuilder.monthGridStart(
+      DateTime(current.year, current.month),
+      settings,
+    );
+    final gridEnd = calendarDayAfter(gridStart, 42);
+    final nextGridStart = CalendarWidgetSnapshotBuilder.monthGridStart(
+      DateTime(current.year, current.month + 1),
+      settings,
+    );
 
     final results = await Future.wait([
       _eventRepository.eventsInRange(gridStart, gridEnd),
       _eventRepository.allEventsForSync(),
+      _eventRepository.eventsInRange(
+        nextGridStart,
+        calendarDayAfter(nextGridStart, 42),
+      ),
     ]);
     final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: current,
@@ -220,6 +228,9 @@ class CalendarWidgetService {
           .where((event) => _isEventVisible?.call(event) ?? true)
           .toList(),
       allEvents: results[1]
+          .where((event) => _isEventVisible?.call(event) ?? true)
+          .toList(),
+      nextMonthEvents: results[2]
           .where((event) => _isEventVisible?.call(event) ?? true)
           .toList(),
     );
@@ -261,12 +272,23 @@ class CalendarWidgetService {
 class CalendarWidgetSnapshotBuilder {
   const CalendarWidgetSnapshotBuilder._();
 
+  /// First day of the six-week grid that shows the month starting at [month].
+  static DateTime monthGridStart(DateTime month, AppSettings settings) =>
+      calendarDayAfter(
+        month,
+        settings.weekStartsOnMonday
+            ? DateTime.monday - month.weekday
+            : -(month.weekday % DateTime.daysPerWeek),
+      );
+
+  /// [nextMonthEvents] are the events in the grid of the month after [now].
   static Map<String, Object?> build({
     required DateTime now,
     required AppSettings settings,
     required DateTime gridStart,
     required List<CalendarEvent> monthEvents,
     required List<CalendarEvent> allEvents,
+    List<CalendarEvent>? nextMonthEvents,
   }) {
     final today = _dateOnly(now);
     final locale = resolvedLocaleForLanguage(
@@ -279,8 +301,8 @@ class CalendarWidgetSnapshotBuilder {
       final offset = settings.weekStartsOnMonday
           ? day.weekday - DateTime.monday
           : day.weekday % DateTime.daysPerWeek;
-      final start = shiftCalendarDateByDays(day, -offset);
-      final end = shiftCalendarDateByDays(start, 6);
+      final start = calendarDayAfter(day, -offset);
+      final end = calendarDayAfter(start, 6);
       return '${DateFormat.MMMd(localeName).format(start)} - '
           '${DateFormat.MMMd(localeName).format(end)}';
     }
@@ -291,7 +313,7 @@ class CalendarWidgetSnapshotBuilder {
     final monthEventsByDay = _eventsByDay(
       visibleMonthEvents,
       gridStart,
-      shiftCalendarDateByDays(gridStart, 42),
+      calendarDayAfter(gridStart, 42),
     );
     List<CalendarEvent> eventsOn(DateTime day) =>
         List<CalendarEvent>.from(monthEventsByDay[_dateKey(day)] ?? const [])
@@ -338,7 +360,7 @@ class CalendarWidgetSnapshotBuilder {
         for (final occurrence in expander.expand(
           event,
           day,
-          shiftCalendarDateByDays(day, days),
+          calendarDayAfter(day, days),
         )) {
           if (!_dateOnly(occurrence.startAt).isBefore(day)) return occurrence;
         }
@@ -375,7 +397,11 @@ class CalendarWidgetSnapshotBuilder {
           .map((event) {
             final target = _dateOnly(event.startAt);
             return {
-              'id': event.id,
+              // The occurrence counted towards, as in the event lists: a tap
+              // opens its day and completing it changes only it (#1474).
+              'id': event.occurrenceId ?? event.id,
+              'eventId': event.id,
+              'startAt': event.startAt.millisecondsSinceEpoch,
               'title': l10n.eventTitle(event.title, holiday: event.holiday),
               'dateLabel':
                   '${target.year}.${_two(target.month)}.${_two(target.day)}',
@@ -386,6 +412,36 @@ class CalendarWidgetSnapshotBuilder {
           })
           .toList(growable: false);
     }
+
+    List<Map<String, Object?>> monthDaysOf(
+      DateTime month,
+      DateTime start,
+      Map<String, List<CalendarEvent>> eventsByDay,
+    ) => List.generate(42, (index) {
+      final date = calendarDayAfter(start, index);
+      final events = eventsByDay[_dateKey(date)] ?? const [];
+      return {
+        'date': _dateKey(date),
+        'day': date.day,
+        'inMonth': date.year == month.year && date.month == month.month,
+        'isToday': _dateOnly(date) == today,
+        'eventCount': events.length,
+        'events': events
+            .map(
+              (event) => {
+                'id': event.occurrenceId ?? event.id,
+                'eventId': event.id,
+                'title': l10n.eventTitle(event.title, holiday: event.holiday),
+                'color': event.colorValue,
+                'completed': event.completed,
+              },
+            )
+            .toList(growable: false),
+      };
+    });
+
+    final nextMonth = DateTime(now.year, now.month + 1);
+    final nextGridStart = monthGridStart(nextMonth, settings);
 
     return {
       'generatedAt': now.millisecondsSinceEpoch,
@@ -403,7 +459,7 @@ class CalendarWidgetSnapshotBuilder {
       // entry instead of showing yesterday's values (#103).
       'snapshotDate': _dateKey(today),
       'dailyViews': List.generate(42, (index) {
-        final day = _dateOnly(shiftCalendarDateByDays(gridStart, index));
+        final day = _dateOnly(calendarDayAfter(gridStart, index));
         final dayEvents = eventsOn(day);
         return {
           'date': _dateKey(day),
@@ -420,29 +476,25 @@ class CalendarWidgetSnapshotBuilder {
         };
       }),
       'weekStartsOnMonday': settings.weekStartsOnMonday,
-      'monthDays': List.generate(42, (index) {
-        final date = shiftCalendarDateByDays(gridStart, index);
-        final dayStart = _dateOnly(date);
-        final events = monthEventsByDay[_dateKey(dayStart)] ?? const [];
-        return {
-          'date': _dateKey(date),
-          'day': date.day,
-          'inMonth': date.year == now.year && date.month == now.month,
-          'isToday': dayStart == today,
-          'eventCount': events.length,
-          'events': events
-              .map(
-                (event) => {
-                  'id': event.occurrenceId ?? event.id,
-                  'eventId': event.id,
-                  'title': l10n.eventTitle(event.title, holiday: event.holiday),
-                  'color': event.colorValue,
-                  'completed': event.completed,
-                },
-              )
-              .toList(growable: false),
-        };
-      }),
+      'monthDays': monthDaysOf(now, gridStart, monthEventsByDay),
+      // Replaces monthTitle and monthDays once the device date reaches that
+      // month, so a widget does not keep last month's calendar (#1422).
+      if (nextMonthEvents != null)
+        'nextMonth': {
+          'month': _dateKey(nextMonth).substring(0, 7),
+          'monthTitle': DateFormat.yMMMM(localeName).format(nextMonth),
+          'monthDays': monthDaysOf(
+            nextMonth,
+            nextGridStart,
+            _eventsByDay(
+              nextMonthEvents
+                  .where((event) => _isVisible(event, settings))
+                  .toList(growable: false),
+              nextGridStart,
+              calendarDayAfter(nextGridStart, 42),
+            ),
+          ),
+        },
       'todayTitle': DateFormat.MMMd(localeName).format(now),
       'todayEvents': todayEvents
           .take(8)
@@ -453,12 +505,25 @@ class CalendarWidgetSnapshotBuilder {
           : 0,
       'scheduleEvents':
           (visibleMonthEvents.toList()..sort((left, right) {
+                if (left.holiday != right.holiday) {
+                  return left.holiday ? -1 : 1;
+                }
                 if (left.allDay != right.allDay) {
                   return left.allDay ? -1 : 1;
                 }
                 return left.startAt.compareTo(right.startAt);
               }))
-              .map((event) => _eventJson(event, l10n))
+              .map(
+                (event) => {
+                  ..._eventJson(event, l10n),
+                  // Midnight after the last day the app shows the event on
+                  // (#1421).
+                  'displayEndAt': calendarDayAfter(
+                    _lastDisplayDay(event),
+                    1,
+                  ).millisecondsSinceEpoch,
+                },
+              )
               .toList(growable: false),
       'ddays': ddaysFor(today),
     };
@@ -475,6 +540,16 @@ class CalendarWidgetSnapshotBuilder {
     return true;
   }
 
+  /// Same per-event following-day rule as the app's month view (#791).
+  static DateTime _lastDisplayDay(CalendarEvent event) =>
+      !event.allDay && !event.showOvernightOnFollowingDays
+      ? _dateOnly(event.startAt)
+      : _dateOnly(
+          event.lms != null && event.startAt == event.endAt
+              ? event.endAt
+              : event.endAt.subtract(const Duration(microseconds: 1)),
+        );
+
   static Map<String, List<CalendarEvent>> _eventsByDay(
     List<CalendarEvent> events,
     DateTime rangeStart,
@@ -486,21 +561,14 @@ class CalendarWidgetSnapshotBuilder {
       if (cursor.isBefore(rangeStart)) {
         cursor = rangeStart;
       }
-      // Same per-event following-day rule as the app's month view (#791).
-      var eventEnd = !event.allDay && !event.showOvernightOnFollowingDays
-          ? _dateOnly(event.startAt)
-          : _dateOnly(
-              event.lms != null && event.startAt == event.endAt
-                  ? event.endAt
-                  : event.endAt.subtract(const Duration(microseconds: 1)),
-            );
-      final lastRangeDay = shiftCalendarDateByDays(rangeEnd, -1);
+      var eventEnd = _lastDisplayDay(event);
+      final lastRangeDay = calendarDayAfter(rangeEnd, -1);
       if (eventEnd.isAfter(lastRangeDay)) {
         eventEnd = lastRangeDay;
       }
       while (!cursor.isAfter(eventEnd)) {
         result.putIfAbsent(_dateKey(cursor), () => []).add(event);
-        cursor = shiftCalendarDateByDays(cursor, 1);
+        cursor = calendarDayAfter(cursor, 1);
       }
     }
     for (final dayEvents in result.values) {
@@ -623,8 +691,8 @@ class CalendarWidgetTodoAction {
   }
 }
 
-/// A widget completion already cancelled its occurrence's pending reminders
-/// natively (#1266). Once the app has applied the queued actions, an event a
+/// A widget completion already cancelled its occurrence's pending reminders and
+/// its event's alarms natively (#1266, #1351). Once the app has applied the queued actions, an event a
 /// completion left incomplete (a no-op, a stale occurrence, a later
 /// un-complete, the other occurrences of a series) gets them back.
 Future<void> restoreRemindersAfterWidgetCompletions({
@@ -632,6 +700,7 @@ Future<void> restoreRemindersAfterWidgetCompletions({
   required List<String> acknowledged,
   required Future<CalendarEvent?> Function(String id) findEvent,
   required NotificationService notificationService,
+  required AlarmService alarmService,
 }) async {
   final eventIds = {
     for (final action in actions)
@@ -643,6 +712,11 @@ Future<void> restoreRemindersAfterWidgetCompletions({
     if (event == null || event.isDeleted || event.completed) continue;
     try {
       await notificationService.scheduleEventReminder(event);
+    } on Object {
+      // The next full reconciliation schedules it again.
+    }
+    try {
+      await reconcileEventAlarm(alarmService, event);
     } on Object {
       // The next full reconciliation schedules it again.
     }
