@@ -91,12 +91,28 @@ bool supportsAdjacentMonthDateSetting(TargetPlatform platform) {
       platform == TargetPlatform.linux;
 }
 
+/// The deletion that runs, or ran last, for each settings store.
+final _deviceSecretCleanups = Expando<Future<bool>>();
+
 /// Deletes what [SettingsRepository.resetAll] cannot reach: saved school
 /// logins and web sessions in secure storage, the Siri activity log file, and
 /// the copies that app updates made of [databaseFile].
 /// Returns false when something is left; the stored mark then makes the next
 /// app start without an account call this again.
+/// Deletions run one after another, so a login can wait for all of them.
 Future<bool> clearDeviceSecretsAndLogs(
+  SettingsRepository settings,
+  LmsController lms,
+  Future<File> Function() databaseFile,
+) {
+  Future<bool> run() => _clearDeviceSecretsAndLogs(settings, lms, databaseFile);
+  final earlier = _deviceSecretCleanups[settings];
+  return _deviceSecretCleanups[settings] = earlier == null
+      ? run()
+      : earlier.then((_) => run());
+}
+
+Future<bool> _clearDeviceSecretsAndLogs(
   SettingsRepository settings,
   LmsController lms,
   Future<File> Function() databaseFile,
@@ -156,9 +172,15 @@ final leftoverDeviceSecretsProvider = StateProvider<bool>((_) => false);
 
 /// Tries a cleanup that failed at logout or reset again, right before a new
 /// account is saved: later it would also delete that account's school login.
+/// One that still runs, left by a cancelled login or the app start, would also
+/// delete it, so that is waited for first.
 /// Returns false when something is still left; signing in goes on.
 Future<bool> clearLeftoverDeviceSecrets(ProviderContainer container) async {
   final settings = container.read(settingsRepositoryProvider);
+  Future<bool>? finished;
+  while (_deviceSecretCleanups[settings] != finished) {
+    await (finished = _deviceSecretCleanups[settings]);
+  }
   if (!settings.deviceSecretCleanupPending || settings.dailyAccount() != null) {
     return true;
   }
