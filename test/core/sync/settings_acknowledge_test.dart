@@ -138,7 +138,7 @@ void main() {
     );
     expect(settings.hasPendingSettingsSync, isTrue);
 
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     expect(settings.load().academicProfile, profile);
     expect(settings.hasPendingSettingsSync, isFalse);
   });

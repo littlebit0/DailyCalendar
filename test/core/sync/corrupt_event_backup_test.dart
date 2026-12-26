@@ -106,14 +106,17 @@ void main() {
   Future<void> prepare() async {
     await events.save(event('bad'));
     await events.save(event('other'));
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     damage('bad');
     await events.save(event('bad', title: '고친 일정', minute: 1));
   }
 
   final syncs = {
-    'manual': () => service.syncNow(),
-    'resume': () => service.syncOnResume(),
+    'manual': () => service.syncPendingChangesNow(
+      promptIfNecessary: true,
+      restoreAfterBackup: true,
+    ),
+    'resume': () => service.syncPendingChangesNow(restoreAfterBackup: true),
     'leaving the app': () => service.syncPendingChangesNow(),
   };
   for (final MapEntry(key: name, value: sync) in syncs.entries) {
@@ -163,16 +166,16 @@ void main() {
         'updatedAt': '2026-12-02T00:00:00.000Z',
       },
     });
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     expect((await events.findById('other'))!.title, '다른 기기에서 고침');
     expectSkippedNotice();
   });
 
   test('the change uploads once the file can be read again', () async {
     await prepare();
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     drive.files.remove(driveIdOf('bad'));
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     expect(
       drive.payload(eventDriveFile('bad'))['event'],
       containsPair('title', '고친 일정'),
@@ -187,7 +190,10 @@ void main() {
       final bad = driveIdOf('bad');
       drive.intercept = (request) =>
           request.url.path.endsWith('/$bad') ? http.Response('', code) : null;
-      await expectLater(service.syncNow(), throwsA(anything));
+      await expectLater(
+        service.syncPendingChangesNow(restoreAfterBackup: true),
+        throwsA(anything),
+      );
       expect(service.statusNotifier.value.error, isNotNull);
       expect(await statusOf('bad'), 'pending');
       drive.intercept = null;
@@ -197,17 +203,17 @@ void main() {
   test('a finished deletion whose file is damaged does not stop the sync '
       'after its date', () async {
     await events.save(event('bad'));
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     await events.save(
       event('bad').copyWith(
         deletedAt: DateTime.utc(2026, 12, 2),
         updatedAt: DateTime.utc(2026, 12, 2),
       ),
     );
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     damage('bad');
     now = DateTime(2026, 12, 11, 12);
-    await service.syncOnResume();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     expectSkippedNotice();
 
     await events.save(event('later'));

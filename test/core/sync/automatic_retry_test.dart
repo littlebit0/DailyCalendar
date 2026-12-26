@@ -311,7 +311,7 @@ void main() {
       expect(await service.hasPendingChanges(), isTrue);
 
       full = false;
-      await service.syncNow();
+      await service.syncPendingChangesNow(restoreAfterBackup: true);
       expect(onDrive('A'), isTrue);
       expect(await service.hasPendingChanges(), isFalse);
     });

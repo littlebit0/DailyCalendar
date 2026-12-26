@@ -5,12 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/settings/preference_restore.dart';
 import '../../../core/sync/sync_version.dart';
+import '../../../core/sync/synced_document.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
 import 'timetable_sync_document.dart';
 
 /// Offline cache and outbox for the separate timetable Drive document.
-class TimetableStore extends ChangeNotifier {
+class TimetableStore extends ChangeNotifier implements SyncedDocumentStore {
   TimetableStore(
     this._preferences, {
     DateTime Function()? now,
@@ -28,6 +29,7 @@ class TimetableStore extends ChangeNotifier {
   TimetableSyncDocument _document = const TimetableSyncDocument();
   bool _pendingSync = false;
   int _generation = 0;
+  @override
   final localRevisionNotifier = ValueNotifier<int>(0);
   List<TimetableClass> _classes = const [];
   int? _activeYear;
@@ -35,13 +37,16 @@ class TimetableStore extends ChangeNotifier {
   Map<int, Map<String, String>> _termNames = {};
   Map<int, Map<String, TimetablePeriod>> _termPeriods = {};
   Map<String, TimetablePeriod> _periodDefaults = const {};
+  @override
   Object? loadError;
   Future<void> _tail = Future.value();
   List<TimetableClass> get classes => List.unmodifiable(_classes);
   int get activeYear => _activeYear ?? _now().year;
   String get activeSemester =>
       _activeSemester ?? (_now().month < 7 ? '1' : '2');
+  @override
   bool get hasPendingSync => loadError != null || _pendingSync;
+  @override
   TimetableSyncDocument syncDocument() {
     _requireReadable();
     return _document;
@@ -366,11 +371,13 @@ class TimetableStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
   Future<void> mergeSyncDocument(
     TimetableSyncDocument remote, {
     VoidCallback? validateSession,
   }) => _mergeAndPersist(remote, validateSession: validateSession);
 
+  @override
   Future<void> acknowledgeSyncDocument(
     TimetableSyncDocument uploaded, {
     VoidCallback? validateSession,
@@ -410,6 +417,7 @@ class TimetableStore extends ChangeNotifier {
 
   /// Marks a saved timetable for upload because Drive has no timetable file.
   /// An empty or unreadable timetable is left alone.
+  @override
   Future<void> markMissingFromDrive({VoidCallback? validateSession}) =>
       _enqueue((validate) async {
         if (loadError != null || _document.isEmpty || _pendingSync) return;

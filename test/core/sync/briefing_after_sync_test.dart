@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/full_restore.dart';
 import '../../support/fake_app_data_drive.dart';
 
 /// Records what a briefing scheduled at that moment would say.
@@ -173,7 +174,7 @@ void main() {
     ]);
 
     // The deletion record stays on Drive and is read again by a full restore.
-    await service.restoreNow();
+    await service.restoreAll(settings);
     expect(notifications.briefings, hasLength(1));
   });
 
@@ -190,7 +191,7 @@ void main() {
 
   test('nothing new, or a briefing that is off, schedules none', () async {
     await service.checkForRemoteChangesNow();
-    await service.restoreNow();
+    await service.restoreAll(settings);
     expect(notifications.briefings, isEmpty);
 
     await settings.save(

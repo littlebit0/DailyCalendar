@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../../../core/sync/sync_version.dart';
+import '../../../core/sync/synced_document.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
 
@@ -157,7 +158,7 @@ TimetableSyncValue _withPublishedSchedule(
 }
 
 /// A separate Drive document, never projected into ordinary event sync.
-class TimetableSyncDocument {
+class TimetableSyncDocument implements SyncedDocument {
   const TimetableSyncDocument()
     : courses = const {},
       termNames = const {},
@@ -227,6 +228,7 @@ class TimetableSyncDocument {
   // belongs to each device and must not read or modify this legacy register.
   final TimetableSyncValue? activeTerm;
 
+  @override
   bool get isEmpty =>
       courses.isEmpty &&
       termNames.isEmpty &&
@@ -371,6 +373,7 @@ class TimetableSyncDocument {
     ),
   );
 
+  @override
   Map<String, Object?> toJson() => {
     'schemaVersion': schemaVersion,
     'courses': courses.map((key, value) => MapEntry(key, value.toJson())),
@@ -390,9 +393,11 @@ class TimetableSyncDocument {
     'activeTerm': activeTerm?.toJson(),
   };
 
+  @override
   bool sameAs(TimetableSyncDocument other) =>
       canonicalSyncJson(toJson()) == canonicalSyncJson(other.toJson());
 
+  @override
   TimetableSyncDocument merge(TimetableSyncDocument other) {
     final mergedCourses = _mergeValues(courses, other.courses);
     for (final key in mergedCourses.keys) {

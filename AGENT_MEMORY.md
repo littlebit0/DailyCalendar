@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1339 Drive 문서 처리와 동기화 진입점 정리 — 2026-12-26
+
+- 시간표·잊모기·템플릿의 내려받기·병합·업로드는 `GoogleDriveSyncService`의 `_documents` 정의와 공통 함수 하나로 처리한다. 저장소와 문서는 `lib/core/sync/synced_document.dart`의 인터페이스를 구현한다. 파일 이름·저장 형식은 그대로다.
+- 앱이 부르지 않던 `syncNow`·`syncOnResume`·`restoreNow`를 지웠다. 테스트는 `syncPendingChangesNow(restoreAfterBackup: true)`와 `checkForRemoteChangesNow`를 쓰고, 전체 복원을 다시 볼 때는 `test/support/full_restore.dart`를 쓴다.
+- 일정을 저장할 때 삭제 기록은 필요한 ID만 읽는다(`deletionRecords(ids:)`).
+- 공통 Dart라 네이티브 변경은 없다. 미확인: 실제 Drive 계정과 실기기.
+
 ## #1514 탈퇴·로그아웃·연동 해지·Google 연결을 끝까지 처리 — 2026-12-24
 
 - 처리 순서는 `AccountRemovalService`에 있고 화면은 창과 안내만 맡는다. 화면이 닫혀도 끝까지 간다.

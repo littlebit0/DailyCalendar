@@ -121,7 +121,7 @@ void main() {
 
     // Another device's event, which only a full restore can bring now.
     await events.save(event('remote'));
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
     await database.delete(database.eventRecords).go();
     await settings.saveDriveChangePageToken(
       accountEmail: email,

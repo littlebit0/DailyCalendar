@@ -8944,7 +8944,7 @@ void main() {
           await tester.pump();
           expect(driveSyncService.syncPendingChangesNowCalls, 1);
           expect(driveSyncService.restoreAfterBackupRequests, [true]);
-          expect(driveSyncService.restoreNowCalls, 0);
+          expect(driveSyncService.checkForRemoteChangesNowCalls, 0);
           expect(tester.widget<FilledButton>(syncButton).onPressed, isNull);
           expect(find.text('동기화 중'), findsOneWidget);
           expect(find.byType(AlertDialog), findsNothing);
@@ -11517,8 +11517,8 @@ void main() {
     }
 
     expect(authService.signOutCalls, 1);
-    expect(driveSyncService.syncNowCalls, 0);
     expect(driveSyncService.syncPendingChangesNowCalls, 1);
+    expect(driveSyncService.restoreAfterBackupRequests, [false]);
     expect(eventRepository.clearAllCalls, 1);
     expect(settingsRepository.load().onboardingCompleted, isFalse);
     expect(settingsRepository.appleAccount(), isNull);
@@ -12140,10 +12140,8 @@ class _FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   var deleteCloudBackupCalls = 0;
   var failDeleteCloudBackup = false;
   var startListeningOnlyCalls = 0;
-  var syncNowCalls = 0;
-  var syncOnResumeCalls = 0;
   var syncPendingChangesNowCalls = 0;
-  var restoreNowCalls = 0;
+  var checkForRemoteChangesNowCalls = 0;
   final backupPrompts = <bool>[];
   final restorePrompts = <bool>[];
   final restoreAfterBackupRequests = <bool>[];
@@ -12159,16 +12157,6 @@ class _FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   }
 
   @override
-  Future<void> syncNow({bool promptIfNecessary = false}) async {
-    syncNowCalls += 1;
-  }
-
-  @override
-  Future<void> syncOnResume({bool promptIfNecessary = false}) async {
-    syncOnResumeCalls += 1;
-  }
-
-  @override
   Future<void> syncPendingChangesNow({
     bool promptIfNecessary = false,
     bool restoreAfterBackup = false,
@@ -12180,8 +12168,11 @@ class _FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   }
 
   @override
-  Future<void> restoreNow({bool promptIfNecessary = false}) async {
-    restoreNowCalls += 1;
+  Future<void> checkForRemoteChangesNow({
+    bool promptIfNecessary = false,
+    bool initializeChangeToken = true,
+  }) async {
+    checkForRemoteChangesNowCalls += 1;
     restorePrompts.add(promptIfNecessary);
   }
 
