@@ -573,6 +573,7 @@ void main() {
       final raw = sqlite3.open(databaseFile.path);
       try {
         raw.execute('DROP TABLE sync_series_bases');
+        raw.execute('DROP TABLE sync_contested_splits');
         raw.execute('PRAGMA user_version = 15');
       } finally {
         raw.close();
@@ -608,6 +609,10 @@ void main() {
       expect(
         await repository.seriesBases(['kept'], 'a@example.com'),
         hasLength(1),
+      );
+      expect(
+        await repository.contestedSplits(['kept'], 'a@example.com'),
+        isEmpty,
       );
     });
   }

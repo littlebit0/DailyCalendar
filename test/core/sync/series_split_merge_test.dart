@@ -1,3 +1,4 @@
+import 'package:daily/core/calendar/recurrence_move_id.dart';
 import 'package:daily/core/calendar/recurring_event_edit.dart';
 import 'package:daily/core/sync/event_merge.dart';
 import 'package:daily/core/sync/sync_version.dart';
@@ -7,6 +8,8 @@ import 'package:daily/features/events/domain/event_schedule.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:http/http.dart' as http;
 
 import '../../support/event_command_harness.dart';
 import '../../support/fake_app_data_drive.dart';
@@ -181,6 +184,68 @@ void main() {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await move(b, 14, 15);
     }, ['7 회의', '15 회의', '22 회의', '29 회의']);
+  });
+
+  group('the detached event arrives after its series', () {
+    final detached = recurrenceMoveEventId('series', day(14));
+
+    /// [device] uploads its series, but not the event detached from it.
+    Future<void> uploadSeriesOnly(SyncDevice device) async {
+      drive.intercept = (request) =>
+          request.method == 'POST' &&
+              request.body.contains(eventDriveFile(detached))
+          ? http.Response('', 400)
+          : null;
+      await expectLater(device.upload(), throwsA(anything));
+      drive.intercept = null;
+      expect(drive.names, contains(eventDriveFile('series')));
+      expect(drive.names, isNot(contains(eventDriveFile(detached))));
+    }
+
+    test("B '이후 일정', then A '이 일정만'", () async {
+      await move(b, 14, 15);
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      await uploadSeriesOnly(a);
+      await b.sync();
+      // B still has its own series after the end.
+      expect(await b.shown(month), ['7 회의', '15 회의', '22 회의', '29 회의']);
+      await settle([a, b]);
+      await expectSettled([a, b], month, ['7 회의', '16 회의', '21 회의', '28 회의']);
+    });
+
+    test("A '이 일정만', then B '이후 일정'", () async {
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      await move(b, 14, 15);
+      await uploadSeriesOnly(b);
+      await a.sync();
+      expect(await a.shown(month), ['7 회의', '16 회의', '21 회의', '28 회의']);
+      await settle([b, a]);
+      await expectSettled([a, b], month, ['7 회의', '15 회의', '22 회의', '29 회의']);
+    });
+
+    test('a later change of the kept event is not taken for it', () async {
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      await move(b, 14, 15);
+      await uploadSeriesOnly(a);
+      await b.sync();
+      await settle([a, b]);
+      await expectSettled([a, b], month, ['7 회의', '15 회의', '22 회의', '29 회의']);
+      await a.commands.save(
+        (await a.event(detached)).copyWith(recurrence: const RecurrenceRule()),
+      );
+      await settle([a, b]);
+      await expectSettled([a, b], month, ['7 회의', '15 회의']);
+    });
+
+    scenario(
+      "B '이후 일정', A '이 일정만', then B completes a day",
+      () async {
+        await move(b, 14, 15);
+        await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+        await b.complete('series', day(7));
+      },
+      ['7 회의*', '16 회의', '21 회의', '28 회의'],
+    );
   });
 
   group("the same occurrence moved with '이 일정만' and '이후 일정' deleted", () {

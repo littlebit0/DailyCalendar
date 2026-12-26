@@ -39,7 +39,10 @@ later in this document remain the historical 3.5.0 results.
   - when '이 일정만' replaced the series that '이후 일정' had detached at the same
     occurrence, the early end is dropped, so later occurrences stay. Moving or
     editing '이후 일정' therefore also excludes the first detached day; deleting
-    '이후 일정' does not, and its end always stays;
+    '이후 일정' does not, and its end always stays. The two files can arrive in
+    separate syncs, so a device that chose the end before the other's detached
+    event was there remembers it (local table `sync_contested_splits`, schema 16,
+    never uploaded) and chooses again when that event arrives;
   - title, memo, colour and the like still come from the later version.
 - The later version wins as a whole when no agreed schedule is known (before the
   first sync after the update, or after switching accounts), when both sides
@@ -179,6 +182,17 @@ and [conditional update endpoint](https://developers.google.com/workspace/drive/
   register; names and optional `termPeriods` are independent registers. Different
   classes merge independently; concurrent edits within one class select one
   complete snapshot, including its session exceptions.
+- Exception for imported school courses (#1520): when the later snapshot has no
+  meetings, no `period`, or only weekly meetings where the other has published
+  dates for the same weekday and times, those are taken from the other snapshot.
+  Edited times are never replaced, and the classroom stays the later snapshot's,
+  also when it is empty. Classes made by hand keep the rule above.
+  Changes of single class days come from the later snapshot alone, and an exam
+  that replaced a weekly class day moves to the published block of that date.
+  Removing it on a device that still has the weekly days removes the moved exam.
+  Limit: the document keeps one snapshot per course. If a later one with edited
+  times is merged before a still later one with the published times, the dates
+  dropped in between do not come back.
 - The selected term stays local to each device. Legacy `activeTerm` registers
   remain readable/preserved but never move the UI or receive new local selections.
   Verified official defaults seed only absent period registers as an untimed
