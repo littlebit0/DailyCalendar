@@ -267,7 +267,8 @@ void main() {
     final grid = tester.widget<WeeklyTimetableGrid>(
       find.byType(WeeklyTimetableGrid),
     );
-    expect(grid.days.first, start);
+    // A finished term opens on its last week (#1457).
+    expect(grid.days.first, DateTime(2020, 12, 14));
     expect(grid.occurrences, hasLength(1));
   });
 
@@ -319,7 +320,8 @@ void main() {
     final grid = tester.widget<WeeklyTimetableGrid>(
       find.byType(WeeklyTimetableGrid),
     );
-    expect(grid.days.first, start);
+    // A finished term opens on its last week (#1457).
+    expect(grid.days.first, DateTime(2020, 12, 14));
     expect(grid.occurrences, hasLength(1));
   });
 }
