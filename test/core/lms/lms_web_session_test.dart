@@ -245,6 +245,36 @@ void main() {
   );
 
   test(
+    'a broken link on the first page does not stop the login check (#1380)',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      _mockCookieBridge([]);
+      final session = LmsWebSession(
+        ownerId: 'student@example.com',
+        schoolId: 'smu',
+      );
+      final web = _AuthenticatedWebController()
+        ..verification = {
+          'principal': '123',
+          'url': base.toString(),
+          'identityVerified': true,
+          'dashboard':
+              '<html><body><a href="http://zoom.us:abc/j/1">회의</a></body></html>',
+        };
+      try {
+        await session.beginLogin();
+        session.attachLoginController(web);
+        expect(await session.verifyAuthentication(), '123');
+      } finally {
+        await session.retire();
+        session.dispose();
+        _clearMockCookieBridge();
+      }
+    },
+    skip: !Platform.isMacOS && !Platform.isIOS,
+  );
+
+  test(
     'fresh verified dashboard is consumed once; quiz reads stay fresh',
     () async {
       _seedStoredSession();

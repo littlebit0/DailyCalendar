@@ -157,6 +157,39 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'the next announcement starts at its title on a short screen (#1447)',
+    (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(667, 375);
+      addTearDown(tester.view.reset);
+      final settings = await _existingUser(seen: const []);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [settingsRepositoryProvider.overrideWithValue(settings)],
+          child: const MaterialApp(
+            home: UpdateFeaturesGate(child: Text('calendar')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scrollable = find.byType(Scrollable).first;
+      final position = tester.state<ScrollableState>(scrollable).position;
+      expect(position.maxScrollExtent, greaterThan(0));
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      await tester.tap(find.text('나중에'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('날씨 예보').hitTestable(at: Alignment.topLeft),
+        findsOneWidget,
+      );
+      expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }
 
 Future<SettingsRepository> _existingUser({
