@@ -13,6 +13,10 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 import time
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 BASE = 'https://mhaksa.ajou.ac.kr:30443'
 GROUPS = ['U0209001', 'U0209002', 'U0209003', 'U0209004', 'U0209005', 'U0209007', 'U0209029']
@@ -32,7 +36,7 @@ def meetings(text):
     cursor = 0
     for match in re.finditer(r'([월화수목금토일])(\d{2}:\d{2}~\d{2}:\d{2}|[A-H]|\d{1,2}(?:\.5)?)\s*(?:\(([^()]*)\))?', text):
         if text[cursor:match.start()].strip():
-            return [], 'unparsed'
+            return [], 'unrecognized'
         cursor = match.end()
         period = match[2].strip()
         clock = False
@@ -48,12 +52,12 @@ def meetings(text):
             end = int(times[3]) * 60 + int(times[4])
             clock = True
         else:
-            return [], 'unparsed'
+            return [], 'unrecognized'
         if not (0 <= start < end <= 1440):
             raise ValueError('Invalid Ajou meeting interval')
         result.append({'weekday': '월화수목금토일'.index(match[1]) + 1, 'startMinute': start, 'endMinute': end, 'classroom': match[3] or '', 'clock': clock})
     if cursor != len(text.rstrip()) or not result:
-        return [], 'unparsed'
+        return [], 'unrecognized'
     # Merge same-room periods of one day when the gap is under 60 minutes; clock-time ranges stay as published.
     merged = []
     for row in sorted(result, key=lambda r: (r['weekday'], r['startMinute'], r['classroom'])):
@@ -148,7 +152,7 @@ def main():
     courses = parse_rows(rows, args.year, args.semester)
     result = {'schemaVersion': 1, 'universityId': 'ajou', 'campus': 'main', 'academicYear': args.year,
         'semester': args.semester, 'publishedDate': args.fetched_date, 'sourceUrl': BASE + '/public.html#!/e020101', 'courses': courses}
-    args.output.write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    write_asset(args.output, result)
     print('Complete:', len(courses), 'unique Ajou undergraduate courses')
 
 

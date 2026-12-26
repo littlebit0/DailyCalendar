@@ -2,10 +2,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { BRIEFING_PLAN } from './briefing.js';
 import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
-import { EditError } from './edit.js';
-import { occurrencesInRange, type DailyEvent } from './events.js';
+import { EditError, usableCategories } from './edit.js';
+import { isDate, occurrencesInRange, type DailyEvent } from './events.js';
 
-const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식');
+const ymd = z.string().refine(isDate, { error: '실제로 있는 날짜를 YYYY-MM-DD로 줘야 합니다.' });
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
@@ -67,8 +67,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
         .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, tzOffsetMinutes ?? 0) : []))
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((o) => ({ ...describe(o.event), start: o.start, end: o.end }));
-      const unsupported = items.filter((i) => i.recurrence?.hasUnsupportedDetails).length;
-      return text({ count: items.length, skippedUnreadableFiles: skipped, recurrenceDetailsNotExpanded: unsupported, events: items });
+      return text({ count: items.length, skippedUnreadableFiles: skipped, events: items });
     },
   );
 
@@ -76,9 +75,11 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     'get_event',
     { description: 'Daily 일정 한 건 조회(ID).', inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: true } },
     async ({ id }) => {
-      const { entries } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(await getToken());
       const hit = entries.find((e) => e.id === id && e.event);
-      return hit?.event ? text(describe(hit.event)) : { ...text({ error: '일정을 찾지 못했습니다.' }), isError: true };
+      return hit?.event
+        ? text({ ...describe(hit.event), skippedUnreadableFiles: skipped })
+        : { ...text({ error: '일정을 찾지 못했습니다.', skippedUnreadableFiles: skipped }), isError: true };
     },
   );
 
@@ -91,21 +92,21 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     },
     async ({ query }) => {
       const q = query.toLowerCase();
-      const { entries } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(await getToken());
       const hits = entries
         .map((e) => e.event)
         .filter((e): e is DailyEvent => e !== null)
         .filter((e) => [e.title, e.memo, e.location].some((f) => f?.toLowerCase().includes(q)))
         .slice(0, 50)
         .map(describe);
-      return text({ count: hits.length, events: hits });
+      return text({ count: hits.length, skippedUnreadableFiles: skipped, events: hits });
     },
   );
 
   server.registerTool(
     'list_categories',
     { description: 'Daily 앱의 일정 분류 목록. 일정을 만들기 전에 사용자에게 분류를 물을 때 쓴다.', inputSchema: {}, annotations: { readOnlyHint: true } },
-    async () => text({ categories: (await loadCategories(await getToken())).map((c) => c.label) }),
+    async () => text({ categories: usableCategories(await loadCategories(await getToken())).map((c) => c.label) }),
   );
 
   server.registerTool(

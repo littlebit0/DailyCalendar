@@ -16,11 +16,13 @@ import '../core/auth/account_removal.dart';
 import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
+import '../core/security/app_lock_text.dart';
 import '../core/notifications/local_notification_service.dart';
 import '../core/notifications/notification_settings_change.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/settings_repository.dart';
 import '../core/localization/app_localizations.dart';
+import '../core/localization/native_language.dart';
 import '../core/platform/windows_build_identity.dart';
 import '../features/calendar/presentation/month_calendar_page.dart';
 import '../features/onboarding/presentation/analytics_consent_page.dart';
@@ -39,6 +41,7 @@ import '../core/sync/google_drive_auth_service.dart';
 import '../core/support/error_report_service.dart';
 import '../core/sync/google_drive_sync_service.dart';
 import 'daily_theme.dart';
+import 'mac_menu.dart';
 
 class DailyApp extends ConsumerWidget {
   const DailyApp({super.key});
@@ -51,6 +54,14 @@ class DailyApp extends ConsumerWidget {
       AppLockPrivacyService().setEnabled(
         settings.appLockEnabled,
         method: settings.appLockMethod,
+      ),
+    );
+    unawaited(
+      NativeLanguage.apply(
+        resolvedLocaleForLanguage(
+          settings.language,
+          PlatformDispatcher.instance.locale,
+        ),
       ),
     );
 
@@ -128,7 +139,9 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
-                child: _DeviceCleanupRetry(child: content),
+                child: _DeviceCleanupRetry(
+                  child: MacMenuLanguage(child: content),
+                ),
               ),
             ),
           );
@@ -136,7 +149,7 @@ class DailyApp extends ConsumerWidget {
         home: !settings.onboardingCompleted
             ? const WelcomePage()
             : consentPromptCompleted
-            ? const _AppHome()
+            ? const MacSettingsMenu(locked: _isLocked, child: _AppHome())
             : AnalyticsConsentPage(onCompleted: () {}),
       ),
     );
@@ -170,7 +183,9 @@ double appTextScaleForPlatform(AppTextSize size, TargetPlatform platform) {
 }
 
 bool _usesDesktopAppExperience(TargetPlatform platform) {
-  return platform == TargetPlatform.macOS || platform == TargetPlatform.windows;
+  return platform == TargetPlatform.macOS ||
+      platform == TargetPlatform.windows ||
+      platform == TargetPlatform.linux;
 }
 
 bool shouldAutomaticallyRequestBiometrics(
@@ -262,6 +277,11 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+bool _isLocked(BuildContext context) {
+  final gate = context.findAncestorStateOfType<_AppLockGateState>();
+  return gate != null && gate.widget.enabled && !gate._unlocked;
 }
 
 class _AppLockGate extends ConsumerStatefulWidget {
@@ -387,7 +407,8 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(offstage: true, child: widget.child),
+        // Offstage alone keeps keyboard focus and the text input connection.
+        ExcludeFocus(child: Offstage(offstage: true, child: widget.child)),
         Scaffold(
           key: const ValueKey('app-lock-screen'),
           body: KeyboardListener(
@@ -468,7 +489,11 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                           ],
                         ] else if (lockMethod == AppLockMethod.system) ...[
                           Text(
-                            context.tr('기기의 Face ID, Touch ID, 암호로 확인해요.'),
+                            context.tr(
+                              systemLockScreenDescription(
+                                defaultTargetPlatform,
+                              ),
+                            ),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
@@ -531,7 +556,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     }
   }
 
-  Future<void> _loadPinLength() async {
+  Future<void> _loadPinLength({bool reportFailure = true}) async {
     final repository = ref.read(settingsRepositoryProvider);
     try {
       final pinLength = await repository.appLockPinLength();
@@ -547,7 +572,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       setState(() {
         if (SettingsRepository.isSecureStorageKeyLost(error)) {
           _pinRecoveryRequired = true;
-        } else {
+        } else if (reportFailure) {
           _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
         }
       });
@@ -570,8 +595,23 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
         _recoveryFirstPin = null;
         _unlocked = false;
       });
-      // A PIN set since (in Settings) ends the recovery state.
-      if (_pinRecoveryRequired) unawaited(_loadPinLength());
+      // Whatever is typed on the lock screen must not reach a field behind it.
+      // Again once ExcludeFocus is in place, so no scope in there keeps focus.
+      FocusManager.instance.primaryFocus?.unfocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_unlocked && !_pinEntryVisible) {
+          FocusManager.instance.primaryFocus?.unfocus();
+        }
+      });
+      // A PIN set since (in Settings) can have another length (#1434), and it
+      // ends the recovery state. Until its length is known, input is checked
+      // after a pause. The phone may be locking right now, when its secure
+      // storage cannot be read; entering the PIN then reports a real problem.
+      if (_pinRecoveryRequired ||
+          ref.read(appSettingsProvider).appLockMethod == AppLockMethod.appPin) {
+        _pinLength = null;
+        unawaited(_loadPinLength(reportFailure: _pinRecoveryRequired));
+      }
     }
   }
 
@@ -1304,6 +1344,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       acknowledged: acknowledged,
       findEvent: repository.findById,
       notificationService: ref.read(notificationServiceProvider),
+      alarmService: ref.read(alarmServiceProvider),
     );
     if (appliedNow.isNotEmpty) {
       try {

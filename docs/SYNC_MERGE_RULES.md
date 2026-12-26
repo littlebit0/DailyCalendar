@@ -52,6 +52,10 @@ later in this document remain the historical 3.5.0 results.
 - Old snapshots have unknown field mutation times. They migrate as an untimed
   baseline, never as an invented current-time edit. Historical ordering between
   conflicting legacy values cannot be recovered; later tracked mutations win.
+- An upload is complete when this app reads the same settings from the document
+  as it has itself. The order in which categories were hidden, and fields or
+  values only another app version knows, are no difference (#1505). They stay in
+  the document.
 - Account credentials, onboarding state, app-lock settings and app language keep
   their existing local-only behavior.
 
@@ -70,10 +74,16 @@ later in this document remain the historical 3.5.0 results.
   listing, download or decoding failure ends the restore before anything is
   marked. Linking another account therefore uploads the shared data to it, while
   templates, the academic profile and LMS events stay with their own account.
+- An event file that can be downloaded but not read is skipped by restore and by
+  backup (#845, #1315). It is not overwritten, since it may hold a newer change
+  of another device; the local change or deletion of that event stays pending,
+  does not fail the run, and the completion message counts the skipped files.
+  Network and sign-in errors still fail the run.
 - Startup restores/checks remote changes before flushing pending changes.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and
-  use bounded retries. Automatic work never requests an interactive login.
+  use bounded retries, counted separately for each kind of sync (#1317).
+  Automatic work never requests an interactive login.
 - Before updating an existing Drive file, read its content and the Drive v2 file
   metadata ETag/checksum. Match the checksum to the downloaded bytes, then use
   `If-Match` on a v2 media update. HTTP 412/404 triggers re-read/re-merge with a
@@ -202,6 +212,10 @@ backup to check:
   and `hasPendingChanges` is true: Drive may hold only part of the backup. The
   app asks whether to finish or keep using. Keep using marks every event, deletion and
   document as pending and drops the change cursor.
+- From the first Drive request of a withdrawal or 'delete backup and unlink' to
+  the sign-out, no sync starts and the waiting automatic retry is dropped; an
+  upload already running finishes first (#1319). When the deletion fails before
+  the record is stored, the pending changes are uploaded again right away.
 - A logout drops the change cursor right before it clears the events, so the
   next connection restores everything. A withdrawal must not do only that: the
   full comparison would upload what is left again.
