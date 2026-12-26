@@ -127,8 +127,7 @@ class AccountRemovalService {
       await _cancelReminders(onNotificationsLeft);
       await _events.clearAll();
       await _settings.resetAll();
-      if (hasGoogle || resuming) await _googleAuth.signOut();
-      await _appleSignIn.signOut();
+      await _signOutProviders(google: hasGoogle || resuming);
       await _settings.saveAccountRemoval(null);
       _onDeleted?.call(
         hadAccount: resuming || (account?.hasProviders ?? false),
@@ -142,16 +141,7 @@ class AccountRemovalService {
     await _begin(const AccountRemoval(AccountRemovalKind.logout));
     await _sync.stop();
     await _cancelReminders(onNotificationsLeft);
-    try {
-      await _googleAuth.signOut();
-    } on Object {
-      // Local logout must still complete if a provider token cannot be cleared.
-    }
-    try {
-      await _appleSignIn.signOut();
-    } on Object {
-      // Apple has no remote logout endpoint; local cleanup continues.
-    }
+    await _signOutProviders(google: true);
     // Without the change cursor the next connection restores everything from
     // Drive, so stopping anywhere below loses nothing. Never do this for a
     // withdrawal: that restore would upload what is left on this device again.
@@ -161,6 +151,23 @@ class AccountRemovalService {
     await _settings.saveAccountRemoval(null);
     _onChanged();
   });
+
+  /// A withdrawal or logout must still complete if a provider session cannot
+  /// be cleared.
+  Future<void> _signOutProviders({required bool google}) async {
+    if (google) {
+      try {
+        await _googleAuth.signOut();
+      } on Object {
+        // This device's data and account record are deleted either way.
+      }
+    }
+    try {
+      await _appleSignIn.signOut();
+    } on Object {
+      // Apple has no remote logout endpoint; local cleanup continues.
+    }
+  }
 
   /// Unlinks Google; this device's events and settings stay.
   Future<void> disconnectGoogle({required bool deleteBackup}) => _run(

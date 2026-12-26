@@ -1203,6 +1203,8 @@ const Map<String, Map<String, String>> _translations = {
     '가져올 수 있는 {provider}가 없어요.': 'No calendars are available from {provider}.',
     '가져오기를 마쳤어요. {imported}개를 추가했고, {skipped}개는 이미 있어 건너뛰었어요. {failed}개는 가져오지 못했어요.':
         'Import finished. Added {imported}, skipped {skipped} duplicates, and {failed} could not be imported.',
+    '읽지 못한 캘린더: {names}. 다시 가져오면 빠진 일정만 추가해요.':
+        'Calendars that could not be read: {names}. Import again to add only what is missing.',
     '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
         '{count} events have a repeat rule that is not supported. They were imported once, and the original rule was kept.',
     '캘린더 가져오기가 취소됐어요.': 'Calendar import was canceled.',
@@ -1568,6 +1570,8 @@ const Map<String, Map<String, String>> _translations = {
         'Google Drive access wasn\'t finished. If you closed the approval window, please connect again.',
     'Google Drive 권한을 확인하지 못했어요. 다시 연결해 주세요.':
         'Couldn\'t check Google Drive access. Please connect again.',
+    'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.':
+        'Your Google Drive is out of storage. Free up some space, then sync again.',
     'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.':
         'Couldn\'t finish syncing with Google Drive. Please try again in a moment.',
     'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.':
@@ -2569,6 +2573,8 @@ const Map<String, Map<String, String>> _translations = {
     '가져올 수 있는 {provider}가 없어요.': '読み込める{provider}がありません。',
     '가져오기를 마쳤어요. {imported}개를 추가했고, {skipped}개는 이미 있어 건너뛰었어요. {failed}개는 가져오지 못했어요.':
         '読み込みが完了しました。{imported}件を追加し、{skipped}件は重複のためスキップしました。{failed}件は読み込めませんでした。',
+    '읽지 못한 캘린더: {names}. 다시 가져오면 빠진 일정만 추가해요.':
+        '読み込めなかったカレンダー: {names}。もう一度読み込むと、足りない予定だけを追加します。',
     '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
         '{count}件の予定には未対応の繰り返し条件があります。1回だけ読み込み、元のルールはそのまま保存しました。',
     '캘린더 가져오기가 취소됐어요.': 'カレンダーの読み込みがキャンセルされました。',
@@ -2910,6 +2916,8 @@ const Map<String, Map<String, String>> _translations = {
         'Google Driveの権限の承認が完了していません。承認画面を閉じた場合は、もう一度連携してください。',
     'Google Drive 권한을 확인하지 못했어요. 다시 연결해 주세요.':
         'Google Driveの権限を確認できませんでした。もう一度連携してください。',
+    'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.':
+        'Google Driveの空き容量が不足しています。空き容量を増やしてから、もう一度同期してください。',
     'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.':
         'Google Driveとの同期を完了できませんでした。しばらくしてから、もう一度お試しください。',
     'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.':
@@ -3866,6 +3874,8 @@ const Map<String, Map<String, String>> _translations = {
     '가져올 수 있는 {provider}가 없어요.': '沒有可匯入的{provider}。',
     '가져오기를 마쳤어요. {imported}개를 추가했고, {skipped}개는 이미 있어 건너뛰었어요. {failed}개는 가져오지 못했어요.':
         '匯入完成。已新增 {imported} 個，{skipped} 個重複已略過，{failed} 個無法匯入。',
+    '읽지 못한 캘린더: {names}. 다시 가져오면 빠진 일정만 추가해요.':
+        '無法讀取的行事曆：{names}。再次匯入時只會新增缺少的行程。',
     '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
         '{count} 個行程的重複條件尚不支援。已只匯入一次，並保留原始規則。',
     '캘린더 가져오기가 취소됐어요.': '已取消匯入行事曆。',
@@ -4192,6 +4202,8 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 권한 승인이 끝나지 않았어요. 승인 창을 닫았다면 다시 연결해 주세요.':
         'Google Drive 權限尚未完成授權。如果已關閉授權視窗，請重新連結。',
     'Google Drive 권한을 확인하지 못했어요. 다시 연결해 주세요.': '無法確認 Google Drive 權限。請重新連結。',
+    'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.':
+        'Google Drive 儲存空間不足。請釋出空間後再同步一次。',
     'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.':
         '無法完成與 Google Drive 的同步。請稍後再試。',
     'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.': 'Google Drive 備份已變更。請再同步一次。',

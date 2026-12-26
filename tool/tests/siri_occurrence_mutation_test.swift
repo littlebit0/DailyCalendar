@@ -222,6 +222,16 @@ do {
   let saved = try DailySiriDatabase.events(withIDs: [allDay.id]).first!
   if saved.startAt != day(2, 1) || saved.endAt != day(2, 3) { fatalError("all-day DST span: \(saved.startAt) ... \(saved.endAt)") }
 
+  // #1349: editing or moving only that occurrence keeps its two days too.
+  let moving = DailySiriOccurrenceIdentity.make(sourceID: allDay.id, start: day(3, 8))
+  let shown = try DailySiriDatabase.events(withIDs: [moving]).first!
+  if shown.endAt != day(3, 10) { fatalError("all-day DST occurrence: \(shown.startAt) ... \(shown.endAt)") }
+  let detached = try DailySiriDatabase.update(id: moving, newTitle: nil, newStartAt: day(3, 11), newEndAt: nil)
+  let storedDetached = try DailySiriDatabase.events(withIDs: [detached.id]).first!
+  for event in [detached, storedDetached] where event.startAt != day(3, 11) || event.endAt != day(3, 13) {
+    fatalError("moved all-day DST occurrence: \(event.startAt) ... \(event.endAt)")
+  }
+
   // A timed series turned into an all-day one: the start still has its time
   // of day, and the span is counted between dates, not from 09:00.
   let nine = day(2, 1).addingTimeInterval(9 * 3600)
