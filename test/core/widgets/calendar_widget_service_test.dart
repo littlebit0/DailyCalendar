@@ -319,7 +319,7 @@ void main() {
     );
   });
 
-  test('the schedule list puts holidays first (#1421)', () {
+  test('the schedule list leaves holidays out (#1455)', () {
     final early = _event(
       id: 'early',
       title: 'All day',
@@ -339,7 +339,7 @@ void main() {
     );
     expect(
       (snapshot['scheduleEvents'] as List).cast<Map>().map((e) => e['id']),
-      ['holiday', 'early'],
+      ['early'],
     );
   });
 
