@@ -973,10 +973,18 @@ class _CourseDetailsState extends State<_CourseDetails>
               style: theme.textTheme.bodySmall,
             )
           else ...[
-            Text(
-              context.tr('학과마다 학점이 달라요. 학교 원문을 확인해 주세요.'),
-              style: theme.textTheme.bodySmall,
-            ),
+            if (course.departmentCredits.values.toSet().length > 1)
+              Text(
+                context.tr('학과마다 학점이 달라요. 학교 원문을 확인해 주세요.'),
+                style: theme.textTheme.bodySmall,
+              )
+            else if (course.departmentCredits.isEmpty)
+              Text(
+                context.tr('학점 정보가 없어요. 학교 원문을 확인해 주세요.'),
+                style: theme.textTheme.bodySmall,
+              )
+            else
+              Text(context.tr('학점'), style: theme.textTheme.bodySmall),
             for (final entry in course.departmentCredits.entries)
               Text(
                 '${entry.key}: ${_creditText(entry.value)}',
