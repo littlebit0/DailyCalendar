@@ -796,6 +796,11 @@
 -29 relevant tests passed in one combined run;4-file analyzer no issues. Includes ten regional branch selection cases, actual Sejong saved id, absent region match and same-region Changwon ambiguity. Existing account/filter/map/logo/save regressions passed. Mac Debug build and canonical ~/Applications/Daily Test.app in-place update verified with unchanged version3.6.0/bundle/team/keychain entitlements, source/built/installed asset hashes and signatures. No app launch or other-platform build/device acceptance.
 - Evidence work/academic-region-campus-20261011/{tests.log,analyze.log,mac-build.log,verification-receipt.json,install-receipt.json}. Backup /private/tmp/daily-test-before-region-campus-20261011.tar.gz. Prior symbol/map correction and Jungseok missing-logo exception preserved. No unrelated university support or release completion claim.
 
+## #1373 잠긴 동안의 키보드 입력 차단 — 2026-12-25
+
+- 잠금 화면 뒤의 본문은 `ExcludeFocus` 안에 둔다. `Offstage`만으로는 커서와 입력 연결이 끊기지 않는다.
+- 남은 확인: Mac과 Windows에서 실제 키보드로, 검색칸에 커서를 둔 채 잠긴 뒤 친 글자가 들어가지 않는지.
+
 ## Symbol-only logos and compact map — Mac updated 2026-10-11
 
 - User clarified: exclude separately attached school-name wordmarks; letters originally inside the crest are allowed. Use actual school graphics only, never an invented/group substitute.182 selectable institutions now have source-attributed standalone marks/crests on existing white rounded left tiles. Source manifest assets/academic/university_logo_sources.json records originals and extraction rectangles; full manual contact sheet in work/academic-symbols-20261011/prepared-review.png. Official symbol-only school assets replace mixed signatures where available; official UI emblems for KAIST/UNIST/KENTECH/Silla, standalone GIST/Kangwon/KNUH, school-only SSIT crest, and portal school crests retained. Do not interpret image decoding as proof of source authenticity.
