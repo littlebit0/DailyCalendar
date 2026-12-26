@@ -80,6 +80,10 @@ signature checks to work around errors.
   browser. Tokens use Secret Service storage. Automatic sync does not open login.
 - Apple login, Siri, Apple widgets, AlarmKit and native biometric/system unlock
   are not Linux features. Daily's own PIN lock remains available.
+- Connecting a school LMS is not available: its login page needs a web view that
+  `flutter_inappwebview` does not provide on Linux. The LMS settings page says so
+  and hides the login controls; a login saved earlier can still be deleted. LMS
+  events connected on another device arrive through Google Drive sync.
 - Scheduled notifications use `dailycalendar-reminders.timer` in the logged-in
   user's systemd session. The app enables it during notification initialization.
   It checks every 30 seconds, including after Daily closes. Desktop Do Not

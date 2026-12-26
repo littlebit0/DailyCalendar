@@ -1017,12 +1017,22 @@
 -225 unique affected tests passed: combined non-UI220, narrow UI4 and added merge1 (narrow merge/persistence/Drive52 includes previously passed cases). Initial synthetic screenshot test awaited rendering in fake async and hung; stopped and fixed capture in runAsync; UI4 passed. Actual Daily light/dark synthetic renders with host fonts reviewed (opt-in DAILY_LMS_UI_AUDIT=1, visual2pass). Initial controller brace and later test unused import analyzer infos fixed with narrow clean checks. Tests include manual/auto/uncheck/concurrent editor, JSON/SQLite/mocked two-device Drive, owner switch, late credential read/error, username/delete,360px2x text. No personal live LMS or new-build interactive acceptance performed.
 - Mac optimized profile/AOT build and canonical ~/Applications/Daily Test.app update complete. Same identity/version/team/keychain entitlements, strict signatures and academic/timetable/logo source-built-installed hashes verified. Backup /private/tmp/daily-test-before-lms-manual-completion-ui-20261012.tar.gz; generated duplicate removed/unregistered. No launch/restart, user data/accounts/production change or other-platform install. Evidence work/lms-manual-completion-ui-20261012/verification-receipt.json and install-receipt.json. Running app requires user restart.
 
+## #1540 Linux 학교 LMS — 2026-12-25
+
+- Linux에는 학교 로그인 웹 화면(`flutter_inappwebview`)이 없어 `LmsController.loginAvailable`이 false다. 로그인·저장·재로그인을 숨기고 자동 로그인도 하지 않는다. 저장된 로그인 삭제, 분류, 마감 알림은 남긴다.
+- `LmsWebSession._activate`에서 쿠키 지우기가 실패하면 `_active`를 되돌려 다음 시도에서 다시 지운다(모든 플랫폼 공통).
+
 ## Quiz attempt completion — implemented 2026-10-12
 
 - User reports attempted/unattempted quizzes not affecting calendar completion. Confirmed cause: quiz index parser deliberately assigned null completion/status (index has grade only). Added paced same-origin numeric-ID quiz landing GET, strict CoursemosQuizParser for matching course + quiz identity + quizattemptsummary state column; documented Finished/종료됨/제출됨 means submitted, in-progress/overdue/never-submitted means incomplete, any submitted attempt satisfies completed. Matching first-attempt POST form without summary/preview/attempt proves unattempted; never actually POST/start. Grade, generic ticks and review links remain non-evidence. Answers/review/start/process routes remain blocked.
 - Existing atomic event import applies verified sourceCompleted both ways, preserves personal memo/category/alarms and shares schedule status through existing Drive metadata, no sync schema/credential changes. Unknown/detail read failure keeps prior completed checkbox and exposes unresolvedQuizStatuses notice. Authentication/principal/account cancellation still aborts. Genuine quiz access-password page is unresolved instead of revoking school session.
 -168 unique affected LMS/settings/Drive tests passed (combined167, added security regression + narrow41). One parser brace analyzer issue corrected, narrow analyzer clean. Fixtures synthetic based on official Coursemos status documentation and Moodle renderer; NOT captured personal results. Evidence `work/lms-quiz-completion-20261012/` and REPORT.md.
 - User explicitly allowed existing-login quiz state reading in Daily, no exam start/answer review/submission/new login. Existing Chrome course DOM exposed quiz links but new quiz GET redirected to login; no personal attempt detail acquired. No real completion import or running new-build acceptance established. Mac profile/AOT build and canonical `~/Applications/Daily Test.app` in-place update complete; identity/team/keychain rights, strict signatures and source-built-installed academic/timetable/logo hashes verified. Backup `/private/tmp/daily-test-before-lms-quiz-completion-20261012.tar.gz`; generated duplicate removed. No launch/restart or other-platform check performed. Running old app needs user restart. Install receipt is authoritative.
+
+## #1381 LMS 자동 로그인 비밀번호 제출 횟수 — 2026-12-25
+
+- 비밀번호를 학교에 보냈거나 보냈을 수 있는 실패는 그 자리에서 되풀이하지 않는다(`LmsWebSession.automaticLoginSubmitted`). 시간 초과·연결 끊김이면 다음 새로 고침에서 한 번만 더 시도하고, 그것도 답이 없으면 일시정지한다.
+- 횟수는 실행 중에만 기억한다. 실제 학교 서버가 느릴 때의 확인은 남았다.
 
 ## LMS password input report — investigation 2026-10-12
 

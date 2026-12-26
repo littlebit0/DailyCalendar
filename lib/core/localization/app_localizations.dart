@@ -1414,8 +1414,8 @@ const Map<String, Map<String, String>> _translations = {
         'The event was moved. Please retry notifications or sync.',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.':
         'The event was saved. Please retry the notification or sync step.',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        'Auto login is paused. Check your password or extra verification, then save your login again.',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        'Auto login is paused. Check your password or extra verification, then tap “Sign in again with saved login” or save your login again.',
     '저장하고 연결': 'Save and connect',
     '전체': 'All',
     '전체 주관': 'All hosts',
@@ -1426,6 +1426,8 @@ const Map<String, Map<String, String>> _translations = {
     '학과 선택': 'Department',
     '학과·전공 선택': 'Select department or major',
     '단과대·학과 선택': 'Select college or department',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        'School LMS sign-in is not available on Linux. Connect on another device and the events will sync here.',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.':
         'LMS connection for this university is not supported yet.',
     'Daily 계정 탈퇴가 끝났어요.': 'Your Daily account has been deleted.',
@@ -2685,8 +2687,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정이 바뀌었어요. 다시 확인해 주세요.': '予定が変更されました。もう一度ご確認ください。',
     '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を移動しました。通知や同期をもう一度お試しください。',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を保存しました。通知や同期をもう一度お試しください。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        '自動ログインを一時停止しました。パスワードや追加認証を確認し、ログイン情報を保存し直してください。',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        '自動ログインを一時停止しました。パスワードや追加認証を確認し、「保存した情報で再ログイン」を押すか、ログイン情報を保存し直してください。',
     '저장하고 연결': '保存して接続',
     '전체': 'すべて',
     '전체 주관': 'すべての主管',
@@ -2697,6 +2699,8 @@ const Map<String, Map<String, String>> _translations = {
     '학과 선택': '学科を選択',
     '학과·전공 선택': '学科・専攻を選択',
     '단과대·학과 선택': '学部・学科を選択',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        'Linuxでは学校のLMSにログインできません。ほかの端末で接続すると、予定が同期されます。',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.': 'この大学のLMS接続はまだ対応していません。',
     'Daily 계정 탈퇴가 끝났어요.': 'Dailyアカウントの退会が完了しました。',
     'Google Drive 계정 정보를 확인하지 못했어요.': 'Google Driveのアカウント情報を確認できませんでした。',
@@ -3897,8 +3901,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정이 바뀌었어요. 다시 확인해 주세요.': '行程已變更。請再確認一次。',
     '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已移動。請再試一次通知或同步。',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已儲存。請再試一次通知或同步。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        '自動登入已暫停。請確認密碼或額外驗證後，再次儲存登入資訊。',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        '自動登入已暫停。請確認密碼或額外驗證後，按「以已儲存的資訊重新登入」，或再次儲存登入資訊。',
     '저장하고 연결': '儲存並連線',
     '전체': '全部',
     '전체 주관': '全部開課單位',
@@ -3909,6 +3913,8 @@ const Map<String, Map<String, String>> _translations = {
     '학과 선택': '選擇系所',
     '학과·전공 선택': '選擇系所／主修',
     '단과대·학과 선택': '選擇學院／系所',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        '在 Linux 上無法登入學校 LMS。在其他裝置上連線後，行程會同步到這裡。',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.': '尚未支援此大學的 LMS 連線。',
     'Daily 계정 탈퇴가 끝났어요.': 'Daily 帳號已刪除。',
     'Google Drive 계정 정보를 확인하지 못했어요.': '無法確認 Google Drive 帳號資訊。',
