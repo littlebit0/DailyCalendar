@@ -165,12 +165,6 @@ class RecordingNotifications
 
   @override
   Future<void> cancelMorningBriefing() => _record('briefing off');
-
-  @override
-  Future<int> pendingNotificationCount() async => 0;
-
-  @override
-  Future<String> permissionSummary() async => '';
 }
 
 class RecordingAlarms extends UnsupportedAlarmService {

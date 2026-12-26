@@ -138,6 +138,4 @@ class LinuxNotificationScheduler {
   }
 
   Future<void> cancelAll() async => _run(['cancel-all']);
-
-  Future<int> pendingCount() async => int.parse((await _run(['count'])).trim());
 }

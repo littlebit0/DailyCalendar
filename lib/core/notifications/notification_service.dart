@@ -19,10 +19,6 @@ abstract interface class NotificationService {
   });
 
   Future<void> cancelMorningBriefing();
-
-  Future<int> pendingNotificationCount();
-
-  Future<String> permissionSummary();
 }
 
 /// A service that can ask for the system permission. The app asks only where
