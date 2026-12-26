@@ -58,7 +58,7 @@ void main() {
           .where((c) => c.hasSchedulableMeetings)
           .toList();
       expect(published, hasLength(1501));
-      expect(published.expand((c) => c.meetings), hasLength(30101));
+      expect(published.expand((c) => c.meetings), hasLength(30269));
       final baseline =
           jsonDecode(
                 fixtureFile(
@@ -224,7 +224,7 @@ void main() {
             before[c.sourceId]!.meetings.map((m) => m.toJson()).toList(),
           );
           expect(c.period!.end, DateTime(2026, 12, 20));
-          expect(c.note, contains('예약 블록'));
+          expect(c.note, isNot(contains('예약 블록')));
           for (final m in c.meetings) {
             expect(m.teachingDate!.weekday, m.weekday);
             expect(c.period!.contains(m.teachingDate!), isTrue);

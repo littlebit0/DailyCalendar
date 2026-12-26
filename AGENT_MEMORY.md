@@ -917,6 +917,11 @@
 - Combined requested-scope tests332passed/2failed; failures were new slow-restore test's missing region fixture and narrow UI test click before settled layout. Corrected onboarding2pass/layout1pass; corrected analysis clean. Added native iOS/Android certificate/timeout classification unit2pass; narrow analyzer clean. Actual JS22checks pass including no-submit inspect and safe school-error classification. Existing completion/cache/account-switch/restore protections retained. Not full remoteCI or live fresh-sign-in acceptance.
 - Signed iOS final build succeeded; same-identity simulator app updated and relaunched (PID79334), accounts/data retained. Mac optimized profile build succeeded after regenerating plugin metadata and CocoaPods paths for relocated SDK/cache; dependency lock versions unchanged. Canonical Mac ~/Applications/Daily Test.app updated in place; strict signature, same identity/secure entitlements/AOT framework and unchanged academic assets verified. Compressed backup retained, generated duplicate removed, Mac not launched. Receipt: work/login-background-errors-20261015/install-receipt.json. No reset/uninstall/fresh login/account change or deliberately wrong school credentials. Unrelated diff preserved. No commit/push/release. Evidence work/login-background-errors-20261015/.
 
+## #1485 경희대 빠진 수업 주 — 2026-12-25
+
+- `apply_khu_syllabus_weeks.py`의 목록에 있는 강좌만 채운다. `add`·`skip`·`only`는 저장소에 보관된 2026-10-08 강의계획서의 주차에서 정했다.
+- GEC0103-S25, ELC411-00, FT4061-00, JP378-00은 최신 계획서가 있어야 날짜를 정할 수 있어 그대로 뒀다.
+
 ## Issues158/260 — current status 2026-10-15
 
 -158 mobile manual login: user confirms normal recognition without PC switch. Simulator Google Keychain blocker was our unsigned build; signed same-identity update fixed it, user confirmed Google connection. Physical iPhone untouched.
@@ -1105,10 +1110,22 @@
 - Verification: combined1111pass/37fail; sharednull-label bug and outdated support/classification/inventory fixtures corrected, direct corrections59pass plus finalinventory1/capability+saved-data3/HUFS+JNUgate2pass (overlap). Remaining disabled-source snapshot discrepancies/2old management timeouts and2unrelated search analyzer errors recorded in issue, no global clean claim. Product/affected analysis clean. Final optimized Mac profile/AOT build and canonical ~/Applications/Daily Test.app update3.6.0/com.littlebit0.daily.test passed strict signature/same entitlements/all source-built-installed academic/timetable/logo hashes. Backup archive kept; generated duplicate removed. No launch/restart/data/accounts/keychain/production change, no other-platform install/commit/push/release. Running app needs user restart.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit.
 
+## #1521 시간표 원문 요일 누락 — 2026-12-25
+
+원문에 있는 요일·시각이 빠진 강좌는 `tool/timetable/fill_missing_weekdays.py`(경희대는 `apply_khu_syllabus_weeks.py`)로 채웠다.
+`published_weekday_coverage_test.dart`가 모든 학교를 검사한다. 일부러 비운 강좌는 이유와 함께 `test/fixtures/timetable_missing_weekday_exceptions.json`에 적는다.
+고려대 세종 FC 51개(강의실 없는 요일)와 성균관대 MED3139-41은 원문 확인이 남았다.
+
 ## Sangmyung official program groups — corrected and Mac updated 2026-10-12
 
 - Latest user explicitly rejects governing-department/professor college grouping. Homepage official 전공제도 classification is the criterion. Prior trial violated that criterion; its professor14 exception question did not fix it. All39 SMU micro,9 linked and7 official additional convergence programs now have college=null, official group and affiliationStatus=officialProgramSystem. Original source labels/campus mappings retained. Ordinary undergraduate degree units remain their official college hierarchy, confirmed from degree organization, not suffix grouping. Source evidence and concrete correction in work/smu-official-program-groups-20261012/REPORT.md. Prior trial report/install evidence historical; do NOT run previous apply_smu.py/apply_affiliations.py to undo the correction.
 -6 directly affected checks passed in one combined run and changed-test analysis clean. SMU-only major department filtering, all2193 originalSMU courses,165 raw-course hashes and96 other-school overlay hashes preserved. Mac optimized profile/AOT build and canonical ~/Applications/Daily Test.app in-place update passed; strict signature/identity3.6.0/com.littlebit0.daily.test/team/keychain entitlements and source-built-installed asset hashes match. Backup /private/tmp/daily-test-before-smu-official-program-groups-20261012.tar.gz; generated build app removed. No launch/restart/live account, production/data/accounts/keychain preserved. Running app needs user restart. Other universities deferred; other-platform native builds unperformed, no release/commit/push. Evidence work/smu-official-program-groups-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,tests.log,analyze.log,mac-final-build.log}.
+
+## #1385 배포용 강좌 자료 — 2026-12-26
+
+- 릴리스 작업 흐름은 `flutter build` 바로 앞에서 `tool/timetable/pack_release_assets.dart`로 앱이 읽지 않는 강좌 칸을 뺀다. 저장소의 `assets/timetable` 원본, 디버그 실행, 손으로 만든 릴리스 빌드는 그대로다. pubspec `transformers`는 Windows에서 빌드가 실패해 쓰지 않는다.
+- `UniversityCourse.fromJson`이 읽는 칸을 늘리면 `packagedCourseFields`에도 넣는다. 빠뜨리면 `timetable_asset_packer_test`가 실패한다.
+- Linux 릴리스 묶음으로만 확인했다. macOS·iOS·Windows·Android 빌드에서 강좌 검색이 열리는지 확인이 남았다.
 
 ## Raw-source filter fallback and Daejeon timetable removal — Mac updated 2026-10-12
 

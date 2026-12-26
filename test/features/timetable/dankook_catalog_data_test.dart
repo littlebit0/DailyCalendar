@@ -90,11 +90,11 @@ void main() {
           );
           expect(added.isValid, isTrue, reason: course.sourceId);
           expect(added.sourceId, course.sourceId);
-          expect(added.note, course.remarks);
+          expect(added.note, course.displayRemarks);
           expect(added.defaultMode, LectureMode.inPerson);
           final reloaded = TimetableClass.fromJson(added.toJson());
           expect(reloaded.isValid, isTrue);
-          expect(reloaded.note, course.remarks);
+          expect(reloaded.note, course.displayRemarks);
           expect(
             reloaded.meetings.map((m) => m.toJson()),
             added.meetings.map((m) => m.toJson()),

@@ -1,0 +1,1015 @@
+{
+  "note": [
+    "학교 원문의 학점·이수구분·학과 칸을 배포 값과 비교하는 규칙(#1559).",
+    "schools: path는 강좌마다 보관한 학교 공개 자료 행에서, archive가 있으면 원문 묶음(test/support/source_fixture.dart)의 행에서 읽는다. 출처 주소는 각 시간표 자료의 sourceUrl이다.",
+    "assets: courses는 전체 강좌 수, 나머지는 원문과 비교한 강좌 수다. 비교한 수가 없는 칸은 원문이 저장소에 없어 확인하지 못한 값이다."
+  ],
+  "schools": {
+    "baekseok": {
+      "credits": [
+        {
+          "path": "sourceEducationalMetadata.credits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducationalMetadata.classification"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducationalMetadata.departments[]"
+        }
+      ]
+    },
+    "catholic": {
+      "credits": [
+        {
+          "path": "sourceCreditMetadata[].rawCredit"
+        }
+      ]
+    },
+    "cbnu": {
+      "classification": [
+        {
+          "path": "sourceEducation.nativeClassification"
+        }
+      ]
+    },
+    "changwon": {
+      "credits": [
+        {
+          "path": "sourceEducation.originalPublicRows[].credits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducation.originalPublicRows[].classification"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducation.originalPublicRows[].openingDepartment"
+        }
+      ]
+    },
+    "cnu": {
+      "archive": {
+        "file": "work/university-research/catalog-c/cnu-ordinary-reservation-v2-20261008/current-public-native-educational-catalog.json",
+        "rows": "[]",
+        "key": "COURSE_NO",
+        "course": "{courseCode}-{section}"
+      },
+      "credits": [
+        {
+          "path": "PNT_TMCNT",
+          "pattern": "^([\\d.]+)/"
+        }
+      ],
+      "classification": [
+        {
+          "path": "CPTN_DIV_CD_FNM"
+        }
+      ],
+      "department": [
+        {
+          "path": "OPEN_SUST_MJ_CD_NM"
+        }
+      ]
+    },
+    "daegu": {
+      "credits": [
+        {
+          "path": "publicEducationRows[].education.학점"
+        }
+      ],
+      "classification": [
+        {
+          "path": "publicEducationRows[].education.구분"
+        }
+      ],
+      "department": [
+        {
+          "path": "publicEducationRows[].education.수강학과"
+        }
+      ]
+    },
+    "deu": {
+      "credits": [
+        {
+          "path": "remarks",
+          "pattern": "학점/시간 ([\\d.]+)/"
+        }
+      ],
+      "classification": [
+        {
+          "path": "remarks",
+          "pattern": "원문: 구분 ([^,]+),"
+        }
+      ],
+      "department": [
+        {
+          "path": "departmentRemarks.*",
+          "pattern": "수강대상 원문: ([^\\n]+?)[\\s(]*\\((?:\\d|PDF)",
+          "split": ","
+        }
+      ]
+    },
+    "dju": {
+      "credits": [
+        {
+          "path": "remarks",
+          "pattern": "/ 학점 ([\\d.]+) /"
+        }
+      ],
+      "classification": [
+        {
+          "path": "remarks",
+          "pattern": "이수구분 ([^/]+?) /"
+        }
+      ],
+      "department": [
+        {
+          "path": "remarks",
+          "pattern": "학부·학과\\(전공\\) ([^/]+?) /"
+        }
+      ]
+    },
+    "donga": {
+      "credits": [
+        {
+          "path": "publicEducationRows[].education.학점"
+        }
+      ],
+      "classification": [
+        {
+          "path": "publicEducationRows[].education.편성모듈"
+        }
+      ],
+      "department": [
+        {
+          "path": "publicEducationRows[].sheet"
+        }
+      ]
+    },
+    "dongguk": {
+      "credits": [
+        {
+          "path": "metadata.nativeEducationalRow.학점"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.nativeEducationalRow.이수구분"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.nativeEducationalRow.개설학과"
+        },
+        {
+          "path": "metadata.nativeEducationalRow.개설대학"
+        }
+      ]
+    },
+    "dongguk-wise": {
+      "credits": [
+        {
+          "path": "remarks",
+          "pattern": "이론/실습/학점 [\\d.]+/[\\d.]+/([\\d.]+)"
+        }
+      ],
+      "classification": [
+        {
+          "path": "remarks",
+          "pattern": "이수구분 ([^,]+),"
+        }
+      ]
+    },
+    "gachon": {
+      "archive": {
+        "file": "work/university-research/catalog-g/gachon-full-operating-report-audit.json",
+        "rows": "reports[].sourceRow",
+        "key": "HAKSU_NO",
+        "course": "{courseCode}{section}"
+      },
+      "credits": [
+        {
+          "path": "SISU",
+          "pattern": "^([\\d.]+)\\("
+        }
+      ],
+      "classification": [
+        {
+          "path": "ISU_NM"
+        }
+      ],
+      "department": [
+        {
+          "path": "PRINT_DPT"
+        }
+      ]
+    },
+    "gknu": {
+      "credits": [
+        {
+          "path": "metadata.originalEducationalFields.creditHours",
+          "pattern": "^([\\d.]+)-"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.originalEducationalFields.classification"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalFields.sourceHeading",
+          "pattern": "(\\S+)$"
+        }
+      ]
+    },
+    "gnu": {
+      "credits": [
+        {
+          "path": "metadata.originalEducationalFields.credits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.originalEducationalFields.category"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalFields.department"
+        }
+      ]
+    },
+    "hanbat": {
+      "credits": [
+        {
+          "path": "metadata.originalEducationalFields.credits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.originalEducationalFields.classification"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalFields.openingDepartment"
+        }
+      ]
+    },
+    "hanyang": {
+      "credits": [
+        {
+          "path": "metadata.originalEducationalRecord.officialAliases[].hakjeom"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.originalEducationalRecord.officialAliases[].isuGbNm"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalRecord.officialAliases[].slgSosokNm"
+        },
+        {
+          "path": "metadata.originalEducationalRecord.officialAliases[].banSosokNm"
+        }
+      ]
+    },
+    "hoseo": {
+      "classification": [
+        {
+          "path": "metadata.originalEducationalRecords[].values[3]"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalRecords[].values[1]"
+        }
+      ]
+    },
+    "hufs": {
+      "archive": {
+        "file": "work/university-research/catalog-t/hufs-bulk-native-operation-v15-20261010/proof.json",
+        "rows": "proofs[].wholeRawOfferings[].row",
+        "key": "lssnCd",
+        "course": "{courseCode}{section}"
+      },
+      "credits": [
+        {
+          "path": "unitNum"
+        }
+      ]
+    },
+    "inje": {
+      "credits": [
+        {
+          "path": "sourceEducation.nativeRows[].학점"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducation.nativeRows[].개설학과",
+          "split": ","
+        }
+      ]
+    },
+    "inu": {
+      "credits": [
+        {
+          "path": "sourceEducation.nativePublicCells.학점"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducation.nativePublicCells.이수구분"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducation.nativePublicCells.학과(부)"
+        }
+      ]
+    },
+    "jbnu": {
+      "credits": [
+        {
+          "path": "publicEducationRow.ESTBL_PNT"
+        }
+      ],
+      "classification": [
+        {
+          "path": "publicEducationRow.CMCRS_DIVCDNM"
+        }
+      ],
+      "department": [
+        {
+          "path": "publicEducationRow.MNG_SCSBJT_CDNM"
+        }
+      ]
+    },
+    "jeju": {
+      "credits": [
+        {
+          "path": "metadata.originalEducationalFields.credits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.originalEducationalFields.classification"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalFields.department"
+        }
+      ]
+    },
+    "kau": {
+      "credits": [
+        {
+          "path": "sourceEducation.nativeEducationRows[].credits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducation.nativeEducationRows[].classification"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducation.nativeEducationRows[].department"
+        }
+      ]
+    },
+    "khu": {
+      "credits": [
+        {
+          "path": "sourceEducationalVariants[].unit_num"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducationalVariants[].queryDepartmentName"
+        }
+      ]
+    },
+    "kongju": {
+      "credits": [
+        {
+          "path": "sourceEducationalMetadata.originalPublishedRowVariants[].credits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducationalMetadata.originalPublishedRowVariants[].classification"
+        }
+      ]
+    },
+    "korea": {
+      "credits": [
+        {
+          "path": "sourceEducationalMetadata.CREDIT"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducationalMetadata.ISU_NM"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducationalMetadata.DEPARTMENT"
+        }
+      ]
+    },
+    "koreatech": {
+      "credits": [
+        {
+          "path": "metadata.originalEducationalFields.credits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.originalEducationalFields.classification"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalFields.openingDepartment"
+        }
+      ]
+    },
+    "kwangwoon": {
+      "department": [
+        {
+          "path": "sourceDepartment"
+        }
+      ]
+    },
+    "kyonggi": {
+      "credits": [
+        {
+          "path": "metadata.actualOperatorEducationalFields.credits"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.actualOpeningDepartmentFromPageHeader"
+        }
+      ]
+    },
+    "mju": {
+      "credits": [
+        {
+          "path": "remarks",
+          "pattern": "/ 학점 ([\\d.]+) /"
+        }
+      ],
+      "department": [
+        {
+          "path": "remarks",
+          "pattern": "/ 학과명 ([^/]+?) /"
+        }
+      ]
+    },
+    "pcu": {
+      "credits": [
+        {
+          "path": "remarks",
+          "pattern": "원문: \\d+ \\S+ [A-Z]{2,4}\\d+ .*? (\\d(?:\\.\\d)?) \\d(?:\\.\\d)? \\d\\d "
+        }
+      ],
+      "classification": [
+        {
+          "path": "remarks",
+          "pattern": "원문: \\d+ (\\S+) [A-Z]"
+        }
+      ]
+    },
+    "pknu": {
+      "credits": [
+        {
+          "path": "sourceCurrentEducation.PNT_THEO_PRAC",
+          "pattern": "^([\\d.]+)-"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceCurrentEducation.SBJT_FG_NM"
+        }
+      ],
+      "department": [
+        {
+          "path": "remarks",
+          "pattern": "공개 대상학과\\([^)]*\\): ([^/\\n]+?)(?= \\d{4}-| 현재 |[/\\n]|$)",
+          "split": ","
+        }
+      ]
+    },
+    "sch": {
+      "credits": [
+        {
+          "path": "sourceEducationalMetadata.CDT"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducationalMetadata.CORS_ST_DIV_NM"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducationalMetadata.OPEN_ORGN_NM"
+        }
+      ]
+    },
+    "scnu": {
+      "credits": [
+        {
+          "path": "publicEducationRows[].education.학/이/실점/론/험",
+          "pattern": "^([\\d.]+)/"
+        }
+      ],
+      "classification": [
+        {
+          "path": "publicEducationRows[].education.이수구분"
+        }
+      ]
+    },
+    "skku": {
+      "archive": {
+        "file": "work/university-research/catalog-c/skku-ordinary-reservation-v5-20261008/baseline-public-native-whole.json",
+        "rows": "records[]",
+        "key": "HAKSU_NO_BUNBAN",
+        "course": "{courseCode}-{section}"
+      },
+      "credits": [
+        {
+          "path": "HAKJUM",
+          "pattern": "^([\\d.]+)"
+        }
+      ],
+      "classification": [
+        {
+          "path": "ISU_NAME"
+        }
+      ]
+    },
+    "sku": {
+      "credits": [
+        {
+          "path": "metadata.nativeCredits"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.nativeClassification"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.sourceDepartmentTitle[]"
+        }
+      ]
+    },
+    "sogang": {
+      "credits": [
+        {
+          "path": "sourceEducationalMetadata.credit"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducationalMetadata.department"
+        }
+      ]
+    },
+    "sookmyung": {
+      "credits": [
+        {
+          "path": "metadata.originalEducationalRecords[].values.학점/이론/실습",
+          "pattern": "^([\\d.]+)/"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.originalEducationalRecords[].values.교과구분"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalRecords[].values.주관학과"
+        }
+      ]
+    },
+    "ssu": {
+      "credits": [
+        {
+          "path": "sourceEducation.allPublicQueryEducation[].시간/학점(설계)",
+          "pattern": "/([\\d.]+)"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducation.allPublicQueryEducation[].이수구분(주전공)",
+          "split": "/"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducation.allPublicQueryEducation[].개설학과"
+        }
+      ]
+    },
+    "sunmoon": {
+      "classification": [
+        {
+          "path": "sourceCells[]"
+        }
+      ]
+    },
+    "suwon": {
+      "credits": [
+        {
+          "path": "metadata.originalEducationalRecords[].values[7]"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.originalEducationalRecords[].values[6]"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.originalEducationalRecords[].values[10]"
+        }
+      ]
+    },
+    "swu": {
+      "credits": [
+        {
+          "path": "publicEducationBySelection[].education.PNT"
+        }
+      ],
+      "classification": [
+        {
+          "path": "publicEducationBySelection[].education.CMP_DIV_RCD_NM"
+        }
+      ]
+    },
+    "yonsei": {
+      "credits": [
+        {
+          "path": "sourceEducation[].cdt"
+        }
+      ],
+      "classification": [
+        {
+          "path": "sourceEducation[].subsrtDivNm"
+        }
+      ],
+      "department": [
+        {
+          "path": "sourceEducation[].estblDeprtNm"
+        }
+      ]
+    },
+    "yu": {
+      "credits": [
+        {
+          "path": "metadata.departmentTimetableRow.학점"
+        }
+      ],
+      "classification": [
+        {
+          "path": "metadata.departmentTimetableRow.이수구분"
+        }
+      ],
+      "department": [
+        {
+          "path": "metadata.departmentTimetableRow.department"
+        }
+      ]
+    }
+  },
+  "assets": {
+    "ajou-main": {"courses": 2237},
+    "baekseok-unknown": {"courses": 2571, "credits": 2571, "classification": 2536, "department": 2571},
+    "catholic-songsim": {"courses": 1459, "credits": 1052},
+    "cau-davinci": {"courses": 1589},
+    "cau-seoul": {"courses": 2408},
+    "cbnu-main": {"courses": 14, "classification": 6},
+    "changwon-unknown": {"courses": 1754, "credits": 1754, "classification": 1754, "department": 1754},
+    "chosun-unknown": {"courses": 3255},
+    "cnu-daedeok": {"courses": 1, "credits": 1, "classification": 1, "department": 1},
+    "cnu-unknown": {"courses": 3887, "credits": 3887, "classification": 3887, "department": 3887},
+    "daegu-main": {"courses": 3555, "credits": 3555, "classification": 3549, "department": 3554},
+    "deu-main": {"courses": 1260, "credits": 1260, "classification": 1260, "department": 926},
+    "dju-main": {"courses": 2253, "credits": 2253, "classification": 2253, "department": 1644},
+    "dku-cheonan": {"courses": 2562},
+    "dku-jukjeon": {"courses": 2722},
+    "donga-seunghak": {"courses": 38, "credits": 38, "classification": 38, "department": 38},
+    "donga-unknown": {"courses": 42, "credits": 39, "classification": 39, "department": 39},
+    "dongguk-ilsan": {"courses": 146, "credits": 146, "classification": 146, "department": 146},
+    "dongguk-seoul": {"courses": 2359, "credits": 2359, "classification": 2359, "department": 2359},
+    "dongguk-unknown": {"courses": 38, "credits": 38, "classification": 38, "department": 38},
+    "dongguk-wise": {"courses": 1683, "credits": 1683, "classification": 1683},
+    "eulji-daejeon": {"courses": 2},
+    "eulji-seongnam": {"courses": 397},
+    "eulji-uijeongbu": {"courses": 39},
+    "ewha-unknown": {"courses": 2573},
+    "gachon-global": {"courses": 3242, "credits": 3242, "classification": 3242, "department": 3242},
+    "gachon-medical": {"courses": 567, "credits": 567, "classification": 567, "department": 567},
+    "gknu-unknown": {"courses": 22, "credits": 22, "classification": 22, "department": 22},
+    "gknu-yecheon": {"courses": 2, "credits": 2, "classification": 2, "department": 2},
+    "gnu-changwon": {"courses": 27, "credits": 27, "classification": 27, "department": 27},
+    "gnu-chilam": {"courses": 669, "credits": 669, "classification": 669, "department": 669},
+    "gnu-gajwa": {"courses": 3721, "credits": 3721, "classification": 3721, "department": 3721},
+    "gnu-naedong": {"courses": 1, "credits": 1, "classification": 1, "department": 1},
+    "gnu-tongyeong": {"courses": 273, "credits": 273, "classification": 273, "department": 273},
+    "gnu-unknown": {"courses": 151, "credits": 151, "classification": 151, "department": 151},
+    "hanbat-daejeon": {"courses": 1675, "credits": 1675, "classification": 1675, "department": 1675},
+    "hanbat-sejong": {"courses": 23, "credits": 23, "classification": 23, "department": 23},
+    "hansung-main": {"courses": 1489},
+    "hanyang-erica": {"courses": 2156, "credits": 2156, "classification": 2156, "department": 2156},
+    "hanyang-seoul": {"courses": 2805, "credits": 2805, "classification": 2805, "department": 2805},
+    "hongik-sejong": {"courses": 1090},
+    "hongik-seoul": {"courses": 2481},
+    "hoseo-asan": {"courses": 43, "classification": 43, "department": 43},
+    "hoseo-cheonan": {"courses": 39, "classification": 39, "department": 39},
+    "hoseo-unknown": {"courses": 2417, "classification": 2417, "department": 2417},
+    "hufs-global": {"courses": 1549, "credits": 257},
+    "hufs-seoul": {"courses": 1823, "credits": 395},
+    "inha-main": {"courses": 2777},
+    "inje-gimhae": {"courses": 16},
+    "inje-unknown": {"courses": 1756, "credits": 1756, "department": 1465},
+    "inu-michuhol": {"courses": 141, "credits": 141, "classification": 141, "department": 141},
+    "inu-multiple": {"courses": 2, "credits": 2, "classification": 2, "department": 2},
+    "inu-songdo": {"courses": 2043, "credits": 2043, "classification": 2043, "department": 2043},
+    "inu-unknown": {"courses": 251, "credits": 251, "classification": 251, "department": 251},
+    "jbnu-gochang": {"courses": 11, "credits": 11, "classification": 11, "department": 11},
+    "jbnu-iksan": {"courses": 129, "credits": 129, "classification": 129, "department": 129},
+    "jbnu-jeonju": {"courses": 3170, "credits": 3170, "classification": 3170, "department": 3170},
+    "jbnu-namwon": {"courses": 21, "credits": 21, "classification": 21, "department": 21},
+    "jbnu-saemangeum": {"courses": 7, "credits": 7, "classification": 7, "department": 7},
+    "jbnu-unknown": {"courses": 233, "credits": 233, "classification": 233, "department": 233},
+    "jeju-ara": {"courses": 768, "credits": 768, "classification": 768, "department": 768},
+    "jeju-sara": {"courses": 49, "credits": 49, "classification": 49, "department": 49},
+    "jeju-unknown": {"courses": 2278, "credits": 2278, "classification": 2278, "department": 2278},
+    "jnu-gwangju": {"courses": 3166},
+    "jnu-yeosu": {"courses": 696},
+    "kangwon-chuncheon": {"courses": 2902},
+    "kangwon-dogye": {"courses": 396},
+    "kangwon-gangneung": {"courses": 1293},
+    "kangwon-samcheok": {"courses": 670},
+    "kangwon-wonju": {"courses": 500},
+    "kau-main": {"courses": 83, "credits": 43, "classification": 65, "department": 65},
+    "khu-global": {"courses": 2042, "credits": 2042, "department": 2042},
+    "khu-seoul": {"courses": 2624, "credits": 2624, "department": 2624},
+    "kmu-daemyeong": {"courses": 330},
+    "kmu-other": {"courses": 7},
+    "kmu-seongseo": {"courses": 2829},
+    "knu-daegu": {"courses": 3117},
+    "knu-dongin": {"courses": 26},
+    "knu-downtown": {"courses": 2},
+    "knu-sangju": {"courses": 497},
+    "knu-unassigned": {"courses": 205},
+    "kongju-cheonan": {"courses": 743, "credits": 678, "classification": 472},
+    "kongju-singwan": {"courses": 1093, "credits": 1093, "classification": 861},
+    "kongju-unknown": {"courses": 519, "credits": 510, "classification": 423},
+    "kongju-yesan": {"courses": 320, "credits": 320, "classification": 255},
+    "konkuk-glocal": {"courses": 1502},
+    "konkuk-seoul": {"courses": 2432},
+    "konyang-glocal": {"courses": 671},
+    "konyang-medical": {"courses": 818},
+    "konyang-unknown": {"courses": 69},
+    "kookmin-main": {"courses": 3014},
+    "korea-sejong": {"courses": 1727, "credits": 1705, "classification": 1705, "department": 1705},
+    "korea-seoul": {"courses": 3612, "credits": 3612, "classification": 3612, "department": 3612},
+    "koreatech-unknown": {"courses": 791, "credits": 791, "classification": 791, "department": 791},
+    "kunsan-saemangeum": {"courses": 4},
+    "kunsan-unknown": {"courses": 1714},
+    "kwangwoon-unknown": {"courses": 1261, "department": 1261},
+    "kyonggi-seoul": {"courses": 67},
+    "kyonggi-suwon": {"courses": 1640, "credits": 1640, "department": 1093},
+    "mju-humanities": {"courses": 755, "credits": 755, "department": 755},
+    "mju-natural": {"courses": 768, "credits": 768, "department": 768},
+    "mokpo-damyang": {"courses": 19},
+    "mokpo-dorim": {"courses": 721},
+    "mokpo-unknown": {"courses": 576},
+    "nsu-unknown": {"courses": 97},
+    "pcu-main": {"courses": 2020, "credits": 1968, "classification": 2002},
+    "pknu-daeyeon": {"courses": 2415, "credits": 2415, "classification": 2415, "department": 2411},
+    "pknu-unknown": {"courses": 305, "credits": 305, "classification": 305, "department": 159},
+    "pnu-busan": {"courses": 3487},
+    "pnu-miryang": {"courses": 214},
+    "pnu-multiple": {"courses": 1},
+    "pnu-shared": {"courses": 170},
+    "pnu-yangsan": {"courses": 183},
+    "sch-unknown": {"courses": 2598, "credits": 2598, "classification": 2598, "department": 2598},
+    "scnu-unknown": {"courses": 1721, "credits": 1229, "classification": 1229},
+    "sejong-main": {"courses": 2645},
+    "seoultech-main": {"courses": 1990},
+    "skku-humanities": {"courses": 1469, "credits": 1469, "classification": 1469},
+    "skku-icampus": {"courses": 47, "credits": 47, "classification": 47},
+    "skku-naturalScience": {"courses": 1266, "credits": 1265, "classification": 1265},
+    "sku-main": {"courses": 512, "credits": 512, "classification": 512, "department": 512},
+    "sku-unknown": {"courses": 1186, "credits": 1134, "classification": 1184, "department": 1186},
+    "smu-cheonan": {"courses": 1008},
+    "smu-seoul": {"courses": 1185},
+    "snu-main": {"courses": 3744},
+    "sogang-unknown": {"courses": 1541, "credits": 1436, "department": 1541},
+    "sookmyung-first": {"courses": 756, "credits": 756, "classification": 426, "department": 756},
+    "sookmyung-second": {"courses": 174, "credits": 174, "classification": 118, "department": 174},
+    "sookmyung-unknown": {"courses": 646, "credits": 646, "classification": 517, "department": 646},
+    "ssu-main": {"courses": 2219, "credits": 2219, "classification": 2207, "department": 2219},
+    "sungshin-sujeong": {"courses": 1368},
+    "sungshin-unjung": {"courses": 670},
+    "sunmoon-unknown": {"courses": 13, "classification": 6},
+    "suwon-unknown": {"courses": 2334, "credits": 2334, "classification": 2334, "department": 2334},
+    "swu-main": {"courses": 1503, "credits": 1503, "classification": 1503},
+    "tuk-first": {"courses": 848},
+    "tuk-unknown": {"courses": 618},
+    "ulsan-main": {"courses": 2046},
+    "uos-main": {"courses": 2112},
+    "ut-unknown": {"courses": 70},
+    "yonsei-international": {"courses": 904, "credits": 904, "classification": 904, "department": 904},
+    "yonsei-mirae": {"courses": 1333, "credits": 1333, "classification": 1333, "department": 1333},
+    "yonsei-sinchon": {"courses": 2496, "credits": 2496, "classification": 2496, "department": 2496},
+    "yonsei-unknown": {"courses": 188, "credits": 188, "classification": 188, "department": 188},
+    "yu-unknown": {"courses": 129, "credits": 60, "classification": 69, "department": 69}
+  },
+  "weeklyPeriodExceptions": {
+    "cau-davinci": [
+      {
+        "start": "2026-09-01",
+        "end": "2026-10-26",
+        "courses": 8,
+        "reason": "유연학기 Term 3(전반 8주). 학사일정의 Term 4 시작 전날까지"
+      },
+      {
+        "start": "2026-10-27",
+        "end": "2026-12-21",
+        "courses": 6,
+        "reason": "유연학기 Term 4(8주). 학사일정 10/27~12/21"
+      }
+    ],
+    "cau-seoul": [
+      {
+        "start": "2026-09-01",
+        "end": "2026-10-26",
+        "courses": 5,
+        "reason": "유연학기 Term 3(전반 8주). 학사일정의 Term 4 시작 전날까지"
+      },
+      {
+        "start": "2026-10-27",
+        "end": "2026-12-21",
+        "courses": 1,
+        "reason": "유연학기 Term 4(8주). 학사일정 10/27~12/21"
+      }
+    ],
+    "kangwon-gangneung": [
+      {
+        "start": "2026-09-14",
+        "end": "2026-12-04",
+        "courses": 48,
+        "reason": "사회봉사. 비고에 적힌 기관 실습 기간만 수업"
+      }
+    ],
+    "kangwon-wonju": [
+      {
+        "start": "2026-09-14",
+        "end": "2026-12-04",
+        "courses": 87,
+        "reason": "사회봉사. 비고에 적힌 기관 실습 기간만 수업"
+      }
+    ],
+    "konkuk-glocal": [
+      {
+        "start": "2026-08-31",
+        "end": "2026-09-27",
+        "courses": 14,
+        "reason": "집중이수 1-4주. 공개 강의계획서 주차표"
+      },
+      {
+        "start": "2026-08-31",
+        "end": "2026-10-25",
+        "courses": 44,
+        "reason": "집중이수 1-8주. 공개 강의계획서 주차표"
+      },
+      {
+        "start": "2026-09-28",
+        "end": "2026-10-25",
+        "courses": 16,
+        "reason": "집중이수 5-8주. 공개 강의계획서 주차표"
+      },
+      {
+        "start": "2026-10-26",
+        "end": "2026-11-22",
+        "courses": 7,
+        "reason": "집중이수 9-12주. 공개 강의계획서 주차표"
+      },
+      {
+        "start": "2026-10-26",
+        "end": "2026-12-20",
+        "courses": 15,
+        "reason": "집중이수 9-16주. 공개 강의계획서 주차표"
+      }
+    ],
+    "kookmin-main": [
+      {
+        "start": "2026-09-01",
+        "end": "2026-10-21",
+        "courses": 1,
+        "reason": "집중이수제 8주 수업"
+      },
+      {
+        "start": "2026-09-01",
+        "end": "2026-10-23",
+        "courses": 1,
+        "reason": "집중이수제 8주 수업"
+      },
+      {
+        "start": "2026-09-01",
+        "end": "2026-10-26",
+        "courses": 1,
+        "reason": "8주 수업"
+      }
+    ]
+  },
+  "schoolTerms": {
+    "jbnu": {
+      "start": "2026-09-01",
+      "end": "2026-12-22",
+      "reason": "기본 학기 기간이 아직 없어(#1388) 학사일정의 제2학기 개강~종강·기말시험 완료로 비교한다. 출처: test/fixtures/academic/jbnu-2026-2.html"
+    }
+  },
+  "lastClassDays": {
+    "hoseo": {
+      "lastClassDay": "2026-12-18",
+      "reason": "학사일정의 학기종료일",
+      "exceptions": {}
+    },
+    "koreatech": {
+      "lastClassDay": "2026-12-06",
+      "reason": "학사일정의 교육심화향상주간(12/7~11) 전날",
+      "exceptions": {}
+    },
+    "seoultech": {
+      "lastClassDay": "2026-12-14",
+      "reason": "학사일정의 16주차 보강주(12/15~21) 전날",
+      "exceptionNote": "마지막 수업이 더 이른 강좌. 원문이 저장소에 없어 이유는 확인하지 못했고 지금 날짜(요일: 마지막 날)를 적었다.",
+      "exceptions": {
+        "seoultech/main/2026/2/193007/21002": {
+          "2": "2026-12-08",
+          "4": "2026-12-03"
+        },
+        "seoultech/main/2026/2/701028/31001": {
+          "4": "2026-11-26",
+          "6": "2026-12-12"
+        },
+        "seoultech/main/2026/2/704004/11001": {
+          "2": "2026-11-24",
+          "3": "2026-10-14",
+          "6": "2026-12-12"
+        },
+        "seoultech/main/2026/2/704006/21001": {
+          "5": "2026-11-27",
+          "6": "2026-12-12"
+        },
+        "seoultech/main/2026/2/704035/41001": {
+          "5": "2026-11-27",
+          "7": "2026-12-13"
+        },
+        "seoultech/main/2026/2/704040/31001": {
+          "5": "2026-11-27",
+          "6": "2026-12-12"
+        },
+        "seoultech/main/2026/2/704041/41001": {
+          "4": "2026-11-19",
+          "6": "2026-12-12"
+        },
+        "seoultech/main/2026/2/704046/11001": {
+          "3": "2026-11-18",
+          "6": "2026-12-12"
+        },
+        "seoultech/main/2026/2/706011/21001": {
+          "3": "2026-12-02",
+          "6": "2026-12-12"
+        },
+        "seoultech/main/2026/2/706012/21001": {
+          "2": "2026-11-17",
+          "6": "2026-12-12"
+        }
+      }
+    }
+  }
+}

@@ -106,7 +106,7 @@ void main() {
         id: 'common',
         mode: LectureMode.inPerson,
       );
-      expect(saved.note, course.remarks);
+      expect(saved.note, course.displayRemarks);
       expect(saved.meetings, isEmpty);
     },
   );

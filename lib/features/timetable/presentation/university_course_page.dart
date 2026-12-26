@@ -306,7 +306,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     _category = null;
   });
 
-  // Department lookup contains major courses for every supported school. A
+  // Department lookup contains the courses each department opens itself. A
   // college's own choice holds every course it opens, either as a mapped
   // college-hosted organization or under an unmapped raw label of its name.
   bool _matchesUnit(UniversityCourse course) =>
@@ -315,10 +315,10 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
               ? course.matchesOrganization(_organization!) ||
                     _opensUnderCollegeLabel(course, _organization!.college!)
               : course.matchesOrganization(_organization!) &&
-                    course.isMajorForOrganization(_organization!))) &&
+                    course.isListedForOrganization(_organization!))) &&
       (_sourceDepartment == null ||
           (course.departments.contains(_sourceDepartment) &&
-              course.isMajorForSourceDepartment(_sourceDepartment!)));
+              course.isListedForSourceDepartment(_sourceDepartment!)));
 
   static bool _opensUnderCollegeLabel(
     UniversityCourse course,
@@ -333,11 +333,11 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       return course.classificationLabelsFor(unit.college);
     }
     if (_sourceDepartment case final String department) {
-      return course.majorClassificationLabelsForSourceDepartment(department);
+      return course.listedClassificationLabelsForSourceDepartment(department);
     }
     if (_organization case final CourseOrganization unit
         when !unit.isCollegeHosted) {
-      return course.majorClassificationLabelsForOrganization(unit);
+      return course.listedClassificationLabelsForOrganization(unit);
     }
     return course.classificationLabelsForOrganization(_organization);
   }
@@ -741,15 +741,12 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         ],
                       ),
                       for (final notice
-                          in datasets
-                              .map((d) => d.sourceNotice)
-                              .where((n) => n.isNotEmpty)
-                              .toSet())
+                          in datasets.expand((d) => d.notices).toSet())
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             context.tr(notice),
-                            key: const ValueKey('course-source-notice'),
+                            key: ValueKey('course-source-notice-$notice'),
                             style: theme.textTheme.bodySmall,
                           ),
                         ),
@@ -1046,12 +1043,20 @@ class _CourseDetailsState extends State<_CourseDetails>
               style: theme.textTheme.bodySmall,
             ),
           ],
-          if (course.remarks.isNotEmpty) ...[
+          if (course.hasSchedulableMeetings) ...[
+            const SizedBox(height: 6),
+            Text(
+              context.tr('시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.'),
+              key: ValueKey('course-dates-notice-${course.sourceId}'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+          if (course.displayRemarks.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(context.tr('비고'), style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Text(
-              course.remarks,
+              course.displayRemarks,
               key: ValueKey('course-remarks-${course.sourceId}'),
               style: theme.textTheme.bodyMedium,
             ),
@@ -1455,7 +1460,7 @@ class _PreparedCourses {
     final organizations = <String, CourseOrganization>{
       for (final course in all)
         for (final unit in course.offeringOrganizations)
-          if (unit.isCollegeHosted || course.isMajorForOrganization(unit))
+          if (unit.isCollegeHosted || course.isListedForOrganization(unit))
             '${unit.key}\u0000${unit.displayGroup}': unit,
     }.values.toList()..sort((a, b) => a.label.compareTo(b.label));
     colleges =
@@ -1492,7 +1497,7 @@ class _PreparedCourses {
             .expand(
               (course) => course.departments.where(
                 (label) =>
-                    course.isMajorForSourceDepartment(label) &&
+                    course.isListedForSourceDepartment(label) &&
                     !course.offeringOrganizations.any(
                       (unit) => unit.sourceLabel == label,
                     ),

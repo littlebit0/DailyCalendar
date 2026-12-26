@@ -152,7 +152,7 @@ void main() {
           );
           expect(restored.toJson(), saved.toJson());
           expect(restored.defaultMode, mode);
-          expect(restored.note, c.remarks);
+          expect(restored.note, c.displayRemarks);
           final key = timetableCourseSyncKey(saved);
           values[key] = TimetableSyncValue(
             {...saved.toJson(), 'id': key},

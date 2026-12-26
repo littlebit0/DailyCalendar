@@ -22,7 +22,7 @@ void main() {
         data.courses.where((c) => c.hasSchedulableMeetings),
         hasLength(1497),
       );
-      expect(data.courses.expand((c) => c.meetings), hasLength(33325));
+      expect(data.courses.expand((c) => c.meetings), hasLength(33400));
       for (final id in ['GME4007-01', 'GME3001-01', 'EDU3033-01']) {
         final course = data.courses.singleWhere((c) => c.codeAndSection == id);
         final saved = course.toTimetable(
@@ -41,7 +41,8 @@ void main() {
         final expected = saved.toJson();
         expected['id'] = 'source/${jsonEncode([2026, '2', course.sourceId])}';
         expect(restored.toJson(), expected);
-        expect(restored.note, contains('공시 수업 계획'));
+        expect(restored.note, course.displayRemarks);
+        expect(restored.note, contains('수강대상'));
         final exam = restored.meetings.singleWhere(
           (m) => m.date == (id == 'GME3001-01' ? '2026-10-21' : '2026-10-26'),
         );

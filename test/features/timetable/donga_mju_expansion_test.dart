@@ -196,7 +196,7 @@ void main() {
         for (final c in courses.where((c) => c.meetings.isNotEmpty)) {
           final saved = c.toTimetable(id: c.sourceId, mode: mode);
           expect(saved.isValid, true);
-          expect(saved.note, c.remarks);
+          expect(saved.note, c.displayRemarks);
           expect(saved.professor, c.professor);
           for (final meeting in saved.meetings) {
             expect(saved.modeOn(meeting, meeting.teachingDate!), mode);
