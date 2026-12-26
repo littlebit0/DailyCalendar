@@ -1,0 +1,6 @@
+name: timetable_asset_packer
+description: Drops collection evidence the app never reads when timetable assets are packaged.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
