@@ -231,6 +231,10 @@
 - 로그아웃·초기화·탈퇴 때는 `clearDeviceSecretsAndLogs`가 폴더째 지우고, 실패하면 기존 정리 표시로 다음 시작에 다시 지운다. 이 폴더에 새 종류의 파일을 두면 함께 지워진다.
 - 남은 확인: Windows·Linux·macOS·iOS·Android 실기의 폴더 위치.
 
+## #1553 연동 해지 안내 — 2026-12-25
+
+- 연동을 해지하면 LMS 일정, 대학 설정, 시간표 화면, 템플릿이 같은 계정을 다시 연결할 때까지 숨는다. 계정별로 나누는 자료를 더하거나 빼면 해지 확인 창과 완료 문구, `AcademicFeatureGate`의 안내도 고친다.
+
 ## #1434 PIN 자릿수 다시 읽기 — 2026-12-25
 
 - 잠금 화면은 잠길 때마다 PIN 자릿수를 비우고 다시 읽는다. 읽기 전이나 읽기 실패 때는 자릿수를 모를 때의 지연 확인을 쓴다. 잠기는 순간의 읽기 실패는 화면에 알리지 않는다.
@@ -621,6 +625,11 @@
 - User chose CI-passing e20494b8, excluding unrelated dirty changes. Signed Release AAB at dist/google-play/4.0.0/Daily-4.0.0-code-400.aab; isolated source changes only versionCode360→400, lock unchanged, workflow endpoints preserved. Bundle validation/993payload signatures/API36/min24/nondebug/10ELF64 libraries16KB alignment and bundle alignment pass. No real device/runtime16KB claim.
 - Live Console: uploaded codes350/331/301, local upload key matches current Console SHA256424c0bb7...947029. User-provided certificates.zip deployment certificate Play SHA1=2F:31:F0:38:6F:37:D6:93:4E:10:C2:A3:8D:73:8D:49:98:E1:62:5A; OAuth registration status unverified. Production access blocked:9opted-in vs12/14consecutive days. FGS declaration incomplete; existing data safety covers name/email/calendar but not new analytics/performance categories. Policy publicURL works but baseline3.5.0/LMS disclosure need update. See dist/google-play/4.0.0/submission-checklist.md for concrete draft/remaining acceptance.
 - No upload/declaration saving/submission/publication/OAuth changes/installation/launch/commit/push. University work remains STOPPED. Browser initial tab download wait stalled; fresh same-browser tab restored read access. SDK/JDK existing, no global settings or license acceptance changes.
+
+## #1378 쓰지 않는 앱 코드 정리 — 2026-12-25
+
+부르는 곳이 없던 앱 코드와 온보딩 이미지 6장을 지웠습니다. 이미지가 다시 필요하면 Git 기록에서 꺼냅니다.
+`installationPrepared`는 PR 1626이 고치는 중이라 두었습니다.
 
 ## #1571 전북대 빈 강의실 ':' — 2026-12-25
 

@@ -482,7 +482,6 @@ const Map<String, Map<String, String>> _translations = {
     '필터 닫기': 'Close filters',
     '강의 상세 닫기': 'Close course details',
     '강의를 추가하지 못했어요. 다시 시도해 주세요.': 'Could not add the course. Please try again.',
-    '추가 미리보기': 'Course preview',
     '겹치는 강의 제외': 'Hide conflicting courses',
     '시간 겹침': 'Time conflict',
     '시간표 관리': 'Manage timetable',
@@ -667,7 +666,6 @@ const Map<String, Map<String, String>> _translations = {
     '단축어 앱에서 Daily의 Signal App Shortcut이 등록됐는지 확인할 수 있어요.':
         'You can check that the Daily Signal App Shortcut is added in the Shortcuts app.',
     '단축어 앱에서 확인': 'Check in Shortcuts',
-    '일정을 놓을 날짜': 'Drop on a date',
     '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
         'Add the Signal shortcut to use Daily commands with Siri.',
     '시그널 단축어 추가 화면을 열지 못했어요.': 'Could not open the Add Signal Shortcut screen.',
@@ -1369,8 +1367,12 @@ const Map<String, Map<String, String>> _translations = {
     'Daily의 AI 기능이 준비됐는지 확인해요.': 'Check the readiness of Daily AI features.',
     'Google Drive AppData의 일정과 설정을 이 기기로 복원할까요? 이 기기의 더 최신이거나 아직 백업되지 않은 변경은 유지돼요.':
         'Restore events and settings from Google Drive AppData to this device? Newer or not-yet-backed-up changes on this device will be kept.',
-    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
-        'Disconnect the Google account? You can keep or delete the Google Drive AppData backup. Local events and settings will remain.',
+    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.':
+        'Disconnect the Google account? You can keep or delete the Google Drive AppData backup.',
+    '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.':
+        'Events from your school LMS, your university settings, the timetable screen and event templates stay hidden until you connect the same account again. They are not deleted.',
+    '이 기기에 보관 중인 시간표가 있어요. 전에 연결한 Google 계정을 다시 연결하면 보여요.':
+        'A timetable is kept on this device. Connect the Google account you used before to see it again.',
     'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
         'Google access is used for backup and sync in the app-only Drive storage, the contact address of bug reports, and the account check of error reports. Daily does not read or modify regular Drive files.',
     'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
@@ -1948,7 +1950,6 @@ const Map<String, Map<String, String>> _translations = {
     '필터 닫기': 'フィルターを閉じる',
     '강의 상세 닫기': '授業の詳細を閉じる',
     '강의를 추가하지 못했어요. 다시 시도해 주세요.': '授業を追加できませんでした。もう一度お試しください。',
-    '추가 미리보기': '追加プレビュー',
     '겹치는 강의 제외': '重複する授業を除外',
     '시간 겹침': '時間の重複',
     '시간표 관리': '時間割の管理',
@@ -2107,7 +2108,6 @@ const Map<String, Map<String, String>> _translations = {
     '단축어 앱에서 Daily의 Signal App Shortcut이 등록됐는지 확인할 수 있어요.':
         'ショートカットAppで、DailyのSignal App Shortcutが登録されているか確認できます。',
     '단축어 앱에서 확인': 'ショートカットAppで確認',
-    '일정을 놓을 날짜': '移動先の日付',
     '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
         'Signalショートカットを追加して、SiriからDailyの操作を使います。',
     '시그널 단축어 추가 화면을 열지 못했어요.': 'Signalショートカットの追加画面を開けませんでした。',
@@ -2749,8 +2749,12 @@ const Map<String, Map<String, String>> _translations = {
     'Daily의 AI 기능이 준비됐는지 확인해요.': 'DailyのAI機能の準備状況を確認します。',
     'Google Drive AppData의 일정과 설정을 이 기기로 복원할까요? 이 기기의 더 최신이거나 아직 백업되지 않은 변경은 유지돼요.':
         'Google Drive AppDataの予定と設定をこのデバイスに復元しますか？このデバイス上の新しい変更や未バックアップの変更は保持されます。',
-    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
-        'Googleアカウントの連携を解除しますか？Google Drive AppDataのバックアップは保持または削除できます。ローカルの予定と設定は保持されます。',
+    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.':
+        'Googleアカウントの連携を解除しますか？Google Drive AppDataのバックアップは保持または削除できます。',
+    '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.':
+        '学校のLMSから取り込んだ予定、大学の設定、時間割の画面、予定テンプレートは、同じアカウントをもう一度連携するまで表示されません。削除はされません。',
+    '이 기기에 보관 중인 시간표가 있어요. 전에 연결한 Google 계정을 다시 연결하면 보여요.':
+        'このデバイスに時間割が保管されています。以前連携していたGoogleアカウントをもう一度連携すると表示されます。',
     'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
         'Google連携は、アプリ専用のDrive保存領域でのバックアップと同期、不具合報告の連絡先、エラー報告のアカウント確認に使います。通常のDriveファイルは読み取りも変更もしません。',
     'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
@@ -3281,7 +3285,6 @@ const Map<String, Map<String, String>> _translations = {
     '필터 닫기': '關閉篩選',
     '강의 상세 닫기': '關閉課程詳情',
     '강의를 추가하지 못했어요. 다시 시도해 주세요.': '無法新增課程，請再試一次。',
-    '추가 미리보기': '新增預覽',
     '겹치는 강의 제외': '排除時間重疊課程',
     '시간 겹침': '時間重疊',
     '시간표 관리': '管理課表',
@@ -3435,7 +3438,6 @@ const Map<String, Map<String, String>> _translations = {
     '단축어 앱에서 Daily의 Signal App Shortcut이 등록됐는지 확인할 수 있어요.':
         '你可以在「捷徑」App 中確認 Daily 的 Signal App Shortcut 是否已加入。',
     '단축어 앱에서 확인': '在捷徑 App 中確認',
-    '일정을 놓을 날짜': '拖放至日期',
     '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
         '加入 Signal 捷徑，以便透過 Siri 使用 Daily 指令。',
     '시그널 단축어 추가 화면을 열지 못했어요.': '無法開啟「加入 Signal 捷徑」畫面。',
@@ -4055,8 +4057,12 @@ const Map<String, Map<String, String>> _translations = {
     'Daily의 AI 기능이 준비됐는지 확인해요.': '查看 Daily AI 功能的準備狀態。',
     'Google Drive AppData의 일정과 설정을 이 기기로 복원할까요? 이 기기의 더 최신이거나 아직 백업되지 않은 변경은 유지돼요.':
         '要將 Google Drive AppData 中的行程與設定還原到此裝置嗎？此裝置上較新的變更或尚未備份的變更會保留。',
-    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
-        '要中斷 Google 帳號連結嗎？您可以保留或一併刪除 Google Drive AppData 備份。本機行程與設定會保留。',
+    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.':
+        '要中斷 Google 帳號連結嗎？您可以保留或一併刪除 Google Drive AppData 備份。',
+    '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.':
+        '從學校 LMS 匯入的行程、大學設定、課表畫面和行程範本，在重新連結同一個帳號之前不會顯示，但不會被刪除。',
+    '이 기기에 보관 중인 시간표가 있어요. 전에 연결한 Google 계정을 다시 연결하면 보여요.':
+        '此裝置上保留著課表。重新連結之前使用的 Google 帳號就會顯示。',
     'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
         'Google 連結用於 App 專用 Drive 儲存空間的備份與同步、問題回報的聯絡方式，以及錯誤回報的帳號確認，不會讀取或修改一般 Drive 檔案。',
     'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
