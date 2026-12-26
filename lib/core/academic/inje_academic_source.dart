@@ -46,36 +46,43 @@ class InjeAcademicSource implements AcademicSource {
       'INJE',
     );
     final events = <AcademicEvent>[];
-    for (final row in doc.querySelectorAll('.eventList li')) {
-      final title = row.querySelector('.titleTxt')?.text;
-      final dates = RegExp(
-        r'(\d{2})\.\s*(\d{2})\.',
-      ).allMatches(row.querySelector('.dateTxt')?.text ?? '').toList();
-      if (title == null || dates.isEmpty || dates.length > 2) {
-        throw const FormatException('Invalid INJE event');
+    for (final card in doc.querySelectorAll('.monthCard')) {
+      final month = int.parse(
+        RegExp(r'\d+').firstMatch(card.querySelector('.monthNum')!.text)![0]!,
+      );
+      for (final row in card.querySelectorAll('.eventList li')) {
+        final title = row.querySelector('.titleTxt')?.text;
+        final dates = RegExp(
+          r'(\d{2})\.\s*(\d{2})\.',
+        ).allMatches(row.querySelector('.dateTxt')?.text ?? '').toList();
+        if (title == null || dates.isEmpty || dates.length > 2) {
+          throw const FormatException('Invalid INJE event');
+        }
+        final startMonth = int.parse(dates.first[1]!);
+        final lastMonth = int.parse(dates.last[1]!);
+        final start = _date(
+          academicRangeStartYear(year, month, startMonth, lastMonth),
+          startMonth,
+          int.parse(dates.first[2]!),
+        );
+        final last = _date(
+          academicRangeEndYear(start, lastMonth),
+          lastMonth,
+          int.parse(dates.last[2]!),
+        );
+        events.add(
+          _event(
+            title,
+            start,
+            last,
+            Uri.https('www.inje.ac.kr', '/kor/setRoute/B_Page.asp', {
+              'pCode': 'IF010010000',
+              'viewType': 'vy',
+              'setYear': '$year',
+            }),
+          ),
+        );
       }
-      final start = _date(
-        year,
-        int.parse(dates.first[1]!),
-        int.parse(dates.first[2]!),
-      );
-      final last = _date(
-        year,
-        int.parse(dates.last[1]!),
-        int.parse(dates.last[2]!),
-      );
-      events.add(
-        _event(
-          title,
-          start,
-          last,
-          Uri.https('www.inje.ac.kr', '/kor/setRoute/B_Page.asp', {
-            'pCode': 'IF010010000',
-            'viewType': 'vy',
-            'setYear': '$year',
-          }),
-        ),
-      );
     }
     return _finish(events, year);
   }
