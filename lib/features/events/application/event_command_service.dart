@@ -437,13 +437,19 @@ class EventCommandService {
       clearOccurrenceId: true,
     );
     _requireWritable();
-    await _repository.mergeRestoredEventsAtomically(
+    var staged = false;
+    Future<void> commit() => _repository.mergeRestoredEventsAtomically(
       [occurrence, placeholder],
       resolve: (latest, incoming) {
         _requireWritable();
         if (incoming.id == occurrence.id) {
+          if (latest != null && latest.isDeleted && _isCurrentOwner(latest)) {
+            // Moving the last occurrences away deletes the series (#1347), so
+            // a retry finds it deleted; the detached row resolves it below.
+            source = savedSource = latest;
+            return latest;
+          }
           if (latest == null ||
-              latest.isDeleted ||
               !calendarEventCanMove(latest) ||
               !_isCurrentOwner(latest) ||
               !latest.recurrence.isRepeating) {
@@ -460,31 +466,38 @@ class EventCommandService {
             occurrence.startAt.month,
             occurrence.startAt.day,
           );
+          final excluded = {...latest.recurrence.excludedDates, day}.toList()
+            ..sort();
           final goesOn = draft?.recurrence.isRepeating ?? true;
-          final rule = scope == RecurringMoveScope.onlyThis
-              ? latest.recurrence.copyWith(
-                  excludedDates: {
-                    ...latest.recurrence.excludedDates,
-                    day,
-                  }.toList()..sort(),
+          // The excluded day hides nothing after the end. It tells the sync
+          // that a new series went on from here; a deletion or an edit to a
+          // single event leaves no such day.
+          final marked = scope == RecurringMoveScope.onlyThis || goesOn
+              ? latest.copyWith(
+                  recurrence: latest.recurrence.copyWith(
+                    excludedDates: excluded,
+                  ),
                 )
-              : latest.recurrence.copyWith(
-                  until: DateTime(day.year, day.month, day.day - 1),
-                  clearCount: true,
-                  // Hides nothing after the end. It tells the sync that a new
-                  // series went on from here; a deletion or an edit to a single
-                  // event leaves no such day.
-                  excludedDates: {
-                    ...latest.recurrence.excludedDates,
-                    if (goesOn) day,
-                  }.toList()..sort(),
-                );
-          savedSource = latest.copyWith(
-            recurrence: rule,
-            updatedAt: now,
-            syncStatus: 'pending',
-          );
-          return savedSource!;
+              : latest;
+          final kept = scope == RecurringMoveScope.onlyThis
+              ? marked
+              : recurringSeriesBefore(marked, occurrence.startAt);
+          if (kept == null && !staged) {
+            // Changed since it was read below; its cleanup is not journaled.
+            throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+          }
+          // The tombstone has the end as well: the sync tells by it that a new
+          // event took the place of the series.
+          return savedSource = kept == null
+              ? endingRecurringSeriesBefore(
+                  marked,
+                  occurrence.startAt,
+                ).copyWith(
+                  deletedAt: now,
+                  updatedAt: now,
+                  syncStatus: 'pending_delete',
+                )
+              : kept.copyWith(updatedAt: now, syncStatus: 'pending');
         }
         if (latest != null) {
           if (available ||
@@ -536,12 +549,48 @@ class EventCommandService {
         return moved!;
       },
     );
+    final stored = scope == RecurringMoveScope.future
+        ? await _repository.findById(occurrence.id)
+        : null;
+    if (stored != null &&
+        !stored.isDeleted &&
+        stored.recurrence.isRepeating &&
+        _isCurrentOwner(stored) &&
+        recurringSeriesBefore(stored, occurrence.startAt) == null) {
+      // The series goes away. Journal its cleanup before the write, serialized
+      // with replay, as delete does.
+      await _serializeRecurringEffects(() async {
+        await _settingsRepository.stageEventFollowUp(
+          stored.id,
+          _uuid.v4(),
+          stored.reminderMinutesBeforeList,
+        );
+        staged = true;
+        await commit();
+      });
+    } else {
+      await commit();
+    }
     // All local writes have committed. Attempt independent effects even when one
     // fails; pending DB rows remain available to the normal sync/startup recovery.
-    return _finishRecurringChange(
-      [savedSource!, moved!],
+    final sourceDeleted = savedSource!.isDeleted;
+    var cleaned = true;
+    if (sourceDeleted) {
+      // The same recoverable cleanup as delete: reminder, alarm, tombstone.
+      try {
+        cleaned = await retryPendingFollowUps();
+      } on Object {
+        cleaned = false;
+      }
+    }
+    final result = await _finishRecurringChange(
+      [if (!sourceDeleted) savedSource!, moved!],
       moved!,
       previous: source,
+    );
+    return RecurringMoveResult(
+      result.event,
+      followUpFailed: result.followUpFailed || !cleaned,
     );
   }
 
