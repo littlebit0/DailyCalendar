@@ -244,6 +244,43 @@ void main() {
       });
     }
 
+    for (final MapEntry(key: order, value: sync) in orders.entries) {
+      test(
+        "A makes it a single event, then B edits the memo, $order",
+        () async {
+          await editFuture(a, 7, repeats: false);
+          await memo(b);
+          await sync();
+          await expectSettled([a, b], month, ['7 새 회의']);
+          await deleted();
+        },
+      );
+      test("A moves the first '이 일정만' and deletes the rest, then B edits the "
+          'memo, $order', () async {
+        await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
+        await a.commands.delete('series');
+        await memo(b);
+        await sync();
+        // An ordinary deletion: the later change of B brings the series back.
+        await expectSettled(
+          [a, b],
+          month,
+          ['7 회의', '9 회의', '14 회의', '21 회의', '28 회의'],
+        );
+      });
+    }
+
+    test('a later change on a third device does not bring it back', () async {
+      final c = await SyncDevice.create('C', drive);
+      await c.sync();
+      await editFuture(a, 7, repeats: false);
+      await memo(b);
+      await settle([a, b]);
+      await memo(c);
+      await settle([a, b, c]);
+      await expectSettled([a, b, c], month, ['7 새 회의']);
+    });
+
     test('a series deleted without a new one still comes back', () async {
       await a.commands.delete('series');
       await memo(b);
