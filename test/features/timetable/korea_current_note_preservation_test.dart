@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../support/filled_weekdays.dart';
 import '../../support/source_fixture.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:daily/features/timetable/data/timetable_sync_document.dart';
@@ -41,13 +42,15 @@ void main() {
                 as Map<String, dynamic>;
         final old = {for (final c in source['courses']) c['sourceId']: c};
         final model = UniversityDataset.fromJson(raw);
-        for (final row in raw['courses']) {
+        for (final asset in raw['courses']) {
+          final row = Map<String, dynamic>.from(asset as Map);
           final before = applyKoreaRecheck(
             Map<String, dynamic>.from(old[row['sourceId']] as Map),
           );
           if (before['metadata']?.containsKey('researchOnly') == true) {
             before['metadata']['researchOnly'] = false;
           }
+          undoFilledWeekdays(row, before);
           final record = changes[row['sourceId']];
           if (record == null) {
             expect(row, before);
@@ -59,7 +62,7 @@ void main() {
             row['remarks'],
             koreaFixRemark(record['correctedRemarks'] as String),
           );
-          final restored = Map<String, dynamic>.from(row as Map);
+          final restored = Map<String, dynamic>.from(row);
           restored['remarks'] = koreaFixRemark(
             restored.remove('previousResearchRemarks') as String,
           );

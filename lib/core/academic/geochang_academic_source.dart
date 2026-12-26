@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'academic_source.dart';
 
 /// Changwon's Geochang campus publishes its own academic administration dates.
-class GeochangAcademicSource implements AcademicSource {
+class GeochangAcademicSource implements SupplementedAcademicSource {
   GeochangAcademicSource({http.Client? client})
     : _client = client ?? http.Client();
   final http.Client _client;
@@ -18,6 +18,8 @@ class GeochangAcademicSource implements AcademicSource {
   @override
   Uri get website =>
       Uri.https('www.gc.ac.kr', '/CW0301/101014.asp', {'mi': '101014'});
+  @override
+  bool supplementMissing = false;
   @override
   void close() => _client.close();
 
@@ -40,6 +42,7 @@ class GeochangAcademicSource implements AcademicSource {
 
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
+    supplementMissing = false;
     final events = parseAnnual(await _read(website), year, website.toString());
     final home = await _read(_home);
     for (final (month, link) in selectHomeMonths(home, year).indexed) {
@@ -47,14 +50,19 @@ class GeochangAcademicSource implements AcademicSource {
         parseHomeMonth(await _read(link), year, month + 1, link.toString()),
       );
     }
-    final search = await _read(
-      _board,
-      form: {'select1': 'title', 's_text': '계절'},
-    );
-    final notice = selectPreviousWinter(search, year - 1);
-    events.add(
-      parsePreviousWinter(await _read(notice), year - 1, notice.toString()),
-    );
+    try {
+      final search = await _read(
+        _board,
+        form: {'select1': 'title', 's_text': '계절'},
+      );
+      final notice = selectPreviousWinter(search, year - 1);
+      events.add(
+        parsePreviousWinter(await _read(notice), year - 1, notice.toString()),
+      );
+    } on Exception {
+      // The notice only adds last winter's session to the calendar itself.
+      supplementMissing = true;
+    }
     final unique = <String, AcademicEvent>{};
     for (final event in events) {
       if (event.start.isBefore(DateTime(year + 1)) &&
@@ -69,15 +77,10 @@ class GeochangAcademicSource implements AcademicSource {
   static String _clean(String value) =>
       value.replaceAll(RegExp(r'\s+'), ' ').trim();
   static DateTime _date(int year, int month, int day) {
-    final value = DateTime(year, month, day);
-    if (year < 1900 ||
-        year > 9999 ||
-        value.year != year ||
-        value.month != month ||
-        value.day != day) {
+    if (year < 1900 || year > 9999) {
       throw const FormatException('Invalid Geochang date');
     }
-    return value;
+    return academicDate(year, month, day);
   }
 
   static AcademicEvent _event(

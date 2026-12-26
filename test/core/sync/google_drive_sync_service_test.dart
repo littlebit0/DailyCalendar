@@ -3051,10 +3051,18 @@ void main() {
         throwsA(isA<GoogleDriveSyncException>()),
       );
       await service.checkForRemoteChangesNow();
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      // The status is saved after the upload, so wait for both. A stalled
+      // machine only makes this take longer; it ends as soon as both are true.
+      Future<String?> status() async =>
+          (await repository.findById(pending.id))?.syncStatus;
+      final waited = Stopwatch()..start();
+      while ((uploadAttempts < 2 || await status() != 'synced') &&
+          waited.elapsed < const Duration(seconds: 2)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
 
       expect(uploadAttempts, 2);
-      expect((await repository.findById(pending.id))?.syncStatus, 'synced');
+      expect(await status(), 'synced');
     },
   );
 

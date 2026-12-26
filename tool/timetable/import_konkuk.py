@@ -13,6 +13,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 # 정규학기 교시별 시간 (start, end) in minutes.
@@ -190,7 +194,7 @@ def main():
             'courses': courses,
         }
         path = args.output / f'konkuk-{campus}-2026-2.json'
-        path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        write_asset(path, document)
         counts = {}
         for c in courses:
             counts[c['scheduleStatus']] = counts.get(c['scheduleStatus'], 0) + 1

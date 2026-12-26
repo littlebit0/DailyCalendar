@@ -25,6 +25,10 @@ import datetime as dt
 import json
 import re
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 F = 'assets/timetable/kwangwoon-unknown-2026-2.json'
 SLOT = {0: (480, 540), 1: (540, 630), 2: (630, 720), 3: (720, 810), 4: (810, 900),
@@ -89,8 +93,7 @@ def convert(c):
 
 
 def main():
-    raw = open(F, encoding='utf-8').read()
-    d = json.loads(raw)
+    d = json.loads(open(F, encoding='utf-8').read())
     stats = collections.Counter()
     unresolved = {}
     for c in d['courses']:
@@ -122,8 +125,7 @@ def main():
     stats['unresolved'] = len(unresolved)
     print(dict(stats), collections.Counter(re.sub(r'\d+', 'N', v) for v in unresolved.values()))
     if '--write' in sys.argv:
-        end = raw[len(raw.rstrip('\n')):]
-        open(F, 'w', encoding='utf-8').write(json.dumps(d, ensure_ascii=False, separators=(',', ':')) + end)
+        write_asset(F, d)
 
 
 if __name__ == '__main__':

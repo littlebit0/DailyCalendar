@@ -84,6 +84,30 @@ struct WidgetTimelinePlanTest {
       assert(loaded.remainingEvents(at: at(19, hour)).map { $0.id } == ["due"])
     }
     assert(loaded.remainingEvents(at: at(20, 0)).isEmpty)
+
+    // #1421: what the Lock Screen widgets list.
+    var done = event("done", at(18, 21), at(18, 21, 30)); done["completed"] = true
+    let open = event("open", at(18, 22), at(18, 23))
+    var party = event("party", at(18, 20), at(19, 2)); party["displayEndAt"] = ms(at(19, 0))
+    var shift = event("shift", at(18, 20), at(19, 2)); shift["displayEndAt"] = ms(at(20, 0))
+    var deadline = event("deadline", at(19, 0), at(19, 0)); deadline["displayEndAt"] = ms(at(20, 0))
+    var lock = stored
+    lock["scheduleEvents"] = [party, shift, done, open, deadline]
+    let snapshot = try JSONDecoder().decode(
+      DailyWidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: lock))
+    func ids(_ events: [DailyWidgetEvent]) -> [String] { events.map { $0.id } }
+    assert(ids(snapshot.remainingEvents(at: at(18, 20, 30))) == ["party", "shift", "open", "done"])
+    assert(ids(snapshot.openEvents(at: at(18, 20, 30))) == ["party", "shift", "open"])
+    // "party" is not shown on the following day.
+    assert(ids(snapshot.events(on: at(19, 1))) == ["shift", "deadline"])
+    // #1418: due at 00:00, the deadline stays listed on its due day.
+    assert(ids(snapshot.remainingEvents(at: at(19, 1))) == ["shift", "deadline"])
+    // Snapshots of older versions carry no displayEndAt.
+    party["displayEndAt"] = nil
+    lock["scheduleEvents"] = [party, done]
+    let old = try JSONDecoder().decode(
+      DailyWidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: lock))
+    assert(ids(old.remainingEvents(at: at(19, 1))) == ["party"])
     print("widget timeline plan checks passed")
   }
 }
