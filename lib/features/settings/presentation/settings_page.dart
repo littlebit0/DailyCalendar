@@ -681,10 +681,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const Divider(height: 1),
                       _TimeFormatTile(
                         use24HourTime: settings.use24HourTime,
-                        onChanged: (value) => _saveSetting(
-                          settings.copyWith(use24HourTime: value),
-                          changedFrom: settings,
-                        ),
+                        onChanged: (value) async {
+                          if (!await _saveSetting(
+                            settings.copyWith(use24HourTime: value),
+                            changedFrom: settings,
+                          )) {
+                            return;
+                          }
+                          if (!settings.morningBriefingEnabled) return;
+                          // Scheduled briefings already hold the old times.
+                          final notifications = ref.read(
+                            notificationServiceProvider,
+                          );
+                          await _applyMorningBriefing(
+                            () => notifications.scheduleMorningBriefing(
+                              hour: settings.morningBriefingHour,
+                              minute: settings.morningBriefingMinute,
+                            ),
+                          );
+                        },
                       ),
                       const Divider(height: 1),
                       _AnimatedSettingsSwitchListTile(
@@ -4506,7 +4521,7 @@ class _TimeFormatTile extends StatelessWidget {
     return _ResponsiveSettingsControlRow(
       icon: Icons.access_time_outlined,
       title: context.tr('시간 표시 방식'),
-      description: context.tr('시간 선택 화면의 기본 표시 방식을 정해요.'),
+      description: context.tr('달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.'),
       controlWidth: 116,
       optionCount: 2,
       control: _ThreeWayCapsule<bool>(
