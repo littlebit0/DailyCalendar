@@ -121,7 +121,8 @@ class KnuAcademicSource implements AcademicSource {
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete KNU annual calendar');
     }
-    return events..sort((a, b) => a.start.compareTo(b.start));
+    return withoutRepeatedRows(events)
+      ..sort((a, b) => a.start.compareTo(b.start));
   }
 
   static String _title(String text, RegExp singleDate) {
@@ -135,11 +136,7 @@ class KnuAcademicSource implements AcademicSource {
   }
 
   static DateTime _date(int year, int month, int day) {
-    final date = DateTime(year, month, day);
-    if (date.year != year || date.month != month || date.day != day) {
-      throw const FormatException('Invalid KNU calendar date');
-    }
-    return date;
+    return academicDate(year, month, day);
   }
 
   @override
