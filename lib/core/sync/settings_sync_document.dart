@@ -97,7 +97,12 @@ class SettingsSyncDocument {
     final updated = Map<String, SettingsSyncValue>.from(fields);
     for (final key in {...old.keys, ...next.keys}) {
       if (canonicalSyncJson(old[key]) == canonicalSyncJson(next[key])) continue;
-      updated[key] = SettingsSyncValue(next[key], changedAt.toUtc(), deviceId);
+      final known = fields[key]?.changedAt;
+      updated[key] = SettingsSyncValue(
+        next[key],
+        (known == null ? changedAt : laterChange(known, changedAt)).toUtc(),
+        deviceId,
+      );
     }
     return SettingsSyncDocument(updated);
   }
