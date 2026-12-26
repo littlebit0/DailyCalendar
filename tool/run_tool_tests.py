@@ -75,6 +75,7 @@ IMPORT_SUITES = [
     "test_tuk_import",
     "test_ulsan_view",
     "test_uos_import",
+    "test_yongin_import",
 ]
 
 # Per-university held-course period checks, found by name so that each
@@ -109,15 +110,14 @@ SUITES = POLICY_SUITES + IMPORT_SUITES + WIDGET_SUITES + APPLE_SHARED_SUITES + A
 # entry (and add the suite above) once its input is available in CI. Tests in
 # other languages are listed by file name.
 EXCLUDED = {
-    "test_kangwon_research_import": "reads work/university-research, which is not in the repository (#939)",
-    "test_knu_import": "reads work/university-research, which is not in the repository (#939)",
-    "test_yongin_import": "needs the pdfplumber package, which CI does not install",
     "event_completion_raster_test.dart": "manual audit with real macOS fonts, see docs/ISSUE_81_COMPLETION_CONTRAST.md",
     "wallpaper_model_test.swift": "to be connected with RunnerTests (#1423)",
 }
 
 # Tests that may skip in CI, with the reason.
 ALLOWED_SKIPS = {
+    # Needs the pdfplumber package, which CI does not install.
+    "test_yongin_import.YonginImportTest.test_actual_pdf_room_text_survives_missing_grid_segments",
     # Needs a built app passed in DAILY_WALLPAPER_BUILT_APP.
     "test_wallpaper_shortcut.WallpaperShortcutTests.test_compiled_intents_match_workflow_and_include_signed_file",
 }

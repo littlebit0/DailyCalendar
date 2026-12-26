@@ -23,14 +23,18 @@ class EventCommandHarness {
     );
   }
 
-  static Future<EventCommandHarness> create() async {
+  static Future<EventCommandHarness> create({
+    SettingsRepository Function(SharedPreferences preferences)? settings,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(database.close);
+    final preferences = await SharedPreferences.getInstance();
     return EventCommandHarness._(
       database,
       DriftEventRepository(database),
-      SettingsRepository(preferences: await SharedPreferences.getInstance()),
+      settings?.call(preferences) ??
+          SettingsRepository(preferences: preferences),
     );
   }
 
