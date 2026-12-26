@@ -47,21 +47,61 @@ CalendarEvent? recurringSeriesWithout(
 bool _hasOccurrence(CalendarEvent series) {
   final rule = series.recurrence;
   if (rule.count == null && rule.until == null) return true;
-  // One date more than there are exclusions settles it, however long the
-  // series is.
-  final enough = rule.excludedDates.length + 1;
+  return _firstOccurrences(series, 1).isNotEmpty;
+}
+
+/// At least the first [wanted] occurrences of [series], fewer when it has
+/// fewer.
+List<CalendarEvent> _firstOccurrences(CalendarEvent series, int wanted) {
+  final rule = series.recurrence;
+  // Every exclusion hides at most one date, so this many settle it however
+  // long the series is.
+  final enough = rule.excludedDates.length + wanted;
   final first = rule.count != null && rule.count! <= enough
       ? series
       : series.copyWith(recurrence: rule.copyWith(count: enough));
   final expander = RecurrenceExpander();
   const instant = Duration(microseconds: 1);
-  return expander
-      .expand(
-        first,
-        first.startAt.subtract(instant),
-        expander.lastPlannedEnd(first).add(instant),
-      )
-      .isNotEmpty;
+  return expander.expand(
+    first,
+    first.startAt.subtract(instant),
+    expander.lastPlannedEnd(first).add(instant),
+  );
+}
+
+/// Splits [moved], the later part of [source], when it would start on a day
+/// without the time [source] repeats at: that day becomes a single event at the
+/// time shown, and the series goes on from its next occurrence at the usual
+/// time (#1504). Null when it needs no split, or when no occurrence follows.
+({CalendarEvent single, CalendarEvent series})? splitShiftedStart(
+  CalendarEvent moved, {
+  required CalendarEvent source,
+  required DateTime occurrenceStart,
+  required DateTime targetStart,
+}) {
+  if (moved.allDay ||
+      !moved.recurrence.isRepeating ||
+      !sameTimeOfDay(targetStart, occurrenceStart) ||
+      sameTimeOfDay(moved.startAt, source.startAt)) {
+    return null;
+  }
+  final next = _firstOccurrences(moved, 2)
+      .where((occurrence) => occurrence.startAt.isAfter(moved.startAt))
+      .firstOrNull;
+  if (next == null) return null;
+  final start = dateAtTimeOf(next.startAt, source.startAt);
+  return (
+    single: moved.copyWith(recurrence: const RecurrenceRule()),
+    series: moved.copyWith(
+      startAt: start,
+      endAt: calendarEventEndForStart(moved, start),
+      recurrence: recurrenceRuleForMovedFuture(
+        base: moved,
+        occurrence: next,
+        targetDate: next.startAt,
+      ),
+    ),
+  );
 }
 
 /// Splits [edited] when it makes the completed single event [latest] repeat:
@@ -124,18 +164,15 @@ CalendarEvent applyRecurringEventDraft({
   // A series that stops repeating becomes one event on the edited date: its
   // first date may already be completed or deleted, and the exclusions that
   // hide it end with the rule (#1582).
-  if (scope == RecurringEditScope.all &&
+  if (scope != RecurringEditScope.onlyThis &&
       frequency != RecurrenceFrequency.none) {
-    final day = shiftCalendarDateByDays(latest.startAt, delta);
-    start = DateTime(
-      day.year,
-      day.month,
-      day.day,
-      draft.startAt.hour,
-      draft.startAt.minute,
-      draft.startAt.second,
-      draft.startAt.millisecond,
-      draft.startAt.microsecond,
+    start = seriesStartOn(
+      scope == RecurringEditScope.all
+          ? shiftCalendarDateByDays(latest.startAt, delta)
+          : draft.startAt,
+      latest,
+      occurrenceStart: occurrence.startAt,
+      targetStart: draft.startAt,
     );
   }
   final inherited = scope == RecurringEditScope.future

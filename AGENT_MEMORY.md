@@ -999,6 +999,11 @@
 - '이 일정만' 삭제·완료·이동·수정은 `recurringSeriesWithout`를 써요(#1501). null이면 남은 회차가 없다는 뜻이고, 원본을 삭제해야 해요. '이후 일정'의 `recurringSeriesBefore`와 같은 판단을 써요.
 - 원본이 삭제됐거나 행이 정리된 뒤에도 따로 저장한 회차의 완료는 바꿀 수 있어요. Siri(Swift)도 같은 규칙이고, 예전에 생긴 빈 원본은 정리하지 않았어요.
 
+## #1504 서머타임으로 밀려 보이는 회차를 고쳐도 반복 일정의 시각을 유지 — 2026-12-25
+
+- 반복 일정의 '전체'·'이후' 수정과 이동은 화면의 시각이 연 회차와 같으면 원본의 시각을 유지해요(`seriesStartOn`, #1504). 서머타임으로 밀린 회차에서 '이후 일정'을 고치면 `splitShiftedStart`가 그날을 단일 일정으로, 다음 회차부터 새 반복으로 저장해요(이슈의 권장안).
+- `recurring_dst_time_test.dart`는 CI의 America/New_York 목록에도 있어요.
+
 ## University expansion — STOPPED by user 2026-10-12; suspension/issue/Mac update COMPLETE
 
 - Latest user cancels continued expansion and requests incomplete/unprocessed university capabilities temporarily unsupported, one GitHub resumption issue, and canonical Mac test update. No new collection/retries; A/B/C stopped and saved packets. Preserve stored schedules/events, academic profiles, raw sources and huge unrelated dirty diff. No LMS expansion or app launch. The separately authorized 4.0.0 release is tracked above.

@@ -483,6 +483,7 @@ class EventCommandService {
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
     CalendarEvent? moved;
+    CalendarEvent? rest;
     bool available = false;
     _requireWritable();
     // Chosen and used in one transaction, and stable across retries: once the
@@ -568,7 +569,14 @@ class EventCommandService {
           final edited = draft == null
               ? shiftCalendarEventToStart(
                   currentOccurrence,
-                  targetStart,
+                  scope == RecurringMoveScope.onlyThis
+                      ? targetStart
+                      : seriesStartOn(
+                          targetStart,
+                          source!,
+                          occurrenceStart: occurrence.startAt,
+                          targetStart: targetStart,
+                        ),
                 ).copyWith(recurrence: rule)
               : applyRecurringEventDraft(
                   latest: source!,
@@ -578,7 +586,16 @@ class EventCommandService {
                       ? RecurringEditScope.onlyThis
                       : RecurringEditScope.future,
                 );
-          moved = edited
+          final split = scope == RecurringMoveScope.onlyThis
+              ? null
+              : splitShiftedStart(
+                  edited,
+                  source: source!,
+                  occurrenceStart: occurrence.startAt,
+                  targetStart: targetStart,
+                );
+          rest = split?.series;
+          moved = (split?.single ?? edited)
               .copyWith(
                 id: movedId,
                 clearOccurrenceId: true,
@@ -590,6 +607,30 @@ class EventCommandService {
               .normalizeAllDayBounds();
           return moved!;
         },
+      );
+      final following = rest;
+      if (following == null) return;
+      final id = await _detachedId(
+        'move',
+        occurrence.id,
+        following.startAt,
+        next: true,
+      );
+      await _settingsRepository.stageEventFollowUp(
+        id,
+        _uuid.v4(),
+        following.reminderMinutesBeforeList,
+      );
+      _requireWritable();
+      await _repository.save(
+        following.copyWith(
+          id: id,
+          clearOccurrenceId: true,
+          deviceId: deviceId,
+          createdAt: now,
+          updatedAt: now,
+          syncStatus: 'pending',
+        ),
       );
     });
     return RecurringMoveResult(
