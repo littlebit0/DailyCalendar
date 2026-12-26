@@ -61,13 +61,7 @@ class UtAcademicSource implements AcademicSource {
         throw const FormatException('Invalid UT date');
       }
       final parts = value.split('-').map(int.parse).toList();
-      final result = DateTime(parts[0], parts[1], parts[2]);
-      if (result.year != parts[0] ||
-          result.month != parts[1] ||
-          result.day != parts[2]) {
-        throw const FormatException('Invalid UT date');
-      }
-      return result;
+      return academicDate(parts[0], parts[1], parts[2]);
     }
 
     final events = <AcademicEvent>[];
