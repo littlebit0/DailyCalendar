@@ -18,7 +18,6 @@ String calendarPeriodLabel({
   required MonthNavigationMode navigationMode,
   required String locale,
   required bool weekStartsOnMonday,
-  required bool compactHorizontalYearOnly,
   bool showFullDay = false,
 }) {
   if (showFullDay && viewMode == CalendarViewMode.day) {
@@ -27,9 +26,7 @@ String calendarPeriodLabel({
         : DateFormat.yMMMMEEEEd(locale).format(selectedDate);
   }
   if (navigationMode != MonthNavigationMode.vertical) {
-    return compactHorizontalYearOnly
-        ? DateFormat.y(locale).format(visibleMonth)
-        : DateFormat.yMMMM(locale).format(visibleMonth);
+    return DateFormat.yMMMM(locale).format(visibleMonth);
   }
 
   return switch (viewMode) {

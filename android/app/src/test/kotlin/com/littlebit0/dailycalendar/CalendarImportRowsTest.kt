@@ -73,6 +73,7 @@ class CalendarImportRowsTest {
                     CalendarContract.Events.DTSTART to start,
                     CalendarContract.Events.DURATION to "P7200S",
                     CalendarContract.Events.RRULE to "FREQ=WEEKLY",
+                    CalendarContract.Events.EVENT_TIMEZONE to "America/New_York",
                 ),
                 row(
                     2,
@@ -88,6 +89,7 @@ class CalendarImportRowsTest {
         assertEquals(setOf("1"), events.keys)
         assertEquals(start + 2 * hour, events["1"]!!["endMilliseconds"])
         assertEquals(listOf(start + 7 * day), events["1"]!!["excludedMilliseconds"])
+        assertEquals("America/New_York", events["1"]!!["timeZone"])
     }
 
     @Test fun movedOccurrenceIsExcludedAndImportedOnceAtItsNewTime() {
