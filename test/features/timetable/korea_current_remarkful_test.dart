@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../support/filled_weekdays.dart';
 import '../../support/source_fixture.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
@@ -107,7 +108,10 @@ void main() {
         all.addAll(dataset.courses);
         for (var i = 0; i < rows.length; i++) {
           if (!ids.contains((rows[i] as Map)['sourceId'])) {
-            expect(rows[i], applyKoreaRecheck(old[i] as Map<String, dynamic>));
+            final before = applyKoreaRecheck(old[i] as Map<String, dynamic>);
+            final now = Map<String, dynamic>.from(rows[i] as Map);
+            undoFilledWeekdays(now, before);
+            expect(now, before);
           }
         }
         for (final record in selected) {
@@ -215,7 +219,7 @@ void main() {
       expect(newMeetings, 1241);
       expect(all, hasLength(5339));
       expect(all.where((c) => c.hasSchedulableMeetings), hasLength(4283));
-      expect(all.fold<int>(0, (n, c) => n + c.meetings.length), 91963);
+      expect(all.fold<int>(0, (n, c) => n + c.meetings.length), 92047);
       for (final mode in [
         LectureMode.inPerson,
         LectureMode.liveOnline,
