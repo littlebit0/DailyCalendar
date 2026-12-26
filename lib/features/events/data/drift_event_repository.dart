@@ -442,6 +442,10 @@ class DriftEventRepository
       'DELETE FROM sync_series_bases WHERE id = ?',
       [eventId],
     );
+    await _database.customStatement(
+      'DELETE FROM sync_contested_splits WHERE series_id = ?',
+      [eventId],
+    );
     await (_database.delete(
       _database.eventRecords,
     )..where((table) => table.id.equals(eventId))).go();
@@ -453,6 +457,7 @@ class DriftEventRepository
       await _database.customStatement('DELETE FROM sync_event_deletions');
       await _database.customStatement('DELETE FROM sync_remote_event_files');
       await _database.customStatement('DELETE FROM sync_series_bases');
+      await _database.customStatement('DELETE FROM sync_contested_splits');
       await _database.delete(_database.eventRecords).go();
     });
   }
@@ -713,6 +718,66 @@ class DriftEventRepository
           if (event != null) await saveSeriesBases([event], account);
         }
       });
+
+  @override
+  Future<List<ContestedSplit>> contestedSplits(
+    Iterable<String> detachedIds,
+    String account,
+  ) async {
+    final wanted = detachedIds.toSet();
+    // There are hardly ever any, so all of the account are read.
+    final rows = await _database
+        .customSelect(
+          'SELECT * FROM sync_contested_splits WHERE account = ?',
+          variables: [Variable.withString(account)],
+        )
+        .get();
+    final splits = <ContestedSplit>[];
+    for (final row in rows) {
+      final detachedId = row.read<String>('detached_id');
+      if (!wanted.contains(detachedId)) continue;
+      final ended = EventSchedule.tryFromJson(
+        jsonDecode(row.read<String>('ended')),
+      );
+      final open = EventSchedule.tryFromJson(
+        jsonDecode(row.read<String>('open')),
+      );
+      if (ended == null || open == null) continue;
+      splits.add((
+        seriesId: row.read<String>('series_id'),
+        detachedId: detachedId,
+        createdAt: DateTime.tryParse(
+          row.readNullable<String>('created_at') ?? '',
+        ),
+        ended: ended,
+        open: open,
+      ));
+    }
+    return splits;
+  }
+
+  @override
+  Future<void> saveContestedSplit(ContestedSplit split, String account) =>
+      _database.customStatement(
+        'INSERT OR REPLACE INTO sync_contested_splits '
+        '(detached_id, series_id, account, created_at, ended, open) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        [
+          split.detachedId,
+          split.seriesId,
+          account,
+          split.createdAt?.toUtc().toIso8601String(),
+          jsonEncode(split.ended.toJson()),
+          jsonEncode(split.open.toJson()),
+        ],
+      );
+
+  @override
+  Future<void> removeContestedSplit(String detachedId) =>
+      _database.customStatement(
+        'DELETE FROM sync_contested_splits WHERE detached_id = ?',
+        [detachedId],
+      );
 
   @override
   Future<void> requeueDeletions() =>
