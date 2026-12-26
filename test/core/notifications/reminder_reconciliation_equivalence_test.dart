@@ -42,8 +42,12 @@ class _CountingRepository implements EventRepository {
 
 final _anchor = DateTime.now();
 
+/// Half an hour from now within the hour, so that no reminder (0, 10 or 60
+/// minutes before) comes due between the two reconciliations being compared.
+final _minute = (_anchor.minute + 30) % 60;
+
 DateTime _day(int offset, [int hour = 10]) =>
-    DateTime(_anchor.year, _anchor.month, _anchor.day + offset, hour);
+    DateTime(_anchor.year, _anchor.month, _anchor.day + offset, hour, _minute);
 
 const _rules = [
   RecurrenceRule(frequency: RecurrenceFrequency.daily),
