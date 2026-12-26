@@ -1442,10 +1442,14 @@ class _AppHomeState extends ConsumerState<_AppHome>
           }
         }
       }
+      final briefingUpdated = await _updateBriefingAfterSiri(showFailure);
       await ref.read(calendarWidgetServiceProvider).refresh();
-      await _siriEventChangesChannel.invokeMethod<void>('acknowledgeChanges', {
-        'tokens': changes.map((change) => change.token).toList(),
-      });
+      if (briefingUpdated) {
+        await _siriEventChangesChannel.invokeMethod<void>(
+          'acknowledgeChanges',
+          {'tokens': changes.map((change) => change.token).toList()},
+        );
+      }
       try {
         await ref.read(googleDriveSyncServiceProvider).syncPendingChangesNow();
       } catch (error, stackTrace) {
@@ -1469,6 +1473,30 @@ class _AppHomeState extends ConsumerState<_AppHome>
           ),
         );
       }
+    }
+  }
+
+  /// The briefing's text is written when it is scheduled, so one pass over the
+  /// changes needs one new briefing. False leaves the changes to be read again;
+  /// their Drive sync does not wait for that.
+  Future<bool> _updateBriefingAfterSiri(bool showFailure) async {
+    final settings = ref.read(appSettingsProvider);
+    if (!settings.morningBriefingEnabled) return true;
+    try {
+      await _applyBriefingSettings(settings);
+      return true;
+    } on Object catch (error, stackTrace) {
+      debugPrint('Siri event briefing deferred: $error\n$stackTrace');
+      if (showFailure && mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
+            ),
+          ),
+        );
+      }
+      return false;
     }
   }
 
