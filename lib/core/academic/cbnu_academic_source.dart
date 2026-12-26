@@ -25,9 +25,7 @@ class CbnuAcademicSource implements AcademicSource {
           ),
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-      throw const FormatException('CBNU calendar unavailable');
-    }
+    checkAcademicResponse(response);
     return parse(utf8.decode(response.bodyBytes), year);
   }
 
@@ -68,11 +66,7 @@ class CbnuAcademicSource implements AcademicSource {
         if (match == null) throw const FormatException('Invalid CBNU date');
         final m = int.parse(match[1]!);
         final d = int.parse(match[2]!);
-        final result = DateTime(y, m, d);
-        if (result.year != y || result.month != m || result.day != d) {
-          throw const FormatException('Invalid CBNU date');
-        }
-        return result;
+        return academicDate(y, m, d);
       }
 
       var start = date(range.first, year);

@@ -23,9 +23,7 @@ class KhuAcademicSource implements AcademicSource {
     final response = await _client
         .get(url)
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-      throw const FormatException('KHU calendar unavailable');
-    }
+    checkAcademicResponse(response);
     return utf8.decode(response.bodyBytes);
   }
 
@@ -107,11 +105,7 @@ class KhuAcademicSource implements AcademicSource {
       final y = match[1] == null ? defaultYear : int.parse(match[1]!);
       final m = int.parse(match[2]!);
       final d = int.parse(match[3]!);
-      final result = DateTime(y, m, d);
-      if (result.year != y || result.month != m || result.day != d) {
-        throw const FormatException('Invalid KHU date');
-      }
-      return result;
+      return academicDate(y, m, d);
     }
 
     final first = date(found.first, anchorYear);

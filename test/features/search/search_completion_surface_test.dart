@@ -1,4 +1,5 @@
 import 'package:daily/core/di/app_providers.dart';
+import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/theme/event_completion_style.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
@@ -29,6 +30,7 @@ void main() {
         ProviderScope(
           overrides: [
             eventRepositoryProvider.overrideWithValue(_SearchRepository(event)),
+            appSettingsProvider.overrideWith((_) => AppSettings()),
           ],
           child: MaterialApp(
             theme: ThemeData(brightness: brightness),

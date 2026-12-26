@@ -33,9 +33,7 @@ class ChosunAcademicSource implements AcademicSource {
             },
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('Chosun calendar unavailable');
-      }
+      checkAcademicResponse(response);
       for (final e in parse(utf8.decode(response.bodyBytes), selected)) {
         if (e.start.isBefore(DateTime(year + 1)) &&
             e.end.isAfter(DateTime(year))) {
@@ -61,11 +59,7 @@ class ChosunAcademicSource implements AcademicSource {
     final months = <int>{};
     final events = <AcademicEvent>[];
     DateTime date(int y, int m, int d) {
-      final v = DateTime(y, m, d);
-      if (v.year != y || v.month != m || v.day != d) {
-        throw const FormatException('Invalid Chosun date');
-      }
-      return v;
+      return academicDate(y, m, d);
     }
 
     for (final section in sections) {
