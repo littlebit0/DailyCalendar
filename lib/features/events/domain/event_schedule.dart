@@ -82,6 +82,18 @@ class EventSchedule {
 /// [EventSchedule] of a Drive version, and when that version was made.
 typedef SeriesBase = ({EventSchedule schedule, DateTime changedAt});
 
+/// One occurrence that one device moved with '이후 일정', which [ended] the series
+/// there, and another with '이 일정만', which left it [open]. Both use
+/// [detachedId] for what they made of it. The end was chosen while only the
+/// event created at [createdAt] was here; null when neither was.
+typedef ContestedSplit = ({
+  String seriesId,
+  String detachedId,
+  DateTime? createdAt,
+  EventSchedule ended,
+  EventSchedule open,
+});
+
 /// Device-local store of the last version of each repeating event that this
 /// device and [account]'s Drive had in common. Never uploaded.
 abstract interface class SeriesBaseStore {
@@ -99,4 +111,13 @@ abstract interface class SeriesBaseStore {
   /// Records every synced series without a base, for the first sync after an
   /// app update.
   Future<void> addMissingSeriesBases(String account);
+
+  Future<List<ContestedSplit>> contestedSplits(
+    Iterable<String> detachedIds,
+    String account,
+  );
+
+  Future<void> saveContestedSplit(ContestedSplit split, String account);
+
+  Future<void> removeContestedSplit(String detachedId);
 }

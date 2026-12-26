@@ -39,7 +39,10 @@ later in this document remain the historical 3.5.0 results.
   - when '이 일정만' replaced the series that '이후 일정' had detached at the same
     occurrence, the early end is dropped, so later occurrences stay. Moving or
     editing '이후 일정' therefore also excludes the first detached day; deleting
-    '이후 일정' does not, and its end always stays;
+    '이후 일정' does not, and its end always stays. The two files can arrive in
+    separate syncs, so a device that chose the end before the other's detached
+    event was there remembers it (local table `sync_contested_splits`, schema 16,
+    never uploaded) and chooses again when that event arrives;
   - title, memo, colour and the like still come from the later version.
 - The later version wins as a whole when no agreed schedule is known (before the
   first sync after the update, or after switching accounts), when both sides
