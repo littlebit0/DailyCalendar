@@ -247,6 +247,9 @@ Map<String, String> get debugEnglishSingular => _englishSingular;
 
 const Map<String, Map<String, String>> _translations = {
   'en': {
+    '다른 기기 변경 복원': 'Restored changes from other devices',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        "To keep your events, connect a Google account and back up first, or choose 'Disconnect Apple' instead of signing out.",
     '앱을 열 때 {method}으로 확인해요.': 'When you open the app: {method}',
     '앱을 열 때 {method}로 확인해요.': 'When you open the app: {method}',
     '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.':
@@ -263,7 +266,6 @@ const Map<String, Map<String, String>> _translations = {
     '일정 검색': 'Search events',
     '동기화 실패': 'Sync failed',
     '다른 기기 변경 복원 완료': 'Restored changes from other devices',
-    '다른 기기 변경 복원': 'Restored changes from other devices',
     '읽을 수 없는 {names} 데이터는 건너뛰었어요': 'Skipped unreadable data: {names}',
     'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
         'Skipped unreadable data in Google Drive: {names}',
@@ -275,8 +277,6 @@ const Map<String, Map<String, String>> _translations = {
         'The Google Drive connection for {platform} is not set up correctly. Update the app and try again.',
     'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.':
         'Google Drive is temporarily unavailable. Try again in a moment.',
-    'Google Drive를 연결하는 중 문제가 생겼어요.':
-        'Something went wrong while connecting Google Drive.',
     '데스크톱': 'desktop',
     '서울': 'Seoul',
     '인천': 'Incheon',
@@ -485,7 +485,8 @@ const Map<String, Map<String, String>> _translations = {
     '일부 강좌만 있어요.': 'Only some courses are listed.',
     '학생 참고용 자료예요.': 'For student reference only.',
     '수업 시각이 공개되지 않았어요.': 'Class times have not been published.',
-    '최신 변경은 학교에서 확인해 주세요.': 'Check with your university for the latest changes.',
+    '최신 변경은 학교에서 확인해 주세요.':
+        'Check with your university for the latest changes.',
     '시간 확인이 필요해요': 'Check class times',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         'There is no time info to place on the timetable. Check the times with your university, then add the class manually.',
@@ -867,7 +868,6 @@ const Map<String, Map<String, String>> _translations = {
     '생체인식 잠금 해제': 'Biometric unlock',
     '분류': 'Categories',
     '분류 추가': 'Add category',
-    'AI': 'AI',
     '캘린더 데이터 옮기기': 'Import calendar data',
     'Apple 캘린더 또는 Google 캘린더에서 가져와요.':
         'Import from Apple Calendar or Google Calendar.',
@@ -1163,7 +1163,8 @@ const Map<String, Map<String, String>> _translations = {
     '초록': 'Green',
     '파랑': 'Blue',
     '입력한 내용을 버릴까요?': 'Discard what you entered?',
-    '저장하지 않고 닫으면 입력한 내용이 사라져요.': 'What you entered will be lost if you close without saving.',
+    '저장하지 않고 닫으면 입력한 내용이 사라져요.':
+        'What you entered will be lost if you close without saving.',
     '계속 편집': 'Keep editing',
     '버리기': 'Discard',
     '검색/필터': 'Search / Filter',
@@ -1708,6 +1709,9 @@ const Map<String, Map<String, String>> _translations = {
     'PIN을 4자리 이상 입력해 주세요.': 'Enter a PIN with at least 4 digits.',
   },
   'ja': {
+    '다른 기기 변경 복원': 'ほかの端末の変更を復元',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        '予定を残すには、先にGoogleアカウントを連携してバックアップするか、ログアウトの代わりに「Apple連携を解除」を選んでください。',
     '앱을 열 때 {method}으로 확인해요.': 'アプリを開くときに{method}で確認します。',
     '앱을 열 때 {method}로 확인해요.': 'アプリを開くときに{method}で確認します。',
     '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.': 'システムのロックでDailyのアプリロックをオンにします。',
@@ -1721,7 +1725,6 @@ const Map<String, Map<String, String>> _translations = {
     '일정 검색': '予定を検索',
     '동기화 실패': '同期に失敗しました',
     '다른 기기 변경 복원 완료': 'ほかの端末の変更を復元しました',
-    '다른 기기 변경 복원': 'ほかの端末の変更を復元',
     '읽을 수 없는 {names} 데이터는 건너뛰었어요': '読み取れない{names}のデータはスキップしました',
     'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
         'Google Driveで読み取れない{names}のデータはスキップしました',
@@ -1733,7 +1736,6 @@ const Map<String, Map<String, String>> _translations = {
         '{platform}のGoogle Drive接続設定が正しくありません。アプリを更新してからもう一度お試しください。',
     'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.':
         'Google Driveへの接続が一時的に不安定です。しばらくしてからもう一度お試しください。',
-    'Google Drive를 연결하는 중 문제가 생겼어요.': 'Google Driveへの接続中に問題が発生しました。',
     '데스크톱': 'デスクトップ',
     '서울': 'ソウル',
     '인천': '仁川',
@@ -1769,7 +1771,7 @@ const Map<String, Map<String, String>> _translations = {
     'Google 계정에 Daily의 권한이 남아 있을 수 있어요. Google 계정의 연결된 앱 목록에서 Daily를 삭제해 주세요.':
         'GoogleアカウントにDailyの権限が残っている場合があります。Googleアカウントの接続済みアプリの一覧からDailyを削除してください。',
     'Apple 계정의 Daily 연결은 앱에서 해제할 수 없어요. 기기의 설정에서 Apple 계정의 ‘Apple로 로그인’을 열어 Daily를 삭제해 주세요.':
-        'Appleアカウントとの連携はアプリから解除できません。デバイスの設定でAppleアカウントの「Appleでサインイン」を開き、Dailyを削除してください。',
+        'Appleアカウントとの連携はアプリから解除できません。端末の設定でAppleアカウントの「Appleでサインイン」を開き、Dailyを削除してください。',
     'Google 계정 열기': 'Googleアカウントを開く',
     '이어서 해지': '解除を続ける',
     '탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.': '退会または連携の解除が完了していないため、同期を停止しました。',
@@ -2146,8 +2148,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정 파일을 새로 만들까요?': '予定のファイルを新しく作成しますか？',
     'Drive에 백업된 일정을 다시 받아요. 아직 백업하지 못한 변경은 돌아오지 않아요.':
         'Driveにバックアップされた予定をもう一度ダウンロードします。まだバックアップしていない変更は元に戻りません。',
-    '이 기기에만 있던 일정은 돌아오지 않아요.': 'このデバイスだけにあった予定は元に戻りません。',
-    '손상된 파일은 지우지 않고 이 기기에 보관해요.': '破損したファイルは削除せず、このデバイスに保管します。',
+    '이 기기에만 있던 일정은 돌아오지 않아요.': 'この端末だけにあった予定は元に戻りません。',
+    '손상된 파일은 지우지 않고 이 기기에 보관해요.': '破損したファイルは削除せず、この端末に保管します。',
     '새로 만들기': '新しく作成',
     '업데이트를 완료하지 못했어요': 'アップデートを完了できませんでした',
     '다시 시도': '再試行',
@@ -2251,7 +2253,7 @@ const Map<String, Map<String, String>> _translations = {
     '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.':
         '一部の以前の通知を削除できませんでした。次回起動時に再試行します。削除完了まで新しい通知の予約は保留されます。',
     '이전에 저장한 학교 로그인 정보, Siri 작업 기록, 일정 사본이 이 기기에 남아 있어요. 다음에 로그아웃할 때 다시 지워요.':
-        '以前に保存した学校のログイン情報、Siriの操作履歴、予定のコピーがこのデバイスに残っています。次にログアウトするときにもう一度削除します。',
+        '以前に保存した学校のログイン情報、Siriの操作履歴、予定のコピーがこの端末に残っています。次にログアウトするときにもう一度削除します。',
     '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
         '保存された学校のログイン情報、Siriの操作履歴、予定のコピーをすべて削除できませんでした。次にアプリを開いたときに再試行します。',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.': 'この端末で送信待ちの匿名分析データを削除します。',
@@ -2643,7 +2645,6 @@ const Map<String, Map<String, String>> _translations = {
     '위아래 스크롤에서는 월 경계가 분명하지 않아 쓸 수 없어요.': '上下スクロールでは月の境目が分かりにくくなるため、使えません。',
     '월간 달력의 첫 주와 마지막 주에 이전·다음 달 날짜를 표시해요.': '月間カレンダーの最初と最後の週に前後の月を表示します。',
     '앱을 다시 열 때 본인인지 확인해요.': 'アプリを開き直すときに、ご本人か確認します。',
-    'AI': 'AI',
     'Apple 캘린더 또는 Google 캘린더에서 가져와요.': 'AppleカレンダーまたはGoogleカレンダーから読み込みます。',
     'Samsung 캘린더 또는 Google 캘린더에서 가져와요.': 'SamsungカレンダーまたはGoogleカレンダーから読み込みます。',
     '달력과 일정 목록에 D-day를 함께 보여 줘요.': 'カレンダーと予定一覧にD-dayを表示します。',
@@ -2768,7 +2769,7 @@ const Map<String, Map<String, String>> _translations = {
     '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.':
         '学校のLMSから取り込んだ予定、大学の設定、時間割の画面、予定テンプレートは、同じアカウントをもう一度連携するまで表示されません。削除はされません。',
     '이 기기에 보관 중인 시간표가 있어요. 전에 연결한 Google 계정을 다시 연결하면 보여요.':
-        'このデバイスに時間割が保管されています。以前連携していたGoogleアカウントをもう一度連携すると表示されます。',
+        'この端末に時間割が保管されています。以前連携していたGoogleアカウントをもう一度連携すると表示されます。',
     'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
         'Google連携は、アプリ専用のDrive保存領域でのバックアップと同期、不具合報告の連絡先、エラー報告のアカウント確認に使います。通常のDriveファイルは読み取りも変更もしません。',
     'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
@@ -3036,6 +3037,9 @@ const Map<String, Map<String, String>> _translations = {
     'PIN을 4자리 이상 입력해 주세요.': '4桁以上のPINを入力してください。',
   },
   'zh_Hant': {
+    '다른 기기 변경 복원': '已還原其他裝置的變更',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        '若要保留行程，請先連結 Google 帳號並備份，或改選「中斷 Apple 連結」而不要登出。',
     '앱을 열 때 {method}으로 확인해요.': '開啟 App 時以{method}確認。',
     '앱을 열 때 {method}로 확인해요.': '開啟 App 時以{method}確認。',
     '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.': '使用系統鎖定開啟 Daily App 鎖定。',
@@ -3049,7 +3053,6 @@ const Map<String, Map<String, String>> _translations = {
     '일정 검색': '搜尋行程',
     '동기화 실패': '同步失敗',
     '다른 기기 변경 복원 완료': '已還原其他裝置的變更',
-    '다른 기기 변경 복원': '已還原其他裝置的變更',
     '읽을 수 없는 {names} 데이터는 건너뛰었어요': '已略過無法讀取的{names}資料',
     'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
         '已略過 Google Drive 中無法讀取的{names}資料',
@@ -3061,7 +3064,6 @@ const Map<String, Map<String, String>> _translations = {
         '{platform} 的 Google Drive 連線設定不正確。請更新 App 後再試一次。',
     'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.':
         'Google Drive 連線暫時不穩定。請稍後再試。',
-    'Google Drive를 연결하는 중 문제가 생겼어요.': '連接 Google Drive 時發生問題。',
     '데스크톱': '桌面版',
     '서울': '首爾',
     '인천': '仁川',
@@ -3093,10 +3095,10 @@ const Map<String, Map<String, String>> _translations = {
     '계속 사용': '繼續使用',
     '이어서 탈퇴': '繼續退出',
     'Google 계정에 Daily의 권한이 남아 있을 수 있어요. Google 계정의 연결된 앱 목록에서 Daily를 삭제해 주세요.':
-        '你的 Google 帳戶可能仍保留 Daily 的權限。請在 Google 帳戶的已連結應用程式清單中移除 Daily。',
+        '你的 Google 帳號可能仍保留 Daily 的權限。請在 Google 帳號的已連結 App 清單中移除 Daily。',
     'Apple 계정의 Daily 연결은 앱에서 해제할 수 없어요. 기기의 설정에서 Apple 계정의 ‘Apple로 로그인’을 열어 Daily를 삭제해 주세요.':
-        '應用程式無法解除 Apple 帳號與 Daily 的連結。請在裝置設定的 Apple 帳號中開啟「使用 Apple 登入」，然後刪除 Daily。',
-    'Google 계정 열기': '開啟 Google 帳戶',
+        'App 無法解除 Apple 帳號與 Daily 的連結。請在裝置設定的 Apple 帳號中開啟「使用 Apple 登入」，然後刪除 Daily。',
+    'Google 계정 열기': '開啟 Google 帳號',
     '이어서 해지': '繼續解除',
     '탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.': '帳號退出或解除連結尚未完成，因此已暫停同步。',
     '계정 처리 기록을 저장하지 못했어요. 다시 시도해 주세요.': '無法儲存帳號處理記錄。請再試一次。',
@@ -3563,8 +3565,7 @@ const Map<String, Map<String, String>> _translations = {
         '要刪除此裝置上等待傳送的匿名分析資料嗎？已傳送的資料不會連結帳號或裝置，且只會彙總，因此無法識別或還原特定使用者的資料。',
     '전송 대기 분석 데이터를 삭제했어요.': '已刪除等待傳送的分析資料。',
     '위젯에서 제목 숨기기': '在小工具中隱藏標題',
-    '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
-        '小工具會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
+    '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.': '小工具會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
     '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
         '工作列日曆會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
     '앱 잠금': 'App 鎖定',
@@ -3935,7 +3936,6 @@ const Map<String, Map<String, String>> _translations = {
     '위아래 스크롤에서는 월 경계가 분명하지 않아 쓸 수 없어요.': '上下捲動時月份邊界會不清楚，所以無法使用。',
     '월간 달력의 첫 주와 마지막 주에 이전·다음 달 날짜를 표시해요.': '在月份行事曆的第一週與最後一週顯示相鄰月份。',
     '앱을 다시 열 때 본인인지 확인해요.': '重新開啟 App 時會確認是不是本人。',
-    'AI': 'AI',
     'Apple 캘린더 또는 Google 캘린더에서 가져와요.': '從 Apple 行事曆或 Google 日曆匯入。',
     'Samsung 캘린더 또는 Google 캘린더에서 가져와요.': '從 Samsung 行事曆或 Google 日曆匯入。',
     '달력과 일정 목록에 D-day를 함께 보여 줘요.': '在行事曆與行程列表中顯示 D-day。',

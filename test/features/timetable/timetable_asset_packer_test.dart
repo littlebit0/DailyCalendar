@@ -57,10 +57,8 @@ String _courseText(UniversityCourse course) => jsonEncode([
 void main() {
   test('every release build packs the assets right before building', () {
     var builds = 0;
-    for (final name in ['apple', 'installers', 'linux']) {
-      final lines = File(
-        '.github/workflows/release-$name.yml',
-      ).readAsLinesSync();
+    for (final name in ['build-apple', 'release-installers', 'release-linux']) {
+      final lines = File('.github/workflows/$name.yml').readAsLinesSync();
       var packed = false;
       for (final line in lines) {
         if (line.contains('flutter pub get')) packed = false;
@@ -73,7 +71,7 @@ void main() {
         }
       }
     }
-    expect(builds, 7);
+    expect(builds, 5);
   });
 
   final files = [
