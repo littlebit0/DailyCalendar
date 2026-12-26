@@ -46,11 +46,24 @@ class _Repository implements EventRepository {
   final events = <String, CalendarEvent>{};
   int saves = 0;
   bool failWrites = false;
+  int listings = 0;
+  final lookups = <String>[];
+
+  /// Runs before a single row is read, like an editor save in between.
+  void Function(String id)? beforeFind;
   @override
-  Future<List<CalendarEvent>> allEventsForSync() async =>
-      events.values.toList();
+  Future<List<CalendarEvent>> allEventsForSync() async {
+    listings++;
+    return events.values.toList();
+  }
+
   @override
-  Future<CalendarEvent?> findById(String id) async => events[id];
+  Future<CalendarEvent?> findById(String id) async {
+    lookups.add(id);
+    beforeFind?.call(id);
+    return events[id];
+  }
+
   @override
   Future<void> save(CalendarEvent event) async {
     if (failWrites) throw StateError('test write failure');
@@ -313,6 +326,34 @@ void main() {
       );
     },
   );
+
+  test('a slow sync is still checked every five minutes', () async {
+    final checks = <int>[];
+    final first = h.now;
+    h.intercept = (url) async {
+      if (url.path == '/') {
+        checks.add(h.now.difference(first).inMinutes);
+        // One sync takes 20 seconds.
+        h.now = h.now.add(const Duration(seconds: 20));
+      }
+      return LmsHtmlPage(url: url, html: h.pages[url.path]!);
+    };
+    for (var minute = 0; minute <= 30; minute += 5) {
+      h.now = first.add(Duration(minutes: minute));
+      await h.service.refresh();
+      // Coming back to the app shortly after does not check again.
+      final after = h.now;
+      h.now = after.add(const Duration(minutes: 2));
+      await h.service.refresh();
+      h.now = after;
+      expect(
+        h.service.lastSuccess,
+        isNot(first.add(Duration(minutes: minute))),
+      );
+    }
+    expect(checks, [0, 5, 10, 15, 20, 25, 30]);
+    expect(h.maxActive, 1);
+  });
 
   test(
     'partial learning imports verified deadlines and dynamic coverage counts',
@@ -794,6 +835,95 @@ void main() {
       expect(added.memo, isNull);
       expect(added.completed, isFalse);
     });
+
+    group('two lectures with the same title, period and required time', () {
+      final sameEnd =
+          DateTime.utc(2026, 10, 4, 14, 59).millisecondsSinceEpoch ~/ 1000;
+      String row(String id, {String learned = '05:00', String rate = '10%'}) =>
+          learnedRow(
+            id,
+            end: sameEnd,
+          ).replaceFirst('05:00', learned).replaceFirst('10%', rate);
+      Future<LmsSyncResult?> sync(String rows) {
+        h.pages['/report/ubcompletion/user_progress.php'] = _learning
+            .replaceFirst('</tbody>', '$rows</tbody>');
+        h.now = h.now.add(const Duration(minutes: 6));
+        return h.service.refresh();
+      }
+
+      // Both lectures are on the course page, so an unlearned row stays
+      // unresolved instead of being recovered from either of them.
+      void
+      publishTwin() => h.pages['/course/view.php'] = coursePage.replaceFirst(
+        '</main>',
+        '${coursePage.substring(coursePage.indexOf('<li'), coursePage.indexOf('</li>') + 5).replaceAll('7001', '7002')}</main>',
+      );
+
+      for (final (label, second) in [
+        ('equal', row('9012')),
+        ('different', row('9012', learned: '07:00', rate: '20%')),
+      ]) {
+        test('$label progress keeps one event each in every sync', () async {
+          final original = await storeRecovered();
+          publishTwin();
+          for (var i = 0; i < 4; i++) {
+            expect(await sync('${row('9011')}$second'), isNotNull);
+            final all = lectures('미학습 자료');
+            expect(all, hasLength(2));
+            final kept = h.repository.events[original.id]!;
+            expect(kept.memo, '개인 메모');
+            expect(kept.completed, isTrue);
+            expect(kept.lms!.learnedSeconds, 300);
+            final added = all.singleWhere((e) => e.id != original.id);
+            expect(added.lms!.activityId, 'report:vod:9012');
+            expect(added.lms!.learnedSeconds, label == 'equal' ? 300 : 420);
+            expect(added.memo, isNull);
+            expect(added.completed, isFalse);
+          }
+        });
+      }
+
+      test(
+        'only the later lecture learned leaves the first unchanged',
+        () async {
+          final original = await storeRecovered();
+          publishTwin();
+          for (var i = 0; i < 2; i++) {
+            expect(await sync('$_unlearned${row('9012')}'), isNotNull);
+            final kept = h.repository.events[original.id]!;
+            expect(kept.lms!.learnedSeconds, original.lms!.learnedSeconds);
+            expect(kept.memo, '개인 메모');
+            final added = lectures(
+              '미학습 자료',
+            ).singleWhere((e) => e.id != original.id);
+            expect(added.lms!.activityId, 'report:vod:9012');
+            expect(added.lms!.learnedSeconds, 300);
+          }
+          // Once the first is learned too, its own event continues.
+          expect(await sync('${row('9011')}${row('9012')}'), isNotNull);
+          expect(lectures('미학습 자료'), hasLength(2));
+          expect(h.repository.events[original.id]!.lms!.learnedSeconds, 300);
+          expect(h.repository.events[original.id]!.memo, '개인 메모');
+        },
+      );
+
+      test('an event merged by an earlier version recovers', () async {
+        final original = await storeRecovered();
+        publishTwin();
+        // The earlier version saved the second lecture into the first event.
+        h.repository.events[original.id] = original.copyWith(
+          lms: original.lms!.copyWith(learnedSeconds: 420, progressPercent: 20),
+        );
+        expect(
+          await sync(
+            '${row('9011')}${row('9012', learned: '07:00', rate: '20%')}',
+          ),
+          isNotNull,
+        );
+        expect(lectures('미학습 자료'), hasLength(2));
+        expect(h.repository.events[original.id]!.lms!.learnedSeconds, 300);
+      });
+    });
   });
 
   test(
@@ -929,6 +1059,56 @@ void main() {
       },
     );
   }
+
+  test('only events outside the configured category are read again', () async {
+    const category = EventCategory(
+      id: 'study',
+      label: '학업',
+      colorValue: 0xff228844,
+    );
+    await h.settings.save(
+      h.settings.load().copyWith(categories: [EventCategory.basic, category]),
+    );
+    await h.settings.saveAcademicProfile(
+      const AcademicProfile(
+        universityId: 'institution:academyinfo:0000117',
+        universityName: '상명대학교',
+        schoolKind: 'fourYear',
+        lmsCategoryId: 'study',
+      ),
+      expectedGoogleEmail: 'student@example.com',
+    );
+    await h.service.refresh();
+    expect(h.repository.events, hasLength(3));
+
+    h.repository.listings = 0;
+    h.repository.lookups.clear();
+    final saves = h.repository.saves;
+    await h.service.applyConfiguredCategory();
+    expect(h.repository.listings, 1);
+    expect(h.repository.lookups, isEmpty);
+    expect(h.repository.saves, saves);
+
+    final outdated = h.repository.events.values.first;
+    h.repository.events[outdated.id] = outdated.copyWith(
+      category: EventCategory.basic,
+      colorValue: EventCategory.basic.colorValue,
+    );
+    // The user edits the memo while the category is being checked.
+    h.repository.beforeFind = (id) {
+      h.repository.beforeFind = null;
+      h.repository.events[id] = h.repository.events[id]!.copyWith(
+        memo: '확인 중에 쓴 메모',
+      );
+    };
+    await h.service.applyConfiguredCategory();
+    expect(h.repository.lookups.toSet(), {outdated.id});
+    expect(h.repository.saves, saves + 1);
+    final updated = h.repository.events[outdated.id]!;
+    expect(updated.category.id, 'study');
+    expect(updated.colorValue, category.colorValue);
+    expect(updated.memo, '확인 중에 쓴 메모');
+  });
 
   test(
     'withdrawn submission clears completion while unknown state preserves personal completion',
@@ -2142,6 +2322,56 @@ void main() {
       await pumpEventQueue();
       expect(optionalReads(), ['9001', '9002']);
       expect(quiz('8001', '9002').lms, before.lms);
+    });
+  });
+
+  group('a quiz page that cannot be read', () {
+    CalendarEvent quiz() => h.repository.events.values.singleWhere(
+      (e) => e.lms!.activityType == 'quiz' && e.lms!.activityId == '9001',
+    );
+    void failQuizPages(Object error) => h.intercept = (url) async {
+      if (url.path == '/mod/quiz/view.php') throw error;
+      return LmsHtmlPage(url: url, html: h.pages[url.path]!);
+    };
+
+    test('keeps the last known status without an upload', () async {
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+      await h.service.refresh();
+      expect(quiz().lms!.submissionStatus, '제출 완료');
+      final saves = h.repository.saves;
+      final uploads = h.sync.upserts.length;
+
+      failQuizPages(StateError('test timeout'));
+      final failed = await h.service.refresh(force: true);
+      expect(failed!.unresolvedQuizStatuses, 2);
+      expect(quiz().lms!.submissionStatus, '제출 완료');
+      expect(quiz().lms!.sourceCompleted, isTrue);
+      expect(quiz().completed, isTrue);
+      expect(h.repository.saves, saves);
+      expect(h.sync.upserts, hasLength(uploads));
+
+      h.intercept = null;
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['진행 중']);
+      await h.service.refresh(force: true);
+      expect(quiz().lms!.submissionStatus, '진행 중');
+      expect(quiz().completed, isFalse);
+    });
+
+    test('a page without a known status clears it', () async {
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+      await h.service.refresh();
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['알 수 없는 상태']);
+      await h.service.refresh(force: true);
+      expect(quiz().lms!.submissionStatus, isNull);
+    });
+
+    test('an expired login still stops the sync', () async {
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+      await h.service.refresh();
+      failQuizPages(_AuthRequired());
+      await h.service.refresh(force: true);
+      expect(h.service.state, LmsSyncState.needsLogin);
+      expect(quiz().lms!.submissionStatus, '제출 완료');
     });
   });
 }

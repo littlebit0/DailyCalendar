@@ -20,6 +20,10 @@ import datetime
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 MAJOR_TITLE = '전공 강의시간표'
 NAMES = ['학년', '구분', '수강학과', '수강번호', '교과목명', '학점', '시간', '담당교수', '강의시간', '강의실', '비고', '']
@@ -205,7 +209,7 @@ def main():
     asset['courses'] = sorted(asset['courses'] + new, key=lambda c: c['courseCode'])
     kept = [c for c in asset['courses'] if c['courseCode'] in existing]
     assert json.dumps(sorted(kept, key=lambda c: c['courseCode']), ensure_ascii=False, sort_keys=True) == before
-    Path(a.asset).write_text(json.dumps(asset, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    write_asset(a.asset, asset)
     report = {'rebuiltMajorRows': len(rows), 'comparedWithEarlierRows': compared, 'fieldDifferences': 0,
               'newRegistrationNumbers': sorted(by), 'closedAmongNew': sorted(set(by) & closed),
               'addedCourses': len(new), 'addedScheduled': sum(c['scheduleStatus'] == 'scheduled' for c in new),

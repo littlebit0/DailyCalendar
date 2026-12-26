@@ -26,6 +26,10 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 PATHS = [Path(f'assets/timetable/khu-{c}-2026-2.json') for c in ('seoul', 'global')]
 SLOT = re.compile(
@@ -202,8 +206,7 @@ def main():
             'confirmed': confirmed, 'priorRestored': restored_count,
             'unrecognizedLeft': kept_unrecognized,
             'unscheduledLeft': kept_unscheduled}
-        out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-        path.write_text(out + ('\n' if raw.endswith('\n') else ''), encoding='utf-8')
+        write_asset(path, data)
     print(json.dumps(report, ensure_ascii=False, indent=1))
 
 

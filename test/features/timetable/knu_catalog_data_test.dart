@@ -30,13 +30,18 @@ void main() {
       expect(courses.map((c) => c.sourceId).toSet(), hasLength(3847));
       expect(courses.where((c) => c.hasSchedulableMeetings), hasLength(3724));
       // Official remark "이론은 금 6/7교시 강의" + KNU period table (n교시 = (8+n):00).
-      for (final (id, start) in [('NURS0309-001', 840), ('NURS0309-002', 900)]) {
+      for (final (id, start) in [
+        ('NURS0309-001', 840),
+        ('NURS0309-002', 900),
+      ]) {
         final nursing = courses.singleWhere((c) => c.codeAndSection == id);
         expect(nursing.sourceSchedule, isEmpty);
         expect(nursing.scheduleStatus, 'scheduled');
         expect(
           nursing.meetings
-              .map((m) => [m.weekday, m.originalStartMinute, m.originalEndMinute])
+              .map(
+                (m) => [m.weekday, m.originalStartMinute, m.originalEndMinute],
+              )
               .toList(),
           [
             [5, start, start + 60],
@@ -44,6 +49,19 @@ void main() {
         );
       }
       expect(courses.where((c) => c.scheduleStatus == 'unrecognized'), isEmpty);
+      // These two used to hold only the midterm day; the exam stays a remark.
+      for (final (id, weekday, start, end, exam) in [
+        ('ELEC0214-004', 2, 1080, 1260, '11/3, 화 18:00~19:40'),
+        ('ELEC0321-006', 6, 540, 720, '10/24, 토 10:00~11:50'),
+      ]) {
+        final course = courses.singleWhere((c) => c.codeAndSection == id);
+        expect(course.meetings.every((m) => m.date == null), isTrue);
+        expect(course.meetings.map((m) => m.weekday).toSet(), {weekday});
+        expect(course.meetings.first.originalStartMinute, start);
+        expect(course.meetings.last.originalEndMinute, end);
+        expect(course.remarks, isNot(contains('시간표 추가 불가')));
+        expect(course.remarks, contains(exam));
+      }
       // Remote/exchange rows keep their official HH:mm clocks as-is.
       final exchange = courses.singleWhere(
         (c) => c.codeAndSection == 'AAAA0101-001',

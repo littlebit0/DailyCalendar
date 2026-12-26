@@ -47,6 +47,10 @@ Already scheduled courses are not touched. Idempotent.
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
 
 PATHS = sorted(Path('assets/timetable').glob('kongju-*-2026-2.json'))
 WEEKDAYS = '월화수목금토'
@@ -284,9 +288,9 @@ def main():
     before = {p: json.dumps(d, ensure_ascii=False, separators=(',', ':')) for p, d in datasets.items()}
     print(apply(list(datasets.values())))
     for path, data in datasets.items():
-        text = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+        text = asset_text(data)
         if text != before[path]:
-            path.write_text(text, encoding='utf-8')
+            write_asset(path, data)
 
 
 if __name__ == '__main__':
