@@ -1445,6 +1445,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           title: Text(context.tr('수업 시간')),
+          scrollable: true,
           content: Form(
             key: key,
             child: Column(
