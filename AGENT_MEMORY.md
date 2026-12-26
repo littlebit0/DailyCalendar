@@ -431,6 +431,10 @@
 - 반복 알림(8회)과 아침 브리핑(14일)은 `CalendarClockScope`의 날짜가 바뀔 때 `_AppHomeState.didChangeDependencies`에서 다시 채웁니다. 자정 타이머와 앱 복귀가 같은 신호라 하루 한 번이며, 따로 타이머를 두지 않습니다.
 - 앱의 오늘 날짜를 바꾸는 테스트는 `calendarNowProvider`를 바꿉니다(`NotificationAppHarness.clockOffset`).
 
+## #1479 전체 화면 권한만 꺼져도 기존 알람 유지 — 2026-12-25
+
+- Android `authorizationState`의 `fullScreenOff`는 전체 화면 권한만 없는 상태입니다. 화면에는 `notDetermined`로 보이고, 이미 알람이 있는 일정만 `DailyAlarmScheduler.update`가 새 내용으로 다시 예약합니다. 새 알람은 모든 권한이 필요합니다.
+
 ## #91 Automatic error reports — 2026-11-05
 
 - Client: `lib/core/support/error_report_service.dart` (on by default, Settings >
