@@ -1656,6 +1656,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': 'Select region',
     '학과 선택': 'Department',
     '학과·전공 선택': 'Select department or major',
+    '기타·공통': 'Other / common',
     '단과대·학과 선택': 'Select college or department',
     'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
         'School LMS sign-in is not available on Linux. Connect on another device and the events will sync here.',
@@ -3099,6 +3100,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': '地域を選択',
     '학과 선택': '学科を選択',
     '학과·전공 선택': '学科・専攻を選択',
+    '기타·공통': 'その他・共通',
     '단과대·학과 선택': '学部・学科を選択',
     'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
         'Linuxでは学校のLMSにログインできません。ほかの端末で接続すると、予定が同期されます。',
@@ -4480,6 +4482,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': '選擇地區',
     '학과 선택': '選擇系所',
     '학과·전공 선택': '選擇系所／主修',
+    '기타·공통': '其他・共同',
     '단과대·학과 선택': '選擇學院／系所',
     'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
         '在 Linux 上無法登入學校 LMS。在其他裝置上連線後，行程會同步到這裡。',
