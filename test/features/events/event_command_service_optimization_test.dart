@@ -1853,6 +1853,15 @@ class _RacingLmsRepository extends DriftEventRepository {
   _RacingLmsRepository(super.database);
   Future<void> Function()? beforeMerge;
 
+  /// A competing write lands before a transaction starts, never inside it.
+  @override
+  Future<T> inTransaction<T>(Future<T> Function() action) async {
+    final write = beforeMerge;
+    beforeMerge = null;
+    await write?.call();
+    return super.inTransaction(action);
+  }
+
   @override
   Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
     Iterable<CalendarEvent> remoteEvents, {
