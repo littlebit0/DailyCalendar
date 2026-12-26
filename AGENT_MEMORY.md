@@ -704,6 +704,12 @@
 - Probe used existing confirmed trial Google connection without account chooser; all cloud writes/deletes and redirects blocked. Safety2tests and analysis passed, signed probe built/launched. Original app DB and Flutter preferences hashes unchanged; normal verified simulator app restored in place and relaunched, kernel matches original normal build. No duplicate installation, no account/data deletion, no Mac launch. Evidence probe-data-preservation.json and probe-restoration-receipt.json. Actual two-device edit/delete conflict test remains unperformed; do not mark260 fully accepted or cloud mutation authorized by read-only benchmark.
 - No commit/push/issue close/release/Play artifact update. University work remains STOPPED; unrelated dirty diff preserved. Current evidence/remaining work: work/issues-158-260-20261014/STOPPED_HANDOFF.md (historical filename, current resumed content).
 
+## #1333 탈퇴할 때 Google 권한 회수 — 2026-12-25
+
+- 탈퇴(`AccountRemovalService.deleteAccount`)만 Google에 권한 회수를 요청한다. 회수는 같은 계정의 모든 기기와 Claude 연동까지 끊으므로 로그아웃·연동 해지에서는 부르지 않는다. 백업과 로컬 자료를 지운 다음 마지막에 한다.
+- 회수하지 못했거나 Apple 계정이 있었으면 `InterruptedRemovalGate`가 직접 해제하는 방법을 보여 준다.
+- 남은 일: 실제 계정으로 모바일(Android·iPhone)과 데스크톱(Mac·Windows)에서 탈퇴한 뒤 Google 계정의 연결된 앱 목록 확인.
+
 ## #1331 개인정보 처리방침을 실제 동작에 맞춤 — 2026-12-25
 
 - 분석·오류 보고의 저장 항목이나 보관 기간, Claude 연동 서버(`duet-mcp`)가 저장하는 값을 바꾸면 `docs/PRIVACY_POLICY.md`도 함께 고친다.

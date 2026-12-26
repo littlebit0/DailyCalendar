@@ -301,6 +301,11 @@ const Map<String, Map<String, String>> _translations = {
         'Could not finish. Check your internet connection and try again.',
     '계속 사용': 'Keep Using',
     '이어서 탈퇴': 'Finish Deleting',
+    'Google 계정에 Daily의 권한이 남아 있을 수 있어요. Google 계정의 연결된 앱 목록에서 Daily를 삭제해 주세요.':
+        'Your Google account may still list Daily\'s access. Remove Daily from the connected apps in your Google Account.',
+    'Apple 계정의 Daily 연결은 앱에서 해제할 수 없어요. 기기의 설정에서 Apple 계정의 ‘Apple로 로그인’을 열어 Daily를 삭제해 주세요.':
+        'Daily can\'t remove itself from your Apple Account. In your device settings, open Sign in with Apple under your Apple Account and delete Daily.',
+    'Google 계정 열기': 'Open Google Account',
     '이어서 해지': 'Finish Disconnecting',
     '탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.':
         'Sync is paused because account deletion or disconnecting is not finished.',
@@ -1871,6 +1876,11 @@ const Map<String, Map<String, String>> _translations = {
         '完了できませんでした。インターネット接続を確認して、もう一度お試しください。',
     '계속 사용': 'このまま使う',
     '이어서 탈퇴': '退会を続ける',
+    'Google 계정에 Daily의 권한이 남아 있을 수 있어요. Google 계정의 연결된 앱 목록에서 Daily를 삭제해 주세요.':
+        'GoogleアカウントにDailyの権限が残っている場合があります。Googleアカウントの接続済みアプリの一覧からDailyを削除してください。',
+    'Apple 계정의 Daily 연결은 앱에서 해제할 수 없어요. 기기의 설정에서 Apple 계정의 ‘Apple로 로그인’을 열어 Daily를 삭제해 주세요.':
+        'Appleアカウントとの連携はアプリから解除できません。デバイスの設定でAppleアカウントの「Appleでサインイン」を開き、Dailyを削除してください。',
+    'Google 계정 열기': 'Googleアカウントを開く',
     '이어서 해지': '解除を続ける',
     '탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.': '退会または連携の解除が完了していないため、同期を停止しました。',
     '계정 처리 기록을 저장하지 못했어요. 다시 시도해 주세요.': 'アカウント処理の記録を保存できませんでした。もう一度お試しください。',
@@ -3296,6 +3306,11 @@ const Map<String, Map<String, String>> _translations = {
     '마치지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.': '無法完成。請檢查網路連線後再試一次。',
     '계속 사용': '繼續使用',
     '이어서 탈퇴': '繼續退出',
+    'Google 계정에 Daily의 권한이 남아 있을 수 있어요. Google 계정의 연결된 앱 목록에서 Daily를 삭제해 주세요.':
+        '你的 Google 帳戶可能仍保留 Daily 的權限。請在 Google 帳戶的已連結應用程式清單中移除 Daily。',
+    'Apple 계정의 Daily 연결은 앱에서 해제할 수 없어요. 기기의 설정에서 Apple 계정의 ‘Apple로 로그인’을 열어 Daily를 삭제해 주세요.':
+        '應用程式無法解除 Apple 帳號與 Daily 的連結。請在裝置設定的 Apple 帳號中開啟「使用 Apple 登入」，然後刪除 Daily。',
+    'Google 계정 열기': '開啟 Google 帳戶',
     '이어서 해지': '繼續解除',
     '탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.': '帳號退出或解除連結尚未完成，因此已暫停同步。',
     '계정 처리 기록을 저장하지 못했어요. 다시 시도해 주세요.': '無法儲存帳號處理記錄。請再試一次。',
