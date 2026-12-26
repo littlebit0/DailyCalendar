@@ -319,7 +319,7 @@ void main() {
               id: models[i].sourceId,
               mode: LectureMode.inPerson,
             );
-            expect(saved.note, models[i].remarks);
+            expect(saved.note, models[i].displayRemarks);
             expect(TimetableClass.fromJson(saved.toJson()).note, saved.note);
             row['departmentRemarks'] = archive;
             checked++;
