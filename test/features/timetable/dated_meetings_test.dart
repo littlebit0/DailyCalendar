@@ -231,7 +231,7 @@ void main() {
         store.syncDocument().courses.values.single.changedAt,
         DateTime.utc(2026, 9, 1),
       );
-      await store.renameActive('집중 수업');
+      await store.renameTerm(store.activeYear, store.activeSemester, '집중 수업');
       expect(
         jsonDecode(prefs.getString(TimetableStore.storageKey)!)['version'],
         2,

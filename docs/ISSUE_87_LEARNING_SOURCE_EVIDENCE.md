@@ -55,6 +55,11 @@ not expose the attempt state. Moodle 3.11's matching index implementation hides
 grades according to review options. Therefore neither a blank grade nor a
 displayed score is used to infer the current attempt state.
 
+> Update: since 2026-10-12 Daily does open `mod/quiz/view.php`, because the user
+> allowed reading quiz status and the index does not contain it. The effects
+> described below still apply and are stated in `PRIVACY_POLICY.md`. Attempts
+> are never started or submitted. The text below is the research at the time.
+
 Automatically fetching `mod/quiz/view.php` is unsafe for this read-only feature:
 the official source invokes `quiz_view` (view-completion recording), and may
 invoke `handle_if_time_expired` on an unfinished attempt. This route can change
