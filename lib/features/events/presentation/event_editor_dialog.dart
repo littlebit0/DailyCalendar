@@ -101,6 +101,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   /// Set while the all-day switch hides an end time of midnight, whose stored
   /// end date is the day after the last day the event covers.
   var _hidesMidnightEnd = false;
+
+  /// An imported end can lie seconds after the minute the time field shows, so
+  /// 00:00 is then not midnight. Picking a time clears it.
+  var _endHasSeconds = false;
   EventCategory? _category;
   bool _categoryChanged = false;
   late List<int> _reminders;
@@ -164,6 +168,17 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _endTime = hasTimes
         ? TimeOfDay.fromDateTime(event.endAt)
         : const TimeOfDay(hour: 10, minute: 0);
+    _endHasSeconds =
+        hasTimes &&
+        event.endAt.isAfter(
+          DateTime(
+            event.endAt.year,
+            event.endAt.month,
+            event.endAt.day,
+            event.endAt.hour,
+            event.endAt.minute,
+          ),
+        );
     _allDay = event?.allDay ?? widget.initialAllDay ?? false;
     final usableCategories = _usableCategories;
     _category = event == null
@@ -987,6 +1002,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     if (value) {
       _hidesMidnightEnd =
           _endTime == const TimeOfDay(hour: 0, minute: 0) &&
+          !_endHasSeconds &&
           _endDate.isAfter(_startDate);
     }
     if (_hidesMidnightEnd) {
@@ -1051,7 +1067,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     final picked = await _showTimePicker(_endTime);
     if (picked != null) {
       _clearValidation();
-      setState(() => _endTime = picked);
+      setState(() {
+        _endTime = picked;
+        _endHasSeconds = false;
+      });
     }
   }
 
