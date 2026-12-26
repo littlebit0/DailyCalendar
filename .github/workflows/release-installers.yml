@@ -17,13 +17,19 @@ env:
   RELEASE_TAG: ${{ inputs.tag }}
 
 jobs:
+  resolve:
+    uses: ./.github/workflows/resolve-release.yml
+    with:
+      tag: ${{ inputs.tag }}
+
   verify:
+    needs: resolve
     uses: ./.github/workflows/require-platform-builds.yml
     with:
       tag: ${{ inputs.tag }}
 
   linux:
-    needs: verify
+    needs: [resolve, verify]
     # release-linux.yml declares contents: write on its publish job; a called
     # workflow cannot hold more than its caller grants.
     permissions:
@@ -31,89 +37,28 @@ jobs:
     uses: ./.github/workflows/release-linux.yml
     with:
       tag: ${{ inputs.tag }}
+      sha: ${{ needs.resolve.outputs.sha }}
       revision: '1'
       stage_only: true
     secrets: inherit
 
-  ios:
-    name: iOS unsigned IPA
-    needs: verify
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: "3.44.0"
-          cache: true
-      - run: flutter pub get
-      - run: flutter build ios --release --no-codesign --no-pub
-      - name: Stage IPA
-        shell: bash
-        run: |
-          version="${RELEASE_TAG#v}"
-          mkdir -p dist Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/
-          /usr/bin/zip -qry "dist/daily-ios-${version}-unsigned.ipa" Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-ios
-          path: dist/*.ipa
-          if-no-files-found: error
-
-  macos:
-    name: macOS unsigned DMG
-    needs: verify
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: "3.44.0"
-          cache: true
-      - run: flutter pub get
-      - name: Disable signing for the unsigned DMG
-        shell: bash
-        run: |
-          ruby -pi -e '
-            gsub(%q{CODE_SIGN_IDENTITY = "Apple Development";}, %q{CODE_SIGN_IDENTITY = "-";})
-            gsub(%q{CODE_SIGN_STYLE = Automatic;}, %q{CODE_SIGN_STYLE = Manual;})
-            gsub(%r{DEVELOPMENT_TEAM = [A-Z0-9]+;}, %q{DEVELOPMENT_TEAM = "";})
-          ' macos/Runner.xcodeproj/project.pbxproj
-      - name: Configure supported macOS deployment target
-        run: |
-          printf 'MACOSX_DEPLOYMENT_TARGET = 14.0\n' > "$RUNNER_TEMP/daily-release.xcconfig"
-          echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/daily-release.xcconfig" >> "$GITHUB_ENV"
-      - name: Build macOS app
-        env:
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: flutter build macos --release --no-pub --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET="$GOOGLE_DESKTOP_CLIENT_SECRET"
-      - name: Stage DMG
-        shell: bash
-        run: |
-          version="${RELEASE_TAG#v}"
-          mkdir -p dist dmg-root
-          cp -R build/macos/Build/Products/Release/Daily.app dmg-root/
-          hdiutil create -volname Daily -srcfolder dmg-root -ov -format UDZO "dist/daily-macos-${version}-unsigned.dmg"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-macos
-          path: dist/*.dmg
-          if-no-files-found: error
+  apple:
+    needs: [resolve, verify]
+    uses: ./.github/workflows/build-apple.yml
+    with:
+      sha: ${{ needs.resolve.outputs.sha }}
+      version: ${{ needs.resolve.outputs.version }}
+    secrets:
+      GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
 
   android:
     name: Android release APK
-    needs: verify
+    needs: [resolve, verify]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve.outputs.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -123,6 +68,15 @@ jobs:
           channel: stable
           flutter-version: "3.44.0"
           cache: true
+      # Saved by platform-builds.yml on main; keep both keys and paths the same.
+      - name: Restore Gradle downloads
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'third_party/**/*.gradle', 'third_party/**/*.gradle.kts') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Restore Android signing key
         shell: bash
         env:
@@ -186,12 +140,12 @@ jobs:
 
   windows:
     name: Windows release ZIP and installer
-    needs: verify
+    needs: [resolve, verify]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve.outputs.sha }}
       # windows-latest 이미지에 unzip이 없어 flutter-action의 SDK 압축 해제가 실패한다.
       - run: choco install unzip -y --no-progress
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -206,6 +160,10 @@ jobs:
         env:
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: flutter build windows --release --no-pub --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET="$env:GOOGLE_DESKTOP_CLIENT_SECRET"
+      # The installer and the ZIP are both made from this folder.
+      - name: Check the bundled Visual C++ runtime
+        shell: pwsh
+        run: tool/windows/check_vc_runtime.ps1 build/windows/x64/runner/Release
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --version 6.7.1 --no-progress -y
@@ -233,14 +191,17 @@ jobs:
 
   publish:
     name: Stage complete GitHub release
-    needs: [ios, macos, android, windows, linux]
+    needs: [resolve, apple, android, windows, linux]
     runs-on: ubuntu-latest
+    # Both release workflows replace files and SHA256SUMS of the same draft.
+    concurrency:
+      group: publish-release-${{ inputs.tag }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
           pattern: '*'
@@ -260,6 +221,30 @@ jobs:
             test -s "dist/$name"
           done
           (cd dist && sha256sum *.ipa *.dmg *.apk *.exe *.zip *.deb > SHA256SUMS)
+      # From the workflow's own ref: an older tag may not have the scripts.
+      - uses: actions/checkout@v4
+        with:
+          path: release-tools
+          sparse-checkout: |
+            tool/require_unpublished_release.sh
+          sparse-checkout-cone-mode: false
+      # Checked again because the draft may have been published during the build.
+      - name: Check that the release is still not published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash release-tools/tool/require_unpublished_release.sh "$REPO" "$RELEASE_TAG"
+      - name: Check that the tag still points to the built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILT_SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          current="$(gh api "repos/$REPO/commits/tags/$RELEASE_TAG" --jq .sha)"
+          if [[ "$current" != "$BUILT_SHA" ]]; then
+            echo "$RELEASE_TAG moved from $BUILT_SHA to $current during this run. Start the release again." >&2
+            exit 1
+          fi
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ inputs.tag }}

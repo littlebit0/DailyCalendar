@@ -15,6 +15,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('kmu', ROOT / 'tool/timetable/import_kmu.py')
@@ -48,6 +52,5 @@ if __name__ == '__main__':
         text = path.read_text(encoding='utf-8')
         data = json.loads(text)
         n = apply(data)
-        out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-        path.write_text(out + ('\n' if text.endswith('\n') else ''), encoding='utf-8')
+        write_asset(path, data)
         print(path.name, 'confirmed', n)
