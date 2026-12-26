@@ -23,6 +23,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 FILES = [ROOT / f'assets/timetable/gachon-{c}-2026-2.json' for c in ('global', 'medical')]
 CLOCK_URL = 'https://www.gachon.ac.kr/bbs/kor/475/151337/download.do'
@@ -142,8 +145,7 @@ def main():
             'clock': '50분수업 1교시 09:00~09:50 … 14교시 22:00~22:50, 슬롯 60분',
             'retrieved': '2026-11-23',
         }
-        out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-        path.write_text(out + ('\n' if text.endswith('\n') else ''), encoding='utf-8')
+        write_asset(path, data)
     print('confirmed', confirmed)
     for sid, reason in held:
         print('held', sid, reason)
