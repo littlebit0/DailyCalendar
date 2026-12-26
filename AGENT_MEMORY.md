@@ -1005,6 +1005,9 @@
 
 - 반복에서 떼어 낸 회차의 ID는 완료와 이동·수정 모두 `_detachedId(kind, …)`가 정해요(#1355, #1581). 첫 번호는 예전과 같은 값이고, 회차가 원본에 다시 있으면 비어 있는 다음 번호(`#2`…)를 써요. 삭제 기록에 남은 번호도 쓴 것으로 봐요.
 - 완료와 이동은 아직 서로 다른 ID를 써요(#1580).
+## #1574 위젯 갱신이 전체 일정 대신 D-day와 LMS 일정만 읽게 함 — 2026-12-25
+
+- 위젯 갱신은 `WidgetEventSource.widgetEvents()`로 D-day와 LMS 일정만 읽어요(#1574). 위젯에 다른 종류의 일정이 필요하면 이 조회 조건도 넓혀야 해요. `OwnerScopedEventRepository`를 거쳐야 다른 계정의 LMS 일정이 빠져요. 위젯에 보내는 값은 같아서 네이티브 변경은 없어요.
 
 ## 4.0.0 release — authorized, PUBLISHED / verified exports and Mac test update 2026-10-12
 

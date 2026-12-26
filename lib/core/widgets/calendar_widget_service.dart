@@ -218,10 +218,13 @@ class CalendarWidgetService {
       settings,
     );
 
+    final repository = _eventRepository;
     final results = await Future.wait([
-      _eventRepository.eventsInRange(gridStart, gridEnd),
-      _eventRepository.allEventsForSync(),
-      _eventRepository.eventsInRange(
+      repository.eventsInRange(gridStart, gridEnd),
+      repository is WidgetEventSource
+          ? (repository as WidgetEventSource).widgetEvents()
+          : repository.allEventsForSync(),
+      repository.eventsInRange(
         nextGridStart,
         shiftCalendarDateByDays(nextGridStart, 42),
       ),
@@ -242,9 +245,14 @@ class CalendarWidgetService {
       allEvents: results[1]
           .where((event) => _isEventVisible?.call(event) ?? true)
           .toList(),
-      nextMonthEvents: results[2]
-          .where((event) => _isEventVisible?.call(event) ?? true)
-          .toList(),
+      nextMonthEvents: [
+        ...results[2].where((event) => _isEventVisible?.call(event) ?? true),
+        ..._holidayService.holidayEventsInRange(
+          nextGridStart,
+          shiftCalendarDateByDays(nextGridStart, 42),
+          category: settings.holidayCategory,
+        ),
+      ],
     );
 
     // Lets a widget completion cancel the occurrence's pending reminders
