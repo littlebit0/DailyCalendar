@@ -22,11 +22,37 @@ class DriftEventRepository
         RemoteEventFileCache,
         EventTransactions,
         CategoryEventStore {
-  DriftEventRepository(this._database, {RecurrenceExpander? expander})
-    : _expander = expander ?? RecurrenceExpander();
+  DriftEventRepository(
+    this._database, {
+    RecurrenceExpander? expander,
+    this.savedCategories,
+  }) : _expander = expander ?? RecurrenceExpander();
 
   final AppDatabase _database;
   final RecurrenceExpander _expander;
+
+  /// The categories in the settings, for rows that hold only a category id.
+  final List<EventCategory> Function()? savedCategories;
+
+  /// Reads rows for the app's screens. Asks for the saved categories at most
+  /// once, and only when a row needs them.
+  List<CalendarEvent> _shown(List<EventRecord> rows) =>
+      _read(rows, repairMisread: true);
+
+  List<CalendarEvent> _read(
+    List<EventRecord> rows, {
+    bool repairMisread = false,
+  }) {
+    final load = savedCategories;
+    List<EventCategory>? loaded;
+    return [
+      for (final row in rows)
+        row.toDomain(
+          savedCategories: load == null ? null : () => loaded ??= load(),
+          repairMisread: repairMisread,
+        ),
+    ];
+  }
 
   @override
   Future<T> inTransaction<T>(Future<T> Function() action) =>
@@ -52,11 +78,8 @@ class DriftEventRepository
 
     return query.watch().map((records) {
       final events =
-          records
-              .expand(
-                (record) =>
-                    _expander.expand(record.toDomain(), rangeStart, rangeEnd),
-              )
+          _shown(records)
+              .expand((event) => _expander.expand(event, rangeStart, rangeEnd))
               .toList()
             ..sort((a, b) => a.startAt.compareTo(b.startAt));
       return events;
@@ -85,11 +108,8 @@ class DriftEventRepository
               ..orderBy([(table) => OrderingTerm.asc(table.startAt)]))
             .get();
     final events =
-        rows
-            .expand(
-              (record) =>
-                  _expander.expand(record.toDomain(), rangeStart, rangeEnd),
-            )
+        _shown(rows)
+            .expand((event) => _expander.expand(event, rangeStart, rangeEnd))
             .toList()
           ..sort((a, b) => a.startAt.compareTo(b.startAt));
     return events;
@@ -122,7 +142,7 @@ class DriftEventRepository
     final lower = normalized.toLowerCase();
     bool has(String? value) =>
         value != null && value.toLowerCase().contains(lower);
-    return [
+    return _shown([
       for (final record in rows)
         if (has(record.title) ||
             has(record.memo) ||
@@ -131,8 +151,8 @@ class DriftEventRepository
             has(record.weather) ||
             has(record.category) ||
             has(record.toDomain().lms?.courseTitle))
-          record.toDomain(),
-    ];
+          record,
+    ]);
   }
 
   @override
@@ -140,7 +160,7 @@ class DriftEventRepository
     final row = await (_database.select(
       _database.eventRecords,
     )..where((table) => table.id.equals(id))).getSingleOrNull();
-    return row?.toDomain();
+    return row == null ? null : _shown([row]).single;
   }
 
   @override
@@ -149,7 +169,7 @@ class DriftEventRepository
       _database.eventRecords,
     )..where((table) => table.syncStatus.equals('synced').not())).get();
 
-    return rows.map((record) => record.toDomain()).toList();
+    return _read(rows);
   }
 
   @override
@@ -158,7 +178,7 @@ class DriftEventRepository
       _database.eventRecords,
     )..orderBy([(table) => OrderingTerm.asc(table.updatedAt)])).get();
 
-    return rows.map((record) => record.toDomain()).toList();
+    return _read(rows);
   }
 
   @override
@@ -207,7 +227,7 @@ class DriftEventRepository
           _database.eventRecords,
         )..where((table) => table.id.isIn(ids.sublist(offset, end)))).get();
         for (final row in rows) {
-          localById[row.id] = row.toDomain();
+          localById[row.id] = _read([row]).single;
         }
       }
       final mutations = <EventRestoreMutation>[];
@@ -277,18 +297,22 @@ class DriftEventRepository
     final previousStoredValues = {
       previous.id,
       if (matchLegacyLabel) previous.label,
+      if (EventCategory.isImportedId(previous.id))
+        EventCategory.misreadId(previous.id),
     }.where((value) => value.trim().isNotEmpty).toList();
     if (previousStoredValues.isEmpty) {
       return const [];
     }
 
-    final affectedRows =
-        await (_database.select(_database.eventRecords)..where(
-              (table) =>
-                  table.deletedAt.isNull() &
-                  table.category.isIn(previousStoredValues),
-            ))
-            .get();
+    final affectedRows = _inCategory(
+      previous,
+      await (_database.select(_database.eventRecords)..where(
+            (table) =>
+                table.deletedAt.isNull() &
+                table.category.isIn(previousStoredValues),
+          ))
+          .get(),
+    );
     if (affectedRows.isEmpty) {
       return const [];
     }
@@ -327,12 +351,26 @@ class DriftEventRepository
     return affected;
   }
 
+  /// Drops rows that hold the misread id of [category] for another reason.
+  List<EventRecord> _inCategory(
+    EventCategory category,
+    List<EventRecord> rows,
+  ) => [
+    for (final row in rows)
+      if (!EventCategory.isImportedId(category.id) ||
+          row.category != EventCategory.misreadId(category.id) ||
+          row.toDomain().category.label == category.id)
+        row,
+  ];
+
   List<String> _storedCategoryValues(
     EventCategory category,
     bool matchLegacyLabel,
   ) => {
     category.id,
     if (matchLegacyLabel) category.label,
+    if (EventCategory.isImportedId(category.id))
+      EventCategory.misreadId(category.id),
   }.where((value) => value.trim().isNotEmpty).toList();
 
   @override
@@ -347,7 +385,7 @@ class DriftEventRepository
               (table) => table.deletedAt.isNull() & table.category.isIn(values),
             ))
             .get();
-    return rows.map((record) => record.toDomain()).toList();
+    return _shown(_inCategory(category, rows));
   }
 
   @override
@@ -371,7 +409,7 @@ class DriftEventRepository
               ))
               .get();
       final deleted = [
-        for (final row in rows)
+        for (final row in _inCategory(category, rows))
           if (deletable(row.toDomain()))
             row.toDomain().copyWith(
               deletedAt: deletedAt,

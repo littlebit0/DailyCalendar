@@ -562,6 +562,7 @@ private struct DailySiriCategory: Sendable {
   let id: String
   let label: String
   let colorValue: Int64
+  var locked = false
 }
 
 private enum DailySiriPreferences {
@@ -585,7 +586,8 @@ private enum DailySiriPreferences {
       guard let id = value["id"] as? String, !id.isEmpty else { return nil }
       let label = (value["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
       let color = (value["colorValue"] as? NSNumber)?.int64Value ?? 0xff2563eb
-      return DailySiriCategory(id: id, label: label?.isEmpty == false ? label! : id, colorValue: color)
+      return DailySiriCategory(id: id, label: label?.isEmpty == false ? label! : id, colorValue: color,
+                               locked: value["locked"] as? Bool ?? false)
     }
     return decoded.isEmpty ? fallback : decoded
   }
@@ -1966,7 +1968,7 @@ enum DailyKoreanHolidayService {
     fixed(10, 9, "한글날", substituteSince: nationalDaySince)
     fixed(12, 25, "성탄절", substituteSince: buddhaAndChristmasSince)
 
-    if let lunarNewYear = lunarDate(in: year, month: 1, day: 1),
+    if let lunarNewYear = lunarHoliday(.newYear, in: year),
        let previous = calendar.date(byAdding: .day, value: -1, to: lunarNewYear),
        let next = calendar.date(byAdding: .day, value: 1, to: lunarNewYear) {
       let group = [previous, lunarNewYear, next]
@@ -1975,11 +1977,11 @@ enum DailyKoreanHolidayService {
       add(next, "설날 연휴")
       substituteGroups.append(group)
     }
-    if let buddhaBirthday = lunarDate(in: year, month: 4, day: 8) {
+    if let buddhaBirthday = lunarHoliday(.buddhaBirthday, in: year) {
       add(buddhaBirthday, "부처님 오신 날")
       if buddhaBirthday >= buddhaAndChristmasSince { singleSubstituteDates.insert(buddhaBirthday) }
     }
-    if let chuseok = lunarDate(in: year, month: 8, day: 15),
+    if let chuseok = lunarHoliday(.chuseok, in: year),
        let previous = calendar.date(byAdding: .day, value: -1, to: chuseok),
        let next = calendar.date(byAdding: .day, value: 1, to: chuseok) {
       let group = [previous, chuseok, next]
@@ -2021,35 +2023,52 @@ enum DailyKoreanHolidayService {
     }.sorted { $0.date < $1.date }
   }
 
-  private static func lunarDate(in year: Int, month: Int, day: Int) -> Date? {
-    guard var cursor = seoulGregorianDate(year: year, month: 1, day: 1),
-          let rangeEnd = seoulGregorianDate(year: year + 1, month: 1, day: 1) else {
-      return nil
-    }
-    var lunarCalendar = Calendar(identifier: .chinese)
-    lunarCalendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
-    var solarCalendar = Calendar(identifier: .gregorian)
-    solarCalendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
-    while cursor < rangeEnd {
-      let lunar = lunarCalendar.dateComponents([.month, .day], from: cursor)
-      // In the Chinese/Korean lunar calendar the regular month precedes a
-      // leap month with the same number, so the first match is the regular one.
-      if lunar.month == month, lunar.day == day {
-        let solar = solarCalendar.dateComponents([.year, .month, .day], from: cursor)
-        guard let solarYear = solar.year,
-              let solarMonth = solar.month,
-              let solarDay = solar.day else { return nil }
-        return localDate(year: solarYear, month: solarMonth, day: solarDay)
-      }
-      cursor = solarCalendar.date(byAdding: .day, value: 1, to: cursor)!
-    }
-    return nil
-  }
+  /// Solar dates of lunar 1/1, 4/8 and 8/15 as month * 100 + day, for 1900-2050.
+  /// They are the app's Korean lunar table (`KoreanLunarCalendar`), which also
+  /// ends in 2050. The system's Chinese calendar can be a day early, because the
+  /// new moon can fall on the day before in China (2027, 2028, 2040; #1493).
+  private static let lunarHolidays: [Int] = [
+    // BEGIN LUNAR HOLIDAYS
+    131, 506, 908, 219, 525, 927, 208, 515, 916, 129, 504, 1005, 216, 522, 924,  // 1900
+    204, 511, 913, 125, 501, 1002, 213, 519, 922, 202, 507, 910, 122, 526, 928,  // 1905
+    210, 516, 918, 130, 506, 1006, 218, 524, 925, 206, 513, 915, 126, 502, 1004,  // 1910
+    214, 521, 923, 204, 509, 912, 123, 528, 930, 211, 517, 919, 201, 507, 1008,  // 1915
+    220, 525, 926, 208, 515, 916, 128, 504, 1005, 216, 523, 925, 205, 511, 913,  // 1920
+    124, 430, 1002, 213, 519, 921, 202, 508, 910, 123, 526, 928, 210, 516, 917,  // 1925
+    130, 506, 1006, 217, 525, 926, 206, 513, 915, 126, 502, 1004, 214, 520, 923,  // 1930
+    204, 510, 912, 124, 528, 930, 211, 517, 919, 131, 507, 1008, 219, 526, 927,  // 1935
+    208, 514, 916, 127, 503, 1005, 215, 522, 925, 205, 511, 914, 126, 430, 1001,  // 1940
+    213, 519, 920, 202, 508, 910, 122, 527, 929, 210, 516, 917, 129, 505, 1006,  // 1945
+    217, 524, 926, 206, 513, 915, 127, 501, 1003, 214, 520, 922, 204, 510, 911,  // 1950
+    124, 529, 930, 212, 517, 919, 131, 507, 908, 219, 526, 927, 208, 515, 917,  // 1955
+    128, 503, 1005, 215, 522, 924, 205, 511, 913, 125, 501, 1002, 213, 519, 920,  // 1960
+    202, 508, 910, 122, 527, 929, 209, 516, 918, 130, 505, 1006, 217, 523, 926,  // 1965
+    206, 512, 915, 127, 502, 1003, 215, 520, 922, 203, 510, 911, 123, 429, 930,  // 1970
+    211, 518, 920, 131, 506, 908, 218, 525, 927, 207, 514, 917, 128, 503, 1005,  // 1975
+    216, 521, 923, 205, 511, 912, 125, 501, 1001, 213, 520, 921, 202, 508, 910,  // 1980
+    220, 527, 929, 209, 516, 918, 129, 505, 1007, 218, 523, 925, 206, 512, 914,  // 1985
+    127, 502, 1003, 215, 521, 922, 204, 510, 911, 123, 528, 930, 210, 518, 920,  // 1990
+    131, 507, 909, 219, 524, 927, 208, 514, 916, 128, 503, 1005, 216, 522, 924,  // 1995
+    205, 511, 912, 124, 501, 1001, 212, 519, 921, 201, 508, 911, 122, 526, 928,  // 2000
+    209, 515, 918, 129, 505, 1006, 218, 524, 925, 207, 512, 914, 126, 502, 1003,  // 2005
+    214, 521, 922, 203, 510, 912, 123, 528, 930, 210, 517, 919, 131, 506, 908,  // 2010
+    219, 525, 927, 208, 514, 915, 128, 503, 1004, 216, 522, 924, 205, 512, 913,  // 2015
+    125, 430, 1001, 212, 519, 921, 201, 508, 910, 122, 527, 929, 210, 515, 917,  // 2020
+    129, 505, 1006, 217, 524, 925, 207, 513, 915, 127, 502, 1003, 213, 520, 922,  // 2025
+    203, 509, 912, 123, 528, 1001, 211, 516, 919, 131, 506, 908, 219, 525, 927,  // 2030
+    208, 515, 916, 128, 503, 1004, 215, 522, 924, 204, 511, 913, 124, 430, 1002,  // 2035
+    212, 518, 921, 201, 507, 910, 122, 526, 928, 210, 516, 917, 130, 505, 1005,  // 2040
+    217, 524, 925, 206, 513, 915, 126, 502, 1004, 214, 520, 922, 202, 509, 911,  // 2045
+    123, 528, 930,  // 2050
+    // END LUNAR HOLIDAYS
+  ]
 
-  private static func seoulGregorianDate(year: Int, month: Int, day: Int) -> Date? {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
-    return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+  private enum LunarHoliday: Int { case newYear, buddhaBirthday, chuseok }
+
+  private static func lunarHoliday(_ holiday: LunarHoliday, in year: Int) -> Date? {
+    let index = (year - 1900) * 3 + holiday.rawValue
+    guard lunarHolidays.indices.contains(index) else { return nil }
+    return localDate(year: year, month: lunarHolidays[index] / 100, day: lunarHolidays[index] % 100)
   }
 
   private static func localDate(year: Int, month: Int, day: Int) -> Date? {
@@ -2220,6 +2239,16 @@ private enum DailySiriDatabase {
     return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: lastDay))!
   }
 
+  /// What the app stores beside the category id (`encodeSyncTimestamps`), and
+  /// needs to read an imported or renamed category back with its id and name.
+  private static func categoryIdentity(_ category: DailySiriCategory) throws -> String {
+    let identity: [String: Any] = [
+      "id": category.id, "label": category.label, "colorValue": category.colorValue, "locked": category.locked,
+    ]
+    let data = try JSONSerialization.data(withJSONObject: ["categoryIdentity": identity], options: [.sortedKeys])
+    return String(data: data, encoding: .utf8)!
+  }
+
   static func add(
     title: String,
     startAt: Date,
@@ -2241,6 +2270,7 @@ private enum DailySiriDatabase {
     let id = UUID().uuidString
     let now = Int64(Date().timeIntervalSince1970)
     try withDatabase { database in
+      let storesIdentity = try hasEventColumn(database, name: "sync_timestamp_details")
       let sql = """
         INSERT INTO event_records (
           id, title, memo, location, url, weather, start_at, end_at, all_day,
@@ -2249,9 +2279,9 @@ private enum DailySiriDatabase {
           recurrence_interval, recurrence_until, recurrence_count,
           recurrence_excluded_dates, created_at, updated_at, deleted_at,
           device_id, sync_status, show_dday, alarm_enabled,
-          all_day_alarm_minutes
+          all_day_alarm_minutes\(storesIdentity ? ", sync_timestamp_details" : "")
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'none', 1,
-          NULL, NULL, '[]', ?, ?, NULL, 'siri', 'pending', ?, ?, ?)
+          NULL, NULL, '[]', ?, ?, NULL, 'siri', 'pending', ?, ?, ?\(storesIdentity ? ", ?" : ""))
         """
       var statement: OpaquePointer?
       guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -2281,6 +2311,7 @@ private enum DailySiriDatabase {
       sqlite3_bind_int(statement, 16, showDday ? 1 : 0)
       sqlite3_bind_int(statement, 17, alarmEnabled ? 1 : 0)
       sqlite3_bind_int(statement, 18, Int32(min(max(allDayAlarmMinutes, 0), 1439)))
+      if storesIdentity { bind(try categoryIdentity(category), to: 19, in: statement) }
       guard sqlite3_step(statement) == SQLITE_DONE else {
         throw DailySiriError.databaseUnavailable
       }
@@ -2325,13 +2356,14 @@ private enum DailySiriDatabase {
     let baseEvents = try query(
       whereClause: """
         deleted_at IS NULL AND start_at < ? AND (
-          (recurrence_frequency = 'none' AND end_at > ?) OR
+          (recurrence_frequency = 'none' AND (end_at > ? OR (end_at = start_at AND start_at >= ?))) OR
           (recurrence_frequency != 'none' AND (recurrence_until IS NULL OR
             recurrence_until + 172800 + (end_at - start_at) > ?))
         )
         """,
       bindings: [
         .integer(Int64(end.timeIntervalSince1970)),
+        .integer(Int64(start.timeIntervalSince1970)),
         .integer(Int64(start.timeIntervalSince1970)),
         .integer(Int64(start.timeIntervalSince1970)),
       ]
@@ -2684,32 +2716,36 @@ private enum DailySiriDatabase {
       // again under the write lock so a change made meanwhile is not lost.
       let current = entireSeries ? try events(withIDs: [sourceID], database: database).first ?? base : base
       let (shiftedUntil, shiftedExclusions, shiftedDetails) = shiftedSeriesFields(current)
-      var seriesUpdate = ""
-      var seriesBindings: [Binding] = []
+      var extraUpdate = ""
+      var extraBindings: [Binding] = []
       if dayShift != 0 {
         if try hasEventColumn(database, name: "recurrence_anchor_day") {
-          seriesUpdate += ", recurrence_anchor_day = NULL"
+          extraUpdate += ", recurrence_anchor_day = NULL"
         }
         if try hasEventColumn(database, name: "recurrence_details") {
           if let shiftedDetails {
-            seriesUpdate += ", recurrence_details = ?"
-            seriesBindings.append(.text(shiftedDetails))
+            extraUpdate += ", recurrence_details = ?"
+            extraBindings.append(.text(shiftedDetails))
           } else {
-            seriesUpdate += ", recurrence_details = NULL"
+            extraUpdate += ", recurrence_details = NULL"
           }
         }
         if let shiftedUntil {
-          seriesUpdate += ", recurrence_until = ?"
-          seriesBindings.append(.integer(Int64(shiftedUntil.timeIntervalSince1970)))
+          extraUpdate += ", recurrence_until = ?"
+          extraBindings.append(.integer(Int64(shiftedUntil.timeIntervalSince1970)))
         }
-        seriesUpdate += ", recurrence_excluded_dates = ?"
-        seriesBindings.append(.text(String(data: try JSONEncoder().encode(shiftedExclusions.sorted()), encoding: .utf8)!))
+        extraUpdate += ", recurrence_excluded_dates = ?"
+        extraBindings.append(.text(String(data: try JSONEncoder().encode(shiftedExclusions.sorted()), encoding: .utf8)!))
+      }
+      if let newCategory, try hasEventColumn(database, name: "sync_timestamp_details") {
+        extraUpdate += ", sync_timestamp_details = ?"
+        extraBindings.append(.text(try categoryIdentity(newCategory)))
       }
       let sql = """
         UPDATE event_records SET title = ?, start_at = ?, end_at = ?, all_day = ?,
           category = ?, color_value = ?, location = ?, memo = ?, url = ?, weather = ?,
           reminder_minutes_before = ?, reminder_minutes_before_list = ?,
-          show_dday = ?, alarm_enabled = ?, updated_at = ?, sync_status = 'pending'\(seriesUpdate)
+          show_dday = ?, alarm_enabled = ?, updated_at = ?, sync_status = 'pending'\(extraUpdate)
         WHERE id = ? AND id NOT LIKE 'lms:%' \(try lmsMutationPredicate(database))
         """
       var statement: OpaquePointer?
@@ -2738,13 +2774,13 @@ private enum DailySiriDatabase {
       sqlite3_bind_int(statement, 13, (showDday ?? event.showDday) ? 1 : 0)
       sqlite3_bind_int(statement, 14, (alarmEnabled ?? event.alarmEnabled) ? 1 : 0)
       sqlite3_bind_int64(statement, 15, Int64(Date().timeIntervalSince1970))
-      for (offset, binding) in seriesBindings.enumerated() {
+      for (offset, binding) in extraBindings.enumerated() {
         switch binding {
         case .integer(let value): sqlite3_bind_int64(statement, Int32(16 + offset), value)
         case .text(let value): bind(value, to: Int32(16 + offset), in: statement)
         }
       }
-      bind(target, to: Int32(16 + seriesBindings.count), in: statement)
+      bind(target, to: Int32(16 + extraBindings.count), in: statement)
       guard sqlite3_step(statement) == SQLITE_DONE else { throw DailySiriError.databaseUnavailable }
       guard sqlite3_changes(database) == 1 else { throw DailySiriError.eventNotFound }
       try commitMutation(database)
@@ -3251,7 +3287,10 @@ private enum DailySiriDatabase {
     to rangeEnd: Date
   ) -> [DailySiriEvent] {
     guard event.recurrenceFrequency != "none" else {
-      return event.startAt < rangeEnd && event.endAt > rangeStart ? [event] : []
+      // A deadline has no length: due at 00:00 it belongs to that day, while an
+      // event that merely ends at 00:00 does not (#1418).
+      let isDeadline = event.startAt == event.endAt && event.startAt >= rangeStart
+      return event.startAt < rangeEnd && (event.endAt > rangeStart || isDeadline) ? [event] : []
     }
     let calendar = DailySiriCalendar.gregorian
     let duration = event.endAt.timeIntervalSince(event.startAt)

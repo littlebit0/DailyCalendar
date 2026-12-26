@@ -8,6 +8,7 @@ import '../alarms/alarm_service.dart';
 import '../calendar/calendar_event_movement.dart';
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
+import '../../features/events/domain/event_category.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../notifications/notification_service.dart';
 import '../settings/app_settings.dart';
@@ -527,7 +528,10 @@ class CalendarWidgetSnapshotBuilder {
 
   static bool _isVisible(CalendarEvent event, AppSettings settings) {
     if (event.isDeleted ||
-        settings.hiddenCategoryIds.contains(event.category.id)) {
+        settings.hiddenCategoryIds.contains(event.category.id) ||
+        // A misread imported category still names its id (#1534).
+        (EventCategory.isImportedId(event.category.label) &&
+            settings.hiddenCategoryIds.contains(event.category.label))) {
       return false;
     }
     if (event.holiday && !settings.calendarShowHolidays) {

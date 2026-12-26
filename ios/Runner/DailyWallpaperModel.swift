@@ -211,10 +211,15 @@ struct DailyWallpaperMonth {
     guard row >= 0 && row < rows else { return [] }
     let first = days[row * 7]
     let afterLast = calendar.startOfDay(for: calendar.date(byAdding: .day, value: 7, to: first)!)
+    let rowStart = max(first, start)
     // The cell whose day has begun by then; elapsed days would lose one when a
     // day begins at 01:00.
     func column(of date: Date) -> Int { days[(row * 7)..<(row * 7 + 7)].lastIndex { $0 <= date }! - row * 7 }
-    let matching = events.filter { $0.start < min(afterLast, end) && $0.end > max(first, start) }
+    // A deadline has no length: due at 00:00 it belongs to that day, while an
+    // event that merely ends at 00:00 does not (#1418).
+    let matching = events.filter {
+      $0.start < min(afterLast, end) && ($0.end > rowStart || ($0.start == $0.end && $0.start >= rowStart))
+    }
       .sorted {
         // Holidays hold the top lanes of their days, as in the app (#1300).
         if $0.holiday != $1.holiday { return $0.holiday }
@@ -227,9 +232,10 @@ struct DailyWallpaperMonth {
     return matching.compactMap { event in
       let visibleStart = max(first, max(start, calendar.startOfDay(for: event.start)))
       let visibleEnd = min(afterLast, min(end, event.end))
-      guard visibleEnd > visibleStart else { return nil }
+      guard visibleEnd > visibleStart || event.start == event.end else { return nil }
       let startColumn = column(of: visibleStart)
-      let lastColumn = column(of: visibleEnd.addingTimeInterval(-0.001))
+      let lastColumn = event.start == event.end
+        ? startColumn : column(of: visibleEnd.addingTimeInterval(-0.001))
       let range = startColumn...lastColumn
       let lane = lanes.firstIndex(where: { $0.allSatisfy { !$0.overlaps(range) } }) ?? lanes.count
       if lane == lanes.count { lanes.append([range]) } else { lanes[lane].append(range) }

@@ -656,6 +656,11 @@
 - 이름 하나로 일정을 고를 때는 잘린 목록이 아니라 `uniqueMatch`를 쓴다. 같은 제목이 둘 이상이면 고르지 않고 묻는다.
 - 남은 실기 확인: 단축어의 일정 선택 화면, 삭제 확인 문구의 날짜.
 
+## #1418 00:00에 마감인 LMS 과제 — 2026-12-25
+
+- LMS 과제는 시작과 끝이 같다. Siri 조회(SQL과 `occurrences`), 배경화면 `segments`, 잠금화면 위젯 `events(on:)`은 길이가 0인 일정을 시작한 날에 넣는다. 0시에 끝나는 보통 일정은 다음 날에 넣지 않는다.
+- 잠금화면 위젯은 00:00 마감을 그날 하루 남은 일정으로 본다. 실제 iPhone은 확인하지 못했다.
+
 ## Priority 11 through #97 — implementation and local verification, 2026-10-16
 
 - Latest user decision: finish #97, fix encountered failures, verify, then commit/push; NO test-app update/install/launch and NO CI result review. Earlier request to file problems as new issues was revoked: no new issues created. Normal push CI remains enabled.
@@ -670,6 +675,17 @@
 
 - 단축어·시그널에서 직접 고른 종일 끝 날짜는 마지막 날로 읽는다(`DailySiriDatabase.allDayEnd(including:)`). 말한 문장과 시스템 언어 모델이 준 끝은 이미 다음 날 0시이므로 다시 더하지 않는다.
 - 이미 저장된 일정은 바꾸지 않는다. 남은 실기 확인: 단축어 앱에서 추가·수정.
+
+## #1534 Siri가 고른 분류 — 2026-12-25
+
+- Siri는 분류를 저장할 때 앱과 같은 `sync_timestamp_details.categoryIdentity`도 쓴다. `import_…`, `academic_…` ID는 앱이 바꾸지 않고 그대로 읽는다.
+- `DriftEventRepository(savedCategories:)`가 ID만 있는 행의 이름을 설정에서 채운다. 이미 `custom_…`으로 잘못 저장된 일정은 화면에서만 원래 분류로 보이고, 동기화용 읽기(`allEventsForSync`, `pendingSyncEvents`)는 저장된 값을 그대로 돌려준다. 저장할 때 바로잡힌다.
+- 실제 iPhone·Mac의 Siri로는 확인하지 못했다.
+
+## #1493 Siri와 배경화면의 음력 공휴일 — 2026-12-25
+
+- **2027-02-05 전에 iPhone과 Mac에 배포해야 한다**(배경화면은 2월 1일부터 틀린다). `DailyKoreanHolidayService`는 중국 음력 대신 앱의 `klc` 표에서 뽑은 1900~2050년 날짜를 쓴다.
+- 공휴일 규칙을 바꾸면 `tool/tests/fixtures/korean-holidays-2000-2051.txt`도 새로 만든다. Dart(`korean_holiday_swift_parity_test.dart`)와 Swift(`test_siri_korean_holidays.py`)가 같은 파일과 비교한다.
 
 ## #160 LMS ID label and Apple Password AutoFill — 2026-10-19 (PR #325)
 

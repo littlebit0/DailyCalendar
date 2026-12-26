@@ -85,13 +85,28 @@ struct WidgetTimelinePlanTest {
     assert(ids(snapshot.openEvents(at: at(18, 20, 30))) == ["party", "shift", "open"])
     // "party" is not shown on the following day.
     assert(ids(snapshot.events(on: at(19, 1))) == ["shift", "deadline"])
-    assert(ids(snapshot.remainingEvents(at: at(19, 1))) == ["shift"])
+    assert(ids(snapshot.remainingEvents(at: at(19, 1))) == ["shift", "deadline"])
     // Snapshots of older versions carry no displayEndAt.
     party["displayEndAt"] = nil
     lock["scheduleEvents"] = [party, done]
     let old = try JSONDecoder().decode(
       DailyWidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: lock))
     assert(ids(old.remainingEvents(at: at(19, 1))) == ["party"])
+
+    // #1418: an assignment due at 00:00 has no length. It belongs to its due
+    // day, unlike an event that ends at 00:00.
+    let due = event("due", at(19, 0), at(19, 0))
+    let evening = event("evening", at(18, 22), at(19, 0))
+    var withDeadline = stored
+    withDeadline["scheduleEvents"] = [due, evening]
+    try JSONSerialization.data(withJSONObject: withDeadline)
+      .write(to: testDirectory.appendingPathComponent(snapshotFileName))
+    let loaded = DailyWidgetSnapshot.load(for: at(18, 12))
+    assert(loaded.remainingEvents(at: at(18, 12)).map { $0.id } == ["evening"])
+    for hour in [0, 12] {
+      assert(loaded.remainingEvents(at: at(19, hour)).map { $0.id } == ["due"])
+    }
+    assert(loaded.remainingEvents(at: at(20, 0)).isEmpty)
     print("widget timeline plan checks passed")
   }
 }

@@ -749,14 +749,19 @@ struct DailyWidgetSnapshot: Codable {
     guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return [] }
     return scheduleEvents.filter { event in
       guard let start = event.startDate, let end = event.displayEndDate else { return false }
-      return start < dayEnd && end > dayStart
+      // A deadline has no length: due at 00:00 it belongs to that day, while an
+      // event that merely ends at 00:00 does not (#1418).
+      return start < dayEnd && (end > dayStart || (start == end && start == dayStart))
     }
   }
 
   /// Today's events that are not over, completed ones last as in the app's lists.
   func remainingEvents(at date: Date) -> [DailyWidgetEvent] {
+    let dayStart = Calendar.current.startOfDay(for: date)
     let remaining = events(on: date).filter { event in
-      event.allDay == true || event.endDate.map { $0 > date } ?? true
+      // Due at 00:00, it has no time left on its own day, so it stays that day.
+      event.allDay == true || (event.startDate == dayStart && event.endDate == dayStart)
+        || event.endDate.map { $0 > date } ?? true
     }
     return remaining.filter { $0.completed != true } + remaining.filter { $0.completed == true }
   }

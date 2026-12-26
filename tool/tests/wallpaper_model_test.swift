@@ -46,6 +46,18 @@ struct WallpaperModelTests {
     check(timedBar.startColumn == 2 && timedBar.endColumn == 2, "Timed event occupies its actual date")
     let old = event("old", date(2026, 8, 29), date(2026, 9, 1))
     check(month.segments(events: [old], row: 0).isEmpty, "Event ending at month start excluded")
+    for due in [date(2026, 9, 3), date(2026, 9, 3, hour: 10)] {
+      let bars = (0..<month.rows).flatMap { month.segments(events: [event("due", due, due)], row: $0) }
+      check(bars.count == 1 && bars[0].startColumn == 4 && bars[0].endColumn == 4,
+            "A deadline fills only its due day, also at midnight (#1418)")
+    }
+    for (due, row, column) in [(date(2026, 9, 1), 0, 2), (date(2026, 9, 6), 1, 0)] {
+      let bars = (0..<month.rows).map { month.segments(events: [event("due", due, due)], row: $0) }
+      check(bars.indices.filter { !bars[$0].isEmpty } == [row] && bars[row][0].startColumn == column,
+            "A midnight deadline on the first day of a month or row (#1418)")
+    }
+    let untilMidnight = month.segments(events: [event("late", date(2026, 9, 2, hour: 22), date(2026, 9, 3))], row: 0)
+    check(untilMidnight.count == 1 && untilMidnight[0].endColumn == 3, "Ending at midnight stays on the day before")
     let next = event("next", date(2026, 10, 1), date(2026, 10, 2))
     check(month.segments(events: [next], row: 4).isEmpty, "Next month excluded")
     let dense = (0..<100).map { event("event-\($0)", date(2026, 9, 1), date(2026, 9, 3)) }
