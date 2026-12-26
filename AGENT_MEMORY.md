@@ -440,6 +440,11 @@
 - Shared Dart code: Mac/iPhone/Windows/Android behavior identical; no device
   verification done.
 
+## #1572 받은 일정의 알림은 한 묶음으로 — 2026-12-25
+
+- `importBatch`(가져오기·LMS)는 모두 저장한 뒤, Drive 복원은 병합 뒤에 `runNotificationReconciliation` 하나로 알림을 예약한다. 일정마다 예약하면 전체 목록을 매번 다시 읽는다.
+- 예약 직전에 `findById`로 다시 읽어 그 사이의 삭제·이동·완료를 지킨다. 테스트: `test/core/notifications/batch_follow_up_test.dart`.
+
 ## #1410 알림 번호표는 풀어 둔 값을 함께 쓴다 — 2026-12-25
 
 - 알림 번호표·폐기 목록·예약 대상 표는 저장된 글자가 바뀔 때만 다시 푼다(`SettingsRepository._decodedTable`). 돌려받은 표를 직접 고치지 말고 새 표를 만들어 저장한다.
