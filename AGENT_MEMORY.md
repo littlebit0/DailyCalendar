@@ -437,6 +437,10 @@
 - 반복 알림(8회)과 아침 브리핑(14일)은 `CalendarClockScope`의 날짜가 바뀔 때 `_AppHomeState.didChangeDependencies`에서 다시 채웁니다. 자정 타이머와 앱 복귀가 같은 신호라 하루 한 번이며, 따로 타이머를 두지 않습니다.
 - 앱의 오늘 날짜를 바꾸는 테스트는 `calendarNowProvider`를 바꿉니다(`NotificationAppHarness.clockOffset`).
 
+## #1479 전체 화면 권한만 꺼져도 기존 알람 유지 — 2026-12-25
+
+- Android `authorizationState`의 `fullScreenOff`는 전체 화면 권한만 없는 상태입니다. 화면에는 `notDetermined`로 보이고, 이미 알람이 있는 일정만 `DailyAlarmScheduler.update`가 새 내용으로 다시 예약합니다. 새 알람은 모든 권한이 필요합니다.
+
 ## #91 Automatic error reports — 2026-11-05
 
 - Client: `lib/core/support/error_report_service.dart` (on by default, Settings >
@@ -515,6 +519,11 @@
 
 - 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
 - 아침 브리핑의 켜기·시각은 바꾼 쪽(설정 화면, Drive 복원)이 예약하고, 언어가 바뀐 경우만 리스너가 다시 예약한다.
+
+## #1573 로그아웃 때 알림을 한 번에 취소 — 2026-12-25
+
+- `LocalNotificationService.cancelAllReminders`가 일정·브리핑 알림만 한 번에 지웁니다. iOS·macOS는 `daily/native_notifications`의 `cancelReminders`(식별자가 정수인 것만), Android는 예약 전체와 `daily_reminders` 채널의 표시된 알림입니다. 새 알림 종류를 만들 때 정수 식별자나 이 채널을 쓰면 로그아웃 때 함께 지워집니다.
+- 남은 정리는 `_DeviceCleanupRetry`가 어느 화면에서든 `resumeCleanup()`으로 이어 갑니다. 취소 경로는 `_prepare()`만 부르고 권한을 묻지 않습니다.
 
 ## #694 Day sheet long-drag dismiss — 2026-11-05
 
@@ -629,6 +638,11 @@
   stop timetable and event / settings restore) and all-platform artifacts (#676).
   PR #699 stays open for the user to merge.
 
+## #1441 템플릿 저장 중 창 닫기 막기 — 2026-12-25
+
+- 저장이 끝난 뒤 창을 닫을 때는 `closeOwnRoute`(`lib/core/widgets/close_own_route.dart`)를 써요. `mounted`는 닫히는 중에도 참이라, 바로 `pop`하면 아래 화면까지 닫혀요.
+- 저장 중에는 `PopScope(canPop: false)`로 닫기를 막아요. 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #1364 일정을 옮겨도 직접 정한 순서를 지킴 — 2026-12-25
 
 - 일정을 옮긴 뒤 순서 저장(`_saveCalendarManualOrderAfterDrop`)은 정한 순서가 있는 날짜만 고쳐요. 시간표의 시각 끌기는 `createsTargetOrder: false`로 순서를 새로 만들지 않아요.
@@ -649,6 +663,11 @@
   bracketed notes). Adapter source-ID formats, storage and Drive sync are
   unchanged. Decided 2026-10-25 instead of changing 1st-tier adapter IDs.
 - Dart-only; no native counterpart. Mac/iPhone: not device-verified.
+
+## #1515 시간표 저장 중 창을 닫아도 달력 유지 — 2026-12-25
+
+- 시간표의 학기 선택·기간·수업 편집·회차 방식 창도 저장 중에는 `PopScope`로 닫기를 막고 `closeOwnRoute`로 닫아요. 학기 선택 시트를 끌어내리는 동작은 `PopScope`로 막히지 않으니 두 처리를 함께 써야 해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #1453 검색 중 순서를 바꾸면 놓은 자리에 저장 — 2026-12-25
 
@@ -696,6 +715,12 @@
 - Mac: optimized profile build succeeded; canonical ~/Applications/Daily Test.app updated in place (identity, signature, secure entitlements, asset hashes, new AOT checked; backup in the work folder; not launched). The build config carries NO DAILY_ANALYTICS_ENDPOINT (same as the app installed before), so unlike earlier Oct-16 installs the endpoint assertion was dropped; confirm intended analytics endpoint before release. iOS/Android/Windows/Linux not built; Apple widget/iOS native changes (AppDelegate.swift) unbuilt on iOS.
 - Status 2026-10-18: #98/#111/#173/#174/#176/#177/#188 merged via PR #266; #109/#110/#144/#146/#148 via PR #268; #171 via PR #272 (open at time of writing). Main CI fixes merged: analyzer exclusions (#267), Android Gradle heap 4G (#270), Windows gtest discovery timeout (#271). Roles (Claude implements/commits/PRs, Codex reviews, user merges) are in AGENTS.md section 9a.
 
+## #1341 Siri가 말한 날짜·시각 읽기 — 2026-12-25
+
+- `DailySpokenTemporalParser`는 앱의 `rule_based_schedule_parser.dart`와 같은 말을 읽는다. 한쪽에 말을 더하면 다른 쪽도 본다. 일부러 다른 것: Siri는 "밤 1~5시"를 다음 날 새벽으로, "점심 11시"를 오전으로 읽는다(앱은 13시·23시로 읽음).
+- 연도 없이 말한 날짜는 석 달보다 더 지났을 때만 다음 해로 본다. 테스트는 `parse(_, now:)`로 기준 날짜를 넣는다.
+- 남은 실기 확인: iPhone·Mac Siri와 단축어에서 추가 답변에 날짜와 시각이 나오는지.
+
 ## Priority 11 through #97 — implementation and local verification, 2026-10-16
 
 - Latest user decision: finish #97, fix encountered failures, verify, then commit/push; NO test-app update/install/launch and NO CI result review. Earlier request to file problems as new issues was revoked: no new issues created. Normal push CI remains enabled. University expansion remains STOPPED.
@@ -705,6 +730,11 @@
 - Native: Android app unit18 passed/0skip; Swift voice/widget2 passed initially and Siri production-SQL/shared anchor fixture test passed after one compile correction; portable Windows action codec compiled with clang++ and passed (not Windows OS acceptance). macOS host-target14 and iOS arm64 simulator unsigned native builds passed. No test app installed/launched; no account/device operations. Actual native Windows updater/notification/snooze and physical Apple acceptance remain unverified. CI results deferred, not claimed green.
 - Include intertwined earlier issue implementations/dependencies in commit; preserve concurrent Dot awareness and unrelated deployment/policy/receiver files. Upstream vendored whitespace/CRLF is retained, not treated as changed product failure. Review: docs/reviews/PRIORITY11_CHECKPOINT_2026-10-16.md. Logs: work/priority11-onward-20261016/. No new university source work.
 
+
+## #1343 단축어 종일 일정의 끝 — 2026-12-25
+
+- 단축어·시그널에서 직접 고른 종일 끝 날짜는 마지막 날로 읽는다(`DailySiriDatabase.allDayEnd(including:)`). 말한 문장과 시스템 언어 모델이 준 끝은 이미 다음 날 0시이므로 다시 더하지 않는다.
+- 이미 저장된 일정은 바꾸지 않는다. 남은 실기 확인: 단축어 앱에서 추가·수정.
 
 ## #160 LMS ID label and Apple Password AutoFill — 2026-10-19 (PR #325)
 
@@ -938,6 +968,11 @@
 - Isolated HEAD checks:updated weekly1pass, existing six-segment1pass, Mac LMS40pass/0skip plus exact CI JSON guard; test analysis clean. Final normal push CI38392901737 on2f74c04173a3cb7cdbf14857ea0d6214f0b2bd9c is COMPLETED/SUCCESS, live rechecked when recording this handoff. All four jobs passed: full Linux analysis/tests, Android Debug build, Apple LMS session tests, Windows Debug build. Linux1986pass/0fail/32skip; reactivated weekly test executed/passed. Mac40pass/0fail/0skip, all32 Linux-skipped names individually matched to successful Mac results. No remaining known CI failures for this source commit. See docs/CI_TEST_COVERAGE_2026-10-13.md and work/ci-skip-reactivation-20261013/{verification-receipt.json,FINAL_RESULT.md,remote-ci-result.json,remote-ci.log,remote-apple/apple-lms-results.json}.
 
 - Remaining scope boundaries: these are mocked LMS policy tests, not live login/native WebView/multi-device acceptance. Unrelated current analytics/settings/instruction changes remain uncommitted and are not covered by this commit's CI claim. Deferred university completeness/affiliation/source work remains issue92 and STOPPED; green fixture CI does not establish complete university support. Memory/documentation-only recording does not authorize app update/launch or university resumption.
+
+## #1502 지난 알림 바로 보내기 — 2026-12-25
+
+- 바로 보내는 알림은 새 일정이거나 시작 시각·종일·반복·알림 설정이 바뀐 저장에서만 나간다(`EventCommandService._remindsAnew`). 이미 울린 알림은 `notificationFired`로도 걸러서, 바뀐 값을 모르는 Siri 변경 처리도 되풀이하지 않는다.
+- 그래서 울린 기록은 일정이 끝날 때까지 남긴다(`_keepUntil`). 바로 보내는 문구는 `_immediateBody`가 실제 남은 시간으로 만든다.
 
 ## #1360 Android 알람 자동 종료 — 2026-12-25
 
@@ -1292,6 +1327,10 @@
 - Communicate facts independently: distinguish verified facts, estimates, unknowns and historical evidence; do not agree merely to appease.
 - Complete the requested work scope before combined verification/review. After fixing failures, recheck only changed/directly affected scope unless broader impact or mandatory checks require more. Do not repeat full tests/build/install per small packet.
 - Preserve existing unrelated dirty/untracked work, user data, accounts and secure storage.
+
+## #1361 쓰지 않는 코드 정리 — 2026-12-25
+
+- 검색 화면은 달력 안의 검색(`_InlineSearchPanel`) 하나뿐이다. 매일 반복 알림 옵션(`repeatsDaily`)은 없앴고, Linux에 남은 옛 기록의 값은 무시하고 한 번만 알린다.
 
 ## Source validation22 — completed 2026-10-11
 

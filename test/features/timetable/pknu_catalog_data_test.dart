@@ -216,7 +216,7 @@ void main() {
           final saved = c.toTimetable(id: c.sourceId, mode: mode);
           expect(saved.isValid, true);
           expect(saved.defaultMode, mode);
-          expect(saved.note, c.remarks);
+          expect(saved.note, c.displayRemarks);
           expect(saved.period!.start, DateTime(2026, 9, 1));
           expect(saved.period!.end, DateTime(2026, 12, 20));
           for (final m in saved.meetings) {

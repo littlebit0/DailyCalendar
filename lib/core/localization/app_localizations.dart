@@ -473,6 +473,8 @@ const Map<String, Map<String, String>> _translations = {
     '원격·시간 미정 강좌': 'Remote & untimed courses',
     '요일·시각이 없는 강좌예요. 추가하면 시간표 아래 원격·시간 미정 강좌에 보여요.':
         'This course has no weekday or time. Once added, it appears under Remote & untimed courses below the timetable.',
+    '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.':
+        'Classes in exam weeks may be missing. Check the actual class days with your university.',
     '시간 확인이 필요해요': 'Check class times',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         'There is no time info to place on the timetable. Check the times with your university, then add the class manually.',
@@ -1103,6 +1105,10 @@ const Map<String, Map<String, String>> _translations = {
     '한 자리 지우기': 'Delete one digit',
     '앱 정보': 'App Information',
     '일정이 시작돼요.': 'Your event is starting.',
+    '이미 시작한 일정이에요.': 'This event has already started.',
+    '오늘 종일 일정이에요.': 'This is an all-day event today.',
+    '{hours}시간 {minutes}분 전': '{hours} h {minutes} min before',
+    '{days}일 {hours}시간 전': '{days} d {hours} h before',
     '일정 시작 {time}이에요.': 'It is {time} the event starts.',
     'D-day 일정 알림이에요.': 'This is a D-day event reminder.',
     '오늘의 일정': 'Today\'s Events',
@@ -1924,6 +1930,8 @@ const Map<String, Map<String, String>> _translations = {
     '원격·시간 미정 강좌': '遠隔・時間未定の講座',
     '요일·시각이 없는 강좌예요. 추가하면 시간표 아래 원격·시간 미정 강좌에 보여요.':
         '曜日・時刻のない講座です。追加すると、時間割の下の遠隔・時間未定の講座に表示されます。',
+    '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.':
+        '試験期間の授業は抜けている場合があります。実際の授業日は大学の案内を確認してください。',
     '시간 확인이 필요해요': '授業時間の確認が必要です',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         '時間割に入れられる時間情報がありません。大学で時間を確認してから手動で追加してください。',
@@ -2491,6 +2499,10 @@ const Map<String, Map<String, String>> _translations = {
     '한 자리 지우기': '1桁削除',
     '앱 정보': 'アプリ情報',
     '일정이 시작돼요.': '予定が始まります。',
+    '이미 시작한 일정이에요.': 'すでに始まっている予定です。',
+    '오늘 종일 일정이에요.': '今日の終日の予定です。',
+    '{hours}시간 {minutes}분 전': '{hours}時間{minutes}分前',
+    '{days}일 {hours}시간 전': '{days}日{hours}時間前',
     '일정 시작 {time}이에요.': '予定開始の{time}です。',
     'D-day 일정 알림이에요.': 'D-day予定のお知らせです。',
     '오늘의 일정': '今日の予定',
@@ -3245,6 +3257,7 @@ const Map<String, Map<String, String>> _translations = {
     '원격·시간 미정 강좌': '遠距・時間未定課程',
     '요일·시각이 없는 강좌예요. 추가하면 시간표 아래 원격·시간 미정 강좌에 보여요.':
         '此課程沒有星期與時間。加入後會顯示在課表下方的遠距・時間未定課程。',
+    '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.': '考試期間的課可能未列入。實際上課日請查看學校公告。',
     '시간 확인이 필요해요': '需要確認上課時間',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         '沒有可排入課表的時間資訊。請向學校確認時間後手動新增。',
@@ -3797,6 +3810,10 @@ const Map<String, Map<String, String>> _translations = {
     '한 자리 지우기': '刪除一位數',
     '앱 정보': 'App 資訊',
     '일정이 시작돼요.': '行程開始了。',
+    '이미 시작한 일정이에요.': '此行程已經開始。',
+    '오늘 종일 일정이에요.': '今天的全天行程。',
+    '{hours}시간 {minutes}분 전': '{hours} 小時 {minutes} 分鐘前',
+    '{days}일 {hours}시간 전': '{days} 天 {hours} 小時前',
     '일정 시작 {time}이에요.': '現在是行程開始{time}。',
     'D-day 일정 알림이에요.': '這是 D-day 行程提醒。',
     '오늘의 일정': '今日行程',

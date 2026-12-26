@@ -28,7 +28,6 @@ class LinuxNotificationScheduler {
     required String title,
     required String body,
     required DateTime scheduled,
-    required bool repeatsDaily,
   }) async {
     await _run(
       ['schedule'],
@@ -37,12 +36,13 @@ class LinuxNotificationScheduler {
         'title': title,
         'body': body,
         'scheduledAt': scheduled.millisecondsSinceEpoch ~/ 1000,
-        'repeatsDaily': repeatsDaily,
       }),
     );
   }
 
   Future<void> cancel(int id) async => _run(['cancel', '$id']);
+
+  Future<void> cancelAll() async => _run(['cancel-all']);
 
   Future<int> pendingCount() async => int.parse((await _run(['count'])).trim());
 }
