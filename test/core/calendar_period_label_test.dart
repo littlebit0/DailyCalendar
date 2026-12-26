@@ -37,7 +37,6 @@ void main() {
         navigationMode: MonthNavigationMode.vertical,
         locale: locale,
         weekStartsOnMonday: false,
-        compactHorizontalYearOnly: false,
       );
     }
 

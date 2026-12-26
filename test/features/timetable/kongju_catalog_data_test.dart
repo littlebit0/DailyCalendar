@@ -66,7 +66,7 @@ void main() {
   );
 
   test(
-    'Kongju institutional profile uses the published Cheonan scoped dataset',
+    'Kongju institutional profile opens its largest published campus',
     () {
       for (final id in [
         'institution:academyinfo:0000008',
@@ -78,7 +78,7 @@ void main() {
           schoolKind: 'fourYear',
         );
         expect(profile.timetableUniversity, 'kongju');
-        expect(profile.timetableCampus, 'cheonan');
+        expect(profile.timetableCampus, 'singwan');
         expect(
           AcademicProfile(
             universityId: id,
