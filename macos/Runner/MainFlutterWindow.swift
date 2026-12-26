@@ -257,6 +257,56 @@ private final class DailySiriEventChangesBridge {
   }
 }
 
+/// The text macOS draws itself, in the app language Dart last sent.
+private enum DailyMacText {
+  private static let localeTagKey = "dailyAppLocaleTag"
+
+  private static var language: DailySiriLanguage {
+    DailySiriLanguage.resolve(
+      UserDefaults.standard.string(forKey: localeTagKey) ?? Locale.preferredLanguages.first)
+  }
+
+  private static func localized(_ ko: String, _ en: String, _ ja: String, _ zh: String) -> String {
+    switch language {
+    case .korean: return ko
+    case .english: return en
+    case .japanese: return ja
+    case .traditionalChinese: return zh
+    }
+  }
+
+  static var stop: String { localized("중지", "Stop", "停止", "停止") }
+  static var snooze: String {
+    localized("10분 후 다시 알림", "Snooze for 10 min", "10分後に再通知", "10 分鐘後再次提醒")
+  }
+  static var locked: String { localized("잠겨 있어요.", "Daily is locked.", "ロックされています。", "目前已鎖定。") }
+  static var lockedWithoutPin: String {
+    localized(
+      "잠금 상태에서는 화면을 볼 수 없어요.", "You can't see the screen while Daily is locked.",
+      "ロック中は画面を表示できません。", "鎖定時無法查看畫面。")
+  }
+
+  static func register(with flutterViewController: FlutterViewController) {
+    let channel = FlutterMethodChannel(
+      name: "daily/app_language",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "setLanguage",
+            let localeTag = (call.arguments as? [String: Any])?["localeTag"] as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      if UserDefaults.standard.string(forKey: localeTagKey) != localeTag {
+        UserDefaults.standard.set(localeTag, forKey: localeTagKey)
+        DailyMacAlarms.registerCategory()
+        DailyAppLockPrivacy.languageChanged()
+      }
+      result(nil)
+    }
+  }
+}
+
 /// Replacement of one event's alarm requests. The previous requests are
 /// removed only after every new one is added, so a failed add keeps them (#924).
 enum DailyMacAlarmReplacement {
@@ -291,6 +341,23 @@ enum DailyMacAlarmReplacement {
       }
       completion(failure)
     }
+  }
+}
+
+/// An alarm shows the memo, or only the title when there is none: it may ring
+/// long before the event starts (#1419).
+enum DailyMacAlarmBody {
+  /// What versions up to 4.3.1 showed instead of an empty memo.
+  static let previousDefault = "일정이 시작됐어요."
+
+  static func text(memo: String?) -> String {
+    String((memo ?? "").prefix(160))
+  }
+
+  /// A pending alarm made with the old text is scheduled again. One whose time
+  /// has passed is ringing or snoozed and must stay.
+  static func isOutdated(_ body: String, memo: String?, fireAt: Date, now: Date) -> Bool {
+    (memo ?? "").isEmpty && body == previousDefault && fireAt > now
   }
 }
 
@@ -333,12 +400,12 @@ private final class DailyMacAlarms {
     center.getNotificationCategories { categories in
       let snooze = UNNotificationAction(
         identifier: snoozeActionIdentifier,
-        title: "10분 후 다시 알림",
+        title: DailyMacText.snooze,
         options: []
       )
       let stop = UNNotificationAction(
         identifier: stopActionIdentifier,
-        title: "중지",
+        title: DailyMacText.stop,
         options: [.destructive]
       )
       let alarmCategory = UNNotificationCategory(
@@ -446,14 +513,15 @@ private final class DailyMacAlarms {
           return previous == sourceFingerprint ||
             (previous == nil && request.identifier == legacyIdentifier && fireAt <= now)
         }) {
-          keep.insert(match.identifier)
-          continue
+          if !DailyMacAlarmBody.isOutdated(match.content.body, memo: memo, fireAt: fireAt, now: now) {
+            keep.insert(match.identifier)
+            continue
+          }
         }
         guard fireAt > now else { continue }
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = memo.flatMap { $0.isEmpty ? nil : String($0.prefix(160)) }
-          ?? "일정이 시작됐어요."
+        content.body = DailyMacAlarmBody.text(memo: memo)
         content.sound = .default
         content.categoryIdentifier = categoryIdentifier
         content.threadIdentifier = "daily-event-alarms"
@@ -877,14 +945,16 @@ private final class DailyMapLauncher {
         result(FlutterMethodNotImplemented)
         return
       }
+      // The wording in the app language, sent by Dart.
+      let labels = arguments["labels"] as? [String: String] ?? [:]
       DispatchQueue.main.async {
         let alert = NSAlert()
-        alert.messageText = "지도에서 열기"
+        alert.messageText = labels["title"] ?? ""
         alert.informativeText = location
-        alert.addButton(withTitle: "카카오맵")
-        alert.addButton(withTitle: "네이버지도")
-        alert.addButton(withTitle: "Apple 지도")
-        alert.addButton(withTitle: "취소")
+        alert.addButton(withTitle: labels["kakao"] ?? "KakaoMap")
+        alert.addButton(withTitle: labels["naver"] ?? "NAVER Map")
+        alert.addButton(withTitle: labels["apple"] ?? "Apple Maps")
+        alert.addButton(withTitle: labels["cancel"] ?? "Cancel")
         switch alert.runModal() {
         case .alertFirstButtonReturn:
           result("kakao")
@@ -1050,7 +1120,7 @@ private final class DailyAppLockPrivacy {
     let imageView = NSImageView()
     imageView.translatesAutoresizingMaskIntoConstraints = false
     if #available(macOS 11.0, *) {
-      imageView.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "잠금")
+      imageView.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: DailyMacText.locked)
       imageView.contentTintColor = .secondaryLabelColor
     }
 
@@ -1086,6 +1156,10 @@ private final class DailyAppLockPrivacy {
     overlay = nil
   }
 
+  static func languageChanged() {
+    retainedInstance?.updateOverlayText()
+  }
+
   private func updateOverlayText() {
     guard let label = overlay?.subviews.compactMap({ $0 as? NSTextField }).first else {
       return
@@ -1094,9 +1168,7 @@ private final class DailyAppLockPrivacy {
   }
 
   private var overlayText: String {
-    method == "noPin"
-      ? "잠금 상태에서는 화면을 볼 수 없습니다."
-      : "잠금 상태입니다."
+    method == "noPin" ? DailyMacText.lockedWithoutPin : DailyMacText.locked
   }
 }
 
@@ -1116,9 +1188,11 @@ class MainFlutterWindow: NSWindow {
     passwordInputBridge = DailyPasswordInputBridge(
       messenger: flutterViewController.engine.binaryMessenger, window: self
     )
+    DailyMacMenu.register(with: flutterViewController.engine.binaryMessenger)
     DailyNativeNotifications.register(with: flutterViewController)
     DailyMacAlarms.register(with: flutterViewController)
     DailyMapLauncher.register(with: flutterViewController)
+    DailyMacText.register(with: flutterViewController)
     DailyAppleWidgets.register(with: flutterViewController)
     DailyLmsCookieStore.register(with: flutterViewController.engine.binaryMessenger)
     DailySiriLogsBridge.register(with: flutterViewController)
@@ -1134,6 +1208,118 @@ class MainFlutterWindow: NSWindow {
 
     super.awakeFromNib()
   }
+}
+
+/// The menu bar in the language chosen in the app (#1483). MainMenu.xib holds
+/// English titles; a system or plug-in item without a row here is left alone.
+enum DailyMacMenu {
+  private static var channel: FlutterMethodChannel?
+  /// Which row each item shows, kept because its title is replaced.
+  private static let rows = NSMapTable<NSMenuItem, NSString>.weakToStrongObjects()
+
+  static func register(with messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "daily/mac_menu", binaryMessenger: messenger)
+    channel?.setMethodCallHandler { call, result in
+      guard call.method == "setLanguage", let language = call.arguments as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      translate(NSApp.mainMenu, column: ["ko": 0, "ja": 2, "zh": 3][language] ?? 1)
+      result(nil)
+    }
+  }
+
+  /// The app answers false while it is locked and does not answer before its
+  /// home screen is there; the settings stay closed then.
+  static func openSettings() {
+    guard let channel else {
+      NSSound.beep()
+      return
+    }
+    channel.invokeMethod("openSettings", arguments: nil) { opened in
+      guard opened as? Bool == true else {
+        NSSound.beep()
+        return
+      }
+      NSApp.windows.first { $0 is MainFlutterWindow }?.makeKeyAndOrderFront(nil)
+    }
+  }
+
+  private static func translate(_ menu: NSMenu?, column: Int) {
+    // Flutter has already replaced APP_NAME in the titles.
+    let info = Bundle.main.infoDictionary
+    let name = (info?["CFBundleDisplayName"] ?? info?["CFBundleName"]) as? String ?? "Daily"
+    for item in menu?.items ?? [] {
+      let row = (rows.object(forKey: item) as String?)
+        ?? item.title.replacingOccurrences(of: name, with: "APP_NAME")
+      if let translations = titles[row] {
+        rows.setObject(row as NSString, forKey: item)
+        let title = translations[column].replacingOccurrences(of: "APP_NAME", with: name)
+        item.title = title
+        item.submenu?.title = title
+      }
+      translate(item.submenu, column: column)
+    }
+  }
+
+  // BEGIN MAC MENU TITLES (Korean, English, Japanese, Traditional Chinese)
+  private static let titles: [String: [String]] = [
+    "About APP_NAME": ["APP_NAME에 관하여", "About APP_NAME", "APP_NAMEについて", "關於 APP_NAME"],
+    "Preferences…": ["설정…", "Settings…", "設定…", "設定…"],
+    "Settings…": ["설정…", "Settings…", "設定…", "設定…"],
+    "Services": ["서비스", "Services", "サービス", "服務"],
+    "Hide APP_NAME": ["APP_NAME 가리기", "Hide APP_NAME", "APP_NAMEを非表示", "隱藏 APP_NAME"],
+    "Hide Others": ["기타 가리기", "Hide Others", "ほかを非表示", "隱藏其他"],
+    "Show All": ["모두 보기", "Show All", "すべてを表示", "顯示全部"],
+    "Quit APP_NAME": ["APP_NAME 종료", "Quit APP_NAME", "APP_NAMEを終了", "結束 APP_NAME"],
+    "Edit": ["편집", "Edit", "編集", "編輯"],
+    "Undo": ["실행 취소", "Undo", "取り消す", "還原"],
+    "Redo": ["실행 복귀", "Redo", "やり直す", "重做"],
+    "Cut": ["오려두기", "Cut", "カット", "剪下"],
+    "Copy": ["복사하기", "Copy", "コピー", "拷貝"],
+    "Paste": ["붙여넣기", "Paste", "ペースト", "貼上"],
+    "Paste and Match Style": ["스타일에 맞춰 붙여넣기", "Paste and Match Style", "ペーストしてスタイルを合わせる", "貼上並符合樣式"],
+    "Delete": ["삭제", "Delete", "削除", "刪除"],
+    "Select All": ["전체 선택", "Select All", "すべてを選択", "全選"],
+    "Find": ["찾기", "Find", "検索", "尋找"],
+    "Find…": ["찾기…", "Find…", "検索…", "尋找…"],
+    "Find and Replace…": ["찾기 및 대치…", "Find and Replace…", "検索と置換…", "尋找與取代…"],
+    "Find Next": ["다음 찾기", "Find Next", "次を検索", "尋找下一個"],
+    "Find Previous": ["이전 찾기", "Find Previous", "前を検索", "尋找上一個"],
+    "Use Selection for Find": ["선택 부분으로 찾기", "Use Selection for Find", "選択部分を検索に使用", "使用所選範圍來尋找"],
+    "Jump to Selection": ["선택 부분으로 이동", "Jump to Selection", "選択部分へジャンプ", "跳至所選範圍"],
+    "Spelling and Grammar": ["맞춤법 및 문법", "Spelling and Grammar", "スペルと文法", "拼字和文法檢查"],
+    "Spelling": ["맞춤법", "Spelling", "スペル", "拼字檢查"],
+    "Show Spelling and Grammar": ["맞춤법 및 문법 보기", "Show Spelling and Grammar", "スペルと文法を表示", "顯示拼字和文法檢查"],
+    "Check Document Now": ["지금 문서 검사", "Check Document Now", "今すぐ書類をチェック", "立即檢查文件"],
+    "Check Spelling While Typing": ["입력하는 동안 맞춤법 검사", "Check Spelling While Typing", "入力中にスペルをチェック", "輸入時同步檢查拼字"],
+    "Check Grammar With Spelling": ["맞춤법과 함께 문법 검사", "Check Grammar With Spelling", "スペルと一緒に文法もチェック", "檢查拼字時一併檢查文法"],
+    "Correct Spelling Automatically": ["자동으로 맞춤법 수정", "Correct Spelling Automatically", "スペルを自動的に修正", "自動修正拼字"],
+    "Substitutions": ["대치", "Substitutions", "自動置換", "替代項目"],
+    "Show Substitutions": ["대치 보기", "Show Substitutions", "自動置換を表示", "顯示替代項目"],
+    "Smart Copy/Paste": ["스마트 복사/붙여넣기", "Smart Copy/Paste", "スマートコピー/ペースト", "智慧型拷貝/貼上"],
+    "Smart Quotes": ["스마트 인용 부호", "Smart Quotes", "スマート引用符", "智慧型引號"],
+    "Smart Dashes": ["스마트 대시", "Smart Dashes", "スマートダッシュ記号", "智慧型破折號"],
+    "Smart Links": ["스마트 링크", "Smart Links", "スマートリンク", "智慧型連結"],
+    "Data Detectors": ["데이터 감지", "Data Detectors", "データ検出", "資料偵測"],
+    "Text Replacement": ["텍스트 대치", "Text Replacement", "テキストの置き換え", "取代文字"],
+    "Transformations": ["변환", "Transformations", "変換", "轉換"],
+    "Make Upper Case": ["대문자로 바꾸기", "Make Upper Case", "大文字にする", "轉為大寫"],
+    "Make Lower Case": ["소문자로 바꾸기", "Make Lower Case", "小文字にする", "轉為小寫"],
+    "Capitalize": ["첫 글자를 대문자로 바꾸기", "Capitalize", "語頭を大文字にする", "字首大寫"],
+    "Speech": ["말하기", "Speech", "スピーチ", "語音"],
+    "Start Speaking": ["말하기 시작", "Start Speaking", "読み上げを開始", "開始朗讀"],
+    "Stop Speaking": ["말하기 중단", "Stop Speaking", "読み上げを停止", "停止朗讀"],
+    "View": ["보기", "View", "表示", "顯示方式"],
+    "Enter Full Screen": ["전체 화면 시작", "Enter Full Screen", "フルスクリーンにする", "進入全螢幕"],
+    "Exit Full Screen": ["전체 화면 종료", "Exit Full Screen", "フルスクリーンを解除", "結束全螢幕"],
+    "Window": ["윈도우", "Window", "ウインドウ", "視窗"],
+    "Minimize": ["최소화", "Minimize", "しまう", "縮到最小"],
+    "Zoom": ["확대/축소", "Zoom", "拡大/縮小", "縮放"],
+    "Bring All to Front": ["모두 앞으로 가져오기", "Bring All to Front", "すべてを手前に移動", "將此程式所有視窗移至最前"],
+    "Help": ["도움말", "Help", "ヘルプ", "輔助說明"],
+  ]
+  // END MAC MENU TITLES
 }
 
 // Restricts only the focused Daily password editor, not global keyboard settings.

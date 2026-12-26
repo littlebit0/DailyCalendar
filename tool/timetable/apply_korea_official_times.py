@@ -37,6 +37,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 WEEKDAYS = '월화수목금토일'
 EXCLUDED = {
@@ -269,10 +272,10 @@ def apply(path):
         counts[label] = counts.get(label, 0) + 1
     consistency(courses)  # 확정한 강좌도 같은 변환기 결과와 같아야 한다
     data['periodEvidence'] = EVIDENCE
-    out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    out = asset_text(data)
     if raw_text.endswith('\n'):
         out += '\n'
-    path.write_text(out, encoding='utf-8')
+    write_asset(path, data)
     return before, counts
 
 
