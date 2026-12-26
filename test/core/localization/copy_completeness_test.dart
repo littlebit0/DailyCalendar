@@ -67,6 +67,7 @@ void main() {
       '(+{count}일)',
       ' 외 {count}개 더 있어요.',
       '{count} 이상의 숫자를 입력해 주세요.',
+      '{count} 이하의 숫자를 입력해 주세요.',
     };
     final missing = [
       for (final MapEntry(:key, :value) in translations['en']!.entries)
@@ -87,7 +88,11 @@ void main() {
         'Delete 1 event?',
         'Delete 2 events?',
       ),
-      ('"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?', '1 event.', '2 events.'),
+      (
+        '"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?',
+        '1 event.',
+        '2 events.',
+      ),
       (
         'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.',
         '1 event that',
@@ -133,8 +138,17 @@ void main() {
       '반복 간격 단위: 개월',
       '반복 간격 단위: 년',
       '반복 간격 단위: 번',
-      // Kept for #1414.
-      '{year}년',
+      'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
+      'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
+      // One part of a longer notice.
+      '다른 기기 변경 복원',
+      // The technical detail follows in the same literal.
+      'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.',
+      // Notices in assets/timetable.
+      '일부 강좌만 있어요.',
+      '학생 참고용 자료예요.',
+      '수업 시각이 공개되지 않았어요.',
+      '최신 변경은 학교에서 확인해 주세요.',
     };
     final source = StringBuffer();
     for (final file in Directory('lib').listSync(recursive: true)) {
@@ -145,6 +159,10 @@ void main() {
             ? text.substring(0, text.indexOf('_englishSingular = {'))
             : text,
       );
+    }
+    // The app translates the school and region names of these files.
+    for (final name in ['universities', 'university_regions']) {
+      source.write(File('assets/academic/$name.json').readAsStringSync());
     }
     // A text written over several lines is one text.
     final joined = source.toString().replaceAll(RegExp(r"'\s*\n\s*'"), '');
