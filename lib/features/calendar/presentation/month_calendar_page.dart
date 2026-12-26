@@ -660,7 +660,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
 
   void _setEventDragVisualActive(bool value) {
     if (!mounted) return;
-    if (!value) {
+    // A slow save can end while the next event is being dragged.
+    if (!value && activeCalendarEventDrag.value == null) {
       activeCalendarEventDragFeedbackSpec.value =
           const CalendarEventDragFeedbackSpec.source();
     }
