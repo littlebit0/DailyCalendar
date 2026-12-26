@@ -507,6 +507,10 @@
 - Verified: see PR. NOT verified: Mac/iPhone/Android/Windows devices, small
   screens with large text, dark mode on device.
 
+## #1352 여러 일정을 지운 뒤 브리핑·위젯은 한 번만 — 2026-12-26
+
+- `retryPendingFollowUps`는 알림·알람·동기화를 일정별로 처리하고, 브리핑과 위젯은 모든 기록에 한 번만 실행한 뒤 `completeEventFollowUpStages`로 한꺼번에 표시합니다. 새 후속 단계를 넣을 때는 일정별인지 공통인지 먼저 정하세요.
+
 ## #1411 설정이 바뀐 뒤의 재예약 — 2026-12-25
 
 - 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
@@ -625,6 +629,12 @@
 - 저장이 끝난 뒤 창을 닫을 때는 `closeOwnRoute`(`lib/core/widgets/close_own_route.dart`)를 써요. `mounted`는 닫히는 중에도 참이라, 바로 `pop`하면 아래 화면까지 닫혀요.
 - 저장 중에는 `PopScope(canPop: false)`로 닫기를 막아요. 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1364 일정을 옮겨도 직접 정한 순서를 지킴 — 2026-12-25
+
+- 일정을 옮긴 뒤 순서 저장(`_saveCalendarManualOrderAfterDrop`)은 정한 순서가 있는 날짜만 고쳐요. 시간표의 시각 끌기는 `createsTargetOrder: false`로 순서를 새로 만들지 않아요.
+- 보이지 않는 일정의 순서 키는 `calendarOrderKeepingHidden`으로 앞 일정 뒤에 다시 끼워 넣어요. 저장할 때 지우면 안 돼요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #679 Academic correction linking — 2026-10-25
 
 - Shared `AcademicCalendarService` now links a school-corrected record whose
@@ -634,6 +644,11 @@
   bracketed notes). Adapter source-ID formats, storage and Drive sync are
   unchanged. Decided 2026-10-25 instead of changing 1st-tier adapter IDs.
 - Dart-only; no native counterpart. Mac/iPhone: not device-verified.
+
+## #1453 검색 중 순서를 바꾸면 놓은 자리에 저장 — 2026-12-25
+
+- 목록에 놓은 위치(index)는 검색으로 걸러진 줄을 세요. `_calendarDropRangeEvents`가 현재 검색어로 같은 목록을 만들어야 맞아요. 숨은 일정은 전에 저장된 순서에 있을 때만 자리를 지키고, 새로 순서를 만들지는 않아요(#860).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #1457 방학·개강 전에도 수업이 있는 주 열기 — 2026-12-25
 
@@ -653,6 +668,11 @@
   are recorded in README `대학 지원 계획`. 1st-tier calendar/timetable work starts from
   this state; the 2026-10-12 suspension handoff numbers no longer describe the app.
 - Shared Flutter change: Mac/iPhone test apps need the same update; no native code changed.
+
+## #1454 옆 목록에서 머물러도 달력이 넘어가지 않게 함 — 2026-12-25
+
+- 끌기 중 달력 넘기기의 좌우 끝은 페이지가 아니라 달력 영역(`_calendarDragSurfaceKey`) 기준이고, 옆 목록 안에서는 넘기기를 취소해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## High-effort issues #98 / #173 / #174 / #176 / #177 / #188 / #111 — 2026-10-17
 
@@ -942,6 +962,11 @@
 - Historical CELL/KAIST/staging/checkpoint tests now target their own recorded version instead of later modified product assets; source hashes and model/Drive checks preserved. Separate release manifest verifies every product timetable/organization JSON unchanged. DJU tests assert the existing unsupported state; SKKU/KHU expected current counts corrected. This does NOT complete deferred school original-data/coverage/affiliation work in issue92.
 - Independent checkout with no work/ research directory: combined Dart2003pass/1 existing skip/3 failures (unconverted shared HUFS fixture and resulting loader failures); corrected HUFS+loader13pass, final loader4pass. Whole analysis had1 formatting-only lint, restored and narrowly verified; final helper/source analysis clean. Python safety5pass. Text fixture credential-pattern checks found0 candidates. Remote full run38250817824:1973pass/11fail/33skip; Android/Windows Debug builds and analysis passed. Eleven Linux portability failures came from macOS-only diagnostic outputs and omitted transitive absolute source references. Added existing frozen reference closure (11401 logical/10781 unique), isolated diagnostics in OS temporary storage, and preserved immutable inputs. Independent checkout correction suite45pass, affected analysis clean, Python safety5pass. Historical selected workflow_dispatch ran only corrected scope; this option and its build-skip conditions have now been removed following user criticism. Regular CI always runs the whole test suite and both builds. Correction commit9b5b9070 skips redundant automatic full rerun. Targeted Linux run38325589130 SUCCESS:45 tests passed, full analysis and Python safety5 passed; unchanged Windows/Android builds were deliberately not repeated (both passed run38250817824). No claim of a new full-suite run. GitHub evidence: https://github.com/littlebit0/DailyCalendar/actions/runs/38325589130 . No claim that suspended university sources are complete or live device/account behavior was validated.
 
+## #1503 너무 큰 반복 간격·횟수가 달력과 동기화를 멈추지 않게 함 — 2026-12-25
+
+- 반복 계산은 9999년을 넘는 회차에서 끝나요(#1503, #1372). `lastPlannedEnd`는 그때 9999-12-31을 돌려주므로 삭제 정리가 "아직 안 끝남"으로 봐요. 저장된 간격·횟수는 바꾸지 않아요.
+- 편집창 입력 한도는 간격 999, 횟수 9999예요. 한도보다 큰 기존 값은 그대로 다시 적용할 수 있어요. Siri(Swift)와 duet-mcp도 같은 큰 값에서 멈추지 않아요.
+
 ## #1574 위젯 갱신이 전체 일정 대신 D-day와 LMS 일정만 읽게 함 — 2026-12-25
 
 - 위젯 갱신은 `WidgetEventSource.widgetEvents()`로 D-day와 LMS 일정만 읽어요(#1574). 위젯에 다른 종류의 일정이 필요하면 이 조회 조건도 넓혀야 해요. `OwnerScopedEventRepository`를 거쳐야 다른 계정의 LMS 일정이 빠져요. 위젯에 보내는 값은 같아서 네이티브 변경은 없어요.
@@ -1007,6 +1032,11 @@
 - Daejeon timetableUniversity/campus support disabled and dju-main-2026-summer removed from active catalog. Daejeon academic provider remains enabled; original planned summer asset/evidence and previously saved classes/data preserved. All165 source-course hashes match prior baseline; active catalog164 datasets/96 schools. This supersedes earlier Daejeon planned-material support and prior all-search-only fallback for unknown groups.
 -67 unique affected tests passed after narrow corrections (combined64pass/3fail; capability mapping restored correctly and test fixture reopened filter after card expansion; affected31pass/1fixturefail then final1pass). Initial6-file and corrected2-file analysis clean. No unrelated global suite rerun/clean claim. Optimized Mac profile/AOT build succeeded; canonical ~/Applications/Daily Test.app updated in place,3.6.0/com.littlebit0.daily.test/team and Keychain entitlements preserved. Strict signatures/AOT/hash source-built-installed checks passed for all timetable/organization/academic/logo assets. Backup /private/tmp/daily-test-before-raw-filter-dju-disabled-20261012.tar.gz; generated build app unregistered/removed. No launch/restart/login/live sync, production/data/accounts/keychain preserved; other platforms not built/updated. Running process requires user restart to load changes. No commit/push/release.
 - Evidence work/raw-filter-dju-disabled-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,analyze.log,correction-analyze.log,tests.log,corrections.log,fallback-correction.log,mac-final-build.log}. Remaining unknown college affiliations remain as original-source groups, not verified departments. University expansion outside approved scope remains paused.
+
+## #1433 시계가 빠른 기기에서 받은 일정·설정을 고친 내용이 되돌아가지 않게 함 — 2026-12-25
+
+- 이 기기에서 일정을 바꿀 때 수정 시각은 `nextEventChange(latest, now)`로 적어요(#1433). 받은 시각이 미래이면 그 바로 뒤가 돼요. 일반 설정은 `recordChanges`가 항목마다 같은 일을 해요. 새 저장 경로도 현재 시각을 그대로 적지 마세요.
+- Siri(Swift)는 초 단위 열이라 `nextUpdatedAt` SQL로 1초 뒤를 적어요. 시간표 동기화 문서는 바꾸지 않았어요.
 
 ## #1577 옛 버전이 제목만 고친 일정에서 모르는 값이 사라지지 않게 함 — 2026-12-25
 
