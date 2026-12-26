@@ -413,6 +413,7 @@ class EventCommandService {
             occurrence.startAt.month,
             occurrence.startAt.day,
           );
+          final goesOn = draft?.recurrence.isRepeating ?? true;
           final rule = scope == RecurringMoveScope.onlyThis
               ? latest.recurrence.copyWith(
                   excludedDates: {
@@ -424,10 +425,11 @@ class EventCommandService {
                   until: DateTime(day.year, day.month, day.day - 1),
                   clearCount: true,
                   // Hides nothing after the end. It tells the sync that a new
-                  // series went on from here; a deletion leaves no such day.
+                  // series went on from here; a deletion or an edit to a single
+                  // event leaves no such day.
                   excludedDates: {
                     ...latest.recurrence.excludedDates,
-                    day,
+                    if (goesOn) day,
                   }.toList()..sort(),
                 );
           savedSource = latest.copyWith(

@@ -105,7 +105,9 @@ class AppDatabase extends _$AppDatabase {
       account TEXT NOT NULL,
       created_at TEXT,
       ended TEXT NOT NULL,
-      open TEXT NOT NULL
+      ended_at TEXT NOT NULL,
+      open TEXT NOT NULL,
+      open_at TEXT NOT NULL
     )
   ''';
 

@@ -720,32 +720,31 @@ class DriftEventRepository
       });
 
   @override
-  Future<List<ContestedSplit>> contestedSplits(
-    Iterable<String> detachedIds,
-    String account,
-  ) async {
-    final wanted = detachedIds.toSet();
-    // There are hardly ever any, so all of the account are read.
+  Future<List<ContestedSplit>> contestedSplits(String account) async {
     final rows = await _database
         .customSelect(
           'SELECT * FROM sync_contested_splits WHERE account = ?',
           variables: [Variable.withString(account)],
         )
         .get();
+    SeriesBase? version(QueryRow row, String side) {
+      final schedule = EventSchedule.tryFromJson(
+        jsonDecode(row.read<String>(side)),
+      );
+      final changedAt = DateTime.tryParse(row.read<String>('${side}_at'));
+      return schedule == null || changedAt == null
+          ? null
+          : (schedule: schedule, changedAt: changedAt);
+    }
+
     final splits = <ContestedSplit>[];
     for (final row in rows) {
-      final detachedId = row.read<String>('detached_id');
-      if (!wanted.contains(detachedId)) continue;
-      final ended = EventSchedule.tryFromJson(
-        jsonDecode(row.read<String>('ended')),
-      );
-      final open = EventSchedule.tryFromJson(
-        jsonDecode(row.read<String>('open')),
-      );
+      final ended = version(row, 'ended');
+      final open = version(row, 'open');
       if (ended == null || open == null) continue;
       splits.add((
         seriesId: row.read<String>('series_id'),
-        detachedId: detachedId,
+        detachedId: row.read<String>('detached_id'),
         createdAt: DateTime.tryParse(
           row.readNullable<String>('created_at') ?? '',
         ),
@@ -760,15 +759,17 @@ class DriftEventRepository
   Future<void> saveContestedSplit(ContestedSplit split, String account) =>
       _database.customStatement(
         'INSERT OR REPLACE INTO sync_contested_splits '
-        '(detached_id, series_id, account, created_at, ended, open) '
-        'VALUES (?, ?, ?, ?, ?, ?)',
+        '(detached_id, series_id, account, created_at, '
+        'ended, ended_at, open, open_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [
           split.detachedId,
           split.seriesId,
           account,
           split.createdAt?.toUtc().toIso8601String(),
-          jsonEncode(split.ended.toJson()),
-          jsonEncode(split.open.toJson()),
+          jsonEncode(split.ended.schedule.toJson()),
+          split.ended.changedAt.toUtc().toIso8601String(),
+          jsonEncode(split.open.schedule.toJson()),
+          split.open.changedAt.toUtc().toIso8601String(),
         ],
       );
 
