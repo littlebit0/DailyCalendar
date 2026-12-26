@@ -101,6 +101,9 @@ Apple, Android and Windows assets are not replaced.
 `release-installers.yml` first calls the Linux workflow with `stage_only: true`
 and collects all platform installers into a draft. Only after the complete
 product release is published does the Linux workflow advance the APT channel.
+The Linux app therefore reads the channel's `Packages` index, not the GitHub
+release, to decide when an update is required. An index that `InRelease` does
+not list yet does not count.
 
 The archive lives in the `linux-apt` **prerelease**, which does not become the
 latest product release. Published product releases trigger the workflow. For

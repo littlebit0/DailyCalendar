@@ -510,6 +510,7 @@ const Map<String, Map<String, String>> _translations = {
     '학과 · 전공': 'Department · Major',
     '과목명 · 학수번호 · 교수 검색': 'Search course, code or professor',
     '자료 기준일': 'Source date',
+    '{term} 자료 보기': 'Show {term} courses',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.':
         'No university data for this semester. You can add classes manually.',
     '분반': 'Section',
@@ -903,6 +904,9 @@ const Map<String, Map<String, String>> _translations = {
         'The school set no learning period, so these are listed here instead of on the calendar.',
     '지도 바로가기': 'Open in Maps',
     '지도를 열지 못했어요.': 'Could not open the map.',
+    '링크를 열지 못했어요.': 'Could not open the link.',
+    '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
+        'This link can’t be opened. Only web, email, phone, and Zoom addresses can be opened.',
     '월간 미니 캘린더': 'Mini Month Calendar',
     '오늘 일정': 'Today\'s Events',
     '일정 없음': 'No events',
@@ -1499,8 +1503,8 @@ const Map<String, Map<String, String>> _translations = {
         'The event was moved. Please retry notifications or sync.',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.':
         'The event was saved. Please retry the notification or sync step.',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        'Auto login is paused. Check your password or extra verification, then save your login again.',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        'Auto login is paused. Check your password or extra verification, then tap “Sign in again with saved login” or save your login again.',
     '저장하고 연결': 'Save and connect',
     '전체': 'All',
     '전체 주관': 'All hosts',
@@ -1958,6 +1962,7 @@ const Map<String, Map<String, String>> _translations = {
     '학과 · 전공': '学科・専攻',
     '과목명 · 학수번호 · 교수 검색': '科目名・科目番号・教員を検索',
     '자료 기준일': '資料基準日',
+    '{term} 자료 보기': '{term}の授業を見る',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': 'この学期の大学データはありません。授業は手動で追加できます。',
     '분반': 'クラス',
     '학점': '単位',
@@ -2296,6 +2301,9 @@ const Map<String, Map<String, String>> _translations = {
         '学校が学習期間を設定していないため、カレンダーではなくここに表示します。',
     '지도 바로가기': '地図で開く',
     '지도를 열지 못했어요.': '地図を開けませんでした。',
+    '링크를 열지 못했어요.': 'リンクを開けませんでした。',
+    '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
+        'このリンクは開けません。開けるのはウェブ、メール、電話、Zoomのアドレスだけです。',
     '월간 미니 캘린더': '月間ミニカレンダー',
     '오늘 일정': '今日の予定',
     '일정 없음': '予定なし',
@@ -2851,8 +2859,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정이 바뀌었어요. 다시 확인해 주세요.': '予定が変更されました。もう一度ご確認ください。',
     '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を移動しました。通知や同期をもう一度お試しください。',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を保存しました。通知や同期をもう一度お試しください。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        '自動ログインを一時停止しました。パスワードや追加認証を確認し、ログイン情報を保存し直してください。',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        '自動ログインを一時停止しました。パスワードや追加認証を確認し、「保存した情報で再ログイン」を押すか、ログイン情報を保存し直してください。',
     '저장하고 연결': '保存して接続',
     '전체': 'すべて',
     '전체 주관': 'すべての主管',
@@ -3279,6 +3287,7 @@ const Map<String, Map<String, String>> _translations = {
     '학과 · 전공': '學系 · 主修',
     '과목명 · 학수번호 · 교수 검색': '搜尋課程、課號或教師',
     '자료 기준일': '資料日期',
+    '{term} 자료 보기': '查看 {term} 課程',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': '此學期沒有學校資料。可以手動新增課程。',
     '분반': '班別',
     '학점': '學分',
@@ -3606,6 +3615,9 @@ const Map<String, Map<String, String>> _translations = {
     '학교가 학습 기간을 정하지 않아 달력 대신 여기에 보여 줘요.': '學校未設定學習期間，因此列於此處而非行事曆。',
     '지도 바로가기': '在地圖中開啟',
     '지도를 열지 못했어요.': '無法開啟地圖。',
+    '링크를 열지 못했어요.': '無法開啟連結。',
+    '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
+        '無法開啟這個連結。只能開啟網頁、郵件、電話和 Zoom 地址。',
     '월간 미니 캘린더': '月份迷你行事曆',
     '오늘 일정': '今日行程',
     '일정 없음': '沒有行程',
@@ -4145,8 +4157,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정이 바뀌었어요. 다시 확인해 주세요.': '行程已變更。請再確認一次。',
     '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已移動。請再試一次通知或同步。',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已儲存。請再試一次通知或同步。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        '自動登入已暫停。請確認密碼或額外驗證後，再次儲存登入資訊。',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        '自動登入已暫停。請確認密碼或額外驗證後，按「以已儲存的資訊重新登入」，或再次儲存登入資訊。',
     '저장하고 연결': '儲存並連線',
     '전체': '全部',
     '전체 주관': '全部開課單位',
