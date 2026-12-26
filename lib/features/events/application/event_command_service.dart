@@ -1146,6 +1146,69 @@ class EventCommandService {
     return true;
   }
 
+  /// Deletes [occurrence], or it and the later ones, from its series as stored
+  /// now. The series is deleted in the same write when none is left, so it never
+  /// stays behind empty (#1501). Does nothing when the series is gone already.
+  Future<void> deleteRecurringOccurrence(
+    CalendarEvent occurrence, {
+    required RecurringMoveScope scope,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    var operation = AnalyticsOperation.update;
+    try {
+      final existing = await _repository.findById(occurrence.id);
+      if (existing == null ||
+          existing.isDeleted ||
+          !_isCurrentOwner(existing)) {
+        return;
+      }
+      _requireWritable();
+      // Journaled before the write and serialized with replay, as in [delete].
+      await _serializeRecurringEffects(() async {
+        await _settingsRepository.stageEventFollowUp(
+          existing.id,
+          _uuid.v4(),
+          existing.reminderMinutesBeforeList,
+        );
+        await _repository.mergeRestoredEventsAtomically(
+          [existing],
+          resolve: (latest, _) {
+            _requireWritable();
+            if (latest == null) throw const EventEditTargetGone();
+            if (latest.isDeleted || !_isCurrentOwner(latest)) return latest;
+            if (!latest.recurrence.isRepeating) {
+              throw const EventEditTargetGone();
+            }
+            final now = _nextChange(latest);
+            final CalendarEvent left;
+            if (scope == RecurringMoveScope.onlyThis) {
+              left = _leftOrDeleted(
+                excludingOccurrence(latest, occurrence.startAt),
+                now,
+              );
+            } else {
+              final kept = recurringSeriesBefore(latest, occurrence.startAt);
+              // Deleting all that was left is an ordinary deletion: the
+              // tombstone keeps the end the series had.
+              left = (kept ?? latest).copyWith(
+                deletedAt: kept == null ? now : null,
+                updatedAt: now,
+                syncStatus: kept == null ? 'pending_delete' : 'pending',
+              );
+            }
+            if (left.isDeleted) operation = AnalyticsOperation.delete;
+            return left;
+          },
+        );
+      });
+    } on Object catch (error) {
+      _recordMutation(operation, stopwatch, error: error);
+      rethrow;
+    }
+    _recordMutation(operation, stopwatch);
+    await retryPendingFollowUps(allowImmediate: true);
+  }
+
   Future<void> delete(String eventId, {bool Function()? isCurrent}) async {
     if (isCurrent != null && !isCurrent()) return;
     final stopwatch = Stopwatch()..start();

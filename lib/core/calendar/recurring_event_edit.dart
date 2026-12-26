@@ -33,17 +33,8 @@ CalendarEvent endingRecurringSeriesBefore(
   ),
 );
 
-/// [series] without its occurrence on the day of [occurrenceStart], or null
-/// when that was the last one left: the row must be deleted then (#1501).
-CalendarEvent? recurringSeriesWithout(
-  CalendarEvent series,
-  DateTime occurrenceStart,
-) {
-  final kept = excludingOccurrence(series, occurrenceStart);
-  return seriesHasOccurrence(kept) ? kept : null;
-}
-
-/// [series] with the day of [occurrenceStart] excluded, even if none is left.
+/// [series] with the day of [occurrenceStart] excluded. When that was the last
+/// one left ([seriesHasOccurrence]), the row must be deleted (#1501).
 CalendarEvent excludingOccurrence(
   CalendarEvent series,
   DateTime occurrenceStart,
