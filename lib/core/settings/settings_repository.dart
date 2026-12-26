@@ -1522,38 +1522,6 @@ class SettingsRepository {
     await _persist(_preferences.setBool(_settingsSyncPendingKey, true));
   });
 
-  Future<void> markSettingsSyncedIfRevision(int revision) {
-    return _enqueueSettingsMutation(() async {
-      if (settingsSyncRevision != revision) {
-        return;
-      }
-      await _preferences.setBool(_settingsSyncPendingKey, false);
-    });
-  }
-
-  /// Applies a downloaded settings snapshot only while the local settings
-  /// state observed before the download is still current.
-  ///
-  /// [buildRestoredSettings] runs inside the settings mutation queue so it can
-  /// preserve device-local fields from the latest persisted snapshot.
-  Future<bool> applyRestoredSettingsIfUnchanged({
-    required int expectedRevision,
-    required int expectedMutationGeneration,
-    required AppSettings Function(AppSettings current) buildRestoredSettings,
-  }) {
-    var applied = false;
-    return _enqueueSettingsMutation(() async {
-      if (hasPendingSettingsSync ||
-          settingsSyncRevision != expectedRevision ||
-          settingsMutationGeneration != expectedMutationGeneration) {
-        return;
-      }
-      final restored = buildRestoredSettings(load());
-      await _saveSettings(restored, markSyncPending: false, changedFrom: null);
-      applied = true;
-    }).then((_) => applied);
-  }
-
   String? driveChangePageToken(String accountEmail) {
     final storedAccount = _preferences.getString(_driveChangeAccountKey);
     if (storedAccount == null ||
@@ -1863,10 +1831,6 @@ class SettingsRepository {
 
   Future<String?> geminiApiKey() {
     return _secureStorage.read(key: _geminiKey);
-  }
-
-  Future<void> saveGeminiApiKey(String value) {
-    return _secureStorage.write(key: _geminiKey, value: value.trim());
   }
 
   Future<void> deleteGeminiApiKey() {

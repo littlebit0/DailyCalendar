@@ -482,7 +482,6 @@ const Map<String, Map<String, String>> _translations = {
     '필터 닫기': 'Close filters',
     '강의 상세 닫기': 'Close course details',
     '강의를 추가하지 못했어요. 다시 시도해 주세요.': 'Could not add the course. Please try again.',
-    '추가 미리보기': 'Course preview',
     '겹치는 강의 제외': 'Hide conflicting courses',
     '시간 겹침': 'Time conflict',
     '시간표 관리': 'Manage timetable',
@@ -667,7 +666,6 @@ const Map<String, Map<String, String>> _translations = {
     '단축어 앱에서 Daily의 Signal App Shortcut이 등록됐는지 확인할 수 있어요.':
         'You can check that the Daily Signal App Shortcut is added in the Shortcuts app.',
     '단축어 앱에서 확인': 'Check in Shortcuts',
-    '일정을 놓을 날짜': 'Drop on a date',
     '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
         'Add the Signal shortcut to use Daily commands with Siri.',
     '시그널 단축어 추가 화면을 열지 못했어요.': 'Could not open the Add Signal Shortcut screen.',
@@ -1952,7 +1950,6 @@ const Map<String, Map<String, String>> _translations = {
     '필터 닫기': 'フィルターを閉じる',
     '강의 상세 닫기': '授業の詳細を閉じる',
     '강의를 추가하지 못했어요. 다시 시도해 주세요.': '授業を追加できませんでした。もう一度お試しください。',
-    '추가 미리보기': '追加プレビュー',
     '겹치는 강의 제외': '重複する授業を除外',
     '시간 겹침': '時間の重複',
     '시간표 관리': '時間割の管理',
@@ -2111,7 +2108,6 @@ const Map<String, Map<String, String>> _translations = {
     '단축어 앱에서 Daily의 Signal App Shortcut이 등록됐는지 확인할 수 있어요.':
         'ショートカットAppで、DailyのSignal App Shortcutが登録されているか確認できます。',
     '단축어 앱에서 확인': 'ショートカットAppで確認',
-    '일정을 놓을 날짜': '移動先の日付',
     '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
         'Signalショートカットを追加して、SiriからDailyの操作を使います。',
     '시그널 단축어 추가 화면을 열지 못했어요.': 'Signalショートカットの追加画面を開けませんでした。',
@@ -3289,7 +3285,6 @@ const Map<String, Map<String, String>> _translations = {
     '필터 닫기': '關閉篩選',
     '강의 상세 닫기': '關閉課程詳情',
     '강의를 추가하지 못했어요. 다시 시도해 주세요.': '無法新增課程，請再試一次。',
-    '추가 미리보기': '新增預覽',
     '겹치는 강의 제외': '排除時間重疊課程',
     '시간 겹침': '時間重疊',
     '시간표 관리': '管理課表',
@@ -3443,7 +3438,6 @@ const Map<String, Map<String, String>> _translations = {
     '단축어 앱에서 Daily의 Signal App Shortcut이 등록됐는지 확인할 수 있어요.':
         '你可以在「捷徑」App 中確認 Daily 的 Signal App Shortcut 是否已加入。',
     '단축어 앱에서 확인': '在捷徑 App 中確認',
-    '일정을 놓을 날짜': '拖放至日期',
     '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
         '加入 Signal 捷徑，以便透過 Siri 使用 Daily 指令。',
     '시그널 단축어 추가 화면을 열지 못했어요.': '無法開啟「加入 Signal 捷徑」畫面。',

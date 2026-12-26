@@ -1,5 +1,5 @@
 import 'package:daily/core/settings/app_settings.dart';
-import 'package:daily/core/widgets/apple_widget_service.dart';
+import 'package:daily/core/widgets/calendar_widget_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +30,7 @@ void main() {
       ),
     ];
 
-    final snapshot = AppleWidgetSnapshotBuilder.build(
+    final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: now,
       settings: AppSettings(language: AppLanguage.korean),
       gridStart: DateTime(2026, 6, 28),
@@ -88,7 +88,7 @@ void main() {
       _event(id: 'deleted', title: '삭제 일정', startAt: now, deletedAt: now),
     ];
 
-    final snapshot = AppleWidgetSnapshotBuilder.build(
+    final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: now,
       settings: AppSettings(
         language: AppLanguage.korean,
@@ -124,7 +124,7 @@ void main() {
       ).copyWith(allDay: true),
     ];
 
-    final snapshot = AppleWidgetSnapshotBuilder.build(
+    final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: now,
       settings: AppSettings(language: AppLanguage.korean),
       gridStart: DateTime(2026, 6, 28),
@@ -154,7 +154,7 @@ void main() {
       endAt: DateTime(2026, 7, 30),
     );
 
-    final snapshot = AppleWidgetSnapshotBuilder.build(
+    final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: DateTime(2026, 7, 28),
       settings: AppSettings(language: AppLanguage.korean),
       gridStart: DateTime(2026, 6, 28),
@@ -171,7 +171,7 @@ void main() {
   });
 
   test('parses a pending widget Todo action', () {
-    final action = AppleWidgetTodoAction.fromMap({
+    final action = CalendarWidgetTodoAction.fromMap({
       'token': 'widget-action-1',
       'eventId': 'meeting',
       'completed': true,
