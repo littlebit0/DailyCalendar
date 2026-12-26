@@ -1,6 +1,8 @@
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/organization_gaps.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -15,28 +17,12 @@ void main() {
       );
       final courses = datasets.expand((d) => d.courses).toList();
       expect(courses.map((c) => c.sourceId).toSet(), hasLength(2499));
-      final raw = <String>{};
-      final orphans = <String>{};
+      final gaps = OrganizationGaps();
       for (final course in courses) {
-        for (final label in course.departments) {
-          if (course.isMajorForSourceDepartment(label) &&
-              !course.offeringOrganizations.any(
-                (o) => o.sourceLabel == label,
-              )) {
-            raw.add('${course.campus} $label');
-          }
-        }
-        for (final o in course.offeringOrganizations) {
-          if (o.department != null &&
-              o.college == null &&
-              o.group == null &&
-              course.isMajorForOrganization(o)) {
-            orphans.add('${course.campus} ${o.department}');
-          }
-        }
+        gaps.add(course, campus: course.campus);
       }
-      expect(raw, isEmpty);
-      expect(orphans, isEmpty);
+      expect(gaps.raw, isEmpty);
+      expect(gaps.orphans, isEmpty);
       // Booklet p.152 table (09:00 + 60 min x period). A period slot is class
       // 50 min + break 10 min = 60 min (시행규칙 제44조); consecutive periods
       // form one block (0교시~3교시 = 09:00-13:00).

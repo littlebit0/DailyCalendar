@@ -45,6 +45,20 @@ void main() {
     },
   );
 
+  test('The APT channel is published only after Platform Builds passed', () {
+    final workflow = source('.github/workflows/release-linux.yml');
+    expect(workflow, contains('    needs: [verify, build]\n'));
+    expect(
+      workflow,
+      contains(
+        '    uses: ./.github/workflows/require-platform-builds.yml\n'
+        '    with:\n'
+        r'      tag: ${{ inputs.tag || github.event.release.tag_name }}'
+        '\n      allow_published: true\n',
+      ),
+    );
+  });
+
   test('4.1.0 notes ask to update every device for unscheduled courses', () {
     final notes = source('docs/RELEASE_NOTES_4.1.0.md');
 
