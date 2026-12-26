@@ -90,6 +90,48 @@ class EventFileRetentionTests(unittest.TestCase):
             self.assertEqual(expire_event_files(directory, now=now, retention_days=5), 1)
 
 
+class AggregateRetentionTests(unittest.TestCase):
+    def test_periodic_cleanup_expires_aggregates_without_a_new_event(self):
+        import sqlite3
+        from unittest import mock
+        from tool import analytics_receiver as receiver
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            clock = [datetime(2026, 8, 31, tzinfo=timezone.utc)]
+            aggregator = Aggregator(directory, now=lambda: clock[0])
+            files = AnalyticsEventFileTests()
+            aggregator.accept(files.batch('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'))
+            clock[0] = datetime(2026, 9, 1, tzinfo=timezone.utc)
+            aggregator.accept(files.batch('cccccccc-cccc-4ccc-8ccc-cccccccccccc'))
+            for name in ('analytics-notes.json', 'analytics-2026-13-01.json', 'other-2026-08-01.json'):
+                (root / name).write_text('{}')
+            clock[0] = datetime(2026, 11, 30, tzinfo=timezone.utc)
+
+            reports = mock.Mock()
+            errors = mock.Mock()
+            with mock.patch.multiple(
+                receiver.ReceiverHandler, create=True,
+                aggregator=aggregator, bug_reports=reports, error_reports=errors,
+            ):
+                receiver.expire_stored_reports()
+                # 91 days old is gone, 90 days old is still kept.
+                self.assertFalse((root / 'analytics-2026-08-31.json').exists())
+                self.assertTrue((root / 'analytics-2026-09-01.json').exists())
+                for name in ('analytics-notes.json', 'analytics-2026-13-01.json', 'other-2026-08-01.json'):
+                    self.assertTrue((root / name).exists(), name)
+                with sqlite3.connect(root / 'analytics-state.sqlite') as db:
+                    self.assertEqual(db.execute('SELECT DISTINCT day FROM groups').fetchall(), [('2026-09-01',)])
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM dedupe').fetchone(), (0,))
+
+                # A failed cleanup neither stops the others nor the receiver.
+                with mock.patch.object(aggregator, '_delete_expired', side_effect=sqlite3.OperationalError('locked')):
+                    receiver.expire_stored_reports()
+                self.assertEqual(reports.expire.call_count, 2)
+                self.assertEqual(errors.expire.call_count, 2)
+                self.assertEqual(aggregator.accept(files.batch('dddddddd-dddd-4ddd-8ddd-dddddddddddd')), 1)
+
+
 class AnalyticsVersionTests(unittest.TestCase):
     def test_test_and_production_versions_are_valid_and_separate(self):
         batch = {

@@ -569,6 +569,11 @@
 - Final CI source/event/completed job conclusions rechecked2026-10-14. Nonblocking Node20→Node24/setup-java v4 deprecation and runner notices remain; actual exported legacy DB/native secure-store fault/device acceptance remain unverified. This memory-only recording does not repeat CI/build/install or include unrelated working-tree changes.
 - University expansion remains STOPPED; no source research/processing/support/classification changes. Deferred #92 is not completed by these fixes.
 
+## #1330 분석 집계 정리 — 2026-12-25
+
+- 수신기는 이제 새 이벤트가 없어도 시작할 때와 6시간마다 90일 지난 하루 집계와 7일 지난 중복 방지 기록을 지운다.
+- 남은 일: Ubuntu 서버에 `tool/analytics_receiver.py`를 다시 배포해야 반영된다(`docs/ANALYTICS_DEPLOYMENT.md`).
+
 ## Analytics residual issues — 2026-10-13
 
 - User authorized five measurement issues; created and read-back verified #149 startup readiness, #150 refresh-aware frame metrics, #151 duration saturation, #152 sync attempt/outcome correlation, #153 feature coverage/filter outcome. Implementation not requested/performed. Evidence: work/analytics-residual-review-20261013/created-issues.json and comparison-receipt.json.

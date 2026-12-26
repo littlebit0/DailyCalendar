@@ -542,6 +542,16 @@ class Aggregator:
             except (sqlite3.Error, OSError):
                 pass
 
+    def expire(self):
+        """Deletes expired day files, counters and dedupe hashes without a new event."""
+        with self.lock:
+            self._make_private(self.directory, directory=True)
+            connection = self._connect()
+            try:
+                self._delete_expired(connection, self._now())
+            finally:
+                connection.close()
+
     def _accept(self, batch):
         with self.lock:
             self._make_private(self.directory, directory=True)
@@ -1462,7 +1472,7 @@ def expire_event_files(directory, now=None, retention_days=None):
 
 def expire_stored_reports():
     """Retention must hold even when no new report arrives."""
-    for store in (ReceiverHandler.bug_reports, ReceiverHandler.error_reports):
+    for store in (ReceiverHandler.aggregator, ReceiverHandler.bug_reports, ReceiverHandler.error_reports):
         try:
             store.expire()
         except (OSError, sqlite3.Error):
