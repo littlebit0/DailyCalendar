@@ -87,7 +87,7 @@ Future<void> waitForCalendarEventDrop(CalendarEvent event) async {
   try {
     await pending;
   } on Object {
-    // The command layer reports the failure. The drag source still needs to
+    // The drop handler tells the user. The drag source still needs to
     // return to its original place after the failed drop completes.
   }
 }
