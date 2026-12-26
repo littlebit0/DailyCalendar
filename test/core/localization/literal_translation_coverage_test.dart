@@ -1,11 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:daily/core/localization/app_localizations.dart';
+import 'package:daily/core/settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Every Korean string used as the key of a `.tr(…)` or `.text(…)` call needs a
-/// translation
+/// Every Korean string used as the key of a `.tr(…)`, `.text(…)` or
+/// `.notice(…)` call needs a translation
 /// in each non-Korean dictionary, or that language silently shows Korean.
 ///
 /// The first argument is scanned as a whole, so string literals chosen by a
@@ -83,7 +85,7 @@ String? declarationOf(String source, String name) {
 
 Set<String> translationKeysIn(String source) {
   final keys = <String>{};
-  for (final call in RegExp(r'\.(?:tr|text)\(').allMatches(source)) {
+  for (final call in RegExp(r'\.(?:tr|text|notice)\(').allMatches(source)) {
     var argument = firstArgument(source, call.end);
     final identifier = RegExp(r'^\s*([A-Za-z_]\w*)\s*$').firstMatch(argument);
     if (identifier != null) {
@@ -105,6 +107,47 @@ Set<String> translationKeysIn(String source) {
   return keys;
 }
 
+/// The Korean notices a service writes, with sample values for the
+/// interpolated parts. Fragments compared with `contains` are not notices.
+Set<String> serviceNoticesIn(String source) {
+  final code = source
+      .replaceAll(RegExp(r'^\s*//.*$', multiLine: true), '')
+      // The optional technical detail in parentheses.
+      .replaceAll(RegExp(r"\$\{detail\w*\.isEmpty \? '' : ' \([^)]*\)'\}"), '')
+      .replaceAll(RegExp(r"\$\{_\w+Documents\.join\('·'\)\}"), '시간표')
+      .replaceAll(
+        RegExp(
+          r'\$_skippedCorruptEventFiles|\$\{_skippedCorruptEventFiles\.length\}',
+        ),
+        '3',
+      )
+      .replaceAll(r'$_desktopPlatformLabel', 'Windows')
+      .replaceAll(r'$completionMessage', '동기화 완료')
+      // Adjacent literals form one message.
+      .replaceAll(RegExp(r"'\s*\n\s*'"), '');
+  return {
+    for (final match in _stringLiteral.allMatches(code))
+      if (RegExp('[가-힣]').hasMatch(match[0]!) &&
+          !code.substring(0, match.start).endsWith('.contains('))
+        match[1] ?? match[2]!,
+  };
+}
+
+/// What [translate] leaves in Korean, by language.
+List<String> untranslated(
+  Set<String> keys,
+  String Function(AppLocalizations l10n, String key) translate,
+) => [
+  for (final locale in const [
+    Locale('en'),
+    Locale('ja'),
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+  ])
+    for (final key in keys)
+      if (RegExp('[가-힣]').hasMatch(translate(AppLocalizations(locale), key)))
+        '${locale.toLanguageTag()} misses $key',
+];
+
 void main() {
   test('the scan reads literals chosen by a conditional expression', () {
     expect(
@@ -118,7 +161,9 @@ void main() {
       {'값: {n}'},
     );
     expect(
-      translationKeysIn("context.tr(switch (s) { '여름' => '여름계절학기', _ => '기타' })"),
+      translationKeysIn(
+        "context.tr(switch (s) { '여름' => '여름계절학기', _ => '기타' })",
+      ),
       {'여름계절학기', '기타'},
     );
     expect(
@@ -200,16 +245,85 @@ void main() {
     expect(problems, isEmpty);
   });
 
+  test('sync and sign-in notices are translated in en, ja and zh', () {
+    final notices = <String>{};
+    for (final path in const [
+      'lib/core/sync/google_drive_sync_service.dart',
+      'lib/core/sync/google_drive_auth_service.dart',
+    ]) {
+      notices.addAll(serviceNoticesIn(File(path).readAsStringSync()));
+    }
+    expect(notices.length, greaterThan(60));
+    expect(notices, contains('동기화 실패'));
+    expect(notices.where((notice) => notice.contains('일정 파일 3개')), isNotEmpty);
+    expect(untranslated(notices, (l10n, key) => l10n.notice(key)), isEmpty);
+  });
+
+  test('university region names are translated in en, ja and zh', () {
+    final regions =
+        (jsonDecode(
+                  File(
+                    'assets/academic/university_regions.json',
+                  ).readAsStringSync(),
+                )
+                as Map)['regions']
+            as List;
+    final names = {
+      for (final region in regions) (region as Map)['name'] as String,
+    };
+    expect(names, hasLength(19));
+    expect(untranslated(names, (l10n, key) => l10n.text(key)), isEmpty);
+  });
+
+  test('Siri log actions and lock methods are translated', () {
+    final log = File(
+      'lib/features/settings/presentation/siri_activity_log_page.dart',
+    ).readAsStringSync();
+    final keys = {
+      for (final match in RegExp(
+        "=> '([^']+)'",
+      ).allMatches(log.substring(log.indexOf('String _actionLabel('))))
+        match[1]!,
+      for (final method in AppLockMethod.values) method.label,
+    };
+    expect(keys, contains('일정 검색'));
+    expect(untranslated(keys, (l10n, key) => l10n.text(key)), isEmpty);
+  });
+
+  test('a notice keeps its values and technical detail', () {
+    final en = AppLocalizations(const Locale('en'));
+    expect(
+      en.notice('동기화 완료 · 읽을 수 없는 시간표·잊모기 데이터는 건너뛰었어요'),
+      '${en.text('동기화 완료')} · Skipped unreadable data: '
+      '${en.text('시간표')}·${en.text('잊모기')}',
+    );
+    expect(
+      en.notice('최신 상태 · 읽을 수 없는 일정 파일 1개는 건너뛰었어요'),
+      '${en.text('최신 상태')} · Skipped 1 unreadable event file',
+    );
+    expect(
+      en.notice('Windows Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.'),
+      startsWith('The Google Drive connection for Windows is not'),
+    );
+    expect(
+      en.notice(
+        'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요. (code / a (b))',
+      ),
+      '${en.text('Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.')} (code / a (b))',
+    );
+    expect(en.notice('Already translated. (x)'), 'Already translated. (x)');
+    final ko = AppLocalizations(const Locale('ko'));
+    const korean = '동기화 완료 · 읽을 수 없는 일정 파일 1개는 건너뛰었어요';
+    expect(ko.notice(korean), korean);
+  });
+
   test('the untimed courses section is named in every language', () {
     const title = '원격·시간 미정 강좌';
     expect(
       AppLocalizations(const Locale('en')).text(title),
       'Remote & untimed courses',
     );
-    expect(
-      AppLocalizations(const Locale('ja')).text(title),
-      '遠隔・時間未定の講座',
-    );
+    expect(AppLocalizations(const Locale('ja')).text(title), '遠隔・時間未定の講座');
     expect(
       AppLocalizations(
         const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
@@ -226,8 +340,7 @@ void main() {
 
   test('English uses the singular only for a count of one', () {
     final en = AppLocalizations(const Locale('en'));
-    String at(String key, Object count) =>
-        en.text(key, args: {'count': count});
+    String at(String key, Object count) => en.text(key, args: {'count': count});
     expect(at('{count}일 전', 1), '1 day before');
     expect(at('{count}시간 전', 1), '1 hour before');
     expect(at('{count}분 전', 1), '1 minute before');
@@ -244,17 +357,15 @@ void main() {
     }
     // Other languages have no singular form.
     expect(
-      AppLocalizations(const Locale('ja')).text(
-        '{count}일 전',
-        args: {'count': 1},
-      ),
+      AppLocalizations(
+        const Locale('ja'),
+      ).text('{count}일 전', args: {'count': 1}),
       '1日前',
     );
     expect(
-      AppLocalizations(const Locale('ko')).text(
-        '{count}일 전',
-        args: {'count': 1},
-      ),
+      AppLocalizations(
+        const Locale('ko'),
+      ).text('{count}일 전', args: {'count': 1}),
       '1일 전',
     );
   });

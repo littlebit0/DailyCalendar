@@ -5,6 +5,7 @@ import 'package:daily/features/timetable/presentation/university_course_page.dar
 
 import 'package:daily/app/daily_app.dart';
 import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/calendar/calendar_event_movement.dart';
 import 'package:daily/core/calendar/calendar_event_ordering.dart';
 import 'package:daily/core/academic/academic_profile.dart';
 import 'package:daily/core/academic/university_directory.dart';
@@ -1027,6 +1028,8 @@ void main() {
           overrides: [
             universityRegionsFromAsset(),
             settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            // The week before a daylight-saving change, whatever today is.
+            selectedDateProvider.overrideWith((ref) => DateTime(2026, 3, 4)),
             notificationServiceProvider.overrideWithValue(_FakeNotification()),
             syncServiceProvider.overrideWithValue(_FakeSync()),
             eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
@@ -1077,7 +1080,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        container.read(selectedDateProvider).difference(initialDate).inDays,
+        calendarDayDifference(
+          container.read(selectedDateProvider),
+          initialDate,
+        ),
         7,
       );
 
@@ -1102,8 +1108,8 @@ void main() {
       });
       final preferences = await SharedPreferences.getInstance();
       final settingsRepository = SettingsRepository(preferences: preferences);
-      final now = DateTime.now();
-      final startAt = DateTime(now.year, now.month, now.day, 9);
+      final now = DateTime(2026, 3, 4);
+      final startAt = DateTime(2026, 3, 4, 9);
       final event = CalendarEvent(
         id: 'edge-drag-event',
         title: '가장자리 이동 일정',
@@ -1122,6 +1128,8 @@ void main() {
           overrides: [
             universityRegionsFromAsset(),
             settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            // The week before a daylight-saving change, whatever today is.
+            selectedDateProvider.overrideWith((ref) => DateTime(2026, 3, 4)),
             notificationServiceProvider.overrideWithValue(_FakeNotification()),
             syncServiceProvider.overrideWithValue(_FakeSync()),
             eventRepositoryProvider.overrideWithValue(eventRepository),
@@ -1148,18 +1156,24 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 710));
       expect(
-        container.read(selectedDateProvider).difference(initialDate).inDays,
+        calendarDayDifference(
+          container.read(selectedDateProvider),
+          initialDate,
+        ),
         7,
       );
 
       await tester.pump(const Duration(milliseconds: 700));
       expect(
-        container.read(selectedDateProvider).difference(initialDate).inDays,
+        calendarDayDifference(
+          container.read(selectedDateProvider),
+          initialDate,
+        ),
         14,
       );
 
       await tester.pump(const Duration(milliseconds: 250));
-      final targetDate = initialDate.add(const Duration(days: 14));
+      final targetDate = DateTime(2026, 3, 18);
       final targetPanel = find.byKey(
         ValueKey(
           'week-day-panel-${targetDate.year}-${targetDate.month}-${targetDate.day}',
@@ -1182,7 +1196,10 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 800));
       expect(
-        container.read(selectedDateProvider).difference(initialDate).inDays,
+        calendarDayDifference(
+          container.read(selectedDateProvider),
+          initialDate,
+        ),
         14,
       );
 
@@ -5270,6 +5287,157 @@ void main() {
     expect(await settingsRepository.appLockPinLength(), 5);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final (oldPin, newPin) in [('1357', '246810'), ('246810', '1357')]) {
+    testWidgets('a PIN changed from ${oldPin.length} to ${newPin.length} digits '
+        'unlocks without a restart (#1434)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(
+        preferences: preferences,
+        secureStorage: _FailingPinStorage(),
+      );
+      await settingsRepository.saveAppLockPin(oldPin);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
+
+      Future<void> enter(String pin) async {
+        for (final digit in pin.split('')) {
+          await tester.tap(find.widgetWithText(TextButton, digit));
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pumpAndSettle();
+      await enter(oldPin);
+      expect(lockScreen, findsNothing);
+
+      // What the settings screen does after asking for the new PIN.
+      await settingsRepository.saveAppLockPin(newPin);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(lockScreen, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pumpAndSettle();
+      // As many digits as the new PIN has, starting with the old one.
+      await enter('${oldPin}00'.substring(0, newPin.length));
+      expect(lockScreen, findsOneWidget);
+      expect(find.text('PIN이 일치하지 않아요.'), findsOneWidget);
+      await enter(newPin);
+      expect(lockScreen, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  // #1483
+  testWidgets(
+    'the macOS menu follows the app language and opens settings once unlocked',
+    (tester) async {
+      const channel = MethodChannel('daily/mac_menu');
+      final languages = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'setLanguage') languages.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      Future<Object?> chooseSettings() async {
+        final reply = await tester.binding.defaultBinaryMessenger
+            .handlePlatformMessage(
+              channel.name,
+              channel.codec.encodeMethodCall(const MethodCall('openSettings')),
+              (_) {},
+            );
+        await tester.pumpAndSettle();
+        return reply == null ? null : channel.codec.decodeEnvelope(reply);
+      }
+
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+        'appLockMethod': AppLockMethod.appPin.name,
+        'language': AppLanguage.korean.name,
+      });
+      final repository = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+        secureStorage: _MemorySecureStorage(),
+      );
+      await repository.saveAppLockPin('1357');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(repository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(languages.last, 'ko');
+
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+      expect(await chooseSettings(), false);
+      expect(find.byType(SettingsPage, skipOffstage: false), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pump();
+      for (final digit in ['1', '3', '5', '7']) {
+        await tester.tap(find.widgetWithText(TextButton, digit));
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
+      expect(await chooseSettings(), true);
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(await chooseSettings(), true);
+      expect(find.byType(SettingsPage, skipOffstage: false), findsOneWidget);
+
+      final context = tester.element(find.byType(SettingsPage));
+      ProviderScope.containerOf(context)
+          .read(appSettingsProvider.notifier)
+          .update((state) => state.copyWith(language: AppLanguage.japanese));
+      await tester.pumpAndSettle();
+      expect(languages.last, 'ja');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 
   testWidgets('PIN late verification does not unlock a new lifecycle lock', (
     tester,

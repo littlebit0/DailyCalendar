@@ -10,6 +10,10 @@
 """
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ORG = Path('assets/timetable/organizations/dongguk.json')
 ASSET = Path('assets/timetable/dongguk-wise-2026-2.json')
@@ -41,7 +45,7 @@ def main():
     org = json.loads(ORG.read_text(encoding='utf-8'))
     courses = json.loads(ASSET.read_text(encoding='utf-8'))['courses']
     labels = split(org, courses)
-    ORG.write_text(json.dumps(org, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(ORG, org)
     print(json.dumps({'ambiguousLabels': labels, 'courseOwners': len(org['courseOwners'])}, ensure_ascii=False))
 
 

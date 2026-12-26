@@ -137,6 +137,10 @@ void main() {
       '반복 간격 단위: 개월',
       '반복 간격 단위: 년',
       '반복 간격 단위: 번',
+      // One part of a longer notice.
+      '다른 기기 변경 복원',
+      // The technical detail follows in the same literal.
+      'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.',
       // Kept for #1414.
       '{year}년',
     };
@@ -150,8 +154,10 @@ void main() {
             : text,
       );
     }
-    // The app translates the school names of this file.
-    source.write(File('assets/academic/universities.json').readAsStringSync());
+    // The app translates the school and region names of these files.
+    for (final name in ['universities', 'university_regions']) {
+      source.write(File('assets/academic/$name.json').readAsStringSync());
+    }
     // A text written over several lines is one text.
     final joined = source.toString().replaceAll(RegExp(r"'\s*\n\s*'"), '');
     final unused = translations['en']!.keys.where((key) {

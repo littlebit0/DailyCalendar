@@ -2,6 +2,7 @@ package com.littlebit0.dailycalendar
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
@@ -51,7 +52,7 @@ class MainActivity : FlutterFragmentActivity() {
                     result.error("bad_arguments", "A location is required.", null)
                     return@setMethodCallHandler
                 }
-                openLocation(location, result)
+                openLocation(location, call.argument<Map<String, String>>("labels").orEmpty(), result)
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "daily/app_lock_privacy")
             .setMethodCallHandler { call, result ->
@@ -193,7 +194,7 @@ class MainActivity : FlutterFragmentActivity() {
                 if (!isSamsungCalendar(accountType) || cursor.getInt(visibleIndex) == 0) continue
                 values += mapOf(
                     "id" to cursor.getLong(idIndex).toString(),
-                    "title" to cursor.getString(titleIndex).orEmpty().ifBlank { "내 캘린더" },
+                    "title" to cursor.getString(titleIndex).orEmpty(),
                     "accountName" to cursor.getString(accountIndex),
                     "colorValue" to cursor.getInt(colorIndex),
                 )
@@ -265,25 +266,25 @@ class MainActivity : FlutterFragmentActivity() {
             (normalized == CalendarContract.ACCOUNT_TYPE_LOCAL.lowercase() || normalized == "local")
     }
 
-    private fun openLocation(location: String, result: MethodChannel.Result) {
+    /** [labels] is the wording in the app language, sent by Dart. */
+    private fun openLocation(location: String, labels: Map<String, String>, result: MethodChannel.Result) {
         val candidates = listOfNotNull(
-            mapCandidate("카카오맵", "kakaomap://search?q=${Uri.encode(location)}"),
+            mapCandidate(labels["kakao"] ?: "KakaoMap", "kakaomap://search?q=${Uri.encode(location)}"),
             mapCandidate(
-                "네이버지도",
+                labels["naver"] ?: "NAVER Map",
                 "nmap://search?query=${Uri.encode(location)}&appname=com.littlebit0.daily",
             ),
         )
         when (candidates.size) {
             0 -> result.success(startMap(Intent(Intent.ACTION_VIEW, kakaoWebUrl(location))))
             1 -> result.success(startMap(candidates.first().intent))
-            else -> AlertDialog.Builder(this)
-                .setTitle("지도에서 열기")
-                .setMessage(location)
-                .setItems(candidates.map { it.title }.toTypedArray()) { _, index ->
-                    result.success(startMap(candidates[index].intent))
-                }
-                .setOnCancelListener { result.success("handled") }
-                .show()
+            else -> mapChooser(
+                this,
+                listOfNotNull(labels["title"], location).joinToString(": "),
+                candidates.map { it.title },
+                onSelected = { result.success(startMap(candidates[it].intent)) },
+                onCancelled = { result.success("handled") },
+            ).show()
         }
     }
 
@@ -308,6 +309,22 @@ class MainActivity : FlutterFragmentActivity() {
     private data class MapCandidate(val title: String, val intent: Intent)
 
     companion object {
+        /**
+         * The address is in the title, which Android cuts at two lines: a
+         * message would take the place of the list of apps (#1539).
+         */
+        internal fun mapChooser(
+            context: Context,
+            title: String,
+            apps: List<String>,
+            onSelected: (Int) -> Unit,
+            onCancelled: () -> Unit,
+        ): AlertDialog = AlertDialog.Builder(context)
+            .setTitle(title)
+            .setItems(apps.toTypedArray()) { _, index -> onSelected(index) }
+            .setOnCancelListener { onCancelled() }
+            .create()
+
         private const val CALENDAR_PERMISSION_REQUEST = 7301
     }
 }

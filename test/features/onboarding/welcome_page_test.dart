@@ -160,6 +160,27 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: android);
 
+  testWidgets(
+    'says that a withdrawal finished while the page was already open (#1427)',
+    (tester) async {
+      await openAccountStep(tester);
+      const notice = 'Daily 계정 탈퇴가 끝났어요.';
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(WelcomePage)),
+      );
+      expect(find.text(notice), findsNothing);
+
+      container.read(accountDeletedNoticeProvider.notifier).state = notice;
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text(notice), findsOneWidget);
+      expect(container.read(accountDeletedNoticeProvider), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: android,
+  );
+
   testWidgets('a Google sign-in failure does not show the exception text', (
     tester,
   ) async {

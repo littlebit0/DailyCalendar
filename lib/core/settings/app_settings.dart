@@ -246,31 +246,6 @@ class CalendarManualEventOrder {
   }
 }
 
-Map<String, CalendarManualEventOrder> mergeCalendarManualEventOrders(
-  Map<String, CalendarManualEventOrder> local,
-  Map<String, CalendarManualEventOrder> remote,
-) {
-  final merged = <String, CalendarManualEventOrder>{...local};
-  for (final entry in remote.entries) {
-    final current = merged[entry.key];
-    if (current == null || _isNewerManualEventOrder(entry.value, current)) {
-      merged[entry.key] = entry.value;
-    }
-  }
-  return merged;
-}
-
-bool _isNewerManualEventOrder(
-  CalendarManualEventOrder candidate,
-  CalendarManualEventOrder current,
-) {
-  final timeComparison = candidate.updatedAt.compareTo(current.updatedAt);
-  if (timeComparison != 0) {
-    return timeComparison > 0;
-  }
-  return candidate.deviceId.compareTo(current.deviceId) > 0;
-}
-
 enum AppLockMethod {
   noPin('PIN 없이 잠금'),
   appPin('PIN 잠금'),
@@ -475,6 +450,12 @@ class AppSettings {
           : academicProfile ?? this.academicProfile,
     );
   }
+
+  /// [category] with the name it has now: an event another device changed
+  /// before a rename arrived keeps the old name under the same id (#1579).
+  EventCategory currentCategory(EventCategory category) =>
+      categories.where((item) => item.id == category.id).firstOrNull ??
+      category;
 
   EventCategory get holidayCategory => categories.firstWhere(
     (category) => category.id == EventCategory.holiday.id,

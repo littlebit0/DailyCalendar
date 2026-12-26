@@ -10,9 +10,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request replaces the older run; main runs finish.
+# A newer push to the same pull request replaces the older run. Every push to
+# main gets its own group, because GitHub keeps only one waiting run per group
+# and would cancel the runs of the commits in between.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -57,8 +59,8 @@ jobs:
       - name: Test Windows single-instance wiring
         run: python3 -m unittest discover -s tool/tests -p test_windows_single_instance.py -v
 
-      - name: Test bug report receiver
-        run: python3 -m unittest discover -s test/tool -p "*receiver_test.py" -v
+      - name: Test bug report receivers and timetable import tools
+        run: python3 -m unittest discover -s test/tool -p "*_test.py" -v
       - name: Test Linux reminder delivery
         run: python3 -m unittest discover -s tool/tests -p test_linux_reminders_notify.py -v
       - name: Test release gate on Platform Builds
@@ -83,27 +85,41 @@ jobs:
           TZ: America/New_York
         run: >-
           flutter test --no-pub
+          test/core/all_day_dst_date_math_test.dart
           test/core/calendar_clock_test.dart
           test/core/calendar_event_movement_test.dart
           test/core/calendar_event_span_test.dart
+          test/core/calendar_import/calendar_import_service_test.dart
           test/core/calendar_import/google_calendar_source_test.dart
           test/features/calendar/calendar_dday_dst_test.dart
+          test/core/korean_holiday_service_test.dart
           test/features/calendar/calendar_day_range_dst_test.dart
+          test/features/calendar/calendar_month_grid_test.dart
           test/features/calendar/schedule_timeline_view_test.dart
           test/features/chat/chat_input_bar_test.dart
           test/features/chat/rule_based_schedule_parser_test.dart
           test/features/events/alarm_fire_time_test.dart
+          test/features/events/event_command_service_optimization_test.dart
           test/features/events/event_details_panel_test.dart
           test/features/events/event_editor_dialog_test.dart
           test/features/events/event_template_quick_add_test.dart
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
+          test/features/timetable/timetable_week_number_test.dart
 
       # Daylight saving starts there around the Korean October holidays.
       - name: Test Korean holidays where daylight saving starts in October
         env:
           TZ: Australia/Sydney
         run: flutter test --no-pub test/core/korean_holiday_dst_test.dart test/core/korean_holiday_service_test.dart
+
+      # Chile, Egypt, Cuba and Lebanon skip 00:00 itself, unlike New York.
+      - name: Test daylight saving that starts at midnight
+        run: |
+          for zone in America/Santiago Africa/Cairo America/Havana Asia/Beirut; do
+            echo "$zone"
+            TZ=$zone flutter test --no-pub test/features/calendar/calendar_midnight_dst_test.dart
+          done
 
       - name: Test Windows widget date rollover helpers
         run: python3 -m unittest discover -s tool/tests -p test_widget_date_rollover_cpp.py -v
@@ -198,10 +214,10 @@ jobs:
           from pathlib import Path
           events = [json.loads(line) for line in Path('apple-lms-results.json').read_text().splitlines() if line.startswith('{')]
           completed = [event for event in events if event.get('type') == 'testDone' and not event.get('hidden', False)]
-          assert len(completed) == 51, f'Expected all 51 LMS tests, got {len(completed)}'
+          assert len(completed) == 52, f'Expected all 52 LMS tests, got {len(completed)}'
           assert all(not event.get('skipped', False) and event.get('result') == 'success' for event in completed), 'Apple LMS tests must all execute and pass'
           assert any(event.get('type') == 'done' and event.get('success') is True for event in events), 'Missing successful suite completion'
-          print('Apple LMS: all 51 tests executed and passed, including the 43 skipped on Linux')
+          print('Apple LMS: all 52 tests executed and passed, including the 43 skipped on Linux')
           PYTHON
 
       - name: Upload Apple LMS test results
@@ -362,3 +378,123 @@ jobs:
           name: daily-windows-debug
           path: build/windows/x64/runner/Debug
           if-no-files-found: error
+
+  # The builds below take long, so a pull request runs them only when it can
+  # break them. main and manual runs always build: the release gate reads those.
+  native-changes:
+    name: Find changed native code
+    runs-on: ubuntu-latest
+    outputs:
+      apple: ${{ steps.changes.outputs.apple }}
+      linux: ${{ steps.changes.outputs.linux }}
+    steps:
+      - name: Check out the merge commit and its parents
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Compare with the base branch
+        id: changes
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # The first parent of the merge commit is the base branch.
+            git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          else
+            echo pubspec.lock > "$RUNNER_TEMP/changed"
+          fi
+          shared='third_party/|pubspec\.(yaml|lock)$|\.github/workflows/platform-builds\.yml$'
+          matches() { if grep -Eq "^($1|$shared)" "$RUNNER_TEMP/changed"; then echo true; else echo false; fi; }
+          {
+            echo "apple=$(matches 'ios/|macos/|apple_[a-z]+/|tool/macos_desktop_oauth_define\.sh$')"
+            echo "linux=$(matches 'linux/|packaging/linux/')"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  ios-build:
+    name: iOS build without signing
+    needs: native-changes
+    if: needs.native-changes.outputs.apple == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: "3.44.0"
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS app and widgets
+        run: |
+          flutter build ios --release --no-codesign --no-pub
+          test -d build/ios/iphoneos/Runner.app/PlugIns/DailyWidgets.appex
+
+  macos-build:
+    name: macOS build without signing
+    needs: native-changes
+    if: needs.native-changes.outputs.apple == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: "3.44.0"
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # The same two steps as in release-installers.yml.
+      - name: Disable signing
+        run: |
+          ruby -pi -e '
+            gsub(%q{CODE_SIGN_IDENTITY = "Apple Development";}, %q{CODE_SIGN_IDENTITY = "-";})
+            gsub(%q{CODE_SIGN_STYLE = Automatic;}, %q{CODE_SIGN_STYLE = Manual;})
+            gsub(%r{DEVELOPMENT_TEAM = [A-Z0-9]+;}, %q{DEVELOPMENT_TEAM = "";})
+          ' macos/Runner.xcodeproj/project.pbxproj
+
+      - name: Configure supported macOS deployment target
+        run: |
+          printf 'MACOSX_DEPLOYMENT_TARGET = 14.0\n' > "$RUNNER_TEMP/daily-release.xcconfig"
+          echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/daily-release.xcconfig" >> "$GITHUB_ENV"
+
+      # Google login needs a secret at run time only; the build just warns.
+      - name: Build macOS app and widgets
+        run: |
+          flutter build macos --release --no-pub
+          test -d build/macos/Build/Products/Release/Daily.app/Contents/PlugIns/DailyMacWidgets.appex
+
+  linux-build:
+    name: Linux build
+    needs: native-changes
+    if: needs.native-changes.outputs.linux == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libstdc++-12-dev
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: "3.44.0"
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Linux app
+        run: flutter build linux --release --no-pub
