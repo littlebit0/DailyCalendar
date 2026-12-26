@@ -18,6 +18,39 @@ later in this document remain the historical 3.5.0 results.
   payload comparison gives every device the same result. Exact ties cannot tell
   which human action happened last. Same-event concurrent edits select one whole
   snapshot; unrelated event IDs merge independently.
+- Excluded days of a repeating event are the exception (#1507). Completing,
+  moving or deleting one occurrence only adds its day, so two versions with the
+  same start and the same rule keep the days of both. Everything else still
+  comes from the later version. The result is stored as a new version one
+  microsecond after the winner and uploaded, so the sync order does not matter
+  and older app versions accept it too. A backup adds the days it finds on Drive
+  to the local event before it replaces the file. Versions whose start or rule
+  differ are not mixed.
+- Each device also keeps the schedule every repeating event had when it and the
+  account's Drive last agreed (local table `sync_series_bases`, schema 16, never
+  uploaded). With it the merge knows which side changed what (#1578), so a
+  completion or memo edit elsewhere no longer undoes a moved or deleted
+  '이후 일정':
+  - first day and rule, time of day and length, end, and excluded days are four
+    parts. A part only one side changed is kept; one both changed comes from the
+    later version, except that excluded days are joined;
+  - when one side moved the whole series to other days, days the other side
+    excluded move with it (daily and weekly series only);
+  - when '이 일정만' replaced the series that '이후 일정' had detached at the same
+    occurrence, the early end is dropped, so later occurrences stay;
+  - title, memo, colour and the like still come from the later version.
+- The later version wins as a whole when no agreed schedule is known (before the
+  first sync after the update, or after switching accounts), when both sides
+  moved the series to different days or rules, and when a monthly or yearly
+  series moved while the other side excluded a day.
+- Known limits:
+  - removing the repeat clears the excluded days. When the same repeat is set
+    again before upload and another device excluded a day meanwhile, the old
+    excluded days come back;
+  - when two devices each split '이후 일정', both new series stay and overlap;
+  - an occurrence completed or moved on one device after the point where the
+    other split or ended the series stays as its own event, next to the new
+    series.
 - All-day bounds and recurrence date fields travel as calendar dates. Time-zone
   conversion does not shift all-day dates. Incorrect physical device clocks can
   still misorder changes; UTC normalizes zones, not inaccurate clocks.
@@ -71,14 +104,25 @@ later in this document remain the historical 3.5.0 results.
   file for: events, settings, timetable, imogi and the current account's
   templates. Each non-empty one is stored as pending and uploaded by the normal
   backup (#347, #1318). "No file" means the listing succeeded and was empty; a
-  listing, download or decoding failure ends the restore before anything is
-  marked. Linking another account therefore uploads the shared data to it, while
+  listing or download failure ends the restore before anything is marked, and a
+  file that cannot be read is not a missing one. Linking another account therefore uploads the shared data to it, while
   templates, the academic profile and LMS events stay with their own account.
 - An event file that can be downloaded but not read is skipped by restore and by
   backup (#845, #1315). It is not overwritten, since it may hold a newer change
   of another device; the local change or deletion of that event stays pending,
   does not fail the run, and the completion message counts the skipped files.
   Network and sign-in errors still fail the run.
+- A settings, timetable, imogi or template file on Drive that cannot be read,
+  or whose values this version cannot apply (such as a new school kind), is left
+  out of restore, change check and backup (#1316). Neither side changes, a local
+  change to it stays pending without failing the run, and the completion message
+  names the document. The change cursor stays, so the next check reads it again.
+  A settings value replaced here later is not a reason to leave the file out.
+- A timetable, imogi list or template store of this device that cannot be read
+  is left out of the run (#867, #1320): it is neither uploaded nor overwritten,
+  counts as not backed up, and the completion message names it. When Drive had a
+  change for it, the change cursor stays, so the first check after it is
+  readable again merges that change.
 - Startup restores/checks remote changes before flushing pending changes.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and
@@ -145,7 +189,8 @@ and [conditional update endpoint](https://developers.google.com/workspace/drive/
   edit. Restore also merges remote winners into the local timetable.
 - Account/session changes invalidate in-flight apply/acknowledgement work.
   Unsent timetable changes participate in the incomplete-backup/sign-out check.
-  Corrupt or unsupported remote documents fail without replacing local data.
+  A corrupt or unsupported remote document never replaces local data and does
+  not stop the other data (see Backup, Restore And Concurrency).
 
 See [Timetable](TIMETABLE.md) for the UI and data model. Current tests and
 installation evidence are recorded in `AGENT_MEMORY.md`; component/HTTP tests

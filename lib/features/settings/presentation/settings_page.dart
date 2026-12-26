@@ -2962,7 +2962,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await sync
           .syncPendingChangesNow(promptIfNecessary: false)
           .timeout(syncBudget);
-      return !await sync.hasPendingChanges();
+      return !await sync.hasPendingChanges() &&
+          !ref
+              .read(settingsRepositoryProvider)
+              .eventTemplates
+              .hasPendingSyncElsewhere;
     } on Object {
       return false;
     }

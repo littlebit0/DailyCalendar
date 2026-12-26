@@ -176,10 +176,10 @@ class TodoDatabaseMigrationService {
       // Schema 8 already has Todo completion, exact sync timestamps and compact
       // deletions. Schemas 9-13 and 15 only add nullable or defaulted columns (LMS
       // metadata, the recurrence anchor day, recurrence details, alarm timing,
-      // alarm time lists, the per-event following-day display) and schema 14
-      // only adds the device-local Drive file cache table: they must not
-      // repeat the old cloud migration or turn every unchanged event into an
-      // upload.
+      // alarm time lists, the per-event following-day display) and schemas 14
+      // and 16 only add device-local tables (the Drive file cache, the series
+      // bases): they must not repeat the old cloud migration or turn every
+      // unchanged event into an upload.
       //
       // Every schema after 8 is additive by default, so raising
       // AppDatabase.currentSchemaVersion needs no edit here. A future schema
@@ -275,6 +275,7 @@ class TodoDatabaseMigrationService {
           }
           working.execute(AppDatabase.createDeletionTable);
           working.execute(AppDatabase.createRemoteEventFileTable);
+          working.execute(AppDatabase.createSeriesBaseTable);
           if (!_hasColumn(working, 'sync_event_deletions', 'lms_owner_id')) {
             working.execute(
               'ALTER TABLE sync_event_deletions ADD COLUMN lms_owner_id TEXT',
@@ -480,7 +481,8 @@ class TodoDatabaseMigrationService {
       if (!tableSql.contains('check(${name}in(0,1))')) return false;
     }
     return _hasColumn(database, 'sync_event_deletions', 'lms_owner_id') &&
-        _hasColumn(database, 'sync_remote_event_files', 'body');
+        _hasColumn(database, 'sync_remote_event_files', 'body') &&
+        _hasColumn(database, 'sync_series_bases', 'schedule');
   }
 
   Map<String, CalendarEvent> _readLocalStates(Database database) => {
@@ -781,6 +783,7 @@ class TodoDatabaseMigrationService {
       'event_records',
       'sync_event_deletions',
       'sync_remote_event_files',
+      'sync_series_bases',
     ]) {
       final definitions = original.select(
         "SELECT type, sql FROM migrated.sqlite_master WHERE tbl_name = ? "

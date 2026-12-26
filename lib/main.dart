@@ -38,6 +38,7 @@ Future<Widget> _initializeApplication() async {
     SharedPreferences.getInstance,
   );
   final settingsRepository = SettingsRepository(preferences: preferences);
+  await settingsRepository.adoptSignedOutTemplates();
   final analytics = PrivacyAnalyticsService(preferences: preferences);
   await analytics.initialize();
   final errorReports = ErrorReportService(preferences: preferences)
