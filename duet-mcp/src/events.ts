@@ -35,6 +35,12 @@ export function eventIdFromFileName(name: string): string | null {
 
 type Json = Record<string, unknown>;
 
+/** 실제로 있는 날짜(YYYY-MM-DD)인지. */
+export function isDate(v: string): boolean {
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v);
+}
+
 function asObj(v: unknown): Json | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : null;
 }

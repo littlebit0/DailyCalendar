@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { BRIEFING_PLAN } from './briefing.js';
 import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
 import { EditError } from './edit.js';
-import { occurrencesInRange, type DailyEvent } from './events.js';
+import { isDate, occurrencesInRange, type DailyEvent } from './events.js';
 
-const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식');
+const ymd = z.string().refine(isDate, { error: '실제로 있는 날짜를 YYYY-MM-DD로 줘야 합니다.' });
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
