@@ -97,14 +97,38 @@ class RunToolTestsTest(unittest.TestCase):
         )
         self.assertIn("error: test_gone: listed but", self.output.getvalue())
 
+    def test_a_test_in_another_language_that_no_suite_uses_fails(self):
+        for name in ("used_test.swift", "left_out_test.swift", "manual_test.dart"):
+            (self.root / "tool" / "tests" / name).write_text("", encoding="utf-8")
+        suite = self.suite("def test_ok(self): 'used_test.swift'")
+        self.assertEqual(
+            self.run_ci([suite], excluded={"manual_test.dart": "manual"}), 1
+        )
+        self.assertIn("error: left_out_test.swift: not run", self.output.getvalue())
+        self.assertNotIn("error: used_test.swift", self.output.getvalue())
+        self.assertNotIn("error: manual_test.dart", self.output.getvalue())
+
+    def test_a_test_tool_file_outside_the_workflow_pattern_fails(self):
+        directory = self.root / "test" / "tool"
+        directory.mkdir(parents=True)
+        for name in ("bug_receiver_test.py", "import_test.py"):
+            (directory / name).write_text("", encoding="utf-8")
+        workflow = self.root / ".github" / "workflows" / "ci.yml"
+        step = 'run: python3 -m unittest discover -s test/tool -p "%s" -v\n'
+        workflow.write_text(step % "*receiver_test.py", encoding="utf-8")
+        self.assertEqual(self.run_ci([self.suite(PASSING)]), 1)
+        self.assertIn("error: import_test.py: not run", self.output.getvalue())
+        self.assertNotIn("bug_receiver_test.py", self.output.getvalue())
+        workflow.write_text(step % "*_test.py", encoding="utf-8")
+        self.assertEqual(runner.uncovered_files(self.root, {}), [])
+
     def test_the_real_lists_cover_every_suite_in_the_repository(self):
         self.assertEqual(
             runner.uncovered_suites(runner.ROOT, runner.SUITES, runner.EXCLUDED), []
         )
+        self.assertEqual(runner.uncovered_files(runner.ROOT, runner.EXCLUDED), [])
         for name in [*runner.SUITES, *runner.EXCLUDED]:
-            self.assertTrue(
-                (runner.ROOT / "tool" / "tests" / f"{name}.py").is_file(), name
-            )
+            self.assertTrue(runner.test_path(runner.ROOT, name).is_file(), name)
 
 
 if __name__ == "__main__":
