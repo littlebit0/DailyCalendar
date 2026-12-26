@@ -101,7 +101,10 @@ void main() {
       // Only the upload of the merged event fails.
       drive.intercept = (request) =>
           request.method == 'GET' ? null : http.Response('', 503);
-      await expectLater(b.upload(), throwsA(isA<GoogleDriveSyncException>()));
+      await expectLater(
+        b.service.syncPendingChangesNow(),
+        throwsA(isA<GoogleDriveSyncException>()),
+      );
       expect(await b.shown(month), ['1 운동', '4 운동']);
       expect(b.widgetRefreshes, greaterThan(before));
     },
