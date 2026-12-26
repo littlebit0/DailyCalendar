@@ -1560,6 +1560,18 @@ class SettingsRepository {
     ]);
   }
 
+  /// The next check then reads those documents again for [accountEmail].
+  Future<void> unmarkDriveDocumentsBootstrapped(String accountEmail) async {
+    final email = accountEmail.trim().toLowerCase();
+    final accounts =
+        _preferences.getStringList(_driveDocumentsBootstrappedKey) ?? const [];
+    if (!accounts.contains(email)) return;
+    await _preferences.setStringList(_driveDocumentsBootstrappedKey, [
+      for (final account in accounts)
+        if (account != email) account,
+    ]);
+  }
+
   Future<void> clearDriveChangePageToken() async {
     await _preferences.remove(_driveChangeTokenKey);
     await _preferences.remove(_driveChangeAccountKey);

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -52,6 +53,11 @@ class AppUpdateService {
 
   static final _latestReleaseUri = Uri.parse(
     'https://api.github.com/repos/littlebit0/DailyCalendar/releases/latest',
+  );
+
+  /// The archive that packaging/linux/dailycalendar.sources points APT at.
+  static final _aptArchiveUri = Uri.parse(
+    'https://github.com/littlebit0/DailyCalendar/releases/download/linux-apt/',
   );
 
   final http.Client _client;
@@ -135,6 +141,36 @@ class AppUpdateService {
         await preferences.setString(storeUrlKey, url);
       }
       return release.version;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The version the signed APT channel offers to this computer, or null when
+  /// it cannot be read. The channel is filled after the GitHub release is
+  /// published, so Linux is only restricted once APT can install the update.
+  /// tool/linux/publish.py uploads `InRelease` last, and APT refuses an index
+  /// that it does not list, so such an index is no answer here either. The
+  /// signature itself is left to APT.
+  Future<String?> aptVersion({String? architecture}) async {
+    try {
+      Future<http.Response> read(String name) => _client
+          .get(
+            _aptArchiveUri.resolve(name),
+            headers: const {'User-Agent': 'Daily-Update-Check'},
+          )
+          .timeout(releaseLookupTimeout);
+      final index = await read('Packages');
+      if (index.statusCode != HttpStatus.ok) return null;
+      final manifest = await read('InRelease');
+      if (manifest.statusCode != HttpStatus.ok ||
+          !aptManifestLists(manifest.body, index.bodyBytes)) {
+        return null;
+      }
+      return parseAptVersion(
+        index.body,
+        architecture ?? (Abi.current() == Abi.linuxArm64 ? 'arm64' : 'amd64'),
+      );
     } on Object {
       return null;
     }
@@ -488,11 +524,12 @@ String windowsDeferredInstallScript({
 }
 
 /// Where this platform learns that the installed build is outdated.
-enum UpdateSource { appStore, play, github }
+enum UpdateSource { appStore, play, apt, github }
 
 UpdateSource updateSourceFor(TargetPlatform platform) => switch (platform) {
   TargetPlatform.iOS || TargetPlatform.macOS => UpdateSource.appStore,
   TargetPlatform.android => UpdateSource.play,
+  TargetPlatform.linux => UpdateSource.apt,
   _ => UpdateSource.github,
 };
 
@@ -525,6 +562,37 @@ List<Uri> appStoreAppPages(Uri web, TargetPlatform platform) => [
   final valid =
       url != null && url.scheme == 'https' && url.host == 'apps.apple.com';
   return (version: version, url: valid ? url.toString() : null);
+}
+
+/// Whether an APT `InRelease` manifest lists [packages] as its `Packages`
+/// index, by SHA-256 and size.
+@visibleForTesting
+bool aptManifestLists(String manifest, List<int> packages) => RegExp(
+  '^ ${sha256.convert(packages)} +${packages.length} Packages\r?\$',
+  multiLine: true,
+).hasMatch(manifest);
+
+/// The highest Daily version for [architecture] in an APT `Packages` index,
+/// without the package revision (`4.3.1-1` is `4.3.1`), or null.
+@visibleForTesting
+String? parseAptVersion(String packages, String architecture) {
+  String? newest;
+  for (final paragraph in packages.split(RegExp(r'\r?\n\s*\n'))) {
+    String? field(String name) => RegExp(
+      '^$name: *(.*?) *\r?\$',
+      multiLine: true,
+    ).firstMatch(paragraph)?.group(1);
+    if (field('Package') != 'dailycalendar' ||
+        field('Architecture') != architecture) {
+      continue;
+    }
+    final version = RegExp(
+      r'^(\d+\.\d+\.\d+)-\d+$',
+    ).firstMatch(field('Version') ?? '')?.group(1);
+    if (version == null) continue;
+    if (newest == null || isNewerVersion(version, newest)) newest = version;
+  }
+  return newest;
 }
 
 /// The Play versionCode to require, only when Play offers an update to this

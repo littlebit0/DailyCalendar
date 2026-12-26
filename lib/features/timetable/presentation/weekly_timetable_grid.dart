@@ -377,7 +377,7 @@ class _ClassBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final course = occurrence.course;
-    final room = occurrence.meeting.classroom;
+    final room = occurrence.meeting.roomLabel;
     final color = Color(course.colorValue);
     final palette = calendarEventPalette(
       color,
