@@ -306,9 +306,6 @@ class UniversityCourse {
       ? (section.isEmpty ? '' : '분반 $section')
       : (section.isEmpty ? code : '$code-$section');
 
-  String remarkForDepartment(String department) =>
-      departmentRemarks[department] ?? '';
-
   String get remarks {
     if (departmentRemarks.isEmpty) return sourceRemarks;
     final values = departmentRemarks.values.toSet();

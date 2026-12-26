@@ -298,6 +298,8 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    Text(context.tr('퀴즈 상태를 읽을 때 학교에 열람 기록이 남을 수 있어요.')),
+                    const SizedBox(height: 12),
                     Text(
                       context.tr(
                         '앱을 켜거나 돌아올 때, 그리고 쓰는 동안 5분마다 확인해요. 학교 로그인이 끝나면 다시 로그인해야 해요.',
@@ -370,7 +372,7 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                 const SizedBox(height: 12),
                                 Text(
                                   context.tr(
-                                    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.',
+                                    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.',
                                   ),
                                 ),
                               ],
@@ -440,7 +442,10 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                     DropdownMenuItem(
                                       value: category.id,
                                       child: Text(
-                                        category.label,
+                                        context.l10n.categoryName(
+                                          id: category.id,
+                                          label: category.label,
+                                        ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
@@ -729,7 +734,7 @@ class _LmsDueReminderSection extends StatelessWidget {
 }
 
 const _localLoginNotice =
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정만 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.';
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.';
 
 class _LocalLmsLoginDialog extends StatefulWidget {
   const _LocalLmsLoginDialog();
