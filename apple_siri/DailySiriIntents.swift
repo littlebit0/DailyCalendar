@@ -581,8 +581,10 @@ enum DailySpokenTemporalParser {
       )
     }
     // The hour's own word is optional in a range ("3~5시"), so a number that
-    // belongs to a date ("3시부터 1월 2일") must not be read as an hour.
-    let hour = #"(\d{1,2})(?:\s*시(?!간)"# + minutePattern + #"|:(\d{2}))?(?!\d|:|\s*[년월일])"#
+    // belongs to a date ("3시부터 1월 2일") must not be read as an hour. A clock
+    // time may be followed by such a letter ("6시 30분 일정").
+    let hour = #"(\d{1,2})(?:\s*시(?!간)"# + minutePattern
+      + #"(?!\d|:)|:(\d{2})(?!\d|:)|(?!\d|:|\s*[년월일]))"#
     let time = "(?:(?:" + periodPattern + #"\s*)?"# + hour + "|" + namedTimePattern + ")"
     if let match = firstMatch(time + #"\s*(?:~|〜|–|—|-|부터)\s*"# + time, in: value),
        let startTime = spokenTime(1, match: match, source: value),
