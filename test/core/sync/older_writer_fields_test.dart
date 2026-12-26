@@ -156,6 +156,31 @@ void main() {
     expect(event.alarmMinutesBefore, 15);
   });
 
+  test(
+    'a deletion wins over an edit there at the same time, not a later one',
+    () async {
+      for (final later in [false, true]) {
+        await prepare(series);
+        await a.commands.delete('event');
+        final deletion = eventChangedAt(
+          (await a.repository.findById('event'))!,
+        );
+        write(_unknownTo400, {
+          'title': 'New',
+          'updatedAt': deletion
+              .add(Duration(seconds: later ? 1 : 0))
+              .toIso8601String(),
+        });
+        await settle([a, b]);
+        for (final device in [a, b]) {
+          final event = await device.repository.findById('event');
+          expect(event?.isDeleted ?? true, !later, reason: device.name);
+          if (later) expect(event!.recurrence.byDay, ['TU', 'TH']);
+        }
+      }
+    },
+  );
+
   test('a value cleared by a writer that knows it is cleared', () async {
     await prepare(series);
     write(const [], {

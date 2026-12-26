@@ -3770,6 +3770,8 @@ CalendarEvent _withLocalUnknownFields(
   Set<String> unknown,
 ) {
   if (unknown.isEmpty || remote.isDeleted) return remote;
+  // The later time below must not let it win over a deletion it loses to.
+  if (local.isDeleted && compareEventVersions(remote, local) < 0) return remote;
   final theirs = remote.recurrence, ours = local.recurrence;
   // SQLite keeps whole seconds.
   int seconds(DateTime value) => value.millisecondsSinceEpoch ~/ 1000;
