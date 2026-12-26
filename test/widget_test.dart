@@ -9963,6 +9963,100 @@ void main() {
     });
   }
 
+  for (final page in ['welcome', 'settings']) {
+    testWidgets('Google cancelled on the $page page while the old secrets are '
+        'being deleted saves no account (#1554)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'deviceSecretCleanupPending.v1': true,
+        if (page == 'settings') 'onboardingCompleted': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+      final credentials = _FlakyLmsCredentials();
+      const privacyChannel = MethodChannel('daily/app_lock_privacy');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(privacyChannel, (_) async => null);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(privacyChannel, null),
+      );
+      final notificationService = _FakeNotification();
+      final eventRepository = _FakeEventRepository();
+      final authService = _FakeGoogleDriveAuthService(
+        account: null,
+        signInAccount: const GoogleDriveAccount(email: 'new@example.com'),
+        canCancelOnResume: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(notificationService),
+            eventRepositoryProvider.overrideWithValue(eventRepository),
+            googleDriveAuthServiceProvider.overrideWithValue(authService),
+            googleDriveSyncServiceProvider.overrideWithValue(
+              _FakeGoogleDriveSyncService(
+                authService: authService,
+                eventRepository: eventRepository,
+                notificationService: notificationService,
+                settingsRepository: settingsRepository,
+              ),
+            ),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            lmsControllerProvider.overrideWith(
+              (ref) => LmsController(
+                settings: settingsRepository,
+                repository: eventRepository,
+                commands: ref.watch(eventCommandServiceProvider),
+                credentialsStore: credentials,
+              ),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The failure notice covers the button at the bottom until it goes away.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      if (page == 'welcome') {
+        await _openWelcomeStartPage(tester);
+      } else {
+        await tester.tap(find.byTooltip('설정'));
+        await tester.pumpAndSettle();
+        await _openAccountSettings(tester);
+        await tester.drag(find.byType(ListView), const Offset(0, -2200));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Google로 계속'));
+      await tester.pumpAndSettle();
+
+      final deleting = credentials.gate = Completer<void>();
+      final attempts = credentials.attempts;
+      await tester.tap(find.text('Google로 계속'));
+      for (var i = 0; i < 20 && credentials.attempts == attempts; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(credentials.attempts, attempts + 1);
+      await tester.ensureVisible(find.text('연결 취소'));
+      await tester.tap(find.text('연결 취소'));
+      await tester.pump();
+      deleting.complete();
+      // The cleanup also looks for database copies on the real file system.
+      for (var i = 0; i < 15; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      expect(settingsRepository.dailyAccount(), isNull);
+      expect(find.text('Google로 계속'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('keeping the app after a withdrawal that failed once reminders '
       'were cancelled sets reminders and alarms again (#1514)', (tester) async {
     SharedPreferences.setMockInitialValues({
@@ -12857,10 +12951,12 @@ class _UndeletableLmsCredentials extends LmsCredentialsStore {
 class _FlakyLmsCredentials extends LmsCredentialsStore {
   var fails = true;
   var attempts = 0;
+  Completer<void>? gate;
 
   @override
   Future<void> deleteAll() async {
     attempts++;
+    await gate?.future;
     if (fails) throw StateError('keystore unavailable');
     await super.deleteAll();
   }

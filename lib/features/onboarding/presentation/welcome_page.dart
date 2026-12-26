@@ -520,6 +520,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         return false;
       }
       final cleared = await clearLeftoverDeviceSecrets(container);
+      // Cancelled meanwhile, perhaps for another account: save nothing.
+      if (!_isCurrentGoogleDriveAttempt(attempt)) {
+        return false;
+      }
       await container
           .read(settingsRepositoryProvider)
           .saveGoogleAccount(

@@ -2532,6 +2532,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return;
       }
       final cleared = await clearLeftoverDeviceSecrets(container);
+      // Cancelled meanwhile, perhaps for another account: save nothing.
+      if (!_isCurrentGoogleDriveConnectAttempt(attempt)) {
+        return;
+      }
       await settingsRepository.saveGoogleAccount(
         GoogleAccount(email: account.email, displayName: account.displayName),
       );
