@@ -193,6 +193,21 @@ void main() {
       } finally {
         await session.retire();
         session.dispose();
+        // The next activation waits for the last one, which ended on the fake
+        // clock. Wait for it here, or every later test would hang.
+        final next = LmsWebSession(
+          ownerId: 'student@example.com',
+          schoolId: 'smu',
+        );
+        var activated = false;
+        final login = next.beginLogin().whenComplete(() => activated = true);
+        for (var turn = 0; turn < 100 && !activated; turn++) {
+          async.flushMicrotasks();
+          await Future<void>.delayed(Duration.zero);
+        }
+        await login;
+        await next.retire();
+        next.dispose();
         if (oldPlatform != null) InAppWebViewPlatform.instance = oldPlatform;
         _clearMockCookieBridge();
       }
