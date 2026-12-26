@@ -86,6 +86,7 @@ struct DailyWidgetText {
   var noEventsToday: String { localized("오늘 일정이 없습니다", "No events today", "今日の予定はありません", "今天沒有行程") }
   var noEventsTodayShort: String { localized("오늘 일정 없음", "No events today", "今日の予定なし", "今天沒有行程") }
   var noRemainingEvents: String { localized("남은 일정이 없습니다", "No more events today", "残りの予定はありません", "沒有剩餘行程") }
+  var noRemainingEventsShort: String { localized("남은 일정 없음", "No more events", "残りの予定なし", "沒有剩餘行程") }
   var events: String { localized("일정", "events", "予定", "行程") }
   var allDay: String { localized("종일", "All-day", "終日", "全天") }
   var inProgress: String { localized("진행 중", "Now", "進行中", "進行中") }
@@ -149,9 +150,13 @@ struct DailyWidgetEvent: Codable, Identifiable {
   let endAt: Int64?
   let allDay: Bool?
   let completed: Bool?
+  /// Midnight after the last day the app shows the event on. Only in
+  /// `scheduleEvents`, and absent on older snapshots.
+  var displayEndAt: Int64? = nil
 
   var startDate: Date? { startAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
   var endDate: Date? { endAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
+  var displayEndDate: Date? { displayEndAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } ?? endDate }
 }
 
 struct DailyWidgetMonthEvent: Codable, Identifiable {
@@ -726,15 +731,22 @@ struct DailyWidgetSnapshot: Codable {
     let dayStart = calendar.startOfDay(for: date)
     guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return [] }
     return scheduleEvents.filter { event in
-      guard let start = event.startDate, let end = event.endDate else { return false }
+      guard let start = event.startDate, let end = event.displayEndDate else { return false }
       return start < dayEnd && end > dayStart
     }
   }
 
+  /// Today's events that are not over, completed ones last as in the app's lists.
   func remainingEvents(at date: Date) -> [DailyWidgetEvent] {
-    events(on: date).filter { event in
+    let remaining = events(on: date).filter { event in
       event.allDay == true || event.endDate.map { $0 > date } ?? true
     }
+    return remaining.filter { $0.completed != true } + remaining.filter { $0.completed == true }
+  }
+
+  /// The ones still to do.
+  func openEvents(at date: Date) -> [DailyWidgetEvent] {
+    remainingEvents(at: date).filter { $0.completed != true }
   }
 
   /// Stored snapshot re-derived for `date`; a themed placeholder when it cannot cover that date.
@@ -975,6 +987,8 @@ struct DailyLockScreenTodayView: View {
     entry.snapshot.remainingEvents(at: entry.date)
   }
 
+  private var openEvents: [DailyWidgetEvent] { entry.snapshot.openEvents(at: entry.date) }
+
   private func timeLabel(for event: DailyWidgetEvent) -> String {
     if event.allDay == true { return entry.snapshot.text.allDay }
     if let start = event.startDate, let end = event.endDate,
@@ -990,19 +1004,18 @@ struct DailyLockScreenTodayView: View {
     case .accessoryInline:
       if entry.snapshot.needsRefresh == true {
         Label(entry.snapshot.text.refreshShort, systemImage: "arrow.clockwise")
-      } else if let next = events.first {
+      } else if let next = openEvents.first {
         HStack(spacing: 4) {
           Image(systemName: "calendar")
           Text(timeLabel(for: next))
           Text(next.title)
-            .dailyTodoCompletion(
-              next.completed == true,
-              category: next.color, systemManaged: true
-            )
             .privacySensitive()
         }
       } else {
-        Label(entry.snapshot.text.noEventsTodayShort, systemImage: "calendar")
+        Label(
+          events.isEmpty ? entry.snapshot.text.noEventsTodayShort : entry.snapshot.text.noRemainingEventsShort,
+          systemImage: "calendar"
+        )
       }
 
     case .accessoryCircular:
@@ -1014,7 +1027,7 @@ struct DailyLockScreenTodayView: View {
             .accessibilityLabel(entry.snapshot.text.refresh)
         } else {
           VStack(spacing: 0) {
-            Text("\(events.count)")
+            Text("\(openEvents.count)")
               .font(.title2.bold())
               .monospacedDigit()
             Text(entry.snapshot.text.events)
