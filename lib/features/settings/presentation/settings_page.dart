@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -90,12 +91,28 @@ bool supportsAdjacentMonthDateSetting(TargetPlatform platform) {
       platform == TargetPlatform.linux;
 }
 
+/// The deletion that runs, or ran last, for each settings store.
+final _deviceSecretCleanups = Expando<Future<bool>>();
+
 /// Deletes what [SettingsRepository.resetAll] cannot reach: saved school
 /// logins and web sessions in secure storage, the Siri activity log file, and
 /// the copies that app updates made of [databaseFile].
 /// Returns false when something is left; the stored mark then makes the next
 /// app start without an account call this again.
+/// Deletions run one after another, so a login can wait for all of them.
 Future<bool> clearDeviceSecretsAndLogs(
+  SettingsRepository settings,
+  LmsController lms,
+  Future<File> Function() databaseFile,
+) {
+  Future<bool> run() => _clearDeviceSecretsAndLogs(settings, lms, databaseFile);
+  final earlier = _deviceSecretCleanups[settings];
+  return _deviceSecretCleanups[settings] = earlier == null
+      ? run()
+      : earlier.then((_) => run());
+}
+
+Future<bool> _clearDeviceSecretsAndLogs(
   SettingsRepository settings,
   LmsController lms,
   Future<File> Function() databaseFile,
@@ -147,6 +164,31 @@ void openSettingsPage(BuildContext context) {
   final route = MaterialPageRoute<void>(builder: (_) => const SettingsPage());
   _settingsRoute = route;
   unawaited(Navigator.of(context).push(route));
+}
+
+/// Whether to say that a new account signed in while an earlier one's logins
+/// are still on this device. The app root shows it once.
+final leftoverDeviceSecretsProvider = StateProvider<bool>((_) => false);
+
+/// Tries a cleanup that failed at logout or reset again, right before a new
+/// account is saved: later it would also delete that account's school login.
+/// One that still runs, left by a cancelled login or the app start, would also
+/// delete it, so that is waited for first.
+/// Returns false when something is still left; signing in goes on.
+Future<bool> clearLeftoverDeviceSecrets(ProviderContainer container) async {
+  final settings = container.read(settingsRepositoryProvider);
+  Future<bool>? finished;
+  while (_deviceSecretCleanups[settings] != finished) {
+    await (finished = _deviceSecretCleanups[settings]);
+  }
+  if (!settings.deviceSecretCleanupPending || settings.dailyAccount() != null) {
+    return true;
+  }
+  return clearDeviceSecretsAndLogs(
+    settings,
+    container.read(lmsControllerProvider),
+    container.read(databaseProvider).databaseFile,
+  );
 }
 
 class SettingsPage extends ConsumerStatefulWidget {
@@ -681,10 +723,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const Divider(height: 1),
                       _TimeFormatTile(
                         use24HourTime: settings.use24HourTime,
-                        onChanged: (value) => _saveSetting(
-                          settings.copyWith(use24HourTime: value),
-                          changedFrom: settings,
-                        ),
+                        onChanged: (value) async {
+                          if (!await _saveSetting(
+                            settings.copyWith(use24HourTime: value),
+                            changedFrom: settings,
+                          )) {
+                            return;
+                          }
+                          if (!settings.morningBriefingEnabled) return;
+                          // Scheduled briefings already hold the old times.
+                          final notifications = ref.read(
+                            notificationServiceProvider,
+                          );
+                          await _applyMorningBriefing(
+                            () => notifications.scheduleMorningBriefing(
+                              hour: settings.morningBriefingHour,
+                              minute: settings.morningBriefingMinute,
+                            ),
+                          );
+                        },
                       ),
                       const Divider(height: 1),
                       _AnimatedSettingsSwitchListTile(
@@ -1152,7 +1209,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인해요. 일정 내용과 계정 정보는 보내지 않아요.',
                                   ),
                                 ),
-                                onChanged: errorReports.setEnabled,
+                                onChanged: (value) => _runSettingChange(() async {
+                                  if (!await errorReports.setEnabled(value)) {
+                                    throw StateError('Opt-out was not saved');
+                                  }
+                                }),
                               ),
                         ),
                       ],
@@ -1179,7 +1240,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 )
                               : context.tr('앱을 다시 열 때 본인인지 확인해요.'),
                         ),
-                        onChanged: (value) => _runLockChange(
+                        onChanged: (value) => _runSettingChange(
                           () => value
                               ? _enableAppLock(settings)
                               : _disableAppLock(settings),
@@ -1191,7 +1252,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           method: settings.appLockMethod,
                           systemAuthenticationAvailable:
                               _deviceAuthenticationAvailable,
-                          onChanged: (method) => _runLockChange(
+                          onChanged: (method) => _runSettingChange(
                             () => _changeAppLockMethod(settings, method),
                           ),
                         ),
@@ -1214,7 +1275,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
                             ),
                             onChanged: _biometricAuthenticationAvailable
-                                ? (value) => _runLockChange(
+                                ? (value) => _runSettingChange(
                                     () => _changePinBiometricUnlock(
                                       settings,
                                       value,
@@ -1709,8 +1770,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _appleBusy = true;
       _appleMessage = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final account = await ref.read(appleSignInServiceProvider).signIn();
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      final account = await container.read(appleSignInServiceProvider).signIn();
+      if (account != null && !cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       if (!mounted) {
         return;
       }
@@ -1901,7 +1967,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   /// Runs a settings change from a control. On failure the control shows the
   /// stored value again and the user is told; returns whether it succeeded.
-  Future<bool> _runLockChange(Future<void> Function() change) async {
+  Future<bool> _runSettingChange(Future<void> Function() change) async {
     final windowsSaveRevision = _windowsSettingsSaveRevision;
     try {
       await change();
@@ -1926,7 +1992,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Future<bool> _saveSetting(
     AppSettings settings, {
     required AppSettings changedFrom,
-  }) => _runLockChange(() => _save(settings, changedFrom: changedFrom));
+  }) => _runSettingChange(() => _save(settings, changedFrom: changedFrom));
 
   Future<void> _applyMorningBriefing(Future<void> Function() change) async {
     try {
@@ -2218,14 +2284,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (category == null) {
       return;
     }
-    await _updateLatestSettings(
-      (latest) => latest.copyWith(
-        categories: _normalizeCategories([
-          ...latest.categories.where((item) => item.id != category.id),
-          category,
-        ]),
+    final saved = await _runSettingChange(
+      () => _updateLatestSettings(
+        (latest) => latest.copyWith(
+          categories: _normalizeCategories([
+            ...latest.categories.where((item) => item.id != category.id),
+            category,
+          ]),
+        ),
       ),
     );
+    if (!saved || !mounted) return;
     _queueCategoryBackup();
   }
 
@@ -2253,10 +2322,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       } else {
         hidden.add(category.id);
       }
-      await _save(
+      final saved = await _saveSetting(
         settings.copyWith(hiddenCategoryIds: hidden.toList()),
         changedFrom: settings,
       );
+      if (!saved || !mounted) return;
       await ref.read(calendarWidgetServiceProvider).refresh();
       return;
     }
@@ -2267,7 +2337,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settingsNotifier = ref.read(appSettingsProvider.notifier);
     final backupService = ref.read(googleDriveSyncServiceProvider);
     final widgetService = ref.read(calendarWidgetServiceProvider);
-    await repository.setCategoryHidden(category.id, !visible);
+    final saved = await _runSettingChange(
+      () => repository.setCategoryHidden(category.id, !visible),
+    );
+    if (!saved) return;
     if (settingsNotifier.mounted) settingsNotifier.state = repository.load();
     unawaited(backupService.queueSettingsBackup().catchError((_) {}));
     await widgetService.refresh();
@@ -2364,12 +2437,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ]),
         );
     var found = false;
-    await _updateLatestSettings((latest) {
-      found = latest.categories.any((item) => item.id == category.id);
-      return replace(latest, updatedCategory);
-    });
+    final saved = await _runSettingChange(
+      () => _updateLatestSettings((latest) {
+        found = latest.categories.any((item) => item.id == category.id);
+        return replace(latest, updatedCategory);
+      }),
+    );
     // Deleted while the dialog was open: nothing to rename.
-    if (!found) return;
+    if (!saved || !found || !mounted) return;
     try {
       await ref
           .read(eventCommandServiceProvider)
@@ -2518,7 +2593,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       return;
     }
-    await removeCategory();
+    // The events are done; an empty category can simply be deleted again.
+    await _runSettingChange(removeCategory);
   }
 
   Future<void> _deleteEmptyCategory(EventCategory category) async {
@@ -2553,7 +2629,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (confirmed != true) {
       return;
     }
-    await _categoryRemover(category)();
+    await _runSettingChange(_categoryRemover(category));
   }
 
   /// [replacement] received the events; it also becomes the LMS category
@@ -2630,6 +2706,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final appSettings = ref.read(appSettingsProvider.notifier);
     final authService = ref.read(googleDriveAuthServiceProvider);
     final syncService = ref.read(googleDriveSyncServiceProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
     final attempt = ++_googleDriveConnectAttempt;
     _activeGoogleDriveConnectAttempt = attempt;
     setState(() {
@@ -2644,9 +2721,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (account == null) {
         return;
       }
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      // Cancelled meanwhile, perhaps for another account: save nothing.
+      if (!_isCurrentGoogleDriveConnectAttempt(attempt)) {
+        return;
+      }
       await settingsRepository.saveGoogleAccount(
         GoogleAccount(email: account.email, displayName: account.displayName),
       );
+      if (!cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       appSettings.state = settingsRepository.load();
       if (mounted) {
         // The rejected connection was replaced by this login.
@@ -3070,7 +3155,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     final text = error.toString();
     final lower = text.toLowerCase();
-    if (lower.contains('socketexception') ||
+    if (isNetworkError(error) ||
+        lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
         lower.contains('network') ||
         lower.contains('timeoutexception')) {
@@ -4502,7 +4588,7 @@ class _TimeFormatTile extends StatelessWidget {
     return _ResponsiveSettingsControlRow(
       icon: Icons.access_time_outlined,
       title: context.tr('시간 표시 방식'),
-      description: context.tr('시간 선택 화면의 기본 표시 방식을 정해요.'),
+      description: context.tr('달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.'),
       controlWidth: 116,
       optionCount: 2,
       control: _ThreeWayCapsule<bool>(

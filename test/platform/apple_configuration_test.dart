@@ -116,7 +116,10 @@ void main() {
         source,
         contains('Button(\n        intent: DailyToggleTodoIntent'),
       );
-      expect(source, contains('DailyTodoToggle(event: event, text: entry.snapshot.text)'));
+      expect(
+        source,
+        contains('DailyTodoToggle(event: event, text: entry.snapshot.text)'),
+      );
       expect(source, contains('.dailyTodoCompletion('));
       // Month labels share the palette they already resolved with the
       // completion modifier instead of solving the same contrast twice.
@@ -295,7 +298,7 @@ void main() {
       );
       expect(script, isNot(contains('APP_VERSION')));
       final release = await _readNormalized(
-        '.github/workflows/release-apple.yml',
+        '.github/workflows/build-apple.yml',
       );
       expect(release, contains('PlugIns/DailyWidgets.appex/Info.plist'));
       expect(

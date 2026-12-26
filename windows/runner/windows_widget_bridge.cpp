@@ -325,6 +325,21 @@ void WindowsWidgetBridge::RollSnapshotToToday() {
   if (decision.action == daily_widgets::RolloverAction::kKeep) {
     return;
   }
+  switch (daily_widgets::DecideMonthRollover(
+      snapshot_.snapshot_date, today, snapshot_.next_month,
+      decision.action == daily_widgets::RolloverAction::kUseView)) {
+    case daily_widgets::MonthRollover::kKeep:
+      break;
+    case daily_widgets::MonthRollover::kUseNext:
+      snapshot_.month_title = std::move(snapshot_.next_month_title);
+      snapshot_.month_days = std::move(snapshot_.next_month_days);
+      snapshot_.next_month.clear();
+      break;
+    case daily_widgets::MonthRollover::kNeedsRefresh:
+      snapshot_.month_title = OpenLabel(snapshot_.locale_tag);
+      snapshot_.month_days.clear();
+      break;
+  }
   for (auto& day : snapshot_.month_days) {
     day.is_today = !day.date.empty() && day.date == today;
   }
@@ -386,9 +401,11 @@ bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
   parsed.today_remaining_count = static_cast<int>(std::clamp<std::int64_t>(
       IntegerValue(map, "todayRemainingCount"), 0, 100000));
 
-  if (const auto* days = AsList(MapValue(map, "monthDays"));
-      days != nullptr && !days->empty()) {
+  const auto parse_month_days = [](const flutter::EncodableList* days) {
     std::vector<MonthDay> parsed_days;
+    if (days == nullptr) {
+      return parsed_days;
+    }
     parsed_days.reserve(std::min<std::size_t>(days->size(), 42));
     for (const auto& encoded_day : *days) {
       const auto* day_map = std::get_if<flutter::EncodableMap>(&encoded_day);
@@ -422,8 +439,19 @@ bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
         break;
       }
     }
-    if (!parsed_days.empty()) {
-      parsed.month_days = std::move(parsed_days);
+    return parsed_days;
+  };
+  if (auto days = parse_month_days(AsList(MapValue(map, "monthDays")));
+      !days.empty()) {
+    parsed.month_days = std::move(days);
+  }
+  if (const auto* next = MapValue(map, "nextMonth")) {
+    if (const auto* next_map = std::get_if<flutter::EncodableMap>(next)) {
+      parsed.next_month = StringValue(*next_map, "month");
+      parsed.next_month_title =
+          Utf16FromUtf8(StringValue(*next_map, "monthTitle"));
+      parsed.next_month_days =
+          parse_month_days(AsList(MapValue(*next_map, "monthDays")));
     }
   }
 
@@ -830,6 +858,16 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
     cursor_y += Scale(39);
   } else {
     const int row_height = Scale(38);
+    // One column wide enough for every row: 12-hour times are longer.
+    int time_width = Scale(54);
+    SelectObject(dc, caption_font);
+    for (std::size_t index = 0; index < visible_today; ++index) {
+      RECT measured{0, 0, 0, 0};
+      DrawTextW(dc, snapshot_.today_events[index].time_label.c_str(), -1,
+                &measured, DT_SINGLELINE | DT_CALCRECT);
+      time_width =
+          std::max(time_width, static_cast<int>(measured.right) + Scale(2));
+    }
     for (std::size_t index = 0; index < visible_today; ++index) {
       const auto& event = snapshot_.today_events[index];
       RECT row{padding, cursor_y, width - padding, cursor_y + row_height};
@@ -867,7 +905,7 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
       SelectObject(dc, caption_font);
       SetTextColor(dc, secondary);
       RECT time_bounds{color_bar.right + Scale(8), row.top,
-                       color_bar.right + Scale(62), row.bottom};
+                       color_bar.right + Scale(8) + time_width, row.bottom};
       DrawTextW(dc, event.time_label.c_str(), -1, &time_bounds,
                 DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
       SelectObject(dc,
