@@ -25,6 +25,10 @@ inline long long DaysFromCivil(int year, int month, int day) {
 
 inline bool LocalTime(std::time_t t, std::tm* out) {
 #ifdef _WIN32
+  // The C runtime reads the time zone once per process, while the app reads the
+  // current one for each snapshot. Read it again, or a zone changed while Daily
+  // stays in the tray looks like an old snapshot until a restart (#1482).
+  _tzset();
   return localtime_s(out, &t) == 0;
 #else
   return localtime_r(&t, out) != nullptr;

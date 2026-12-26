@@ -1,0 +1,33 @@
+name: Clean pull request caches
+
+# A cache saved by a pull request can only be read by that pull request, so it
+# is dead weight in the repository's 10 GB once the pull request is closed.
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  clean:
+    name: Delete this pull request's caches
+    # A fork's token is read-only and cannot delete caches.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CACHE_REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: |
+          set -euo pipefail
+          ids="$(gh cache list --ref "$CACHE_REF" --limit 100 --json id --jq '.[].id')"
+          failed=0
+          for id in $ids; do
+            echo "Deleting cache $id"
+            gh cache delete "$id" || failed=1
+          done
+          exit "$failed"
