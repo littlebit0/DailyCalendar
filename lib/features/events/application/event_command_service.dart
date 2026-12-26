@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
+import '../../../core/calendar/recurrence_move_id.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../data/recurrence_expander.dart';
 import '../../../core/notifications/notification_service.dart';
@@ -460,10 +461,7 @@ class EventCommandService {
   }) async {
     final now = _clock.now();
     // Stable across retries/restarts; only one split may consume this occurrence.
-    final movedId = _uuid.v5(
-      Namespace.url.value,
-      'daily:recurrence-move:${occurrence.id}:${occurrence.startAt.toIso8601String()}',
-    );
+    final movedId = recurrenceMoveEventId(occurrence.id, occurrence.startAt);
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
     CalendarEvent? savedSource;
@@ -474,7 +472,8 @@ class EventCommandService {
       clearOccurrenceId: true,
     );
     _requireWritable();
-    await _repository.mergeRestoredEventsAtomically(
+    var staged = false;
+    Future<void> commit() => _repository.mergeRestoredEventsAtomically(
       [occurrence, placeholder],
       resolve: (latest, incoming) {
         _requireWritable();
@@ -502,16 +501,26 @@ class EventCommandService {
             occurrence.startAt.month,
             occurrence.startAt.day,
           );
-          final kept = scope == RecurringMoveScope.onlyThis
+          final excluded = {...latest.recurrence.excludedDates, day}.toList()
+            ..sort();
+          final goesOn = draft?.recurrence.isRepeating ?? true;
+          // The excluded day hides nothing after the end. It tells the sync
+          // that a new series went on from here; a deletion or an edit to a
+          // single event leaves no such day.
+          final marked = scope == RecurringMoveScope.onlyThis || goesOn
               ? latest.copyWith(
                   recurrence: latest.recurrence.copyWith(
-                    excludedDates: {
-                      ...latest.recurrence.excludedDates,
-                      day,
-                    }.toList()..sort(),
+                    excludedDates: excluded,
                   ),
                 )
-              : recurringSeriesBefore(latest, occurrence.startAt);
+              : latest;
+          final kept = scope == RecurringMoveScope.onlyThis
+              ? marked
+              : recurringSeriesBefore(marked, occurrence.startAt);
+          if (kept == null && !staged) {
+            // Changed since it was read below; its cleanup is not journaled.
+            throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+          }
           return savedSource = kept == null
               ? latest.copyWith(
                   deletedAt: now,
@@ -570,6 +579,28 @@ class EventCommandService {
         return moved!;
       },
     );
+    final stored = scope == RecurringMoveScope.future
+        ? await _repository.findById(occurrence.id)
+        : null;
+    if (stored != null &&
+        !stored.isDeleted &&
+        stored.recurrence.isRepeating &&
+        _isCurrentOwner(stored) &&
+        recurringSeriesBefore(stored, occurrence.startAt) == null) {
+      // The series goes away. Journal its cleanup before the write, serialized
+      // with replay, as delete does.
+      await _serializeRecurringEffects(() async {
+        await _settingsRepository.stageEventFollowUp(
+          stored.id,
+          _uuid.v4(),
+          stored.reminderMinutesBeforeList,
+        );
+        staged = true;
+        await commit();
+      });
+    } else {
+      await commit();
+    }
     // All local writes have committed. Attempt independent effects even when one
     // fails; pending DB rows remain available to the normal sync/startup recovery.
     final sourceDeleted = savedSource!.isDeleted;
@@ -577,11 +608,6 @@ class EventCommandService {
     if (sourceDeleted) {
       // The same recoverable cleanup as delete: reminder, alarm, tombstone.
       try {
-        await _settingsRepository.stageEventFollowUp(
-          savedSource!.id,
-          _uuid.v4(),
-          source!.reminderMinutesBeforeList,
-        );
         cleaned = await retryPendingFollowUps();
       } on Object {
         cleaned = false;
