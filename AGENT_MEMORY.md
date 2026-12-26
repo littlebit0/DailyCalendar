@@ -799,6 +799,11 @@
 -161 unique Dart tests passed across one combined run and narrow corrections/new security cases;6 JavaScript state/origin/form/challenge checks and2 Apple cookie-policy tests passed. Changed files analyzer clean. Initial nonexistent test path mistake replaced with existing timetable Drive tests; narrow UI test updated for lazy scrolling/mock secure store. Reconnect regression exposed existing disabled-setting guard; added explicit-only allowReenable while retaining queued expected-principal checks, then narrowed disconnect/owner/principal tests passed. Prior passed suite not repeated. Actual live SSO auto-login, real keychain read/write and browser/device coexistence NOT verified.
 - Mac profile/AOT final build and canonical `~/Applications/Daily Test.app` in-place installation/signature/identity/secure-storage entitlements and source-built-installed academic/timetable/logo hashes verified. Backup `/private/tmp/daily-test-before-lms-local-autologin-20261012.tar.gz`; generated duplicate removed. No launch/restart, real login, production/data/account/keychain mutation, commit/push/release. Running old app needs user restart. Android SDK/Java unavailable: new backup-exclusion XML checked, Android build/device acceptance unverified. iOS/Windows/Linux build/device acceptance unperformed. Evidence `work/lms-local-autologin-20261012/` (logs, receipts, source evidence, before snapshots). Real acceptance next: user enters credentials inside installed app's local-login dialog, verifies expiry recovery on this device and observes other-device/browser logout behavior; never request password in chat.
 
+## #1509 고려대 월별 표의 다른 달 일정 — 2026-12-25
+
+- 조회한 달과 겹치지 않는 행은 그 행이 시작하는 달의 표에 같은 날짜 글자와 제목이 있을 때만 건너뛴다. 표에 연도가 없어 조회한 달에서 가장 가까운 연도로 보고, 작년 12월과 올해 12월을 섞지 않는다. 없으면 그 해 전체를 실패시킨다(일정이 말없이 빠지지 않게).
+- 학교의 2027년 표로는 실행하지 못했다(이 환경에서 학교 사이트가 막힘). 이슈의 기준은 2026-12-24 자료로 74건이다.
+
 ## Academic university list motion and labels — 2026-10-12
 
 - User explicitly requires smooth animated scrolling INCLUDING mouse-wheel input whenever adding/changing scrolling UI. Reuse display-vsync/time-based animation, support 120Hz+ hardware, preserve touch/trackpad native behavior and OS Reduce Motion. External requested memory note `20261012-smooth-scroll-policy.md` written; this supplements the animation policy below.
@@ -863,6 +868,12 @@
 - SKKU43 existing date-bearing attachments all adjudicated; GEDT017-47 conditional18 blocks remain separate, NOT integrated. EPN2004 conflicting11/23 held. DGIST373 holds have no eligible additions. KAU current official closure image still returns403 through a normal public request; no bypass. All source-only packets and before-integration bytes retained. Do not rerun integration script or overwrite those baselines.
 -36 unique related tests passed across the one combined run and narrow corrections. Initial new-test field-name/map-identity matcher errors corrected only in that test; product needed no corrections after verification. Final changed-test analyzer clean. Mac Debug build passed; canonical ~/Applications/Daily Test.app updated IN PLACE with unchanged3.6.0 identity/team/keychain entitlements; all timetable/academic JSON and182 logo source/built/installed hashes and strict signatures verified. Generated duplicate removed; no launch, other-platform build/live acceptance or production/data/account/keychain change. Backup /private/tmp/daily-test-before-resumed-sources-20261011.tar.gz. See verification-receipt.json/install-receipt.json in current pass folder.
 - Full85 support remains incomplete; source integrations85 and packaged timetable81 are NOT whole operating completion. Four timetable integrations remain unconnected: 동의대·서울교대·진주교대·춘천교대. No university proven impossible. Other source-dependent per-course holds remain. All previously recorded22 test failures remain resolved. Current actual coverage is current-packaged-coverage.json, not older149/152 count summaries. Current source agents/SDK/install tasks completed; further progress depends on new exact native source evidence, not repeating SDK checks or frozen projection. Only shared model/storage and Mac installation verified; iPhone/Android/Windows/Linux live/device acceptance unverified.
+
+## #1470 아직 게시되지 않은 달 — 2026-12-25
+
+- 고려대·부경대·서울시립대는 일정이 **시작하는** 마지막 달 뒤의 빈 달만 허용한다(`checkUnpublishedMonths`). 서울시립대는 달마다 "자료가 없습니다." 행이 있어야 하고, 한성대는 연간·12월 페이지가 모두 비었을 때만 12월을 비워 둔다.
+- 동국대 WISE는 게시 전 달의 행이 아예 없어 잘린 응답과 구분할 수 없으므로 12달이 모두 있을 때까지 실패로 둔다.
+- 학교 사이트의 실제 2027년 응답으로는 실행하지 못했다.
 
 ## Regional branch auto-selection — Mac updated 2026-10-11
 
