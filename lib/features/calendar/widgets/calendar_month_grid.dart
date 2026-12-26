@@ -1043,7 +1043,7 @@ class _WeekRowState extends State<_WeekRow> {
                             showLunarDate: widget.showLunarDates,
                             showContent: showContent,
                             eventCount: widget.events
-                                .where((event) => _coversDay(event, day))
+                                .where((event) => _shownOnDay(event, day))
                                 .length,
                             onTap: showContent
                                 ? () => widget.onDateSelected(day)
@@ -2246,7 +2246,8 @@ class _RangeHighlightSegment {
 
 typedef _EventSegment = CalendarEventSpan;
 
-bool _coversDay(CalendarEvent event, DateTime day) => event.overlaps(
+bool _shownOnDay(CalendarEvent event, DateTime day) => calendarEventListedOnDay(
+  event,
   DateTime(day.year, day.month, day.day),
   DateTime(day.year, day.month, day.day + 1),
 );
