@@ -322,7 +322,11 @@ class EventCommandService {
           await stage('alarm', () async {
             if (event != null && !_isCurrentOwner(event)) return;
             if (event != null && !event.isDeleted && !event.completed) {
-              await _alarmService.scheduleEventAlarm(event);
+              if (record['reconcileAlarm'] == true) {
+                await reconcileEventAlarm(_alarmService, event);
+              } else {
+                await _alarmService.scheduleEventAlarm(event);
+              }
             } else {
               await _alarmService.cancelEventAlarm(entry.key);
             }

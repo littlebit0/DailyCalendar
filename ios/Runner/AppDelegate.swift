@@ -405,6 +405,8 @@ private final class DailyCalendarImport {
       if let url = event.url?.absoluteString { value["url"] = url }
       if let rule = event.recurrenceRules?.first, let rrule = recurrenceValue(rule) {
         value["recurrenceRule"] = rrule
+        // The rule's weekdays are dates of the event's own zone.
+        if !event.isAllDay, let zone = event.timeZone { value["timeZone"] = zone.identifier }
       }
       let reminderMinutes = Set((event.alarms ?? []).compactMap { alarm -> Int? in
         let secondsBefore: TimeInterval

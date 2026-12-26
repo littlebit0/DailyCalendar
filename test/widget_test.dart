@@ -52,6 +52,7 @@ import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
@@ -10754,6 +10755,55 @@ void main() {
     Future<void> finish(WidgetTester tester) async {
       debugDefaultTargetPlatformOverride = null;
       await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    // The narrowest window allows 640; Windows counts its borders in that.
+    for (final (platform, width) in [
+      (TargetPlatform.windows, 624.0),
+      (TargetPlatform.linux, 640.0),
+    ]) {
+      testWidgets('the whole toolbar fits the narrowest $platform (#1519)', (
+        tester,
+      ) async {
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        for (final locale in const [
+          Locale('ko'),
+          Locale('en'),
+          Locale('ja'),
+          Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+        ]) {
+          tester.platformDispatcher.localesTestValue = [locale];
+          await pumpToolbar(
+            tester,
+            connected: false,
+            needsLogin: true,
+            integrationEnabled: true,
+            platform: platform,
+            size: Size(width, 480),
+          );
+          expect(tester.takeException(), isNull, reason: '$locale');
+          final sync = find.byIcon(Icons.sync_rounded);
+          final settings = find.byIcon(Icons.settings_rounded);
+          for (final control in [
+            sync,
+            settings,
+            find.byType(SegmentedButton<CalendarViewMode>),
+          ]) {
+            expect(control.hitTestable(), findsOneWidget, reason: '$locale');
+            expect(tester.getRect(control).right, lessThanOrEqualTo(width));
+          }
+          final month = find.descendant(
+            of: find.byKey(const ValueKey('calendar-period-button')),
+            matching: find.text(
+              DateFormat.yMMMM(locale.toLanguageTag()).format(DateTime.now()),
+              findRichText: true,
+            ),
+          );
+          expect(month, findsOneWidget, reason: '$locale');
+          expect(tester.getRect(month).width, greaterThan(24));
+          await finish(tester);
+        }
+      });
     }
 
     testWidgets('is hidden when the school is not connected', (tester) async {
