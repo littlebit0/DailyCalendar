@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1426 로그아웃·탈퇴의 기기 정리를 한곳으로 — 2026-12-26
+
+- 알림·알람·계정·일정·설정을 지우는 순서는 `device_cleanup.dart`의 `DeviceCleanup.run` 하나다. 로그아웃은 먼저 로그아웃하고 Drive 변경 위치를 지우며, 탈퇴는 데이터를 지운 뒤 권한을 해지하고 로그아웃한다. 이 차이는 인자로만 정한다.
+- 학교 로그인·Siri 기록·일정 사본을 지우는 함수도 설정 화면에서 같은 파일로 옮겼다. Drive 백업 삭제와 이어서 하기는 `AccountRemovalService`에 그대로 있다.
+- PIN 창은 `pin_dialogs.dart`, 버그 제보 창은 `bug_report_dialog.dart`, 같이 쓰는 창 제목은 `settings_dialog_title.dart`에 있다.
+- 미확인: 실제 기기와 실제 Google·Apple 계정.
+
 ## #1514 탈퇴·로그아웃·연동 해지·Google 연결을 끝까지 처리 — 2026-12-24
 
 - 처리 순서는 `AccountRemovalService`에 있고 화면은 창과 안내만 맡는다. 화면이 닫혀도 끝까지 간다.
