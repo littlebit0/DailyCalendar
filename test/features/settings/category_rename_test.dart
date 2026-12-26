@@ -2,6 +2,7 @@ import 'package:daily/core/academic/academic_profile.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/notifications/notification_service.dart';
+import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
@@ -49,6 +50,38 @@ class _Notifications implements NotificationService {
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
 
+class _Settings extends SettingsRepository {
+  _Settings({required super.preferences});
+  var failing = false;
+  @override
+  Future<void> save(
+    AppSettings settings, {
+    bool markSyncPending = true,
+    AppSettings? changedFrom,
+  }) async {
+    if (failing) throw StateError('no space');
+    await super.save(
+      settings,
+      markSyncPending: markSyncPending,
+      changedFrom: changedFrom,
+    );
+  }
+
+  @override
+  Future<void> updateLatest(
+    AppSettings Function(AppSettings latest) update,
+  ) async {
+    if (failing) throw StateError('no space');
+    await super.updateLatest(update);
+  }
+
+  @override
+  Future<void> setCategoryHidden(String id, bool hidden) async {
+    if (failing) throw StateError('no space');
+    await super.setCategoryHidden(id, hidden);
+  }
+}
+
 class _Events extends DriftEventRepository {
   _Events(super.database);
   var failing = false;
@@ -80,7 +113,7 @@ void main() {
   final homework = EventCategory.custom(label: '과제', colorValue: 0xff335577);
   final study = EventCategory.custom(label: '공부', colorValue: 0xff10b981);
 
-  late SettingsRepository settings;
+  late _Settings settings;
   late AppDatabase database;
   late _Events events;
 
@@ -106,9 +139,7 @@ void main() {
       buildNumber: '431',
       buildSignature: '',
     );
-    settings = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
+    settings = _Settings(preferences: await SharedPreferences.getInstance());
     database = AppDatabase.forTesting(NativeDatabase.memory());
     events = _Events(database);
     await settings.ensureCategory(homework);
@@ -344,6 +375,79 @@ void main() {
     expect(await storedCategory(tester, 'homework'), study.id);
     expect(categories(), {study.id: '공부'});
     await close(tester);
+  });
+
+  group('a category change that cannot be saved is reported (#1415)', () {
+    const failure = '선택을 저장하지 못했어요. 다시 시도해 주세요.';
+    final all = {homework.id: '과제', study.id: '공부'};
+
+    Finder inTile(String id, Finder matching) => find.descendant(
+      of: find.byKey(ValueKey('category-$id')),
+      matching: matching,
+    );
+
+    Future<void> expectReported(WidgetTester tester) async {
+      expect(find.text(failure), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(categories(), all);
+      expect(settings.load().hiddenCategoryIds, [homework.id]);
+      await close(tester);
+    }
+
+    testWidgets('adding', (tester) async {
+      await open(tester);
+      settings.failing = true;
+      await tester.tap(find.text('분류 추가'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).last, '동아리');
+      await tester.tap(find.widgetWithText(FilledButton, '추가'));
+      await settle(tester);
+      expect(find.text('동아리'), findsNothing);
+      await expectReported(tester);
+    });
+
+    testWidgets('renaming', (tester) async {
+      await open(tester);
+      settings.failing = true;
+      await rename(tester, study.id, '스터디');
+      expect(await storedCategory(tester, 'study'), study.id);
+      await expectReported(tester);
+    });
+
+    testWidgets('hiding', (tester) async {
+      await open(tester);
+      settings.failing = true;
+      final toggle = inTile(study.id, find.byType(Checkbox));
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(tester.widget<Checkbox>(toggle).value, isTrue);
+      await expectReported(tester);
+    });
+
+    testWidgets('deleting after its events were moved, which can be retried', (
+      tester,
+    ) async {
+      await open(tester);
+      settings.failing = true;
+      Future<void> delete() async {
+        await tester.tap(inTile(study.id, find.byTooltip('분류 삭제')));
+        await settle(tester);
+      }
+
+      await delete();
+      await tester.tap(find.byKey(const ValueKey('category-delete-confirm')));
+      await settle(tester);
+      expect(find.text(failure), findsOneWidget);
+      expect(categories(), all);
+      expect(await storedCategory(tester, 'study'), isNot(study.id));
+
+      settings.failing = false;
+      await delete();
+      await tester.tap(find.widgetWithText(FilledButton, '삭제'));
+      await settle(tester);
+      expect(categories(), {homework.id: '과제'});
+      await close(tester);
+    });
   });
 
   test('a name that a renamed category has now is found again', () {
