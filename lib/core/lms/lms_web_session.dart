@@ -336,8 +336,12 @@ class LmsWebRequestPolicy {
     if (document.querySelector('input[type="password"]') != null) return null;
     final ids = <String>{};
     for (final anchor in document.querySelectorAll('a[href]')) {
-      final uri = baseUrl.resolve(anchor.attributes['href']!);
-      if (!isSchoolOrigin(uri) || uri.path != '/user/edit.php') continue;
+      final uri = resolveLmsLink(baseUrl, anchor.attributes['href']!);
+      if (uri == null ||
+          !isSchoolOrigin(uri) ||
+          uri.path != '/user/edit.php') {
+        continue;
+      }
       final id = uri.queryParameters['id'];
       if (id != null && RegExp(r'^[1-9][0-9]*$').hasMatch(id)) ids.add(id);
     }
@@ -394,6 +398,11 @@ class LmsWebSession extends ChangeNotifier {
   final _authenticationDiagnostics = <LmsAuthenticationDiagnostic>[];
   bool _loginVisible = false;
   LmsLoginFailure? _lastAutomaticLoginFailure;
+  bool _automaticLoginSubmitted = false;
+
+  /// Whether the last [loginAutomatically] sent the password to the school, or
+  /// may have done so before the page stopped answering.
+  bool get automaticLoginSubmitted => _automaticLoginSubmitted;
   LmsLoginFailure? get lastAutomaticLoginFailure => _lastAutomaticLoginFailure;
   bool get hasPrincipalMismatch =>
       _authenticationRejectedReason ==
@@ -1186,6 +1195,7 @@ class LmsWebSession extends ChangeNotifier {
   }) async {
     _checkNotRetired();
     _lastAutomaticLoginFailure = null;
+    _automaticLoginSubmitted = false;
     bool fail(LmsLoginFailure failure) {
       _lastAutomaticLoginFailure = failure;
       return false;
@@ -1240,6 +1250,8 @@ class LmsWebSession extends ChangeNotifier {
           return fail(LmsLoginFailure.additionalAuthentication);
         }
         _checkGeneration(started);
+        // Until the page answers, this call may have sent the login.
+        _automaticLoginSubmitted = true;
         final result = await _controller!
             .callAsyncJavaScript(
               functionBody: automaticLoginScript,
@@ -1257,6 +1269,8 @@ class LmsWebSession extends ChangeNotifier {
           return fail(LmsLoginFailure.scriptUnavailable);
         }
         if (data is! Map) return fail(LmsLoginFailure.invalidResponse);
+        _automaticLoginSubmitted =
+            stage == 'submitted' || data['state'] == 'credentialsSubmitted';
         if (data['state'] == 'blocked') {
           return fail(LmsLoginFailure.fromSchoolCode(data['failure']));
         }

@@ -39,9 +39,7 @@ class SchAcademicSource implements AcademicSource {
             },
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('SCH academic calendar unavailable');
-      }
+      checkAcademicResponse(response);
       for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
@@ -99,12 +97,7 @@ class SchAcademicSource implements AcademicSource {
             throw const FormatException('Invalid SCH academic date');
           }
           final m = int.parse(match[1]!), day = int.parse(match[2]!);
-          final value = DateTime(selectedYear, m, day);
-          if (value.year != selectedYear ||
-              value.month != m ||
-              value.day != day) {
-            throw const FormatException('Invalid SCH academic date');
-          }
+          final value = academicDate(selectedYear, m, day);
           // Published weekday labels can contain typos; numeric dates govern.
           return value;
         }

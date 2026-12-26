@@ -10,7 +10,9 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -20,6 +22,8 @@ class DailyAlarmService : Service() {
     private val alarms = linkedMapOf<String, DailyAlarm>()
     private var player: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val limits = mutableMapOf<String, Runnable>()
     private val vibrator get() = getSystemService(Vibrator::class.java)
 
     override fun onCreate() {
@@ -53,6 +57,7 @@ class DailyAlarmService : Service() {
                     return START_NOT_STICKY
                 }
                 alarms[id] = alarm
+                limitRinging(id)
                 startForeground(NOTIFICATION_ID, notification(alarms.values.first()))
                 if (player == null) startSound()
             }
@@ -84,11 +89,28 @@ class DailyAlarmService : Service() {
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun startSound() {
-        // A retry after failed playback must not orphan the held lock (#877).
-        if (wakeLock?.isHeld != true) wakeLock = getSystemService(PowerManager::class.java)
+    /**
+     * Nobody answered [id] for [RING_LIMIT]: stop it and leave a missed-alarm notification (#1360).
+     * Each alarm has its own time, and the lock keeps the device awake until the last one is due.
+     */
+    private fun limitRinging(id: String) {
+        // One lock for the whole service, so a retry after failed playback cannot orphan it (#877).
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:EventAlarm")
-            .apply { acquire(10 * 60 * 1000L) }
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        lock.acquire(RING_LIMIT + 30_000L)
+        limits.remove(id)?.let(handler::removeCallbacks)
+        val limit = Runnable {
+            val alarm = alarms[id] ?: return@Runnable
+            remove(id, false)
+            DailyAlarmScheduler.notifyMissed(this, alarm)
+        }
+        limits[id] = limit
+        handler.postDelayed(limit, RING_LIMIT)
+    }
+
+    private fun startSound() {
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -126,6 +148,7 @@ class DailyAlarmService : Service() {
             }
         } else DailyAlarmScheduler.finish(this, id)
         alarms.remove(id)
+        limits.remove(id)?.let(handler::removeCallbacks)
         sendBroadcast(Intent(DailyAlarmScheduler.CLOSED).setPackage(packageName).putExtra(DailyAlarmScheduler.EVENT_ID, id))
         if (alarms.isEmpty()) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -136,6 +159,7 @@ class DailyAlarmService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         player?.release()
         player = null
         vibrator.cancel()
@@ -146,6 +170,7 @@ class DailyAlarmService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 0xDA11
+        internal const val RING_LIMIT = 10 * 60_000L
         private var active: DailyAlarmService? = null
         internal fun ringing(id: String) = active?.alarms?.containsKey(id) == true
         internal fun stopEvent(context: android.content.Context, id: String) {
