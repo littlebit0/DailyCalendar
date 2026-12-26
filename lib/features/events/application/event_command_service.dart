@@ -493,7 +493,7 @@ class EventCommandService {
         }
         final currentOccurrence = source!.copyWith(
           startAt: occurrence.startAt,
-          endAt: occurrence.startAt.add(source!.duration),
+          endAt: calendarEventEndForStart(source!, occurrence.startAt),
         );
         final rule = scope == RecurringMoveScope.onlyThis
             ? const RecurrenceRule()
@@ -790,7 +790,10 @@ class EventCommandService {
                   clearOccurrenceId: true,
                   recurrence: const RecurrenceRule(),
                   startAt: occurrence.startAt,
-                  endAt: occurrence.startAt.add(latestSource!.duration),
+                  endAt: calendarEventEndForStart(
+                    latestSource!,
+                    occurrence.startAt,
+                  ),
                   completed: completed,
                   createdAt: now,
                   updatedAt: now,

@@ -102,6 +102,7 @@ jobs:
           test/features/chat/chat_input_bar_test.dart
           test/features/chat/rule_based_schedule_parser_test.dart
           test/features/events/alarm_fire_time_test.dart
+          test/features/events/all_day_dst_recurrence_test.dart
           test/features/events/event_command_service_optimization_test.dart
           test/features/events/event_details_panel_test.dart
           test/features/events/event_editor_dialog_test.dart
