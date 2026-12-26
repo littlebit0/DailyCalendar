@@ -104,7 +104,7 @@ class SkkuAcademicSource implements AcademicSource {
     if (events.isEmpty) {
       throw const FormatException('Empty SKKU annual calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   /// The page names each row's programme: `학사과정`, `대학원과정` or the joint
