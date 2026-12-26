@@ -744,7 +744,7 @@ private final class DailyNativeNotifications {
         center.removeDeliveredNotifications(
           withIdentifiers: reminderIdentifiers(delivered.map(\.request.identifier))
         )
-        finish(result)
+        finish(result, value: nil)
       }
     }
   }
