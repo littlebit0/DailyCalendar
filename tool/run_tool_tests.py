@@ -20,16 +20,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Privacy and platform policy checks.
 POLICY_SUITES = [
+    "test_flutter_build_folder",
     "test_inappwebview_android_keep_rules",
     "test_ios_location_privacy",
     "test_lms_cookie_read_policy",
     "test_macos_desktop_oauth_define",
     "test_macos_test_host",
+    "test_native_build_selection",
     "test_package_info_privacy_manifest",
     "test_password_input_scope",
     "test_shared_store_namespace",
     "test_siri_lms_visibility",
     "test_wallpaper_shortcut",
+    "test_windows_installer",
 ]
 
 # University timetable import and fetch checks.
@@ -37,6 +40,7 @@ IMPORT_SUITES = [
     "test_dankook_import",
     "test_expanded_university_courses",
     "test_fetch_konkuk",
+    "test_fetch_truncated_response",
     "test_gachon_fetch",
     "test_hansung_import",
     "test_resolve_held_published_times",
@@ -61,6 +65,7 @@ IMPORT_SUITES = [
     "test_seoultech_import",
     "test_sungshin_import",
     "test_timetable_import",
+    "test_timetable_tools",
     "test_tuk_import",
     "test_ulsan_view",
     "test_uos_import",
@@ -74,6 +79,7 @@ IMPORT_SUITES += sorted(
 
 # Apple widget behaviour checks (compile Swift).
 WIDGET_SUITES = [
+    "test_mini_calendar_layout",
     "test_widget_unreadable_snapshot",
     "test_widget_timeline_plan",
     "test_apple_widget_text",
