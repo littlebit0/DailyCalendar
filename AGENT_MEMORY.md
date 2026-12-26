@@ -605,6 +605,10 @@
 
 부르는 곳이 없던 앱 코드와 온보딩 이미지 6장을 지웠습니다. 이미지가 다시 필요하면 Git 기록에서 꺼냅니다.
 `installationPrepared`는 PR 1626이 고치는 중이라 두었습니다.
+## #1467 빠진 테스트 연결과 누락 검사 확대 — 2026-12-25
+
+- `tool/tests/*_test.swift` 같은 다른 언어 테스트는 CI가 돌리는 `test_*.py`나 워크플로에 파일 이름이 있어야 하고, `test/tool/*_test.py`는 워크플로 패턴에 맞아야 한다. 일부러 뺄 때는 `tool/run_tool_tests.py`의 `EXCLUDED`에 이유를 적는다.
+- `test_keychain_preserving_write.py`는 로그인 키체인에 쓰므로 GitHub 러너에서만 돈다. 개발자 컴퓨터에서는 건너뛰는 것이 정상이다.
 
 ## Issues130/143 — implemented 2026-10-13; final CI recorded 2026-10-14
 
