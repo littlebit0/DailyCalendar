@@ -53,3 +53,9 @@
 - [ ] Release Installers workflow 4개 플랫폼 성공
 - [ ] 릴리스 본문이 `docs/RELEASE_NOTES_<버전>.md`인지 확인
 - [ ] IPA, DMG, APK, ZIP 파일명과 체크섬 확인
+
+### 공개한 뒤 고칠 것이 생기면
+
+공개한 버전의 파일은 바꾸지 않습니다. 같은 버전을 이미 설치한 사용자는 바뀐 파일을 받지 못하기 때문입니다. `pubspec.yaml`의 패치 번호를 올리고 새 릴리스 노트와 새 태그로 다시 냅니다(예: 4.1.1 → 4.1.2).
+
+Release Installers와 Release Apple Installers는 이미 공개된 태그에서 빌드 전과 업로드 직전에 멈춥니다. 릴리스가 없거나 초안이면 다시 돌릴 수 있습니다. 공개한 뒤 도는 Linux 저장소 배포(`release-linux.yml`)는 그대로 진행됩니다.

@@ -31,9 +31,12 @@ after boot, then every 6 hours, with up to 30 minutes of random delay. It
 updates Daily and required dependencies, not the entire OS. A package hold is
 respected. Network/signature/hash failures keep the existing installation.
 Running Daily defers the update; the updater never force-closes it. The launcher
-holds a shared runtime lock and the updater takes it exclusively, protecting
-against a launch/update race. Starting Daily during an update waits for the
-updater to release that lock. Close Daily before a manual APT upgrade.
+holds a shared runtime lock and the updater takes it exclusively while it replaces
+files, protecting against a launch/update race. Starting Daily during that step
+waits for the updater to release the lock. Checking the source and downloading
+the package do not hold the lock, so Daily starts at once; the updater then
+leaves the downloaded package for the next check. Close Daily before a manual
+APT upgrade.
 
 ```sh
 systemctl status dailycalendar-update.timer
