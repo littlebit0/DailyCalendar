@@ -66,18 +66,22 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a new language reschedules the briefing and the events once '
-      '(#1411)', (tester) async {
-    await open(tester, '화면 및 달력');
-    await tester.tap(find.byType(DropdownButton<AppLanguage>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('English').last);
-    await tester.pumpAndSettle();
+  for (final briefingFails in [false, true]) {
+    testWidgets('a new language reschedules the briefing and the events once'
+        '${briefingFails ? ', also when the briefing fails' : ''} (#1411)', (tester) async {
+      await open(tester, '화면 및 달력');
+      app.notifications.fails = (call) =>
+          briefingFails && call.startsWith('briefing');
+      await tester.tap(find.byType(DropdownButton<AppLanguage>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('English').last);
+      await tester.pumpAndSettle();
 
-    expect(app.settings.load().language, AppLanguage.english);
-    expect(app.calls, ['briefing 8:0', 'cancel a', 'schedule a']);
-    await close(tester);
-  });
+      expect(app.settings.load().language, AppLanguage.english);
+      expect(app.calls, ['briefing 8:0', 'cancel a', 'schedule a']);
+      await close(tester);
+    });
+  }
 
   testWidgets('a setting without notifications reschedules nothing (#1411)', (
     tester,
