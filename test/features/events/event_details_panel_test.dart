@@ -2035,7 +2035,7 @@ class _SingleEventRepository implements EventRepository {
   @override
   Future<CalendarEvent?> findById(String id) async {
     await lookupGate?.future;
-    return event;
+    return id == event.id ? event : null;
   }
 
   @override
