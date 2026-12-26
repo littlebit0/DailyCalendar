@@ -105,6 +105,7 @@ class NativeCalendarSource {
     if (!end.isAfter(start)) {
       end = start.add(const Duration(hours: 1));
     }
+    final allDay = value['allDay'] as bool? ?? false;
     return ExternalCalendarEvent(
       sourceId: sourceId,
       calendarId: calendarId,
@@ -117,7 +118,7 @@ class NativeCalendarSource {
       url: value['url'] as String?,
       startAt: start,
       endAt: end,
-      allDay: value['allDay'] as bool? ?? false,
+      allDay: allDay,
       recurrenceRule: value['recurrenceRule'] as String?,
       // Android sends the starts of removed or moved occurrences; Daily's
       // repeat rule excludes whole local days.
@@ -136,7 +137,9 @@ class NativeCalendarSource {
           (value['reminderMinutesBeforeList'] as List<Object?>? ?? const [])
               .whereType<num>()
               .map((value) => value.toInt())
-              .where((value) => value >= 0)
+              // An all-day reminder is counted from 00:00, so one later that
+              // day is negative until the import service converts it.
+              .where((value) => allDay || value >= 0)
               .toSet()
               .toList()
             ..sort(),

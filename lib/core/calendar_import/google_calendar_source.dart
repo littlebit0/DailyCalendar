@@ -16,15 +16,20 @@ class GoogleCalendarSource {
   GoogleCalendarSource({
     required GoogleDriveAuthService authService,
     http.Client? httpClient,
+    Duration requestTimeout = const Duration(seconds: 60),
     String Function(String)? tr,
   }) : _authService = authService,
        _httpClient = httpClient ?? http.Client(),
+       _requestTimeout = requestTimeout,
        _tr = tr ?? ((korean) => korean);
 
   static const _scope = GoogleDriveAuthService.calendarReadonlyScope;
 
   final GoogleDriveAuthService _authService;
   final http.Client _httpClient;
+
+  /// For one page of results: a calendar with many pages may take longer.
+  final Duration _requestTimeout;
 
   /// Names an event without a title in the app language.
   final String Function(String korean) _tr;
@@ -520,6 +525,16 @@ class GoogleCalendarSource {
     }
   }
 
+  Future<http.Response> _get(Uri uri, {required Map<String, String> headers}) =>
+      _httpClient
+          .get(uri, headers: headers)
+          .timeout(
+            _requestTimeout,
+            onTimeout: () => throw const CalendarImportException(
+              'Google 캘린더가 응답하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+            ),
+          );
+
   Future<http.Response> _getCalendarList(
     Map<String, String> headers, {
     String? pageToken,
@@ -528,7 +543,7 @@ class GoogleCalendarSource {
     if (pageToken != null) {
       query['pageToken'] = pageToken;
     }
-    return _httpClient.get(
+    return _get(
       Uri.https(
         'www.googleapis.com',
         '/calendar/v3/users/me/calendarList',
@@ -551,7 +566,7 @@ class GoogleCalendarSource {
     if (pageToken != null) {
       query['pageToken'] = pageToken;
     }
-    return _httpClient.get(
+    return _get(
       Uri(
         scheme: 'https',
         host: 'www.googleapis.com',

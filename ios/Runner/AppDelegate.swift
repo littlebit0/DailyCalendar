@@ -413,7 +413,9 @@ private final class DailyCalendarImport {
         } else {
           secondsBefore = -alarm.relativeOffset
         }
-        guard secondsBefore >= 0 else { return nil }
+        // An all-day event starts at 00:00, so "9 AM on the day" is negative;
+        // Dart converts it to Daily's all-day reminder time.
+        guard secondsBefore >= 0 || event.isAllDay else { return nil }
         return Int((secondsBefore / 60).rounded())
       }).sorted()
       if !reminderMinutes.isEmpty {

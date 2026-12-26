@@ -65,6 +65,40 @@ void main() {
     expect(events[1].excludedDates, isEmpty);
   });
 
+  // #1550: "9 AM on the day" is -540 for an all-day event.
+  test('only all-day events keep reminders after their start', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final start = DateTime(2026, 1, 5);
+    Map<String, Object?> row(String id, {required bool allDay}) => {
+      'sourceId': id,
+      'calendarId': 'c',
+      'title': id,
+      'startMilliseconds': start.millisecondsSinceEpoch,
+      'endMilliseconds': DateTime(2026, 1, 6).millisecondsSinceEpoch,
+      'allDay': allDay,
+      'reminderMinutesBeforeList': [900, -540, 0],
+    };
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          channel,
+          (call) async => [
+            row('all-day', allDay: true),
+            row('timed', allDay: false),
+          ],
+        );
+
+    final events = await NativeCalendarSource(channel: channel).loadEvents([
+      const ImportableCalendar(
+        id: 'c',
+        title: 'calendar',
+        provider: CalendarImportProvider.apple,
+      ),
+    ]);
+
+    expect(events[0].reminderMinutesBeforeList, [-540, 0, 900]);
+    expect(events[1].reminderMinutesBeforeList, [0, 900]);
+  });
+
   test('names untitled calendars and events in the app language (#1359)', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

@@ -18,6 +18,8 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
+; The app's deferred updater waits while this exists (app_update_service.dart).
+SetupMutex=DailyCalendarSetup,Global\DailyCalendarSetup
 RestartApplications=no
 WizardStyle=modern
 

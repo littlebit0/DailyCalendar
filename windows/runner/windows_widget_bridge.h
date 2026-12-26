@@ -111,6 +111,7 @@ class WindowsWidgetBridge final {
 
   void EnsurePopupWindow();
   void PositionPopup();
+  void PlacePopup(HMONITOR monitor, int left, int top, UINT flags);
   void Paint(HDC target_dc);
   void ApplyWindowTheme();
   void ClosePopup();

@@ -26,6 +26,7 @@ class GoogleDriveAuthService {
     @visibleForTesting
     Future<({String code, String redirectUri, String codeVerifier})> Function()?
     desktopAuthorizationCode,
+    @visibleForTesting Future<void> Function(Uri)? openBrowser,
     @visibleForTesting bool? useAndroidAuthorizationRecovery,
     @visibleForTesting Duration? mobileUserApprovalTimeout,
     @visibleForTesting Duration? mobileBackgroundSettleTimeout,
@@ -34,6 +35,7 @@ class GoogleDriveAuthService {
        _linkedGoogleEmail = linkedGoogleEmail,
        _desktopOAuthOverride = useDesktopOAuth,
        _desktopAuthorizationCode = desktopAuthorizationCode,
+       _openBrowserOverride = openBrowser,
        _androidAuthorizationRecoveryOverride = useAndroidAuthorizationRecovery,
        _mobileUserApprovalTimeoutOverride = mobileUserApprovalTimeout,
        _mobileBackgroundSettleTimeout =
@@ -137,6 +139,7 @@ class GoogleDriveAuthService {
   final Future<({String code, String redirectUri, String codeVerifier})>
   Function()?
   _desktopAuthorizationCode;
+  final Future<void> Function(Uri)? _openBrowserOverride;
   var _desktopGeneration = 0;
   int? _desktopSignInGeneration;
   var _desktopRestoreBlocked = false;
@@ -1473,9 +1476,9 @@ class GoogleDriveAuthService {
     });
 
     try {
-      await _openSystemBrowser(authUri);
+      await (_openBrowserOverride ?? _openSystemBrowser)(authUri);
       final request = await Future.any<HttpRequest?>([
-        server.first,
+        _authorizationResponse(server, state),
         cancelCompleter.future.then((_) => null),
         Future<HttpRequest?>.delayed(
           _desktopUserApprovalTimeout,
@@ -1488,7 +1491,6 @@ class GoogleDriveAuthService {
         );
       }
       final params = request.uri.queryParameters;
-      final requestState = params['state'];
       final code = params['code'];
       final error = params['error'];
 
@@ -1501,7 +1503,7 @@ class GoogleDriveAuthService {
           _desktopAuthorizationErrorMessage(error),
         );
       }
-      if (requestState != state || code == null || code.isEmpty) {
+      if (code == null || code.isEmpty) {
         await _writeBrowserResponse(
           request,
           'Google Drive 연결 결과를 확인하지 못했어요. 이 창을 닫고 다시 시도해 주세요.',
@@ -1523,6 +1525,29 @@ class GoogleDriveAuthService {
         _desktopSignInCancelCompleter = null;
       }
       await server.close(force: true);
+    }
+  }
+
+  /// The first loopback request that carries this login's [state]. Anything
+  /// else, such as a favicon request or a port scan, gets a 404 and the wait
+  /// goes on; its `error` or `code` must not end the login (#1335).
+  Future<HttpRequest> _authorizationResponse(
+    HttpServer server,
+    String state,
+  ) => server.firstWhere((request) {
+    if (request.uri.path == '/' && _requestState(request.uri) == state) {
+      return true;
+    }
+    request.response.statusCode = HttpStatus.notFound;
+    unawaited(request.response.close().then((_) {}, onError: (_) {}));
+    return false;
+  });
+
+  String? _requestState(Uri uri) {
+    try {
+      return uri.queryParameters['state'];
+    } on FormatException {
+      return null;
     }
   }
 
@@ -1558,6 +1583,20 @@ class GoogleDriveAuthService {
           'callbackUrlScheme': redirectScheme,
         })
         .timeout(_desktopUserApprovalTimeout);
+    return _DesktopCodeResponse(
+      code: iosAuthorizationCode(callbackUrl, expectedState: state),
+      redirectUri: redirectUri,
+      codeVerifier: verifier,
+    );
+  }
+
+  /// The login code in the address iOS hands back, only when it answers the
+  /// request that carried [expectedState].
+  @visibleForTesting
+  String iosAuthorizationCode(
+    String? callbackUrl, {
+    required String expectedState,
+  }) {
     final callbackUri = Uri.tryParse(callbackUrl ?? '');
     if (callbackUri == null) {
       throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
@@ -1569,14 +1608,10 @@ class GoogleDriveAuthService {
     if (error != null) {
       throw GoogleDriveAuthException(_desktopAuthorizationErrorMessage(error));
     }
-    if (requestState != state || code == null || code.isEmpty) {
+    if (requestState != expectedState || code == null || code.isEmpty) {
       throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
     }
-    return _DesktopCodeResponse(
-      code: code,
-      redirectUri: redirectUri,
-      codeVerifier: verifier,
-    );
+    return code;
   }
 
   Future<_DesktopTokens> _exchangeAuthorizationCode(
