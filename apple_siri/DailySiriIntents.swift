@@ -3276,7 +3276,7 @@ private enum DailySiriDatabase {
   }
 
   /// Whether a series still has a date that is not excluded, as the app's
-  /// `recurringSeriesWithout` (#1501).
+  /// `seriesHasOccurrence` (#1501).
   private static func hasOccurrence(_ source: DailySiriEvent, excluding exclusions: Set<String>) -> Bool {
     if source.recurrenceCount == nil && source.recurrenceUntil == nil { return true }
     // One date more than there are exclusions settles it.
