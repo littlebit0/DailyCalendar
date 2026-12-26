@@ -48,15 +48,17 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final notice = ref.read(accountDeletedNoticeProvider);
-      if (notice == null) return;
-      ref.read(accountDeletedNoticeProvider.notifier).state = null;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.tr(notice))));
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showDeletedNotice());
+  }
+
+  void _showDeletedNotice() {
+    if (!mounted) return;
+    final notice = ref.read(accountDeletedNoticeProvider);
+    if (notice == null) return;
+    ref.read(accountDeletedNoticeProvider.notifier).state = null;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.tr(notice))));
   }
 
   bool get _supportsAppleExperiences {
@@ -84,6 +86,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   @override
   Widget build(BuildContext context) {
+    // A resumed withdrawal ends while this page is already open (#1427).
+    ref.listen(accountDeletedNoticeProvider, (_, _) => _showDeletedNotice());
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final showAppleSignIn = appleSignInService.isSupportedPlatform;
     final canCancelGoogleConnection =
