@@ -970,6 +970,11 @@
 - 종일 일정 알림은 Google·Apple·Android 모두 00:00 기준 분이다. 네이티브는 종일 일정의 음수를 그대로 넘기고(Android `-1`만 버림), `CalendarImportService.allDayReminderMinutes`가 종일 알림 시각 기준으로 한 번만 바꾼다.
 - 종일 알림 시각보다 늦은 당일 알림은 저장할 수 없어 빠진다. 이미 가져온 일정은 고쳐지지 않는다. iPhone·Android 실기기 값은 미확인.
 
+## #1420 Apple 캘린더의 지운 회차 — 2026-12-25
+
+- iOS는 반복 일정마다 실제 회차 시각을 `(처음, 간격, 개수)` 묶음(`occurrenceRuns`)으로 보내고, Dart `keepingSourceOccurrences`가 원본 시간대에서 규칙과 비교해 없는 회차를 제외한다. 규칙 계산을 Swift에 따로 만들지 않는다. 횟수·종료일보다 일찍 끝났으면 실제 마지막 날을 `until`로 저장한다.
+- 옮긴 회차(`isDetached`)는 단일 일정으로 따로 온다. ID가 원본과 같으면 `#원래시각`을 붙인다. 실제 iPhone에서 ID와 `isDetached` 값은 미확인.
+
 ## LMS sync efficiency — Mac updated 2026-10-12
 
 - Latest coverage/speed follow-up supersedes previous partial live acceptance below: actual future-opening quiz notice resolves1 quiz; exact no progress-enabled-resource warning resolves2 false report failures (their course pages have0 vod/econtents);2 unstudied report rows recovered only from unique matching course resources and actual displayed periods, handling verified SMU ubstopics/ubsweeks formats. Unknown learned time remains null. Ambiguous/duplicate matches rejected; later marker identity transition preserves existing ID/manual override only with exact unique owner/principal/course/title/period/required-time match. Exact same-origin course/view?id GET now permitted; no media/attempt/review/POST access. Pacing100ms replaces400ms; still serial/fresh all required indexes/quiz states. Live9 courses/49 schedules, zero unresolved quiz/learning rows and failed learning courses. Actual app-repository DB reread49/49:0 missing/extra/duplicate/date/state mismatches, quiz3 complete/3 incomplete/0 unknown. Current account has0 manual overrides; fixtures cover manual state preservation and recovered-ID transition.211 unique affected Dart checks passed after narrow fixture/format corrections; final analyzer clean. Canonical optimized Mac app updated/signature/identity/keychain entitlement/source-built-installed assets checked, final guard marker in AOT; backup /private/tmp/daily-test-before-lms-coverage-speed-20261012.tar.gz. Debug full sync6.333s; final AOT timing pending user foreground handoff; monitor ready, current canonical app running. No new login, completion edit, release/push/other-platform update. Evidence work/lms-coverage-speed-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,live/database-integrity.json}.
@@ -1044,6 +1049,10 @@
 
 - 조회한 달과 겹치지 않는 행은 그 행이 시작하는 달의 표에 같은 날짜 글자와 제목이 있을 때만 건너뛴다. 표에 연도가 없어 조회한 달에서 가장 가까운 연도로 보고, 작년 12월과 올해 12월을 섞지 않는다. 없으면 그 해 전체를 실패시킨다(일정이 말없이 빠지지 않게).
 - 학교의 2027년 표로는 실행하지 못했다(이 환경에서 학교 사이트가 막힘). 이슈의 기준은 2026-12-24 자료로 74건이다.
+## #1357 캘린더 일부 실패 — 2026-12-25
+
+- 가져오기는 읽지 못한 캘린더만 빼고 나머지를 저장한다. 분류는 읽은 뒤에, 성공한 캘린더만 만든다(일정 0건 포함). 모두 실패하면 첫 오류를 던지고 설정은 그대로다.
+- Google 403은 본문에 `insufficient`가 있을 때만 추가 인증을 묻고, 한 번의 가져오기에서 한 번만 묻는다. 실계정 미확인.
 
 ## Academic university list motion and labels — 2026-10-12
 
@@ -1115,6 +1124,10 @@
 - 고려대·부경대·서울시립대는 일정이 **시작하는** 마지막 달 뒤의 빈 달만 허용한다(`checkUnpublishedMonths`). 서울시립대는 달마다 "자료가 없습니다." 행이 있어야 하고, 한성대는 연간·12월 페이지가 모두 비었을 때만 12월을 비워 둔다.
 - 동국대 WISE는 게시 전 달의 행이 아예 없어 잘린 응답과 구분할 수 없으므로 12달이 모두 있을 때까지 실패로 둔다.
 - 학교 사이트의 실제 2027년 응답으로는 실행하지 못했다.
+## #1346 가져온 반복의 시간대 — 2026-12-25
+
+- 가져온 반복은 `importedRecurrence`로만 저장용 규칙을 만든다. 원본 시간대(`ExternalCalendarEvent.timeZone`, 네이티브 `timeZone`)와 기기의 날짜 차이만큼 요일·날짜를 옮기고, 옮길 수 없으면 원문(`rawRule`)으로 남긴다. `recurrenceFromRrule`은 원문을 원본 날짜 그대로 읽는 함수다.
+- `UNTIL`은 마지막 유효 회차의 기기 날짜로 저장한다. 이미 가져온 일정은 고쳐지지 않는다. 실제 Google 계정·iPhone·Android 기기는 미확인.
 
 ## Regional branch auto-selection — Mac updated 2026-10-11
 

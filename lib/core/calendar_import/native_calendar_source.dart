@@ -84,6 +84,17 @@ class NativeCalendarSource {
     );
   }
 
+  /// (first, step, count) runs of milliseconds.
+  static Iterable<DateTime> _startsOfRuns(List<int> runs) sync* {
+    for (var index = 0; index + 2 < runs.length; index += 3) {
+      for (var nth = 0; nth < runs[index + 2]; nth++) {
+        yield DateTime.fromMillisecondsSinceEpoch(
+          runs[index] + nth * runs[index + 1],
+        );
+      }
+    }
+  }
+
   ExternalCalendarEvent? _eventFromMap(
     Map<Object?, Object?> value,
     CalendarImportProvider provider,
@@ -120,6 +131,7 @@ class NativeCalendarSource {
       endAt: end,
       allDay: allDay,
       recurrenceRule: value['recurrenceRule'] as String?,
+      timeZone: value['timeZone'] as String?,
       // Android sends the starts of removed or moved occurrences; Daily's
       // repeat rule excludes whole local days.
       excludedDates:
@@ -132,6 +144,13 @@ class NativeCalendarSource {
               .toSet()
               .toList()
             ..sort(),
+      // iOS sends every start of a repeating event instead.
+      occurrenceStarts: switch (value['occurrenceRuns']) {
+        final List<Object?> runs when runs.isNotEmpty => _startsOfRuns(
+          runs.whereType<num>().map((value) => value.toInt()).toList(),
+        ),
+        _ => null,
+      },
       colorValue: colorValue,
       reminderMinutesBeforeList:
           (value['reminderMinutesBeforeList'] as List<Object?>? ?? const [])

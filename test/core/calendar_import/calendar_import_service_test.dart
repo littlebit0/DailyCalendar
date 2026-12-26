@@ -484,6 +484,54 @@ void main() {
     expect(await eventRepository.findById(id), isNull);
     expect((await eventRepository.allEventsForSync()).single.id, isNot(id));
   });
+  test('가져오기는 원본 시간대의 요일을 기기 날짜로 옮겨 저장한다 (#1346)', () async {
+    SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
+    final settingsRepository = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    final eventRepository = DriftEventRepository(database);
+    // 로스앤젤레스의 월요일이다.
+    final weekly = ExternalCalendarEvent(
+      sourceId: 'weekly',
+      calendarId: 'c',
+      provider: CalendarImportProvider.google,
+      title: 'weekly',
+      startAt: DateTime(2020, 11, 3, 1),
+      endAt: DateTime(2020, 11, 3, 2),
+      allDay: false,
+      recurrenceRule: 'RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20201116T235959',
+      timeZone: 'America/Los_Angeles',
+    );
+    final service = CalendarImportService(
+      nativeSource: _EmptyNativeCalendarSource(),
+      googleSource: _ListGoogleCalendarSource([weekly]),
+      eventRepository: eventRepository,
+      eventCommandService: EventCommandService(
+        repository: eventRepository,
+        settingsRepository: settingsRepository,
+        notificationService: _SilentNotificationService(),
+        syncService: _SilentSyncService(),
+      ),
+      settingsRepository: settingsRepository,
+    );
+
+    await service.importCalendars(const [
+      ImportableCalendar(
+        id: 'c',
+        title: 'c',
+        provider: CalendarImportProvider.google,
+      ),
+    ]);
+
+    final stored = (await eventRepository.findById(
+      CalendarImportService.externalEventId(weekly),
+    ))!;
+    expect(stored.recurrence.byDay, ['TU']);
+    expect(stored.recurrence.until, DateTime(2020, 11, 17));
+  });
+
   group('종일 일정 알림 기준 변환 (#863, #1550)', () {
     // Google이 정한 알림 시각: 시작일 00:00에서 분을 뺀 시각.
     DateTime googleAt(DateTime day, int minutes) => DateTime(
@@ -662,8 +710,9 @@ class _ListGoogleCalendarSource extends GoogleCalendarSource {
   final List<ExternalCalendarEvent> events;
   @override
   Future<List<ExternalCalendarEvent>> loadEvents(
-    Iterable<ImportableCalendar> calendars,
-  ) async => List.of(events);
+    Iterable<ImportableCalendar> calendars, {
+    void Function(ImportableCalendar calendar, Object error)? onFailed,
+  }) async => List.of(events);
 }
 
 class _SilentNotificationService implements NotificationService {
