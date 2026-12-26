@@ -560,6 +560,11 @@
 - Combined391 tests passed. Narrow corrections: auth66, secure-store11, migration46 (overlapping); PIN save-failure UI default1 passed; Windows1 passed in lock-windows-correction.log after correcting test debug-platform cleanup timing. Final affected static checks clean; iOS arm64 simulator native build succeeded after existing CocoaPods environment and explicit architecture selection. No native login/storage-fault/process-kill/Siri/Windows/Linux/remote-CI acceptance; no installable final artifact claim.
 - Details and logs: docs/reviews/ISSUES_113_131_132_172_2026-10-16.md; work/issues-113-131-132-172-20261016/. No university source/support/classification changes.
 
+## #1568 Windows 업데이트 뒤 남는 옛 파일 — 2026-12-25
+
+- 설치 프로그램이 새 파일을 모두 복사한 뒤 `data\flutter_assets`에서 새 버전에 없는 파일만 지운다. 자동 업데이트(`/NOCLOSEAPPLICATIONS`)는 앱이 켜져 있으면 파일을 바꾸기 전에 끝난다. `[InstallDelete]`에 이 폴더를 넣거나 `AppMutex`를 쓰지 말 것.
+- Wine에서 가짜 앱 파일로만 확인했다. Windows 실기에서 4.0.0 → 새 버전, 앱이 켜진 채 자동/직접 설치를 확인할 것.
+
 ## #1566 Linux 업데이트 기준을 APT 저장소로 — 2026-12-25
 
 - 편집 제한에 쓰는 버전을 Linux만 APT 채널의 `Packages`(자기 아키텍처의 가장 높은 버전)에서 읽는다(`UpdateSource.apt`). `InRelease`에 적힌 SHA-256과 다르면(배포가 중간에 멈춤) 답이 없는 것으로 본다. GitHub 릴리스 기준은 Windows만 쓴다. 이미 배포된 Linux 버전은 계속 GitHub 기준이다.

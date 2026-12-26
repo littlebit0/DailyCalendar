@@ -31,6 +31,7 @@ POLICY_SUITES = [
     "test_shared_store_namespace",
     "test_siri_lms_visibility",
     "test_wallpaper_shortcut",
+    "test_windows_installer",
 ]
 
 # University timetable import and fetch checks.
