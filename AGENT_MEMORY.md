@@ -125,7 +125,7 @@
 ## #1507 두 기기가 서로 다른 날을 완료·삭제하면 두 날 모두 남기기 — 2026-12-25
 
 - 공통 Dart(전 플랫폼): 시작과 반복 규칙이 같은 두 판은 제외한 날을 합친다(`lib/core/sync/event_merge.dart`). 합친 결과는 이긴 쪽보다 1마이크로초 뒤의 새 판으로 저장해 다시 올린다. Drive 형식은 그대로라 이전 버전 앱과 MCP 서버도 읽는다.
-- 한계(사용자 결정, 문서에 적음): 반복을 없앴다가 같은 반복으로 다시 바꾼 두 번의 수정이 모두 올라가기 전이면 옛 제외한 날이 되살아난다.
+- 한계(사용자 결정, 문서에 적음): 반복을 없앴다가 같은 반복으로 다시 바꾼 두 번의 수정이 모두 올라가기 전에 다른 기기도 날을 제외했으면 옛 제외한 날이 되살아난다.
 - 시험용 기기 두 대는 `test/support/sync_device.dart`에 있다. #1315 위에 쌓은 브랜치다.
 - 미확인: 실제 기기 두 대와 실제 Google Drive.
 
@@ -140,6 +140,14 @@
 - 서버로 가는 값, 저장 키, 학교·학과 이름은 건드리지 않았다. 동기화 자동 재시도 판정은 문구 조각(`잠시 불안정해요` 등)을 보므로 해당 문구를 바꿀 때 `_isRetryableSyncError`도 같이 본다.
 - 새 테스트 `test/core/localization/copy_completeness_test.dart`: 네 언어 키·자리표시자 일치, 정적 `tr` 키 번역 존재, 금지 용어.
 - 남은 일: 번역 함수를 거치지 않는 한국어 전용 문구(목록은 인벤토리 문서 끝), Android·macOS 네이티브 문구 빌드 확인, 실기기 확인.
+
+## #1578 '이후 일정' 이동·삭제가 다른 기기의 수정에 되돌아가지 않게 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 로컬 DB 스키마 15→16. 기기 전용 표 `sync_series_bases`에 이 기기와 Drive가 마지막으로 같았던 반복 일정의 시각·규칙을 두고, 두 판을 합칠 때 어느 쪽이 무엇을 바꿨는지 가린다(`lib/core/sync/event_merge.dart`). Drive 형식은 그대로다.
+- 업데이트 뒤 첫 동기화 전에는 기준이 없어 예전처럼 나중 판이 통째로 이긴다. 업데이트하지 않은 기기가 합치는 경우도 예전과 같다.
+- 스키마 16으로 연 DB는 이전 버전 앱으로 되돌려 열 수 없다고 보고 배포한다.
+- 규칙과 한계: `docs/SYNC_MERGE_RULES.md`의 Latest Mutation Wins. #1507 위에 쌓은 브랜치다.
+- 미확인: 실제 기기 두 대와 실제 Google Drive, macOS·iOS·Windows·Android 설치본에서의 DB 업그레이드. Siri(Swift)는 같은 DB를 직접 열지만 스키마 번호를 확인하지 않아 바꾸지 않았다.
 
 ## #1256 iPhone LMS 로그인을 PC 화면으로 — 2026-11-30
 
@@ -225,6 +233,12 @@
 - 서버로 가는 LMS 실패 사유 목록과 지점 표: `docs/LMS_FAILURE_CAUSES.md`
   (`LmsLoginFailure`가 기준). #1255 화면 문구는 이 이름에 붙인다. 배포는 수신기
   허용 목록 먼저, 앱 나중. iOS·macOS·Android·Windows 실기기 로그인 실패 확인은 미수행.
+
+## #1349 여러 날 종일 반복의 길이는 날짜 수로 — 2026-12-25
+
+- 회차 완료·이동, 반복 편집, '전체 반복' 이동, 위젯 완료 대상이 모두 `calendarEventEndForStart`로 끝을 구한다. 종일 일정은 날짜 수, 시간이 있는 일정은 흐른 시간을 유지한다. 끝을 구할 때 `startAt.add(duration)`을 새로 쓰지 않는다.
+- Siri(`DailySiriIntents.swift`)도 회차를 펼칠 때와 그 회차만 옮길 때 같은 규칙을 쓴다. Android·Windows·Apple 위젯은 일정을 저장하지 않아 바꾸지 않았다.
+- 이미 하루 짧아진 일정은 원래 길이를 알 수 없어 고치지 않는다. 미확인: 실제 기기, 음성으로 부른 Siri.
 
 ## #838 LMS 학교 설정 목록과 6개 대학 추가 — 2026-11-12
 
@@ -378,6 +392,10 @@
   full `flutter test` (see PR). Not verified on devices; test apps not updated
   (deferred).
 
+## #1431 받은 일정으로 브리핑 갱신 — 2026-12-26
+
+- 동기화가 끝날 때 `_updateBriefing()`이 `_briefingOutdated`를 보고 한 번만 브리핑을 다시 예약합니다. 이 값은 받은 변경의 뒤처리인 `_applyRestoredEventSideEffects`가 켭니다(업로드하면서 합친 변경 포함). 그 함수를 거치지 않고 저장된 일정을 바꾸는 새 동기화 경로는 직접 켜야 합니다. 실패해도 동기화는 성공이고, 이 표시는 메모리에만 있습니다.
+
 ## #1417 전체 재예약은 한 함수로 — 2026-12-25
 
 - 전체 재예약은 `reconcileEventSchedules`(`lib/core/notifications/event_schedule_reconciliation.dart`)만 쓴다. 일정마다 예약한 뒤 저장소를 다시 읽어, 그사이 지우거나 고친 일정은 지금 값으로 다시 맞춘다. 반복문을 따로 만들지 않는다.
@@ -448,6 +466,11 @@
 - Not done (follow-up): optional repeat reminder notifications.
 - Verified: see PR. NOT verified: Mac/iPhone/Android/Windows devices, small
   screens with large text, dark mode on device.
+
+## #1411 설정이 바뀐 뒤의 재예약 — 2026-12-25
+
+- 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
+- 아침 브리핑의 켜기·시각은 바꾼 쪽(설정 화면, Drive 복원)이 예약하고, 언어가 바뀐 경우만 리스너가 다시 예약한다.
 
 ## #694 Day sheet long-drag dismiss — 2026-11-05
 
@@ -623,6 +646,11 @@
 
 - D-day 항목의 `id`는 오늘 일정과 같이 회차 ID(`일정ID@시작`)이고 `eventId`는 원본, `startAt`은 그 회차의 시작이다. Android D-day 위젯의 완료와 열기가 보인 회차에 적용된다.
 - Kotlin과 Swift는 이미 `id`로 회차를 찾아 완료 표시를 바꾸므로 고치지 않았다. Windows는 D-day의 `id`를 읽지 않는다. 실제 Android 위젯은 확인하지 못했다.
+
+## #1363 위젯에서 제목 숨기기 — 2026-12-25
+
+- `AppSettings.widgetHideTitles`(기본 꺼짐)는 앱 잠금처럼 이 기기에만 저장하고 동기화 문서에 넣지 않는다. `CalendarWidgetSnapshotBuilder`가 제목을 '일정'으로 바꾸므로 네이티브 코드는 바꾸지 않는다. 위젯 자료에 제목을 새로 넣을 때는 `titleOf`를 쓴다.
+- 공휴일 이름은 계속 보여 준다. 알림과 알람의 제목은 다루지 않았다. 실제 위젯 화면은 확인하지 못했다.
 
 ## Priority 5–10: #207 / #208 / #201 / #205 / #140 / #142 — 2026-10-16
 
@@ -936,6 +964,11 @@
 
 - 종일 일정 알림은 Google·Apple·Android 모두 00:00 기준 분이다. 네이티브는 종일 일정의 음수를 그대로 넘기고(Android `-1`만 버림), `CalendarImportService.allDayReminderMinutes`가 종일 알림 시각 기준으로 한 번만 바꾼다.
 - 종일 알림 시각보다 늦은 당일 알림은 저장할 수 없어 빠진다. 이미 가져온 일정은 고쳐지지 않는다. iPhone·Android 실기기 값은 미확인.
+
+## #1420 Apple 캘린더의 지운 회차 — 2026-12-25
+
+- iOS는 반복 일정마다 실제 회차 시각을 `(처음, 간격, 개수)` 묶음(`occurrenceRuns`)으로 보내고, Dart `keepingSourceOccurrences`가 원본 시간대에서 규칙과 비교해 없는 회차를 제외한다. 규칙 계산을 Swift에 따로 만들지 않는다. 횟수·종료일보다 일찍 끝났으면 실제 마지막 날을 `until`로 저장한다.
+- 옮긴 회차(`isDetached`)는 단일 일정으로 따로 온다. ID에는 늘 `#원래시각`을 붙인다(다른 회차가 있고 없음에 따라 바뀌면 중복 저장된다). 예전 버전이 원본 ID로 저장한 회차는 `previousSourceId`로 찾아 건너뛴다. 실제 iPhone에서 ID와 `isDetached` 값은 미확인.
 
 ## LMS sync efficiency — Mac updated 2026-10-12
 

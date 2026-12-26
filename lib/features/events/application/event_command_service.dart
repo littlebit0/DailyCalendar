@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
+import '../../../core/calendar/recurrence_move_id.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../data/recurrence_expander.dart';
 import '../../../core/notifications/notification_service.dart';
@@ -423,10 +424,7 @@ class EventCommandService {
   }) async {
     final now = _clock.now();
     // Stable across retries/restarts; only one split may consume this occurrence.
-    final movedId = _uuid.v5(
-      Namespace.url.value,
-      'daily:recurrence-move:${occurrence.id}:${occurrence.startAt.toIso8601String()}',
-    );
+    final movedId = recurrenceMoveEventId(occurrence.id, occurrence.startAt);
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
     CalendarEvent? savedSource;
@@ -460,6 +458,7 @@ class EventCommandService {
             occurrence.startAt.month,
             occurrence.startAt.day,
           );
+          final goesOn = draft?.recurrence.isRepeating ?? true;
           final rule = scope == RecurringMoveScope.onlyThis
               ? latest.recurrence.copyWith(
                   excludedDates: {
@@ -470,6 +469,13 @@ class EventCommandService {
               : latest.recurrence.copyWith(
                   until: DateTime(day.year, day.month, day.day - 1),
                   clearCount: true,
+                  // Hides nothing after the end. It tells the sync that a new
+                  // series went on from here; a deletion or an edit to a single
+                  // event leaves no such day.
+                  excludedDates: {
+                    ...latest.recurrence.excludedDates,
+                    if (goesOn) day,
+                  }.toList()..sort(),
                 );
           savedSource = latest.copyWith(
             recurrence: rule,
@@ -493,7 +499,7 @@ class EventCommandService {
         }
         final currentOccurrence = source!.copyWith(
           startAt: occurrence.startAt,
-          endAt: occurrence.startAt.add(source!.duration),
+          endAt: calendarEventEndForStart(source!, occurrence.startAt),
         );
         final rule = scope == RecurringMoveScope.onlyThis
             ? const RecurrenceRule()
@@ -790,7 +796,10 @@ class EventCommandService {
                   clearOccurrenceId: true,
                   recurrence: const RecurrenceRule(),
                   startAt: occurrence.startAt,
-                  endAt: occurrence.startAt.add(latestSource!.duration),
+                  endAt: calendarEventEndForStart(
+                    latestSource!,
+                    occurrence.startAt,
+                  ),
                   completed: completed,
                   createdAt: now,
                   updatedAt: now,
