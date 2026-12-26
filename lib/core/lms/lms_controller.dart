@@ -583,7 +583,9 @@ class LmsController extends ChangeNotifier {
         );
       }
       _reportedAutomaticError = error;
+      // A login saved meanwhile starts with its own count.
       if (valid() &&
+          !replaced() &&
           _transientLoginFailures.contains(failure) &&
           !_keepsAutomaticLogin(current, key, failure)) {
         await pause();
