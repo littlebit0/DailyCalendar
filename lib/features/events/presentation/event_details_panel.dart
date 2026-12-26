@@ -318,7 +318,6 @@ class EventDetailsPanel extends ConsumerWidget {
       key: const ValueKey('event-details-date-drop-target'),
       date: date,
       onEventDropped: onEventDropped,
-      borderRadius: BorderRadius.zero,
       child: panel,
     );
   }
@@ -1278,7 +1277,7 @@ class _EventTile extends StatelessWidget {
                             if (event.weather != null &&
                                 event.weather!.isNotEmpty)
                               Text(
-                                '날씨: ${event.weather!}',
+                                '${context.tr('날씨')}: ${event.weather!}',
                                 style: Theme.of(context).textTheme.labelMedium,
                               ),
                             if (event.url != null && event.url!.isNotEmpty)
@@ -1429,7 +1428,9 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final event = widget.event.copyWith(completed: _completed);
-    ref.watch(appSettingsProvider);
+    final category = ref
+        .watch(appSettingsProvider)
+        .currentCategory(event.category);
     if (event.lms != null &&
         !ref.watch(lmsControllerProvider).isEventVisible(event)) {
       return SafeArea(
@@ -1494,8 +1495,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                     const SizedBox(height: 4),
                     Text(
                       context.l10n.categoryName(
-                        id: event.category.id,
-                        label: event.category.label,
+                        id: category.id,
+                        label: category.label,
                       ),
                       style: calendarEventCompletionStyle(
                         context,
@@ -1790,7 +1791,17 @@ Future<void> _openEventLink(BuildContext context, String value) async {
 }
 
 Future<void> _openMap(BuildContext context, String location) async {
-  final opened = await MapLauncher().openLocation(location);
+  final opened = await MapLauncher().openLocation(
+    location,
+    labels: {
+      'title': context.tr('지도에서 열기'),
+      'description': context.tr('선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열려요.'),
+      'cancel': context.tr('취소'),
+      'kakao': context.tr('카카오맵'),
+      'naver': context.tr('네이버지도'),
+      'apple': context.tr('Apple 지도'),
+    },
+  );
   if (opened || !context.mounted) return;
   await _showOpenFailure(context, '지도를 열지 못했어요.');
 }
@@ -1934,7 +1945,7 @@ class _DetailActionRow extends StatelessWidget {
 
 CalendarRange _dayRange(DateTime date) {
   final start = DateTime(date.year, date.month, date.day);
-  return CalendarRange(start, shiftCalendarDateByDays(start, 1));
+  return CalendarRange(start, calendarDayAfter(start, 1));
 }
 
 List<CalendarEvent> _eventsForDay(
@@ -1943,7 +1954,7 @@ List<CalendarEvent> _eventsForDay(
   AppSettings settings,
 ) {
   final start = DateTime(date.year, date.month, date.day);
-  final end = shiftCalendarDateByDays(start, 1);
+  final end = calendarDayAfter(start, 1);
   return sortedCalendarEvents(
     events.where((event) => calendarEventListedOnDay(event, start, end)),
     priority: settings.calendarEventSortPriority,

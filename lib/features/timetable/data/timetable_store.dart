@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/settings/preference_restore.dart';
 import '../../../core/sync/sync_version.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
@@ -350,7 +351,7 @@ class TimetableStore extends ChangeNotifier {
     } catch (_) {
       // SharedPreferences updates its memory cache before the platform write.
       // Restore both the cached old value and, where possible, its disk value.
-      await _restorePreference(_persistedRaw);
+      await restorePreference(_preferences, storageKey, _persistedRaw);
       rethrow;
     }
     _persistedRaw = raw;
@@ -439,7 +440,7 @@ class TimetableStore extends ChangeNotifier {
         if (!removed) throw StateError('Could not clear timetable cache');
         validate();
       } catch (_) {
-        await _restorePreference(previous);
+        await restorePreference(_preferences, storageKey, previous);
         rethrow;
       }
       _classes = const [];
@@ -454,28 +455,6 @@ class TimetableStore extends ChangeNotifier {
       loadError = null;
       notifyListeners();
     });
-  }
-
-  Future<void> _restorePreference(Object? value) async {
-    try {
-      switch (value) {
-        case null:
-          await _preferences.remove(storageKey);
-        case String value:
-          await _preferences.setString(storageKey, value);
-        case int value:
-          await _preferences.setInt(storageKey, value);
-        case double value:
-          await _preferences.setDouble(storageKey, value);
-        case bool value:
-          await _preferences.setBool(storageKey, value);
-        case List<String> value:
-          await _preferences.setStringList(storageKey, value);
-      }
-    } catch (_) {
-      // The failed operation still propagates. SharedPreferences restores its
-      // in-memory old value before attempting this best-effort native rollback.
-    }
   }
 
   @override
@@ -606,9 +585,6 @@ class TimetableStore extends ChangeNotifier {
     );
   }
 
-  Future<void> renameActive(String name) =>
-      _rename(name, () => (activeYear, activeSemester));
-
   Future<void> renameTerm(int year, String semester, String name) {
     if (year < 1900 || year > 9999 || semester.trim().isEmpty) {
       throw ArgumentError('Invalid term');
@@ -649,13 +625,6 @@ class TimetableStore extends ChangeNotifier {
   });
   Future<void> remove(String id) =>
       _mutate(() => _classes.where((c) => c.id != id).toList());
-  Future<void> clearActive() => _mutate(
-    () => _classes
-        .where(
-          (c) => c.academicYear != activeYear || c.semester != activeSemester,
-        )
-        .toList(),
-  );
   Future<void> clearTerm(int year, String semester) {
     if (year < 1900 || year > 9999 || semester.trim().isEmpty) {
       throw ArgumentError('Invalid term');
