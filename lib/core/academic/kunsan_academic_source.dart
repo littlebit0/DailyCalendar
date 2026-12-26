@@ -145,11 +145,7 @@ class KunsanAcademicSource implements AcademicSource {
       // Same identity as earlier releases, so imported events keep their IDs.
       final sourceId = '$title:$year-$startMonth-$startDay';
       DateTime date(int y, int m, int d) {
-        final result = DateTime(y, m, d);
-        if (result.year != y || result.month != m || result.day != d) {
-          throw const FormatException('Invalid calendar date');
-        }
-        return result;
+        return academicDate(y, m, d);
       }
 
       final start = date(year, startMonth, startDay);
