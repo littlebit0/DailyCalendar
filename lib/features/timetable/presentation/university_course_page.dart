@@ -13,6 +13,7 @@ import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
 import '../domain/timetable_colors.dart';
 import '../domain/university_course.dart';
+import 'timetable_term_picker.dart';
 
 /// A full-screen host for callers that do not have a timetable preview beside it.
 class UniversityCoursePage extends StatelessWidget {
@@ -22,11 +23,15 @@ class UniversityCoursePage extends StatelessWidget {
     this.loadCatalog = UniversityCatalog.load,
     this.initialCampus,
     this.university = 'smu',
+    this.universityName,
   });
   final Future<List<UniversityDataset>> Function() loadCatalog;
   final TimetableStore store;
   final String? initialCampus;
   final String university;
+
+  /// School name to show. The [university] code itself is never displayed.
+  final String? universityName;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -38,6 +43,7 @@ class UniversityCoursePage extends StatelessWidget {
         loadCatalog: loadCatalog,
         initialCampus: initialCampus,
         university: university,
+        universityName: universityName,
         onAdd: (course, mode) async {
           if (blockedByRequiredUpdateIn(context)) return false;
           await store.save(
@@ -64,6 +70,7 @@ class UniversityCoursePanel extends StatefulWidget {
     this.onPreviewChanged,
     this.initialCampus,
     this.university = 'smu',
+    this.universityName,
   });
   final TimetableStore store;
   final Future<List<UniversityDataset>> Function() loadCatalog;
@@ -71,6 +78,9 @@ class UniversityCoursePanel extends StatefulWidget {
   final ValueChanged<UniversityCourse?>? onPreviewChanged;
   final String? initialCampus;
   final String university;
+
+  /// School name to show. The [university] code itself is never displayed.
+  final String? universityName;
 
   @override
   State<UniversityCoursePanel> createState() => _UniversityCoursePanelState();
@@ -396,6 +406,18 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     _category = null;
   });
 
+  /// The term stays the user's choice: only this tap moves the timetable to it.
+  Widget _latestTermButton((int, String) term) => FilledButton.tonal(
+    key: const ValueKey('course-open-latest-term'),
+    onPressed: () => openTimetableTerm(context, widget.store, term.$1, term.$2),
+    child: Text(
+      context.tr(
+        '{term} 자료 보기',
+        args: {'term': timetableTermLabel(context, term.$1, term.$2)},
+      ),
+    ),
+  );
+
   Widget _catalogView(List<UniversityDataset> catalog) {
     final theme = Theme.of(context);
     final key = (catalog, widget.university, _campus, _year, _semester);
@@ -572,35 +594,12 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            context.tr(switch (widget.university) {
-                              'inje' => '인제대학교',
-                              'hongik' => '홍익대학교',
-                              'wsu' => '우송대학교',
-                              'sunmoon' => '선문대학교',
-                              'dju' => '대전대학교',
-                              'iccu' => '인천가톨릭대학교',
-                              'ewha' => '이화여자대학교',
-                              'eulji' => '을지대학교',
-                              'hansei' => '한세대학교',
-                              'hyupsung' => '협성대학교',
-                              'sungkyul' => '성결대학교',
-                              'sangji' => '상지대학교',
-                              'nambu' => '남부대학교',
-                              'kangnam' => '강남대학교',
-                              'pcu' => '배재대학교',
-                              'dku' => '단국대학교',
-                              'jnu' => '전남대학교',
-                              'smu' => '상명대학교',
-                              'snu' => '서울대학교',
-                              'ajou' => '아주대학교',
-                              'cau' => '중앙대학교',
-                              'sejong' => '세종대학교',
-                              'sku' => '서경대학교',
-                              _ => widget.university,
-                            }),
-                            style: theme.textTheme.labelMedium,
-                          ),
+                          if (widget.universityName case final String name)
+                            Text(
+                              context.tr(name),
+                              key: const ValueKey('course-university'),
+                              style: theme.textTheme.labelMedium,
+                            ),
                           DropdownButton<String>(
                             key: const ValueKey('course-campus'),
                             value: _campus,
@@ -837,7 +836,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                           : '검색 결과가 없어요.',
                     ),
                     action: all.isEmpty
-                        ? null
+                        ? prepared.latestTerm == null
+                              ? null
+                              : _latestTermButton(prepared.latestTerm!)
                         : TextButton(
                             onPressed: () => _changeFilter(() {
                               _search.clear();
@@ -1012,9 +1013,7 @@ class _CourseDetailsState extends State<_CourseDetails>
           if (!course.canAddToTimetable) ...[
             const SizedBox(height: 10),
             Text(
-              context.tr(
-                '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.',
-              ),
+              context.tr('시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.'),
               key: ValueKey('course-schedule-unavailable-${course.sourceId}'),
               style: theme.textTheme.bodySmall,
             ),
@@ -1424,6 +1423,15 @@ class _PreparedCourses {
         .expand((d) => d.courses)
         .where((c) => c.academicYear == year && c.semester == semester)
         .toList();
+    if (all.isEmpty) {
+      final terms = {
+        for (final dataset in catalog)
+          if (dataset.universityId == university && dataset.campus == campus)
+            for (final course in dataset.courses)
+              (course.academicYear, course.semester),
+      }.toList()..sort(compareTermsNewestFirst);
+      latestTerm = terms.firstOrNull;
+    }
     final organizations = <String, CourseOrganization>{
       for (final course in all)
         for (final unit in course.offeringOrganizations)
@@ -1511,6 +1519,9 @@ class _PreparedCourses {
   }
   late final List<UniversityDataset> datasets;
   late final List<UniversityCourse> all;
+
+  /// Latest term this campus publishes, when the chosen term has no courses.
+  (int, String)? latestTerm;
   late final List<String> colleges;
   late List<String> sourceDepartments;
   late List<_OrganizationGroup> organizationGroups;

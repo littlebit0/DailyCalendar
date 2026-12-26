@@ -265,7 +265,7 @@ class AcademicCalendarService extends ChangeNotifier {
       ..enabled = true
       ..owner = _ownerKey(_operationAccount)
       ..year = preview.year
-      ..followCurrentYear = preview.year == _now().year
+      ..followCurrentYear = preview.year >= _now().year
       ..lastAttempt = _now();
     // Exclusions matching this preview are replaced by the user's choice;
     // ones for events absent from the feed are kept.
@@ -305,6 +305,18 @@ class AcademicCalendarService extends ChangeNotifier {
     }
   });
 
+  /// Moves a subscription that follows the calendar on to this year. One
+  /// imported ahead for next year keeps that year until it has passed; older
+  /// versions pinned it there, so any pinned year not yet past follows too.
+  void _followYear(AcademicSubscription subscription) {
+    final year = _now().year;
+    if (subscription.year >= year) {
+      subscription.followCurrentYear = true;
+    } else if (subscription.followCurrentYear) {
+      subscription.year = year;
+    }
+  }
+
   Future<void> refresh(String universityId) => _run((generation) async {
     final source = sources.firstWhere((source) => source.id == universityId);
     final subscription = _subscriptions[universityId]!;
@@ -313,7 +325,7 @@ class AcademicCalendarService extends ChangeNotifier {
     // An explicit refresh adopts an ownerless or signed-out subscription.
     subscription.owner = _ownerKey(_operationAccount);
     subscription.lastAttempt = _now();
-    if (subscription.followCurrentYear) subscription.year = _now().year;
+    _followYear(subscription);
     // Unsaved owner, attempt time or year must not throttle or redirect a
     // later refresh in this session.
     await _saveOrRestore(generation, universityId, before);
@@ -343,7 +355,7 @@ class AcademicCalendarService extends ChangeNotifier {
       final previous = subscription.lastAttempt;
       final now = _now();
       final yearChanged =
-          subscription.followCurrentYear && subscription.year != now.year;
+          subscription.followCurrentYear && subscription.year < now.year;
       // Once per local calendar day; a future timestamp (clock or zone
       // correction) must not suppress refreshes.
       if (!yearChanged &&
