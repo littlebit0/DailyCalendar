@@ -516,6 +516,11 @@
 - 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
 - 아침 브리핑의 켜기·시각은 바꾼 쪽(설정 화면, Drive 복원)이 예약하고, 언어가 바뀐 경우만 리스너가 다시 예약한다.
 
+## #1573 로그아웃 때 알림을 한 번에 취소 — 2026-12-25
+
+- `LocalNotificationService.cancelAllReminders`가 일정·브리핑 알림만 한 번에 지웁니다. iOS·macOS는 `daily/native_notifications`의 `cancelReminders`(식별자가 정수인 것만), Android는 예약 전체와 `daily_reminders` 채널의 표시된 알림입니다. 새 알림 종류를 만들 때 정수 식별자나 이 채널을 쓰면 로그아웃 때 함께 지워집니다.
+- 남은 정리는 `_DeviceCleanupRetry`가 어느 화면에서든 `resumeCleanup()`으로 이어 갑니다. 취소 경로는 `_prepare()`만 부르고 권한을 묻지 않습니다.
+
 ## #694 Day sheet long-drag dismiss — 2026-11-05
 
 - Changed (shared Dart, iOS/Android only): the day sheet in
@@ -640,6 +645,11 @@
   unchanged. Decided 2026-10-25 instead of changing 1st-tier adapter IDs.
 - Dart-only; no native counterpart. Mac/iPhone: not device-verified.
 
+## #1453 검색 중 순서를 바꾸면 놓은 자리에 저장 — 2026-12-25
+
+- 목록에 놓은 위치(index)는 검색으로 걸러진 줄을 세요. `_calendarDropRangeEvents`가 현재 검색어로 같은 목록을 만들어야 맞아요. 숨은 일정은 전에 저장된 순서에 있을 때만 자리를 지키고, 새로 순서를 만들지는 않아요(#860).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #1457 방학·개강 전에도 수업이 있는 주 열기 — 2026-12-25
 
 - 시간표는 처음 열 때, 학기·기간이 바뀔 때, 강좌를 추가한 뒤에 `_alignWeek`로 학기 안의 가까운 주를 열어요. 기간이 없으면 오늘과 가장 가까운 날짜별 수업의 주예요. 사용자가 옮긴 주는 그대로 둬요.
@@ -658,6 +668,11 @@
   are recorded in README `대학 지원 계획`. 1st-tier calendar/timetable work starts from
   this state; the 2026-10-12 suspension handoff numbers no longer describe the app.
 - Shared Flutter change: Mac/iPhone test apps need the same update; no native code changed.
+
+## #1454 옆 목록에서 머물러도 달력이 넘어가지 않게 함 — 2026-12-25
+
+- 끌기 중 달력 넘기기의 좌우 끝은 페이지가 아니라 달력 영역(`_calendarDragSurfaceKey`) 기준이고, 옆 목록 안에서는 넘기기를 취소해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## High-effort issues #98 / #173 / #174 / #176 / #177 / #188 / #111 — 2026-10-17
 
