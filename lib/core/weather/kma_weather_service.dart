@@ -65,9 +65,20 @@ class KmaWeatherService {
 }
 
 abstract class WeatherLocation {
+  /// The device position, or null when only the user can fix it: the
+  /// permission is missing or location is turned off. A failure that may pass
+  /// by itself (time out, a position that is too vague) throws, so the caller
+  /// keeps what it has and asks again soon (#1438).
   Future<({double latitude, double longitude})?> current({
     required bool requestPermission,
   });
+}
+
+/// Throws when a position is too vague to choose a forecast region.
+void checkWeatherLocationAccuracy(double accuracy) {
+  if (!accuracy.isFinite || accuracy > 30000) {
+    throw const FormatException('Location too vague for a forecast region');
+  }
 }
 
 class DeviceWeatherLocation implements WeatherLocation {
@@ -87,13 +98,20 @@ class DeviceWeatherLocation implements WeatherLocation {
         permission != LocationPermission.always) {
       return null;
     }
-    final position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.low,
-        timeLimit: Duration(seconds: 15),
-      ),
-    );
-    if (!position.accuracy.isFinite || position.accuracy > 30000) return null;
+    final Position position;
+    try {
+      position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.low,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+    } on LocationServiceDisabledException {
+      return null;
+    } on PermissionDeniedException {
+      return null;
+    }
+    checkWeatherLocationAccuracy(position.accuracy);
     return (latitude: position.latitude, longitude: position.longitude);
   }
 }

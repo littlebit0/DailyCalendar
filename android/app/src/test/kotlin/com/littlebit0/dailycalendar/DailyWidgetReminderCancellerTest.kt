@@ -79,4 +79,32 @@ class DailyWidgetReminderCancellerTest {
         context.getSharedPreferences("daily_android_widgets", Context.MODE_PRIVATE).edit().clear().commit()
         assertEquals(emptySet<Int>(), DailyWidgetReminderCanceller.cancel(context, "single", null))
     }
+
+    /** #1351: without the app running, the widget also cancels the event's system alarms. */
+    @Test fun completionCancelsOnlyThatEventsAlarms() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val store = context.getSharedPreferences("daily_event_alarms", Context.MODE_PRIVATE)
+        store.edit().clear().commit()
+        // Nothing is listed in the snapshot's pendingReminders.
+        DailyAndroidWidgetStore.updateSnapshot(context, mapOf(
+            "generatedAt" to 1L, "themeMode" to "light", "monthDays" to emptyList<Any>(),
+            "todayEvents" to listOf(mapOf("id" to "one", "title" to "One", "completed" to false)),
+            "ddays" to emptyList<Any>(),
+        ))
+        val now = System.currentTimeMillis()
+        val done = listOf(60_000L, 120_000L).map { DailyAlarm("one", "One", "", now + it, 10) }
+        val other = DailyAlarm("two", "Two", "", now + 60_000, 10)
+        val snoozed = DailyAlarm("three", "Three", "", now + 60_000, 10, now - 60_000)
+        (done + other + snoozed).forEach { DailyAlarmScheduler.schedule(context, it) }
+
+        DailyWidgetActionReceiver().onReceive(context, DailyWidgetActionReceiver.toggleFillInIntent("one", false))
+        assertEquals(2, DailyAlarmScheduler.alarms(context, "one").size)
+
+        DailyWidgetActionReceiver().onReceive(context, DailyWidgetActionReceiver.toggleFillInIntent("one", true))
+
+        assertEquals(emptyList<DailyAlarm>(), DailyAlarmScheduler.alarms(context, "one"))
+        assertEquals(other, DailyAlarmScheduler.read(context, other.id))
+        assertEquals(snoozed, DailyAlarmScheduler.read(context, snoozed.id))
+        assertEquals(2, org.robolectric.Shadows.shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.size)
+    }
 }

@@ -412,6 +412,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                           onTap: _dismissInput,
                           key: ValueKey(_selectedCategory?.id),
                           initialValue: _selectedCategory,
+                          isExpanded: true,
                           decoration: InputDecoration(
                             labelText: context.tr('분류'),
                             errorText: _selectedCategory == null
@@ -434,10 +435,13 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                                         ),
                                       ),
                                       const SizedBox(width: 8),
-                                      Text(
-                                        context.l10n.categoryName(
-                                          id: category.id,
-                                          label: category.label,
+                                      Expanded(
+                                        child: Text(
+                                          context.l10n.categoryName(
+                                            id: category.id,
+                                            label: category.label,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     ],
@@ -891,11 +895,12 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
 
   Future<void> _pickRecurrenceUntil() async {
     _dismissInput();
+    final initial = _recurrenceUntil ?? _endDate;
     final picked = await showDatePicker(
       context: context,
       firstDate: _startDate,
-      lastDate: DateTime(2100),
-      initialDate: _recurrenceUntil ?? _endDate,
+      lastDate: _lastPickerDate(initial),
+      initialDate: initial,
     );
     if (picked != null) {
       _clearValidation();
@@ -983,8 +988,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _dismissInput();
     final picked = await showDatePicker(
       context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: _firstPickerDate(_startDate),
+      lastDate: _lastPickerDate(_startDate),
       initialDate: _startDate,
     );
     if (picked != null) {
@@ -1004,11 +1009,12 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
 
   Future<void> _pickEndDate() async {
     _dismissInput();
+    final initial = _endDate.isBefore(_startDate) ? _startDate : _endDate;
     final picked = await showDatePicker(
       context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      initialDate: _endDate.isBefore(_startDate) ? _startDate : _endDate,
+      firstDate: _firstPickerDate(initial),
+      lastDate: _lastPickerDate(initial),
+      initialDate: initial,
     );
     if (picked != null) {
       _clearValidation();
@@ -1482,13 +1488,24 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     }
   }
 
+  /// The timetable's range, widened so a stored date outside it still opens.
+  DateTime _firstPickerDate(DateTime initial) {
+    final first = DateTime(1900);
+    return initial.isBefore(first) ? initial : first;
+  }
+
+  DateTime _lastPickerDate(DateTime initial) {
+    final last = DateTime(2100);
+    return initial.isAfter(last) ? initial : last;
+  }
+
   Future<void> _pickAlarmCustomAt() async {
     _dismissInput();
     final initial = _alarmFireTimes.first;
     final date = await showDatePicker(
       context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: _firstPickerDate(initial),
+      lastDate: _lastPickerDate(initial),
       initialDate: initial,
     );
     if (date == null || !mounted) return;
@@ -1565,8 +1582,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   EventCategory? get _selectedCategory =>
       _category == null ? null : _resolveCategory(_category!);
 
+  /// The holiday category is locked to holidays, so no event is put into it.
   List<EventCategory> get _usableCategories {
     final categories = (widget.loadCategories?.call() ?? widget.categories)
+        .where((category) => !category.locked)
         .toList();
     return categories.isEmpty ? const [EventCategory.basic] : categories;
   }
@@ -1696,52 +1715,85 @@ Future<int?> _showNumberDialog({
   required String label,
   required int initialValue,
   required int minValue,
-}) async {
-  final controller = TextEditingController(text: '$initialValue');
-  String? errorText;
-  final result = await showDialog<int>(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        void submit() {
-          final value = int.tryParse(controller.text.trim());
-          if (value == null || value < minValue) {
-            setState(() {
-              errorText = minValue == 0
-                  ? context.tr('0 이상의 숫자를 입력해 주세요.')
-                  : context.tr(
-                      '{count} 이상의 숫자를 입력해 주세요.',
-                      args: {'count': minValue},
-                    );
-            });
-            return;
-          }
-          Navigator.of(context).pop(value);
-        }
+}) => showDialog<int>(
+  context: context,
+  builder: (_) => _NumberDialog(
+    title: title,
+    label: label,
+    initialValue: initialValue,
+    minValue: minValue,
+  ),
+);
 
-        return AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: controller,
-            autofocus: false,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(labelText: label, errorText: errorText),
-            onSubmitted: (_) => submit(),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.tr('취소')),
-            ),
-            FilledButton(onPressed: submit, child: Text(context.tr('적용'))),
-          ],
-        );
-      },
-    ),
+/// Owns its controller: the field keeps rebuilding while the route animates
+/// out, after showDialog has already returned the result.
+class _NumberDialog extends StatefulWidget {
+  const _NumberDialog({
+    required this.title,
+    required this.label,
+    required this.initialValue,
+    required this.minValue,
+  });
+
+  final String title;
+  final String label;
+  final int initialValue;
+  final int minValue;
+
+  @override
+  State<_NumberDialog> createState() => _NumberDialogState();
+}
+
+class _NumberDialogState extends State<_NumberDialog> {
+  late final _controller = TextEditingController(
+    text: '${widget.initialValue}',
   );
-  controller.dispose();
-  return result;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = int.tryParse(_controller.text.trim());
+    if (value == null || value < widget.minValue) {
+      setState(() {
+        _errorText = widget.minValue == 0
+            ? context.tr('0 이상의 숫자를 입력해 주세요.')
+            : context.tr(
+                '{count} 이상의 숫자를 입력해 주세요.',
+                args: {'count': widget.minValue},
+              );
+      });
+      return;
+    }
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _controller,
+      autofocus: false,
+      keyboardType: TextInputType.number,
+      textInputAction: TextInputAction.done,
+      decoration: InputDecoration(
+        labelText: widget.label,
+        errorText: _errorText,
+      ),
+      onSubmitted: (_) => _submit(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(context.tr('취소')),
+      ),
+      FilledButton(onPressed: _submit, child: Text(context.tr('적용'))),
+    ],
+  );
 }
 
 /// A template that cannot be applied as-is; [message] is a translation key.

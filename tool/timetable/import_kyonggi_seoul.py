@@ -42,6 +42,10 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'assets/timetable/kyonggi-seoul-2026-2.json')
@@ -258,8 +262,7 @@ def main(src):
         'sourceRowCount': len(rows), 'courseScheduleStatusCounts': counts, 'sourceHashes': hashes,
         'courses': courses,
     }
-    with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n')
+    write_asset(OUT, data)
     print(len(courses), counts, 'skipped groups:', skipped_groups)
 
 

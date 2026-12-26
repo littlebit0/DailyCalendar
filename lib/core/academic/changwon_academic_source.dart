@@ -69,11 +69,7 @@ class ChangwonAcademicSource implements AcademicSource {
       if (match == null) throw const FormatException('Invalid Changwon date');
       final y = int.parse(match[1]!), m = int.parse(match[2]!);
       final d = int.parse(match[3]!);
-      final result = DateTime(y, m, d);
-      if (result.year != y || result.month != m || result.day != d) {
-        throw const FormatException('Invalid Changwon date');
-      }
-      return result;
+      return academicDate(y, m, d);
     }
 
     final events = <String, AcademicEvent>{};
