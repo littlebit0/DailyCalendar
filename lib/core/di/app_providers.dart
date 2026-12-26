@@ -72,6 +72,12 @@ final requiredUpdateVersionProvider = Provider<ValueListenable<String?>>(
   (ref) => ValueNotifier<String?>(null),
 );
 
+/// The newer version that installs itself once the app exits, or null. Only an
+/// installed Windows build ever sets it.
+final preparedUpdateVersionProvider = Provider<ValueListenable<String?>>(
+  (ref) => ValueNotifier<String?>(null),
+);
+
 /// Drives the periodic release check; null when update enforcement is off.
 final updateRequirementControllerProvider =
     Provider<UpdateRequirementController?>((ref) => null);
@@ -123,6 +129,20 @@ final visibleEventRepositoryProvider = Provider<EventRepository>((ref) {
   );
 });
 
+/// Categories that events still use but the category list no longer has.
+final unlistedCategoriesProvider =
+    StreamProvider.autoDispose<List<EventCategory>>((ref) {
+      final listed = ref.watch(
+        appSettingsProvider.select((settings) => settings.categories),
+      );
+      final repository = ref.watch(eventRepositoryProvider);
+      if (repository is! CategoryValueStore) return Stream.value(const []);
+      final commands = ref.watch(eventCommandServiceProvider);
+      return (repository as CategoryValueStore).watchCategoryValues().asyncMap(
+        (stored) => commands.unlistedCategories(stored, listed),
+      );
+    });
+
 final lmsPresentationStateProvider = Provider<LmsPresentationState>((ref) {
   final repository = ref.watch(settingsRepositoryProvider);
   return LmsPresentationState(
@@ -167,12 +187,15 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
   );
 });
 
+/// The app language now, for text made outside a widget.
+Locale _appLocale(Ref ref) => resolvedLocaleForLanguage(
+  ref.read(settingsRepositoryProvider).load().language,
+  PlatformDispatcher.instance.locale,
+);
+
 final alarmServiceProvider = Provider<AlarmService>((ref) {
   return NativeAlarmService(
-    localeTag: () => resolvedLocaleForLanguage(
-      ref.read(settingsRepositoryProvider).load().language,
-      PlatformDispatcher.instance.locale,
-    ).toLanguageTag(),
+    localeTag: () => _appLocale(ref).toLanguageTag(),
     onAlarmScheduled: (event) async {
       final service = ref.read(notificationServiceProvider);
       if (service is RecoverableNotificationService) {
@@ -240,6 +263,7 @@ final todoDatabaseMigrationServiceProvider =
         backupMigratedEvents: syncService.syncPendingChangesNow,
         legacyShowOvernightOnFollowingDays:
             settingsRepository.legacyShowOvernightOnFollowingDays,
+        onNoEvents: settingsRepository.clearDriveChangePageToken,
       );
       ref.onDispose(service.dispose);
       return service;
@@ -271,9 +295,11 @@ final eventCommandServiceProvider = Provider<EventCommandService>((ref) {
 });
 
 final calendarImportServiceProvider = Provider<CalendarImportService>((ref) {
+  String tr(String korean) => AppLocalizations(_appLocale(ref)).text(korean);
   return CalendarImportService(
-    nativeSource: NativeCalendarSource(),
+    nativeSource: NativeCalendarSource(tr: tr),
     googleSource: GoogleCalendarSource(
+      tr: tr,
       authService: ref.watch(googleDriveAuthServiceProvider),
     ),
     eventRepository: ref.watch(eventRepositoryProvider),
@@ -423,6 +449,14 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             final lms = ref.read(lmsControllerProvider);
             return [...events.where(lms.isEventVisible), ...holidays]
               ..sort((a, b) => a.startAt.compareTo(b.startAt));
+          })
+          .handleError((Object error, StackTrace stackTrace) {
+            // The kind only: the text may quote event contents.
+            debugPrint(
+              'Calendar events could not be read: ${error.runtimeType} '
+              '(${categorizeAnalyticsError(error).name})',
+            );
+            Error.throwWithStackTrace(error, stackTrace);
           });
     });
 

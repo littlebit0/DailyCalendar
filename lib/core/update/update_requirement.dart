@@ -113,13 +113,17 @@ class UpdateRequirementController {
       if (required == null &&
           checkedMs != null &&
           now.difference(DateTime.fromMillisecondsSinceEpoch(checkedMs)) <
-              interval) {
+              interval &&
+          // A clock that ran ahead leaves a time in the future; ignore it, or
+          // the check would wait until that date (#1508).
+          checkedMs <= now.millisecondsSinceEpoch) {
         return;
       }
       // A failed lookup is retried on the next timer tick or resume, not in a loop.
       final attempt = _lastAttempt;
       if (attempt != null &&
-          now.difference(attempt) < const Duration(minutes: 5)) {
+          now.difference(attempt) < const Duration(minutes: 5) &&
+          !attempt.isAfter(now)) {
         return;
       }
       _lastAttempt = now;

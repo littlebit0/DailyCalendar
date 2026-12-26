@@ -34,16 +34,22 @@ void main() {
         }
         // 2026-11-23: the official 2026-2 department timetable's period
         // table (0교시 08:00, 1~9교시 60분, 10교시 18:00~18:45) applies to
-        // every listed period; rows without a published time stay held.
+        // every listed period; rows without a published time are addable without one.
         if (c['scheduleStatus'] == 'scheduled') {
           expect(c['schedules'], isNotEmpty);
           expect(education.containsKey('holdReason'), false);
           continue;
         }
-        expect(c['scheduleStatus'], 'unrecognized');
+        expect(c['scheduleStatus'], 'unscheduled');
         expect(c['schedules'], isEmpty);
         final reason = education['holdReason'] as String;
         reasons[reason] = (reasons[reason] ?? 0) + 1;
+        if (reason.contains('미등록')) {
+          expect([
+            c['remarks'],
+            ...?(c['departmentRemarks'] as Map?)?.values,
+          ], contains(contains('계획서가 등록되지 않아 시각을 확인하지 못했습니다')));
+        }
       }
       expect(rows, hasLength(1838));
       expect(reasons, {
@@ -60,7 +66,7 @@ void main() {
       expect(writing.meetings.single.originalStartMinute, 11 * 60);
       expect(writing.meetings.single.originalEndMinute, 14 * 60);
       expect(writing.meetings.single.classroom, 'D동325');
-      // Search is open; courses without a published time stay unaddable.
+      // Search is open; courses without a published time have no meeting.
       expect(UniversitySupportPolicy.timetableAvailable('inje'), true);
     },
   );

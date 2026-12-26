@@ -27,9 +27,9 @@ void main() {
     }
     expect(status, {
       'scheduled': 1873,
-      'unscheduled': 442,
-      // 시각 원문 없음 16, 자정을 넘는 15교시 3.
-      'unrecognized': 19,
+      'unscheduled': 458,
+      // 자정을 넘는 15교시.
+      'unrecognized': 3,
     });
     expect(
       UniversitySupportPolicy.timetableAvailable('suwon'),
@@ -84,6 +84,6 @@ void main() {
         expect(b['endMinute'], 570 + periods.last * 60);
       }
     }
-    expect(meetings, 28447);
+    expect(meetings, 28539);
   });
 }

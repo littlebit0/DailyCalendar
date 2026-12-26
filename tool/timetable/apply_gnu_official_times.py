@@ -36,6 +36,10 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 CAMPUSES = ['gajwa', 'chilam', 'tongyeong', 'changwon', 'naedong', 'unknown']
 DAYS = '월화수목금토일'
@@ -217,8 +221,7 @@ def main():
             'identityConflictLatestSource': NOTICE_URL,
             'identityConflictCurriculum': 'https://www.gnu.ac.kr/industry/cm/cntnts/cntntsView.do?cntntsId=3443&mi=6229',
         }
-        out = json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ('\n' if text.endswith('\n') else '')
-        path.write_text(out, encoding='utf-8')
+        write_asset(path, data)
     print(json.dumps(stats, ensure_ascii=False, indent=1))
 
 
