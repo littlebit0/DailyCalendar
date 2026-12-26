@@ -51,7 +51,8 @@ later in this document remain the historical 3.5.0 results.
   the new one replaces all of it (#1347). The deletion keeps the end and the
   excluded days, and is merged like a series that still exists. So a later change
   of the old series on another device does not bring it back, and '이 일정만' on
-  that same occurrence brings back the later ones. An ordinary deletion does not
+  that same occurrence brings back the later ones. The same goes for a series whose
+  last occurrences were completed, moved or deleted one by one (#1501). An ordinary deletion does not
   end the series; a later change still undoes it.
 - The later version wins as a whole when no agreed schedule is known (before the
   first sync after the update, or after switching accounts), when both sides
@@ -240,7 +241,7 @@ do not establish live Google Drive or cross-device acceptance.
 
 - Never purge an undeleted event just because it is in the past.
 - Compact only user-deleted events after their last planned date has passed.
-  A series that '이후 일정' ended before its first occurrence stays whole (#1347).
+  A series that ran out of occurrences stays whole (#1347, #1501).
   Multi-day events use their exclusive end bound; finite recurrence respects its
   count/until limit. An unbounded recurrence remains a full deletion tombstone.
   Excluded final occurrences may conservatively delay cleanup, never advance it.

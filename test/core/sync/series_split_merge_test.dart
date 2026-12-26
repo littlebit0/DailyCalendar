@@ -412,6 +412,111 @@ void main() {
     );
   });
 
+  group('the part that was left is used up (#1501)', () {
+    final rest = ['16 회의', '21 회의', '28 회의'];
+    final uses = <String, (Future<void> Function(), List<String>)>{
+      'completes': (() => b.complete('series', day(7)), ['7 회의*']),
+      'moves': (
+        () => move(b, 7, 8, scope: RecurringMoveScope.onlyThis),
+        ['8 회의'],
+      ),
+      'deletes': (() => b.deleteOnly('series', day(7)), []),
+    };
+    for (final MapEntry(key: verb, value: (use, left)) in uses.entries) {
+      scenario("B '이후 일정' and $verb the 7th, then A '이 일정만'", () async {
+        await move(b, 14, 15);
+        await use();
+        await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      }, [...left, ...rest]);
+      scenario(
+        "A '이 일정만', then B '이후 일정' and $verb the 7th",
+        () async {
+          await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+          await move(b, 14, 15);
+          await use();
+        },
+        [...left, '15 회의', '22 회의', '29 회의'],
+      );
+      scenario(
+        "B '이후 일정' and $verb the 7th, then A edits the memo",
+        () async {
+          await move(b, 14, 15);
+          await use();
+          await memo(a);
+        },
+        [...left, '15 회의', '22 회의', '29 회의'],
+      );
+    }
+
+    for (final MapEntry(key: order, value: sync) in orders.entries) {
+      for (final extended in [false, true]) {
+        test('B completes a series to the end, then A edits it, '
+            'extended: $extended, $order', () async {
+          await a.endAfter('series', day(14));
+          await settle([a, b]);
+          await b.complete('series', day(7));
+          await b.complete('series', day(14));
+          extended ? await a.endAfter('series', day(21)) : await memo(a);
+          await sync();
+          await expectSettled(
+            [a, b],
+            month,
+            ['7 회의*', '14 회의*', if (extended) '21 회의'],
+          );
+        });
+      }
+    }
+
+    for (final (name, start, rule, expected) in [
+      ('to another day', day(8), null, ['7 회의*', '14 회의*']),
+      (
+        'to another day and longer',
+        day(8),
+        day(22),
+        ['7 회의*', '14 회의*', '22 회의'],
+      ),
+    ]) {
+      for (final completesLast in [false, true]) {
+        for (final MapEntry(key: order, value: sync) in orders.entries) {
+          test('B completes a series to the end, A moves it $name, '
+              'B last: $completesLast, $order', () async {
+            await a.endAfter('series', day(14));
+            await settle([a, b]);
+            Future<void> complete() async {
+              await b.complete('series', day(7));
+              await b.complete('series', day(14));
+            }
+
+            Future<void> moveAll() async {
+              final base = await a.event('series');
+              await a.commands.save(
+                base.copyWith(
+                  startAt: start,
+                  endAt: start.add(const Duration(hours: 1)),
+                  recurrence: base.recurrence.copyWith(until: rule ?? day(15)),
+                ),
+              );
+            }
+
+            for (final act
+                in completesLast ? [moveAll, complete] : [complete, moveAll]) {
+              await act();
+            }
+            await sync();
+            await expectSettled([a, b], month, expected);
+          });
+        }
+      }
+    }
+
+    test('deleting all that was left is an ordinary deletion', () async {
+      await move(b, 14, 15);
+      await b.commands.delete('series');
+      await settle([a, b]);
+      await expectSettled([a, b], month, ['15 회의', '22 회의', '29 회의']);
+    });
+  });
+
   group("'이후 일정' that no longer repeats", () {
     final detached = recurrenceMoveEventId('series', day(14));
 
