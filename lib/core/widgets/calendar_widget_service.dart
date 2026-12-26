@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../alarms/alarm_service.dart';
 import '../calendar/calendar_event_movement.dart';
+import '../calendar/calendar_period_label.dart';
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_repository.dart';
@@ -202,16 +203,23 @@ class CalendarWidgetService {
   Future<void> _refreshOnce({DateTime? now}) async {
     final current = now ?? DateTime.now();
     final settings = _settingsRepository.load();
-    final monthStart = DateTime(current.year, current.month);
-    final leadingDays = settings.weekStartsOnMonday
-        ? monthStart.weekday - DateTime.monday
-        : monthStart.weekday % DateTime.daysPerWeek;
-    final gridStart = calendarDayAfter(monthStart, -leadingDays);
+    final gridStart = CalendarWidgetSnapshotBuilder.monthGridStart(
+      DateTime(current.year, current.month),
+      settings,
+    );
     final gridEnd = calendarDayAfter(gridStart, 42);
+    final nextGridStart = CalendarWidgetSnapshotBuilder.monthGridStart(
+      DateTime(current.year, current.month + 1),
+      settings,
+    );
 
     final results = await Future.wait([
       _eventRepository.eventsInRange(gridStart, gridEnd),
       _eventRepository.allEventsForSync(),
+      _eventRepository.eventsInRange(
+        nextGridStart,
+        calendarDayAfter(nextGridStart, 42),
+      ),
     ]);
     final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: current,
@@ -221,6 +229,9 @@ class CalendarWidgetService {
           .where((event) => _isEventVisible?.call(event) ?? true)
           .toList(),
       allEvents: results[1]
+          .where((event) => _isEventVisible?.call(event) ?? true)
+          .toList(),
+      nextMonthEvents: results[2]
           .where((event) => _isEventVisible?.call(event) ?? true)
           .toList(),
     );
@@ -262,12 +273,23 @@ class CalendarWidgetService {
 class CalendarWidgetSnapshotBuilder {
   const CalendarWidgetSnapshotBuilder._();
 
+  /// First day of the six-week grid that shows the month starting at [month].
+  static DateTime monthGridStart(DateTime month, AppSettings settings) =>
+      calendarDayAfter(
+        month,
+        settings.weekStartsOnMonday
+            ? DateTime.monday - month.weekday
+            : -(month.weekday % DateTime.daysPerWeek),
+      );
+
+  /// [nextMonthEvents] are the events in the grid of the month after [now].
   static Map<String, Object?> build({
     required DateTime now,
     required AppSettings settings,
     required DateTime gridStart,
     required List<CalendarEvent> monthEvents,
     required List<CalendarEvent> allEvents,
+    List<CalendarEvent>? nextMonthEvents,
   }) {
     final today = _dateOnly(now);
     final locale = resolvedLocaleForLanguage(
@@ -392,6 +414,36 @@ class CalendarWidgetSnapshotBuilder {
           .toList(growable: false);
     }
 
+    List<Map<String, Object?>> monthDaysOf(
+      DateTime month,
+      DateTime start,
+      Map<String, List<CalendarEvent>> eventsByDay,
+    ) => List.generate(42, (index) {
+      final date = calendarDayAfter(start, index);
+      final events = eventsByDay[_dateKey(date)] ?? const [];
+      return {
+        'date': _dateKey(date),
+        'day': date.day,
+        'inMonth': date.year == month.year && date.month == month.month,
+        'isToday': _dateOnly(date) == today,
+        'eventCount': events.length,
+        'events': events
+            .map(
+              (event) => {
+                'id': event.occurrenceId ?? event.id,
+                'eventId': event.id,
+                'title': l10n.eventTitle(event.title, holiday: event.holiday),
+                'color': event.colorValue,
+                'completed': event.completed,
+              },
+            )
+            .toList(growable: false),
+      };
+    });
+
+    final nextMonth = DateTime(now.year, now.month + 1);
+    final nextGridStart = monthGridStart(nextMonth, settings);
+
     return {
       'generatedAt': now.millisecondsSinceEpoch,
       // The UTC offset the day buckets were built with. A widget that finds the
@@ -416,7 +468,7 @@ class CalendarWidgetSnapshotBuilder {
           'weekTitle': weekTitleFor(day),
           'todayEvents': dayEvents
               .take(8)
-              .map((event) => _eventJson(event, l10n))
+              .map((event) => _eventJson(event, l10n, settings))
               .toList(growable: false),
           'todayRemainingCount': dayEvents.length > 8
               ? dayEvents.length - 8
@@ -425,33 +477,29 @@ class CalendarWidgetSnapshotBuilder {
         };
       }),
       'weekStartsOnMonday': settings.weekStartsOnMonday,
-      'monthDays': List.generate(42, (index) {
-        final date = calendarDayAfter(gridStart, index);
-        final dayStart = _dateOnly(date);
-        final events = monthEventsByDay[_dateKey(dayStart)] ?? const [];
-        return {
-          'date': _dateKey(date),
-          'day': date.day,
-          'inMonth': date.year == now.year && date.month == now.month,
-          'isToday': dayStart == today,
-          'eventCount': events.length,
-          'events': events
-              .map(
-                (event) => {
-                  'id': event.occurrenceId ?? event.id,
-                  'eventId': event.id,
-                  'title': l10n.eventTitle(event.title, holiday: event.holiday),
-                  'color': event.colorValue,
-                  'completed': event.completed,
-                },
-              )
-              .toList(growable: false),
-        };
-      }),
+      'monthDays': monthDaysOf(now, gridStart, monthEventsByDay),
+      // Replaces monthTitle and monthDays once the device date reaches that
+      // month, so a widget does not keep last month's calendar (#1422).
+      if (nextMonthEvents != null)
+        'nextMonth': {
+          'month': _dateKey(nextMonth).substring(0, 7),
+          'monthTitle': DateFormat.yMMMM(localeName).format(nextMonth),
+          'monthDays': monthDaysOf(
+            nextMonth,
+            nextGridStart,
+            _eventsByDay(
+              nextMonthEvents
+                  .where((event) => _isVisible(event, settings))
+                  .toList(growable: false),
+              nextGridStart,
+              calendarDayAfter(nextGridStart, 42),
+            ),
+          ),
+        },
       'todayTitle': DateFormat.MMMd(localeName).format(now),
       'todayEvents': todayEvents
           .take(8)
-          .map((event) => _eventJson(event, l10n))
+          .map((event) => _eventJson(event, l10n, settings))
           .toList(growable: false),
       'todayRemainingCount': todayEvents.length > 8
           ? todayEvents.length - 8
@@ -468,7 +516,7 @@ class CalendarWidgetSnapshotBuilder {
               }))
               .map(
                 (event) => {
-                  ..._eventJson(event, l10n),
+                  ..._eventJson(event, l10n, settings),
                   // Midnight after the last day the app shows the event on
                   // (#1421).
                   'displayEndAt': calendarDayAfter(
@@ -541,6 +589,7 @@ class CalendarWidgetSnapshotBuilder {
   static Map<String, Object?> _eventJson(
     CalendarEvent event,
     AppLocalizations localizations,
+    AppSettings settings,
   ) {
     return {
       'id': event.occurrenceId ?? event.id,
@@ -548,7 +597,11 @@ class CalendarWidgetSnapshotBuilder {
       'title': localizations.eventTitle(event.title, holiday: event.holiday),
       'timeLabel': event.allDay
           ? localizations.text('종일')
-          : '${_two(event.startAt.hour)}:${_two(event.startAt.minute)}',
+          : calendarTimeLabel(
+              event.startAt,
+              locale: localizations.locale.toLanguageTag(),
+              use24HourTime: settings.use24HourTime,
+            ),
       'color': event.colorValue,
       'startAt': event.startAt.millisecondsSinceEpoch,
       'endAt': event.endAt.millisecondsSinceEpoch,

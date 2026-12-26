@@ -202,17 +202,23 @@ private final class DailySiriLogsBridge {
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "listLogs":
-        result(DailySiriLogStore.load().map { record in
-          [
-            "id": record.id,
-            "occurredAt": Int64(record.occurredAt.timeIntervalSince1970 * 1000),
-            "action": record.action,
-            "summary": record.summary,
-            "result": record.result,
-            "success": record.success,
-            "details": record.details ?? [:],
-          ] as [String: Any]
-        })
+        do {
+          result(
+            try DailySiriLogStore.load().map { record in
+              [
+                "id": record.id,
+                "occurredAt": Int64(record.occurredAt.timeIntervalSince1970 * 1000),
+                "action": record.action,
+                "summary": record.summary,
+                "result": record.result,
+                "success": record.success,
+                "details": record.details ?? [:],
+              ] as [String: Any]
+            })
+        } catch {
+          result(
+            FlutterError(code: "siri_log_read_failed", message: nil, details: nil))
+        }
       case "clearLogs":
         do {
           try DailySiriLogStore.clear()
@@ -405,6 +411,8 @@ private final class DailyCalendarImport {
       if let url = event.url?.absoluteString { value["url"] = url }
       if let rule = event.recurrenceRules?.first, let rrule = recurrenceValue(rule) {
         value["recurrenceRule"] = rrule
+        // The rule's weekdays are dates of the event's own zone.
+        if !event.isAllDay, let zone = event.timeZone { value["timeZone"] = zone.identifier }
       }
       let reminderMinutes = Set((event.alarms ?? []).compactMap { alarm -> Int? in
         let secondsBefore: TimeInterval

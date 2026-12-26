@@ -257,13 +257,19 @@ private enum DailyWidgetTodoActionStore {
       if key == "todayEvents" { sortCompletedLast(&events) }
       snapshot[key] = events
     }
-    if var days = snapshot["monthDays"] as? [[String: Any]] {
+    func updateMonthDays(_ month: inout [String: Any]) {
+      guard var days = month["monthDays"] as? [[String: Any]] else { return }
       for index in days.indices {
         guard var events = days[index]["events"] as? [[String: Any]] else { continue }
         update(&events, eventId: eventId, completed: completed, occurrenceId: occurrenceId)
         days[index]["events"] = events
       }
-      snapshot["monthDays"] = days
+      month["monthDays"] = days
+    }
+    updateMonthDays(&snapshot)
+    if var nextMonth = snapshot["nextMonth"] as? [String: Any] {
+      updateMonthDays(&nextMonth)
+      snapshot["nextMonth"] = nextMonth
     }
     if var views = snapshot["dailyViews"] as? [[String: Any]] {
       for index in views.indices {
@@ -671,7 +677,16 @@ enum DailyWidgetDateRollover {
     rolled["todayRemainingCount"] = view["todayRemainingCount"] ?? 0
     rolled["ddays"] = view["ddays"] ?? []
     rolled["snapshotDate"] = today
-    if var days = stored["monthDays"] as? [[String: Any]] {
+    if snapshotDate.prefix(7) != today.prefix(7) {
+      if let next = stored["nextMonth"] as? [String: Any], (next["month"] as? String) == String(today.prefix(7)) {
+        rolled["monthTitle"] = next["monthTitle"]
+        rolled["monthDays"] = next["monthDays"]
+      } else {
+        // The stored month is over and the new one is not cached (#1422).
+        rolled["monthNeedsRefresh"] = true
+      }
+    }
+    if var days = rolled["monthDays"] as? [[String: Any]] {
       for index in days.indices {
         days[index]["isToday"] = (days[index]["date"] as? String) == today
       }
@@ -720,6 +735,8 @@ struct DailyWidgetSnapshot: Codable {
   var snapshotDate: String? = nil
   /// Set on the placeholder shown when the cached data cannot cover today.
   var needsRefresh: Bool? = nil
+  /// Set by the rollover when only the month calendar is out of date.
+  var monthNeedsRefresh: Bool? = nil
   /// The app language the snapshot was written in; absent on older snapshots.
   var localeTag: String? = nil
 
@@ -950,7 +967,9 @@ struct DailyTodayWidgetView: View {
             Text(event.timeLabel)
               .font(.caption)
               .foregroundStyle(Color.dailySecondary)
-              .frame(width: 38, alignment: .leading)
+              .lineLimit(1)
+              .fixedSize()
+              .frame(minWidth: 38, alignment: .leading)
             Text(event.title)
               .font(.subheadline)
               .dailyTodoCompletion(
@@ -1054,7 +1073,9 @@ struct DailyLockScreenTodayView: View {
               DailyTodoToggle(event: event, text: entry.snapshot.text)
               Text(timeLabel(for: event))
                 .font(.caption2)
-                .frame(width: 36, alignment: .leading)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 36, alignment: .leading)
               Text(event.title)
                 .font(.caption)
                 .dailyTodoCompletion(
@@ -1108,13 +1129,17 @@ struct DailyMonthWidgetView: View {
       names: entry.snapshot.text.weekdayNames)
   }
 
+  private var needsRefresh: Bool {
+    entry.snapshot.needsRefresh == true || entry.snapshot.monthNeedsRefresh == true
+  }
+
   var body: some View {
     VStack(spacing: 7) {
       HStack(spacing: 6) {
         Image(systemName: "calendar.circle")
           .font(.body)
           .foregroundStyle(Color(red: 0.15, green: 0.38, blue: 0.91))
-        Text(entry.snapshot.monthTitle)
+        Text(needsRefresh ? "Daily" : entry.snapshot.monthTitle)
           .font(.headline.weight(.semibold))
           .foregroundStyle(Color.dailyText)
           .lineLimit(1)
@@ -1123,7 +1148,7 @@ struct DailyMonthWidgetView: View {
       .frame(height: 20)
       .layoutPriority(1)
 
-      if entry.snapshot.needsRefresh == true {
+      if needsRefresh {
         Spacer()
         Text(entry.snapshot.text.refresh)
           .font(.subheadline)

@@ -748,6 +748,10 @@ const Map<String, Map<String, String>> _translations = {
     '예': 'Yes',
     '아니요': 'No',
     '기록 전체 삭제': 'Clear all activity',
+    'Siri 작업 기록을 불러오지 못했어요.': 'Couldn’t load Siri activity.',
+    'Siri 작업 기록을 지우지 못했어요. 다시 시도해 주세요.':
+        'Couldn’t clear Siri activity. Please try again.',
+    '잠시 후 다시 시도해 주세요.': 'Please try again in a moment.',
     'Siri 작업 기록 삭제': 'Clear Siri activity',
     '저장된 Siri 작업 기록을 모두 지울까요?': 'Delete all saved Siri activity?',
     '성공': 'Success',
@@ -843,6 +847,8 @@ const Map<String, Map<String, String>> _translations = {
         'Could not delete queued analytics data. Please try again.',
     '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.':
         'Some old notifications could not be cleared. Cleanup will retry on the next launch. New reminders are paused until cleanup finishes.',
+    '이전에 저장한 학교 로그인 정보, Siri 작업 기록, 일정 사본이 이 기기에 남아 있어요. 다음에 로그아웃할 때 다시 지워요.':
+        'School login info, Siri history, or event copies saved earlier are still on this device. We\'ll clear them the next time you sign out.',
     '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
         'Couldn\'t clear all saved school login info, Siri history, or event copies. We\'ll try again next time you open the app.',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.':
@@ -1519,7 +1525,8 @@ const Map<String, Map<String, String>> _translations = {
     '대학 1개': '1 university',
     '대학 {count}개': '{count} universities',
     '소속을 확인하지 못해 이름으로 나눴어요': 'Affiliation unconfirmed, grouped by name',
-    '시간 선택 화면의 기본 표시 방식을 정해요.': 'Sets the default style of the time picker.',
+    '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.':
+        'Sets how times look in the calendar, events, widgets, and morning briefing.',
     '이 기기 자동 로그인': 'Auto login on this device',
     '이 기기 자동 로그인 설정': 'Auto login settings for this device',
     '이 기기에 저장하고 자동 로그인하는 데 동의합니다.':
@@ -1543,6 +1550,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': 'Select region',
     '학과 선택': 'Department',
     '학과·전공 선택': 'Select department or major',
+    '기타·공통': 'Other / common',
     '단과대·학과 선택': 'Select college or department',
     'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
         'School LMS sign-in is not available on Linux. Connect on another device and the events will sync here.',
@@ -2156,6 +2164,9 @@ const Map<String, Map<String, String>> _translations = {
     '예': 'はい',
     '아니요': 'いいえ',
     '기록 전체 삭제': 'すべての履歴を削除',
+    'Siri 작업 기록을 불러오지 못했어요.': 'Siriの操作履歴を読み込めませんでした。',
+    'Siri 작업 기록을 지우지 못했어요. 다시 시도해 주세요.': 'Siriの操作履歴を削除できませんでした。もう一度お試しください。',
+    '잠시 후 다시 시도해 주세요.': 'しばらくしてからもう一度お試しください。',
     'Siri 작업 기록 삭제': 'Siriアクティビティを削除',
     '저장된 Siri 작업 기록을 모두 지울까요?': '保存されたSiriの操作履歴をすべて削除しますか？',
     '성공': '成功',
@@ -2241,6 +2252,8 @@ const Map<String, Map<String, String>> _translations = {
         '送信待ちの分析データを削除できませんでした。もう一度お試しください。',
     '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.':
         '一部の以前の通知を削除できませんでした。次回起動時に再試行します。削除完了まで新しい通知の予約は保留されます。',
+    '이전에 저장한 학교 로그인 정보, Siri 작업 기록, 일정 사본이 이 기기에 남아 있어요. 다음에 로그아웃할 때 다시 지워요.':
+        '以前に保存した学校のログイン情報、Siriの操作履歴、予定のコピーがこの端末に残っています。次にログアウトするときにもう一度削除します。',
     '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
         '保存された学校のログイン情報、Siriの操作履歴、予定のコピーをすべて削除できませんでした。次にアプリを開いたときに再試行します。',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.': 'この端末で送信待ちの匿名分析データを削除します。',
@@ -2859,7 +2872,8 @@ const Map<String, Map<String, String>> _translations = {
     '대학 1개': '大学1校',
     '대학 {count}개': '大学{count}校',
     '소속을 확인하지 못해 이름으로 나눴어요': '所属を確認できず、名称で分類しました',
-    '시간 선택 화면의 기본 표시 방식을 정해요.': '時間選択画面の既定の表示方式を設定します。',
+    '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.':
+        'カレンダー、予定、ウィジェット、朝のブリーフィングでの時刻の表示方式を設定します。',
     '이 기기 자동 로그인': 'この端末で自動ログイン',
     '이 기기 자동 로그인 설정': 'この端末の自動ログイン設定',
     '이 기기에 저장하고 자동 로그인하는 데 동의합니다.': 'この端末に保存して自動ログインすることに同意します。',
@@ -2880,6 +2894,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': '地域を選択',
     '학과 선택': '学科を選択',
     '학과·전공 선택': '学科・専攻を選択',
+    '기타·공통': 'その他・共通',
     '단과대·학과 선택': '学部・学科を選択',
     'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
         'Linuxでは学校のLMSにログインできません。ほかの端末で接続すると、予定が同期されます。',
@@ -3455,6 +3470,9 @@ const Map<String, Map<String, String>> _translations = {
     '예': '是',
     '아니요': '否',
     '기록 전체 삭제': '清除所有記錄',
+    'Siri 작업 기록을 불러오지 못했어요.': '無法載入 Siri 操作記錄。',
+    'Siri 작업 기록을 지우지 못했어요. 다시 시도해 주세요.': '無法清除 Siri 操作記錄，請再試一次。',
+    '잠시 후 다시 시도해 주세요.': '請稍後再試。',
     'Siri 작업 기록 삭제': '刪除 Siri 操作記錄',
     '저장된 Siri 작업 기록을 모두 지울까요?': '要刪除所有已儲存的 Siri 操作記錄嗎？',
     '성공': '成功',
@@ -3538,6 +3556,8 @@ const Map<String, Map<String, String>> _translations = {
     '전송 대기 분석 데이터를 삭제하지 못했어요. 다시 시도해 주세요.': '無法刪除待傳送的分析資料。請再試一次。',
     '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.':
         '部分舊通知無法清除，將於下次啟動時重試。清除完成前暫停排程新提醒。',
+    '이전에 저장한 학교 로그인 정보, Siri 작업 기록, 일정 사본이 이 기기에 남아 있어요. 다음에 로그아웃할 때 다시 지워요.':
+        '先前儲存的學校登入資訊、Siri 操作記錄或行程副本仍留在此裝置上。下次登出時會再次清除。',
     '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
         '無法清除所有已儲存的學校登入資訊、Siri 操作記錄或行程副本。下次開啟 App 時會再試一次。',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.': '刪除此裝置上等待傳送的匿名分析資料。',
@@ -4137,7 +4157,7 @@ const Map<String, Map<String, String>> _translations = {
     '대학 1개': '1 所大學',
     '대학 {count}개': '{count} 所大學',
     '소속을 확인하지 못해 이름으로 나눴어요': '無法確認所屬，已依名稱分類',
-    '시간 선택 화면의 기본 표시 방식을 정해요.': '設定時間選擇畫面的預設顯示方式。',
+    '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.': '設定日曆、行程、小工具和早晨簡報中的時間顯示方式。',
     '이 기기 자동 로그인': '此裝置自動登入',
     '이 기기 자동 로그인 설정': '此裝置自動登入設定',
     '이 기기에 저장하고 자동 로그인하는 데 동의합니다.': '我同意在此裝置儲存登入資訊並自動登入。',
@@ -4158,6 +4178,7 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': '選擇地區',
     '학과 선택': '選擇系所',
     '학과·전공 선택': '選擇系所／主修',
+    '기타·공통': '其他・共同',
     '단과대·학과 선택': '選擇學院／系所',
     'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
         '在 Linux 上無法登入學校 LMS。在其他裝置上連線後，行程會同步到這裡。',

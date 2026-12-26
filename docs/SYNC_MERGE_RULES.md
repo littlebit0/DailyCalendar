@@ -18,6 +18,21 @@ later in this document remain the historical 3.5.0 results.
   payload comparison gives every device the same result. Exact ties cannot tell
   which human action happened last. Same-event concurrent edits select one whole
   snapshot; unrelated event IDs merge independently.
+- Excluded days of a repeating event are the exception (#1507). Completing,
+  moving or deleting one occurrence only adds its day, so two versions with the
+  same start and the same rule keep the days of both. Everything else still
+  comes from the later version. The result is stored as a new version one
+  microsecond after the winner and uploaded, so the sync order does not matter
+  and older app versions accept it too. A backup adds the days it finds on Drive
+  to the local event before it replaces the file. Versions whose start or rule
+  differ are not mixed.
+- Known limit: removing the repeat clears the excluded days. When the same
+  repeat is set again before either edit was uploaded, the stored format cannot
+  tell this from an older copy, and the merge brings the old excluded days back.
+- Known limit: when three offline devices change one repeat in the very same
+  microsecond, all days are kept and every device ends up equal, but which of
+  the three titles or memos stays depends on the sync order. The stored format
+  has no place for the version the merge started from.
 - All-day bounds and recurrence date fields travel as calendar dates. Time-zone
   conversion does not shift all-day dates. Incorrect physical device clocks can
   still misorder changes; UTC normalizes zones, not inaccurate clocks.
@@ -83,6 +98,8 @@ later in this document remain the historical 3.5.0 results.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and
   use bounded retries, counted separately for each kind of sync (#1317).
+  Whether to retry is decided by what failed, never by the wording of a message
+  (#1321). Unknown errors show a fixed message without the exception text.
   Automatic work never requests an interactive login.
 - Before updating an existing Drive file, read its content and the Drive v2 file
   metadata ETag/checksum. Match the checksum to the downloaded bytes, then use
@@ -125,6 +142,17 @@ and [conditional update endpoint](https://developers.google.com/workspace/drive/
   register; names and optional `termPeriods` are independent registers. Different
   classes merge independently; concurrent edits within one class select one
   complete snapshot, including its session exceptions.
+- Exception for imported school courses (#1520): when the later snapshot has no
+  meetings, no `period`, or only weekly meetings where the other has published
+  dates for the same weekday and times, those are taken from the other snapshot.
+  Edited times are never replaced, and the classroom stays the later snapshot's,
+  also when it is empty. Classes made by hand keep the rule above.
+  Changes of single class days come from the later snapshot alone, and an exam
+  that replaced a weekly class day moves to the published block of that date.
+  Removing it on a device that still has the weekly days removes the moved exam.
+  Limit: the document keeps one snapshot per course. If a later one with edited
+  times is merged before a still later one with the published times, the dates
+  dropped in between do not come back.
 - The selected term stays local to each device. Legacy `activeTerm` registers
   remain readable/preserved but never move the UI or receive new local selections.
   Verified official defaults seed only absent period registers as an untimed
