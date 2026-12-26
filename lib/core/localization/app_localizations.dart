@@ -361,8 +361,8 @@ const Map<String, Map<String, String>> _translations = {
         'Titles, deadlines and submission status update from school. Events you complete manually stay complete even if school reports incomplete. Notes, categories and reminders are kept separately.',
     '과제': 'Assignment',
     '일정': 'Event',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정만 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        'Your ID and password are stored only in this device’s secure storage and are not synced to other devices. Auto login applies only to this device. Only events imported from the LMS are synced with your Google account. Auto login may end LMS sign-ins on other devices or browsers and sign you out there.',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
+        'Your ID and password are stored only in this device’s secure storage and are not synced to other devices. Auto login applies only to this device. Events imported from the LMS, your school account number and the connection status are synced with your Google account. Auto login may end LMS sign-ins on other devices or browsers and sign you out there.',
     '퀴즈': 'Quiz',
     '강의': 'Lecture',
     '학교 제출 상태: {status}': 'School submission status: {status}',
@@ -429,6 +429,12 @@ const Map<String, Map<String, String>> _translations = {
     '새 버전이 나왔어요. 업데이트하기 전에는 일정 보기만 할 수 있어요. 학사일정·LMS·시간표 사용과 일정 추가·수정은 업데이트 뒤에 할 수 있어요.':
         'A new version is out. Until you update, you can only view events. Academic calendar, LMS, timetable, and adding or editing events work after you update.',
     '업데이트 받기': 'Get the update',
+    '새 버전({version})을 받아 뒀어요. 앱을 종료하면 설치돼요. 창만 닫으면 앱이 계속 켜져 있어 설치되지 않아요. 업데이트하기 전에는 일정 보기만 할 수 있어요.':
+        'The new version ({version}) is downloaded and installs when you quit the app. Closing the window keeps the app running, so nothing installs. Until you update, you can only view events.',
+    '종료하고 업데이트': 'Quit and update',
+    '종료하고 업데이트할까요?': 'Quit and update?',
+    '저장하지 않은 내용은 사라져요. 설치가 끝나면 앱을 다시 열어 주세요.':
+        'Anything you have not saved will be lost. Open the app again when the installation finishes.',
     '저장 중': 'Saving',
     'Google 계정을 연결하면 학사 정보를 저장하고 다른 기기에서도 쓸 수 있어요.':
         'Connect Google to save your academic profile and use it on other devices.',
@@ -504,6 +510,7 @@ const Map<String, Map<String, String>> _translations = {
     '학과 · 전공': 'Department · Major',
     '과목명 · 학수번호 · 교수 검색': 'Search course, code or professor',
     '자료 기준일': 'Source date',
+    '{term} 자료 보기': 'Show {term} courses',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.':
         'No university data for this semester. You can add classes manually.',
     '분반': 'Section',
@@ -582,8 +589,8 @@ const Map<String, Map<String, String>> _translations = {
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.':
         'Could not save the timetable. Please try again.',
     '이 수업과 회차별 변경을 삭제할까요?': 'Delete this class and its session changes?',
-    '이번 학기의 모든 수업과 회차별 변경을 삭제할까요?':
-        'Delete all classes and session changes in this semester?',
+    '{term}의 모든 수업과 회차별 변경을 삭제할까요?':
+        'Delete all classes and session changes in {term}?',
     '날씨 예보': 'Weather forecast',
     '장소 관리': 'Manage places',
     '자동 장소 추천': 'Suggest frequent places',
@@ -764,6 +771,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정 정렬 우선순위': 'Event sorting priority',
     '분류 우선': 'Category first',
     '시간 우선': 'Time first',
+    '캘린더에 표시': 'Show in calendar',
     '길게 눌러 순서 변경': 'Touch and hold to reorder',
     '크게': 'Large',
     '더 크게': 'Larger',
@@ -783,8 +791,8 @@ const Map<String, Map<String, String>> _translations = {
         'Could not delete queued analytics data. Please try again.',
     '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.':
         'Some old notifications could not be cleared. Cleanup will retry on the next launch. New reminders are paused until cleanup finishes.',
-    '저장된 학교 로그인 정보나 Siri 작업 기록을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
-        'Couldn\'t clear all saved school login info or Siri history. We\'ll try again next time you open the app.',
+    '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
+        'Couldn\'t clear all saved school login info, Siri history, or event copies. We\'ll try again next time you open the app.',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.':
         'Delete anonymous analytics waiting to be sent from this device.',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없어요.':
@@ -896,6 +904,9 @@ const Map<String, Map<String, String>> _translations = {
         'The school set no learning period, so these are listed here instead of on the calendar.',
     '지도 바로가기': 'Open in Maps',
     '지도를 열지 못했어요.': 'Could not open the map.',
+    '링크를 열지 못했어요.': 'Could not open the link.',
+    '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
+        'This link can’t be opened. Only web, email, phone, and Zoom addresses can be opened.',
     '월간 미니 캘린더': 'Mini Month Calendar',
     '오늘 일정': 'Today\'s Events',
     '일정 없음': 'No events',
@@ -1114,6 +1125,9 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         '{count} events that can\'t be deleted, such as LMS events, will move to the selected category instead.',
     '닫기': 'Close',
+    '빨강': 'Red',
+    '초록': 'Green',
+    '파랑': 'Blue',
     '검색/필터': 'Search / Filter',
     '반복 종료': 'Repeat ends',
     '종료 없음': 'Never',
@@ -1170,6 +1184,8 @@ const Map<String, Map<String, String>> _translations = {
         'Allow Daily full calendar access in Settings.',
     '캘린더 접근이 허용되지 않았어요.': 'Calendar access was not allowed.',
     'Google 계정으로 로그인해 주세요.': 'Please sign in to your Google account.',
+    'Google 캘린더가 응답하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
+        'Google Calendar isn\'t responding. Check your internet connection and try again.',
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.':
         'Couldn\'t read the info from Google Calendar. Please try again.',
     '{title} 불러오기': 'Load {title}',
@@ -1348,8 +1364,10 @@ const Map<String, Map<String, String>> _translations = {
         'Restore events and settings from Google Drive AppData to this device? Newer or not-yet-backed-up changes on this device will be kept.',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
         'Disconnect the Google account? You can keep or delete the Google Drive AppData backup. Local events and settings will remain.',
-    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
-        'Google access is used only for backup and sync in the app-only Drive storage. Daily does not read or modify regular Drive files.',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google access is used for backup and sync in the app-only Drive storage, the contact address of bug reports, and the account check of error reports. Daily does not read or modify regular Drive files.',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google access is used for backup and sync in the app-only Drive storage, importing from Google Calendar, the contact address of bug reports, and the account check of error reports. Daily does not read or modify regular Drive files.',
     'Siri 단축어 추가하기': 'Add Siri Shortcut',
     'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.':
         'Actions you run in Daily with Siri or Shortcuts show up here by date.',
@@ -1417,7 +1435,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정과 할 일': 'Events and to-dos',
     '일정과 할 일을 한곳에서 보고, 필요한 순간에만 알림을 받으세요.':
         'See events and to-dos in one place and get notified only when needed.',
-    '일정을 불러오지 못했어요. ({error})': 'Could not load events. ({error})',
+    '일정을 불러오지 못했어요.': 'Could not load events.',
     '지원 기기에서 선택 사용': 'Optional on supported devices',
     '표시 옵션': 'Display Options',
     '필요한 순간 놓치지 않기': 'Never miss what matters',
@@ -1485,8 +1503,8 @@ const Map<String, Map<String, String>> _translations = {
         'The event was moved. Please retry notifications or sync.',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.':
         'The event was saved. Please retry the notification or sync step.',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        'Auto login is paused. Check your password or extra verification, then save your login again.',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        'Auto login is paused. Check your password or extra verification, then tap “Sign in again with saved login” or save your login again.',
     '저장하고 연결': 'Save and connect',
     '전체': 'All',
     '전체 주관': 'All hosts',
@@ -1801,8 +1819,8 @@ const Map<String, Map<String, String>> _translations = {
         'タイトル・締切・提出状態は学校から更新されます。手動で完了にした予定は、学校側で未完了でも未完了に戻りません。メモ・分類・通知は別途保持されます。',
     '과제': '課題',
     '일정': '予定',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정만 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        'IDとパスワードはこの端末の安全な保存領域にのみ保存され、他の端末には同期されません。自動ログインはこの端末にのみ適用されます。LMSから取り込んだ予定のみがGoogleアカウントで同期されます。自動ログインすると、他の端末やブラウザのLMSログインが終了し、ログアウトされる場合があります。',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
+        'IDとパスワードはこの端末の安全な保存領域にのみ保存され、他の端末には同期されません。自動ログインはこの端末にのみ適用されます。LMSから取り込んだ予定、学校のアカウント番号、接続状態はGoogleアカウントで同期されます。自動ログインすると、他の端末やブラウザのLMSログインが終了し、ログアウトされる場合があります。',
     '퀴즈': '小テスト',
     '강의': '講義',
     '학교 제출 상태: {status}': '大学での提出状況：{status}',
@@ -1869,6 +1887,12 @@ const Map<String, Map<String, String>> _translations = {
     '새 버전이 나왔어요. 업데이트하기 전에는 일정 보기만 할 수 있어요. 학사일정·LMS·시간표 사용과 일정 추가·수정은 업데이트 뒤에 할 수 있어요.':
         '新しいバージョンが出ました。アップデートするまでは予定を見ることだけができます。学事日程・LMS・時間割の利用と、予定の追加・編集はアップデート後にできます。',
     '업데이트 받기': 'アップデートを入手',
+    '새 버전({version})을 받아 뒀어요. 앱을 종료하면 설치돼요. 창만 닫으면 앱이 계속 켜져 있어 설치되지 않아요. 업데이트하기 전에는 일정 보기만 할 수 있어요.':
+        '新しいバージョン（{version}）をダウンロードしました。アプリを終了するとインストールされます。ウィンドウを閉じるだけではアプリが動き続けるため、インストールされません。アップデートするまでは予定の表示のみ利用できます。',
+    '종료하고 업데이트': '終了してアップデート',
+    '종료하고 업데이트할까요?': '終了してアップデートしますか？',
+    '저장하지 않은 내용은 사라져요. 설치가 끝나면 앱을 다시 열어 주세요.':
+        '保存していない内容は失われます。インストールが終わったら、アプリをもう一度開いてください。',
     '저장 중': '保存中',
     'Google 계정을 연결하면 학사 정보를 저장하고 다른 기기에서도 쓸 수 있어요.':
         'Googleを連携すると学籍情報を保存して他の端末でも利用できます。',
@@ -1938,6 +1962,7 @@ const Map<String, Map<String, String>> _translations = {
     '학과 · 전공': '学科・専攻',
     '과목명 · 학수번호 · 교수 검색': '科目名・科目番号・教員を検索',
     '자료 기준일': '資料基準日',
+    '{term} 자료 보기': '{term}の授業を見る',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': 'この学期の大学データはありません。授業は手動で追加できます。',
     '분반': 'クラス',
     '학점': '単位',
@@ -2006,7 +2031,7 @@ const Map<String, Map<String, String>> _translations = {
     '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.': '同期中に時間割が変更されました。もう一度同期してください。',
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.': '時間割を保存できませんでした。もう一度お試しください。',
     '이 수업과 회차별 변경을 삭제할까요?': 'この授業と各回の変更を削除しますか？',
-    '이번 학기의 모든 수업과 회차별 변경을 삭제할까요?': 'この学期の授業と各回の変更をすべて削除しますか？',
+    '{term}의 모든 수업과 회차별 변경을 삭제할까요?': '{term}の授業と各回の変更をすべて削除しますか？',
     '날씨 예보': '天気予報',
     '장소 관리': '場所を管理',
     '자동 장소 추천': 'よく使う場所を提案',
@@ -2165,6 +2190,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정 정렬 우선순위': '予定の並び順',
     '분류 우선': 'カテゴリ優先',
     '시간 우선': '時間優先',
+    '캘린더에 표시': 'カレンダーに表示',
     '길게 눌러 순서 변경': '長押しして並べ替え',
     '크게': '大',
     '더 크게': '特大',
@@ -2183,8 +2209,8 @@ const Map<String, Map<String, String>> _translations = {
         '送信待ちの分析データを削除できませんでした。もう一度お試しください。',
     '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.':
         '一部の以前の通知を削除できませんでした。次回起動時に再試行します。削除完了まで新しい通知の予約は保留されます。',
-    '저장된 학교 로그인 정보나 Siri 작업 기록을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
-        '保存された学校のログイン情報やSiriの操作履歴をすべて削除できませんでした。次にアプリを開いたときに再試行します。',
+    '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
+        '保存された学校のログイン情報、Siriの操作履歴、予定のコピーをすべて削除できませんでした。次にアプリを開いたときに再試行します。',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.': 'このデバイスで送信待ちの匿名分析データを削除します。',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없어요.':
         'このデバイスで送信待ちの匿名分析データを削除しますか？送信済みデータはアカウントやデバイスに結び付けず集計されるため、特定ユーザーの識別や復元はできません。',
@@ -2275,6 +2301,9 @@ const Map<String, Map<String, String>> _translations = {
         '学校が学習期間を設定していないため、カレンダーではなくここに表示します。',
     '지도 바로가기': '地図で開く',
     '지도를 열지 못했어요.': '地図を開けませんでした。',
+    '링크를 열지 못했어요.': 'リンクを開けませんでした。',
+    '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
+        'このリンクは開けません。開けるのはウェブ、メール、電話、Zoomのアドレスだけです。',
     '월간 미니 캘린더': '月間ミニカレンダー',
     '오늘 일정': '今日の予定',
     '일정 없음': '予定なし',
@@ -2470,6 +2499,9 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         'LMSの予定など削除できない予定{count}件は削除せず、移動先のカテゴリに移動します。',
     '닫기': '閉じる',
+    '빨강': '赤',
+    '초록': '緑',
+    '파랑': '青',
     '검색/필터': '検索／フィルタ',
     '반복 종료': '繰り返し終了',
     '종료 없음': '終了なし',
@@ -2516,6 +2548,8 @@ const Map<String, Map<String, String>> _translations = {
     '설정에서 Daily의 캘린더 전체 접근을 허용해 주세요.': '設定でDailyにカレンダーへのフルアクセスを許可してください。',
     '캘린더 접근이 허용되지 않았어요.': 'カレンダーへのアクセスが許可されていません。',
     'Google 계정으로 로그인해 주세요.': 'Googleアカウントでログインしてください。',
+    'Google 캘린더가 응답하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
+        'Googleカレンダーが応答していません。インターネット接続を確認して、もう一度お試しください。',
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.':
         'Googleカレンダーから受け取った情報を読み取れませんでした。もう一度お試しください。',
     '{title} 불러오기': '{title}を読み込む',
@@ -2700,8 +2734,10 @@ const Map<String, Map<String, String>> _translations = {
         'Google Drive AppDataの予定と設定をこのデバイスに復元しますか？このデバイス上の新しい変更や未バックアップの変更は保持されます。',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
         'Googleアカウントの連携を解除しますか？Google Drive AppDataのバックアップは保持または削除できます。ローカルの予定と設定は保持されます。',
-    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
-        'Google連携は、アプリ専用のDrive保存領域でのバックアップと同期にのみ使います。通常のDriveファイルは読み取りも変更もしません。',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google連携は、アプリ専用のDrive保存領域でのバックアップと同期、不具合報告の連絡先、エラー報告のアカウント確認に使います。通常のDriveファイルは読み取りも変更もしません。',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google連携は、アプリ専用のDrive保存領域でのバックアップと同期、Googleカレンダーの読み込み、不具合報告の連絡先、エラー報告のアカウント確認に使います。通常のDriveファイルは読み取りも変更もしません。',
     'Siri 단축어 추가하기': 'Siriショートカットを追加',
     'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.':
         'SiriやショートカットでDailyの操作をすると、日付ごとにここに表示されます。',
@@ -2761,7 +2797,7 @@ const Map<String, Map<String, String>> _translations = {
         '予定通知と朝のブリーフィングには通知権限が必要です。対応デバイスでは予定ごとのアラームも利用できます。',
     '일정과 할 일': '予定とTodo',
     '일정과 할 일을 한곳에서 보고, 필요한 순간에만 알림을 받으세요.': '予定とTodoを一か所で確認し、必要なときだけ通知を受け取れます。',
-    '일정을 불러오지 못했어요. ({error})': '予定を読み込めませんでした。({error})',
+    '일정을 불러오지 못했어요.': '予定を読み込めませんでした。',
     '지원 기기에서 선택 사용': '対応デバイスで任意に使用',
     '표시 옵션': '表示オプション',
     '필요한 순간 놓치지 않기': '必要な瞬間を逃さない',
@@ -2823,8 +2859,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정이 바뀌었어요. 다시 확인해 주세요.': '予定が変更されました。もう一度ご確認ください。',
     '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を移動しました。通知や同期をもう一度お試しください。',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を保存しました。通知や同期をもう一度お試しください。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        '自動ログインを一時停止しました。パスワードや追加認証を確認し、ログイン情報を保存し直してください。',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        '自動ログインを一時停止しました。パスワードや追加認証を確認し、「保存した情報で再ログイン」を押すか、ログイン情報を保存し直してください。',
     '저장하고 연결': '保存して接続',
     '전체': 'すべて',
     '전체 주관': 'すべての主管',
@@ -3111,8 +3147,8 @@ const Map<String, Map<String, String>> _translations = {
         '標題、期限和提交狀態會從學校更新。手動完成的行程不會因學校的未完成狀態而變更。備註、分類和提醒會分別保留。',
     '과제': '作業',
     '일정': '行程',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정만 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        '帳號與密碼只會儲存在此裝置的安全儲存空間，不會同步到其他裝置。自動登入僅適用於此裝置。只有從 LMS 匯入的行程會透過 Google 帳戶同步。自動登入時，其他裝置或瀏覽器上的 LMS 登入可能會結束並登出。',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
+        '帳號與密碼只會儲存在此裝置的安全儲存空間，不會同步到其他裝置。自動登入僅適用於此裝置。從 LMS 匯入的行程、學校帳號編號和連線狀態會透過 Google 帳戶同步。自動登入時，其他裝置或瀏覽器上的 LMS 登入可能會結束並登出。',
     '퀴즈': '測驗',
     '강의': '課程',
     '학교 제출 상태: {status}': '學校繳交狀態：{status}',
@@ -3179,6 +3215,11 @@ const Map<String, Map<String, String>> _translations = {
     '새 버전이 나왔어요. 업데이트하기 전에는 일정 보기만 할 수 있어요. 학사일정·LMS·시간표 사용과 일정 추가·수정은 업데이트 뒤에 할 수 있어요.':
         '新版本已推出。更新之前只能查看行程。更新後才能使用學校行事曆、LMS、課表，以及新增或編輯行程。',
     '업데이트 받기': '取得更新',
+    '새 버전({version})을 받아 뒀어요. 앱을 종료하면 설치돼요. 창만 닫으면 앱이 계속 켜져 있어 설치되지 않아요. 업데이트하기 전에는 일정 보기만 할 수 있어요.':
+        '新版本（{version}）已下載完成，結束應用程式後就會安裝。只關閉視窗時應用程式仍在執行，不會安裝。更新前只能檢視行程。',
+    '종료하고 업데이트': '結束並更新',
+    '종료하고 업데이트할까요?': '要結束並更新嗎？',
+    '저장하지 않은 내용은 사라져요. 설치가 끝나면 앱을 다시 열어 주세요.': '尚未儲存的內容將會遺失。安裝完成後，請重新開啟應用程式。',
     '저장 중': '儲存中',
     'Google 계정을 연결하면 학사 정보를 저장하고 다른 기기에서도 쓸 수 있어요.':
         '連結 Google 即可儲存學籍資訊，並在其他裝置使用。',
@@ -3246,6 +3287,7 @@ const Map<String, Map<String, String>> _translations = {
     '학과 · 전공': '學系 · 主修',
     '과목명 · 학수번호 · 교수 검색': '搜尋課程、課號或教師',
     '자료 기준일': '資料日期',
+    '{term} 자료 보기': '查看 {term} 課程',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': '此學期沒有學校資料。可以手動新增課程。',
     '분반': '班別',
     '학점': '學分',
@@ -3312,7 +3354,7 @@ const Map<String, Map<String, String>> _translations = {
     '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.': '同步期間課表有其他變更，請重新同步。',
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.': '無法儲存課表，請再試一次。',
     '이 수업과 회차별 변경을 삭제할까요?': '要刪除此課程及各次授課變更嗎？',
-    '이번 학기의 모든 수업과 회차별 변경을 삭제할까요?': '要刪除此學期所有課程及授課變更嗎？',
+    '{term}의 모든 수업과 회차별 변경을 삭제할까요?': '要刪除{term}的所有課程及授課變更嗎？',
     '날씨 예보': '天氣預報',
     '장소 관리': '管理地點',
     '자동 장소 추천': '推薦常用地點',
@@ -3467,6 +3509,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정 정렬 우선순위': '行程排序優先順序',
     '분류 우선': '分類優先',
     '시간 우선': '時間優先',
+    '캘린더에 표시': '在日曆中顯示',
     '길게 눌러 순서 변경': '長按以重新排序',
     '크게': '大',
     '더 크게': '特大',
@@ -3484,8 +3527,8 @@ const Map<String, Map<String, String>> _translations = {
     '전송 대기 분석 데이터를 삭제하지 못했어요. 다시 시도해 주세요.': '無法刪除待傳送的分析資料。請再試一次。',
     '일부 이전 알림을 정리하지 못했어요. 다음 실행에서 다시 시도해요. 정리가 끝날 때까지 새 알림 예약은 잠시 멈춰요.':
         '部分舊通知無法清除，將於下次啟動時重試。清除完成前暫停排程新提醒。',
-    '저장된 학교 로그인 정보나 Siri 작업 기록을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
-        '無法清除所有已儲存的學校登入資訊或 Siri 操作記錄。下次開啟 App 時會再試一次。',
+    '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.':
+        '無法清除所有已儲存的學校登入資訊、Siri 操作記錄或行程副本。下次開啟 App 時會再試一次。',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.': '刪除此裝置上等待傳送的匿名分析資料。',
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없어요.':
         '要刪除此裝置上等待傳送的匿名分析資料嗎？已傳送的資料不會連結帳號或裝置，且只會彙總，因此無法識別或還原特定使用者的資料。',
@@ -3572,6 +3615,9 @@ const Map<String, Map<String, String>> _translations = {
     '학교가 학습 기간을 정하지 않아 달력 대신 여기에 보여 줘요.': '學校未設定學習期間，因此列於此處而非行事曆。',
     '지도 바로가기': '在地圖中開啟',
     '지도를 열지 못했어요.': '無法開啟地圖。',
+    '링크를 열지 못했어요.': '無法開啟連結。',
+    '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
+        '無法開啟這個連結。只能開啟網頁、郵件、電話和 Zoom 地址。',
     '월간 미니 캘린더': '月份迷你行事曆',
     '오늘 일정': '今日行程',
     '일정 없음': '沒有行程',
@@ -3764,6 +3810,9 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         'LMS 行程等 {count} 個無法刪除的行程不會刪除，將移至所選分類。',
     '닫기': '關閉',
+    '빨강': '紅色',
+    '초록': '綠色',
+    '파랑': '藍色',
     '검색/필터': '搜尋／篩選',
     '반복 종료': '重複結束',
     '종료 없음': '永不',
@@ -3810,6 +3859,8 @@ const Map<String, Map<String, String>> _translations = {
     '설정에서 Daily의 캘린더 전체 접근을 허용해 주세요.': '請在「設定」中允許 Daily 完整存取行事曆。',
     '캘린더 접근이 허용되지 않았어요.': '尚未允許存取行事曆。',
     'Google 계정으로 로그인해 주세요.': '請登入 Google 帳號。',
+    'Google 캘린더가 응답하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.':
+        'Google 日曆沒有回應。請檢查網路連線後再試一次。',
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.': '無法讀取 Google 日曆傳來的資訊。請再試一次。',
     '{title} 불러오기': '載入 {title}',
     '잠금 상태에서는 화면을 볼 수 없어요.': '鎖定時無法查看畫面。',
@@ -3982,8 +4033,10 @@ const Map<String, Map<String, String>> _translations = {
         '要將 Google Drive AppData 中的行程與設定還原到此裝置嗎？此裝置上較新的變更或尚未備份的變更會保留。',
     'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.':
         '要中斷 Google 帳號連結嗎？您可以保留或一併刪除 Google Drive AppData 備份。本機行程與設定會保留。',
-    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
-        'Google 連結只用於 App 專用 Drive 儲存空間的備份與同步，不會讀取或修改一般 Drive 檔案。',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google 連結用於 App 專用 Drive 儲存空間的備份與同步、問題回報的聯絡方式，以及錯誤回報的帳號確認，不會讀取或修改一般 Drive 檔案。',
+    'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.':
+        'Google 連結用於 App 專用 Drive 儲存空間的備份與同步、從 Google 日曆匯入、問題回報的聯絡方式，以及錯誤回報的帳號確認，不會讀取或修改一般 Drive 檔案。',
     'Siri 단축어 추가하기': '加入 Siri 捷徑',
     'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.':
         '用 Siri 或捷徑操作 Daily 後，記錄會依日期顯示在這裡。',
@@ -4043,7 +4096,7 @@ const Map<String, Map<String, String>> _translations = {
         '行程提醒與晨間摘要需要通知權限。支援的裝置也可使用個別行程鬧鐘。',
     '일정과 할 일': '行程與待辦事項',
     '일정과 할 일을 한곳에서 보고, 필요한 순간에만 알림을 받으세요.': '在同一處查看行程與待辦事項，並只在需要時接收通知。',
-    '일정을 불러오지 못했어요. ({error})': '無法載入行程。({error})',
+    '일정을 불러오지 못했어요.': '無法載入行程。',
     '지원 기기에서 선택 사용': '可在支援的裝置選用',
     '표시 옵션': '顯示選項',
     '필요한 순간 놓치지 않기': '不錯過重要時刻',
@@ -4104,8 +4157,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정이 바뀌었어요. 다시 확인해 주세요.': '行程已變更。請再確認一次。',
     '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已移動。請再試一次通知或同步。',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已儲存。請再試一次通知或同步。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        '自動登入已暫停。請確認密碼或額外驗證後，再次儲存登入資訊。',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        '自動登入已暫停。請確認密碼或額外驗證後，按「以已儲存的資訊重新登入」，或再次儲存登入資訊。',
     '저장하고 연결': '儲存並連線',
     '전체': '全部',
     '전체 주관': '全部開課單位',

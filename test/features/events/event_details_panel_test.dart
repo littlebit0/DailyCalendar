@@ -347,6 +347,90 @@ void main() {
     semantics.dispose();
   });
 
+  group('event link (#1445)', () {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+
+    /// Taps the link in the detail sheet, or on the card when [onCard] is true,
+    /// and returns the addresses handed to the system.
+    Future<List<String>> open(
+      WidgetTester tester,
+      String url, {
+      Future<Object?> Function()? result,
+      bool onCard = false,
+    }) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final launched = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'launch') {
+          launched.add((call.arguments as Map)['url'] as String);
+          return result == null ? true : await result();
+        }
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pumpPanel(tester, event: _event().copyWith(url: url));
+      if (onCard) {
+        await tester.tap(find.text(url));
+      } else {
+        await tester.tap(find.text('비밀 회의').first);
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('열기'));
+      }
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+      return launched;
+    }
+
+    for (final (url, opened) in [
+      ('mailto:a@example.com', 'mailto:a@example.com'),
+      ('tel:010-1234-5678', 'tel:010-1234-5678'),
+      ('tel:12345', 'tel:12345'),
+      ('zoommtg://zoom.us/join?confno=1', 'zoommtg://zoom.us/join?confno=1'),
+      ('HTTPS://example.com/x', 'https://example.com/x'),
+      ('example.com:8080/x', 'https://example.com:8080/x'),
+      ('example.com/x', 'https://example.com/x'),
+    ]) {
+      testWidgets('opens $url as written', (tester) async {
+        expect(await open(tester, url), [opened]);
+        expect(find.byType(AlertDialog), findsNothing);
+      });
+    }
+
+    for (final (url, onCard) in [
+      ('file:///etc/passwd', false),
+      ('javascript:alert(1)', true),
+    ]) {
+      testWidgets('refuses $url and says why', (tester) async {
+        expect(await open(tester, url, onCard: onCard), isEmpty);
+        expect(
+          find.text('이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.'),
+          findsOneWidget,
+        );
+      });
+    }
+
+    for (final (name, result) in <(String, Future<Object?> Function())>[
+      ('refused', () async => false),
+      ('failed', () async => throw PlatformException(code: 'no handler')),
+    ]) {
+      testWidgets('a $name launch is reported over the detail sheet', (
+        tester,
+      ) async {
+        await open(tester, 'https://example.com', result: result);
+        expect(find.text('링크를 열지 못했어요.').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('확인'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('event-detail-todo-meeting-event')),
+          findsOneWidget,
+        );
+      });
+    }
+  });
+
   // Issue #378: run with TZ=America/New_York to cross real DST days.
   testWidgets('all-day range shows its last day across DST', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1000));
