@@ -42,6 +42,11 @@
 
 - `duet-mcp`의 Google 토큰 갱신은 400 `invalid_grant`일 때만 재연결을 안내한다. 나머지는 잠시 뒤 다시 하라고 하고, 로그에는 상태 코드만 남긴다.
 
+## #1512 Drive 401 처리 — 2026-12-25
+
+- `duet-mcp`의 Drive 함수는 토큰 문자열이 아니라 `GetToken`을 받는다. 401이면 그 토큰을 넘겨 새 토큰을 받고 쓰기를 포함해 한 번만 다시 보낸다. 5xx·연결 오류에서 쓰기를 다시 보내지 않는 규칙은 그대로다.
+- 남은 일: 실제 Google 계정에서 권한을 해제하고 다시 연결해 확인하기(배포 뒤).
+
 ## #1294 Claude용 원격 MCP 서버 — 2026-12-22
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
@@ -60,6 +65,13 @@
 - `classOccurrences`가 대체된 회차를 빼고 시험을 그 날짜에 넣으므로(학기 기간 밖도) 캘린더·주간 시간표·일정 패널이 모두 따른다. 위젯·Siri·배경화면은 시간표를 읽지 않는다.
 - 동기화: 시험이 하나라도 있으면 시간표 문서 `schemaVersion` 3(로컬 저장 `version` 3). 3을 본 문서는 시험을 다 지워도 3 유지. 구버전 앱은 3을 거부하고 로컬 데이터를 그대로 둔다(기존 미지원 형식 처리). 동기화 문서에서 시험은 수업 기록과 분리해 시험 하나마다 LWW 기록 `courseExams`(키 `timetableExamSyncKey(수업 동기화 키, 시험 키)`, 삭제는 null)로 저장하고, 수업별 `examResets`에 수업 삭제·재추가 시각을 남긴다. 그 시각보다 오래된 시험 기록은 무효다. 시험 기록은 그 시험이 실제로 바뀔 때만 쓰고, 수업 편집(이름·블록 이동)은 시험 기록과 그 시각을 건드리지 않는다. 처음 추가하는 수업은 reset을 남기지 않아 두 기기가 같은 수업을 추가해도 서로의 시험을 지우지 않는다. 삭제·reset만 있으면 문서는 v3이 되지 않는다(구버전이 다시 쓰며 버려도 이를 쓴 기기가 다음 병합에서 되살림). 이전 초안 형식(수업 기록 안의 `exams`, 수업 키별 단일 시험 기록)은 읽을 때 reset+시험별 기록으로 옮긴다. 불변식 검증은 `test/features/timetable/timetable_exam_property_test.dart`(3기기 무작위 편집·병합 300시드: 저장소=문서, 수렴, 모델과 일치).
 - 남은 일: Windows·Android 실기기 확인.
+
+## #1581 완료했던 날짜에 다시 온 회차 완료 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 회차 완료 일정의 ID는 원본 ID와 시작 시각으로 정한다. 반복 전체를 옮겨 같은 시각에 새 회차가 오면 `#2`, `#3`처럼 빈 첫 번호를 쓰고, 예전 완료 일정은 건드리지 않는다. 정리된 삭제 기록의 번호도 쓴 번호로 본다.
+- 번호 고르기와 저장은 한 트랜잭션(`EventTransactions`)이다. 첫 번호의 ID는 이전과 같아서 저장된 일정과 Drive 형식은 그대로다.
+- #1439(완료한 뒤 상세 창이 저장된 일정으로 이어 감) 위에 쌓은 브랜치다.
+- 미확인: 실제 기기와 실제 Drive.
 
 ## #1269 수업 주차 표시 — 2026-12-16
 
@@ -326,6 +338,10 @@
 - 시간표·잊모기·템플릿·학사 설정 부트스트랩: 앱 세션(메모리)마다 → 계정별 기기 저장 1회(`driveDocumentsBootstrapped`). 이후에는 변경 목록에 파일이 있을 때만 받음. 초기화 시 토큰과 함께 지움.
 - `sync_succeeded`/`sync_failed`에 선택 필드 `backupMs`·`changesMs`·`downloadMs`·`applyMs`(0~120000). 앱 검증기와 `tool/analytics_receiver.py` 함께 갱신. 수신기를 먼저 배포해야 새 필드가 거부되지 않음.
 - Dart 공통 코드만 변경, 네이티브 대응 없음. 실제 기기 동기화 시간은 측정하지 않음.
+
+## #1413 탈퇴 중 로그아웃 실패 — 2026-12-25
+
+- 탈퇴와 로그아웃은 `AccountRemovalService._signOutProviders`를 함께 쓴다. Google·Apple 로그아웃이 실패해도 탈퇴를 끝내고 기록을 지운다. 학교 로그인 정보와 Siri 기록의 정리 표시는 자료를 지우기 전에 남는다.
 
 ## #1458 수업 수정 창은 바꾼 항목만 저장 — 2026-12-25
 
@@ -819,6 +835,14 @@
 - Historical CELL/KAIST/staging/checkpoint tests now target their own recorded version instead of later modified product assets; source hashes and model/Drive checks preserved. Separate release manifest verifies every product timetable/organization JSON unchanged. DJU tests assert the existing unsupported state; SKKU/KHU expected current counts corrected. This does NOT complete deferred school original-data/coverage/affiliation work in issue92.
 - Independent checkout with no work/ research directory: combined Dart2003pass/1 existing skip/3 failures (unconverted shared HUFS fixture and resulting loader failures); corrected HUFS+loader13pass, final loader4pass. Whole analysis had1 formatting-only lint, restored and narrowly verified; final helper/source analysis clean. Python safety5pass. Text fixture credential-pattern checks found0 candidates. Remote full run38250817824:1973pass/11fail/33skip; Android/Windows Debug builds and analysis passed. Eleven Linux portability failures came from macOS-only diagnostic outputs and omitted transitive absolute source references. Added existing frozen reference closure (11401 logical/10781 unique), isolated diagnostics in OS temporary storage, and preserved immutable inputs. Independent checkout correction suite45pass, affected analysis clean, Python safety5pass. Historical selected workflow_dispatch ran only corrected scope; this option and its build-skip conditions have now been removed following user criticism. Regular CI always runs the whole test suite and both builds. Correction commit9b5b9070 skips redundant automatic full rerun. Targeted Linux run38325589130 SUCCESS:45 tests passed, full analysis and Python safety5 passed; unchanged Windows/Android builds were deliberately not repeated (both passed run38250817824). No claim of a new full-suite run. GitHub evidence: https://github.com/littlebit0/DailyCalendar/actions/runs/38325589130 . No claim that suspended university sources are complete or live device/account behavior was validated.
 
+## #1574 위젯 갱신이 전체 일정 대신 D-day와 LMS 일정만 읽게 함 — 2026-12-25
+
+- 위젯 갱신은 `WidgetEventSource.widgetEvents()`로 D-day와 LMS 일정만 읽어요(#1574). 위젯에 다른 종류의 일정이 필요하면 이 조회 조건도 넓혀야 해요. `OwnerScopedEventRepository`를 거쳐야 다른 계정의 LMS 일정이 빠져요. 위젯에 보내는 값은 같아서 네이티브 변경은 없어요.
+
+## #1520 옛 강좌 자료로 추가한 강좌가 다른 기기의 수업 시간·기간을 지우지 않게 하기 — 2026-12-25
+
+- 공통 Dart(전 플랫폼), 형식 변경 없음. 학교 강좌(`universityDataset`)끼리 합칠 때만 `_withPublishedSchedule`이 빈 시간·날짜·기간을 채운다. 직접 만든 수업은 예전처럼 날짜를 잃는 병합을 거절한다.
+- 요일·시각이 서로 다르면 사용자가 고친 것으로 보고 채우지 않는다. 강의실은 비어 있어도 나중에 고친 쪽 값을 쓴다(사용자가 지울 수 있음). 미확인: 실제 Drive와 실기기 두 대.
 ## #1506 설정을 저장하는 도중 앱이 꺼져도 바뀐 설정을 동기화에 등록 — 2026-12-25
 
 - 공통 Dart(전 플랫폼). 설정 저장은 `settingsChangeInProgress.v1`(저장 전 값·시각)을 먼저 쓰고 변경 기록까지 끝나면 지운다. 남아 있으면 앱 시작(`main.dart`)과 다음 설정 변경이 `recoverInterruptedSettingsChange`로 등록한다. 기기 안에만 있는 키이고 동기화 형식은 그대로다.
@@ -961,6 +985,11 @@
 - Existing launch lifecycle already invokes LMS refresh after Drive startup; now explicit missing/expired login can use saved credentials. Valid sessions directly fetch updates; network errors preserve cached schedules and do NOT initiate new login. Automatic credential submission once per owner/school per controller/process; wrong credentials/challenge/inconclusive login pause across restarts until explicit replacement. Unknown origins/forms blocked; extra auth/dialogs pause rather than bypass. Exact anonymous public SMU entry and SSO form selectors/actions/functions recorded in source-evidence.json; no guessed mobile route, no token extraction, no proxy/TLS weakening. Direct reconnect after explicit credential-save can reenable a disabled integration only after verified authentication, preserving current expected principal guard.
 -161 unique Dart tests passed across one combined run and narrow corrections/new security cases;6 JavaScript state/origin/form/challenge checks and2 Apple cookie-policy tests passed. Changed files analyzer clean. Initial nonexistent test path mistake replaced with existing timetable Drive tests; narrow UI test updated for lazy scrolling/mock secure store. Reconnect regression exposed existing disabled-setting guard; added explicit-only allowReenable while retaining queued expected-principal checks, then narrowed disconnect/owner/principal tests passed. Prior passed suite not repeated. Actual live SSO auto-login, real keychain read/write and browser/device coexistence NOT verified.
 - Mac profile/AOT final build and canonical `~/Applications/Daily Test.app` in-place installation/signature/identity/secure-storage entitlements and source-built-installed academic/timetable/logo hashes verified. Backup `/private/tmp/daily-test-before-lms-local-autologin-20261012.tar.gz`; generated duplicate removed. No launch/restart, real login, production/data/account/keychain mutation, commit/push/release. Running old app needs user restart. Android SDK/Java unavailable: new backup-exclusion XML checked, Android build/device acceptance unverified. iOS/Windows/Linux build/device acceptance unperformed. Evidence `work/lms-local-autologin-20261012/` (logs, receipts, source evidence, before snapshots). Real acceptance next: user enters credentials inside installed app's local-login dialog, verifies expiry recovery on this device and observes other-device/browser logout behavior; never request password in chat.
+
+## #1357 캘린더 일부 실패 — 2026-12-25
+
+- 가져오기는 읽지 못한 캘린더만 빼고 나머지를 저장한다. 분류는 읽은 뒤에, 성공한 캘린더만 만든다(일정 0건 포함). 모두 실패하면 첫 오류를 던지고 설정은 그대로다.
+- Google 403은 본문에 `insufficient`가 있을 때만 추가 인증을 묻고, 한 번의 가져오기에서 한 번만 묻는다. 실계정 미확인.
 
 ## #1509 고려대 월별 표의 다른 달 일정 — 2026-12-25
 

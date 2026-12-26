@@ -3,10 +3,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { vi } from 'vitest';
+import type { GetToken } from '../src/drive.js';
 import { registerTools } from '../src/tools.js';
 
 /** 도구를 실제 MCP 클라이언트로 부른다. 결과 본문이 JSON이 아니면 문자열로 돌려준다. */
-export async function callTool(name: string, args: Record<string, unknown>, getToken = async () => 't') {
+export async function callTool(name: string, args: Record<string, unknown>, getToken: GetToken = async () => 't') {
   const server = new McpServer({ name: 't', version: '0' });
   registerTools(server, getToken);
   const client = new Client({ name: 't', version: '0' });

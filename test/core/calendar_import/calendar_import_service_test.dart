@@ -710,8 +710,9 @@ class _ListGoogleCalendarSource extends GoogleCalendarSource {
   final List<ExternalCalendarEvent> events;
   @override
   Future<List<ExternalCalendarEvent>> loadEvents(
-    Iterable<ImportableCalendar> calendars,
-  ) async => List.of(events);
+    Iterable<ImportableCalendar> calendars, {
+    void Function(ImportableCalendar calendar, Object error)? onFailed,
+  }) async => List.of(events);
 }
 
 class _SilentNotificationService implements NotificationService {
