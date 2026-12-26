@@ -84,11 +84,7 @@ void main() {
         final examWrites = <String, List<_Write>>{};
         final resets = <int>[];
 
-        void edit(
-          int device,
-          List<TimetableClass> after, {
-          bool known = false,
-        }) {
+        void edit(int device, List<TimetableClass> after) {
           final doc = docs[device];
           final before = doc.materializeClasses();
           time++;

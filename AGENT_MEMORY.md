@@ -1178,6 +1178,11 @@ Read the [single canonical handoff](docs/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.
 - Full suite ran once: **1743PASS/90FAIL/1skip**. Latest correction rechecks:57-file scope99PASS/21FAIL, additional3 files4PASS/1FAIL. **October10 historical22 failures in17 files were resolved October11**, see current source-validation section; original logs retained. Historical whole-object assertions retain immutable sources; current packaged tests remain current. Do not claim full support/validation complete.
 - Analyzer initial1 interpolation info fixed; narrowed file and changed timetable-test scope clean. Mac152 build/install complete at explicit user update-only request; no launch, production or other-platform update. October11 source-validation22 corrections and Mac update are completed above; broader source queues remain unresolved; no repeated whole suite absent concrete global impact.
 
+## #1404 시간표 테스트 정리 — 2026-12-25
+
+단과대 분류 집계는 `test/support/organization_gaps.dart`, 저장·복원 검사는 `test/support/drive_round_trip.dart`를 같이 씁니다.
+원문이 저장소와 Git 기록에 없는 강원대·경북대 도구 테스트를 지웠습니다. 용인대 도구 테스트는 CI에서 실행하고 `pdfplumber`가 필요한 1개만 건너뜁니다.
+
 ## #1567 Linux 업데이트 잠금 범위 — 2026-12-25
 
 - `packaging/linux/update`는 파일을 바꾸는 설치 단계에서만 실행 잠금을 쥔다. 저장소 확인·내려받기 앞뒤로 앱 실행 여부를 두 번 본다. 실제 Linux 데스크톱에서 내려받는 동안 앱이 바로 켜지는지는 아직 확인하지 않았다.
