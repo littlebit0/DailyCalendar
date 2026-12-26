@@ -72,6 +72,16 @@ internal object DailyWidgetDateRollover {
         rolled.put("todayRemainingCount", view.optInt("todayRemainingCount"))
         rolled.put("ddays", view.optJSONArray("ddays") ?: JSONArray())
         rolled.put("snapshotDate", today)
+        if (snapshotDate.take(7) != today.take(7)) {
+            val next = rolled.optJSONObject("nextMonth")
+            if (next?.optString("month") == today.take(7)) {
+                rolled.put("monthTitle", next.optString("monthTitle"))
+                rolled.put("monthDays", next.optJSONArray("monthDays") ?: JSONArray())
+            } else {
+                // The stored month is over and the new one is not cached (#1422).
+                rolled.put("monthNeedsRefresh", true)
+            }
+        }
 
         rolled.optJSONArray("monthDays")?.let { days ->
             for (index in 0 until days.length()) {

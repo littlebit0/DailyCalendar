@@ -20,9 +20,7 @@ class JbnuAcademicSource implements AcademicSource {
     final entry = await _client
         .get(website)
         .timeout(const Duration(seconds: 20));
-    if (entry.statusCode != 200 || entry.bodyBytes.length > 8000000) {
-      throw const FormatException('JBNU calendar unavailable');
-    }
+    checkAcademicResponse(entry);
     final csrf = html
         .parse(utf8.decode(entry.bodyBytes))
         .querySelector('meta[name="_csrf"]')
@@ -58,9 +56,7 @@ class JbnuAcademicSource implements AcademicSource {
             },
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('JBNU annual calendar unavailable');
-      }
+      checkAcademicResponse(response);
       events.addAll(
         parse(
           utf8.decode(response.bodyBytes),
@@ -105,11 +101,7 @@ class JbnuAcademicSource implements AcademicSource {
       final y = int.parse(match[1]!);
       final m = int.parse(match[2]!);
       final d = int.parse(match[3]!);
-      final result = DateTime(y, m, d);
-      if (result.year != y || result.month != m || result.day != d) {
-        throw const FormatException('Invalid JBNU date');
-      }
-      return result;
+      return academicDate(y, m, d);
     }
 
     for (final monthBlock in document.querySelectorAll(
@@ -174,7 +166,7 @@ class JbnuAcademicSource implements AcademicSource {
     if (months.length != 6 || events.isEmpty || unpublished != 0) {
       throw const FormatException('Incomplete JBNU semester');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override

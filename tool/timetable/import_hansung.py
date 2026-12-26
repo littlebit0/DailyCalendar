@@ -12,6 +12,10 @@ import json
 from pathlib import Path
 import re
 from datetime import date, timedelta
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 
 # Current school rule article 11 and the official current semester calendar.
@@ -206,7 +210,7 @@ def main():
         'publishedDate': '2026-10-24',
         'sourceUrl': 'https://info.hansung.ac.kr/jsp_21/student/kyomu/siganpyo_aui.jsp?viewMode=oc',
         'courses': courses}
-    args.output.write_text(json.dumps(dataset, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
+    write_asset(args.output, dataset)
     print('Whole', len(courses), dict(collections.Counter(c['scheduleStatus'] for c in courses)), dict(reasons))
 
 
