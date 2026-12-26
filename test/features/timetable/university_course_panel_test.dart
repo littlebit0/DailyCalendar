@@ -807,6 +807,7 @@ void main() {
           UniversityCoursePanel(
             store: store,
             university: 'dku',
+            universityName: '단국대학교',
             initialCampus: 'cheonan',
             loadCatalog: () async => [..._catalog(), dankook],
             onAdd: (_, _) async {

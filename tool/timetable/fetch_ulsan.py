@@ -24,10 +24,11 @@ def curl(cookie, data=None, out=None):
         cmd += ['-e', URL, '-H', 'Content-Type: application/x-www-form-urlencoded',
                 '--data-binary', '@' + body]
     cmd.append(URL)
-    code = subprocess.run(cmd, capture_output=True, text=True).stdout
+    result = subprocess.run(cmd, capture_output=True, text=True)
     _last[0] = time.time()
-    if code != '200':
-        raise RuntimeError(f'HTTP {code}')
+    # A transfer cut off half-way still reports HTTP 200.
+    if result.returncode or result.stdout != '200':
+        raise RuntimeError(f'HTTP {result.stdout}, curl exit code {result.returncode}')
     return open(out, encoding='utf-8', errors='replace').read()
 
 from ulsan_view import P, check_area_view, check_navigation, check_term, form, options
