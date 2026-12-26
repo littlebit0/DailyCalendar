@@ -49,6 +49,7 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   RegisterMapLauncherChannel();
+  RegisterAppExitChannel();
   windows_widget_bridge_ = std::make_unique<WindowsWidgetBridge>(
       flutter_controller_->engine()->messenger(), GetHandle(),
       [this]() { RestoreFromTray(); });
@@ -99,6 +100,29 @@ void FlutterWindow::RegisterMapLauncherChannel() {
           return;
         }
         OpenMapChooser(call, std::move(result));
+      });
+}
+
+void FlutterWindow::RegisterAppExitChannel() {
+  app_exit_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "daily/app_exit",
+          &flutter::StandardMethodCodec::GetInstance());
+  app_exit_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() != "exit") {
+          result->NotImplemented();
+          return;
+        }
+        // The same exit as the tray menu. Posted, because it destroys the
+        // engine that is still running this handler.
+        if (!PostMessage(GetHandle(), WM_COMMAND, kTrayExitCommand, 0)) {
+          result->Error("exit_failed", "The exit request was not delivered.");
+          return;
+        }
+        result->Success();
       });
 }
 
