@@ -13,19 +13,25 @@ CalendarEvent? recurringSeriesBefore(
   CalendarEvent series,
   DateTime occurrenceStart,
 ) {
-  final ended = series.copyWith(
-    recurrence: series.recurrence.copyWith(
-      // A calendar day earlier, not 24 hours: the day before may have 23 hours.
-      until: DateTime(
-        occurrenceStart.year,
-        occurrenceStart.month,
-        occurrenceStart.day - 1,
-      ),
-      clearCount: true,
-    ),
-  );
-  return _hasOccurrence(ended) ? ended : null;
+  final ended = endingRecurringSeriesBefore(series, occurrenceStart);
+  return seriesHasOccurrence(ended) ? ended : null;
 }
+
+/// [series] ending the day before [occurrenceStart], even if none is left.
+CalendarEvent endingRecurringSeriesBefore(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) => series.copyWith(
+  recurrence: series.recurrence.copyWith(
+    // A calendar day earlier, not 24 hours: the day before may have 23 hours.
+    until: DateTime(
+      occurrenceStart.year,
+      occurrenceStart.month,
+      occurrenceStart.day - 1,
+    ),
+    clearCount: true,
+  ),
+);
 
 /// [series] without its occurrence on the day of [occurrenceStart], or null
 /// when that was the last one left: the row must be deleted then (#1501).
@@ -33,18 +39,26 @@ CalendarEvent? recurringSeriesWithout(
   CalendarEvent series,
   DateTime occurrenceStart,
 ) {
+  final kept = excludingOccurrence(series, occurrenceStart);
+  return seriesHasOccurrence(kept) ? kept : null;
+}
+
+/// [series] with the day of [occurrenceStart] excluded, even if none is left.
+CalendarEvent excludingOccurrence(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) {
   final excluded = {
     for (final date in [...series.recurrence.excludedDates, occurrenceStart])
       DateTime(date.year, date.month, date.day),
   }.toList()..sort();
-  final kept = series.copyWith(
+  return series.copyWith(
     recurrence: series.recurrence.copyWith(excludedDates: excluded),
   );
-  return _hasOccurrence(kept) ? kept : null;
 }
 
 /// Whether [series] still has a date that is not excluded.
-bool _hasOccurrence(CalendarEvent series) {
+bool seriesHasOccurrence(CalendarEvent series) {
   final rule = series.recurrence;
   if (rule.count == null && rule.until == null) return true;
   // One date more than there are exclusions settles it, however long the
@@ -96,7 +110,7 @@ bool _hasOccurrence(CalendarEvent series) {
       ),
     );
   }
-  if (!_hasOccurrence(series)) return null;
+  if (!seriesHasOccurrence(series)) return null;
   final sameDay = calendarDayDifference(edited.startAt, latest.startAt) == 0;
   return (
     series: series,
@@ -107,7 +121,9 @@ bool _hasOccurrence(CalendarEvent series) {
 }
 
 /// Translate an occurrence-based editor into a series-based storage operation.
-/// The latest stored series owns exclusions; the editor cannot erase them.
+/// The latest stored series owns exclusions; the editor cannot erase them. The
+/// day after an end that '이후 일정' set is the exception: it only tells that a new
+/// series went on from there, so a later end brings that occurrence back (#1355).
 CalendarEvent applyRecurringEventDraft({
   required CalendarEvent latest,
   required CalendarEvent occurrence,
@@ -145,6 +161,12 @@ CalendarEvent applyRecurringEventDraft({
           targetDate: draft.startAt,
         )
       : recurrenceRuleForMovedSeries(latest, delta);
+  final oldEnd = inherited.until;
+  final extended =
+      scope == RecurringEditScope.all &&
+      oldEnd != null &&
+      edited.until != original.until &&
+      (edited.until?.isAfter(oldEnd) ?? true);
   final rule =
       scope == RecurringEditScope.onlyThis ||
           frequency == RecurrenceFrequency.none
@@ -160,7 +182,10 @@ CalendarEvent applyRecurringEventDraft({
           until: edited.until != original.until
               ? edited.until
               : inherited.until,
-          excludedDates: inherited.excludedDates,
+          excludedDates: [
+            for (final day in inherited.excludedDates)
+              if (!extended || calendarDayDifference(day, oldEnd) != 1) day,
+          ],
           anchorDay: frequency == latest.recurrence.frequency
               ? inherited.anchorDay
               : null,

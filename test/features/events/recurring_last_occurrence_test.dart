@@ -1,7 +1,9 @@
 import 'package:daily/core/calendar/recurring_event_edit.dart';
+import 'package:daily/core/sync/sync_version.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
+import 'package:daily/features/events/domain/event_deletion.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,7 +62,9 @@ void main() {
         expect((await h.commands.setCompleted(last, false)).completed, isFalse);
         expect(await h.titlesOn(days.last), ['운동']);
         // Also once a sync has purged the tombstone.
-        await h.repository.compactDeletedEvents(DateTime(2026, 7));
+        await h.repository.mergeDeletionRecords([
+          EventDeletion(id: 'series', deletedAt: eventChangedAt(source)),
+        ]);
         expect(await h.repository.findById('series'), isNull);
         await h.commands.setCompleted(last, true);
         expect(await h.titlesOn(days.last), ['운동*']);
