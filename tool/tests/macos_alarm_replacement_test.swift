@@ -44,4 +44,15 @@ check(pending == ["new-1", "same"], "success replaces the requests: \(pending)")
 // Nothing to add: the stale requests are removed.
 check(replace([], stale: pending), "empty replacement succeeds")
 check(pending.isEmpty, "stale requests are removed")
+// Without a memo the alarm shows only its title; a pending one made with the
+// old text is replaced, a snoozed one stays (#1419).
+let now = Date()
+let later = now.addingTimeInterval(60)
+let old = DailyMacAlarmBody.previousDefault
+check(DailyMacAlarmBody.text(memo: nil).isEmpty, "no memo, no body")
+check(DailyMacAlarmBody.text(memo: "준비물") == "준비물", "the memo is the body")
+check(DailyMacAlarmBody.isOutdated(old, memo: "", fireAt: later, now: now), "a pending old text is replaced")
+check(!DailyMacAlarmBody.isOutdated(old, memo: "", fireAt: now, now: now), "a snoozed alarm stays")
+check(!DailyMacAlarmBody.isOutdated(old, memo: old, fireAt: later, now: now), "the user's memo stays")
+check(!DailyMacAlarmBody.isOutdated("", memo: nil, fireAt: later, now: now), "a new alarm stays")
 print("macOS alarm replacement checks passed")

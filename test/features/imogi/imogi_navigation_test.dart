@@ -223,4 +223,43 @@ void main() {
     );
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets('an empty title keeps the editor open and says why (#1396)', (
+    tester,
+  ) async {
+    final settings = await _mount(
+      tester,
+      TargetPlatform.iOS,
+      const Size(393, 852),
+    );
+    await settings.imogiStore.add('질문');
+    await tester.tap(find.byTooltip('잊모기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('질문'));
+    await tester.pumpAndSettle();
+    final title = find.byKey(const ValueKey('imogi-edit-title'));
+    await tester.enterText(
+      find.byKey(const ValueKey('imogi-edit-note')),
+      '고친 메모',
+    );
+    for (final button in [
+      find.text('저장'),
+      find.byKey(const ValueKey('imogi-convert')),
+    ]) {
+      await tester.enterText(title, '질문');
+      await tester.enterText(title, '  ');
+      await tester.pump();
+      expect(find.text('제목을 입력해 주세요.'), findsNothing);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('제목을 입력해 주세요.'), findsOneWidget);
+      expect(find.text('고친 메모'), findsOneWidget);
+      expect(settings.imogiStore.items.single.note, isNull);
+    }
+    await tester.tap(find.text('삭제'));
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+    expect(settings.imogiStore.items, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+  });
 }
