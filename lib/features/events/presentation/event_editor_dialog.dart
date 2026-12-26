@@ -97,6 +97,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
   late bool _allDay;
+
+  /// Set while the all-day switch hides an end time of midnight, whose stored
+  /// end date is the day after the last day the event covers.
+  var _hidesMidnightEnd = false;
   EventCategory? _category;
   bool _categoryChanged = false;
   late List<int> _reminders;
@@ -142,12 +146,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _startDate = DateTime(sourceDate.year, sourceDate.month, sourceDate.day);
     final initialEndDate = widget.initialEndDate ?? widget.initialDate;
     final sourceEnd = event == null
-        ? DateTime(
-            initialEndDate.year,
-            initialEndDate.month,
-            initialEndDate.day,
-            10,
-          )
+        ? initialEndDate
         : event.allDay
         // Calendar-day steps, not 24 hours, so DST days keep their date.
         ? DateTime(event.endAt.year, event.endAt.month, event.endAt.day - 1)
@@ -156,16 +155,15 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     if (_endDate.isBefore(_startDate)) {
       _endDate = _startDate;
     }
-    _startTime = TimeOfDay.fromDateTime(
-      event?.startAt ??
-          DateTime(
-            widget.initialDate.year,
-            widget.initialDate.month,
-            widget.initialDate.day,
-            9,
-          ),
-    );
-    _endTime = TimeOfDay.fromDateTime(sourceEnd);
+    // An all-day event stores no time of day, so turning all-day off starts
+    // from the same hours as a new event.
+    final hasTimes = event != null && !event.allDay;
+    _startTime = hasTimes
+        ? TimeOfDay.fromDateTime(event.startAt)
+        : const TimeOfDay(hour: 9, minute: 0);
+    _endTime = hasTimes
+        ? TimeOfDay.fromDateTime(event.endAt)
+        : const TimeOfDay(hour: 10, minute: 0);
     _allDay = event?.allDay ?? widget.initialAllDay ?? false;
     final usableCategories = _usableCategories;
     _category = event == null
@@ -402,7 +400,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             value: _allDay,
                             onChanged: (value) {
                               _clearValidation();
-                              setState(() => _allDay = value);
+                              setState(() => _setAllDay(value));
                             },
                             title: Text(context.tr('종일')),
                             contentPadding: EdgeInsets.zero,
@@ -982,6 +980,23 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
         ],
       ),
     );
+  }
+
+  void _setAllDay(bool value) {
+    _allDay = value;
+    if (value) {
+      _hidesMidnightEnd =
+          _endTime == const TimeOfDay(hour: 0, minute: 0) &&
+          _endDate.isAfter(_startDate);
+    }
+    if (_hidesMidnightEnd) {
+      _endDate = DateTime(
+        _endDate.year,
+        _endDate.month,
+        _endDate.day + (value ? -1 : 1),
+      );
+    }
+    if (!value) _hidesMidnightEnd = false;
   }
 
   Future<void> _pickStartDate() async {
