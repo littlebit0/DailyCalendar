@@ -18,6 +18,8 @@ class PknuAcademicSource implements AcademicSource {
   Future<List<AcademicEvent>> fetch(int year) async {
     final events = <String, AcademicEvent>{};
     String? verifiedAnnual;
+    final empty = <int>{};
+    var lastStarted = 0;
     for (var offset = 0; offset <= 12; offset++) {
       final selectedYear = offset == 0 ? year - 1 : year;
       final month = offset == 0 ? 12 : offset;
@@ -39,10 +41,19 @@ class PknuAcademicSource implements AcademicSource {
       checkAcademicResponse(response);
       final body = utf8.decode(response.bodyBytes);
       final decoded = jsonDecode(body);
-      if (decoded is! Map ||
-          decoded['list'] is! List ||
-          (selectedYear == year && (decoded['list'] as List).isEmpty)) {
+      if (decoded is! Map || decoded['list'] is! List) {
         throw const FormatException('Incomplete PKNU calendar');
+      }
+      if (selectedYear == year) {
+        final rows = decoded['list'] as List;
+        final selected = '$year${month.toString().padLeft(2, '0')}';
+        if (rows.isEmpty) {
+          empty.add(month);
+        } else if (rows.any(
+          (row) => row is Map && '${row['strDt']}'.startsWith(selected),
+        )) {
+          lastStarted = month;
+        }
       }
       final hasReversed = (decoded['list'] as List).any(
         (row) =>
@@ -76,6 +87,7 @@ class PknuAcademicSource implements AcademicSource {
         events[event.sourceId] = event;
       }
     }
+    checkUnpublishedMonths(empty, lastStarted);
     if (events.isEmpty) {
       throw const FormatException('No published PKNU calendar');
     }
@@ -110,13 +122,7 @@ class PknuAcademicSource implements AcademicSource {
         int.parse(value.substring(4, 6)),
         int.parse(value.substring(6, 8)),
       ];
-      final result = DateTime(parts[0], parts[1], parts[2]);
-      if (result.year != parts[0] ||
-          result.month != parts[1] ||
-          result.day != parts[2]) {
-        throw const FormatException('Invalid PKNU date');
-      }
-      return result;
+      return academicDate(parts[0], parts[1], parts[2]);
     }
 
     final events = <AcademicEvent>[];
