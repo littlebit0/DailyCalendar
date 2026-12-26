@@ -457,6 +457,12 @@ void main() {
           r'@Parameter\(\s*title: "([^"]+)"',
         ).allMatches(source).map((m) => m.group(1)!),
       ];
+      // Choices of the pickers, such as the repeat scope (#1480).
+      final choices = RegExp(
+        r'DisplayRepresentation\(title: "([^"]+)"\)',
+      ).allMatches(source).map((m) => m.group(1)!).toList();
+      expect(choices, hasLength(12));
+      titles.addAll(choices);
       expect(titles.length, greaterThan(60));
       expect(
         general.keys.toSet().containsAll(titles),
