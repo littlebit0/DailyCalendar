@@ -54,6 +54,7 @@ export class AuthError extends Error {}
 
 export class DailyOAuthProvider implements OAuthServerProvider {
   private readonly driveTokens = new Map<string, { token: string; expMs: number }>();
+  private readonly renewals = new Map<string, Promise<string>>();
   private readonly f: typeof fetch;
 
   constructor(
@@ -134,6 +135,8 @@ export class DailyOAuthProvider implements OAuthServerProvider {
 
     const g: GoogleRec = { refreshTokenEnc: encrypt(body.refresh_token, this.cfg.tokenEncKey) };
     await this.store.set('google', sha256(sub), g);
+    // 다른 인스턴스의 기억은 남는다. 그쪽은 Drive의 401을 보고 새로 받는다.
+    this.driveTokens.delete(sub);
 
     const ourCode = randomToken(32);
     const rec: CodeRec = { sub, clientId: pending.clientId, codeChallenge: pending.codeChallenge, redirectUri: pending.redirectUri };
@@ -222,10 +225,23 @@ export class DailyOAuthProvider implements OAuthServerProvider {
     };
   }
 
-  /** 사용자의 Drive 접근 토큰. 만료 1분 전이면 refresh token으로 갱신한다. */
-  async driveAccessToken(sub: string): Promise<string> {
+  /**
+   * 사용자의 Drive 접근 토큰. 만료 1분 전이면 refresh token으로 갱신한다.
+   * rejected는 Drive가 거절한 토큰이다. 그사이 새로 받은 토큰이 있으면 버리지 않고 그것을 돌려준다.
+   */
+  async driveAccessToken(sub: string, rejected?: string): Promise<string> {
     const cached = this.driveTokens.get(sub);
-    if (cached && cached.expMs - 60_000 > Date.now()) return cached.token;
+    if (cached && cached.token !== rejected && cached.expMs - 60_000 > Date.now()) return cached.token;
+    // 동시에 여러 요청이 와도 새 토큰은 한 번만 받는다.
+    let renewal = this.renewals.get(sub);
+    if (!renewal) {
+      renewal = this.renewDriveToken(sub).finally(() => this.renewals.delete(sub));
+      this.renewals.set(sub, renewal);
+    }
+    return renewal;
+  }
+
+  private async renewDriveToken(sub: string): Promise<string> {
     const g = await this.store.get<GoogleRec>('google', sha256(sub));
     if (!g) throw new AuthError('Google 연결이 없습니다. 커넥터를 다시 연결하세요.');
     const b = await this.refreshGoogleToken(decrypt(g.refreshTokenEnc, this.cfg.tokenEncKey));
