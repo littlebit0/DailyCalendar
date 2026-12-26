@@ -612,7 +612,7 @@
 
 ## #1385 배포용 강좌 자료 — 2026-12-26
 
-- 릴리스 빌드에서 `tool/timetable_asset_packer`(pubspec `transformers`)가 앱이 읽지 않는 강좌 칸을 뺀다. 저장소의 `assets/timetable` 원본과 디버그 실행은 그대로다.
+- 릴리스 작업 흐름은 `flutter build` 바로 앞에서 `tool/timetable/pack_release_assets.dart`로 앱이 읽지 않는 강좌 칸을 뺀다. 저장소의 `assets/timetable` 원본, 디버그 실행, 손으로 만든 릴리스 빌드는 그대로다. pubspec `transformers`는 Windows에서 빌드가 실패해 쓰지 않는다.
 - `UniversityCourse.fromJson`이 읽는 칸을 늘리면 `packagedCourseFields`에도 넣는다. 빠뜨리면 `timetable_asset_packer_test`가 실패한다.
 - Linux 릴리스 묶음으로만 확인했다. macOS·iOS·Windows·Android 빌드에서 강좌 검색이 열리는지 확인이 남았다.
 

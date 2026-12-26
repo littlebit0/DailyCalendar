@@ -7,7 +7,8 @@ import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:daily/features/timetable/domain/university_course.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:timetable_asset_packer/timetable_asset_packer.dart';
+
+import '../../../tool/timetable/pack_release_assets.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -54,6 +55,27 @@ String _courseText(UniversityCourse course) => jsonEncode([
 ]);
 
 void main() {
+  test('every release build packs the assets right before building', () {
+    var builds = 0;
+    for (final name in ['apple', 'installers', 'linux']) {
+      final lines = File(
+        '.github/workflows/release-$name.yml',
+      ).readAsLinesSync();
+      var packed = false;
+      for (final line in lines) {
+        if (line.contains('flutter pub get')) packed = false;
+        if (line.contains('dart tool/timetable/pack_release_assets.dart')) {
+          packed = true;
+        }
+        if (line.contains(RegExp('flutter build .*--release'))) {
+          builds++;
+          expect(packed, isTrue, reason: '$name: $line');
+        }
+      }
+    }
+    expect(builds, 7);
+  });
+
   final files = [
     for (final file in Directory('assets/timetable').listSync())
       if (file is File) file,

@@ -49,6 +49,8 @@ jobs:
           flutter-version: "3.44.0"
           cache: true
       - run: flutter pub get
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - run: flutter build ios --release --no-codesign --no-pub
       - name: Stage IPA
         shell: bash
@@ -89,6 +91,8 @@ jobs:
         run: |
           printf 'MACOSX_DEPLOYMENT_TARGET = 14.0\n' > "$RUNNER_TEMP/daily-release.xcconfig"
           echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/daily-release.xcconfig" >> "$GITHUB_ENV"
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - name: Build macOS app
         env:
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
@@ -145,6 +149,8 @@ jobs:
       - run: flutter pub get
       - name: Check Android versionCode against pubspec version
         run: python3 tool/check_android_version_code.py
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - name: Build Android release APK
         run: >-
           flutter build apk --release --no-pub
@@ -201,6 +207,8 @@ jobs:
           cache: true
       - run: flutter config --enable-windows-desktop
       - run: flutter pub get
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - name: Build Windows app
         shell: pwsh
         env:
