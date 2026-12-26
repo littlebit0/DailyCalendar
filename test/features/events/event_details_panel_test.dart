@@ -13,7 +13,9 @@ import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/sync/sync_service.dart';
 import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/settings_repository.dart';
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/presentation/calendar_drop_handler.dart';
+import 'package:daily/features/calendar/presentation/calendar_month_view.dart';
+import 'package:daily/features/calendar/presentation/calendar_week_day_view.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
@@ -1476,9 +1478,7 @@ void main() {
         final source = base.copyWith(
           recurrence: base.recurrence.copyWith(
             count: 2,
-            excludedDates: [
-              if (excluded != null) DateTime(2026, 7, excluded),
-            ],
+            excludedDates: [if (excluded != null) DateTime(2026, 7, excluded)],
           ),
         );
         final repository = await deleteFuture(

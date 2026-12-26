@@ -1,0 +1,896 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/analytics/product_analytics.dart';
+import '../../../core/calendar/calendar_event_movement.dart';
+import '../../../core/calendar/event_display_filter.dart';
+import '../../../core/di/app_providers.dart';
+import '../../../core/settings/app_settings.dart';
+import '../../../core/update/update_required_view.dart';
+import '../../../core/widgets/smooth_mouse_wheel_scroll_controller.dart';
+import '../../events/domain/calendar_event.dart';
+import '../../events/domain/event_category.dart';
+import '../../events/domain/event_draft.dart';
+import '../../events/presentation/event_editor_dialog.dart';
+import '../../events/presentation/event_save_failure.dart';
+import '../../events/presentation/event_template_actions.dart';
+import '../../timetable/presentation/timetable_schedule.dart';
+import '../application/calendar_day_events.dart';
+import '../widgets/calendar_month_grid.dart';
+import 'calendar_drop_handler.dart';
+import 'calendar_load_error.dart';
+import 'calendar_page_navigation.dart';
+
+class MonthPageView extends ConsumerStatefulWidget {
+  const MonthPageView({
+    super.key,
+    required this.month,
+    required this.selectedDate,
+    required this.settings,
+    required this.searchQuery,
+    required this.onMonthDelta,
+    required this.onDateSelected,
+    required this.externalEventDragActive,
+    required this.externalEventDragInteractionActive,
+    required this.onEventDragStateChanged,
+    required this.onEventDragInteractionStateChanged,
+  });
+
+  final DateTime month;
+  final DateTime selectedDate;
+  final AppSettings settings;
+  final String searchQuery;
+  final ValueChanged<int> onMonthDelta;
+  final void Function(DateTime date, List<CalendarEvent> events) onDateSelected;
+  final bool externalEventDragActive;
+  final bool externalEventDragInteractionActive;
+  final ValueChanged<bool> onEventDragStateChanged;
+  final ValueChanged<bool> onEventDragInteractionStateChanged;
+
+  @override
+  ConsumerState<MonthPageView> createState() => _MonthPageViewState();
+}
+
+class _MonthPageViewState extends ConsumerState<MonthPageView>
+    with CalendarPageNavigation<MonthPageView> {
+  static const _initialPage = calendarInitialPage;
+
+  SmoothMouseWheelScrollController? _verticalController;
+  double? _verticalItemExtent;
+  Size? _verticalHostSize;
+  double? _verticalStableItemExtent;
+  late final DateTime _anchorMonth;
+  var _verticalExtentRevision = 0;
+  var _preservingVerticalExtent = false;
+  final Map<int, RenderBox> _continuousGridBoxes = {};
+  final ValueNotifier<(DateTime?, DateTime?)> _continuousRangeNotifier =
+      ValueNotifier((null, null));
+  DateTime? _continuousRangeStart;
+  DateTime? _continuousRangeEnd;
+  bool _continuousMouseRangeActive = false;
+  bool _continuousEventDragActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _anchorMonth = DateTime(widget.month.year, widget.month.month);
+  }
+
+  @override
+  void didUpdateWidget(covariant MonthPageView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final activeController =
+        widget.settings.monthNavigationMode == MonthNavigationMode.vertical
+        ? _verticalController
+        : controller;
+    if (activeController == null || !activeController.hasClients) {
+      return;
+    }
+    final reportedMonth = _monthForPage(reportedPage);
+    final monthChanged = !_sameMonth(oldWidget.month, widget.month);
+    // The parent echoing the month this view just reported is not a request.
+    final echo = monthChanged && _sameMonth(widget.month, reportedMonth);
+    final explicitRequest =
+        !echo &&
+        (monthChanged ||
+            !DateUtils.isSameDay(oldWidget.selectedDate, widget.selectedDate));
+    if (!explicitRequest) {
+      // Plain rebuilds (e.g. async event loads) compare with the reported
+      // month, so they never pull an active scroll back.
+      if (!_sameMonth(reportedMonth, widget.month)) {
+        _animateToExternalPage(
+          reportedPage + _monthDelta(reportedMonth, widget.month),
+        );
+      }
+      return;
+    }
+    // Explicit navigation (Today, month picker) wins over an in-flight scroll,
+    // even when it targets the month that was last reported.
+    final currentMonth = _monthForPage(currentPage);
+    if (_sameMonth(currentMonth, widget.month) &&
+        !activeController.position.isScrollingNotifier.value) {
+      return;
+    }
+    final targetPage = currentPage + _monthDelta(currentMonth, widget.month);
+    _animateToExternalPage(targetPage);
+  }
+
+  @override
+  void dispose() {
+    _verticalController?.dispose();
+    _continuousRangeNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.settings.monthNavigationMode == MonthNavigationMode.vertical) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: CalendarWeekdayHeader(
+              weekStartsOnMonday: widget.settings.weekStartsOnMonday,
+            ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final itemExtent = _stableVerticalItemExtent(
+                  context,
+                  constraints,
+                );
+                final verticalController = _verticalControllerFor(itemExtent);
+                return NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification.depth != 0) {
+                      return false;
+                    }
+                    if (notification is ScrollUpdateNotification &&
+                        !applyingExternalPage &&
+                        !_preservingVerticalExtent) {
+                      final index = _pageAtCenter(
+                        verticalController,
+                        itemExtent,
+                      );
+                      currentPage = index;
+                    } else if (notification is ScrollEndNotification &&
+                        !applyingExternalPage &&
+                        !_preservingVerticalExtent) {
+                      final index = _pageAtCenter(
+                        verticalController,
+                        itemExtent,
+                      );
+                      currentPage = index;
+                      if (index != reportedPage) {
+                        final delta = index - reportedPage;
+                        reportedPage = index;
+                        widget.onMonthDelta(delta);
+                      }
+                    }
+                    return false;
+                  },
+                  child: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: _handleContinuousPointerDown,
+                    onPointerMove: _handleContinuousPointerMove,
+                    onPointerUp: _handleContinuousPointerUp,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      supportedDevices: const {
+                        PointerDeviceKind.touch,
+                        PointerDeviceKind.stylus,
+                        PointerDeviceKind.invertedStylus,
+                      },
+                      onLongPressStart: (details) =>
+                          _startContinuousRange(details.globalPosition),
+                      onLongPressMoveUpdate: (details) =>
+                          _updateContinuousRange(details.globalPosition),
+                      onLongPressEnd: (details) {
+                        if (_continuousDateAt(details.globalPosition) == null) {
+                          _cancelContinuousRange();
+                        } else {
+                          _commitContinuousRange();
+                        }
+                      },
+                      onLongPressCancel: _cancelContinuousRange,
+                      child: ListView.builder(
+                        key: const ValueKey('continuous-month-scroll'),
+                        controller: verticalController,
+                        itemExtent: itemExtent,
+                        physics: const BouncingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
+                        ),
+                        itemBuilder: (context, index) {
+                          final pageMonth = _monthForPage(index);
+                          return Column(
+                            key: ValueKey(
+                              'continuous-month-${pageMonth.year}-${pageMonth.month}',
+                            ),
+                            children: [
+                              _MonthBoundaryLabel(month: pageMonth),
+                              Expanded(
+                                child: ValueListenableBuilder<(DateTime?, DateTime?)>(
+                                  valueListenable: _continuousRangeNotifier,
+                                  builder: (context, range, _) =>
+                                      _CalendarMonthPage(
+                                        month: pageMonth,
+                                        selectedDate: widget.selectedDate,
+                                        settings: widget.settings,
+                                        searchQuery: widget.searchQuery,
+                                        continuous: true,
+                                        showWeekdayHeader: false,
+                                        onRangeHitTestBoxChanged: (box) {
+                                          if (box == null) {
+                                            _continuousGridBoxes.remove(index);
+                                          } else {
+                                            _continuousGridBoxes[index] = box;
+                                          }
+                                        },
+                                        externalRangeStart: range.$1,
+                                        externalRangeEnd: range.$2,
+                                        enableRangeGestures: false,
+                                        onEventDragStateChanged:
+                                            widget.onEventDragStateChanged,
+                                        onEventDragInteractionStateChanged:
+                                            _setContinuousEventDragActive,
+                                        externalEventDragActive:
+                                            widget.externalEventDragActive,
+                                        externalEventDragInteractionActive: widget
+                                            .externalEventDragInteractionActive,
+                                        onDateSelected: widget.onDateSelected,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    }
+    return buildCalendarPager(
+      key: const ValueKey('month-pointer-navigation'),
+      pageBuilder: (context, index) => _CalendarMonthPage(
+        month: _monthForPage(index),
+        selectedDate: widget.selectedDate,
+        settings: widget.settings,
+        searchQuery: widget.searchQuery,
+        externalEventDragActive: widget.externalEventDragActive,
+        externalEventDragInteractionActive:
+            widget.externalEventDragInteractionActive,
+        onEventDragStateChanged: widget.onEventDragStateChanged,
+        onEventDragInteractionStateChanged:
+            widget.onEventDragInteractionStateChanged,
+        onDateSelected: widget.onDateSelected,
+      ),
+    );
+  }
+
+  @override
+  void reportPageDelta(int delta) => widget.onMonthDelta(delta);
+
+  void _handleContinuousPointerDown(PointerDownEvent event) {
+    if (_continuousEventDragActive) {
+      return;
+    }
+    if ((event.kind != PointerDeviceKind.mouse &&
+            event.kind != PointerDeviceKind.trackpad) ||
+        (event.buttons != 0 && (event.buttons & kPrimaryMouseButton) == 0)) {
+      return;
+    }
+    _continuousMouseRangeActive = false;
+    _startContinuousRange(event.position, showImmediately: false);
+  }
+
+  void _handleContinuousPointerMove(PointerMoveEvent event) {
+    if (_continuousEventDragActive) {
+      return;
+    }
+    final start = _continuousRangeStart;
+    if (start == null ||
+        (event.kind != PointerDeviceKind.mouse &&
+            event.kind != PointerDeviceKind.trackpad)) {
+      return;
+    }
+    final target = _continuousDateAt(event.position);
+    if (target == null || isSameCalendarDay(target, start)) {
+      return;
+    }
+    _continuousMouseRangeActive = true;
+    _updateContinuousRange(event.position);
+  }
+
+  void _handleContinuousPointerUp(PointerUpEvent event) {
+    if (_continuousEventDragActive) {
+      return;
+    }
+    if (event.kind != PointerDeviceKind.mouse &&
+        event.kind != PointerDeviceKind.trackpad) {
+      return;
+    }
+    if (_continuousMouseRangeActive &&
+        _continuousDateAt(event.position) != null) {
+      _commitContinuousRange();
+    } else {
+      _cancelContinuousRange();
+    }
+    _continuousMouseRangeActive = false;
+  }
+
+  void _startContinuousRange(
+    Offset globalPosition, {
+    bool showImmediately = true,
+  }) {
+    if (_continuousEventDragActive) {
+      return;
+    }
+    final date = _continuousDateAt(globalPosition);
+    if (date == null) {
+      _cancelContinuousRange();
+      return;
+    }
+    _continuousRangeStart = date;
+    _continuousRangeEnd = showImmediately ? date : null;
+    _publishContinuousRange();
+  }
+
+  void _updateContinuousRange(Offset globalPosition) {
+    if (_continuousEventDragActive) {
+      return;
+    }
+    final start = _continuousRangeStart;
+    final end = _continuousRangeEnd;
+    final date = _continuousDateAt(globalPosition);
+    if (start == null ||
+        date == null ||
+        (end != null && isSameCalendarDay(date, end))) {
+      return;
+    }
+    _continuousRangeEnd = date;
+    _publishContinuousRange();
+  }
+
+  void _cancelContinuousRange() {
+    if (_continuousRangeStart == null && _continuousRangeEnd == null) {
+      return;
+    }
+    _continuousRangeStart = null;
+    _continuousRangeEnd = null;
+    _publishContinuousRange();
+  }
+
+  void _publishContinuousRange() {
+    _continuousRangeNotifier.value = (
+      _continuousRangeStart,
+      _continuousRangeEnd,
+    );
+  }
+
+  void _commitContinuousRange() {
+    if (_continuousEventDragActive) {
+      _cancelContinuousRange();
+      return;
+    }
+    final start = _continuousRangeStart;
+    final end = _continuousRangeEnd;
+    _cancelContinuousRange();
+    if (start == null || end == null || isSameCalendarDay(start, end)) {
+      return;
+    }
+    final normalizedStart = start.isBefore(end) ? start : end;
+    final normalizedEnd = start.isBefore(end) ? end : start;
+    unawaited(
+      _openRangeEventEditor(
+        context,
+        ref,
+        normalizedStart,
+        normalizedEnd,
+        widget.settings.categories,
+        widget.settings.defaultReminderMinutesList,
+      ),
+    );
+  }
+
+  DateTime? _continuousDateAt(Offset globalPosition) {
+    for (final entry in _continuousGridBoxes.entries) {
+      final renderObject = entry.value;
+      if (!renderObject.hasSize || !renderObject.attached) {
+        continue;
+      }
+      final local = renderObject.globalToLocal(globalPosition);
+      if (local.dx < 0 ||
+          local.dy < 0 ||
+          local.dx >= renderObject.size.width ||
+          local.dy >= renderObject.size.height) {
+        continue;
+      }
+      final month = _monthForPage(entry.key);
+      final first = DateTime(month.year, month.month);
+      final leadingDays = widget.settings.weekStartsOnMonday
+          ? first.weekday - 1
+          : first.weekday % 7;
+      final daysInMonth = DateUtils.getDaysInMonth(month.year, month.month);
+      final weekCount = ((leadingDays + daysInMonth) / 7).ceil();
+      final column = (local.dx / (renderObject.size.width / 7)).floor();
+      final row = (local.dy / (renderObject.size.height / weekCount)).floor();
+      final date = shiftCalendarDateByDays(
+        first,
+        row * 7 + column - leadingDays,
+      );
+      if (date.year != month.year || date.month != month.month) {
+        return null;
+      }
+      return date;
+    }
+    return null;
+  }
+
+  void _setContinuousEventDragActive(bool active) {
+    if (_continuousEventDragActive == active) {
+      return;
+    }
+    _continuousEventDragActive = active;
+    widget.onEventDragInteractionStateChanged(active);
+    if (active) {
+      _continuousMouseRangeActive = false;
+      _cancelContinuousRange();
+    }
+  }
+
+  @override
+  void handlePointerSignal(PointerSignalEvent event) {
+    navigateFromPointerDelta(
+      event,
+      primaryPointerPageNavigationDelta(context, event),
+    );
+  }
+
+  void _animateToExternalPage(int targetPage) {
+    startExternalPageAnimation(
+      targetPage,
+      animate:
+          widget.settings.monthNavigationMode == MonthNavigationMode.vertical
+          ? () => _verticalController!.animateTo(
+              targetPage * _verticalItemExtent!,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+            )
+          : null,
+    );
+  }
+
+  SmoothMouseWheelScrollController _verticalControllerFor(double itemExtent) {
+    final current = _verticalController;
+    final previousExtent = _verticalItemExtent;
+    if (current != null && previousExtent == itemExtent) {
+      return current;
+    }
+    // A zero extent (iOS can lay out before the window has a size) carries no
+    // position; dividing by it made the next offset NaN and the month blank.
+    final logicalPage =
+        current != null &&
+            previousExtent != null &&
+            previousExtent > 0 &&
+            current.hasClients
+        ? current.offset / previousExtent
+        : currentPage.toDouble();
+    final replacement = SmoothMouseWheelScrollController(
+      initialScrollOffset: logicalPage * itemExtent,
+      keepScrollOffset: false,
+    );
+    final revision = ++_verticalExtentRevision;
+    _preservingVerticalExtent = true;
+    _verticalController = replacement;
+    _verticalItemExtent = itemExtent;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      current?.dispose();
+      if (mounted && revision == _verticalExtentRevision) {
+        if (replacement.hasClients) {
+          replacement.jumpTo(logicalPage * itemExtent);
+        }
+        _preservingVerticalExtent = false;
+      }
+    });
+    return replacement;
+  }
+
+  /// The month in the middle of the view; a month can be taller than it.
+  int _pageAtCenter(ScrollController controller, double itemExtent) =>
+      ((controller.offset + controller.position.viewportDimension / 2) /
+              itemExtent)
+          .floor();
+
+  double _stableVerticalItemExtent(
+    BuildContext context,
+    BoxConstraints constraints,
+  ) {
+    final hostSize = MediaQuery.sizeOf(context);
+    if (_verticalHostSize != hostSize) {
+      _verticalHostSize = hostSize;
+      _verticalStableItemExtent = constraints.maxHeight;
+    } else if (_verticalStableItemExtent == null ||
+        constraints.maxHeight > _verticalStableItemExtent!) {
+      _verticalStableItemExtent = constraints.maxHeight;
+    }
+    // iOS can lay out before the window has a size.
+    if (_verticalStableItemExtent == 0) return 0;
+    return math.max(
+      _verticalStableItemExtent!,
+      _MonthBoundaryLabel.heightOf(context) +
+          calendarMinimumGridHeight(
+            compact: calendarMonthGridIsCompact(context, constraints.maxWidth),
+          ),
+    );
+  }
+
+  bool _sameMonth(DateTime a, DateTime b) {
+    return a.year == b.year && a.month == b.month;
+  }
+
+  DateTime _monthForPage(int page) {
+    return DateTime(
+      _anchorMonth.year,
+      _anchorMonth.month + page - _initialPage,
+    );
+  }
+
+  int _monthDelta(DateTime from, DateTime to) {
+    return (to.year - from.year) * 12 + to.month - from.month;
+  }
+}
+
+class _MonthBoundaryLabel extends StatelessWidget {
+  const _MonthBoundaryLabel({required this.month});
+
+  final DateTime month;
+
+  static const _padding = EdgeInsets.fromLTRB(16, 8, 12, 10);
+
+  static TextStyle? _style(BuildContext context) =>
+      Theme.of(context).textTheme.headlineMedium?.copyWith(
+        color: Theme.of(context).colorScheme.onSurface,
+        fontSize: 34,
+        fontWeight: FontWeight.w800,
+      );
+
+  static double heightOf(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: DateFormat.MMMM(
+          Localizations.localeOf(context).toLanguageTag(),
+        ).format(DateTime(2026)),
+        style: DefaultTextStyle.of(context).style.merge(_style(context)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    return height + _padding.vertical;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: _padding,
+      child: Row(
+        children: [
+          Text(
+            DateFormat.MMMM(
+              Localizations.localeOf(context).toLanguageTag(),
+            ).format(month),
+            style: _style(context),
+          ),
+          const SizedBox(width: 14),
+          Expanded(child: Divider(color: colorScheme.outlineVariant)),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalendarMonthPage extends ConsumerWidget {
+  const _CalendarMonthPage({
+    required this.month,
+    required this.selectedDate,
+    required this.settings,
+    required this.searchQuery,
+    required this.onDateSelected,
+    this.continuous = false,
+    this.showWeekdayHeader = true,
+    this.onRangeHitTestBoxChanged,
+    this.externalRangeStart,
+    this.externalRangeEnd,
+    this.enableRangeGestures = true,
+    this.onEventDragStateChanged,
+    this.onEventDragInteractionStateChanged,
+    this.externalEventDragActive = false,
+    this.externalEventDragInteractionActive = false,
+  });
+
+  final DateTime month;
+  final DateTime selectedDate;
+  final AppSettings settings;
+  final String searchQuery;
+  final void Function(DateTime date, List<CalendarEvent> events) onDateSelected;
+  final bool continuous;
+  final bool showWeekdayHeader;
+  final ValueChanged<RenderBox?>? onRangeHitTestBoxChanged;
+  final DateTime? externalRangeStart;
+  final DateTime? externalRangeEnd;
+  final bool enableRangeGestures;
+  final ValueChanged<bool>? onEventDragStateChanged;
+  final ValueChanged<bool>? onEventDragInteractionStateChanged;
+  final bool externalEventDragActive;
+  final bool externalEventDragInteractionActive;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final eventsAsync = ref.watch(
+      eventsInRangeProvider(
+        calendarMonthRange(month, settings.weekStartsOnMonday),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : null;
+        return eventsAsync.when(
+          skipLoadingOnReload: true,
+          data: (events) {
+            final visibleEvents = filterVisibleCalendarEvents(
+              events,
+              settings,
+              searchQuery,
+            );
+            final range = calendarMonthRange(
+              month,
+              settings.weekStartsOnMonday,
+            );
+            // Day panels add their own lecture-mode rows, so date selection
+            // keeps the stored events. Drops get the displayed rows so the
+            // drop index matches; saved orders skip projections (#771).
+            return LectureModeChanges(
+              days: lectureModeChangesShown(settings, searchQuery)
+                  ? calendarDaysIn(range)
+                  : const [],
+              events: visibleEvents,
+              builder: (displayEvents) => CalendarMonthGrid(
+                availableWidth: availableWidth,
+                month: month,
+                selectedDate: selectedDate,
+                events: displayEvents,
+                weekStartsOnMonday: settings.weekStartsOnMonday,
+                showLunarDates: settings.showLunarDates,
+                holidayBackgroundEnabled:
+                    settings.calendarHolidayBackgroundEnabled,
+                holidayColorValue: settings.holidayCategory.colorValue,
+                centerEventTitles:
+                    settings.calendarEventTitleAlignment ==
+                    CalendarEventTitleAlignment.center,
+                use24HourTime: settings.use24HourTime,
+                eventSortPriority: settings.calendarEventSortPriority,
+                categoryOrder: settings.categories
+                    .map((category) => category.id)
+                    .toList(),
+                manualEventOrders: settings.calendarManualEventOrders,
+                showAdjacentMonthDates:
+                    !continuous && settings.showAdjacentMonthDates,
+                continuous: continuous,
+                showWeekdayHeader: showWeekdayHeader,
+                onRangeHitTestBoxChanged: onRangeHitTestBoxChanged,
+                externalRangeStart: externalRangeStart,
+                externalRangeEnd: externalRangeEnd,
+                enableRangeGestures: enableRangeGestures,
+                onEventDragStateChanged: onEventDragStateChanged,
+                onEventDragInteractionStateChanged:
+                    onEventDragInteractionStateChanged,
+                externalEventDragActive: externalEventDragActive,
+                externalEventDragInteractionActive:
+                    externalEventDragInteractionActive,
+                onDateSelected: (date) {
+                  onDateSelected(
+                    date,
+                    calendarEventsForDay(visibleEvents, date),
+                  );
+                },
+                onDateRangeSelected: (start, end) => _addEventForRange(
+                  context,
+                  ref,
+                  start,
+                  end,
+                  settings.categories,
+                  settings.defaultReminderMinutesList,
+                ),
+                onEventDropped: (drag, targetDate, targetIndex) =>
+                    handleCalendarEventDrop(
+                      context,
+                      ref,
+                      drag,
+                      targetDate,
+                      targetIndex,
+                      shown: (events: displayEvents, settings: settings),
+                    ),
+              ),
+            );
+          },
+          error: (error, stackTrace) => CalendarLoadError(
+            range: calendarMonthRange(month, settings.weekStartsOnMonday),
+          ),
+          loading: () => CalendarMonthGrid(
+            availableWidth: availableWidth,
+            month: month,
+            selectedDate: selectedDate,
+            events: const [],
+            weekStartsOnMonday: settings.weekStartsOnMonday,
+            showLunarDates: settings.showLunarDates,
+            holidayBackgroundEnabled: settings.calendarHolidayBackgroundEnabled,
+            holidayColorValue: settings.holidayCategory.colorValue,
+            centerEventTitles:
+                settings.calendarEventTitleAlignment ==
+                CalendarEventTitleAlignment.center,
+            use24HourTime: settings.use24HourTime,
+            eventSortPriority: settings.calendarEventSortPriority,
+            categoryOrder: settings.categories
+                .map((category) => category.id)
+                .toList(),
+            manualEventOrders: settings.calendarManualEventOrders,
+            showAdjacentMonthDates:
+                !continuous && settings.showAdjacentMonthDates,
+            continuous: continuous,
+            showWeekdayHeader: showWeekdayHeader,
+            onRangeHitTestBoxChanged: onRangeHitTestBoxChanged,
+            externalRangeStart: externalRangeStart,
+            externalRangeEnd: externalRangeEnd,
+            enableRangeGestures: enableRangeGestures,
+            externalEventDragActive: externalEventDragActive,
+            externalEventDragInteractionActive:
+                externalEventDragInteractionActive,
+            onEventDragStateChanged: onEventDragStateChanged,
+            onEventDragInteractionStateChanged:
+                onEventDragInteractionStateChanged,
+            onDateSelected: (date) {
+              onDateSelected(date, const <CalendarEvent>[]);
+            },
+            onDateRangeSelected: (start, end) => _addEventForRange(
+              context,
+              ref,
+              start,
+              end,
+              settings.categories,
+              settings.defaultReminderMinutesList,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _addEventForRange(
+    BuildContext context,
+    WidgetRef ref,
+    DateTime start,
+    DateTime end,
+    List<EventCategory> categories,
+    List<int> defaultReminderMinutesList,
+  ) => _openRangeEventEditor(
+    context,
+    ref,
+    start,
+    end,
+    categories,
+    defaultReminderMinutesList,
+  );
+}
+
+Future<void> _openRangeEventEditor(
+  BuildContext context,
+  WidgetRef ref,
+  DateTime start,
+  DateTime end,
+  List<EventCategory> categories,
+  List<int> defaultReminderMinutesList,
+) async {
+  if (blockedByRequiredUpdate(context, ref)) return;
+  // The month page that owns [ref] can be removed while the editor is open.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final analytics = ref.read(productAnalyticsProvider);
+  final stopwatch = Stopwatch()..start();
+  unawaited(
+    analytics
+        .record(
+          AnalyticsRecord.eventEditorOpened(
+            AnalyticsEditorMode.create,
+            trigger: AnalyticsTrigger.manual,
+          ),
+        )
+        .catchError((_) {}),
+  );
+  final templateOptions = eventTemplateEditorOptions(context, ref);
+  final notice = EventChangeNotice.of(context);
+  // A quick add saves the event itself and closes the editor without a draft.
+  var quickAdded = false;
+  // Read now: the dialog can rebuild after the page that owns [ref] is gone.
+  final frequentPlaces = ref.read(settingsRepositoryProvider).frequentPlaces;
+  final loadPlaceEvents = ref
+      .read(visibleEventRepositoryProvider)
+      .allEventsForSync;
+  final alarmService = ref.read(alarmServiceProvider);
+  final use24HourTime = ref.read(appSettingsProvider).use24HourTime;
+  Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
+    context: context,
+    builder: (_) => EventEditorDialog(
+      failedDraft: failed,
+      frequentPlaces: frequentPlaces,
+      loadPlaceEvents: loadPlaceEvents,
+      templates: templateOptions.templates,
+      onQuickAdd: (template, date) async {
+        await templateOptions.onQuickAdd(template, date);
+        quickAdded = true;
+      },
+      onSaveTemplate: templateOptions.onSaveTemplate,
+      initialDate: start,
+      initialEndDate: end,
+      initialAllDay: true,
+      categories: categories,
+      defaultReminderMinutesList: defaultReminderMinutesList,
+      alarmService: alarmService,
+      use24HourTime: use24HourTime,
+    ),
+  );
+  final draft = await openEditor();
+  unawaited(
+    analytics
+        .record(
+          AnalyticsRecord.eventEditorCompleted(
+            AnalyticsEditorMode.create,
+            outcome: draft == null && !quickAdded
+                ? AnalyticsOutcome.canceled
+                : AnalyticsOutcome.succeeded,
+            durationMs: stopwatch.elapsedMilliseconds,
+          ),
+        )
+        .catchError((_) {}),
+  );
+  if (draft != null) {
+    if (container.read(requiredUpdateVersionProvider).value != null) {
+      if (context.mounted) showUpdateRequiredNotice(context, ref);
+      return;
+    }
+    final commandService = container.read(eventCommandServiceProvider);
+    // One id for every retry: saving again never adds a second event.
+    final id = const Uuid().v4();
+    await saveEditorDraft(
+      draft,
+      notice: notice,
+      canReopen: () => context.mounted,
+      save: (draft) => commandService.create(draft, id: id),
+      reopen: openEditor,
+    );
+  }
+}
+
+@visibleForTesting
+Future<void> debugOpenRangeEventEditor(
+  BuildContext context,
+  WidgetRef ref,
+  DateTime start,
+  DateTime end,
+  List<EventCategory> categories,
+) => _openRangeEventEditor(context, ref, start, end, categories, const []);
