@@ -497,6 +497,11 @@
 - Verified: analyze, full `flutter test`. Not verified: real iPhone/Android touch
   feel, test apps not updated (deferred by user).
 
+## #1409 놓친 사전 알림은 시작 시각에 한 번만 — 2026-12-25
+
+- 지난 사전 알림을 일정 시작으로 옮기는 판단은 `movesPassedReminderToStart` 한 곳입니다. 정시 알림이 있거나 이미 울린 것은 옮기지 않고, 한 일정(회차)에서 하나만 옮깁니다. 즉시·예약·iOS 한도 계산이 모두 이 함수를 써야 합니다.
+- `notificationTargets.v1`의 세 번째 값은 기록을 남겨 둘 시각(일정 시작)입니다. 지난 기록은 "울렸음"으로 읽으므로, 울리기 전에 취소한 알림은 `forgetNotificationTargets`로 지워야 합니다.
+
 ## #697 Event templates with one-tap quick add — 2026-11-05
 
 - Changed (shared Dart, all platforms): `EventTemplate` stores a single,
