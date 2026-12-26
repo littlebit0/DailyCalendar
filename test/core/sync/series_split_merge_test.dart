@@ -339,17 +339,17 @@ void main() {
   group('the detached event arrives after its series', () {
     final detached = recurrenceMoveEventId('series', day(14));
 
-    /// [device] uploads its series, but not the event detached from it.
-    Future<void> uploadSeriesOnly(SyncDevice device) async {
+    /// [device] uploads its series, but not the [detached] event.
+    Future<void> uploadSeriesOnly(SyncDevice device, [String? id]) async {
+      final file = eventDriveFile(id ?? detached);
       drive.intercept = (request) =>
-          request.method == 'POST' &&
-              request.body.contains(eventDriveFile(detached))
+          request.method == 'POST' && request.body.contains(file)
           ? http.Response('', 400)
           : null;
       await expectLater(device.upload(), throwsA(anything));
       drive.intercept = null;
       expect(drive.names, contains(eventDriveFile('series')));
-      expect(drive.names, isNot(contains(eventDriveFile(detached))));
+      expect(drive.names, isNot(contains(file)));
     }
 
     test("B '이후 일정', then A '이 일정만'", () async {
@@ -371,6 +371,20 @@ void main() {
       expect(await a.shown(month), ['7 회의', '16 회의', '21 회의', '28 회의']);
       await settle([b, a]);
       await expectSettled([a, b], month, ['7 회의', '15 회의', '22 회의', '29 회의']);
+    });
+
+    test("A '이 일정만' on the first occurrence, then B '이후 일정'", () async {
+      await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
+      await move(b, 7, 8);
+      await uploadSeriesOnly(b, recurrenceMoveEventId('series', day(7)));
+      await a.sync();
+      expect(await a.shown(month), ['9 회의', '14 회의', '21 회의', '28 회의']);
+      await settle([b, a]);
+      await expectSettled([a, b], month, ['8 회의', '15 회의', '22 회의', '29 회의']);
+      for (final device in [a, b]) {
+        final series = await device.repository.findById('series');
+        expect(series?.isDeleted ?? true, isTrue, reason: device.name);
+      }
     });
 
     test('a later change of the kept event is not taken for it', () async {
