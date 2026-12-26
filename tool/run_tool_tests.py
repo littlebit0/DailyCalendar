@@ -25,6 +25,7 @@ POLICY_SUITES = [
     "test_lms_cookie_read_policy",
     "test_macos_desktop_oauth_define",
     "test_macos_test_host",
+    "test_native_build_selection",
     "test_package_info_privacy_manifest",
     "test_password_input_scope",
     "test_shared_store_namespace",

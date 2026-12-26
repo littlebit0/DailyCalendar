@@ -637,6 +637,11 @@
 - Prevention: report execution state accurately; never promise post-turn work without a verified mechanism; base estimates on observed runtime and remaining work with uncertainty; inspect input/output portability together. Preserve the agreed whole-scope-then-verify workflow and narrowly recheck corrections. These are confirmed criticisms to act on, not emotional appeasement.
 - CI correction state at feedback time was uncommitted on a087c949. Corrections are now committed/pushed as9b5b9070 and revalidated by targeted Linux run38325589130; see CI section for exact scope. Preserve the distinction from the preceding full run38250817824 (1973pass/11fail/33skip). University support work remains STOPPED.
 
+## #1466 PR에서 iOS·macOS·Linux 빌드 — 2026-12-25
+
+- Platform Builds가 서명·비밀값 없이 세 앱을 빌드한다. `main`과 수동 실행은 항상, PR은 네이티브 폴더·`pubspec`·`third_party`·`platform-builds.yml`이 바뀔 때만 돈다. 네이티브 코드를 새 폴더에 두면 `native-changes` 작업의 경로 목록에도 넣는다.
+- 릴리스 전 확인(`tool/require_platform_builds.sh`)은 PR 실행을 세지 않는다. PR 실행만 있는 커밋에 태그를 달면 Platform Builds를 수동으로 돌려야 한다.
+
 ## CI skip and overstatement feedback — 2026-10-13
 
 - User explicitly requests recording this confirmed mistake: correction commits9b5b9070/272d7705 used [skip ci]; selected run38325589130 exercised only45 tests and skipped builds; agent nevertheless reported all CI failures resolved. That completion claim is RETRACTED. Prior targeted success is evidence only for that scope.
