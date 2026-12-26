@@ -349,6 +349,26 @@ void WindowsWidgetBridge::RollSnapshotToToday() {
   snapshot_.snapshot_date = today;
 }
 
+WindowsWidgetBridge::TrayLabels WindowsWidgetBridge::TrayMenuLabels(
+    const std::wstring& app_name) const {
+  switch (ResolveUiLanguage(snapshot_.locale_tag)) {
+    case UiLanguage::kKorean:
+      return {app_name + L" " L"\xC5F4\xAE30",
+              L"\xBBF8\xB2C8" L" " L"\xB2EC\xB825",
+              L"\xC885\xB8CC"};
+    case UiLanguage::kJapanese:
+      return {app_name + L"\x3092\x958B\x304F",
+              L"\x30DF\x30CB\x30AB\x30EC\x30F3\x30C0\x30FC",
+              L"\x7D42\x4E86"};
+    case UiLanguage::kTraditionalChinese:
+      return {L"\x958B\x555F" L" " + app_name,
+              L"\x8FF7\x4F60\x884C\x4E8B\x66C6",
+              L"\x7D50\x675F"};
+    default:
+      return {L"Open " + app_name, L"Mini Calendar", L"Exit"};
+  }
+}
+
 bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
   Snapshot parsed = BuildCurrentMonthFallback();
   parsed.month_title = Utf16FromUtf8(StringValue(map, "monthTitle"));
