@@ -43,6 +43,8 @@ class ExternalCalendarEvent {
     this.recurrenceRule,
     this.timeZone,
     this.excludedDates = const <DateTime>[],
+    this.occurrenceStarts,
+    this.previousSourceId,
     this.colorValue,
     this.reminderMinutesBeforeList = const <int>[],
   });
@@ -65,6 +67,13 @@ class ExternalCalendarEvent {
   /// Local dates of repeat occurrences the source removed (EXDATE, cancelled
   /// or moved instances). Empty for single events.
   final List<DateTime> excludedDates;
+
+  /// Every start the source calendar really has for a repeating event, in
+  /// order. Null when the source reports [excludedDates] instead.
+  final Iterable<DateTime>? occurrenceStarts;
+
+  /// The [sourceId] an earlier app version may have imported this event under.
+  final String? previousSourceId;
   final int? colorValue;
   final List<int> reminderMinutesBeforeList;
 }
