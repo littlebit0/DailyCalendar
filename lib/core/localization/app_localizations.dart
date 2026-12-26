@@ -340,6 +340,8 @@ const Map<String, Map<String, String>> _translations = {
     '학교 로그인이 필요해요.': 'Please sign in to your school.',
     '이 학교의 LMS 연결은 아직 지원하지 않아요.':
         'LMS connections for this school are not yet supported.',
+    '퀴즈 상태를 읽을 때 학교에 열람 기록이 남을 수 있어요.':
+        'Your school may record a view when Daily reads your quiz status.',
     '학교 계정으로 로그인해 연결하세요.': 'Sign in with your school account to connect.',
     '현재 상명대·전남대·국립창원대·전주교대·경기대·국립목포대·가천대 LMS 일정을 지원해요. 다른 학교는 확인 후 지원해요.':
         'LMS events are currently supported at Sangmyung, Chonnam National, Changwon National, Jeonju NUE, Kyonggi, Mokpo National and Gachon. Other schools will be added once we check them.',
@@ -1841,6 +1843,7 @@ const Map<String, Map<String, String>> _translations = {
     '학교에 연결하지 못했어요. 마지막으로 확인한 정보를 보여 드려요.': '大学に接続できませんでした。前回確認した情報を表示しています。',
     '학교 로그인이 필요해요.': '学校へのログインが必要です。',
     '이 학교의 LMS 연결은 아직 지원하지 않아요.': 'この大学のLMS連携にはまだ対応していません。',
+    '퀴즈 상태를 읽을 때 학교에 열람 기록이 남을 수 있어요.': 'クイズの状態を読み取ると、大学側に閲覧記録が残ることがあります。',
     '학교 계정으로 로그인해 연결하세요.': '大学のアカウントでログインして連携してください。',
     '현재 상명대·전남대·국립창원대·전주교대·경기대·국립목포대·가천대 LMS 일정을 지원해요. 다른 학교는 확인 후 지원해요.':
         'いまは祥明大・全南大・国立昌原大・全州教育大・京畿大・国立木浦大・嘉泉大のLMS予定に対応しています。ほかの学校は確認してから対応します。',
@@ -3204,6 +3207,7 @@ const Map<String, Map<String, String>> _translations = {
     '학교에 연결하지 못했어요. 마지막으로 확인한 정보를 보여 드려요.': '無法連線至學校，正在顯示上次確認的資訊。',
     '학교 로그인이 필요해요.': '需要先登入學校。',
     '이 학교의 LMS 연결은 아직 지원하지 않아요.': '尚未支援此學校的 LMS 連線。',
+    '퀴즈 상태를 읽을 때 학교에 열람 기록이 남을 수 있어요.': '讀取測驗狀態時，學校可能會留下瀏覽紀錄。',
     '학교 계정으로 로그인해 연결하세요.': '請使用學校帳號登入以建立連線。',
     '현재 상명대·전남대·국립창원대·전주교대·경기대·국립목포대·가천대 LMS 일정을 지원해요. 다른 학교는 확인 후 지원해요.':
         '目前支援祥明大、全南大、國立昌原大、全州教育大、京畿大、國立木浦大、嘉泉大的 LMS 行程。其他學校確認後會再支援。',
