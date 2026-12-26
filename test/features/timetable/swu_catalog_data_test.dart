@@ -393,7 +393,7 @@ void main() {
           final saved = c.toTimetable(id: c.sourceId, mode: mode);
           expect(saved.isValid, true);
           expect(saved.defaultMode, mode);
-          expect(saved.note, c.remarks);
+          expect(saved.note, c.displayRemarks);
           if (c.code == 'UA03011' && int.parse(c.section) <= 43) {
             // 바롬 분반은 자기 교육기간(차수)을 기간으로 쓴다.
             expect(saved.period, c.period);

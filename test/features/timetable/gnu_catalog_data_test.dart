@@ -198,8 +198,7 @@ void main() {
             old.meetings.map((m) => m.toJson()).toList(),
           );
           expect(c.note, old.note);
-          expect(c.note, contains('45분'));
-          expect(c.note, contains('실제 시각'));
+          expect(c.note, isNot(contains('45분')));
           expect(
             c.meetings.every(
               (m) =>

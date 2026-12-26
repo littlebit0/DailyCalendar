@@ -115,14 +115,12 @@ class LinuxNotificationScheduler {
     required String title,
     required String body,
     required DateTime scheduled,
-    required bool repeatsDaily,
   }) async {
     final record = {
       'id': id,
       'title': title,
       'body': body,
       'scheduledAt': scheduled.millisecondsSinceEpoch ~/ 1000,
-      'repeatsDaily': repeatsDaily,
     };
     if (await _inBatch({'schedule': record})) return;
     await _run(['schedule'], input: jsonEncode(record));
