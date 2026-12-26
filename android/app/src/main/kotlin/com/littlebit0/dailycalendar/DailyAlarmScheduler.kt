@@ -73,6 +73,7 @@ internal object DailyAlarmScheduler {
     // An already accepted alarm stays armed without the full-screen
     // permission: it then rings as a plain alarm notification (#840).
     private fun armable(context: Context) = exactAllowed(context) && notificationsAllowed(context)
+    fun onlyFullScreenMissing(context: Context) = armable(context) && !fullScreenAllowed(context)
 
     // Parsed entries by store key and raw JSON: startup reconciles every event,
     // and re-parsing the whole store per event was O(events x alarms) (#873).
@@ -117,10 +118,22 @@ internal object DailyAlarmScheduler {
         }
     }
 
+    /**
+     * Entry point of the app. While only the full-screen permission is missing,
+     * an event that already has an alarm keeps it with its new content; no other
+     * event gets one, and false is returned (#1479).
+     */
+    @Synchronized
+    fun update(context: Context, eventId: String, title: String, memo: String, snoozeMinutes: Int, fireTimes: List<Long>, reconcile: Boolean): Boolean {
+        if (onlyFullScreenMissing(context) && alarms(context, eventId).isEmpty()) return false
+        return if (reconcile) reconcile(context, eventId, title, memo, snoozeMinutes, fireTimes)
+        else scheduleAll(context, eventId, title, memo, snoozeMinutes, fireTimes)
+    }
+
     /** Replaces the event's alarms with one per future time in [fireTimes]. */
     @Synchronized
     fun scheduleAll(context: Context, eventId: String, title: String, memo: String, snoozeMinutes: Int, fireTimes: List<Long>): Boolean {
-        check(authorized(context)) { "System alarm permissions are required" }
+        check(authorized(context) || armable(context) && alarms(context, eventId).isNotEmpty()) { "System alarm permissions are required" }
         cancel(context, eventId)
         val now = System.currentTimeMillis()
         val future = fireTimes.distinct().filter { it > now }
