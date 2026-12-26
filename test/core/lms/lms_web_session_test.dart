@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:daily/core/lms/lms_models.dart';
 import 'package:daily/core/lms/lms_web_session.dart';
 import 'package:daily/core/lms/lms_credentials_store.dart';
 import 'package:fake_async/fake_async.dart';
@@ -218,10 +219,12 @@ void main() {
         session.attachLoginController(web);
         await session.verifyAuthentication();
         await session.finishLogin(authenticated: true);
+        LmsHtmlPage.parses = 0;
         final result = await session.fetchHtml(
           base.resolve('/course/view.php?id=10'),
         );
         expect(result.html, contains('mobile course'));
+        expect(LmsHtmlPage.parses, 1);
         expect(session.principalId, '123');
         web.verification = '456';
         await expectLater(
@@ -302,7 +305,13 @@ void main() {
         expect(platform.views.single.controller.fetches, 0);
         await session.fetchHtml(base);
         expect(platform.views.single.controller.fetches, 1);
-        await session.fetchHtml(base.resolve('/mod/quiz/view.php?id=9001'));
+        LmsHtmlPage.parses = 0;
+        final quiz = await session.fetchHtml(
+          base.resolve('/mod/quiz/view.php?id=9001'),
+        );
+        // The parsers read the document the identity checks already parsed.
+        expect(quiz.document.querySelector('#region-main'), isNotNull);
+        expect(LmsHtmlPage.parses, 1);
         await session.fetchHtml(base.resolve('/mod/quiz/view.php?id=9001'));
         expect(platform.views.single.controller.fetches, 3);
         await session.close();
