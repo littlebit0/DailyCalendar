@@ -656,7 +656,8 @@ Future<void> showTimetableClassDetails(
   // The sheet may have stayed open while a sync merge changed the class.
   final latest = store.classes.where((c) => c.id == course.id).firstOrNull;
   if (action == 'edit') {
-    if (latest != null) await showClassEditor(context, store, course: latest);
+    // The editor itself says that a class deleted meanwhile cannot be saved.
+    await showClassEditor(context, store, course: latest ?? course);
     return;
   }
   if (latest == null || (key != null && !latest.exams.containsKey(key))) {
@@ -736,11 +737,12 @@ Future<void> showClassOccurrence(
   // The occurrence dialog may have stayed open while a release was found.
   if (blockedByRequiredUpdateIn(context)) return;
   if (action == 'edit') {
-    // A sync merge may have changed or deleted the class meanwhile.
+    // A sync merge may have changed the class meanwhile; for a deleted one the
+    // editor itself says that it cannot be saved.
     final latest = store.classes
         .where((c) => c.id == occurrence.course.id)
         .firstOrNull;
-    if (latest != null) await showClassEditor(context, store, course: latest);
+    await showClassEditor(context, store, course: latest ?? occurrence.course);
     return;
   }
   if (action != 'mode') return;
