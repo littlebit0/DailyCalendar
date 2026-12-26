@@ -9,6 +9,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 CLOCK = re.compile(r'([월화수목금토일])\[([^]]+)\](\d{2}):(\d{2})~(\d{2}):(\d{2})')
@@ -160,5 +164,5 @@ if __name__ == '__main__':
               'completionClaim':False,'remainingVerification':['latest time/room changes after snapshot',
               'company talent college separately operated curricula', 'actual field/service teaching dates',
               'first/second campus course location mapping'], 'audit':audit,'courses':courses}
-    args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+    write_asset(args.output, result)
     print(len(courses), audit)

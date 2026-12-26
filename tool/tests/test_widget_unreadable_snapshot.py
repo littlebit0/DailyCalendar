@@ -42,7 +42,8 @@ class WidgetUnreadableSnapshotTest(unittest.TestCase):
         # inline, circular and rectangular each branch before their empty text.
         self.assertEqual(lock.count("entry.snapshot.needsRefresh == true"), 3)
         self.assertLess(lock.index("needsRefresh == true"), lock.index("text.noEventsTodayShort"))
-        self.assertLess(lock.rindex("needsRefresh == true"), lock.index("text.noRemainingEvents"))
+        self.assertLess(lock.index("needsRefresh == true"), lock.index("text.noRemainingEventsShort"))
+        self.assertLess(lock.rindex("needsRefresh == true"), lock.index("text.noRemainingEvents)"))
 
     def test_home_screen_titles_are_privacy_sensitive(self):
         for start, end in (

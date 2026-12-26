@@ -52,7 +52,9 @@ class YonginImportTest(unittest.TestCase):
             self.assertEqual(row[-1],'용오름-7217(WEB실습실)')
 
     def test_exact_closure_and_incomplete_scope(self):
-        self.assertFalse(any(c['courseCode']=='250051' for c in self.c));self.assertIn(('250051','28'),self.audit['closedKeysExcluded'])
+        self.assertIn(('250051','28'),self.audit['closedKeysKept'])
+        self.assertIn('폐강',next(iter(self.course('250051','28')['departmentRemarks'].values())))
+        self.assertEqual(sum('폐강 목록' in ' '.join(c['departmentRemarks'].values()) for c in self.c),len(self.audit['closedKeysKept']))
         bad=copy.deepcopy(self.f['payload']);bad['remote'].pop()
         with self.assertRaises(ValueError):yongin.parse_records(bad,self.f['closures'],2026,'2',8)
         with self.assertRaises(ValueError):yongin.parse_clock('월09:80-10:00','')

@@ -15,6 +15,13 @@ class WidgetReminderMatchTest(unittest.TestCase):
         self.assertIn("await DailyWidgetReminderCanceller.cancel(", SWIFT)
         self.assertIn("removePendingNotificationRequests(withIdentifiers: identifiers)", SWIFT)
 
+    def test_macos_alarms_are_cancelled_even_without_a_reminder_list(self):
+        body = SWIFT[SWIFT.index("  static func cancel(eventId: String, occurrenceId: String?) async {") :]
+        self.assertLess(body.index("await cancelAlarms(eventId: eventId)"), body.index('snapshot["pendingReminders"]'))
+        app = (ROOT / "macos/Runner/MainFlutterWindow.swift").read_text()
+        self.assertIn('requestIdentifierPrefix = "daily-event-alarm-"', app)
+        self.assertIn('eventIdKey = "dailyAlarmEventId"', app)
+
     @unittest.skipUnless(shutil.which("swiftc"), "Swift compiler required")
     def test_matching_rules(self):
         block = SWIFT[SWIFT.index("// BEGIN WIDGET REMINDER MATCH") : SWIFT.index("// END WIDGET REMINDER MATCH")]
