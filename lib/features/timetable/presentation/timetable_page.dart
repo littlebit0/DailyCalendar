@@ -1296,6 +1296,8 @@ class _ClassEditorState extends State<_ClassEditor> {
         child: Form(
           key: _form,
           child: ListView(
+            // Its controller is the route's, which [_submit] scrolls.
+            primary: true,
             padding: const EdgeInsets.all(20),
             children: [
               TextFormField(
@@ -1533,6 +1535,14 @@ class _ClassEditorState extends State<_ClassEditor> {
   }
 
   Future<void> _submit() async {
+    if (_title.text.trim().isEmpty) {
+      // The list drops the title field when it is scrolled far away, so it is
+      // brought back first; its validator then shows the reason in view.
+      PrimaryScrollController.of(context).jumpTo(0);
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) _form.currentState!.validate();
+      return;
+    }
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     final previous = widget.course;
