@@ -298,6 +298,8 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    Text(context.tr('퀴즈 상태를 읽을 때 학교에 열람 기록이 남을 수 있어요.')),
+                    const SizedBox(height: 12),
                     Text(
                       context.tr(
                         '앱을 켜거나 돌아올 때, 그리고 쓰는 동안 5분마다 확인해요. 학교 로그인이 끝나면 다시 로그인해야 해요.',

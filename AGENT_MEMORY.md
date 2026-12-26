@@ -636,6 +636,10 @@
 - 분석·오류 보고의 저장 항목이나 보관 기간, Claude 연동 서버(`duet-mcp`)가 저장하는 값을 바꾸면 `docs/PRIVACY_POLICY.md`도 함께 고친다.
 - 남은 일(사용자): 방침 문구 검토, 문의 주소 `littlebits12n@gmail.com`의 수신 확인, 웹에 올린 방침과 스토어 개인정보 신고 대조.
 
+## #1451 퀴즈 열람 기록 안내 — 2026-12-25
+
+- 앱은 퀴즈 상태를 읽으려고 `mod/quiz/view.php`를 연다. 학교에 열람 기록이 남을 수 있어 처리방침과 LMS 설정 화면에 적었다. LMS에서 여는 주소를 바꾸면 이 문구도 함께 고친다.
+
 ## Google Play4.0.0 preparation — 2026-10-14
 
 - User chose CI-passing e20494b8, excluding unrelated dirty changes. Signed Release AAB at dist/google-play/4.0.0/Daily-4.0.0-code-400.aab; isolated source changes only versionCode360→400, lock unchanged, workflow endpoints preserved. Bundle validation/993payload signatures/API36/min24/nondebug/10ELF64 libraries16KB alignment and bundle alignment pass. No real device/runtime16KB claim.
