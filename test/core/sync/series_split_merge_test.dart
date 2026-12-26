@@ -270,6 +270,53 @@ void main() {
       });
     }
 
+    for (final MapEntry(key: order, value: sync) in orders.entries) {
+      test("A deletes two days and moves the third '이후 일정', then B edits the "
+          'memo, $order', () async {
+        await a.deleteOnly('series', day(7));
+        await a.deleteOnly('series', day(14));
+        await move(a, 21, 22);
+        await memo(b);
+        await sync();
+        await expectSettled([a, b], month, ['22 회의', '29 회의']);
+        await deleted();
+      });
+    }
+
+    test('nor in a series whose days have all passed', () async {
+      final past = harnessEvent(
+        'past',
+        DateTime(2026, 1, 5, 10),
+        title: '지난 회의',
+        recurrence: RecurrenceRule(
+          frequency: RecurrenceFrequency.weekly,
+          until: DateTime(2026, 1, 19),
+        ),
+      );
+      final c = await SyncDevice.create('C', drive);
+      await a.commands.save(past);
+      await settle([a, b, c]);
+      final first = await a.occurrence('past', DateTime(2026, 1, 5));
+      await a.commands.editRecurringOccurrence(
+        occurrence: first,
+        draft: EventDraft(
+          title: '새 회의',
+          startAt: first.startAt,
+          endAt: first.endAt,
+          recurrence: const RecurrenceRule(),
+        ),
+        scope: RecurringEditScope.future,
+      );
+      for (final device in [b, c]) {
+        await device.commands.save(
+          (await device.event('past')).copyWith(memo: '자료 챙기기'),
+        );
+      }
+      await settle([a, b]);
+      await settle([a, b, c]);
+      await expectSettled([a, b, c], DateTime(2026), ['5 새 회의']);
+    });
+
     test('a later change on a third device does not bring it back', () async {
       final c = await SyncDevice.create('C', drive);
       await c.sync();
