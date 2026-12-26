@@ -362,6 +362,11 @@
   `DailyWallpaperEvent.displayEnd`. Siri answers by real interval (unchanged).
 - Not verified on devices; test apps not updated (main session).
 
+## #1538 로그아웃 상태에서 만든 템플릿 합치기 — 2026-12-25
+
+- 계정 없이 저장한 일정 템플릿은 빈 이메일 칸에 있다. 계정을 연결할 때(`saveGoogleAccount`)와 앱을 켤 때 `adoptSignedOutTemplates()`가 그 계정으로 합치고 올릴 것으로 표시한다. 합치기와 빈 칸 비우기는 한 번의 저장으로 끝난다.
+- 다른 계정의 칸은 합치지 않는다. 로그아웃 전 확인은 지금 계정이 아닌 칸에 아직 올리지 못한 템플릿이 있어도 백업되지 않았다고 알린다.
+
 ## #1537 손상되거나 없어진 저장 파일 — 2026-12-25
 
 - 시작할 때 저장 파일 문제는 `TodoMigrationFailure`(손상, 사용 중, 그 밖)로 나눈다. 새 파일은 손상일 때 사용자가 확인한 뒤에만 만들고, 손상된 파일은 `Daily Migration Backups/daily-damaged-<시각>.sqlite`로 옮긴다.
