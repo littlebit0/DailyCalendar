@@ -1,10 +1,10 @@
 // Historical frozen-source packet regression. Latest packaged sources are
 // checked by packaged_asset_source_integrity_test and resumed_batch_changed_courses_test.
 import 'dart:convert';
+import '../../support/drive_round_trip.dart';
 import '../../support/source_fixture.dart';
 import 'package:crypto/crypto.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
-import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -203,7 +203,7 @@ void main() {
         LectureMode.liveOnline,
         LectureMode.video,
       ]) {
-        final records = <String, TimetableSyncValue>{};
+        final classes = <TimetableClass>[];
         for (final c in scheduled) {
           final t = c.toTimetable(id: c.sourceId, mode: mode);
           expect(t.isValid, true);
@@ -220,21 +220,9 @@ void main() {
             expect(c.sourceClassroom, isNotEmpty);
           }
           expect(TimetableClass.fromJson(t.toJson()).toJson(), t.toJson());
-          final key = timetableCourseSyncKey(t);
-          expect(records.containsKey(key), false);
-          records[key] = TimetableSyncValue(
-            {...t.toJson(), 'id': key},
-            DateTime.utc(2026, 10, 9),
-            'research',
-          );
+          classes.add(t);
         }
-        final doc = TimetableSyncDocument.records(courses: records);
-        expect(
-          TimetableSyncDocument.fromJson(
-            jsonDecode(jsonEncode(doc.toJson())) as Map<String, dynamic>,
-          ).toJson(),
-          doc.toJson(),
-        );
+        expectDriveRecordsPreserved(classes);
       }
     },
   );
