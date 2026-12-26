@@ -2233,4 +2233,54 @@ void main() {
       expect(quiz('8001', '9002').lms, before.lms);
     });
   });
+
+  group('a quiz page that cannot be read', () {
+    CalendarEvent quiz() => h.repository.events.values.singleWhere(
+      (e) => e.lms!.activityType == 'quiz' && e.lms!.activityId == '9001',
+    );
+    void failQuizPages(Object error) => h.intercept = (url) async {
+      if (url.path == '/mod/quiz/view.php') throw error;
+      return LmsHtmlPage(url: url, html: h.pages[url.path]!);
+    };
+
+    test('keeps the last known status without an upload', () async {
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+      await h.service.refresh();
+      expect(quiz().lms!.submissionStatus, '제출 완료');
+      final saves = h.repository.saves;
+      final uploads = h.sync.upserts.length;
+
+      failQuizPages(StateError('test timeout'));
+      final failed = await h.service.refresh(force: true);
+      expect(failed!.unresolvedQuizStatuses, 2);
+      expect(quiz().lms!.submissionStatus, '제출 완료');
+      expect(quiz().lms!.sourceCompleted, isTrue);
+      expect(quiz().completed, isTrue);
+      expect(h.repository.saves, saves);
+      expect(h.sync.upserts, hasLength(uploads));
+
+      h.intercept = null;
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['진행 중']);
+      await h.service.refresh(force: true);
+      expect(quiz().lms!.submissionStatus, '진행 중');
+      expect(quiz().completed, isFalse);
+    });
+
+    test('a page without a known status clears it', () async {
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+      await h.service.refresh();
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['알 수 없는 상태']);
+      await h.service.refresh(force: true);
+      expect(quiz().lms!.submissionStatus, isNull);
+    });
+
+    test('an expired login still stops the sync', () async {
+      h.pages['/mod/quiz/view.php'] = quizFixtureHtml(['종료됨']);
+      await h.service.refresh();
+      failQuizPages(_AuthRequired());
+      await h.service.refresh(force: true);
+      expect(h.service.state, LmsSyncState.needsLogin);
+      expect(quiz().lms!.submissionStatus, '제출 완료');
+    });
+  });
 }
