@@ -423,16 +423,17 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     });
     try {
       await ref.read(notificationServiceProvider).initialize();
-      await ref.read(alarmServiceProvider).requestAuthorization();
+      await ref.read(askForNotificationPermissionProvider)();
+      await ref
+          .read(alarmServiceProvider)
+          .requestAuthorization(openSettings: true);
       if (mounted) _advance();
     } on Object catch (error, stack) {
       _report(error, stack);
       if (mounted) {
         setState(() {
           _busyAction = null;
-          _message = context.tr(
-            '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.',
-          );
+          _message = context.tr('권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.');
         });
       }
     }
