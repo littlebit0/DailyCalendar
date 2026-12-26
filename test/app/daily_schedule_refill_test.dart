@@ -1,5 +1,4 @@
 import 'package:daily/features/events/domain/recurrence_rule.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/notification_app_harness.dart';
@@ -12,20 +11,6 @@ void main() {
       recurrence: const RecurrenceRule(frequency: RecurrenceFrequency.daily),
     ),
   ]);
-
-  Future<void> leaveAndReturn(WidgetTester tester) async {
-    for (final state in [
-      AppLifecycleState.inactive,
-      AppLifecycleState.hidden,
-      AppLifecycleState.paused,
-      AppLifecycleState.hidden,
-      AppLifecycleState.inactive,
-      AppLifecycleState.resumed,
-    ]) {
-      tester.binding.handleAppLifecycleStateChanged(state);
-    }
-    await tester.pumpAndSettle();
-  }
 
   const briefing = {
     'morningBriefingEnabled': true,
