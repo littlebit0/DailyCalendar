@@ -62,6 +62,32 @@ class TodoMigrationException implements Exception {
   String toString() => message;
 }
 
+/// Copies of the event database that stay on this device.
+Directory databaseCopiesDirectory(File databaseFile) =>
+    Directory(p.join(databaseFile.parent.path, 'Daily Migration Backups'));
+
+/// Deletes every copy, for a logout, a reset or a withdrawal.
+Future<void> deleteDatabaseCopies(File databaseFile) async {
+  final directory = databaseCopiesDirectory(databaseFile);
+  if (await directory.exists()) await directory.delete(recursive: true);
+}
+
+const _snapshotPrefix = 'daily-before-todo-';
+
+/// How long the newest snapshot stays after an update that worked (#1332).
+const _snapshotRetention = Duration(days: 30);
+
+/// When [file] was made, from its name; null for a file of another kind.
+DateTime? _snapshotTime(File file) {
+  final match = RegExp(
+    '^$_snapshotPrefix'
+    r'(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2}\S*Z)\.sqlite$',
+  ).firstMatch(p.basename(file.path));
+  return match == null
+      ? null
+      : DateTime.tryParse('${match[1]}T${match[2]}:${match[3]}:${match[4]}');
+}
+
 class TodoDatabaseMigrationService {
   TodoDatabaseMigrationService({
     required Future<File> Function() databaseFile,
@@ -136,6 +162,7 @@ class TodoDatabaseMigrationService {
         }
         if (originalVersion == AppDatabase.currentSchemaVersion &&
             _hasCurrentSchema(original, expectedColumns)) {
+          await _pruneSnapshots(databaseFile, maxAge: _snapshotRetention);
           return const TodoMigrationResult(
             migrated: false,
             backupPending: false,
@@ -196,18 +223,22 @@ class TodoDatabaseMigrationService {
       );
       stage = TodoMigrationStage.snapshotting;
       _report(stage, '안전하게 보관할 사본을 만들고 있어요.');
-      final migrationDirectory = Directory(
-        p.join(databaseFile.parent.path, 'Daily Migration Backups'),
-      );
+      final migrationDirectory = databaseCopiesDirectory(databaseFile);
       await migrationDirectory.create(recursive: true);
       final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
         ':',
         '-',
       );
       final snapshotFile = File(
-        p.join(migrationDirectory.path, 'daily-before-todo-$stamp.sqlite'),
+        p.join(migrationDirectory.path, '$_snapshotPrefix$stamp.sqlite'),
       );
-      await _createConsistentSnapshot(databaseFile, snapshotFile);
+      try {
+        await _createConsistentSnapshot(databaseFile, snapshotFile);
+      } on Object {
+        // Half a copy must not pass for the newest one.
+        if (await snapshotFile.exists()) await snapshotFile.delete();
+        rethrow;
+      }
       snapshotPath = snapshotFile.path;
 
       workingFile = File('${databaseFile.path}.todo-migration');
@@ -359,6 +390,40 @@ class TodoDatabaseMigrationService {
       if (workingFile != null && await workingFile.exists()) {
         await workingFile.delete();
       }
+      // The snapshot of this run is complete here, whether or not the update
+      // worked: a retry must not leave one more copy each time.
+      if (snapshotPath != null) {
+        await _pruneSnapshots(await _databaseFile(), keep: snapshotPath);
+      }
+    }
+  }
+
+  /// Keeps one snapshot, [keep] or the newest, and drops that one too once it
+  /// is older than [maxAge]. A failure is retried on the next start.
+  Future<void> _pruneSnapshots(
+    File databaseFile, {
+    String? keep,
+    Duration? maxAge,
+  }) async {
+    try {
+      final directory = databaseCopiesDirectory(databaseFile);
+      if (!await directory.exists()) return;
+      final snapshots = [
+        await for (final entry in directory.list())
+          if (entry is File && _snapshotTime(entry) != null)
+            (file: entry, madeAt: _snapshotTime(entry)!),
+      ]..sort((a, b) => b.madeAt.compareTo(a.madeAt));
+      if (snapshots.isEmpty) return;
+      final newest = snapshots.first;
+      final expired =
+          maxAge != null &&
+          DateTime.now().toUtc().difference(newest.madeAt) > maxAge;
+      final kept = expired ? null : keep ?? newest.file.path;
+      for (final snapshot in snapshots) {
+        if (snapshot.file.path != kept) await snapshot.file.delete();
+      }
+    } on Object {
+      // Never stops the app from starting.
     }
   }
 

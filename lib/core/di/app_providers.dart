@@ -71,6 +71,12 @@ final requiredUpdateVersionProvider = Provider<ValueListenable<String?>>(
   (ref) => ValueNotifier<String?>(null),
 );
 
+/// The newer version that installs itself once the app exits, or null. Only an
+/// installed Windows build ever sets it.
+final preparedUpdateVersionProvider = Provider<ValueListenable<String?>>(
+  (ref) => ValueNotifier<String?>(null),
+);
+
 /// Drives the periodic release check; null when update enforcement is off.
 final updateRequirementControllerProvider =
     Provider<UpdateRequirementController?>((ref) => null);
@@ -419,6 +425,14 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             final lms = ref.read(lmsControllerProvider);
             return [...events.where(lms.isEventVisible), ...holidays]
               ..sort((a, b) => a.startAt.compareTo(b.startAt));
+          })
+          .handleError((Object error, StackTrace stackTrace) {
+            // The kind only: the text may quote event contents.
+            debugPrint(
+              'Calendar events could not be read: ${error.runtimeType} '
+              '(${categorizeAnalyticsError(error).name})',
+            );
+            Error.throwWithStackTrace(error, stackTrace);
           });
     });
 

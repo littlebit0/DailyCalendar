@@ -10,6 +10,17 @@ class LmsHtmlPage {
   final String html;
 }
 
+/// The address a link on a school page points to; null when it is not a valid
+/// address. School pages carry links typed by anyone, and one broken link must
+/// not make the whole page unreadable.
+Uri? resolveLmsLink(Uri base, String href) {
+  try {
+    return base.resolve(href);
+  } on FormatException {
+    return null;
+  }
+}
+
 String normalizeLmsOwner(String owner) => owner.trim().toLowerCase();
 
 // Only formats verified with real course names; anything else stays as is.
