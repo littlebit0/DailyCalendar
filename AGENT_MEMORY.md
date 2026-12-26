@@ -307,6 +307,12 @@
 - Limit: recovery needs a 4.1.1+ device that still holds the list locally.
 - Not verified on devices or production Drive; test apps not updated.
 
+## #1440 완료한 일정을 반복으로 바꾸면 그날만 완료 — 2026-12-25
+
+- 완료한 단일 일정의 편집에서 반복을 켜면 `splitCompletedDay`(`recurring_event_edit.dart`)가 나눈다. 원본은 미완료 반복이 되고, 끝낸 날은 회차 완료와 같은 ID 규칙의 완료 일정으로 같은 트랜잭션에서 저장한다. 반복에 그날이 들어 있으면 제외 날짜로 넣는다.
+- 날짜까지 바꿨으면 끝낸 날의 일정은 예전 내용과 시각 그대로 남긴다. 반복 회차가 그날 하나뿐이면 나누지 않는다. '전체 반복' 수정의 완료 상태(#165)와 `RecurrenceExpander`는 그대로다.
+- 공통 Dart(전 플랫폼). Siri와 `duet-mcp`는 단일 일정을 반복으로 바꾸는 기능이 없다. 이미 모두 완료로 저장된 반복은 고치지 않는다. 미확인: 실제 기기의 알림 도착.
+
 ## #802 요일 지정 주간 반복의 주를 시작일 요일부터 — 2026-11-09
 
 - User decision: weekly rules with BYDAY (any interval, incl. BYSETPOS) group
@@ -511,6 +517,10 @@
 - Verified: see PR. NOT verified: Mac/iPhone/Android/Windows devices, small
   screens with large text, dark mode on device.
 
+## #1352 여러 일정을 지운 뒤 브리핑·위젯은 한 번만 — 2026-12-26
+
+- `retryPendingFollowUps`는 알림·알람·동기화를 일정별로 처리하고, 브리핑과 위젯은 모든 기록에 한 번만 실행한 뒤 `completeEventFollowUpStages`로 한꺼번에 표시합니다. 새 후속 단계를 넣을 때는 일정별인지 공통인지 먼저 정하세요.
+
 ## #1411 설정이 바뀐 뒤의 재예약 — 2026-12-25
 
 - 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
@@ -570,6 +580,12 @@
   user). Mac/iPhone acceptance: create a template, quick add on another date,
   restore on a second device with the same account, and confirm a different
   account does not see it.
+
+## #1551 앞 일정 저장이 늦어도 지금 끄는 일정의 표시를 지우지 않음 — 2026-12-25
+
+- 끌기 종료 콜백은 저장이 끝난 뒤에 와요. 그 사이 다른 일정을 끌 수 있으니 전역·화면의 끌기 상태는 "끝난 일정 == 지금 끄는 일정"일 때만 지워요.
+- 달력 화면 전체를 띄우는 테스트는 `test/support/calendar_page_harness.dart`를 써요(저장 지연은 `events.held`).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #698 / PR #699 Update-required restriction — 2026-11-01
 
@@ -1000,6 +1016,11 @@
 - Daejeon timetableUniversity/campus support disabled and dju-main-2026-summer removed from active catalog. Daejeon academic provider remains enabled; original planned summer asset/evidence and previously saved classes/data preserved. All165 source-course hashes match prior baseline; active catalog164 datasets/96 schools. This supersedes earlier Daejeon planned-material support and prior all-search-only fallback for unknown groups.
 -67 unique affected tests passed after narrow corrections (combined64pass/3fail; capability mapping restored correctly and test fixture reopened filter after card expansion; affected31pass/1fixturefail then final1pass). Initial6-file and corrected2-file analysis clean. No unrelated global suite rerun/clean claim. Optimized Mac profile/AOT build succeeded; canonical ~/Applications/Daily Test.app updated in place,3.6.0/com.littlebit0.daily.test/team and Keychain entitlements preserved. Strict signatures/AOT/hash source-built-installed checks passed for all timetable/organization/academic/logo assets. Backup /private/tmp/daily-test-before-raw-filter-dju-disabled-20261012.tar.gz; generated build app unregistered/removed. No launch/restart/login/live sync, production/data/accounts/keychain preserved; other platforms not built/updated. Running process requires user restart to load changes. No commit/push/release.
 - Evidence work/raw-filter-dju-disabled-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,analyze.log,correction-analyze.log,tests.log,corrections.log,fallback-correction.log,mac-final-build.log}. Remaining unknown college affiliations remain as original-source groups, not verified departments. University expansion outside approved scope remains paused.
+
+## #1433 시계가 빠른 기기에서 받은 일정·설정을 고친 내용이 되돌아가지 않게 함 — 2026-12-25
+
+- 이 기기에서 일정을 바꿀 때 수정 시각은 `nextEventChange(latest, now)`로 적어요(#1433). 받은 시각이 미래이면 그 바로 뒤가 돼요. 일반 설정은 `recordChanges`가 항목마다 같은 일을 해요. 새 저장 경로도 현재 시각을 그대로 적지 마세요.
+- Siri(Swift)는 초 단위 열이라 `nextUpdatedAt` SQL로 1초 뒤를 적어요. 시간표 동기화 문서는 바꾸지 않았어요.
 
 ## #1577 옛 버전이 제목만 고친 일정에서 모르는 값이 사라지지 않게 함 — 2026-12-25
 
