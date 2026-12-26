@@ -9,6 +9,10 @@ UniversityCourse.remarks는 departmentRemarks가 비어 있지 않으면 그것�
 """
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ASSET = Path('assets/timetable/baekseok-unknown-2026-2.json')
 
@@ -25,7 +29,7 @@ def main():
         if new != c['departmentRemarks']:
             c['departmentRemarks'] = new
             changed += 1
-    ASSET.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(ASSET, d)
     print(json.dumps({'changed': changed}))
 
 

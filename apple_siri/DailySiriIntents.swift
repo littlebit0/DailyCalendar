@@ -2775,9 +2775,10 @@ private enum DailySiriDatabase {
       guard dayShift != 0 else {
         return (source.recurrenceUntil, source.recurrenceExcludedDates, source.recurrenceDetails)
       }
+      let limits = movedSeriesLimits(source, days: dayShift)
       return (
-        source.recurrenceUntil.map { calendar.date(byAdding: .day, value: dayShift, to: $0) ?? $0 },
-        Set(source.recurrenceExcludedDates.map { shiftedDayKey($0, days: dayShift) }),
+        limits.until,
+        limits.exclusions,
         shiftedRecurrenceDetails(source.recurrenceDetails, frequency: source.recurrenceFrequency, days: dayShift)
       )
     }
@@ -2925,12 +2926,89 @@ private enum DailySiriDatabase {
     )
   }
 
-  private static func shiftedDayKey(_ key: String, days: Int) -> String {
-    let parts = key.split(separator: "-").compactMap { Int($0) }
+  /// Exclusions and end of a series that moves by [days], as the app's
+  /// `recurrenceRuleForMovedSeries`. Short months clamp a monthly or yearly
+  /// date, so an excluded occurrence stays excluded in its own month or year
+  /// and the last occurrence stays the last one (#1499). Everything else, and
+  /// exclusions that match no occurrence, shift by [days].
+  private static func movedSeriesLimits(
+    _ source: DailySiriEvent, days: Int
+  ) -> (until: Date?, exclusions: Set<String>) {
     let calendar = Calendar.current
-    guard parts.count == 3,
-          let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
-          let shifted = calendar.date(byAdding: .day, value: days, to: date) else { return key }
+    let shiftedUntil = source.recurrenceUntil.map { calendar.date(byAdding: .day, value: days, to: $0) ?? $0 }
+    let shiftedExclusions = Set(source.recurrenceExcludedDates.map { shiftedDayKey($0, days: days) })
+    let unit: Calendar.Component = source.recurrenceFrequency == "monthly" ? .month : .year
+    let firstDay = calendar.startOfDay(for: source.startAt)
+    let limits = source.recurrenceExcludedDates.compactMap { day(fromKey: $0) }
+      + (source.recurrenceUntil.map { [calendar.startOfDay(for: $0)] } ?? [])
+    guard days != 0,
+          source.recurrenceFrequency == "monthly" || source.recurrenceFrequency == "yearly",
+          let latest = limits.max(),
+          let firstPeriod = calendar.dateInterval(of: unit, for: firstDay)?.start,
+          let horizon = calendar.dateInterval(of: unit, for: latest)?.end,
+          let newStart = calendar.date(byAdding: .day, value: days, to: firstDay) else {
+      return (shiftedUntil, shiftedExclusions)
+    }
+    func series(startAt: Date, details: String?, anchorDay: Int?) -> DailySiriEvent {
+      DailySiriEvent(
+        id: source.id, title: source.title, memo: nil, location: nil, startAt: startAt,
+        endAt: startAt.addingTimeInterval(source.endAt.timeIntervalSince(source.startAt)),
+        allDay: source.allDay, showDday: false,
+        recurrenceFrequency: source.recurrenceFrequency, recurrenceInterval: source.recurrenceInterval,
+        recurrenceAnchorDay: anchorDay, recurrenceDetails: details
+      )
+    }
+    let moved = series(startAt: newStart, details: nil, anchorDay: nil)
+    func period(of day: Date) -> Int {
+      let start = calendar.dateInterval(of: unit, for: day)?.start ?? day
+      let elapsed = calendar.dateComponents([unit], from: firstPeriod, to: start)
+      return ((unit == .month ? elapsed.month : elapsed.year) ?? 0) / max(source.recurrenceInterval, 1)
+    }
+    func newDay(_ period: Int) -> Date {
+      period == 0 ? newStart : nextOccurrence(index: period, event: moved, calendar: calendar) ?? newStart
+    }
+    func dayDistance(_ from: Date, _ to: Date) -> Int {
+      abs(calendar.dateComponents([.day], from: from, to: to).day ?? 0)
+    }
+    // The occurrences before the move, whole periods at a time.
+    let unlimited = series(
+      startAt: source.startAt, details: source.recurrenceDetails, anchorDay: source.recurrenceAnchorDay
+    )
+    let oldDays = occurrences(of: unlimited, from: firstDay, to: horizon)
+      .map { calendar.startOfDay(for: $0.startAt) }
+    let byPeriod = Dictionary(grouping: oldDays, by: period(of:))
+    var exclusions = Set<String>()
+    for key in source.recurrenceExcludedDates {
+      guard let excluded = day(fromKey: key), byPeriod[period(of: excluded)]?.contains(excluded) == true else {
+        exclusions.insert(shiftedDayKey(key, days: days))
+        continue
+      }
+      // The moved series has one date per period. It stands for the old date
+      // it is closest to once the move is undone.
+      let target = newDay(period(of: excluded))
+      let origin = calendar.date(byAdding: .day, value: -days, to: target) ?? target
+      let nearest = byPeriod[period(of: excluded)]!.map { dayDistance($0, origin) }.min() ?? 0
+      if dayDistance(excluded, origin) <= nearest { exclusions.insert(dayKey(target)) }
+    }
+    guard let oldUntil = source.recurrenceUntil, let shiftedUntil,
+          let last = oldDays.last(where: { $0 <= calendar.startOfDay(for: oldUntil) }) else {
+      return (shiftedUntil, exclusions)
+    }
+    let lastPeriod = period(of: last)
+    let untilDay = calendar.startOfDay(for: shiftedUntil)
+    let keepsLast = untilDay >= newDay(lastPeriod) && untilDay < newDay(lastPeriod + 1)
+    return (keepsLast ? shiftedUntil : newDay(lastPeriod), exclusions)
+  }
+
+  private static func day(fromKey key: String) -> Date? {
+    let parts = key.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+  }
+
+  private static func shiftedDayKey(_ key: String, days: Int) -> String {
+    guard let date = day(fromKey: key),
+          let shifted = Calendar.current.date(byAdding: .day, value: days, to: date) else { return key }
     return dayKey(shifted)
   }
 
@@ -3692,16 +3770,16 @@ enum DailySiriAction: String, AppEnum {
 
   static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Daily action")
   static var caseDisplayRepresentations: [DailySiriAction: DisplayRepresentation] = [
-    .yesterday: DisplayRepresentation(title: "어제 일정"),
-    .today: DisplayRepresentation(title: "오늘 일정"),
-    .tomorrow: DisplayRepresentation(title: "내일 일정"),
-    .date: DisplayRepresentation(title: "지정 날짜 일정"),
-    .next: DisplayRepresentation(title: "다음 일정"),
-    .search: DisplayRepresentation(title: "일정 검색"),
-    .dday: DisplayRepresentation(title: "D-day 일정"),
-    .add: DisplayRepresentation(title: "일정 추가"),
-    .update: DisplayRepresentation(title: "일정 수정"),
-    .delete: DisplayRepresentation(title: "일정 삭제"),
+    .yesterday: DisplayRepresentation(title: "Yesterday's events"),
+    .today: DisplayRepresentation(title: "Today's events"),
+    .tomorrow: DisplayRepresentation(title: "Tomorrow's events"),
+    .date: DisplayRepresentation(title: "Events on a date"),
+    .next: DisplayRepresentation(title: "Next event"),
+    .search: DisplayRepresentation(title: "Search events"),
+    .dday: DisplayRepresentation(title: "D-day events"),
+    .add: DisplayRepresentation(title: "Add an event"),
+    .update: DisplayRepresentation(title: "Update an event"),
+    .delete: DisplayRepresentation(title: "Delete an event"),
   ]
 }
 
@@ -3716,6 +3794,7 @@ enum DailySiriCommandClassifier {
     // never be downgraded to a read-only tomorrow query.
     // A refused verb ("삭제하지 마", "don't delete") or one that only describes
     // an event ("취소된 수업", "등록금") is not a request to change anything.
+    // Nor is one inside a question ("내일 추가 근무 있어?") (#1494).
     var refused = false
     func requests(_ verbs: [String]) -> Bool {
       let found = requestedVerb(in: command, verbs)
@@ -3783,12 +3862,47 @@ enum DailySiriCommandClassifier {
   private static let refusalBeforeVerb = #"(?:don't|dont|do not|never)\s+$"#
   private static let descriptionAfterVerb = #"^(?:된|됐|되었|되어|돼)"#
 
-  /// Whether one of the verbs is asked for, and whether one was refused.
+  /// A sentence that ends by asking what there is, or when, where or what it is.
+  private static let questionEnding = [
+    #"(?:있|없)(?:어|어요|니|나|나요|냐|습니까|을까|을까요|는지|지|지요|죠|던가)[\s?!.~]*$"#,
+    #"(?:언제|뭐|무엇|어디|누구|몇\s*시|며칠|몇\s*일)(?:야|이야|예요|에요|이에요|인가|인가요|입니까|지|이지|니|이니|더라|였지|였더라)?[\s?!.~]*$"#,
+    #"(?:언제|뭐|무엇|어디|누구|몇\s*시|며칠|몇\s*일).*\?\s*$"#,
+  ].joined(separator: "|")
+  /// What follows a verb that is still asked for in such a sentence:
+  /// "추가해 줄 수 있어?", "만들 수 있어?", "추가해 줘, 그리고 내일 뭐 있어?".
+  private static let requestAfterVerb = [
+    #"^\s*수\s*(?:가|는|도)?\s*[있없]"#,
+    #"^.{0,8}[할줄들울앨꿀칠될]\s*수\s*(?:가|는|도)?\s*[있없]"#,
+    #"^(?:해|어|하고)?\s*(?:좀\s*)?(?:줘|주세|주시|주실|줄래|놔|둬|싶)"#,
+    #"^\s*(?:좀\s*)?부탁(?:해|해요|드려|드려요|드립니다|합니다|할게|할게요)(?![가-힣])"#,
+  ].joined(separator: "|")
+
+  /// Whether one of the verbs is asked for, and whether one was refused. Each
+  /// sentence is read on its own, so that the question in "내일 회의 삭제.
+  /// 오늘 뭐 있어?" does not undo the request before it.
   private static func requestedVerb(in command: String, _ verbs: [String]) -> (requested: Bool, refused: Bool) {
+    var refused = false
     // Typographic apostrophes (don’t) must match the ASCII form.
-    let command = command.replacingOccurrences(of: "\u{2019}", with: "'")
+    // A line break is only a space: "삭제\n하지 마" is still a refusal.
+    for sentence in command.replacingOccurrences(of: "\u{2019}", with: "'")
+      .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: #"([?!]|(?<!\.)\.)\s+"#, with: "$1\n", options: .regularExpression)
+      .components(separatedBy: "\n") {
+      let found = requestedVerb(inSentence: sentence, verbs)
+      refused = refused || found.refused
+      if found.requested { return (true, refused) }
+    }
+    return (false, refused)
+  }
+
+  private static func requestedVerb(inSentence command: String, _ verbs: [String]) -> (requested: Bool, refused: Bool) {
+    let asksAboutEvents = command.range(of: questionEnding, options: .regularExpression) != nil
+    func isEnglishLetter(_ character: Character?) -> Bool {
+      character.map { $0.isASCII && $0.isLetter } ?? false
+    }
     var refused = false
     for verb in verbs {
+      let isEnglish = isEnglishLetter(verb.first)
       var searchRange = command.startIndex..<command.endIndex
       while let found = command.range(of: verb, range: searchRange) {
         searchRange = found.upperBound..<command.endIndex
@@ -3798,9 +3912,15 @@ enum DailySiriCommandClassifier {
             (verb == "등록" && after.hasPrefix("금")) {
           continue
         }
+        // "add" is not asked for in "address", nor "edit" in "credit".
+        if isEnglish, isEnglishLetter(before.last) || isEnglishLetter(after.first) { continue }
         if after.range(of: refusalAfterVerb, options: .regularExpression) != nil ||
             before.range(of: refusalBeforeVerb, options: .regularExpression) != nil {
           refused = true
+          continue
+        }
+        if !isEnglish, asksAboutEvents,
+           after.range(of: requestAfterVerb, options: .regularExpression) == nil {
           continue
         }
         return (true, refused)
@@ -3946,8 +4066,8 @@ enum DailyRecurringMutationScope: String, AppEnum {
   case entireSeries
   static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Repeat scope")
   static var caseDisplayRepresentations: [DailyRecurringMutationScope: DisplayRepresentation] = [
-    .occurrence: DisplayRepresentation(title: "이 회차만"),
-    .entireSeries: DisplayRepresentation(title: "전체 반복"),
+    .occurrence: DisplayRepresentation(title: "This occurrence only"),
+    .entireSeries: DisplayRepresentation(title: "Entire series"),
   ]
 }
 

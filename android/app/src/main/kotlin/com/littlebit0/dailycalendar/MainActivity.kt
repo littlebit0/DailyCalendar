@@ -2,6 +2,7 @@ package com.littlebit0.dailycalendar
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
@@ -22,6 +23,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingCalendarResult: MethodChannel.Result? = null
     private val calendarImportWorker = CalendarImportWorker()
     private val alarmBridge = DailyAlarmBridge(this)
+    private var widgetChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,7 +86,7 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
-        DailyAndroidWidgetBridge.register(
+        widgetChannel = DailyAndroidWidgetBridge.register(
             applicationContext,
             flutterEngine.dartExecutor.binaryMessenger,
         )
@@ -103,7 +105,8 @@ class MainActivity : FlutterFragmentActivity() {
         pendingCalendarResult = null
         calendarImportWorker.close()
         alarmBridge.dispose()
-        DailyAndroidWidgetBridge.unregister()
+        DailyAndroidWidgetBridge.unregister(widgetChannel)
+        widgetChannel = null
         super.onDestroy()
     }
 
@@ -243,8 +246,9 @@ class MainActivity : FlutterFragmentActivity() {
                         method != CalendarContract.Reminders.METHOD_ALARM
                     ) continue
                     val minutes = cursor.getInt(minutesIndex)
-                    if (minutes < 0) continue
-                    reminders.getOrPut(cursor.getLong(eventIndex).toString()) { mutableSetOf() }
+                    val eventId = cursor.getLong(eventIndex).toString()
+                    if (!CalendarImportRows.keepsReminder(minutes, events[eventId]?.get("allDay") == true)) continue
+                    reminders.getOrPut(eventId) { mutableSetOf() }
                         .add(minutes)
                 }
             }
@@ -273,14 +277,13 @@ class MainActivity : FlutterFragmentActivity() {
         when (candidates.size) {
             0 -> result.success(startMap(Intent(Intent.ACTION_VIEW, kakaoWebUrl(location))))
             1 -> result.success(startMap(candidates.first().intent))
-            else -> AlertDialog.Builder(this)
-                .setTitle("지도에서 열기")
-                .setMessage(location)
-                .setItems(candidates.map { it.title }.toTypedArray()) { _, index ->
-                    result.success(startMap(candidates[index].intent))
-                }
-                .setOnCancelListener { result.success("handled") }
-                .show()
+            else -> mapChooser(
+                this,
+                location,
+                candidates.map { it.title },
+                onSelected = { result.success(startMap(candidates[it].intent)) },
+                onCancelled = { result.success("handled") },
+            ).show()
         }
     }
 
@@ -305,6 +308,22 @@ class MainActivity : FlutterFragmentActivity() {
     private data class MapCandidate(val title: String, val intent: Intent)
 
     companion object {
+        /**
+         * The address is in the title, which Android cuts at two lines: a
+         * message would take the place of the list of apps (#1539).
+         */
+        internal fun mapChooser(
+            context: Context,
+            location: String,
+            apps: List<String>,
+            onSelected: (Int) -> Unit,
+            onCancelled: () -> Unit,
+        ): AlertDialog = AlertDialog.Builder(context)
+            .setTitle("지도에서 열기: $location")
+            .setItems(apps.toTypedArray()) { _, index -> onSelected(index) }
+            .setOnCancelListener { onCancelled() }
+            .create()
+
         private const val CALENDAR_PERMISSION_REQUEST = 7301
     }
 }
