@@ -327,6 +327,10 @@
 - Verified: see PR. NOT verified: Mac/iPhone/Android/Windows devices, small
   screens with large text, dark mode on device.
 
+## #1352 여러 일정을 지운 뒤 브리핑·위젯은 한 번만 — 2026-12-26
+
+- `retryPendingFollowUps`는 알림·알람·동기화를 일정별로 처리하고, 브리핑과 위젯은 모든 기록에 한 번만 실행한 뒤 `completeEventFollowUpStages`로 한꺼번에 표시합니다. 새 후속 단계를 넣을 때는 일정별인지 공통인지 먼저 정하세요.
+
 ## #694 Day sheet long-drag dismiss — 2026-11-05
 
 - Changed (shared Dart, iOS/Android only): the day sheet in
