@@ -1236,7 +1236,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   : '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.',
                             ),
                           ),
-                          onChanged: (value) => _runLockChange(
+                          onChanged: (value) => _runSettingChange(
                             () => _save(
                               settings.copyWith(widgetHideTitles: value),
                               changedFrom: settings,
