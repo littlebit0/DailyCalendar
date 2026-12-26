@@ -1933,7 +1933,7 @@ class _DetailActionRow extends StatelessWidget {
 
 CalendarRange _dayRange(DateTime date) {
   final start = DateTime(date.year, date.month, date.day);
-  return CalendarRange(start, shiftCalendarDateByDays(start, 1));
+  return CalendarRange(start, calendarDayAfter(start, 1));
 }
 
 List<CalendarEvent> _eventsForDay(
@@ -1942,7 +1942,7 @@ List<CalendarEvent> _eventsForDay(
   AppSettings settings,
 ) {
   final start = DateTime(date.year, date.month, date.day);
-  final end = shiftCalendarDateByDays(start, 1);
+  final end = calendarDayAfter(start, 1);
   return sortedCalendarEvents(
     events.where((event) => calendarEventListedOnDay(event, start, end)),
     priority: settings.calendarEventSortPriority,
