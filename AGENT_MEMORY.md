@@ -506,6 +506,11 @@
 - 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
 - 아침 브리핑의 켜기·시각은 바꾼 쪽(설정 화면, Drive 복원)이 예약하고, 언어가 바뀐 경우만 리스너가 다시 예약한다.
 
+## #1573 로그아웃 때 알림을 한 번에 취소 — 2026-12-25
+
+- `LocalNotificationService.cancelAllReminders`가 일정·브리핑 알림만 한 번에 지웁니다. iOS·macOS는 `daily/native_notifications`의 `cancelReminders`(식별자가 정수인 것만), Android는 예약 전체와 `daily_reminders` 채널의 표시된 알림입니다. 새 알림 종류를 만들 때 정수 식별자나 이 채널을 쓰면 로그아웃 때 함께 지워집니다.
+- 남은 정리는 `_DeviceCleanupRetry`가 어느 화면에서든 `resumeCleanup()`으로 이어 갑니다. 취소 경로는 `_prepare()`만 부르고 권한을 묻지 않습니다.
+
 ## #694 Day sheet long-drag dismiss — 2026-11-05
 
 - Changed (shared Dart, iOS/Android only): the day sheet in

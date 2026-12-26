@@ -165,6 +165,7 @@ class LocalNotificationService implements NotificationService {
   final EventRepository _eventRepository;
   final FlutterLocalNotificationsPlugin _plugin;
   final _linuxScheduler = LinuxNotificationScheduler();
+  var _prepared = false;
   var _initialized = false;
 
   /// Bumped by every call from outside a reconciliation and by a batch that has
@@ -210,24 +211,20 @@ class LocalNotificationService implements NotificationService {
   Future<List<CalendarEvent>> _events(_ReminderSnapshot snapshot) async =>
       snapshot.events ??= await _eventRepository.allEventsForSync();
 
-  @override
-  Future<void> initialize() async {
-    if (_initialized) {
-      return;
-    }
+  /// What cancelling needs. Never asks for a permission.
+  Future<void> _prepare() async {
+    if (_prepared) return;
     tz_data.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation(KoreaTime.timeZoneName));
-
     if (_usesNativeMacNotifications) {
-      await _nativeNotificationChannel.invokeMethod<bool>('initialize');
-      _initialized = true;
+      _prepared = true;
       return;
     }
 
     const darwin = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
     );
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     final windowsIdentity = windowsNotificationIdentityForBuild(
@@ -246,6 +243,20 @@ class LocalNotificationService implements NotificationService {
       linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
     );
     await _plugin.initialize(settings: settings);
+    _prepared = true;
+  }
+
+  @override
+  Future<void> initialize() async {
+    if (_initialized) {
+      return;
+    }
+    await _prepare();
+    if (_usesNativeMacNotifications) {
+      await _nativeNotificationChannel.invokeMethod<bool>('initialize');
+      _initialized = true;
+      return;
+    }
     if (_usesLinuxNotifications) {
       await _linuxScheduler.initialize();
     }
@@ -843,7 +854,7 @@ class LocalNotificationService implements NotificationService {
     List<int> dDayOffsets = const [],
     bool includeDelivered = false,
   }) => _reconcile(() async {
-    await initialize();
+    await _prepare();
     final settings = _settingsRepository.load();
     if (!includeDelivered) {
       await _forgetUndelivered(
@@ -953,7 +964,7 @@ class LocalNotificationService implements NotificationService {
   @override
   Future<void> cancelMorningBriefing({bool includeDelivered = false}) =>
       _reconcile(() async {
-        await initialize();
+        await _prepare();
         final cancel = includeDelivered
             ? _cancelNotification
             : _cancelPendingNotification;
@@ -973,6 +984,33 @@ class LocalNotificationService implements NotificationService {
             _morningBriefingNotificationId(index),
         }, includeDelivered: includeDelivered);
       });
+
+  /// Cancels every event and briefing notification, delivered ones included,
+  /// without going through the events (#1573).
+  ///
+  /// Not the plugin's `cancelAll` on Android, iOS and macOS: it would also take
+  /// wallpaper results and event alarms, which the app names differently.
+  Future<void> cancelAllReminders() => _reconcile(() async {
+    await _prepare();
+    if (_usesNativeDarwinNotificationControl) {
+      await _nativeNotificationChannel.invokeMethod<void>('cancelReminders');
+    } else if (defaultTargetPlatform == TargetPlatform.android) {
+      await _plugin.cancelAllPendingNotifications();
+      for (final shown in await _plugin.getActiveNotifications()) {
+        if (shown.id case final id?
+            when shown.tag == null && shown.channelId == _androidChannelId) {
+          await _plugin.cancel(id: id);
+        }
+      }
+    } else {
+      if (_usesLinuxNotifications) await _linuxScheduler.cancelAll();
+      // Windows and Linux show nothing but these.
+      await _plugin.cancelAll();
+    }
+    await _forgetTargets(
+      _settingsRepository.notificationIdsWithPrefix('').values.toSet(),
+    );
+  });
 
   Future<String> _morningBriefingBody(DateTime briefingDate) async {
     final today = DateTime(
