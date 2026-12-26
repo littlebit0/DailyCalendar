@@ -79,7 +79,7 @@ void main() {
   }
 
   testWidgets(
-    'a failed briefing is retried while Drive sync goes on',
+    'a failed briefing is retried without repeating the reminders',
     (tester) async {
       final app = harness();
       await app.pump(tester, preferences: briefing);
@@ -88,14 +88,17 @@ void main() {
 
       change('added');
       await notifyInFront(tester);
-      expect(queue, hasLength(1));
+      expect(queue, isEmpty);
       expect(app.repository.pendingSyncReads, 1);
 
       app.notifications.fails = (_) => false;
       app.calls.clear();
       await leaveAndReturn(tester);
-      expect(app.calls, contains('briefing 8:30'));
-      expect(queue, isEmpty);
+      expect(app.calls, ['briefing 8:30']);
+
+      app.calls.clear();
+      await leaveAndReturn(tester);
+      expect(app.calls, isEmpty);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
