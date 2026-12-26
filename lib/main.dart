@@ -43,6 +43,7 @@ Future<Widget> _initializeApplication() async {
   } on Object {
     // Storage refused the write; the next settings change tries again.
   }
+  await settingsRepository.adoptSignedOutTemplates();
   final analytics = PrivacyAnalyticsService(preferences: preferences);
   await analytics.initialize();
   final errorReports = ErrorReportService(preferences: preferences)
