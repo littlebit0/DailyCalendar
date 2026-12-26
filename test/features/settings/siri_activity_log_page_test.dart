@@ -79,6 +79,17 @@ void main() {
     expect(find.text('회의실'), findsOneWidget);
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('자료 준비'), findsOneWidget);
+
+    // Another device changes the format while the log and its details are open.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SiriActivityLogPage)),
+    );
+    final settings = container.read(appSettingsProvider.notifier);
+    settings.state = settings.state.copyWith(use24HourTime: true);
+    await tester.pump();
+    expect(find.text('09:30'), findsOneWidget);
+    expect(find.textContaining('09:00'), findsOneWidget);
+    expect(find.textContaining('\u{202f}AM'), findsNothing);
   });
 
   testWidgets('clears all Siri activity after confirmation', (tester) async {

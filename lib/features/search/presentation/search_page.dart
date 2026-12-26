@@ -29,6 +29,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(appSettingsProvider); // eventTimeLabel
     return Scaffold(
       backgroundColor: DailyUi.pageBackground(context),
       appBar: DailyNavigationBar(title: context.tr('검색')),

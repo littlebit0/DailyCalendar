@@ -163,13 +163,14 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   }
 }
 
-class _DraftConfirmationSheet extends StatelessWidget {
+class _DraftConfirmationSheet extends ConsumerWidget {
   const _DraftConfirmationSheet({required this.draft});
 
   final EventDraft draft;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(appSettingsProvider); // eventTimeLabel
     final scheduleTime = _formatScheduleTime(context, draft);
     final reminder = draft.reminderMinutesBeforeList.isEmpty
         ? context.tr('없음')
