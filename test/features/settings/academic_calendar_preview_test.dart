@@ -84,7 +84,14 @@ class _CalendarService extends ChangeNotifier
     busy = true;
     notifyListeners();
     try {
-      return AcademicPreview(source, year, await source.fetch(year), 0);
+      return AcademicPreview(
+        source,
+        year,
+        await source.fetch(year),
+        0,
+        null,
+        supplementMissing,
+      );
     } finally {
       busy = false;
       notifyListeners();
@@ -102,6 +109,7 @@ class _CalendarService extends ChangeNotifier
 
   /// Fails like a storage or database error part-way through removal.
   bool failRemoval = false;
+  bool supplementMissing = false;
   int removals = 0;
   @override
   Future<void> removeImported(String universityId) async {
@@ -309,10 +317,7 @@ void main() {
     await mount(tester);
     await tester.tap(find.byIcon(Icons.delete_outline));
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining('다시 가져오거나 연결해도 돌아오지 않아요'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('다시 가져오거나 연결해도 돌아오지 않아요'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '가져온 일정 제거').last);
     await tester.pumpAndSettle();
     expect(service.removals, 1);
@@ -509,5 +514,27 @@ void main() {
     expect(find.byKey(const ValueKey('academic-import')), findsNothing);
     expect(service.importedSources, isEmpty);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a preview and a result say that a supplement is missing', (
+    tester,
+  ) async {
+    const message =
+        '따로 공지되는 일부 일정(계절학기 등)을 읽지 못했어요. '
+        '이미 가져온 일정은 그대로예요. 나중에 다시 업데이트해 주세요.';
+    await mount(tester);
+    await tester.tap(find.byKey(const ValueKey('academic-preview')));
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsNothing);
+
+    service.supplementMissing = true;
+    await tester.tap(find.byKey(const ValueKey('academic-preview')));
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('academic-import')));
+    service.result = const AcademicResult(supplementMissing: true);
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsOneWidget);
   });
 }

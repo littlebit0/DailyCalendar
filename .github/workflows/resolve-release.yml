@@ -1,0 +1,57 @@
+name: Resolve release tag
+
+# Release workflows call this before anything else: a tag that does not match
+# the app version stops before any build, and every job builds the commit SHA
+# given here, so moving the tag during a run cannot mix commits.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag, for example v3.5.2"
+        required: true
+        type: string
+    outputs:
+      sha:
+        description: "Commit the tag points to"
+        value: ${{ jobs.resolve.outputs.sha }}
+      version:
+        description: "Release version without the leading v"
+        value: ${{ jobs.resolve.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve release tag
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Verify tag, product version and release notes
+        id: verify
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag must look like v1.2.3 (no build suffix): $RELEASE_TAG" >&2
+            exit 1
+          fi
+          version="${RELEASE_TAG#v}"
+          pubspec_version="$(sed -n 's/^version: *//p' pubspec.yaml | head -n 1 | tr -d '[:space:]')"
+          if [[ "$pubspec_version" != "$version" ]]; then
+            echo "pubspec.yaml version '$pubspec_version' does not match tag '$RELEASE_TAG'" >&2
+            exit 1
+          fi
+          if [[ ! -f "docs/RELEASE_NOTES_${version}.md" ]]; then
+            echo "docs/RELEASE_NOTES_${version}.md is missing at tag $RELEASE_TAG" >&2
+            exit 1
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
