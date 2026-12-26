@@ -698,6 +698,11 @@
   this state; the 2026-10-12 suspension handoff numbers no longer describe the app.
 - Shared Flutter change: Mac/iPhone test apps need the same update; no native code changed.
 
+## #1443 편집하던 내용을 닫기 전에 확인하기 — 2026-12-25
+
+- 내용을 잃을 수 있는 편집 창은 `UnsavedChangesScope`로 감싸고, 창 안의 취소·닫기 버튼은 `closeEditor`를 써요(`lib/core/widgets/unsaved_changes_scope.dart`). 새 입력 항목을 만들면 그 창의 `_input()`에도 넣어야 버리기 확인이 떠요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #1454 옆 목록에서 머물러도 달력이 넘어가지 않게 함 — 2026-12-25
 
 - 끌기 중 달력 넘기기의 좌우 끝은 페이지가 아니라 달력 영역(`_calendarDragSurfaceKey`) 기준이고, 옆 목록 안에서는 넘기기를 취소해요.
