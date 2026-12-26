@@ -28,6 +28,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _timetableFile = 'daily-sync-v2-timetable.json';
 
+/// A change cursor Drive no longer takes.
+const _rejectedCursor = 'rejected';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late bool previousDatabaseWarning;
@@ -1337,6 +1340,35 @@ void main() {
           isNot(cursor),
         );
       });
+
+      test('a rejected cursor keeps the remote $document for the first check '
+          'after the local one is readable (#1322)', () async {
+        final drive = _TimetableDrive();
+        final other = await _Device.create(drive);
+        final device = await _Device.create(drive);
+        final email = device.auth.email;
+        await device.service.checkForRemoteChangesNow();
+        expect(device.settings.driveDocumentsBootstrapped(email), isTrue);
+        await changeDocument(other);
+        setLoadError(device, StateError('unreadable'));
+        await device.settings.saveDriveChangePageToken(
+          accountEmail: email,
+          pageToken: _rejectedCursor,
+        );
+
+        await device.service.checkForRemoteChangesNow();
+        expect(device.settings.driveChangePageToken(email), drive.cursor);
+
+        setLoadError(device, null);
+        await device.service.checkForRemoteChangesNow();
+        expect(
+          timetable
+              ? device.store.classes.map((course) => course.id)
+              : device.settings.imogiStore.items.map((item) => item.title),
+          [timetable ? 'remote-course' : '원격 잊모기'],
+        );
+        expect(device.settings.driveDocumentsBootstrapped(email), isTrue);
+      });
     }
   });
 
@@ -1527,6 +1559,12 @@ class _TimetableDrive {
       return _json({'startPageToken': cursor});
     }
     if (request.method == 'GET' && path == '/drive/v3/changes') {
+      if (request.url.queryParameters['pageToken'] == _rejectedCursor) {
+        return http.Response(
+          '{"error":{"code":400,"errors":[{"location":"pageToken"}]}}',
+          400,
+        );
+      }
       final previous = int.parse(request.url.queryParameters['pageToken']!);
       return _json({
         'changes': changes.skip(previous).toList(),

@@ -69,15 +69,10 @@ class GeochangAcademicSource implements AcademicSource {
   static String _clean(String value) =>
       value.replaceAll(RegExp(r'\s+'), ' ').trim();
   static DateTime _date(int year, int month, int day) {
-    final value = DateTime(year, month, day);
-    if (year < 1900 ||
-        year > 9999 ||
-        value.year != year ||
-        value.month != month ||
-        value.day != day) {
+    if (year < 1900 || year > 9999) {
       throw const FormatException('Invalid Geochang date');
     }
-    return value;
+    return academicDate(year, month, day);
   }
 
   static AcademicEvent _event(
