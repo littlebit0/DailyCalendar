@@ -98,11 +98,7 @@ class KoreaAcademicSource implements AcademicSource {
         throw const FormatException('Invalid KU date');
       }
       final m = int.parse(match[1]!), day = int.parse(match[2]!);
-      final value = DateTime(y, m, day);
-      if (value.year != y || value.month != m || value.day != day) {
-        throw const FormatException('Invalid KU date');
-      }
-      return value;
+      return academicDate(y, m, day);
     }
 
     for (final row in tables.single.querySelectorAll('tbody tr')) {

@@ -30,9 +30,7 @@ class KyonggiAcademicSource implements AcademicSource {
           },
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-      throw const FormatException('Kyonggi calendar unavailable');
-    }
+    checkAcademicResponse(response);
     return parse(utf8.decode(response.bodyBytes), year);
   }
 
@@ -83,11 +81,7 @@ class KyonggiAcademicSource implements AcademicSource {
           final y = int.parse(m[1]!);
           final mo = int.parse(m[2]!);
           final d = int.parse(m[3]!);
-          final value = DateTime(y, mo, d);
-          if (value.year != y || value.month != mo || value.day != d) {
-            throw const FormatException('Invalid Kyonggi date');
-          }
-          return value;
+          return academicDate(y, mo, d);
         }
 
         final start = date(dates.first);

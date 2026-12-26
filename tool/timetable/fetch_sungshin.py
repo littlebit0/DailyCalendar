@@ -28,12 +28,16 @@ NF = 'https://nfn.sungshin.ac.kr/ts.wseq'
 BASE = 'https://sugang.sungshin.ac.kr'
 _last = [0.0]
 
-def curl(args):
+def curl(args, check=True):
     gap = time.time() - _last[0]
     if gap < 1.2:
         time.sleep(1.2 - gap)
-    r = subprocess.run(['curl', '-s', '-m', '60', '-A', UA, '-b', JAR, '-c', JAR] + args, capture_output=True)
+    r = subprocess.run(['curl', '-s', '-f', '-m', '60', '-A', UA, '-b', JAR, '-c', JAR] + args, capture_output=True)
     _last[0] = time.time()
+    if check and r.returncode:
+        # What did arrive is cut off or an error page; never pass it on.
+        url = next(a for a in args if a.startswith('https://'))
+        raise SystemExit(f'curl 실패(종료 코드 {r.returncode}): {url} — 중단')
     return r.stdout.decode('utf-8', 'replace')
 
 def ms():
@@ -71,7 +75,7 @@ def ticket():
     return p['key']
 
 def complete(key):
-    curl([f'{NF}?opcode=5004&key={key}&nfid=0&prefix=NetFunnel.gRtype=5004;&js=yes&{ms()}', '-e', BASE + '/'])
+    curl([f'{NF}?opcode=5004&key={key}&nfid=0&prefix=NetFunnel.gRtype=5004;&js=yes&{ms()}', '-e', BASE + '/'], check=False)
 
 def action(path, data):
     key = ticket()
@@ -112,6 +116,8 @@ def main():
             q = urlencode({'yy': yy, 'semCd': sem, 'orgClsfCd': org, 'dptMjrCd': dept,
                            'sbjNo': sbj, 'dvcls': dv, 'empNo': emp})
             out = get_page('/findBCRM02010P01.do?' + q)
+            if '</html>' not in out.lower():
+                raise SystemExit(f'강의계획서가 끝까지 오지 않음: {sbj}_{dv} — 중단')
             open(os.path.join(D, f'plan_{sbj}_{dv}.html'), 'w', encoding='utf-8').write(out)
             print(sbj, dv, len(out))
     else:
