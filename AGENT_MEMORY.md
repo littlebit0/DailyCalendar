@@ -479,6 +479,11 @@
 - Static checks corrected and affected reruns clean. Mac baseline minimum10.15 rejected by current SDK; host-only14 arm64 unsigned build passed, not evidence of10.15 compatibility. Project targets unchanged. No Windows native/physical-device storage fault/live notification/remote-CI acceptance.
 - Detail: docs/reviews/ISSUES_207_208_201_205_140_142_2026-10-16.md; work/issues-207-208-201-205-140-142-20261016/. University expansion remains STOPPED.
 
+## #1484 충남대·경북대 빠진 주별 수업 — 2026-12-25
+
+- 날짜가 하나라도 든 `scheduled` 강좌는 확정 도구가 건너뛴다. 시험·첫 수업만 든 강좌는 `resolve_held_published_times.py`의 `cnu_partial`, `apply_knu_official_times.py`의 `EXAM_ONLY`처럼 따로 지정해야 다시 만들어진다.
+- 앱 화면에서 강좌를 추가해 보는 확인은 남아 있다.
+
 ## Issues 113 / 131 / 132 / 172 — 2026-10-16
 
 - User requested implementation + verification ONLY. No install/update/launch, commit/push or issue closure. University expansion remains STOPPED; preserve prior dirty work.
