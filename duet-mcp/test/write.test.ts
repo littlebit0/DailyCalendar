@@ -134,7 +134,7 @@ describe('분류', () => {
     }
     const writes = fake();
     settings.settings.categories.push(holiday);
-    await expect(createEvent('t', { title: 't', start: '2026-12-25', category: '쉬는 날' })).rejects.toThrow('개인');
+    await expect(createEvent(async () => 't', { title: 't', start: '2026-12-25', category: '쉬는 날' })).rejects.toThrow('개인');
     settings.settings.categories.pop();
     expect(writes).toHaveLength(0);
   });

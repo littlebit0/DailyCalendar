@@ -74,6 +74,12 @@ class _Settings extends SettingsRepository {
     if (failing) throw StateError('no space');
     await super.updateLatest(update);
   }
+
+  @override
+  Future<void> setCategoryHidden(String id, bool hidden) async {
+    if (failing) throw StateError('no space');
+    await super.setCategoryHidden(id, hidden);
+  }
 }
 
 class _Events extends DriftEventRepository {
@@ -385,7 +391,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(categories(), all);
       expect(settings.load().hiddenCategoryIds, [homework.id]);
-      await tester.pumpWidget(const SizedBox.shrink());
+      await close(tester);
     }
 
     testWidgets('adding', (tester) async {
@@ -440,7 +446,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await settle(tester);
       expect(categories(), {homework.id: '과제'});
-      await tester.pumpWidget(const SizedBox.shrink());
+      await close(tester);
     });
   });
 
