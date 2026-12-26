@@ -168,6 +168,12 @@
 - 앱·요청 형식은 바뀌지 않았다. 앱 전송 제한(25건 묶음, 6시간 fingerprint, 하루 10건, nonFatal 3회, 최근 중복 제거)은 미변경, 후속 결정.
 - 배포: 서버(수신기) 먼저. 운영 서버에는 배포하지 않았다. 미결: 시간대 표기(UTC 권장안), 합본 유지/대체, 건당 파일 보관 기간, 시각 정밀도 정책.
 
+## #1320 읽을 수 없는 일정 템플릿이 있어도 나머지 동기화 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 이 기기에 저장된 일정 템플릿을 읽지 못하면 시간표·잊모기(#867)처럼 템플릿만 건너뛴다. 저장값은 그대로 두고, 완료 문구에 알리며, 다시 읽히면 다음 확인에서 합친다.
+- 읽지 못하는 템플릿은 '올리지 못함'으로 본다. 그래서 로그아웃 때 백업되지 않았다는 경고가 나온다.
+- #1578 위에 쌓은 브랜치다. 미확인: 실제 기기와 실제 Drive.
+
 ## #968 Android 보안 저장소 키 유실과 PIN 재설정 — 2026-11-19
 
 - Android 플러그인: Keystore 키가 사라지면 새 키를 만들지 않고 `DailySecureStorageKeyLost` 오류를 낸다. 그 상태에서도 `delete`는 해당 값만, `deleteAll`은 데이터와 감싼 키를 함께 지운다(`third_party/flutter_secure_storage/DAILY_PATCH.md`).
@@ -198,6 +204,12 @@
 
 - 제한이 걸린 동안에도 `UpdateRequirementController`가 기준 버전을 다시 묻는다: 앱 시작·복귀 때는 6시간 간격을 건너뛰고(같은 실행에서 5분에 한 번까지), 켜 둔 동안은 6시간마다. 기준 버전이 실행 버전 이하이면 제한을 풀고, 더 높은 버전이면 그 버전으로 바꾼다. 응답 없음·실패는 제한 유지.
 - Play는 `updateNotAvailable`일 때 설치된 versionCode를 돌려줘 해제 신호로 쓴다(이전에는 실패와 같은 null). 확인: 단위 테스트만. 실기기에서 철회 릴리스 해제는 미확인.
+
+## #1316 읽을 수 없는 Drive 문서만 건너뛰기 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): Drive의 설정·시간표·잊모기·일정 템플릿 파일 하나가 손상됐거나 이 버전이 모르는 값(새 학교 종류 등)이 있어도 일정과 나머지 문서는 복원·변경 확인·백업한다. 건너뛴 문서는 기기와 Drive 양쪽을 바꾸지 않고, 완료 문구에 이름을 알린다.
+- 이 기기에서 바꾼 같은 문서는 '올리지 못함'으로 남는다. 변경 기준점을 옮기지 않으므로 파일이 고쳐지면 다음 확인에서 받는다. 네트워크·권한 오류는 전처럼 동기화 실패다.
+- 손상된 파일을 앱이 스스로 고치거나 지우지는 않는다. #1320 위에 쌓은 브랜치다. 미확인: 실제 기기와 실제 Drive.
 
 ## #986 업데이트 제한을 스토어 배포 기준으로 — 2026-11-17
 
@@ -356,6 +368,11 @@
   `DailyWallpaperEvent.displayEnd`. Siri answers by real interval (unchanged).
 - Not verified on devices; test apps not updated (main session).
 
+## #1538 로그아웃 상태에서 만든 템플릿 합치기 — 2026-12-25
+
+- 계정 없이 저장한 일정 템플릿은 빈 이메일 칸에 있다. 계정을 연결할 때(`saveGoogleAccount`)와 앱을 켤 때 `adoptSignedOutTemplates()`가 그 계정으로 합치고 올릴 것으로 표시한다. 합치기와 빈 칸 비우기는 한 번의 저장으로 끝난다.
+- 다른 계정의 칸은 합치지 않는다. 로그아웃 전 확인은 지금 계정이 아닌 칸에 아직 올리지 못한 템플릿이 있어도 백업되지 않았다고 알린다.
+
 ## #1537 손상되거나 없어진 저장 파일 — 2026-12-25
 
 - 시작할 때 저장 파일 문제는 `TodoMigrationFailure`(손상, 사용 중, 그 밖)로 나눈다. 새 파일은 손상일 때 사용자가 확인한 뒤에만 만들고, 손상된 파일은 `Daily Migration Backups/daily-damaged-<시각>.sqlite`로 옮긴다.
@@ -415,6 +432,11 @@
 - 한 일정이 실패하면 `stageEventScheduleRetry`로 후속 기록(`eventFollowUps.v1`)에 알림·알람 단계만 더한다. 저장이 남긴 단계는 지우지 않는다. 저장이 알람을 바꿔야 하는 경우가 아니면 `reconcileAlarm`을 켜서, 다시 시도할 때 울리거나 미룬 알람을 지우지 않는다.
 - 앱 화면까지 띄우는 알림 테스트는 `test/support/notification_app_harness.dart`를 쓴다.
 
+## #1435 앱을 켜 둔 채로도 알림을 계속 채움 — 2026-12-25
+
+- 반복 알림(8회)과 아침 브리핑(14일)은 `CalendarClockScope`의 날짜가 바뀔 때 `_AppHomeState.didChangeDependencies`에서 다시 채웁니다. 자정 타이머와 앱 복귀가 같은 신호라 하루 한 번이며, 따로 타이머를 두지 않습니다.
+- 앱의 오늘 날짜를 바꾸는 테스트는 `calendarNowProvider`를 바꿉니다(`NotificationAppHarness.clockOffset`).
+
 ## #91 Automatic error reports — 2026-11-05
 
 - Client: `lib/core/support/error_report_service.dart` (on by default, Settings >
@@ -446,6 +468,11 @@
   `daily-analytics.service` (docs/ANALYTICS_DEPLOYMENT.md).
 - Shared Dart code: Mac/iPhone/Windows/Android behavior identical; no device
   verification done.
+
+## #1572 받은 일정의 알림은 한 묶음으로 — 2026-12-25
+
+- `importBatch`(가져오기·LMS)는 모두 저장한 뒤, Drive 복원은 병합 뒤에 `runNotificationReconciliation` 하나로 알림을 예약한다. 일정마다 예약하면 전체 목록을 매번 다시 읽는다.
+- 예약 직전에 `findById`로 다시 읽어 그 사이의 삭제·이동·완료를 지킨다. 테스트: `test/core/notifications/batch_follow_up_test.dart`.
 
 ## #1410 알림 번호표는 풀어 둔 값을 함께 쓴다 — 2026-12-25
 
@@ -502,6 +529,11 @@
 - macOS/Windows/web keep the old 0.4 minimum with no drag close.
 - Verified: analyze, full `flutter test`. Not verified: real iPhone/Android touch
   feel, test apps not updated (deferred by user).
+
+## #1409 놓친 사전 알림은 시작 시각에 한 번만 — 2026-12-25
+
+- 지난 사전 알림을 일정 시작으로 옮기는 판단은 `movesPassedReminderToStart` 한 곳입니다. 정시 알림이 있거나 이미 울린 것은 옮기지 않고, 한 일정(회차)에서 하나만 옮깁니다. 즉시·예약·iOS 한도 계산이 모두 이 함수를 써야 합니다.
+- `notificationTargets.v1`의 세 번째 값은 기록을 남겨 둘 시각(일정 시작)입니다. 지난 기록은 "울렸음"으로 읽으므로, 울리기 전에 취소한 알림은 `forgetNotificationTargets`로 지워야 합니다.
 
 ## #697 Event templates with one-tap quick add — 2026-11-05
 
