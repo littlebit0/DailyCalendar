@@ -575,6 +575,11 @@
   restore on a second device with the same account, and confirm a different
   account does not see it.
 
+## #1442 종일 스위치를 바꿔도 일정 기간 유지 — 2026-12-25
+
+- 편집 창에서 종일을 켜면 자정에 끝나는 일정의 종료일을 하루 앞당겨 보여 주고, 끄면 되돌려요(`_setAllDay`). 종일 일정의 시각 기본값은 새 일정과 같은 9시·10시예요.
+- Dart 공용 화면이라 네 플랫폼이 같아요. 실제 기기 확인은 남아 있어요.
+
 ## #1551 앞 일정 저장이 늦어도 지금 끄는 일정의 표시를 지우지 않음 — 2026-12-25
 
 - 끌기 종료 콜백은 저장이 끝난 뒤에 와요. 그 사이 다른 일정을 끌 수 있으니 전역·화면의 끌기 상태는 "끝난 일정 == 지금 끄는 일정"일 때만 지워요.
@@ -944,6 +949,11 @@
 - Existing public research inputs required by tests are now frozen under test/fixtures/source_audits: hash-indexed, deduplicated XZ tar parts, strict archive/source-byte checks and safe-path checks. Shared manifest-addressed OS-temp cache with file locking; no fallback to local work, including recorded absolute source paths. Unknown inputs stay missing. UI captures use OS-temp directories. No tests skipped to conceal missing files. Python3 standard-library fixture preparation;5 archive tamper/traversal checks added to CI.
 - Historical CELL/KAIST/staging/checkpoint tests now target their own recorded version instead of later modified product assets; source hashes and model/Drive checks preserved. Separate release manifest verifies every product timetable/organization JSON unchanged. DJU tests assert the existing unsupported state; SKKU/KHU expected current counts corrected. This does NOT complete deferred school original-data/coverage/affiliation work in issue92.
 - Independent checkout with no work/ research directory: combined Dart2003pass/1 existing skip/3 failures (unconverted shared HUFS fixture and resulting loader failures); corrected HUFS+loader13pass, final loader4pass. Whole analysis had1 formatting-only lint, restored and narrowly verified; final helper/source analysis clean. Python safety5pass. Text fixture credential-pattern checks found0 candidates. Remote full run38250817824:1973pass/11fail/33skip; Android/Windows Debug builds and analysis passed. Eleven Linux portability failures came from macOS-only diagnostic outputs and omitted transitive absolute source references. Added existing frozen reference closure (11401 logical/10781 unique), isolated diagnostics in OS temporary storage, and preserved immutable inputs. Independent checkout correction suite45pass, affected analysis clean, Python safety5pass. Historical selected workflow_dispatch ran only corrected scope; this option and its build-skip conditions have now been removed following user criticism. Regular CI always runs the whole test suite and both builds. Correction commit9b5b9070 skips redundant automatic full rerun. Targeted Linux run38325589130 SUCCESS:45 tests passed, full analysis and Python safety5 passed; unchanged Windows/Android builds were deliberately not repeated (both passed run38250817824). No claim of a new full-suite run. GitHub evidence: https://github.com/littlebit0/DailyCalendar/actions/runs/38325589130 . No claim that suspended university sources are complete or live device/account behavior was validated.
+
+## #1503 너무 큰 반복 간격·횟수가 달력과 동기화를 멈추지 않게 함 — 2026-12-25
+
+- 반복 계산은 9999년을 넘는 회차에서 끝나요(#1503, #1372). `lastPlannedEnd`는 그때 9999-12-31을 돌려주므로 삭제 정리가 "아직 안 끝남"으로 봐요. 저장된 간격·횟수는 바꾸지 않아요.
+- 편집창 입력 한도는 간격 999, 횟수 9999예요. 한도보다 큰 기존 값은 그대로 다시 적용할 수 있어요. Siri(Swift)와 duet-mcp도 같은 큰 값에서 멈추지 않아요.
 
 ## #1574 위젯 갱신이 전체 일정 대신 D-day와 LMS 일정만 읽게 함 — 2026-12-25
 
