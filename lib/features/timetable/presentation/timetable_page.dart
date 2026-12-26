@@ -468,15 +468,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           : today;
       return;
     }
+    final courses = store.activeClasses;
+    if (!courses.any(
+      (course) => course.meetings.any((meeting) => meeting.date != null),
+    )) {
+      return;
+    }
     final dates = [
-      for (final course in store.activeClasses)
-        if (course.meetings.any((meeting) => meeting.date != null)) ...[
-          for (final meeting in course.meetings)
-            if (meeting.teachingDate case final date?)
-              // An exam replaces this class day and is shown on its own date.
-              if (course.dayExamKey(meeting, date) == null) date,
-          for (final exam in course.exams.values) ?exam.day,
-        ],
+      for (final course in courses) ...[
+        for (final meeting in course.meetings)
+          if (meeting.teachingDate case final date?)
+            // An exam replaces this class day and is shown on its own date.
+            if (course.dayExamKey(meeting, date) == null) date,
+        for (final exam in course.exams.values) ?exam.day,
+      ],
     ];
     final monday = _mondayOf(_date);
     if (dates.isEmpty || dates.any((date) => _mondayOf(date) == monday)) return;
