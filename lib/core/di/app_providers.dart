@@ -191,6 +191,22 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
   );
 });
 
+/// Grows when the user allows notifications, so that the reminders the system
+/// refused until then are scheduled.
+final notificationPermissionGrantsProvider = StateProvider<int>((ref) => 0);
+
+/// Asks for the notification permission unless it is already on.
+final askForNotificationPermissionProvider = Provider<Future<void> Function()>(
+  (ref) => () async {
+    final service = ref.read(notificationServiceProvider);
+    if (service case final NotificationPermissionRequester requester) {
+      if (await requester.requestPermission()) {
+        ref.read(notificationPermissionGrantsProvider.notifier).state++;
+      }
+    }
+  },
+);
+
 /// The app language now, for text made outside a widget.
 Locale _appLocale(Ref ref) => resolvedLocaleForLanguage(
   ref.read(settingsRepositoryProvider).load().language,
@@ -294,6 +310,9 @@ final eventCommandServiceProvider = Provider<EventCommandService>((ref) {
     onFollowUpFailure: () =>
         ref.read(eventFollowUpFailureProvider.notifier).state++,
     onEventsChanged: ref.watch(calendarWidgetServiceProvider).refresh,
+    askForNotificationPermission: ref.watch(
+      askForNotificationPermissionProvider,
+    ),
     blocked: () => ref.read(requiredUpdateVersionProvider).value != null,
   );
 });
