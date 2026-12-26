@@ -561,7 +561,13 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     final row = (position.dy / (constraints.maxHeight / weekCount))
         .floor()
         .clamp(0, weekCount - 1);
-    return days[row * 7 + col];
+    final day = days[row * 7 + col];
+    // A hidden adjacent-month cell is blank, so a range never reaches into it.
+    if (!widget.showAdjacentMonthDates &&
+        (day.year != widget.month.year || day.month != widget.month.month)) {
+      return null;
+    }
+    return day;
   }
 
   List<DateTime> _visibleDays(DateTime month, bool weekStartsOnMonday) {
