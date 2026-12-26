@@ -156,6 +156,7 @@ void main() {
   late int cancelledReminders;
   late int changes;
   late List<Duration> retryDelays;
+  late List<bool> deleted;
   late NotificationService notifications;
   late AlarmService alarms;
   late AppleSignInService apple;
@@ -192,6 +193,7 @@ void main() {
       notifications: notifications,
       alarms: alarms,
       onChanged: () => changes++,
+      onDeleted: ({required hadAccount}) => deleted.add(hadAccount),
     );
   }
 
@@ -226,6 +228,7 @@ void main() {
     cancelledReminders = 0;
     changes = 0;
     retryDelays = const [];
+    deleted = [];
     start();
   });
 
@@ -365,6 +368,7 @@ void main() {
       await seedAndSync();
       await cutOff(step);
       await expectLater(removal.deleteAccount(), throwsA(anything));
+      expect(deleted, isEmpty);
       // The app may also stay open, so it must ask right away.
       expect(removal.interrupted.value?.kind, AccountRemovalKind.delete);
 
@@ -387,6 +391,7 @@ void main() {
       expect(await sync.hasPendingChanges(), isTrue);
 
       await removal.resume();
+      expect(deleted, [true]);
       expect(drive.names, isEmpty);
       await expectDevice(data: false);
       expect(settings.dailyAccount(), isNull);
