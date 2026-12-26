@@ -179,6 +179,32 @@ void main() {
     expect(shown(tester), ['날짜별 수업']);
   });
 
+  testWidgets('without a term period an exam of a weekly class counts too', (
+    tester,
+  ) async {
+    final repo = await repository();
+    final store = repo.timetableStore;
+    await store.save(dated([day(-40)]));
+    final course = weekly();
+    await store.save(course);
+    var classDay = day(-40);
+    while (classDay.weekday != 3) {
+      classDay = DateTime(classDay.year, classDay.month, classDay.day + 1);
+    }
+    await store.setExam(
+      course.id,
+      course.overrideKey(course.meetings.single, classDay),
+      ClassExam(
+        date: timetableDateKey(day(0)),
+        startMinute: 600,
+        endMinute: 660,
+      ),
+    );
+    await pump(tester, repo);
+    expect(grid(tester).days.first, monday(day(0)));
+    expect(shown(tester), contains('매주 수업'));
+  });
+
   testWidgets('adding a class returns from an empty week to the term', (
     tester,
   ) async {
