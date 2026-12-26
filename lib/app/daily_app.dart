@@ -170,7 +170,9 @@ double appTextScaleForPlatform(AppTextSize size, TargetPlatform platform) {
 }
 
 bool _usesDesktopAppExperience(TargetPlatform platform) {
-  return platform == TargetPlatform.macOS || platform == TargetPlatform.windows;
+  return platform == TargetPlatform.macOS ||
+      platform == TargetPlatform.windows ||
+      platform == TargetPlatform.linux;
 }
 
 bool shouldAutomaticallyRequestBiometrics(
