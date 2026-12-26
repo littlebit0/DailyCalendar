@@ -21,6 +21,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/security/app_lock_privacy_service.dart';
+import '../../../core/security/app_lock_text.dart';
 import '../../../core/siri/siri_shortcut_installer.dart';
 import '../../../core/lms/lms_controller.dart';
 import '../../../core/migration/todo_database_migration_service.dart';
@@ -1181,14 +1182,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             title: Text(context.tr('생체인식 잠금 해제')),
                             subtitle: _SettingsDescription(
                               _biometricAuthenticationAvailable
-                                  ? defaultTargetPlatform ==
-                                            TargetPlatform.macOS
-                                        ? context.tr(
-                                            'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.',
-                                          )
-                                        : context.tr(
-                                            'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.',
-                                          )
+                                  ? context.tr(
+                                      biometricUnlockDescription(
+                                        defaultTargetPlatform,
+                                      ),
+                                    )
                                   : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
                             ),
                             onChanged: _biometricAuthenticationAvailable
@@ -2027,7 +2025,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.',
     ),
     AppLockMethod.system => context.tr(
-      '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.',
+      systemLockDescription(defaultTargetPlatform),
     ),
   };
 
