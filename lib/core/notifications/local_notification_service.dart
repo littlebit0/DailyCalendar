@@ -88,6 +88,9 @@ class _ReminderSnapshot {
   final String settingsKey;
   final DateTime now;
   List<CalendarEvent>? events;
+
+  /// Old integer id -> positions in [events] of the events that used it.
+  Map<int, List<int>>? legacyOwners;
   _PendingPlan? plan;
 
   /// Whether requests outside [plan] were already cancelled; nothing in this
@@ -185,7 +188,8 @@ class LocalNotificationService implements NotificationService {
         '${settings.morningBriefingEnabled}|'
         '${settings.morningBriefingHour}:${settings.morningBriefingMinute}|'
         '${settings.allDayReminderHour}:${settings.allDayReminderMinute}|'
-        '${settings.dDayReminderOffsets}';
+        '${settings.dDayReminderOffsets}|'
+        '${settings.defaultReminderMinutesList}';
     final now = DateTime.now();
     final current = scope?[this];
     if (shareReconciliationSnapshot &&
@@ -371,7 +375,7 @@ class LocalNotificationService implements NotificationService {
     }
     if (retireLegacy) {
       await _retireLegacy(
-        _legacyIds(event.id, reminderMinutesList),
+        _legacyIds(settings, event.id, reminderMinutesList),
         exceptEventId: event.id,
       );
     }
@@ -433,15 +437,32 @@ class LocalNotificationService implements NotificationService {
               .values)
         for (final request in requests) request.first,
     };
+    final pendingIds = await _pendingIds();
     final ids = _settingsRepository.notificationIdsWithPrefix('');
     for (final MapEntry(:key, value: id) in ids.entries) {
       if (plan.scheduled.contains(key)) continue;
+      if (pendingIds?.contains(id) == false) continue;
       if (plan.deferred.contains(key) || upcomingIds.contains(id)) {
         await _cancelPendingNotification(id);
       }
     }
     snapshot.trimmed = true;
     return plan;
+  }
+
+  /// Ids the system still holds, so requests already cancelled are not cancelled
+  /// again on every save. Null when they cannot be read; every request outside
+  /// the plan is then cancelled as before, which keeps the limit.
+  Future<Set<int>?> _pendingIds() async {
+    if (_usesNativeMacNotifications) return null;
+    try {
+      return {
+        for (final request in await _plugin.pendingNotificationRequests())
+          request.id,
+      };
+    } on Object {
+      return null;
+    }
   }
 
   /// Cancels slot [fromSlot] and later of one `<id>:reminder:<min>` key.
@@ -663,6 +684,7 @@ class LocalNotificationService implements NotificationService {
   }
 
   Set<int> _legacyIds(
+    AppSettings settings,
     String eventId,
     List<int> reminders, {
     List<int> dday = const [],
@@ -670,17 +692,35 @@ class LocalNotificationService implements NotificationService {
     _legacyEventNotificationId(eventId),
     for (final minutes in {
       ..._commonReminderMinutes,
-      ..._settingsRepository.load().defaultReminderMinutesList,
+      ...settings.defaultReminderMinutesList,
       ...reminders,
     })
       _eventNotificationId(eventId, minutes),
     for (final offset in {
       ..._commonDdayOffsets,
-      ..._settingsRepository.load().dDayReminderOffsets,
+      ...settings.dDayReminderOffsets,
       ...dday,
     })
       _eventDdayNotificationId(eventId, offset),
   };
+
+  Map<int, List<int>> _legacyOwners(
+    AppSettings settings,
+    List<CalendarEvent> events,
+  ) {
+    final owners = <int, List<int>>{};
+    for (final (index, event) in events.indexed) {
+      if (event.isDeleted || event.completed) continue;
+      for (final id in _legacyIds(
+        settings,
+        event.id,
+        event.reminderMinutesBeforeList,
+      )) {
+        (owners[id] ??= []).add(index);
+      }
+    }
+    return owners;
+  }
 
   Future<void> _retireLegacy(
     Set<int> ids, {
@@ -695,21 +735,19 @@ class LocalNotificationService implements NotificationService {
     if (ids.isEmpty) return;
     // An old integer may belong to a different event. Reestablish every known
     // colliding owner's requests under unique IDs before removing that integer.
-    for (final other
-        in includeDelivered
-            ? <CalendarEvent>[]
-            : await _events(_snapshot(_settingsRepository.load()))) {
-      if (other.id == exceptEventId || other.isDeleted || other.completed) {
-        continue;
-      }
-      if (_legacyIds(
-        other.id,
-        other.reminderMinutesBeforeList,
-      ).intersection(ids).isNotEmpty) {
+    final settings = _settingsRepository.load();
+    if (!includeDelivered) {
+      final snapshot = _snapshot(settings);
+      final events = await _events(snapshot);
+      final owners = snapshot.legacyOwners ??= _legacyOwners(settings, events);
+      for (final index in {
+        for (final id in ids) ...?owners[id],
+      }.toList()..sort()) {
+        final other = events[index];
+        if (other.id == exceptEventId) continue;
         await _scheduleEventReminder(other, retireLegacy: false);
       }
     }
-    final settings = _settingsRepository.load();
     final briefingIds = {
       _briefingId,
       for (var i = 0; i < _briefingScheduleDays; i++)
@@ -746,12 +784,13 @@ class LocalNotificationService implements NotificationService {
     bool includeDelivered = false,
   }) => _reconcile(() async {
     await initialize();
+    final settings = _settingsRepository.load();
     final cancel = includeDelivered
         ? _cancelNotification
         : _cancelPendingNotification;
     for (final minutes in {
       ..._commonReminderMinutes,
-      ..._settingsRepository.load().defaultReminderMinutesList,
+      ...settings.defaultReminderMinutesList,
       ...reminderMinutesBeforeList,
     }) {
       final id = _settingsRepository.existingNotificationId(
@@ -768,7 +807,7 @@ class LocalNotificationService implements NotificationService {
     }
     for (final offset in {
       ..._commonDdayOffsets,
-      ..._settingsRepository.load().dDayReminderOffsets,
+      ...settings.dDayReminderOffsets,
       ...dDayOffsets,
     }) {
       final id = _settingsRepository.existingNotificationId(
@@ -785,7 +824,12 @@ class LocalNotificationService implements NotificationService {
       await cancel(id);
     }
     await _retireLegacy(
-      _legacyIds(eventId, reminderMinutesBeforeList, dday: dDayOffsets),
+      _legacyIds(
+        settings,
+        eventId,
+        reminderMinutesBeforeList,
+        dday: dDayOffsets,
+      ),
       exceptEventId: eventId,
       includeDelivered: includeDelivered,
     );
