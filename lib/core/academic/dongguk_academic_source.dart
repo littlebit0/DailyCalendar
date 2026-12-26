@@ -96,11 +96,7 @@ class DonggukAcademicSource implements AcademicSource {
       final y = int.parse(match[1]!);
       final m = int.parse(match[2]!);
       final d = int.parse(match[3]!);
-      final result = DateTime(y, m, d);
-      if (result.year != y || result.month != m || result.day != d) {
-        throw const FormatException('Invalid Dongguk date');
-      }
-      return result;
+      return academicDate(y, m, d);
     }
 
     for (final row in document.querySelectorAll(
@@ -159,6 +155,8 @@ class DonggukAcademicSource implements AcademicSource {
         ),
       );
     }
+    // WISE simply omits months it has not published, so a page with fewer
+    // months cannot be told from an incomplete one: both stay an error (#1470).
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete Dongguk calendar');
     }

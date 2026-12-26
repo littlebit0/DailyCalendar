@@ -26,11 +26,12 @@ iOS Simulator에서 실행할 때는 기기 ID를 먼저 확인합니다.
 ./tool/flutter.sh run -d <simulator-device-id>
 ```
 
-Windows에서는 `tool/flutter.ps1`을 사용합니다.
+Windows에서는 `tool/flutter.ps1`을 사용합니다. PowerShell이 `-d`나 `-v` 같은 짧은
+옵션을 가져가므로 `--device-id`처럼 `--`로 시작하는 이름을 씁니다.
 
 ```powershell
 .\tool\flutter.ps1 pub get
-.\tool\flutter.ps1 run -d windows
+.\tool\flutter.ps1 run --device-id windows
 ```
 
 Google OAuth 및 Apple 서명 값은 저장소에 포함하지 않습니다. 로컬 설정 방법은

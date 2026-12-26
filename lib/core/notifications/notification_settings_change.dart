@@ -11,7 +11,8 @@ class NotificationSettingsChange {
     required this.eventReminders,
   });
 
-  /// The morning briefing was switched on/off or moved.
+  /// The morning briefing was switched on/off or moved, or the times written
+  /// into it changed format.
   final bool briefing;
 
   /// The all-day reminder time or the D-day offsets that existing event
@@ -28,7 +29,8 @@ class NotificationSettingsChange {
         previous.morningBriefingEnabled != next.morningBriefingEnabled ||
         (next.morningBriefingEnabled &&
             (previous.morningBriefingHour != next.morningBriefingHour ||
-                previous.morningBriefingMinute != next.morningBriefingMinute)),
+                previous.morningBriefingMinute != next.morningBriefingMinute ||
+                previous.use24HourTime != next.use24HourTime)),
     eventReminders:
         previous.allDayReminderHour != next.allDayReminderHour ||
         previous.allDayReminderMinute != next.allDayReminderMinute ||

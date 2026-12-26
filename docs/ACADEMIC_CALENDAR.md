@@ -69,8 +69,9 @@
   record is preserved conservatively, not assumed safe to overwrite.
 - Automatic checks occur after startup/resume Drive synchronization attempts,
   at most once per 24 hours (also throttling failures). No timer or idle polling.
-  A subscription to the current year follows the new calendar year; deliberately
-  selected historical years remain fixed. Manual update is always available.
+  A subscription to the current year follows the new calendar year. One imported
+  ahead for next year keeps that year until it has passed, then follows too;
+  deliberately selected past years remain fixed. Manual update is always available.
 - Source removals never delete a stored event. Deselected records are excluded
   from further updates, and already-stored records remain. University category
   visibility can be toggled separately without disconnecting.
