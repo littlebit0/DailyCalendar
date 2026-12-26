@@ -50,9 +50,44 @@ func check(_ condition: Bool, _ message: String) {
   if !condition { fatalError(message) }
 }
 
+/// Cancelling every alarm removes the records, unless an alarm is left (#1424).
+func checkCancelAll() {
+  let suite = "daily.alarm.records.test.\(UUID().uuidString)"
+  let defaults = UserDefaults(suiteName: suite)!
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let (first, second) = (UUID(), UUID())
+  let records = ["daily.alarm.ids.event", "daily.alarm.source.\(first.uuidString)"]
+  func fill() {
+    defaults.set([first.uuidString], forKey: records[0])
+    defaults.set("1000|a", forKey: records[1])
+    defaults.set("kept", forKey: "daily.other")
+  }
+  func left() -> Int { records.filter { defaults.object(forKey: $0) != nil }.count }
+
+  for alarms in [[first, second], []] {
+    fill()
+    var cancelled: [UUID] = []
+    DailyAlarmRecords.cancelAll(alarms, cancel: { cancelled.append($0) }, in: defaults)
+    check(cancelled == alarms, "every alarm is cancelled")
+    check(left() == 0, "records are removed: \(alarms.count) alarms")
+    check(defaults.string(forKey: "daily.other") == "kept", "other settings stay")
+  }
+
+  fill()
+  var cancelled: [UUID] = []
+  DailyAlarmRecords.cancelAll([first, second], cancel: {
+    if $0 == first { throw FakeAlarms.Failure() }
+    cancelled.append($0)
+  }, in: defaults)
+  check(cancelled == [second], "a failure does not stop the others")
+  check(left() == 2, "records stay while an alarm is left")
+  check(defaults.string(forKey: "daily.other") == "kept", "other settings stay after a failure")
+}
+
 @main
 struct Main {
   static func main() async {
+    checkCancelAll()
     let fake = FakeAlarms()
     await fake.run([1000], text: "a")
     check(fake.fingerprints == ["1000|a"], "first schedule")
