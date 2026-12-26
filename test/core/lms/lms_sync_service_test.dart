@@ -794,6 +794,95 @@ void main() {
       expect(added.memo, isNull);
       expect(added.completed, isFalse);
     });
+
+    group('two lectures with the same title, period and required time', () {
+      final sameEnd =
+          DateTime.utc(2026, 10, 4, 14, 59).millisecondsSinceEpoch ~/ 1000;
+      String row(String id, {String learned = '05:00', String rate = '10%'}) =>
+          learnedRow(
+            id,
+            end: sameEnd,
+          ).replaceFirst('05:00', learned).replaceFirst('10%', rate);
+      Future<LmsSyncResult?> sync(String rows) {
+        h.pages['/report/ubcompletion/user_progress.php'] = _learning
+            .replaceFirst('</tbody>', '$rows</tbody>');
+        h.now = h.now.add(const Duration(minutes: 6));
+        return h.service.refresh();
+      }
+
+      // Both lectures are on the course page, so an unlearned row stays
+      // unresolved instead of being recovered from either of them.
+      void
+      publishTwin() => h.pages['/course/view.php'] = coursePage.replaceFirst(
+        '</main>',
+        '${coursePage.substring(coursePage.indexOf('<li'), coursePage.indexOf('</li>') + 5).replaceAll('7001', '7002')}</main>',
+      );
+
+      for (final (label, second) in [
+        ('equal', row('9012')),
+        ('different', row('9012', learned: '07:00', rate: '20%')),
+      ]) {
+        test('$label progress keeps one event each in every sync', () async {
+          final original = await storeRecovered();
+          publishTwin();
+          for (var i = 0; i < 4; i++) {
+            expect(await sync('${row('9011')}$second'), isNotNull);
+            final all = lectures('미학습 자료');
+            expect(all, hasLength(2));
+            final kept = h.repository.events[original.id]!;
+            expect(kept.memo, '개인 메모');
+            expect(kept.completed, isTrue);
+            expect(kept.lms!.learnedSeconds, 300);
+            final added = all.singleWhere((e) => e.id != original.id);
+            expect(added.lms!.activityId, 'report:vod:9012');
+            expect(added.lms!.learnedSeconds, label == 'equal' ? 300 : 420);
+            expect(added.memo, isNull);
+            expect(added.completed, isFalse);
+          }
+        });
+      }
+
+      test(
+        'only the later lecture learned leaves the first unchanged',
+        () async {
+          final original = await storeRecovered();
+          publishTwin();
+          for (var i = 0; i < 2; i++) {
+            expect(await sync('$_unlearned${row('9012')}'), isNotNull);
+            final kept = h.repository.events[original.id]!;
+            expect(kept.lms!.learnedSeconds, original.lms!.learnedSeconds);
+            expect(kept.memo, '개인 메모');
+            final added = lectures(
+              '미학습 자료',
+            ).singleWhere((e) => e.id != original.id);
+            expect(added.lms!.activityId, 'report:vod:9012');
+            expect(added.lms!.learnedSeconds, 300);
+          }
+          // Once the first is learned too, its own event continues.
+          expect(await sync('${row('9011')}${row('9012')}'), isNotNull);
+          expect(lectures('미학습 자료'), hasLength(2));
+          expect(h.repository.events[original.id]!.lms!.learnedSeconds, 300);
+          expect(h.repository.events[original.id]!.memo, '개인 메모');
+        },
+      );
+
+      test('an event merged by an earlier version recovers', () async {
+        final original = await storeRecovered();
+        publishTwin();
+        // The earlier version saved the second lecture into the first event.
+        h.repository.events[original.id] = original.copyWith(
+          lms: original.lms!.copyWith(learnedSeconds: 420, progressPercent: 20),
+        );
+        expect(
+          await sync(
+            '${row('9011')}${row('9012', learned: '07:00', rate: '20%')}',
+          ),
+          isNotNull,
+        );
+        expect(lectures('미학습 자료'), hasLength(2));
+        expect(h.repository.events[original.id]!.lms!.learnedSeconds, 300);
+      });
+    });
   });
 
   test(
