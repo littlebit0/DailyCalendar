@@ -114,6 +114,9 @@ void main() {
         r'시험|고사|추석|공휴일|연휴|휴강|휴일|midterm|final\s*(exam|test)|no\s*class|holiday|vacation',
         caseSensitive: false,
       );
+      final onlineMethodRows =
+          read('$dir/prior556-selected-online-method-audit.json')['rows']
+              as List;
       for (final c in courses) {
         final before = original[c.sourceId] as Map;
         final after = raw[c.sourceId] as Map;
@@ -129,11 +132,9 @@ void main() {
           )) {
             expect(after[key], before[key], reason: '${c.sourceId}/$key');
           }
-          final nativeRows =
-              (read('$dir/prior556-selected-online-method-audit.json')['rows']
-                      as List)
-                  .where((r) => r['sourceId'] == c.sourceId)
-                  .toList();
+          final nativeRows = onlineMethodRows
+              .where((r) => r['sourceId'] == c.sourceId)
+              .toList();
           expect(nativeRows, isNotEmpty);
           for (final row in nativeRows) {
             final plan = read(row['sourcePlan']);
