@@ -9,6 +9,7 @@ import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
 import '../domain/event_repository.dart';
+import '../domain/event_schedule.dart';
 import '../domain/event_deletion.dart';
 import '../../../core/sync/sync_version.dart';
 import '../../../core/lms/lms_models.dart';
@@ -16,8 +17,11 @@ import '../../../core/lms/lms_models.dart';
 class DriftEventRepository
     implements
         EventRepository,
+        SeriesBaseStore,
+        WidgetEventSource,
         EventSyncMaintenance,
         RemoteEventFileCache,
+        EventTransactions,
         CategoryValueStore,
         CategoryEventStore {
   DriftEventRepository(this._database, {RecurrenceExpander? expander})
@@ -25,6 +29,10 @@ class DriftEventRepository
 
   final AppDatabase _database;
   final RecurrenceExpander _expander;
+
+  @override
+  Future<T> inTransaction<T>(Future<T> Function() action) =>
+      _database.transaction(action);
 
   @override
   Stream<List<CalendarEvent>> watchEventsInRange(
@@ -260,6 +268,22 @@ class DriftEventRepository
   }
 
   @override
+  Future<List<CalendarEvent>> widgetEvents() async {
+    final rows =
+        await (_database.select(_database.eventRecords)
+              ..where(
+                (table) =>
+                    table.deletedAt.isNull() &
+                    (table.showDday.equals(true) |
+                        table.lmsMetadata.isNotNull()),
+              )
+              ..orderBy([(table) => OrderingTerm.asc(table.updatedAt)]))
+            .get();
+
+    return rows.map((record) => record.toDomain()).toList();
+  }
+
+  @override
   Future<List<CalendarEvent>> updateCategoryReferences({
     required EventCategory previous,
     required EventCategory updated,
@@ -413,17 +437,27 @@ class DriftEventRepository
       });
 
   @override
-  Future<void> hardDelete(String eventId) {
-    return (_database.delete(
+  Future<void> hardDelete(String eventId) => _database.transaction(() async {
+    await _database.customStatement(
+      'DELETE FROM sync_series_bases WHERE id = ?',
+      [eventId],
+    );
+    await _database.customStatement(
+      'DELETE FROM sync_contested_splits WHERE series_id = ?',
+      [eventId],
+    );
+    await (_database.delete(
       _database.eventRecords,
     )..where((table) => table.id.equals(eventId))).go();
-  }
+  });
 
   @override
   Future<void> clearAll() {
     return _database.transaction(() async {
       await _database.customStatement('DELETE FROM sync_event_deletions');
       await _database.customStatement('DELETE FROM sync_remote_event_files');
+      await _database.customStatement('DELETE FROM sync_series_bases');
+      await _database.customStatement('DELETE FROM sync_contested_splits');
       await _database.delete(_database.eventRecords).go();
     });
   }
@@ -594,6 +628,157 @@ class DriftEventRepository
     '(file_id, md5_checksum, body) VALUES (?, ?, ?)',
     [fileId, md5Checksum, body],
   );
+
+  @override
+  Future<T> atomically<T>(Future<T> Function() action) =>
+      _database.transaction(action);
+
+  @override
+  Future<Map<String, SeriesBase>> seriesBases(
+    Iterable<String> ids,
+    String account,
+  ) async {
+    final wanted = ids.toSet();
+    // A backup asks for one event at a time, a restore for all of them.
+    final few = wanted.length <= 100;
+    final rows = await _database
+        .customSelect(
+          'SELECT id, changed_at, schedule FROM sync_series_bases '
+          'WHERE account = ?'
+          '${few ? ' AND id IN (${List.filled(wanted.length, '?').join(', ')})' : ''}',
+          variables: [
+            Variable.withString(account),
+            if (few)
+              for (final id in wanted) Variable.withString(id),
+          ],
+        )
+        .get();
+    final bases = <String, SeriesBase>{};
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      if (!wanted.contains(id)) continue;
+      final changedAt = DateTime.tryParse(row.read<String>('changed_at'));
+      EventSchedule? schedule;
+      try {
+        schedule = EventSchedule.tryFromJson(
+          jsonDecode(row.read<String>('schedule')),
+        );
+      } on FormatException {
+        // Without a base the versions merge as before.
+      }
+      if (changedAt != null && schedule != null) {
+        bases[id] = (schedule: schedule, changedAt: changedAt);
+      }
+    }
+    return bases;
+  }
+
+  @override
+  Future<void> saveSeriesBases(
+    Iterable<CalendarEvent> events,
+    String account,
+  ) => _database.transaction(() async {
+    for (final event in events) {
+      if (event.isDeleted || !event.recurrence.isRepeating) {
+        await _database.customStatement(
+          'DELETE FROM sync_series_bases WHERE id = ?',
+          [event.id],
+        );
+        continue;
+      }
+      final stored = event.normalizeAllDayBounds();
+      await _database.customStatement(
+        'INSERT OR REPLACE INTO sync_series_bases '
+        '(id, account, changed_at, schedule) VALUES (?, ?, ?, ?)',
+        [
+          stored.id,
+          account,
+          eventChangedAt(stored).toIso8601String(),
+          jsonEncode(EventSchedule.of(stored).toJson()),
+        ],
+      );
+    }
+  });
+
+  @override
+  Future<void> addMissingSeriesBases(String account) =>
+      _database.transaction(() async {
+        final rows = await _database
+            .customSelect(
+              'SELECT id FROM event_records '
+              "WHERE sync_status = 'synced' AND deleted_at IS NULL "
+              "AND recurrence_frequency != 'none' "
+              'AND id NOT IN (SELECT id FROM sync_series_bases '
+              'WHERE account = ?)',
+              variables: [Variable.withString(account)],
+            )
+            .get();
+        for (final row in rows) {
+          final event = await findById(row.read<String>('id'));
+          if (event != null) await saveSeriesBases([event], account);
+        }
+      });
+
+  @override
+  Future<List<ContestedSplit>> contestedSplits(String account) async {
+    final rows = await _database
+        .customSelect(
+          'SELECT * FROM sync_contested_splits WHERE account = ?',
+          variables: [Variable.withString(account)],
+        )
+        .get();
+    SeriesBase? version(QueryRow row, String side) {
+      final schedule = EventSchedule.tryFromJson(
+        jsonDecode(row.read<String>(side)),
+      );
+      final changedAt = DateTime.tryParse(row.read<String>('${side}_at'));
+      return schedule == null || changedAt == null
+          ? null
+          : (schedule: schedule, changedAt: changedAt);
+    }
+
+    final splits = <ContestedSplit>[];
+    for (final row in rows) {
+      final ended = version(row, 'ended');
+      final open = version(row, 'open');
+      if (ended == null || open == null) continue;
+      splits.add((
+        seriesId: row.read<String>('series_id'),
+        detachedId: row.read<String>('detached_id'),
+        createdAt: DateTime.tryParse(
+          row.readNullable<String>('created_at') ?? '',
+        ),
+        ended: ended,
+        open: open,
+      ));
+    }
+    return splits;
+  }
+
+  @override
+  Future<void> saveContestedSplit(ContestedSplit split, String account) =>
+      _database.customStatement(
+        'INSERT OR REPLACE INTO sync_contested_splits '
+        '(detached_id, series_id, account, created_at, '
+        'ended, ended_at, open, open_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+          split.detachedId,
+          split.seriesId,
+          account,
+          split.createdAt?.toUtc().toIso8601String(),
+          jsonEncode(split.ended.schedule.toJson()),
+          split.ended.changedAt.toUtc().toIso8601String(),
+          jsonEncode(split.open.schedule.toJson()),
+          split.open.changedAt.toUtc().toIso8601String(),
+        ],
+      );
+
+  @override
+  Future<void> removeContestedSplit(String detachedId) =>
+      _database.customStatement(
+        'DELETE FROM sync_contested_splits WHERE detached_id = ?',
+        [detachedId],
+      );
 
   @override
   Future<void> requeueDeletions() =>
