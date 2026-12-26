@@ -392,8 +392,12 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             const SizedBox(height: 16),
             DailyInfoCallout(
               icon: Icons.cloud_outlined,
+              // Google Calendar can be imported on phones only.
               text: context.tr(
-                'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.',
+                defaultTargetPlatform == TargetPlatform.iOS ||
+                        defaultTargetPlatform == TargetPlatform.android
+                    ? 'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.'
+                    : 'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.',
               ),
             ),
             if (_message.isNotEmpty) ...[

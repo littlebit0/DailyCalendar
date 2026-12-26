@@ -22,8 +22,9 @@ class AppUpdateService {
     http.Client? client,
     Future<String> Function()? currentVersion,
     Future<bool> Function()? installationEligible,
-    Future<void> Function(File, String)? prepareAfterExit,
+    Future<void> Function(File, String, String)? prepareAfterExit,
     Future<Directory> Function()? temporaryDirectory,
+    Directory? temporaryRoot,
     bool? enabled,
     this.releaseLookupTimeout = const Duration(seconds: 30),
     this.downloadIdleTimeout = const Duration(seconds: 60),
@@ -36,7 +37,12 @@ class AppUpdateService {
            prepareAfterExit ?? _prepareWindowsInstallerAfterExit,
        _temporaryDirectory =
            temporaryDirectory ??
-           (() => Directory.systemTemp.createTemp('daily-update-')),
+           (() => (temporaryRoot ?? Directory.systemTemp).createTemp(
+             'daily-update-',
+           )),
+       _temporaryRoot =
+           temporaryRoot ??
+           (temporaryDirectory == null ? Directory.systemTemp : null),
        _enabled =
            enabled ??
            shouldRunWindowsAutoUpdater(
@@ -51,11 +57,15 @@ class AppUpdateService {
   final http.Client _client;
   final Future<String> Function() _currentVersion;
   final Future<bool> Function() _installationEligible;
-  final Future<void> Function(File, String) _prepareAfterExit;
+  final Future<void> Function(File, String, String) _prepareAfterExit;
   final Future<Directory> Function() _temporaryDirectory;
+
+  /// Where earlier runs left download folders; null leaves them alone.
+  final Directory? _temporaryRoot;
   final bool _enabled;
   Future<void>? _operation;
-  bool _prepared = false;
+  bool _cleanedUp = false;
+  Directory? _preparedDirectory;
 
   final Duration releaseLookupTimeout;
 
@@ -63,10 +73,13 @@ class AppUpdateService {
   /// download has no limit, because the file is large.
   final Duration downloadIdleTimeout;
 
-  bool get installationPrepared => _prepared;
+  /// The version that installs itself once the app exits, or null.
+  final ValueNotifier<String?> preparedVersion = ValueNotifier<String?>(null);
+
+  bool get installationPrepared => preparedVersion.value != null;
 
   Future<void> checkAndInstallIfAvailable() {
-    if (!_enabled || _prepared) return Future<void>.value();
+    if (!_enabled) return Future<void>.value();
     return _operation ??= _checkAndPrepare().whenComplete(
       () => _operation = null,
     );
@@ -134,9 +147,15 @@ class AppUpdateService {
 
   Future<void> _checkAndPrepare() async {
     Directory? directory;
+    var prepared = false;
     try {
       // ZIP and Test editions must not silently turn into an installed release.
       if (!await _installationEligible()) return;
+      final root = _temporaryRoot;
+      if (root != null && !_cleanedUp) {
+        _cleanedUp = true;
+        await removeStaleUpdateFolders(root);
+      }
       final currentVersion = await _currentVersion();
       // A stalled request must end, so the next start can try again (#855).
       final response = await _client
@@ -156,7 +175,7 @@ class AppUpdateService {
         RegExp(r'^v'),
         '',
       );
-      if (!isNewerVersion(version, currentVersion)) {
+      if (!isNewerVersion(version, preparedVersion.value ?? currentVersion)) {
         return;
       }
       if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) return;
@@ -186,6 +205,8 @@ class AppUpdateService {
           !RegExp(r'^sha256:[a-fA-F0-9]{64}$').hasMatch(digest)) {
         return;
       }
+      // The version waiting for the app to exit is no longer the newest one.
+      await _cancelPrepared();
       directory = await _temporaryDirectory();
       final installer = File(path.join(directory.path, assetName));
       if (!await downloadVerifiedInstaller(
@@ -197,12 +218,18 @@ class AppUpdateService {
       )) {
         return;
       }
-      await _prepareAfterExit(installer, digest.substring(7).toLowerCase());
-      _prepared = true;
+      await _prepareAfterExit(
+        installer,
+        digest.substring(7).toLowerCase(),
+        version,
+      );
+      prepared = true;
+      _preparedDirectory = directory;
+      preparedVersion.value = version;
     } on Object {
       // A preparation failure leaves the running application untouched.
     } finally {
-      if (!_prepared && directory != null) {
+      if (!prepared && directory != null) {
         try {
           await directory.delete(recursive: true);
         } on Object {
@@ -210,6 +237,17 @@ class AppUpdateService {
         }
       }
     }
+  }
+
+  /// The waiting helper installs nothing once its ready file is gone, and
+  /// removes its own folder when the app exits.
+  Future<void> _cancelPrepared() async {
+    final directory = _preparedDirectory;
+    if (directory == null) return;
+    final ready = File(path.join(directory.path, _readyFileName));
+    if (await ready.exists()) await ready.delete();
+    _preparedDirectory = null;
+    preparedVersion.value = null;
   }
 
   static Future<bool> _isInstalledRelease() async {
@@ -224,7 +262,7 @@ class AppUpdateService {
     // Inno's registered directory distinguishes installation from copied ZIPs.
     final result = await Process.run('reg.exe', [
       'query',
-      r'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A27D9263-2AE6-4E06-B2C5-CFA9ADFE8B2F}_is1',
+      'HKLM\\$_uninstallKey',
       '/v',
       'InstallLocation',
       '/reg:64',
@@ -241,10 +279,13 @@ class AppUpdateService {
   static Future<void> _prepareWindowsInstallerAfterExit(
     File installer,
     String digest,
+    String version,
   ) async {
-    final ready = File(path.join(installer.parent.path, 'ready'));
+    final ready = File(path.join(installer.parent.path, _readyFileName));
     final script = windowsDeferredInstallScript(
       processId: pid,
+      version: version,
+      applicationPath: Platform.resolvedExecutable,
       installerPath: installer.path,
       expectedSha256: digest,
       readyPath: ready.path,
@@ -270,6 +311,54 @@ class AppUpdateService {
     }
     helper.kill();
     throw StateError('Update preparation failed');
+  }
+}
+
+/// Inno Setup's uninstall key, written by every installer of this app.
+const _uninstallKey =
+    r'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{A27D9263-2AE6-4E06-B2C5-CFA9ADFE8B2F}_is1';
+
+/// Written by a helper once it waits for the app to exit.
+const _readyFileName = 'ready';
+
+/// Held open by a helper for as long as it needs its download folder.
+const _lockFileName = 'in-use';
+
+/// Deletes the download folders that earlier runs left in [root], for example
+/// when the PC was shut down before the update could install.
+@visibleForTesting
+Future<void> removeStaleUpdateFolders(Directory root) async {
+  try {
+    await for (final entry in root.list(followLinks: false)) {
+      if (entry is! Directory ||
+          !path.basename(entry.path).startsWith('daily-update-')) {
+        continue;
+      }
+      try {
+        final lock = File(path.join(entry.path, _lockFileName));
+        if (await FileSystemEntity.type(lock.path) !=
+            FileSystemEntityType.notFound) {
+          // Windows refuses this while the helper holds the file open.
+          await lock.delete();
+        } else {
+          // Helpers of older versions have no lock file. Theirs may still be
+          // installing, so wait a day.
+          final ready = await File(
+            path.join(entry.path, _readyFileName),
+          ).stat();
+          if (ready.type != FileSystemEntityType.notFound &&
+              DateTime.now().difference(ready.modified) <
+                  const Duration(days: 1)) {
+            continue;
+          }
+        }
+        await entry.delete(recursive: true);
+      } on Object {
+        // In use; a later start tries again.
+      }
+    }
+  } on Object {
+    // An unreadable temporary folder must not stop the update check.
   }
 }
 
@@ -333,6 +422,8 @@ Future<bool> downloadVerifiedInstaller({
 @visibleForTesting
 String windowsDeferredInstallScript({
   required int processId,
+  required String version,
+  required String applicationPath,
   required String installerPath,
   required String expectedSha256,
   required String readyPath,
@@ -346,6 +437,11 @@ String windowsDeferredInstallScript({
   final removable = path.windows
       .basename(downloadDirectory)
       .startsWith('daily-update-');
+  final lockPath = '$downloadDirectory/$_lockFileName';
+  // The person may be running an installer themselves; that is also what closes
+  // the app. Wait for it (SetupMutex in tool/windows/installer.iss), then
+  // install only what is still newer, so there is one installation and one
+  // administrator prompt, and never a downgrade (#1565).
   // Never let the installer terminate another instance opened after the wait.
   // The outcome (installer exit code, declined UAC, digest mismatch) is
   // written to [resultPath], and the download folder is always removed (#935).
@@ -353,20 +449,37 @@ String windowsDeferredInstallScript({
     r"$ErrorActionPreference = 'Stop'",
     '\$app = Get-Process -Id $processId -ErrorAction Stop',
     r'$null = $app.Handle',
+    '\$lock = [System.IO.File]::Open(${literal(lockPath)}, "OpenOrCreate", "ReadWrite", "None")',
     '[System.IO.File]::WriteAllText(${literal(readyPath)}, "ready")',
     r'$app.WaitForExit()',
     r"$result = 'not started'",
     'try {',
-    '  if ((Get-FileHash -LiteralPath ${literal(installerPath)} -Algorithm SHA256).Hash -ne ${literal(expectedSha256)}) {',
-    r"    $result = 'digest mismatch'",
+    '  if (-not (Test-Path -LiteralPath ${literal(readyPath)})) {',
+    r"    $result = 'replaced by a newer version'",
     '  } else {',
-    '    \$setup = Start-Process -FilePath ${literal(installerPath)} -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS" -Wait -PassThru',
-    r'    $result = "exit code $($setup.ExitCode)"',
+    r'    $setupMutex = $null',
+    r"    while ([System.Threading.Mutex]::TryOpenExisting('Global\DailyCalendarSetup', [ref]$setupMutex)) {",
+    r'      $setupMutex.Dispose()',
+    r'      Start-Sleep -Seconds 2',
+    r'    }',
+    '    \$installed = [version](Get-ItemProperty -LiteralPath ${literal('HKLM:\\$_uninstallKey')}).DisplayVersion',
+    '    \$running = Get-Process -Name ${literal(path.windows.basenameWithoutExtension(applicationPath))} -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq ${literal(applicationPath)} }',
+    '    if (\$installed -ge [version]${literal(version)}) {',
+    r'      $result = "already installed: $installed"',
+    r'    } elseif ($running) {',
+    r"      $result = 'the app is running again'",
+    '    } elseif ((Get-FileHash -LiteralPath ${literal(installerPath)} -Algorithm SHA256).Hash -ne ${literal(expectedSha256)}) {',
+    r"      $result = 'digest mismatch'",
+    '    } else {',
+    '      \$setup = Start-Process -FilePath ${literal(installerPath)} -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS" -Wait -PassThru',
+    r'      $result = "exit code $($setup.ExitCode)"',
+    '    }',
     '  }',
     '} catch {',
     r'  $result = "failed: $($_.Exception.Message)"',
     '} finally {',
     '  try { [System.IO.File]::WriteAllText(${literal(resultPath)}, "\$((Get-Date).ToString(\'o\')) \$result") } catch { }',
+    r'  $lock.Dispose()',
     if (removable)
       '  Remove-Item -LiteralPath ${literal(downloadDirectory)} -Recurse -Force -ErrorAction SilentlyContinue',
     '}',

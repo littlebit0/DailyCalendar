@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -42,6 +43,60 @@ Future<void> _openUpdatePage() async {
     }
   }
 }
+
+/// Answered by windows/runner/flutter_window.cpp with the tray menu's exit.
+const _appExitChannel = MethodChannel('daily/app_exit');
+
+/// Ends the app so that the prepared update installs. Always asks first: this
+/// notice can lie on top of an editor or a draft that is not saved.
+Future<void> _exitAndUpdate(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(dialogContext.tr('종료하고 업데이트할까요?')),
+      content: Text(
+        dialogContext.tr('저장하지 않은 내용은 사라져요. 설치가 끝나면 앱을 다시 열어 주세요.'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(dialogContext.tr('취소')),
+        ),
+        FilledButton(
+          key: const ValueKey('update-exit-confirm'),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(dialogContext.tr('종료하고 업데이트')),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  try {
+    await _appExitChannel.invokeMethod<void>('exit');
+  } on Object {
+    await _openUpdatePage();
+  }
+}
+
+/// Rebuilds when the update finishes downloading while the notice is open.
+class _PreparedUpdate extends ConsumerWidget {
+  const _PreparedUpdate({required this.builder});
+
+  /// Gets the version that installs on exit, or null when there is none.
+  final Widget Function(BuildContext context, String? prepared) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ValueListenableBuilder<String?>(
+        valueListenable: ref.watch(preparedUpdateVersionProvider),
+        builder: (context, prepared, _) => builder(context, prepared),
+      );
+}
+
+String _preparedMessage(BuildContext context, String version) => context.tr(
+  '새 버전({version})을 받아 뒀어요. 앱을 종료하면 설치돼요. 창만 닫으면 앱이 계속 켜져 있어 설치되지 않아요. 업데이트하기 전에는 일정 보기만 할 수 있어요.',
+  args: {'version': version},
+);
 
 /// Play reports only a versionCode, so Android names no version number.
 String _updateMessage(BuildContext context, String version) =>
@@ -114,12 +169,25 @@ class UpdateRequiredView extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            Text(_updateMessage(context, version), textAlign: TextAlign.center),
+            _PreparedUpdate(
+              builder: (context, prepared) => Text(
+                prepared == null
+                    ? _updateMessage(context, version)
+                    : _preparedMessage(context, prepared),
+                textAlign: TextAlign.center,
+              ),
+            ),
             const SizedBox(height: 16),
-            FilledButton(
-              key: const ValueKey('update-required-open'),
-              onPressed: _openUpdatePage,
-              child: Text(context.tr('업데이트 받기')),
+            _PreparedUpdate(
+              builder: (context, prepared) => FilledButton(
+                key: const ValueKey('update-required-open'),
+                onPressed: prepared == null
+                    ? _openUpdatePage
+                    : () => _exitAndUpdate(context),
+                child: Text(
+                  context.tr(prepared == null ? '업데이트 받기' : '종료하고 업데이트'),
+                ),
+              ),
             ),
           ],
         ),
@@ -162,18 +230,29 @@ void _showNotice(BuildContext context, String version) {
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(dialogContext.tr('업데이트가 필요해요')),
-      content: Text(_updateMessage(dialogContext, version)),
+      content: _PreparedUpdate(
+        builder: (context, prepared) => Text(
+          prepared == null
+              ? _updateMessage(context, version)
+              : _preparedMessage(context, prepared),
+        ),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(),
           child: Text(dialogContext.tr('닫기')),
         ),
-        FilledButton(
-          onPressed: () {
-            _openUpdatePage();
-            Navigator.of(dialogContext).pop();
-          },
-          child: Text(dialogContext.tr('업데이트 받기')),
+        _PreparedUpdate(
+          builder: (context, prepared) => FilledButton(
+            key: const ValueKey('update-notice-open'),
+            onPressed: prepared == null
+                ? () {
+                    _openUpdatePage();
+                    Navigator.of(dialogContext).pop();
+                  }
+                : () => _exitAndUpdate(context),
+            child: Text(context.tr(prepared == null ? '업데이트 받기' : '종료하고 업데이트')),
+          ),
         ),
       ],
     ),
