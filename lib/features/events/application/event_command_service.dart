@@ -522,8 +522,13 @@ class EventCommandService {
           // One time for both events: the sync tells by it that this change made
           // the detached one.
           now = _nextChange(latest);
+          // The tombstone has the end as well: the sync tells by it that a new
+          // event took the place of the series.
           return savedSource = kept == null
-              ? latest.copyWith(
+              ? endingRecurringSeriesBefore(
+                  marked,
+                  occurrence.startAt,
+                ).copyWith(
                   deletedAt: now,
                   updatedAt: now,
                   syncStatus: 'pending_delete',
