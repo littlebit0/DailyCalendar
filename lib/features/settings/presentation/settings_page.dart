@@ -602,17 +602,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   _SettingsSection(
                     title: context.tr('알림'),
                     children: [
-                      ListTile(
-                        key: const ValueKey('system-notification-settings'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const _SettingsLeadingIcon(
-                          Icons.settings_outlined,
+                      // Each Linux desktop opens its settings differently.
+                      if (defaultTargetPlatform != TargetPlatform.linux) ...[
+                        ListTile(
+                          key: const ValueKey('system-notification-settings'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const _SettingsLeadingIcon(
+                            Icons.settings_outlined,
+                          ),
+                          title: Text(context.tr('시스템 알림 설정 열기')),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: _openNotificationSettings,
                         ),
-                        title: Text(context.tr('시스템 알림 설정 열기')),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: _openNotificationSettings,
-                      ),
-                      const Divider(height: 1),
+                        const Divider(height: 1),
+                      ],
                       _DefaultRemindersTile(
                         title: context.tr('기본 일정 알림'),
                         values: settings.defaultReminderMinutesList,
@@ -2084,6 +2087,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
+  Future<bool> _openAndroidNotificationSettings() async {
+    try {
+      return await const MethodChannel(
+            'daily/android_alarms',
+          ).invokeMethod<bool>('openNotificationSettings') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<void> _openNotificationSettings() async {
     final urls = switch (defaultTargetPlatform) {
       TargetPlatform.iOS => [Uri.parse('app-settings:')],
@@ -2099,8 +2115,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _ => <Uri>[],
     };
 
-    if (urls.isEmpty) {
-      if (mounted) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      if (!await _openAndroidNotificationSettings() && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
