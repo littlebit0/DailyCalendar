@@ -20,7 +20,7 @@ void main() {
       expect(draft.startAt, DateTime(2026, 5, 12, 15));
       expect(draft.endAt, DateTime(2026, 5, 12, 16));
       expect(draft.reminderMinutesBefore, 60);
-      expect(draft.category, EventCategory.health);
+      expect(draft.category, EventCategory.basic);
     });
 
     test('applies every selected default reminder', () async {

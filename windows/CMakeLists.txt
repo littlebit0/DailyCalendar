@@ -38,9 +38,15 @@ add_definitions(-DUNICODE -D_UNICODE)
 add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
 
 if(WIN32)
-  file(GLOB _daily_atlmfc_headers
-    "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/*/atlmfc/include/atlbase.h"
-  )
+  # flutter_secure_storage_windows needs ATL. Take the one of the compiler in
+  # use (<toolset>/bin/Host*/<arch>/cl.exe), else that of the Build Tools.
+  get_filename_component(_daily_msvc_root "${CMAKE_CXX_COMPILER}/../../../.." ABSOLUTE)
+  file(GLOB _daily_atlmfc_headers "${_daily_msvc_root}/atlmfc/include/atlbase.h")
+  if(NOT _daily_atlmfc_headers)
+    file(GLOB _daily_atlmfc_headers
+      "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/*/atlmfc/include/atlbase.h"
+    )
+  endif()
   if(_daily_atlmfc_headers)
     list(SORT _daily_atlmfc_headers COMPARE NATURAL ORDER DESCENDING)
     list(GET _daily_atlmfc_headers 0 _daily_atlmfc_header)
@@ -48,6 +54,11 @@ if(WIN32)
     get_filename_component(_daily_atlmfc_root "${_daily_atlmfc_include}/.." ABSOLUTE)
     include_directories("${_daily_atlmfc_include}")
     link_directories("${_daily_atlmfc_root}/lib/x64")
+  else()
+    message(WARNING
+      "ATL was not found next to ${CMAKE_CXX_COMPILER}. If the build cannot "
+      "open atlbase.h or atlstr.h, add \"C++ ATL for the latest build tools "
+      "(x86 & x64)\" in the Visual Studio Installer and build again.")
   endif()
 endif()
 

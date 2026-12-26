@@ -712,19 +712,10 @@ private final class DailyNativeNotifications {
     }
 
     let scheduledDate = Date(timeIntervalSince1970: TimeInterval(scheduledAtMillis) / 1000.0)
-    let repeatsDaily = arguments["repeatsDaily"] as? Bool == true
-    let trigger: UNNotificationTrigger
-    var calendar = Calendar.current
-    calendar.timeZone = TimeZone.current
-    if repeatsDaily {
-      let components = calendar.dateComponents([.hour, .minute, .second, .timeZone], from: scheduledDate)
-      trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-    } else {
-      trigger = UNTimeIntervalNotificationTrigger(
-        timeInterval: max(scheduledDate.timeIntervalSinceNow, 1.0),
-        repeats: false
-      )
-    }
+    let trigger = UNTimeIntervalNotificationTrigger(
+      timeInterval: max(scheduledDate.timeIntervalSinceNow, 1.0),
+      repeats: false
+    )
     DailyNotificationCenterDelegate.install()
     addNotification(from: arguments, trigger: trigger, result)
   }

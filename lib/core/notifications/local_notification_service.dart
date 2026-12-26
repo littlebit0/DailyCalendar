@@ -1296,7 +1296,6 @@ class LocalNotificationService implements NotificationService {
     required String body,
     required DateTime scheduled,
     required String payload,
-    bool repeatsDaily = false,
   }) async {
     if (_usesLinuxNotifications) {
       await _linuxScheduler.schedule(
@@ -1304,7 +1303,6 @@ class LocalNotificationService implements NotificationService {
         title: title,
         body: body,
         scheduled: scheduled,
-        repeatsDaily: repeatsDaily,
       );
       return;
     }
@@ -1315,7 +1313,6 @@ class LocalNotificationService implements NotificationService {
         'body': body,
         'payload': payload,
         'scheduledAtMillis': scheduled.millisecondsSinceEpoch,
-        'repeatsDaily': repeatsDaily,
       });
       return;
     }
@@ -1326,7 +1323,6 @@ class LocalNotificationService implements NotificationService {
       scheduledDate: tz.TZDateTime.from(scheduled, tz.local),
       notificationDetails: _notificationDetails(),
       androidScheduleMode: await _androidScheduleMode(),
-      matchDateTimeComponents: repeatsDaily ? DateTimeComponents.time : null,
       payload: payload,
     );
   }

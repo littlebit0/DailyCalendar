@@ -2389,7 +2389,6 @@ class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
       if (!mounted || _closing) return;
       if (result.success) {
         ref.invalidate(eventsInRangeProvider);
-        ref.invalidate(eventsForSelectedDateProvider);
         unawaited(ref.read(calendarWidgetServiceProvider).refresh());
       }
       setState(() {

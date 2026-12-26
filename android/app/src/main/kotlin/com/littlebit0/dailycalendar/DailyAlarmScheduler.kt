@@ -188,7 +188,7 @@ internal object DailyAlarmScheduler {
     }
 
     fun cancelAll(context: Context) {
-        store(context).all.keys.toList().forEach { cancelAlarm(context, it) }
+        cancelAlarms(context, store(context).all.keys.toList())
         // Missed-alarm notifications outlive their stored entry; logout and
         // reset must not leave their event titles in the shade.
         if (Build.VERSION.SDK_INT >= 23) {
