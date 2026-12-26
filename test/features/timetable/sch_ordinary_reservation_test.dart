@@ -340,7 +340,7 @@ void main() {
           final saved = c.toTimetable(id: c.sourceId, mode: mode);
           expect(saved.isValid, true);
           expect(saved.professor, c.professor);
-          expect(saved.note, c.remarks);
+          expect(saved.note, c.displayRemarks);
           for (final m in saved.meetings) {
             expect(saved.modeOn(m, m.teachingDate!), mode);
             expect(saved.period!.contains(m.teachingDate!), true);
