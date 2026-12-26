@@ -225,6 +225,12 @@
   were checked against their public login pages only. Not built or run on
   Windows/Android.
 
+## #1321 끊긴 연결 재시도와 오류 문구 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 자동으로 다시 시도할지를 오류 문구가 아니라 종류로 정한다. `GoogleDriveSyncException.retryable`(서버 불안정·요청 과다·동시 변경), 로그인 오류의 `timedOut`, 연결 오류(`isNetworkError`: 응답 전 끊김·TLS·소켓·시간 초과)만 다시 시도한다. 새 동기화 오류를 추가할 때 다시 해 볼 만하면 `retryable: true`를 준다.
+- 상태 오류와 설정 화면은 모르는 오류의 원문(요청 주소·일정 ID·영문 예외 이름) 대신 정해진 문구를 보여 준다. 오류 보고에는 전처럼 원래 오류가 간다.
+- #1317 위에 쌓은 브랜치다. 미확인: 실제 연결을 끊은 확인과 실제 기기.
+
 ## #829 앱 시작 LMS 자동 재로그인 — 2026-11-10
 
 - Startup LMS refresh (`_refreshAcademicCalendarsImpl`) runs only when
