@@ -138,6 +138,7 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
+                now: ref.watch(calendarNowProvider),
                 child: _DeviceCleanupRetry(
                   child: MacMenuLanguage(child: content),
                 ),
@@ -1144,6 +1145,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
   String? _scheduledLmsOwner;
   late final bool _requiresStartupSync;
   bool _startupGateOpen = false;
+  DateTime? _schedulesFilledOn;
   Future<void>? _startupOperation;
   // Set when the startup sync ran while Daily was not in the foreground.
   bool _startupInterrupted = false;
@@ -1209,6 +1211,22 @@ class _AppHomeState extends ConsumerState<_AppHome>
     _connectErrorReports();
     _interruptedRemoval = ref.read(accountRemovalServiceProvider).interrupted
       ..addListener(_rebuildSchedulesAfterRemoval);
+  }
+
+  /// Repeating reminders and briefings are scheduled a limited number ahead, so
+  /// an app that keeps running needs them topped up. The date from
+  /// [CalendarClockScope] changes at midnight and on returning to the app, at
+  /// most once a day.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final today = CalendarClock.todayOf(context);
+    final previous = _schedulesFilledOn;
+    _schedulesFilledOn = today;
+    // The first one is the startup itself.
+    if (previous == null || previous == today) return;
+    if (_interruptedRemoval.value != null) return;
+    unawaited(_refillLocalNotifications());
   }
 
   /// A withdrawal cancels every reminder and alarm before it deletes the events.
@@ -1985,6 +2003,13 @@ class _AppHomeState extends ConsumerState<_AppHome>
   Future<void> _startLocalNotificationServices() async {
     await _attempt(() => ref.read(notificationServiceProvider).initialize());
     await _attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
+    await _refillLocalNotifications();
+    if (mounted) {
+      await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
+    }
+  }
+
+  Future<void> _refillLocalNotifications() async {
     await _attempt(() async {
       final settings = ref.read(appSettingsProvider);
       if (settings.morningBriefingEnabled) {
@@ -1992,9 +2017,6 @@ class _AppHomeState extends ConsumerState<_AppHome>
       }
     });
     await _attempt(_reconcileAllEventSchedules);
-    if (mounted) {
-      await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
-    }
   }
 }
 
