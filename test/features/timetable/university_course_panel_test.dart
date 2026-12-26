@@ -1769,6 +1769,8 @@ class _CountingDataset implements UniversityDataset {
   @override
   String get publishedDate => '2026-10-16';
   @override
+  String? get collectedDate => null;
+  @override
   String get sourceNotice => '';
   @override
   String get sourceUrl => 'https://example.edu';

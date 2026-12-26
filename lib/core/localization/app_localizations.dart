@@ -609,6 +609,7 @@ const Map<String, Map<String, String>> _translations = {
     '학교 · 캠퍼스': 'University · Campus',
     '학과 · 전공': 'Department · Major',
     '과목명 · 학수번호 · 교수 검색': 'Search course, code or professor',
+    '게시일 없음(수집일 {date})': 'no publication date (collected {date})',
     '자료 기준일': 'Source date',
     '{term} 자료 보기': 'Show {term} courses',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.':
@@ -2139,6 +2140,7 @@ const Map<String, Map<String, String>> _translations = {
     '학교 · 캠퍼스': '大学・キャンパス',
     '학과 · 전공': '学科・専攻',
     '과목명 · 학수번호 · 교수 검색': '科目名・科目番号・教員を検索',
+    '게시일 없음(수집일 {date})': '掲載日なし（収集日 {date}）',
     '자료 기준일': '資料基準日',
     '{term} 자료 보기': '{term}の授業を見る',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': 'この学期の大学データはありません。授業は手動で追加できます。',
@@ -3535,6 +3537,7 @@ const Map<String, Map<String, String>> _translations = {
     '학교 · 캠퍼스': '學校 · 校區',
     '학과 · 전공': '學系 · 主修',
     '과목명 · 학수번호 · 교수 검색': '搜尋課程、課號或教師',
+    '게시일 없음(수집일 {date})': '無發布日期（收集日 {date}）',
     '자료 기준일': '資料日期',
     '{term} 자료 보기': '查看 {term} 課程',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': '此學期沒有學校資料。可以手動新增課程。',
