@@ -162,4 +162,37 @@ void main() {
       );
     });
   });
+
+  group('INJE winter periods', () {
+    const winter =
+        '<li><span class="dateTxt"><span>12. 22.</span>(화) ~ '
+        '<span>01. 12.</span>(화)</span>'
+        '<span class="titleTxt">겨울 계절학기</span></li>';
+    // Puts [row] first in the card of [month].
+    String withRow(int month, String row) => fixture(2026).replaceFirstMapped(
+      RegExp('(class="monthNum">$month월[\\s\\S]*?<ul class="eventList">)'),
+      (m) => '${m[1]}$row',
+    );
+    final original = InjeAcademicSource.parse(fixture(2026), 2026);
+
+    for (final (month, startYear) in [(12, 2026), (1, 2025)]) {
+      test('listed under $month월 starts in $startYear', () {
+        final rows = InjeAcademicSource.parse(withRow(month, winter), 2026);
+        expect(rows, hasLength(original.length + 1));
+        final event = rows.singleWhere((e) => e.title == '겨울 계절학기');
+        expect(event.start, DateTime(startYear, 12, 22));
+        expect(event.end, DateTime(startYear + 1, 1, 13));
+      });
+    }
+
+    test('a period reversed within one month still fails', () {
+      expect(
+        () => InjeAcademicSource.parse(
+          withRow(12, winter.replaceFirst('01. 12.', '12. 12.')),
+          2026,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
 }

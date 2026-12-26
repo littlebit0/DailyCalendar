@@ -51,9 +51,10 @@ void main() {
         0,
         (count, month) => count + (month['list'] as List).length,
       );
+      // 2025 publishes the September course-change period twice (6956, 7176).
       expect(
         HanbatAcademicSource.parse(fixture('hanbat-$year.json'), year),
-        hasLength(rows),
+        hasLength(rows - (year == 2025 ? 1 : 0)),
       );
     }
   });

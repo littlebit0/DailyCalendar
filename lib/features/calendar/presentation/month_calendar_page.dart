@@ -491,6 +491,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                 ),
                               ),
                               child: _MonthDetailsPanel(
+                                range: range,
                                 eventsAsync: eventsAsync,
                                 settings: settings,
                                 searchQuery: searchQuery,
@@ -1243,7 +1244,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                   settings,
                   query,
                 );
-                final groups = _quickTodoGroups(visibleEvents, settings);
+                final groups = _quickTodoGroups(
+                  visibleEvents,
+                  settings,
+                  currentMonth,
+                );
                 final monthLabel = DateFormat.yMMMM(
                   Localizations.localeOf(context).toLanguageTag(),
                 ).format(currentMonth);
@@ -1257,7 +1262,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                         '{month} · 일정 {count}개',
                         args: {
                           'month': monthLabel,
-                          'count': visibleEvents.length,
+                          'count': groups.fold<int>(
+                            0,
+                            (count, group) => count + group.events.length,
+                          ),
                         },
                       ),
                     ),
@@ -1346,14 +1354,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                   ],
                 );
               },
-              error: (error, stackTrace) => DailyInfoCallout(
-                icon: Icons.error_outline_rounded,
-                color: DailyUi.destructive,
-                text: context.tr(
-                  '일정을 불러오지 못했어요. ({error})',
-                  args: {'error': error},
-                ),
-              ),
+              error: (error, stackTrace) => _CalendarLoadError(range: range),
               loading: () => const SizedBox(
                 height: 140,
                 child: Center(child: CircularProgressIndicator()),
@@ -1368,13 +1369,21 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   List<_QuickTodoGroup> _quickTodoGroups(
     List<CalendarEvent> events,
     AppSettings settings,
+    DateTime month,
   ) {
+    // The query covers the month grid's 42 days; the title names one month.
+    final monthStart = DateTime(month.year, month.month);
+    final monthEnd = DateTime(month.year, month.month + 1);
     final categoryOrder = settings.categories
         .map((category) => category.id)
         .toList(growable: false);
     final sorted = sortedCalendarEvents(
       events.where(
-        (event) => !event.holiday && !event.readOnly && !event.systemEvent,
+        (event) =>
+            !event.holiday &&
+            !event.readOnly &&
+            !event.systemEvent &&
+            event.overlaps(monthStart, monthEnd),
       ),
       priority: settings.calendarEventSortPriority,
       categoryOrder: categoryOrder,
@@ -2903,8 +2912,40 @@ class _InlineSearchResultTile extends StatelessWidget {
   }
 }
 
+/// Shown where the events of [range] would be when they cannot be read. The
+/// error itself is never shown.
+class _CalendarLoadError extends ConsumerWidget {
+  const _CalendarLoadError({required this.range});
+
+  final CalendarRange range;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              context.tr('일정을 불러오지 못했어요.'),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => ref.invalidate(eventsInRangeProvider(range)),
+              child: Text(context.tr('다시 시도')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _MonthDetailsPanel extends ConsumerWidget {
   const _MonthDetailsPanel({
+    required this.range,
     required this.eventsAsync,
     required this.settings,
     required this.searchQuery,
@@ -2915,6 +2956,7 @@ class _MonthDetailsPanel extends ConsumerWidget {
     required this.dragFeedbackSpecListenable,
   });
 
+  final CalendarRange range;
   final AsyncValue<List<CalendarEvent>> eventsAsync;
   final AppSettings settings;
   final String searchQuery;
@@ -2930,7 +2972,7 @@ class _MonthDetailsPanel extends ConsumerWidget {
     return eventsAsync.when(
       skipLoadingOnReload: true,
       data: (events) => _buildPanel(context, ref, events),
-      error: (error, stackTrace) => Center(child: Text('$error')),
+      error: (error, stackTrace) => _CalendarLoadError(range: range),
       loading: () => EventDetailsPanel(
         date: selectedDate,
         events: const <CalendarEvent>[],
@@ -3327,7 +3369,7 @@ class _CalendarWeekPage extends ConsumerWidget {
           ),
         );
       },
-      error: (error, stackTrace) => Center(child: Text('$error')),
+      error: (error, stackTrace) => _CalendarLoadError(range: range),
       loading: () => const Center(child: CircularProgressIndicator()),
     );
   }
@@ -3501,7 +3543,8 @@ class _CalendarDayPage extends ConsumerWidget {
               onEventDragInteractionStateChanged,
         );
       },
-      error: (error, stackTrace) => Center(child: Text('$error')),
+      error: (error, stackTrace) =>
+          _CalendarLoadError(range: _dayRangeFor(date)),
       loading: () => const Center(child: CircularProgressIndicator()),
     );
   }
@@ -4732,7 +4775,9 @@ class _CalendarMonthPage extends ConsumerWidget {
               ),
             );
           },
-          error: (error, stackTrace) => Center(child: Text('$error')),
+          error: (error, stackTrace) => _CalendarLoadError(
+            range: _monthRangeFor(month, settings.weekStartsOnMonday),
+          ),
           loading: () => CalendarMonthGrid(
             availableWidth: availableWidth,
             month: month,
@@ -6801,6 +6846,9 @@ class _QuickTodoRow extends StatelessWidget {
         Checkbox(
           key: ValueKey('quick-todo-checkbox-$eventKey'),
           value: event.completed,
+          semanticLabel:
+              '${context.tr(event.completed ? '미완료로 되돌리기' : '완료')}, '
+              '${context.l10n.eventTitle(event.title, holiday: event.holiday)}',
           shape: const CircleBorder(),
           side: BorderSide(color: DailyUi.tertiaryText(context), width: 1.8),
           activeColor: DailyUi.success,

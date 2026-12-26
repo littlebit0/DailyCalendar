@@ -187,6 +187,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                                     .academicProfile
                                                     ?.timetableUniversity ??
                                                 'smu',
+                                            universityName:
+                                                settings
+                                                    .academicProfile
+                                                    ?.displayName ??
+                                                '상명대학교',
                                             initialCampus: settings
                                                 .academicProfile
                                                 ?.timetableCampus,

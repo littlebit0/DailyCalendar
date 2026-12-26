@@ -12,6 +12,7 @@ import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../../../core/calendar/calendar_event_ordering.dart';
+import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/maps/map_launcher.dart';
@@ -1240,8 +1241,8 @@ class _EventTile extends StatelessWidget {
                               ),
                             if (event.showDday)
                               Text(
-                                _formatDday(
-                                  event,
+                                calendarDdayLabel(
+                                  event.startAt,
                                   CalendarClock.todayOf(context),
                                 ),
                                 style: calendarEventCompletionStyle(
@@ -1394,19 +1395,6 @@ class _EventTile extends StatelessWidget {
       return '${timeFormatter.format(event.startAt)} - ${timeFormatter.format(event.endAt)}';
     }
     return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - ${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
-  }
-
-  String _formatDday(CalendarEvent event, DateTime base) {
-    final target = DateTime(
-      event.startAt.year,
-      event.startAt.month,
-      event.startAt.day,
-    );
-    final diff = target.difference(base).inDays;
-    if (diff == 0) {
-      return 'D-day';
-    }
-    return diff > 0 ? 'D-$diff' : 'D+${diff.abs()}';
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -1627,7 +1615,10 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
               _DetailRow(
                 icon: Icons.flag_outlined,
                 label: 'D-day',
-                value: _formatDday(event, CalendarClock.todayOf(context)),
+                value: calendarDdayLabel(
+                  event.startAt,
+                  CalendarClock.todayOf(context),
+                ),
               ),
             if ((event.location?.trim().isEmpty ?? true) &&
                 (event.weather?.trim().isEmpty ?? true) &&
@@ -1742,19 +1733,6 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     }
     return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - '
         '${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
-  }
-
-  String _formatDday(CalendarEvent event, DateTime today) {
-    final target = DateTime(
-      event.startAt.year,
-      event.startAt.month,
-      event.startAt.day,
-    );
-    final difference = target.difference(today).inDays;
-    if (difference == 0) {
-      return 'D-day';
-    }
-    return difference > 0 ? 'D-$difference' : 'D+${difference.abs()}';
   }
 
   String _formatAlarmLabel(BuildContext context, CalendarEvent event) {
