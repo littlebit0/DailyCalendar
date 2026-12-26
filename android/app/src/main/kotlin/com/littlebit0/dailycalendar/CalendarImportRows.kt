@@ -81,7 +81,7 @@ internal object CalendarImportRows {
             val event = mutableMapOf<String, Any?>(
                 "sourceId" to sourceId,
                 "calendarId" to cursor.getLong(calendarIndex).toString(),
-                "title" to cursor.getString(titleIndex).orEmpty().ifBlank { "제목 없음" },
+                "title" to cursor.getString(titleIndex).orEmpty(),
                 "startMilliseconds" to start,
                 "endMilliseconds" to end,
                 "allDay" to allDay,
@@ -90,6 +90,8 @@ internal object CalendarImportRows {
             cursor.getString(locationIndex)?.takeIf { it.isNotBlank() }?.let { event["location"] = it }
             cursor.getString(ruleIndex)?.takeIf { it.isNotBlank() }?.let {
                 event["recurrenceRule"] = "RRULE:$it"
+                // The rule's weekdays and UNTIL are dates of this zone.
+                cursor.getString(zoneIndex)?.takeIf { zone -> zone.isNotBlank() }?.let { zone -> event["timeZone"] = zone }
                 val dates = exdateMillis(cursor.getString(exdateIndex), allDay, cursor.getString(zoneIndex))
                 if (dates.isNotEmpty()) excluded.getOrPut(sourceId) { mutableSetOf() } += dates
             }
@@ -101,6 +103,13 @@ internal object CalendarImportRows {
         }
         return events
     }
+
+    /**
+     * An all-day event's reminder is counted from 00:00, so one later that day is negative; Dart
+     * converts it. MINUTES_DEFAULT (-1) means "use the default reminder" and is not a time.
+     */
+    fun keepsReminder(minutes: Int, allDay: Boolean): Boolean =
+        minutes >= 0 || (allDay && minutes != CalendarContract.Reminders.MINUTES_DEFAULT)
 
     private val duration = Regex("([+-])?P(?:(\\d+)W)?(?:(\\d+)D)?T?(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?")
 

@@ -24,8 +24,9 @@ jq -r "$4" "$file"
 """
 
 
-def run(number, status, conclusion):
+def run(number, status, conclusion, event="push"):
     return {
+        "event": event,
         "run_number": number,
         "status": status,
         "conclusion": conclusion,
@@ -96,6 +97,14 @@ class RequirePlatformBuildsTest(unittest.TestCase):
         result = self.gate([])
         self.assert_blocked(result, "No Platform Builds run exists for v1.2.3")
         self.assertIn("Run workflow", result.stderr)
+
+    def test_a_pull_request_run_does_not_count(self):
+        # It may have left out the iOS, macOS and Linux builds (#1466).
+        passed = run(9, "completed", "success", event="pull_request")
+        self.assert_blocked(
+            self.gate([run(8, "completed", "failure"), passed]), "runs/8"
+        )
+        self.assert_blocked(self.gate([passed]), "No Platform Builds run exists")
 
     def test_api_errors_block(self):
         self.assertNotEqual(self.gate(None).returncode, 0)

@@ -40,6 +40,7 @@ void main() {
           until: item['until'] == null ? null : DateTime.parse(item['until']),
           anchorDay: item['anchorDay'],
           byDay: List<String>.from(item['byDay'] ?? const []),
+          byMonthDay: List<int>.from(item['byMonthDay'] ?? const []),
           byMonth: List<int>.from(item['byMonth'] ?? const []),
           weekStart: item['weekStart'] == null
               ? null

@@ -1,5 +1,6 @@
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
+import 'calendar_event_movement.dart';
 import 'korean_lunar_calendar.dart';
 
 class KoreanHoliday {
@@ -58,7 +59,7 @@ class KoreanHolidayService {
             id: 'kr-holiday-${holiday.date.year}-${holiday.date.month}-${holiday.date.day}-${holiday.title}',
             title: holiday.title,
             startAt: holiday.date,
-            endAt: holiday.date.add(const Duration(days: 1)),
+            endAt: shiftCalendarDateByDays(holiday.date, 1),
             allDay: true,
             category: category,
             colorValue: category.colorValue,
@@ -126,9 +127,9 @@ class KoreanHolidayService {
     final lunarNewYear = _lunarCalendar.toSolar(year: year, month: 1, day: 1);
     if (lunarNewYear != null) {
       final group = [
-        lunarNewYear.subtract(const Duration(days: 1)),
+        shiftCalendarDateByDays(lunarNewYear, -1),
         lunarNewYear,
-        lunarNewYear.add(const Duration(days: 1)),
+        shiftCalendarDateByDays(lunarNewYear, 1),
       ];
       add(group[0], '설날 연휴');
       add(group[1], '설날');
@@ -147,9 +148,9 @@ class KoreanHolidayService {
     final chuseok = _lunarCalendar.toSolar(year: year, month: 8, day: 15);
     if (chuseok != null) {
       final group = [
-        chuseok.subtract(const Duration(days: 1)),
+        shiftCalendarDateByDays(chuseok, -1),
         chuseok,
-        chuseok.add(const Duration(days: 1)),
+        shiftCalendarDateByDays(chuseok, 1),
       ];
       add(group[0], '추석 연휴');
       add(group[1], '추석');
@@ -163,7 +164,7 @@ class KoreanHolidayService {
       final overlapsOtherHoliday = (byDate[day]?.length ?? 0) > 1;
       if (_isWeekend(day) || overlapsOtherHoliday) {
         final substitute = _nextAvailableBusinessDay(
-          day.add(const Duration(days: 1)),
+          shiftCalendarDateByDays(day, 1),
           occupied,
         );
         add(substitute, '대체공휴일');
@@ -180,7 +181,7 @@ class KoreanHolidayService {
           group.any((date) => (byDate[_dayStart(date)]?.length ?? 0) > 1);
       if (needsSubstitute) {
         final substitute = _nextAvailableBusinessDay(
-          group.last.add(const Duration(days: 1)),
+          shiftCalendarDateByDays(group.last, 1),
           occupied,
         );
         add(substitute, '대체공휴일');
@@ -202,7 +203,7 @@ class KoreanHolidayService {
   DateTime _nextAvailableBusinessDay(DateTime start, Set<DateTime> occupied) {
     var candidate = _dayStart(start);
     while (_isWeekend(candidate) || occupied.contains(candidate)) {
-      candidate = candidate.add(const Duration(days: 1));
+      candidate = shiftCalendarDateByDays(candidate, 1);
     }
     return candidate;
   }

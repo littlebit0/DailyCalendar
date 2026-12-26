@@ -322,4 +322,69 @@ void main() {
       );
     }
   });
+
+  group('EWHA winter periods', () {
+    String withPeriod(int year, String month, String period) {
+      final body = fixture(year);
+      final heading = RegExp('<p>\\s*$month\\s*</p>').firstMatch(body)!;
+      final row = '<div><p>$period</p><ul><li>겨울 계절학기</li></ul></div>';
+      return body.replaceRange(heading.end, heading.end, row);
+    }
+
+    AcademicEvent winter(List<AcademicEvent> rows) =>
+        rows.singleWhere((e) => e.title == '겨울 계절학기');
+
+    test('December to January is one event and keeps the other rows', () {
+      final rows = EwhaAcademicSource.parse(
+        withPeriod(2026, '12월', '28(월) ~ 1.18(월)'),
+        2026,
+      );
+      expect(
+        rows,
+        hasLength(EwhaAcademicSource.parse(fixture(2026), 2026).length + 1),
+      );
+      expect(winter(rows).start, DateTime(2026, 12, 28));
+      expect(winter(rows).end, DateTime(2027, 1, 19));
+    });
+
+    test('a period listed under January began the year before', () {
+      final event = winter(
+        EwhaAcademicSource.parse(
+          withPeriod(2026, '2027년\\s*1월', '12.28(월) ~ 18(월)'),
+          2026,
+        ),
+      );
+      expect(event.start, DateTime(2026, 12, 28));
+      expect(event.end, DateTime(2027, 1, 19));
+    });
+
+    test('the next year imports the period from the previous page', () async {
+      final source = EwhaAcademicSource(
+        client: MockClient(
+          (request) async => http.Response.bytes(
+            utf8.encode(
+              request.url.queryParameters['year'] == '2025'
+                  ? withPeriod(2025, '12월', '29(월) ~ 1.16(금)')
+                  : fixture(2026),
+            ),
+            200,
+          ),
+        ),
+      );
+      final event = winter(await source.fetch(2026));
+      source.close();
+      expect(event.start, DateTime(2025, 12, 29));
+      expect(event.end, DateTime(2026, 1, 17));
+    });
+
+    test('a period reversed within one month still fails', () {
+      expect(
+        () => EwhaAcademicSource.parse(
+          withPeriod(2026, '12월', '28(월) ~ 18(금)'),
+          2026,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
 }

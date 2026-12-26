@@ -193,7 +193,12 @@ class TimetableSettingsPage extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('시간표 모두 지우기')),
-        content: Text(context.tr('이번 학기의 모든 수업과 회차별 변경을 삭제할까요?')),
+        content: Text(
+          context.tr(
+            '{term}의 모든 수업과 회차별 변경을 삭제할까요?',
+            args: {'term': timetableTermLabel(context, year, semester)},
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

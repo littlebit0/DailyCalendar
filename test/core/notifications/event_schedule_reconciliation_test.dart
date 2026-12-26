@@ -191,4 +191,24 @@ void main() {
     await settings.acknowledgeEventFollowUp('a', 'saved');
     expect(settings.pendingEventFollowUps().keys, {'a', 'b'});
   });
+
+  test(
+    'a schedule retry replaces the alarm only when a save still has to',
+    () async {
+      await settings.stageEventFollowUp('saved', 'token', [10]);
+      await settings.stageEventFollowUp('done', 'token', [10]);
+      await settings.completeEventFollowUpStage('done', 'token', 'alarm');
+      for (final id in ['saved', 'done', 'new']) {
+        await settings.stageEventScheduleRetry(id, [10]);
+        await settings.stageEventScheduleRetry(id, [10]);
+      }
+      final entries = settings.pendingEventFollowUps();
+      expect(entries['saved']['reconcileAlarm'], isFalse);
+      expect(entries['done']['reconcileAlarm'], isTrue);
+      expect(entries['new']['reconcileAlarm'], isTrue);
+      // A later save replaces the alarm again.
+      await settings.stageEventFollowUp('new', 'token', [10]);
+      expect(settings.pendingEventFollowUps()['new']['reconcileAlarm'], isNull);
+    },
+  );
 }
