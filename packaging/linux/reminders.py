@@ -279,6 +279,10 @@ def main():
         identifier = int(sys.argv[2])
         with locked(directory):
             (directory / f"{identifier}.json").unlink(missing_ok=True)
+    elif command == "cancel-all":
+        with locked(directory):
+            for path in directory.glob("*.json"):
+                path.unlink(missing_ok=True)
     elif command == "count":
         with locked(directory):
             print(len(list(directory.glob("*.json"))))
