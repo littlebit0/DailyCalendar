@@ -128,7 +128,11 @@ void main() {
       await tester.pumpWidget(_app(repo));
       await tester.pumpAndSettle();
       expect(find.text('시간표는 Google Drive에 저장돼요.'), findsOneWidget);
-      await repo.timetableStore.renameActive('클라우드 학기');
+      await repo.timetableStore.renameTerm(
+        repo.timetableStore.activeYear,
+        repo.timetableStore.activeSemester,
+        '클라우드 학기',
+      );
       await tester.pumpAndSettle();
       expect(find.text('시간표를 Google Drive에 맞추는 중이에요.'), findsOneWidget);
 

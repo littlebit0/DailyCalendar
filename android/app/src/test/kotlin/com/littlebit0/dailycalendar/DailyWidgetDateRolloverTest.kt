@@ -84,6 +84,40 @@ class DailyWidgetDateRolloverTest {
         assertEquals("2026-11-01", rolled.getString("snapshotDate"))
     }
 
+    @Test fun aNewMonthShowsItsOwnCalendar() {
+        val stored = snapshot()
+            .put("monthTitle", "October 2026")
+            .put(
+                "nextMonth",
+                JSONObject().put("month", "2026-11").put("monthTitle", "November 2026").put(
+                    "monthDays",
+                    JSONArray()
+                        .put(JSONObject().put("date", "2026-11-01").put("inMonth", true).put("isToday", false))
+                        .put(JSONObject().put("date", "2026-11-02").put("inMonth", true).put("isToday", false)),
+                ),
+            )
+        val rolled = DailyWidgetDateRollover.rollForward(stored, "2026-11-01", seoul)!!
+        assertEquals("November 2026", rolled.getString("monthTitle"))
+        val days = rolled.getJSONArray("monthDays")
+        assertEquals(2, days.length())
+        assertTrue(days.getJSONObject(0).getBoolean("isToday"))
+        assertFalse(days.getJSONObject(1).getBoolean("isToday"))
+        assertFalse(rolled.has("monthNeedsRefresh"))
+        // The stored snapshot is untouched, so the next day rolls from it again.
+        assertEquals("October 2026", stored.getString("monthTitle"))
+    }
+
+    @Test fun aNewMonthWithoutItsCalendarAsksTheMonthWidgetToRefresh() {
+        // Snapshots of older versions carry no nextMonth.
+        val rolled = DailyWidgetDateRollover.rollForward(snapshot(), "2026-11-01", seoul)!!
+        assertTrue(rolled.getBoolean("monthNeedsRefresh"))
+        val otherMonth = snapshot().put("nextMonth", JSONObject().put("month", "2026-12"))
+        assertTrue(
+            DailyWidgetDateRollover.rollForward(otherMonth, "2026-11-01", seoul)!!
+                .getBoolean("monthNeedsRefresh"),
+        )
+    }
+
     @Test fun ddaysComeFromTheDaysOwnRankedList() {
         val rolled = DailyWidgetDateRollover.rollForward(snapshot(), "2026-11-01", seoul)!!
         val ddays = rolled.getJSONArray("ddays")
