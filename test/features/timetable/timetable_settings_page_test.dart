@@ -170,6 +170,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(reset);
       await tester.pumpAndSettle();
+      // The chosen term, not "this semester" (#1555).
+      expect(
+        find.text('25년도 2학기의 모든 수업과 회차별 변경을 삭제할까요?'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('취소'));
       await tester.pumpAndSettle();
       expect(store.classes, hasLength(2));

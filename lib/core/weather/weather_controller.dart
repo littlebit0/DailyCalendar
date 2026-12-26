@@ -33,7 +33,7 @@ class WeatherController extends ChangeNotifier {
   final DateTime Function() now;
   final Random _random;
 
-  /// Wait after the first failed request; doubles with each further failure
+  /// Wait after the first failed request or location lookup; doubles with each further failure
   /// until it reaches [WeatherForecast.refreshInterval].
   static const retryInterval = Duration(minutes: 5);
   late WeatherSettings settings;
@@ -152,6 +152,9 @@ class WeatherController extends ChangeNotifier {
           .where((r) => r.id == settings.regionId)
           .firstOrNull;
       var selected = manual;
+      final previous = region;
+      final previousFallback = usingManualFallback;
+      var locationFailed = false;
       usingManualFallback = false;
       if (settings.automaticLocation) {
         try {
@@ -164,9 +167,14 @@ class WeatherController extends ChangeNotifier {
               : nearestWeatherRegion(regions, point.latitude, point.longitude);
         } on Object {
           selected = null;
+          locationFailed = true;
         }
         if (!_current(revision)) return;
-        if (selected == null) {
+        if (locationFailed && previous != null) {
+          // A failure that may pass by itself must not move the forecast.
+          selected = previous;
+          usingManualFallback = previousFallback;
+        } else if (selected == null) {
           selected = manual;
           usingManualFallback = true;
         }
@@ -174,6 +182,7 @@ class WeatherController extends ChangeNotifier {
       if (selected == null) {
         forecast = null;
         region = null;
+        _failures = locationFailed ? _failures + 1 : 0;
         status = settings.automaticLocation
             ? WeatherStatus.locationUnavailable
             : WeatherStatus.chooseRegion;
@@ -198,7 +207,7 @@ class WeatherController extends ChangeNotifier {
       }
       _notify();
       if (!force && forecast?.freshAt(now()) == true) {
-        _failures = 0;
+        _failures = locationFailed ? _failures + 1 : 0;
         status = WeatherStatus.ready;
         _notify();
         return;
@@ -215,7 +224,7 @@ class WeatherController extends ChangeNotifier {
         throw const FormatException('Stale KMA forecast');
       }
       forecast = result;
-      _failures = 0;
+      _failures = locationFailed ? _failures + 1 : 0;
       status = WeatherStatus.ready;
       try {
         await store.cache(selected.gridKey, xml, fetchedAt);
