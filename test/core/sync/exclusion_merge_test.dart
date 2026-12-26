@@ -126,26 +126,8 @@ void main() {
     await expectSettled([a, b], month, ['2 운동*']);
   });
 
-  test('days are not mixed into a series whose start changed', () async {
-    await a.deleteOnly('series', day(2));
-    final moved = await b.event('series');
-    await b.commands.save(
-      moved.copyWith(
-        startAt: DateTime(2027, 3, 1, 10),
-        endAt: DateTime(2027, 3, 1, 11),
-      ),
-    );
-    await settle([a, b]);
-    final result = await a.event('series');
-    expect(result.startAt.hour, 10);
-    expect(result.recurrence.excludedDates, isEmpty);
-    await expectSettled([a, b], month, ['1 운동', '2 운동', '3 운동', '4 운동']);
-  });
-
-  test('a repeat removed and set again gets the old days back when neither '
-      'edit was uploaded (documented limit)', () async {
-    await a.deleteOnly('series', day(2));
-    await settle([a, b]);
+  /// '전체 반복' edits that remove the repeat and set the same one again.
+  Future<void> removeAndSetAgain() async {
     Future<void> setRepeat(RecurrenceRule rule) async {
       final base = await a.event('series');
       await a.commands.editRecurringOccurrence(
@@ -165,11 +147,27 @@ void main() {
     expect(single.recurrence.excludedDates, isEmpty);
     await a.commands.save(single.copyWith(recurrence: series.recurrence));
     expect(await a.shown(month), ['1 운동', '2 운동', '3 운동', '4 운동']);
+  }
+
+  test('a repeat removed and set again starts without excluded days', () async {
+    await a.deleteOnly('series', day(2));
     await settle([a, b]);
-    await expectSettled([a, b], month, ['1 운동', '3 운동', '4 운동']);
+    await removeAndSetAgain();
+    await settle([a, b]);
+    await expectSettled([a, b], month, ['1 운동', '2 운동', '3 운동', '4 운동']);
   });
 
-  group('the merged version', () {
+  test('it gets the old days back when the other device excluded a day in '
+      'the meantime (documented limit)', () async {
+    await a.deleteOnly('series', day(2));
+    await settle([a, b]);
+    await removeAndSetAgain();
+    await b.deleteOnly('series', day(3));
+    await settle([a, b]);
+    await expectSettled([a, b], month, ['1 운동', '4 운동']);
+  });
+
+  group('the merged version without a common base', () {
     CalendarEvent version(
       List<int> days, {
       int minute = 0,
@@ -215,6 +213,7 @@ void main() {
       final winner = version([3], minute: 1);
       for (final changed in [
         winner.copyWith(allDay: true),
+        winner.copyWith(startAt: DateTime(2027, 3, 1, 8)),
         winner.copyWith(recurrence: winner.recurrence.copyWith(interval: 2)),
         winner.copyWith(recurrence: winner.recurrence.copyWith(until: day(3))),
         winner.copyWith(recurrence: const RecurrenceRule()),
