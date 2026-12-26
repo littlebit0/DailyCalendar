@@ -852,7 +852,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         : null,
                     itemBuilder: (context, index) {
                       final course = courses[index];
-                      final added = addedIds.contains(course.sourceId);
+                      final added =
+                          addedIds.contains(course.sourceId) ||
+                          course.sourceIdAliases.any(addedIds.contains);
                       final selected = _selected?.sourceId == course.sourceId;
                       return _CourseCard(
                         key: ValueKey('course-card-${course.sourceId}'),
@@ -1355,7 +1357,7 @@ List<TimetableClass> _conflictingClasses(
 ) => saved
     .where(
       (existing) =>
-          existing.sourceId != course.sourceId &&
+          !course.isSavedAs(existing) &&
           existing.defaultMode != LectureMode.video &&
           existing.meetings.any(
             (meeting) => course.meetings.any(
