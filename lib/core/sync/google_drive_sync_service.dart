@@ -885,8 +885,7 @@ class GoogleDriveSyncService implements SyncService {
       }
       validateSession();
       final authenticatedEmail = identity.$3;
-      if (authenticatedEmail != null &&
-          linkedEmail != authenticatedEmail) {
+      if (authenticatedEmail != null && linkedEmail != authenticatedEmail) {
         throw const GoogleDriveAuthException('Google Drive 계정이 바뀌었어요.');
       }
 
@@ -1477,15 +1476,21 @@ class GoogleDriveSyncService implements SyncService {
         '이 기기의 저장 방식이 삭제 기록을 지원하지 않아요. 앱을 업데이트해 주세요.',
       );
     }
-    final mutations = await _mergeKeepingBases(
-      events,
-      () => _maintenance == null
-          ? _eventRepository.mergeRestoredEventsAtomically(
+    final mutations = await _mergeKeepingBases(events, () async {
+      final merged = _maintenance == null
+          ? await _eventRepository.mergeRestoredEventsAtomically(
               events,
               resolve: resolve,
             )
-          : _maintenance!.mergeSyncRecords(events, deletions, resolve: resolve),
-    );
+          : await _maintenance!.mergeSyncRecords(
+              events,
+              deletions,
+              resolve: resolve,
+            );
+      final settled = await _settleContestedSplits(events);
+      keptLocalEventIds.addAll(settled.map((item) => item.current.id));
+      return [...merged, ...settled];
+    });
     if (keptLocalEventIds.isNotEmpty) {
       _queuedEventIds.addAll(keptLocalEventIds);
       _queueChangeSync();
@@ -2392,6 +2397,8 @@ class GoogleDriveSyncService implements SyncService {
             mergedLocally = true;
             continue;
           }
+          // Nothing to add, but the upload replaces the other end.
+          await _saveContestedSplits(onDrive);
         }
         final json = candidate.deletion != null
             ? _encodeDeletionFile(candidate.deletion!)
@@ -2624,10 +2631,96 @@ class GoogleDriveSyncService implements SyncService {
     final account = _syncAccount;
     if (store == null || account == null) return merge();
     return store.atomically(() async {
+      await _saveContestedSplits(remote);
       final result = await merge();
       await store.saveSeriesBases(remote, account);
       return result;
     });
+  }
+
+  /// Remembers which series the merge of [remote] ends, or leaves open, before
+  /// the event that the other device detached from it is here. The two files can
+  /// come in separate syncs.
+  Future<void> _saveContestedSplits(List<CalendarEvent> remote) async {
+    final store = _seriesBaseStore;
+    final account = _syncAccount;
+    if (store == null || account == null) return;
+    final remoteById = {for (final event in remote) event.id: event};
+    final bases = await store.seriesBases(remoteById.keys, account);
+    for (final event in remote) {
+      final base = bases[event.id];
+      if (base == null) continue;
+      final local = await _eventRepository.findById(event.id);
+      if (local == null) continue;
+      final ends = contestedEnds(local, event, base);
+      if (ends == null) continue;
+      final detachedId = recurrenceMoveEventId(
+        event.id,
+        occurrenceAfterEnd(base.schedule, ends.ended)!,
+      );
+      final detached = await _eventRepository.findById(detachedId);
+      final arriving = remoteById[detachedId];
+      // Drive also returns what this device uploaded itself.
+      if (arriving != null &&
+          (detached == null ||
+              !arriving.createdAt.isAtSameMomentAs(detached.createdAt))) {
+        continue;
+      }
+      // The device that ended the series made a new one. Anything else there
+      // came from the other device already.
+      final endedHere =
+          local.recurrence.until != null &&
+          local.recurrence.until == ends.ended.recurrence.until;
+      if (detached != null && detached.recurrence.isRepeating != endedHere) {
+        continue;
+      }
+      await store.saveContestedSplit((
+        seriesId: event.id,
+        detachedId: detachedId,
+        createdAt: detached?.createdAt,
+        ended: ends.ended,
+        open: ends.open,
+      ), account);
+    }
+  }
+
+  /// Chooses the end of a series again when the event the other device detached
+  /// from it is among [arrived].
+  Future<List<EventRestoreMutation>> _settleContestedSplits(
+    List<CalendarEvent> arrived,
+  ) async {
+    final store = _seriesBaseStore;
+    final account = _syncAccount;
+    if (store == null || account == null) return const [];
+    final mutations = <EventRestoreMutation>[];
+    for (final split in await store.contestedSplits(
+      arrived.map((event) => event.id),
+      account,
+    )) {
+      final detached = await _eventRepository.findById(split.detachedId);
+      // Still the one the end was chosen for, whatever was changed in it.
+      if (detached == null ||
+          split.createdAt != null &&
+              detached.createdAt.isAtSameMomentAs(split.createdAt!)) {
+        continue;
+      }
+      await store.removeContestedSplit(split.detachedId);
+      final series = await _eventRepository.findById(split.seriesId);
+      final settled = series == null
+          ? null
+          : settleContestedSplit(
+              series,
+              split,
+              detachedAsSingle: !detached.recurrence.isRepeating,
+            );
+      if (settled == null) continue;
+      mutations.addAll(
+        await _eventRepository.mergeRestoredEventsAtomically([
+          settled,
+        ], resolve: (_, settled) => settled),
+      );
+    }
+    return mutations;
   }
 
   /// [mergeEventVersions] for the [remote] versions about to be merged, with

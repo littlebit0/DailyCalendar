@@ -35,14 +35,7 @@ CalendarEvent mergeEventVersions(
   if (winner.isDeleted || loser.isDeleted) return winner;
   final w = EventSchedule.of(winner);
   final l = EventSchedule.of(loser);
-  // A version older than the base does not come from it: Drive was emptied and
-  // filled again by a device that had been away.
-  final usable =
-      base != null &&
-      base.schedule.recurrence.isRepeating &&
-      !eventChangedAt(a).isBefore(base.changedAt) &&
-      !eventChangedAt(b).isBefore(base.changedAt);
-  final merged = usable
+  final merged = base != null && _comeFrom(base, a, b)
       ? _threeWay(base.schedule, w, l, detachedAsSingle ?? (_) => false)
       : _sameSeries(w, l)
       ? _with(w, excluded: _days(w).union(_days(l)))
@@ -57,6 +50,68 @@ CalendarEvent mergeEventVersions(
     syncStatus: 'pending',
   );
 }
+
+/// A version older than the base does not come from it: Drive was emptied and
+/// filled again by a device that had been away.
+bool _comeFrom(SeriesBase base, CalendarEvent a, CalendarEvent b) =>
+    base.schedule.recurrence.isRepeating &&
+    !eventChangedAt(a).isBefore(base.changedAt) &&
+    !eventChangedAt(b).isBefore(base.changedAt);
+
+/// The occurrence that [a] and [b] both detached since [base] while only one of
+/// them ended the series there, as [_end] sees it; null when there is none.
+({EventSchedule ended, EventSchedule open})? contestedEnds(
+  CalendarEvent a,
+  CalendarEvent b,
+  SeriesBase? base,
+) {
+  if (base == null || a.isDeleted || b.isDeleted || !_comeFrom(base, a, b)) {
+    return null;
+  }
+  final (x, y) = (EventSchedule.of(a), EventSchedule.of(b));
+  if (_pattern(x) != _pattern(y)) return null;
+  final xEnded = _endOf(x) != _endOf(base.schedule);
+  if (xEnded == (_endOf(y) != _endOf(base.schedule))) return null;
+  final (ended, open) = xEnded ? (x, y) : (y, x);
+  return _detachedByBoth(base.schedule, ended, open)
+      ? (ended: ended, open: open)
+      : null;
+}
+
+/// [series] with the end that fits [split] now that the later of the two
+/// detached events is known, as a new version. Null when it has that end
+/// already, or was changed in another way since.
+CalendarEvent? settleContestedSplit(
+  CalendarEvent series,
+  ContestedSplit split, {
+  required bool detachedAsSingle,
+}) {
+  final current = EventSchedule.of(series);
+  final (right, wrong) = detachedAsSingle
+      ? (split.open, split.ended)
+      : (split.ended, split.open);
+  final next = occurrenceAfterEnd(split.open, split.ended);
+  if (series.isDeleted ||
+      !current.recurrence.isRepeating ||
+      next == null ||
+      _endOf(current) != _endOf(wrong) ||
+      !_days(current).contains(_day(next))) {
+    return null;
+  }
+  return series.copyWith(
+    recurrence: _endingAs(current.recurrence, right.recurrence),
+    updatedAt: eventChangedAt(series).add(const Duration(microseconds: 1)),
+    syncStatus: 'pending',
+  );
+}
+
+RecurrenceRule _endingAs(RecurrenceRule rule, RecurrenceRule end) =>
+    rule.copyWith(
+      until: end.until,
+      clearUntil: end.until == null,
+      count: end.count,
+      clearCount: end.count == null,
+    );
 
 EventSchedule _threeWay(
   EventSchedule base,
@@ -85,12 +140,7 @@ EventSchedule _threeWay(
       startAt: time.startAt,
       endAt: time.endAt,
       allDay: time.allDay,
-      recurrence: winner.recurrence.copyWith(
-        until: end.until,
-        clearUntil: end.until == null,
-        count: end.count,
-        clearCount: end.count == null,
-      ),
+      recurrence: _endingAs(winner.recurrence, end),
     ),
     excluded: _excluded(base, winner, loser),
   );
@@ -144,13 +194,23 @@ EventSchedule _end(
   if (winnerChanged && _endOf(loser) != _endOf(base)) return winner;
   final changed = winnerChanged ? winner : loser;
   final other = winnerChanged ? loser : winner;
-  final next = occurrenceAfterEnd(base, changed);
   final replaced =
-      next != null &&
-      _days(changed).difference(_days(base)).contains(_day(next)) &&
-      _days(other).difference(_days(base)).contains(_day(next)) &&
-      detachedAsSingle(next);
+      _detachedByBoth(base, changed, other) &&
+      detachedAsSingle(occurrenceAfterEnd(base, changed)!);
   return replaced ? other : changed;
+}
+
+/// Whether [ended] and [open] both excluded the first occurrence after the new
+/// end of [ended] since [base].
+bool _detachedByBoth(
+  EventSchedule base,
+  EventSchedule ended,
+  EventSchedule open,
+) {
+  final next = occurrenceAfterEnd(base, ended);
+  return next != null &&
+      _days(ended).difference(_days(base)).contains(_day(next)) &&
+      _days(open).difference(_days(base)).contains(_day(next));
 }
 
 /// Where the first occurrence after the new end of [ended] would start; null
