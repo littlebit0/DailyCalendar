@@ -97,6 +97,13 @@ void main() {
       ('koreatech-unknown', 'koreatech/unknown/2026-2/CON321-01'):
           '4학년 우선 수강신청(쿼터제) 적용',
       ('koreatech-unknown', 'koreatech/unknown/2026-2/MEG876-01'): '수강학점 미반영',
+      // Written in one sentence with a conversion note.
+      ('skku-humanities', 'skku-2026-2-BUS3020-01'): '노트북/충전기 지참, closed book',
+      ('gachon-global', 'gachon/20/2026/2/13527/001'):
+          '중간과 기말을 모두 응시·제출해야 통과합니다.',
+      ('gachon-global', 'gachon/20/2026/2/15292/005'): '노트북 지참',
+      ('sogang-unknown', 'sogang/unknown/2026/2/PHIG085-01'):
+          '전자기기 사용과 청강이 금지되어 있습니다.',
     };
     for (final MapEntry(key: (file, id), value: notice) in notices.entries) {
       final dataset = UniversityDataset.fromJson(
