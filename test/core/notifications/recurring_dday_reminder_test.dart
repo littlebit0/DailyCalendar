@@ -128,6 +128,40 @@ void main() {
       );
     });
 
+    test('a weekly event of some months counts the gap between seasons', () {
+      // Every Monday of March and April; the last one was 2027-04-26.
+      final seasonal = event(
+        DateTime(2026, 3, 2),
+        weekly.copyWith(byMonth: const [3, 4]),
+      );
+      expect(plan(seasonal, now, of: const [-30, -7, -3]), {
+        -30: '2-5@3-6',
+        -7: '2-28@3-6',
+        -3: '3-3@3-6',
+      });
+      // Within a season they are a week apart.
+      expect(plan(seasonal, DateTime(2027, 3, 1, 12), of: const [-7, -3]), {
+        -7: '2-28@3-6',
+        -3: '3-5@3-8',
+      });
+    });
+
+    test('a too close repeat does not hide a later one that is far enough', () {
+      // January and February 1 of every third year: February comes 31 days
+      // after January, the next January almost three years later.
+      final reminder = nextRecurringDdayReminder(
+        event: event(
+          DateTime(2025),
+          yearly.copyWith(interval: 3, byMonth: const [1, 2]),
+        ),
+        offset: -60,
+        at: (o) => wallClockOnDay(o.startAt, -60, 9, 0),
+        now: DateTime(2024, 11, 15),
+      );
+      expect(reminder?.occurrence.startAt, DateTime(2028));
+      expect(reminder?.at, DateTime(2027, 11, 2, 9));
+    });
+
     test('a reminder after the day stops at the following repeat', () {
       final start = DateTime(2027, 5, 3);
       expect(plan(event(start, daily), now, of: [1]), isEmpty);
