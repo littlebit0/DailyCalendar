@@ -23,6 +23,7 @@ import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/security/app_lock_privacy_service.dart';
 import '../../../core/siri/siri_shortcut_installer.dart';
 import '../../../core/lms/lms_controller.dart';
+import '../../../core/migration/todo_database_migration_service.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_repository.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -88,12 +89,14 @@ bool supportsAdjacentMonthDateSetting(TargetPlatform platform) {
 }
 
 /// Deletes what [SettingsRepository.resetAll] cannot reach: saved school
-/// logins and web sessions in secure storage, and the Siri activity log file.
+/// logins and web sessions in secure storage, the Siri activity log file, and
+/// the copies that app updates made of [databaseFile].
 /// Returns false when something is left; the stored mark then makes the next
 /// app start without an account call this again.
 Future<bool> clearDeviceSecretsAndLogs(
   SettingsRepository settings,
   LmsController lms,
+  Future<File> Function() databaseFile,
 ) async {
   // Each store is tried on its own: one that fails must not keep the other
   // from being deleted.
@@ -105,6 +108,13 @@ Future<bool> clearDeviceSecretsAndLogs(
   }
   try {
     await lms.forgetLocalSecrets();
+  } on Object {
+    cleared = false;
+  }
+  try {
+    await deleteDatabaseCopies(await databaseFile());
+  } on MissingPluginException {
+    // Without a folder for app files there is no copy either.
   } on Object {
     cleared = false;
   }

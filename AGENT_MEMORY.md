@@ -208,6 +208,12 @@
   it when they rewrite the event, so release all platforms together.
 - No export path (ics/EventKit write) exists, so no WKST is written anywhere.
 
+## #1332 업데이트 사본 정리 — 2026-12-25
+
+- `Daily Migration Backups`에는 사본 하나만 둔다: 업데이트를 시도한 뒤에는 이번 사본, 평소 시작 때는 30일이 안 된 최신 사본. 이름이 `daily-before-todo-*`가 아닌 파일은 건드리지 않는다.
+- 로그아웃·초기화·탈퇴 때는 `clearDeviceSecretsAndLogs`가 폴더째 지우고, 실패하면 기존 정리 표시로 다음 시작에 다시 지운다. 이 폴더에 새 종류의 파일을 두면 함께 지워진다.
+- 남은 확인: Windows·Linux·macOS·iOS·Android 실기의 폴더 위치.
+
 ## #791 자정 넘김 일정의 다음 날 표시를 일정마다 — 2026-11-08
 
 - Format change (user-approved): `CalendarEvent.showOvernightOnFollowingDays`
