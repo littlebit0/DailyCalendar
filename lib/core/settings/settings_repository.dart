@@ -1460,8 +1460,16 @@ class SettingsRepository {
     return changed;
   }
 
+  /// Ends the pending state when [uploaded], now on Drive, holds nothing this
+  /// device lacks and nothing here changed since.
+  ///
+  /// With [decode] the document counts by what this app reads from it: a field
+  /// only another app version knows, or another order of the hidden categories,
+  /// is no difference (#1505). Such fields stay in the document.
   Future<bool> acknowledgeSettingsSyncDocument(
     SettingsSyncDocument uploaded, {
+    AppSettings Function(Map<String, Object?> values, AppSettings current)?
+    decode,
     void Function()? validateSession,
   }) async {
     var acknowledged = false;
@@ -1469,10 +1477,25 @@ class SettingsRepository {
       validateSession?.call();
       final current = settingsSyncDocument();
       final merged = current.merge(uploaded);
-      final values = syncSettingsValues(load());
-      acknowledged =
-          merged.sameAs(uploaded) &&
-          canonicalSyncJson(merged.values(values)) == canonicalSyncJson(values);
+      final settings = load();
+      final values = syncSettingsValues(settings);
+      String read(SettingsSyncDocument document) {
+        final fields = document.values(values);
+        return canonicalSyncJson(
+          decode == null
+              ? fields
+              : syncSettingsValues(decode(fields, settings)),
+        );
+      }
+
+      try {
+        acknowledged =
+            merged.sameAs(uploaded) &&
+            read(merged) == read(const SettingsSyncDocument());
+      } on FormatException {
+        // A value this version cannot apply is not on this device.
+        acknowledged = false;
+      }
       if (acknowledged) {
         await _preferences.setString(
           _settingsSyncDocumentKey,
@@ -1566,6 +1589,18 @@ class SettingsRepository {
     await _preferences.setStringList(_driveDocumentsBootstrappedKey, [
       ...accounts,
       email,
+    ]);
+  }
+
+  /// The next check then reads those documents again for [accountEmail].
+  Future<void> unmarkDriveDocumentsBootstrapped(String accountEmail) async {
+    final email = accountEmail.trim().toLowerCase();
+    final accounts =
+        _preferences.getStringList(_driveDocumentsBootstrappedKey) ?? const [];
+    if (!accounts.contains(email)) return;
+    await _preferences.setStringList(_driveDocumentsBootstrappedKey, [
+      for (final account in accounts)
+        if (account != email) account,
     ]);
   }
 

@@ -329,11 +329,7 @@ class HoseoAcademicSource implements AcademicSource {
   static String _clean(String text) =>
       text.replaceAll(RegExp(r'\s+'), ' ').trim();
   static DateTime _date(int y, int m, int d) {
-    final value = DateTime(y, m, d);
-    if (value.year != y || value.month != m || value.day != d) {
-      throw const FormatException('Invalid Hoseo date');
-    }
-    return value;
+    return academicDate(y, m, d);
   }
 
   static AcademicEvent _event(

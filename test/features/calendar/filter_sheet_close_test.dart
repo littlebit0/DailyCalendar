@@ -1,22 +1,12 @@
-import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
-import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/settings_repository.dart';
-import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/theme/daily_ui.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
-import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-class _SilentAuth extends GoogleDriveAuthService {
-  @override
-  Future<GoogleDriveAccount?> restorePreviousSignIn() async => null;
-}
+import '../../support/calendar_page_host.dart';
 
 final _android = TargetPlatformVariant.only(TargetPlatform.android);
 
@@ -27,54 +17,7 @@ void main() {
   late ProviderContainer container;
 
   Future<void> openSheet(WidgetTester tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(400, 860);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetViewInsets);
-    SharedPreferences.setMockInitialValues({});
-    settings = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
-    PackageInfo.setMockInitialValues(
-      appName: 'Daily',
-      packageName: 'daily.test',
-      version: '3.5.2',
-      buildNumber: '352',
-      buildSignature: '',
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(settings),
-          appSettingsProvider.overrideWith((_) => settings.load()),
-          timetableStoreProvider.overrideWithValue(settings.timetableStore),
-          eventsInRangeProvider.overrideWith(
-            (_, _) => Stream.value(const <CalendarEvent>[]),
-          ),
-          unlistedCategoriesProvider.overrideWith(
-            (_) => Stream.value(const []),
-          ),
-          googleDriveAuthServiceProvider.overrideWithValue(_SilentAuth()),
-        ],
-        child: MaterialApp(
-          locale: const Locale('ko'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          theme: DailyTheme.light(),
-          home: const MonthCalendarPage(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    container = ProviderScope.containerOf(
-      tester.element(find.byType(MonthCalendarPage)),
-    );
+    (:settings, :container) = await pumpCalendarPage(tester);
     await tester.tap(
       find.byWidgetPredicate(
         (widget) => widget is DailyIconAction && widget.tooltip == '검색/필터',
