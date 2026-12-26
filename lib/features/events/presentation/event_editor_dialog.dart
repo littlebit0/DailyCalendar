@@ -886,6 +886,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ),
       initialValue: _recurrenceInterval,
       minValue: 1,
+      maxValue: 999,
     );
     if (picked != null) {
       _clearValidation();
@@ -919,6 +920,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       label: context.tr('몇 회 반복할까요?'),
       initialValue: _recurrenceCount ?? 10,
       minValue: 1,
+      maxValue: 9999,
     );
     if (picked != null) {
       _clearValidation();
@@ -1715,6 +1717,7 @@ Future<int?> _showNumberDialog({
   required String label,
   required int initialValue,
   required int minValue,
+  int? maxValue,
 }) => showDialog<int>(
   context: context,
   builder: (_) => _NumberDialog(
@@ -1722,6 +1725,7 @@ Future<int?> _showNumberDialog({
     label: label,
     initialValue: initialValue,
     minValue: minValue,
+    maxValue: maxValue,
   ),
 );
 
@@ -1733,12 +1737,17 @@ class _NumberDialog extends StatefulWidget {
     required this.label,
     required this.initialValue,
     required this.minValue,
+    this.maxValue,
   });
 
   final String title;
   final String label;
   final int initialValue;
   final int minValue;
+
+  /// A larger initial value, from before the limit or from another calendar,
+  /// can be kept as it is.
+  final int? maxValue;
 
   @override
   State<_NumberDialog> createState() => _NumberDialogState();
@@ -1766,6 +1775,16 @@ class _NumberDialogState extends State<_NumberDialog> {
                 '{count} 이상의 숫자를 입력해 주세요.',
                 args: {'count': widget.minValue},
               );
+      });
+      return;
+    }
+    final maxValue = widget.maxValue;
+    if (maxValue != null && value > maxValue && value != widget.initialValue) {
+      setState(() {
+        _errorText = context.tr(
+          '{count} 이하의 숫자를 입력해 주세요.',
+          args: {'count': maxValue},
+        );
       });
       return;
     }
