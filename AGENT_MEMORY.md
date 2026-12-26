@@ -647,6 +647,11 @@
 - D-day 항목의 `id`는 오늘 일정과 같이 회차 ID(`일정ID@시작`)이고 `eventId`는 원본, `startAt`은 그 회차의 시작이다. Android D-day 위젯의 완료와 열기가 보인 회차에 적용된다.
 - Kotlin과 Swift는 이미 `id`로 회차를 찾아 완료 표시를 바꾸므로 고치지 않았다. Windows는 D-day의 `id`를 읽지 않는다. 실제 Android 위젯은 확인하지 못했다.
 
+## #1363 위젯에서 제목 숨기기 — 2026-12-25
+
+- `AppSettings.widgetHideTitles`(기본 꺼짐)는 앱 잠금처럼 이 기기에만 저장하고 동기화 문서에 넣지 않는다. `CalendarWidgetSnapshotBuilder`가 제목을 '일정'으로 바꾸므로 네이티브 코드는 바꾸지 않는다. 위젯 자료에 제목을 새로 넣을 때는 `titleOf`를 쓴다.
+- 공휴일 이름은 계속 보여 준다. 알림과 알람의 제목은 다루지 않았다. 실제 위젯 화면은 확인하지 못했다.
+
 ## Priority 5–10: #207 / #208 / #201 / #205 / #140 / #142 — 2026-10-16
 
 - User requested the saved priority 5–10 batch; implementation + verification only, matching preceding scope. No install/update/launch, commit/push, issue closure or university work. Preserve all earlier dirty changes.

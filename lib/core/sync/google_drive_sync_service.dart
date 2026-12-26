@@ -2163,6 +2163,7 @@ class GoogleDriveSyncService implements SyncService {
     appLockEnabled: current.appLockEnabled,
     appLockBiometricsEnabled: current.appLockBiometricsEnabled,
     appLockMethod: current.appLockMethod,
+    widgetHideTitles: current.widgetHideTitles,
     language: current.language,
   );
 
