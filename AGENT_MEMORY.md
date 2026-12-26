@@ -460,6 +460,11 @@
   this state; the 2026-10-12 suspension handoff numbers no longer describe the app.
 - Shared Flutter change: Mac/iPhone test apps need the same update; no native code changed.
 
+## #1454 옆 목록에서 머물러도 달력이 넘어가지 않게 함 — 2026-12-25
+
+- 끌기 중 달력 넘기기의 좌우 끝은 페이지가 아니라 달력 영역(`_calendarDragSurfaceKey`) 기준이고, 옆 목록 안에서는 넘기기를 취소해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## High-effort issues #98 / #173 / #174 / #176 / #177 / #188 / #111 — 2026-10-17
 
 - User asked to process the issues needing high reasoning effort; #113/#201/#205 were already implemented and committed in 06a79148 (third_party secure-storage overrides), so not reworked. NO commit/push, NO issue closure, NO app launch. Dot stays suspended; university expansion STOPPED.
