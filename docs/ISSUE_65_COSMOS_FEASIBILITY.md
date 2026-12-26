@@ -119,6 +119,9 @@
 [과제 상세의 완료 처리](https://github.com/moodle/moodle/blob/MOODLE_311_STABLE/mod/assign/view.php),
 [퀴즈 상세의 완료 처리](https://github.com/moodle/moodle/blob/MOODLE_311_STABLE/mod/quiz/view.php).
 
+> 2026-10-12부터 앱은 퀴즈 상세 화면을 조회합니다. 목록에는 제출 상태가 없고
+> 사용자가 퀴즈 상태 읽기를 허용했기 때문입니다. 위 내용은 당시 조사 기록입니다.
+
 특히 Moodle 3.11의 `user/managetoken.php`는 페이지를 여는 것만으로 토큰 생성
 함수를 실행합니다. 상명 서버 구현이 같은지는 미확인입니다. 따라서 사용자
 메뉴의 **보안키 링크 존재 여부만** 확인하며 페이지 진입·키 생성은 읽기 검증에

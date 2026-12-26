@@ -69,13 +69,7 @@ class SejongAcademicSource implements AcademicSource {
       throw const FormatException('Invalid academic date');
     }
     final parts = raw.split('-').map(int.parse).toList();
-    final date = DateTime(parts[0], parts[1], parts[2]);
-    if (date.year != parts[0] ||
-        date.month != parts[1] ||
-        date.day != parts[2]) {
-      throw const FormatException('Invalid academic date');
-    }
-    return date;
+    return academicDate(parts[0], parts[1], parts[2]);
   }
 
   @override

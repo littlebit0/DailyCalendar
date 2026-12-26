@@ -27,6 +27,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
+
 DITTO = {'〃', '″'}
 HEADING = re.compile(r'^\s*\d+(?:-\d+)?\.\s*(.+?)\s*\[[^\]]*\]\s*$')
 BOOK_URL = 'https://www.kongju.ac.kr/bbs/KNU/2128/655398/download.do'
@@ -146,7 +149,7 @@ def main(book_path, datasets=DATASETS, org_path=ORG):
             if note:
                 c['remarks'] = ((c.get('remarks') or '') + (
                     f' {"·".join(note)}: 2026-2 강의일람표 본책 과목번호 {code} 행 원문.')).strip()
-        path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+        write_asset(path, data)
     for (dept, campus), (college, table) in sorted(new_labels.items()):
         if (dept, campus) in known:
             continue
@@ -163,9 +166,8 @@ def main(book_path, datasets=DATASETS, org_path=ORG):
             'affiliationEvidence': f'공식 홈페이지 학부/대학원 안내의 {college or "본부소속 " + group} 목록과 강의일람표 단원 일치',
         })
         counts['mappings'] += 1
-    Path(org_path).write_text(json.dumps(org, ensure_ascii=False, separators=(',', ':')))
+    write_asset(org_path, org)
     return counts
-    print(dict(counts))
 
 
 if __name__ == '__main__':

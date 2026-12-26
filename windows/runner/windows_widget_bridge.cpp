@@ -20,6 +20,7 @@
 #include <variant>
 
 #include "app_identity.h"
+#include "mini_calendar_layout.h"
 #include "widget_date_rollover.h"
 #include "resource.h"
 
@@ -324,6 +325,21 @@ void WindowsWidgetBridge::RollSnapshotToToday() {
   if (decision.action == daily_widgets::RolloverAction::kKeep) {
     return;
   }
+  switch (daily_widgets::DecideMonthRollover(
+      snapshot_.snapshot_date, today, snapshot_.next_month,
+      decision.action == daily_widgets::RolloverAction::kUseView)) {
+    case daily_widgets::MonthRollover::kKeep:
+      break;
+    case daily_widgets::MonthRollover::kUseNext:
+      snapshot_.month_title = std::move(snapshot_.next_month_title);
+      snapshot_.month_days = std::move(snapshot_.next_month_days);
+      snapshot_.next_month.clear();
+      break;
+    case daily_widgets::MonthRollover::kNeedsRefresh:
+      snapshot_.month_title = OpenLabel(snapshot_.locale_tag);
+      snapshot_.month_days.clear();
+      break;
+  }
   for (auto& day : snapshot_.month_days) {
     day.is_today = !day.date.empty() && day.date == today;
   }
@@ -348,6 +364,26 @@ void WindowsWidgetBridge::RollSnapshotToToday() {
   snapshot_.snapshot_date = today;
 }
 
+WindowsWidgetBridge::TrayLabels WindowsWidgetBridge::TrayMenuLabels(
+    const std::wstring& app_name) const {
+  switch (ResolveUiLanguage(snapshot_.locale_tag)) {
+    case UiLanguage::kKorean:
+      return {app_name + L" " L"\xC5F4\xAE30",
+              L"\xBBF8\xB2C8" L" " L"\xB2EC\xB825",
+              L"\xC885\xB8CC"};
+    case UiLanguage::kJapanese:
+      return {app_name + L"\x3092\x958B\x304F",
+              L"\x30DF\x30CB\x30AB\x30EC\x30F3\x30C0\x30FC",
+              L"\x7D42\x4E86"};
+    case UiLanguage::kTraditionalChinese:
+      return {L"\x958B\x555F" L" " + app_name,
+              L"\x8FF7\x4F60\x884C\x4E8B\x66C6",
+              L"\x7D50\x675F"};
+    default:
+      return {L"Open " + app_name, L"Mini Calendar", L"Exit"};
+  }
+}
+
 bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
   Snapshot parsed = BuildCurrentMonthFallback();
   parsed.month_title = Utf16FromUtf8(StringValue(map, "monthTitle"));
@@ -365,9 +401,11 @@ bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
   parsed.today_remaining_count = static_cast<int>(std::clamp<std::int64_t>(
       IntegerValue(map, "todayRemainingCount"), 0, 100000));
 
-  if (const auto* days = AsList(MapValue(map, "monthDays"));
-      days != nullptr && !days->empty()) {
+  const auto parse_month_days = [](const flutter::EncodableList* days) {
     std::vector<MonthDay> parsed_days;
+    if (days == nullptr) {
+      return parsed_days;
+    }
     parsed_days.reserve(std::min<std::size_t>(days->size(), 42));
     for (const auto& encoded_day : *days) {
       const auto* day_map = std::get_if<flutter::EncodableMap>(&encoded_day);
@@ -401,8 +439,19 @@ bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
         break;
       }
     }
-    if (!parsed_days.empty()) {
-      parsed.month_days = std::move(parsed_days);
+    return parsed_days;
+  };
+  if (auto days = parse_month_days(AsList(MapValue(map, "monthDays")));
+      !days.empty()) {
+    parsed.month_days = std::move(days);
+  }
+  if (const auto* next = MapValue(map, "nextMonth")) {
+    if (const auto* next_map = std::get_if<flutter::EncodableMap>(next)) {
+      parsed.next_month = StringValue(*next_map, "month");
+      parsed.next_month_title =
+          Utf16FromUtf8(StringValue(*next_map, "monthTitle"));
+      parsed.next_month_days =
+          parse_month_days(AsList(MapValue(*next_map, "monthDays")));
     }
   }
 
@@ -628,22 +677,28 @@ void WindowsWidgetBridge::PositionPopup() {
   POINT cursor{};
   GetCursorPos(&cursor);
   const HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+  const UINT dpi = CurrentDpi();
+  PlacePopup(monitor, cursor.x - Scale(440), cursor.y - Scale(708),
+             SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  // Moving to a monitor with another scale changes the size to use there.
+  if (CurrentDpi() != dpi) {
+    PlacePopup(monitor, cursor.x - Scale(440), cursor.y - Scale(708),
+               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  }
+}
+
+void WindowsWidgetBridge::PlacePopup(HMONITOR monitor, int left, int top,
+                                     UINT flags) {
   MONITORINFO monitor_info{};
   monitor_info.cbSize = sizeof(monitor_info);
   GetMonitorInfoW(monitor, &monitor_info);
-
-  const int width = Scale(440);
-  const int height = Scale(700);
-  int x = cursor.x - width;
-  int y = cursor.y - height - Scale(8);
-  const int work_left = static_cast<int>(monitor_info.rcWork.left);
-  const int work_top = static_cast<int>(monitor_info.rcWork.top);
-  const int work_right = static_cast<int>(monitor_info.rcWork.right);
-  const int work_bottom = static_cast<int>(monitor_info.rcWork.bottom);
-  x = std::clamp(x, work_left, std::max(work_left, work_right - width));
-  y = std::clamp(y, work_top, std::max(work_top, work_bottom - height));
-  SetWindowPos(popup_, HWND_TOPMOST, x, y, width, height,
-               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  const RECT& work = monitor_info.rcWork;
+  const auto bounds = daily_widgets::FitPopup(
+      {left, top, Scale(440), Scale(700)}, static_cast<int>(work.left),
+      static_cast<int>(work.top), static_cast<int>(work.right),
+      static_cast<int>(work.bottom));
+  SetWindowPos(popup_, HWND_TOPMOST, bounds.left, bounds.top, bounds.width,
+               bounds.height, flags);
 }
 
 void WindowsWidgetBridge::Paint(HDC target_dc) {
@@ -781,8 +836,14 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
   cursor_y += Scale(28);
 
   event_hit_targets_.clear();
+  // On a short window fewer events are drawn, so that a D-day still fits.
+  const daily_widgets::TodayLayout today_layout{
+      height - cursor_y, Scale(38), Scale(20), Scale(6),
+      snapshot_.ddays.empty() ? 0 : Scale(25) + Scale(36) + Scale(10)};
   const std::size_t visible_today =
-      std::min<std::size_t>(snapshot_.today_events.size(), 4);
+      static_cast<std::size_t>(daily_widgets::VisibleTodayEvents(
+          today_layout, static_cast<int>(snapshot_.today_events.size()),
+          snapshot_.today_remaining_count));
   if (visible_today == 0) {
     RECT empty_bounds{padding, cursor_y, width - padding,
                       cursor_y + Scale(34)};
@@ -1034,7 +1095,7 @@ WindowsWidgetBridge::BuildCurrentMonthFallback() {
   Snapshot snapshot;
   std::time_t now_time = std::time(nullptr);
   std::tm now{};
-  localtime_s(&now, &now_time);
+  daily_widgets::LocalTime(now_time, &now);
   const int year = now.tm_year + 1900;
   const int month = now.tm_mon + 1;
   std::wstringstream title;
@@ -1194,9 +1255,10 @@ LRESULT WindowsWidgetBridge::HandlePopupMessage(HWND window,
     }
     case WM_DPICHANGED: {
       const auto* suggested = reinterpret_cast<RECT*>(lparam);
-      SetWindowPos(window, HWND_TOPMOST, suggested->left, suggested->top,
-                   suggested->right - suggested->left,
-                   suggested->bottom - suggested->top, SWP_NOACTIVATE);
+      // Not the suggested size: it follows the current height, which a short
+      // screen may have reduced, and need not fit the new work area (#1497).
+      PlacePopup(MonitorFromRect(suggested, MONITOR_DEFAULTTONEAREST),
+                 suggested->left, suggested->top, SWP_NOACTIVATE);
       InvalidateRect(window, nullptr, FALSE);
       return 0;
     }
