@@ -1454,7 +1454,11 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
   }
 
-  Future<void> _reconcileAllEventSchedules() async {
+  /// One pass at a time; requests made during a pass share one more.
+  Future<void> _reconcileAllEventSchedules() => _reconcileRunner.request();
+
+  late final _reconcileRunner = CoalescingRunner(() async {
+    if (!mounted) return;
     final settings = ref.read(settingsRepositoryProvider);
     await reconcileEventSchedules(
       repository: ref.read(eventRepositoryProvider),
@@ -1468,7 +1472,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     );
     // Widgets cancel reminders by the ids and times just recorded (#1266).
     if (mounted) _refreshCalendarWidgets();
-  }
+  });
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -1527,8 +1531,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     ref.listen<AppSettings>(appSettingsProvider, (previous, next) {
       if (previous != next) {
         ref.read(lmsControllerProvider).settingsChanged();
-        if (previous != null &&
-            previous.lmsDueReminder != next.lmsDueReminder) {
+        if (previous != null) {
           unawaited(
             _applyNotificationSettingsChange(
               NotificationSettingsChange.between(previous, next),
@@ -1916,79 +1919,79 @@ class _AppHomeState extends ConsumerState<_AppHome>
         .dailyAccount()
         ?.googleAccount
         ?.email;
-    if (_scheduledLmsOwner != owner) {
-      _scheduledLmsOwner = owner;
-      unawaited(_reconcileAllEventSchedules().catchError((_) {}));
-    }
     final previousSettings = ref.read(appSettingsProvider);
     final nextSettings = ref.read(settingsRepositoryProvider).load();
+    // The settings listener in [build] rebuilds the event reminders.
     ref.read(appSettingsProvider.notifier).state = nextSettings;
     final change = NotificationSettingsChange.between(
       previousSettings,
       nextSettings,
     );
-    if (!change.isEmpty) {
-      unawaited(_applyNotificationSettingsChange(change, nextSettings));
+    if (_scheduledLmsOwner != owner) {
+      _scheduledLmsOwner = owner;
+      if (!change.eventReminders) {
+        unawaited(_reconcileAllEventSchedules().catchError((_) {}));
+      }
+    }
+    if (change.briefing) {
+      unawaited(_applyBriefingSettings(nextSettings).catchError((_) {}));
     }
   }
 
-  /// A restore changes the stored values only; scheduled OS notifications
-  /// still follow the old ones until they are rebuilt here.
+  /// Rebuilds what [change] made stale, wherever the settings were changed: a
+  /// settings screen or a Drive restore. Whoever moves or switches the morning
+  /// briefing reschedules it there; only its language is handled here.
   Future<void> _applyNotificationSettingsChange(
     NotificationSettingsChange change,
     AppSettings settings,
   ) async {
-    try {
-      final notificationService = ref.read(notificationServiceProvider);
-      if (change.briefing) {
-        if (settings.morningBriefingEnabled) {
-          await notificationService.scheduleMorningBriefing(
+    if (!change.eventReminders) return;
+    // The new values stay when a step fails; the next start rebuilds the
+    // schedule again.
+    if (change.language && settings.morningBriefingEnabled) {
+      await _attempt(() => _applyBriefingSettings(settings));
+    }
+    await _attempt(() async {
+      // The settings can arrive in the middle of a Drive restore, before its
+      // events are merged. Reconcile from the merged events, not a snapshot.
+      await ref.read(googleDriveSyncServiceProvider).whenIdle();
+      if (!mounted) return;
+      await _reconcileAllEventSchedules();
+    });
+  }
+
+  Future<void> _applyBriefingSettings(AppSettings settings) {
+    final notificationService = ref.read(notificationServiceProvider);
+    return settings.morningBriefingEnabled
+        ? notificationService.scheduleMorningBriefing(
             hour: settings.morningBriefingHour,
             minute: settings.morningBriefingMinute,
-          );
-        } else {
-          await notificationService.cancelMorningBriefing();
-        }
-      }
-      if (change.eventReminders) {
-        // The settings can arrive in the middle of a Drive restore, before its
-        // events are merged. Reconcile from the merged events, not a snapshot.
-        await ref.read(googleDriveSyncServiceProvider).whenIdle();
-        if (!mounted) return;
-        await _reconcileAllEventSchedules();
-      }
-    } catch (error, stackTrace) {
-      // The restored values stay; the next start rebuilds the schedule again.
-      debugPrint('Notification settings follow-up failed: $error\n$stackTrace');
+          )
+        : notificationService.cancelMorningBriefing();
+  }
+
+  /// Runs one step of rebuilding the notifications. The next one runs even when
+  /// this fails: a refused permission or a failed briefing must not leave the
+  /// events without reminders.
+  Future<void> _attempt(Future<void> Function() step) async {
+    if (!mounted) return;
+    try {
+      await step();
+    } on Object catch (error, stackTrace) {
+      debugPrint('Local notification update failed: $error\n$stackTrace');
     }
   }
 
-  /// Every step runs even when an earlier one fails: a refused permission or a
-  /// failed briefing must not leave the events without reminders.
   Future<void> _startLocalNotificationServices() async {
-    Future<void> attempt(Future<void> Function() step) async {
-      if (!mounted) return;
-      try {
-        await step();
-      } on Object catch (error, stackTrace) {
-        debugPrint('Local notification startup failed: $error\n$stackTrace');
-      }
-    }
-
-    await attempt(() => ref.read(notificationServiceProvider).initialize());
-    await attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
-    await attempt(() async {
+    await _attempt(() => ref.read(notificationServiceProvider).initialize());
+    await _attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
+    await _attempt(() async {
       final settings = ref.read(appSettingsProvider);
       if (settings.morningBriefingEnabled) {
-        await ref
-            .read(notificationServiceProvider)
-            .scheduleMorningBriefing(
-              hour: settings.morningBriefingHour,
-              minute: settings.morningBriefingMinute,
-            );
+        await _applyBriefingSettings(settings);
       }
     });
-    await attempt(_reconcileAllEventSchedules);
+    await _attempt(_reconcileAllEventSchedules);
     if (mounted) {
       await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
     }

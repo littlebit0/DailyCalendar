@@ -2790,11 +2790,11 @@ private enum DailySiriDatabase {
         shiftedRecurrenceDetails(source.recurrenceDetails, frequency: source.recurrenceFrequency, days: dayShift)
       )
     }
-    // The series keeps the length of [from, to]. An all-day event keeps its
+    // The event keeps the length of [from, to]. An all-day event keeps its
     // calendar days: elapsed seconds differ across a daylight-saving change,
     // and a time of day on either side must not shorten the span. The days
     // are counted between dates, as the app's all-day bounds are.
-    func seriesEnd(lengthFrom from: Date, to: Date) -> Date {
+    func keptEnd(lengthFrom from: Date, to: Date) -> Date {
       guard newAllDay ?? event.allDay,
             let days = calendar.dateComponents(
               [.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)
@@ -2808,13 +2808,11 @@ private enum DailySiriDatabase {
     }
     let updatedEnd: Date
     if let newEndAt, entireSeries, let newStartAt {
-      updatedEnd = seriesEnd(lengthFrom: newStartAt, to: newEndAt)
+      updatedEnd = keptEnd(lengthFrom: newStartAt, to: newEndAt)
     } else if let newEndAt {
       updatedEnd = newEndAt
     } else if newStartAt != nil {
-      updatedEnd = entireSeries
-        ? seriesEnd(lengthFrom: base.startAt, to: base.endAt)
-        : updatedStart.addingTimeInterval(base.endAt.timeIntervalSince(base.startAt))
+      updatedEnd = keptEnd(lengthFrom: base.startAt, to: base.endAt)
     } else {
       updatedEnd = base.endAt
     }
@@ -3400,6 +3398,11 @@ private enum DailySiriDatabase {
     }
     let calendar = Calendar.current
     let duration = event.endAt.timeIntervalSince(event.startAt)
+    let allDaySpan = event.allDay
+      ? calendar.dateComponents(
+          [.day], from: calendar.startOfDay(for: event.startAt), to: calendar.startOfDay(for: event.endAt)
+        ).day
+      : nil
     var start = event.startAt
     var occurrenceIndex = 0
     var result: [DailySiriEvent] = []
@@ -3410,7 +3413,11 @@ private enum DailySiriDatabase {
     while start < rangeEnd && occurrenceIndex < 100_000 {
       if let count = event.recurrenceCount, occurrenceIndex >= count { break }
       if let until = event.recurrenceUntil, calendar.startOfDay(for: start) > calendar.startOfDay(for: until) { break }
-      let occurrenceEnd = start.addingTimeInterval(duration)
+      // An all-day occurrence keeps its calendar days, as the app does: a day of
+      // 23 or 25 hours (daylight saving) is still one day (#1349).
+      let occurrenceEnd = allDaySpan.flatMap {
+        calendar.date(byAdding: .day, value: $0, to: start)
+      } ?? start.addingTimeInterval(duration)
       if occurrenceEnd > rangeStart &&
           !event.recurrenceExcludedDates.contains(dayKey(start)) {
         result.append(
