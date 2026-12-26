@@ -129,8 +129,9 @@ class SiriSpokenTimesTest(unittest.TestCase):
             self.assertIn(message, result.stdout)
 
     def test_spoken_dates_and_times(self):
-        self.run_swift(PARSER_CHECKS + between('// BEGIN SIRI CALENDAR', '// END SIRI CALENDAR')
-                       + between('struct DailySpokenTemporalValues', 'enum DailySiriLanguage').replace(
+        # The shared helper reads the device calendar too, so it gets the test value as well.
+        self.run_swift(PARSER_CHECKS + (between('// BEGIN SIRI CALENDAR', '// END SIRI CALENDAR')
+                       + between('struct DailySpokenTemporalValues', 'enum DailySiriLanguage')).replace(
                            'Calendar.current', 'deviceCalendar'),
                        'Siri spoken time checks passed')
 
