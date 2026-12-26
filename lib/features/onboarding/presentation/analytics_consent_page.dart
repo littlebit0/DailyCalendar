@@ -46,27 +46,18 @@ class _AnalyticsConsentPageState extends ConsumerState<AnalyticsConsentPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Spacer(),
-            SizedBox(
-              height: 150,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.touch_app_outlined,
-                      title: context.tr('사용 흐름'),
-                      description: context.tr('화면과 기능 사용'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.speed_outlined,
-                      title: context.tr('성능 개선'),
-                      description: context.tr('오류 종류와 걸리는 시간'),
-                      color: DailyUi.purple,
-                    ),
-                  ),
-                ],
+            DailyFeatureCardPair(
+              minHeight: 150,
+              first: DailyFeatureCard(
+                icon: Icons.touch_app_outlined,
+                title: context.tr('사용 흐름'),
+                description: context.tr('화면과 기능 사용'),
+              ),
+              second: DailyFeatureCard(
+                icon: Icons.speed_outlined,
+                title: context.tr('성능 개선'),
+                description: context.tr('오류 종류와 걸리는 시간'),
+                color: DailyUi.purple,
               ),
             ),
             const SizedBox(height: 14),

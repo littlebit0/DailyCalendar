@@ -55,18 +55,21 @@ class CalendarImportService {
 
   void endGoogleImportSession() => _googleSource.endImportSession();
 
-  /// Google counts an all-day event's reminder in minutes before 00:00 of its
-  /// start date (`reminders.overrides[].minutes` is "minutes before the start
-  /// of the event", and an all-day event starts at midnight), while Daily
-  /// counts it back from the all-day reminder time. Timed events need no change.
+  /// Google, Apple and Android calendars count an all-day event's reminder in
+  /// minutes before 00:00 of its start date, while Daily counts it back from
+  /// the all-day reminder time. Timed events need no change. A reminder later
+  /// than the all-day reminder time has no representation and is left out.
   // shortcut: stored relative to the all-day reminder time at import, so changing that setting later shifts these reminders too; keeping them exact needs a 00:00-based reminder field in the event schema.
-  static List<int> googleAllDayReminderMinutes(
+  static List<int> allDayReminderMinutes(
     List<int> minutes, {
     required int hour,
     required int minute,
   }) {
     final offset = hour * 60 + minute;
-    return [for (final value in minutes) value + offset];
+    return [
+      for (final value in minutes)
+        if (value + offset >= 0) value + offset,
+    ];
   }
 
   Future<CalendarImportResult> importCalendars(
@@ -122,10 +125,8 @@ class CalendarImportService {
                   ?.colorValue ??
               external.colorValue ??
               EventCategory.basic.colorValue,
-          reminderMinutesBeforeList:
-              external.provider == CalendarImportProvider.google &&
-                  external.allDay
-              ? googleAllDayReminderMinutes(
+          reminderMinutesBeforeList: external.allDay
+              ? allDayReminderMinutes(
                   external.reminderMinutesBeforeList,
                   hour: settings.allDayReminderHour,
                   minute: settings.allDayReminderMinute,

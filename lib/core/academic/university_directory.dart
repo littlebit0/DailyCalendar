@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'academic_profile.dart';
@@ -45,16 +46,6 @@ class University {
   /// at runtime. The fallback keeps legacy fixtures and standalone rows unique.
   String get institutionId => _institutionId ?? 'institution:$id';
   String get institutionName => _institutionName ?? name;
-
-  /// Integration support is assigned to a stable school ID, never a name
-  /// substring or an untrusted profile's claim of support.
-  String? get integrationId => switch (id) {
-    'academyinfo:0000117' => 'smu/seoul',
-    'academyinfo:0002959' => 'smu/cheonan',
-    _ => null,
-  };
-
-  bool get supportsSangmyung => integrationId != null;
 
   AcademicProfile get _supportProfile => AcademicProfile(
     universityId: institutionId,
@@ -304,8 +295,14 @@ class UniversityDirectory {
           (row['campusNames'] as List? ?? const []).cast<String>(),
         ),
       );
-      if (row['integrationId'] != null &&
-          row['integrationId'] != school.integrationId) {
+      // The label belongs to a stable school ID, never to a matching name.
+      if (row['integrationId'] case final integration?
+          when integration !=
+              switch (school.id) {
+                'academyinfo:0000117' => 'smu/seoul',
+                'academyinfo:0002959' => 'smu/cheonan',
+                _ => null,
+              }) {
         throw const FormatException('Invalid university integration');
       }
       schools.add(school);
@@ -361,6 +358,7 @@ String _initialFor(int rune) {
   return String.fromCharCode(rune);
 }
 
+@visibleForTesting
 String hangulInitials(String value) => value.runes.map(_initialFor).join();
 
 String _compact(String value) =>
