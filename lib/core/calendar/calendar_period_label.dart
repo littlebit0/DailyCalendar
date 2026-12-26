@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../settings/app_settings.dart';
+import 'calendar_event_movement.dart';
 
 int calendarWeekOfMonth(DateTime date, {required bool weekStartsOnMonday}) {
   final firstDay = DateTime(date.year, date.month);
@@ -17,7 +18,6 @@ String calendarPeriodLabel({
   required MonthNavigationMode navigationMode,
   required String locale,
   required bool weekStartsOnMonday,
-  required bool compactHorizontalYearOnly,
   bool showFullDay = false,
 }) {
   if (showFullDay && viewMode == CalendarViewMode.day) {
@@ -26,9 +26,7 @@ String calendarPeriodLabel({
         : DateFormat.yMMMMEEEEd(locale).format(selectedDate);
   }
   if (navigationMode != MonthNavigationMode.vertical) {
-    return compactHorizontalYearOnly
-        ? DateFormat.y(locale).format(visibleMonth)
-        : DateFormat.yMMMM(locale).format(visibleMonth);
+    return DateFormat.yMMMM(locale).format(visibleMonth);
   }
 
   return switch (viewMode) {
@@ -70,3 +68,11 @@ String calendarTimeLabel(
 }) => use24HourTime
     ? DateFormat.Hm(locale).format(value)
     : DateFormat.jm(locale).format(value);
+
+/// D-day label counted in calendar days: a 23-hour daylight-saving day still
+/// counts as one, which dividing a [Duration] by 24 hours would drop.
+String calendarDdayLabel(DateTime startAt, DateTime today) {
+  final days = calendarDayDifference(startAt, today);
+  if (days == 0) return 'D-day';
+  return days > 0 ? 'D-$days' : 'D+${-days}';
+}

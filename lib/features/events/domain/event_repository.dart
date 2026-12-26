@@ -63,6 +63,11 @@ abstract interface class EventTransactions {
   Future<T> inTransaction<T>(Future<T> Function() action);
 }
 
+/// The category values live rows are stored under, updated with the rows.
+abstract interface class CategoryValueStore {
+  Stream<Set<String>> watchCategoryValues();
+}
+
 /// Category reads and deletes that match the stored category value, so a
 /// legacy row that stored a label is never confused with another category
 /// whose id happens to equal that label's hash.

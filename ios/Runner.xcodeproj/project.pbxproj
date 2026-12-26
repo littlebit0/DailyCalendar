@@ -27,6 +27,7 @@
 		D51111111111111111111111 /* DailySiriIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D52222222222222222222222 /* DailySiriIntents.swift */; };
 		D5A000000000000000000001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = D5A000000000000000000011 /* AppShortcuts.strings */; };
 		D5A000000000000000000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D5A000000000000000000012 /* Localizable.xcstrings */; };
+		D5A000000000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D5A000000000000000000012 /* Localizable.xcstrings */; };
 		D66000000000000000000001 /* DailyWallpaperModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000011 /* DailyWallpaperModel.swift */; };
 		D66000000000000000000002 /* DailyWallpaper.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000012 /* DailyWallpaper.swift */; };
 		D66000000000000000000003 /* DailyWallpaperText.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66000000000000000000013 /* DailyWallpaperText.swift */; };
@@ -447,6 +448,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D5A000000000000000000003 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
