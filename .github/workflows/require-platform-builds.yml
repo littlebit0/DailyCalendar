@@ -3,7 +3,7 @@ name: Require Platform Builds
 # Release workflows call this first: a tag whose commit did not pass
 # Platform Builds, or whose release is already published, must not produce
 # installers or a draft release. release-linux.yml publishes to the APT channel
-# after the release is published, so it must not call this.
+# after the release is published, so it calls this with allow_published.
 on:
   workflow_call:
     inputs:
@@ -11,6 +11,10 @@ on:
         description: "Release tag to verify, for example v3.5.2"
         required: true
         type: string
+      allow_published:
+        description: "Only check Platform Builds, not whether the release is published"
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -30,6 +34,7 @@ jobs:
             tool/require_unpublished_release.sh
           sparse-checkout-cone-mode: false
       - name: Check that the release is not published yet
+        if: ${{ !inputs.allow_published }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
