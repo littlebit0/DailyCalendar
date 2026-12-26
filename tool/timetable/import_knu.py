@@ -11,6 +11,10 @@ import html
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 CAMPUSES = {'daegu': '대구캠퍼스', 'sangju': '상주캠퍼스',
@@ -179,5 +183,5 @@ if __name__ == '__main__':
         if args.asset_dir:
             args.asset_dir.mkdir(parents=True, exist_ok=True)
             payload['courses'] = [runtime_course(c) for c in payload['courses']]
-            (args.asset_dir/f'knu-{campus}-2026-2.json').write_text(json.dumps(payload, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
+            write_asset(args.asset_dir/f'knu-{campus}-2026-2.json', payload)
     print(json.dumps(audit, ensure_ascii=False))

@@ -64,6 +64,7 @@ IMPORT_SUITES = [
     "test_seoultech_import",
     "test_sungshin_import",
     "test_timetable_import",
+    "test_timetable_tools",
     "test_tuk_import",
     "test_ulsan_view",
     "test_uos_import",
