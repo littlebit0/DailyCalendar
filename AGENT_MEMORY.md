@@ -780,6 +780,11 @@
 2026-10-10 Markdown consolidation. This file is the current entrypoint; detailed history is archived, not deleted.
 
 
+## #1475 Siri D-day 순서 — 2026-12-25
+
+- `DailySiriDatabase.nearestOccurrence(of:on:)`는 `calendar_widget_service.dart`의 `ddayTarget`과 같은 규칙이다. 위젯의 D-day 회차나 정렬 규칙을 바꾸면 여기도 함께 바꾼다.
+- 남은 실기 확인: Siri D-day 음성 답변.
+
 ## #1474 D-day 위젯의 반복 일정 회차 — 2026-12-25
 
 - D-day 항목의 `id`는 오늘 일정과 같이 회차 ID(`일정ID@시작`)이고 `eventId`는 원본, `startAt`은 그 회차의 시작이다. Android D-day 위젯의 완료와 열기가 보인 회차에 적용된다.
