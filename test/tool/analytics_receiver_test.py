@@ -55,6 +55,38 @@ class AnalyticsEventFileTests(unittest.TestCase):
             self.assertEqual(len(list(folder.glob('*.json'))), 3)
 
 
+class AppEventsTests(unittest.TestCase):
+    """The app's own list of what it can send, kept true by app_events_example_test.dart."""
+
+    def batch(self, name, attributes):
+        return {
+            'schemaVersion': 1,
+            'sessionId': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+            'environment': {'appVersion': '4.1.2', 'platform': 'ios', 'osMajor': 27},
+            'events': [{
+                'eventId': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                'name': name,
+                'occurredAt': '2026-11-30T00:00:00Z',
+                'attributes': attributes,
+            }],
+        }
+
+    def test_everything_the_app_sends_is_accepted_and_nothing_else(self):
+        source = Path(__file__).resolve().parents[1] / 'core/analytics/app_events.json'
+        events = json.loads(source.read_text(encoding='utf-8'))
+        self.assertGreater(len(events), 100)
+        for event in events:
+            name, attributes = event['name'], event['attributes']
+            with self.subTest(name=name, attributes=attributes):
+                self.assertTrue(valid_batch(self.batch(name, attributes)))
+                self.assertFalse(valid_batch(self.batch(name, {**attributes, 'memo': 'private'})))
+                self.assertFalse(valid_batch(self.batch(f'{name}_x', attributes)))
+                for key in attributes:
+                    self.assertFalse(
+                        valid_batch(self.batch(name, {**attributes, key: 'private'})), key
+                    )
+
+
 class EventFileRetentionTests(unittest.TestCase):
     def test_only_old_dated_item_files_are_deleted(self):
         now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
