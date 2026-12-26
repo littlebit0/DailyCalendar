@@ -207,24 +207,28 @@ void main() {
       expect(stored.category.id, 'moved');
     });
 
-    testWidgets('a saved series edit tells when its follow-up failed', (
-      tester,
-    ) async {
-      final harness = await pump(
-        tester,
-        series,
-        commands: (harness) => EventCommandService(
-          repository: harness.repository,
-          settingsRepository: harness.settings,
-          notificationService: _FailingNotifications(),
-          syncService: harness.sync,
-        ),
-      );
-      await retitle(tester, id, '수영');
-      await tap(tester, find.text('전체 반복'));
-      expect((await march(harness)).first, '17 수영');
-      expect(find.text('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.'), findsOneWidget);
-    });
+    testWidgets(
+      'a saved series edit reports a failed follow-up and keeps it to retry',
+      (tester) async {
+        var notices = 0;
+        final harness = await pump(
+          tester,
+          series,
+          commands: (harness) => EventCommandService(
+            onFollowUpFailure: () => notices++,
+            repository: harness.repository,
+            settingsRepository: harness.settings,
+            notificationService: _FailingNotifications(),
+            syncService: harness.sync,
+          ),
+        );
+        await retitle(tester, id, '수영');
+        await tap(tester, find.text('전체 반복'));
+        expect((await march(harness)).first, '17 수영');
+        expect(notices, 1);
+        expect(harness.settings.pendingEventFollowUps(), contains('series'));
+      },
+    );
   });
 
   testWidgets('a failed completion unchecks the box and says so', (
