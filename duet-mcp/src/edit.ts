@@ -1,4 +1,6 @@
 // 일정 생성·수정·삭제 규칙. 기존 일정은 원본 JSON에 바꾼 필드만 덮어써, 모르는 필드를 잃지 않는다.
+import { isDate } from './events.js';
+
 export const DEVICE_ID = 'mcp-duet';
 
 export class EditError extends Error {}
@@ -46,9 +48,6 @@ const categoryFields = (c: Category): Json => ({
 
 const DAY_MS = 86_400_000;
 
-function isDate(v: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
-}
 const addDays = (d: string, n: number): string => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
 function instant(v: string): string {

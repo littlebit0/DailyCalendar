@@ -32,9 +32,7 @@ class SogangAcademicSource implements AcademicSource {
             },
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('Sogang calendar unavailable');
-      }
+      checkAcademicResponse(response);
       final records = parse(utf8.decode(response.bodyBytes), selected);
       if (selected == year && records.isEmpty) {
         throw const FormatException('No published Sogang calendar');
@@ -101,10 +99,7 @@ class SogangAcademicSource implements AcademicSource {
       }
       final month = int.parse(match[2]!);
       final day = int.parse(match[3]!);
-      final date = DateTime(year, month, day);
-      if (date.year != year || date.month != month || date.day != day) {
-        throw const FormatException('Invalid Sogang calendar date');
-      }
+      final date = academicDate(year, month, day);
       result.putIfAbsent(title, () => <DateTime>{}).add(date);
     }
     return result;
