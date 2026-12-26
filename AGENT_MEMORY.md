@@ -649,6 +649,11 @@
 - 보이지 않는 일정의 순서 키는 `calendarOrderKeepingHidden`으로 앞 일정 뒤에 다시 끼워 넣어요. 저장할 때 지우면 안 돼요.
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1367 검색 결과의 반복 일정을 다음 회차 날짜로 보여 줌 — 2026-12-25
+
+- 검색 결과의 반복 일정은 `RecurrenceExpander.atNextOccurrence`로 다음(없으면 마지막) 회차 날짜를 보여요. `occurrenceId`는 비워 둬요. 넣으면 두 번 눌러 완료하기가 한 회차를 완료해요(#880).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #679 Academic correction linking — 2026-10-25
 
 - Shared `AcademicCalendarService` now links a school-corrected record whose
@@ -658,6 +663,11 @@
   bracketed notes). Adapter source-ID formats, storage and Drive sync are
   unchanged. Decided 2026-10-25 instead of changing 1st-tier adapter IDs.
 - Dart-only; no native counterpart. Mac/iPhone: not device-verified.
+
+## #1515 시간표 저장 중 창을 닫아도 달력 유지 — 2026-12-25
+
+- 시간표의 학기 선택·기간·수업 편집·회차 방식 창도 저장 중에는 `PopScope`로 닫기를 막고 `closeOwnRoute`로 닫아요. 학기 선택 시트를 끌어내리는 동작은 `PopScope`로 막히지 않으니 두 처리를 함께 써야 해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #1453 검색 중 순서를 바꾸면 놓은 자리에 저장 — 2026-12-25
 
@@ -1329,6 +1339,10 @@
 - Communicate facts independently: distinguish verified facts, estimates, unknowns and historical evidence; do not agree merely to appease.
 - Complete the requested work scope before combined verification/review. After fixing failures, recheck only changed/directly affected scope unless broader impact or mandatory checks require more. Do not repeat full tests/build/install per small packet.
 - Preserve existing unrelated dirty/untracked work, user data, accounts and secure storage.
+
+## #1361 쓰지 않는 코드 정리 — 2026-12-25
+
+- 검색 화면은 달력 안의 검색(`_InlineSearchPanel`) 하나뿐이다. 매일 반복 알림 옵션(`repeatsDaily`)은 없앴고, Linux에 남은 옛 기록의 값은 무시하고 한 번만 알린다.
 
 ## Source validation22 — completed 2026-10-11
 
