@@ -1,10 +1,10 @@
 // Historical frozen-source packet regression. Latest packaged sources are
 // checked by packaged_asset_source_integrity_test and resumed_batch_changed_courses_test.
 import 'dart:convert';
+import '../../support/drive_round_trip.dart';
 import '../../support/source_fixture.dart';
 import 'package:crypto/crypto.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
-import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -190,13 +190,12 @@ void main() {
     expect(addedCount, 129);
   });
   test('full1843 records allthree actual modes and completeDrive equality', () {
-    final exports = <Map<String, dynamic>>[];
     for (final mode in [
       LectureMode.inPerson,
       LectureMode.liveOnline,
       LectureMode.video,
     ]) {
-      final values = <String, TimetableSyncValue>{};
+      final classes = <TimetableClass>[];
       for (final c in all.where((c) => c.hasSchedulableMeetings)) {
         final t = c.toTimetable(id: c.sourceId, mode: mode);
         expect(t.isValid, true, reason: c.sourceId);
@@ -212,40 +211,10 @@ void main() {
             );
           }
         }
-        final key = timetableCourseSyncKey(t);
-        expect(values.containsKey(key), false, reason: c.sourceId);
-        values[key] = TimetableSyncValue(
-          {...t.toJson(), 'id': key},
-          DateTime.utc(2026, 10, 9),
-          'research',
-        );
+        classes.add(t);
       }
-      expect(values, hasLength(1843));
-      final document = TimetableSyncDocument.records(courses: values);
-      final encoded = jsonEncode(document.toJson());
-      final decoded = TimetableSyncDocument.fromJson(
-        jsonDecode(encoded) as Map<String, dynamic>,
-      );
-      expect(decoded.toJson(), document.toJson());
-      for (final e in values.entries) {
-        expect(decoded.courses[e.key]!.value, e.value.value);
-      }
-      final path = '/private/tmp/cnu-v24-full-drive-${mode.name}.json';
-      final output = fixtureOutputFile(path);
-      output.writeAsStringSync(encoded);
-      exports.add({
-        'mode': mode.name,
-        'records': values.length,
-        'path': output.path,
-        'bytes': utf8.encode(encoded).length,
-        'SHA256': sha256.convert(utf8.encode(encoded)).toString(),
-        'fullDocumentDeepEqual': true,
-      });
+
+      expect(expectDriveRecordsPreserved(classes), 1843);
     }
-    fixtureOutputFile(
-      '$folder/actual-three-mode-full-drive-validation.json',
-    ).writeAsStringSync(
-      '${const JsonEncoder.withIndent('  ').convert(exports)}\n',
-    );
   });
 }

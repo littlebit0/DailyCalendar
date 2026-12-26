@@ -79,11 +79,11 @@ CalendarEvent applyRecurringEventDraft({
               ? inherited.weekStart
               : null,
         );
-  return draft
-      .applyTo(latest)
+  final applied = draft.applyTo(latest);
+  return applied
       .copyWith(
         startAt: start,
-        endAt: start.add(draft.endAt.difference(draft.startAt)),
+        endAt: calendarEventEndForStart(applied, start),
         recurrence: rule,
         category: draft.categoryChanged ? draft.category : latest.category,
         colorValue: draft.categoryChanged

@@ -1,4 +1,4 @@
-"""#923: the iOS Apple Calendar import keeps only each item's first occurrence per window."""
+"""#923, #1420: the iOS Apple Calendar import keeps one entry per item and the times it occurs at."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,7 +12,7 @@ SOURCE = (ROOT / "ios/Runner/AppDelegate.swift").read_text()
 class IosImportFirstOccurrencesTest(unittest.TestCase):
     def test_windows_are_reduced_before_the_next_is_read(self):
         chunks = SOURCE[SOURCE.index("private static func eventsInChunks"):SOURCE.index("// BEGIN FIRST OCCURRENCES")]
-        self.assertIn("appendFirstOccurrences(", chunks)
+        self.assertIn("appendOccurrences(", chunks)
         self.assertNotIn("collected +=", chunks)
         # The 1970-2100 range and three-year windows stay as they were (#109).
         self.assertIn("DateComponents(year: 1970, month: 1, day: 1)", chunks)

@@ -1,9 +1,9 @@
 // Historical frozen-source packet regression. Latest packaged sources are
 // checked by packaged_asset_source_integrity_test and resumed_batch_changed_courses_test.
 import 'dart:convert';
+import '../../support/drive_round_trip.dart';
 import '../../support/source_fixture.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
-import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -180,24 +180,10 @@ void main() {
         final original = slots
             .map((c) => c.toTimetable(id: c.sourceId, mode: mode))
             .toList();
-        final doc = TimetableSyncDocument.legacy(
-          courses: original,
-          termNames: {},
-          activeYear: 2026,
-          activeSemester: '2',
-        );
-        final restored = TimetableSyncDocument.fromJson(
-          jsonDecode(jsonEncode(doc.toJson())) as Map<String, dynamic>,
-        ).materializeClasses();
+        final restored = expectLegacyDrivePreserved(original);
         expect(restored, hasLength(1111));
         expect(restored.fold<int>(0, (n, c) => n + c.meetings.length), 16211);
-        final map = {for (final c in original) c.sourceId: c};
         for (final c in restored) {
-          expect(c.isValid, true);
-          expect(
-            c.toJson()..remove('id'),
-            map[c.sourceId]!.toJson()..remove('id'),
-          );
           for (final m in c.meetings) {
             expect(c.modeOn(m, DateTime.parse(m.date!)), mode);
           }
