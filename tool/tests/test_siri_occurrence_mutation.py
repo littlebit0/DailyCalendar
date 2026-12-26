@@ -25,7 +25,9 @@ class SiriOccurrenceMutationTest(unittest.TestCase):
         b = database.index('  private static func withDatabase', a)
         database = database[:a] + '  private static func lmsVisibility() -> DailySiriLmsVisibility { DailySiriLmsVisibility(ownerID: nil, snapshot: nil) }\n\n' + database[b:]
         # The device calendar is a test value, so a Buddhist or Japanese one can run here.
+        # The shared helper reads the device calendar too.
         database = database.replace('Calendar.current', 'deviceCalendar')
+        calendar = calendar.replace('Calendar.current', 'deviceCalendar')
         with tempfile.TemporaryDirectory() as d:
             main = Path(d) / 'main.swift'
             main.write_text((ROOT / 'tool/tests/siri_occurrence_mutation_test.swift').read_text() + '\n' + calendar + identity + model + visibility + database)
