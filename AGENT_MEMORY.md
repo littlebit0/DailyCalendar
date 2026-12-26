@@ -486,7 +486,7 @@
 
 ## #1412 알림·알람 권한은 필요할 때만 요청 — 2026-12-25
 
-- `NotificationService.initialize()`는 준비만 하고 권한을 묻지 않습니다. 묻는 곳은 온보딩의 허용 버튼, 설정의 아침 브리핑 켜기, 알림·알람이 있는 일정 저장(`EventCommandService._askForPermissions`)이며 모두 `askForNotificationPermissionProvider`를 씁니다. 시작·동기화·가져오기에서는 부르지 마세요.
+- `NotificationService.initialize()`는 준비만 하고 권한을 묻지 않습니다. 묻는 곳은 온보딩의 허용 버튼, 설정의 아침 브리핑 켜기, LMS 설정의 과제 마감 알림 켜기, 알림·알람이 있는 일정 저장(`EventCommandService._askForPermissions`)이며 모두 `askForNotificationPermissionProvider`를 씁니다. 시작·동기화·가져오기에서는 부르지 마세요.
 - 새로 허용되면 `notificationPermissionGrantsProvider`가 바뀌고 홈 화면이 전체를 다시 예약합니다. 권한 창에 머문 시간은 15초 제한 밖입니다.
 - Android의 정확한 알람·전체 화면 설정 화면은 `openSettings: true`일 때만 엽니다. macOS 네이티브의 `initialize`는 권한 요청입니다.
 
