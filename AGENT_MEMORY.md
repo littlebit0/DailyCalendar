@@ -435,6 +435,9 @@
 
 - 반복 알림(8회)과 아침 브리핑(14일)은 `CalendarClockScope`의 날짜가 바뀔 때 `_AppHomeState.didChangeDependencies`에서 다시 채웁니다. 자정 타이머와 앱 복귀가 같은 신호라 하루 한 번이며, 따로 타이머를 두지 않습니다.
 - 앱의 오늘 날짜를 바꾸는 테스트는 `calendarNowProvider`를 바꿉니다(`NotificationAppHarness.clockOffset`).
+## #1431 받은 일정으로 브리핑 갱신 — 2026-12-26
+
+- 동기화가 끝날 때 `_updateBriefing()`이 `_briefingOutdated`를 보고 한 번만 브리핑을 다시 예약합니다. 저장된 일정을 바꾸는 새 동기화 경로는 이 값을 켜야 합니다. 실패해도 동기화는 성공이고, 이 표시는 메모리에만 있습니다.
 
 ## #91 Automatic error reports — 2026-11-05
 
