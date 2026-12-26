@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -54,7 +55,6 @@ enum _SettingsDestination {
   appearance,
   privacy,
   categories,
-  ai,
   about,
 }
 
@@ -139,6 +139,35 @@ Future<bool> clearDeviceSecretsAndLogs(
   }
 }
 
+Route<void>? _settingsRoute;
+
+/// Opens the settings, unless they are already open.
+void openSettingsPage(BuildContext context) {
+  if (_settingsRoute?.isActive ?? false) return;
+  final route = MaterialPageRoute<void>(builder: (_) => const SettingsPage());
+  _settingsRoute = route;
+  unawaited(Navigator.of(context).push(route));
+}
+
+/// Whether to say that a new account signed in while an earlier one's logins
+/// are still on this device. The app root shows it once.
+final leftoverDeviceSecretsProvider = StateProvider<bool>((_) => false);
+
+/// Tries a cleanup that failed at logout or reset again, right before a new
+/// account is saved: later it would also delete that account's school login.
+/// Returns false when something is still left; signing in goes on.
+Future<bool> clearLeftoverDeviceSecrets(ProviderContainer container) async {
+  final settings = container.read(settingsRepositoryProvider);
+  if (!settings.deviceSecretCleanupPending || settings.dailyAccount() != null) {
+    return true;
+  }
+  return clearDeviceSecretsAndLogs(
+    settings,
+    container.read(lmsControllerProvider),
+    container.read(databaseProvider).databaseFile,
+  );
+}
+
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key}) : _destination = null;
 
@@ -162,7 +191,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   static const _logoutAccountReserve = Duration(seconds: 3);
   static const _windowsSettingsPersistenceDelay = Duration(milliseconds: 240);
 
-  final _apiKeyController = TextEditingController();
   late final Future<_AppVersionInfo> _appVersionInfo;
   var _syncMessage = '';
   // The sync error shown in _syncMessage; a later successful sync clears it.
@@ -203,7 +231,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _SettingsDestination.appearance ||
         _SettingsDestination.privacy ||
         _SettingsDestination.categories ||
-        _SettingsDestination.ai ||
         _SettingsDestination.about => AnalyticsScreen.settings,
         null => AnalyticsScreen.settings,
       };
@@ -223,7 +250,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     // The saved account is local state, so it is shown before any provider
     // restoration or secure storage lookup finishes or fails.
     _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-    Future.microtask(_loadGeminiApiKey);
     Future.microtask(() async {
       if (!mounted) return;
       // Capture services before the first await: ref is unusable once the
@@ -285,25 +311,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     });
   }
 
-  Future<void> _loadGeminiApiKey() async {
-    if (!mounted) return;
-    final settingsRepository = ref.read(settingsRepositoryProvider);
-    try {
-      final key = await settingsRepository.geminiApiKey();
-      if (mounted) {
-        _apiKeyController.text = key ?? '';
-      }
-    } on Object {
-      // A secure storage failure only leaves the key field empty; reopening
-      // the settings page reads it again. Account state does not depend on it.
-    }
-  }
-
   @override
   void dispose() {
     _driveSyncStatus.removeListener(_clearSyncErrorAfterLaterSuccess);
     _interruptedRemoval.removeListener(_reloadAccount);
-    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -352,6 +363,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settings = defaultTargetPlatform == TargetPlatform.windows
         ? _pendingWindowsSettings ?? storedSettings
         : storedSettings;
+    final unlistedCategories =
+        widget._destination == _SettingsDestination.categories
+        ? ref.watch(unlistedCategoriesProvider).value ?? const []
+        : const <EventCategory>[];
     final analytics = ref.watch(productAnalyticsProvider);
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final account = _dailyAccount;
@@ -374,7 +389,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _SettingsDestination.appearance => context.tr('화면 및 달력'),
       _SettingsDestination.privacy => context.tr('개인정보 및 잠금'),
       _SettingsDestination.categories => context.tr('분류 설정'),
-      _SettingsDestination.ai => context.tr('AI 설정'),
       _SettingsDestination.about => context.tr('앱 정보 및 지원'),
       null => context.tr('설정'),
     };
@@ -570,20 +584,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ),
                       const Divider(height: 1),
                       ListTile(
-                        key: const ValueKey('ai-settings-navigation'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const _SettingsLeadingIcon(
-                          Icons.auto_awesome_outlined,
-                        ),
-                        title: Text(context.tr('AI 설정')),
-                        subtitle: _SettingsDescription(
-                          context.tr('Daily의 AI 기능이 준비됐는지 확인해요.'),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => _openDestination(_SettingsDestination.ai),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
                         key: const ValueKey('about-settings-navigation'),
                         contentPadding: EdgeInsets.zero,
                         leading: const _SettingsLeadingIcon(
@@ -667,10 +667,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const Divider(height: 1),
                       _TimeFormatTile(
                         use24HourTime: settings.use24HourTime,
-                        onChanged: (value) => _saveSetting(
-                          settings.copyWith(use24HourTime: value),
-                          changedFrom: settings,
-                        ),
+                        onChanged: (value) async {
+                          if (!await _saveSetting(
+                            settings.copyWith(use24HourTime: value),
+                            changedFrom: settings,
+                          )) {
+                            return;
+                          }
+                          if (!settings.morningBriefingEnabled) return;
+                          // Scheduled briefings already hold the old times.
+                          final notifications = ref.read(
+                            notificationServiceProvider,
+                          );
+                          await _applyMorningBriefing(
+                            () => notifications.scheduleMorningBriefing(
+                              hour: settings.morningBriefingHour,
+                              minute: settings.morningBriefingMinute,
+                            ),
+                          );
+                        },
                       ),
                       const Divider(height: 1),
                       _AnimatedSettingsSwitchListTile(
@@ -696,14 +711,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           final notifications = ref.read(
                             notificationServiceProvider,
                           );
-                          await _applyMorningBriefing(
-                            () => value
-                                ? notifications.scheduleMorningBriefing(
-                                    hour: updated.morningBriefingHour,
-                                    minute: updated.morningBriefingMinute,
-                                  )
-                                : notifications.cancelMorningBriefing(),
+                          final askForPermission = ref.read(
+                            askForNotificationPermissionProvider,
                           );
+                          await _applyMorningBriefing(() async {
+                            if (!value) {
+                              return notifications.cancelMorningBriefing();
+                            }
+                            await askForPermission();
+                            await notifications.scheduleMorningBriefing(
+                              hour: updated.morningBriefingHour,
+                              minute: updated.morningBriefingMinute,
+                            );
+                          });
                         },
                       ),
                       if (settings.morningBriefingEnabled)
@@ -1138,8 +1158,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인해요. 일정 내용과 계정 정보는 보내지 않아요.',
                                   ),
                                 ),
-                                onChanged: errorReports.setEnabled,
+                                onChanged: (value) => _runSettingChange(() async {
+                                  if (!await errorReports.setEnabled(value)) {
+                                    throw StateError('Opt-out was not saved');
+                                  }
+                                }),
                               ),
+                        ),
+                      ],
+                      if (ref
+                          .watch(calendarWidgetServiceProvider)
+                          .isSupported) ...[
+                        const Divider(height: 1),
+                        _AnimatedSettingsSwitchListTile(
+                          tileKey: const ValueKey('widget-hide-titles-toggle'),
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const _SettingsLeadingIcon(
+                            Icons.visibility_off_outlined,
+                          ),
+                          value: settings.widgetHideTitles,
+                          title: Text(context.tr('위젯에서 제목 숨기기')),
+                          subtitle: _SettingsDescription(
+                            context.tr(
+                              defaultTargetPlatform == TargetPlatform.windows
+                                  ? '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.'
+                                  : '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.',
+                            ),
+                          ),
+                          onChanged: (value) => _runSettingChange(
+                            () => _save(
+                              settings.copyWith(widgetHideTitles: value),
+                              changedFrom: settings,
+                              backup: false,
+                            ),
+                          ),
                         ),
                       ],
                       const Divider(height: 1),
@@ -1152,10 +1204,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         title: Text(context.tr('앱 잠금')),
                         subtitle: _SettingsDescription(
                           settings.appLockEnabled
-                              ? '앱을 열 때 ${settings.appLockMethod.label}으로 확인해요.'
+                              ? context.tr(
+                                  // The Korean particle depends on the name before it.
+                                  settings.appLockMethod == AppLockMethod.system
+                                      ? '앱을 열 때 {method}로 확인해요.'
+                                      : '앱을 열 때 {method}으로 확인해요.',
+                                  args: {
+                                    'method': context.l10n.lockMethodName(
+                                      settings.appLockMethod,
+                                    ),
+                                  },
+                                )
                               : context.tr('앱을 다시 열 때 본인인지 확인해요.'),
                         ),
-                        onChanged: (value) => _runLockChange(
+                        onChanged: (value) => _runSettingChange(
                           () => value
                               ? _enableAppLock(settings)
                               : _disableAppLock(settings),
@@ -1167,7 +1229,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           method: settings.appLockMethod,
                           systemAuthenticationAvailable:
                               _deviceAuthenticationAvailable,
-                          onChanged: (method) => _runLockChange(
+                          onChanged: (method) => _runSettingChange(
                             () => _changeAppLockMethod(settings, method),
                           ),
                         ),
@@ -1190,7 +1252,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
                             ),
                             onChanged: _biometricAuthenticationAvailable
-                                ? (value) => _runLockChange(
+                                ? (value) => _runSettingChange(
                                     () => _changePinBiometricUnlock(
                                       settings,
                                       value,
@@ -1240,6 +1302,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           );
                         },
                       ),
+                      if (unlistedCategories.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        _SettingsDescription(
+                          context.tr(
+                            '분류 목록에는 없지만 일정이 남은 분류예요. 숨기거나 일정을 다른 분류로 옮길 수 있어요.',
+                          ),
+                        ),
+                        for (final category in unlistedCategories)
+                          _CategoryTile(
+                            key: ValueKey('category-${category.id}'),
+                            reorderIndex: null,
+                            category: category,
+                            visible: !settings.hiddenCategoryIds.contains(
+                              category.id,
+                            ),
+                            onVisibilityChanged: (visible) =>
+                                _setCategoryVisible(
+                                  settings,
+                                  category,
+                                  visible,
+                                ),
+                            onEdit: null,
+                            onDelete: () => _deleteCategory(settings, category),
+                          ),
+                      ],
                       const Divider(height: 1),
                       _ResponsiveSettingsControlRow(
                         icon: Icons.sort_outlined,
@@ -1286,57 +1373,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           onPressed: () => _addCategory(settings),
                           icon: const Icon(Icons.add),
                           label: Text(context.tr('분류 추가')),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (widget._destination == _SettingsDestination.ai)
-                  _SettingsSection(
-                    title: 'AI',
-                    children: [
-                      Opacity(
-                        opacity: 0.45,
-                        child: IgnorePointer(
-                          child: Column(
-                            children: [
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const _SettingsLeadingIcon(
-                                  Icons.auto_awesome_outlined,
-                                ),
-                                title: Text(context.tr('AI 기능')),
-                                subtitle: _SettingsDescription(
-                                  context.tr('개발 중이에요.'),
-                                ),
-                              ),
-                              _AnimatedSettingsSwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: const _SettingsLeadingIcon(
-                                  Icons.psychology_outlined,
-                                ),
-                                value: settings.aiEnabled,
-                                title: Text(context.tr('Gemini 사용')),
-                                onChanged: (_) {},
-                              ),
-                              _AnimatedSettingsSwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: const _SettingsLeadingIcon(
-                                  Icons.shield_outlined,
-                                ),
-                                value: settings.blockSensitiveAi,
-                                title: Text(context.tr('민감 문장 AI 차단')),
-                                onChanged: (_) {},
-                              ),
-                              TextField(
-                                controller: _apiKeyController,
-                                obscureText: true,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.key_outlined),
-                                  labelText: context.tr('Gemini API 키'),
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                     ],
@@ -1660,8 +1696,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _appleBusy = true;
       _appleMessage = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final account = await ref.read(appleSignInServiceProvider).signIn();
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      final account = await container.read(appleSignInServiceProvider).signIn();
+      if (account != null && !cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       if (!mounted) {
         return;
       }
@@ -1852,7 +1893,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   /// Runs a settings change from a control. On failure the control shows the
   /// stored value again and the user is told; returns whether it succeeded.
-  Future<bool> _runLockChange(Future<void> Function() change) async {
+  Future<bool> _runSettingChange(Future<void> Function() change) async {
     final windowsSaveRevision = _windowsSettingsSaveRevision;
     try {
       await change();
@@ -1877,7 +1918,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Future<bool> _saveSetting(
     AppSettings settings, {
     required AppSettings changedFrom,
-  }) => _runLockChange(() => _save(settings, changedFrom: changedFrom));
+  }) => _runSettingChange(() => _save(settings, changedFrom: changedFrom));
 
   Future<void> _applyMorningBriefing(Future<void> Function() change) async {
     try {
@@ -1970,7 +2011,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         if (_deviceAuthenticationAvailable) {
           return AppLockPrivacyService().duringConfigurationAuthentication(
             () => BiometricAuthService().authenticate(
-              localizedReason: '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.',
+              localizedReason: context.tr('시스템 잠금 방식으로 Daily 앱 잠금을 켜요.'),
               allowDeviceCredentials: true,
             ),
           );
@@ -2007,7 +2048,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ? Icons.radio_button_checked
                       : Icons.radio_button_off,
                 ),
-                title: Text(method.label),
+                title: Text(context.l10n.lockMethodName(method)),
                 subtitle: Text(_lockMethodDescription(method)),
                 enabled:
                     method != AppLockMethod.system ||
@@ -2037,11 +2078,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ? await AppLockPrivacyService().duringConfigurationAuthentication(
             () => defaultTargetPlatform == TargetPlatform.macOS
                 ? BiometricAuthService().authenticateWithBiometricsOrCompanion(
-                    localizedReason:
-                        'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.',
+                    localizedReason: context.tr(
+                      'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.',
+                    ),
                   )
                 : BiometricAuthService().authenticate(
-                    localizedReason: 'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.',
+                    localizedReason: context.tr(
+                      'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.',
+                    ),
                   ),
           )
         : await _confirmCurrentLockMethod(AppLockMethod.appPin);
@@ -2093,7 +2137,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       case AppLockMethod.system:
         return AppLockPrivacyService().duringConfigurationAuthentication(
           () => BiometricAuthService().authenticate(
-            localizedReason: 'Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.',
+            localizedReason: context.tr('Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.'),
             allowDeviceCredentials: true,
           ),
         );
@@ -2166,14 +2210,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (category == null) {
       return;
     }
-    await _updateLatestSettings(
-      (latest) => latest.copyWith(
-        categories: _normalizeCategories([
-          ...latest.categories.where((item) => item.id != category.id),
-          category,
-        ]),
+    final saved = await _runSettingChange(
+      () => _updateLatestSettings(
+        (latest) => latest.copyWith(
+          categories: _normalizeCategories([
+            ...latest.categories.where((item) => item.id != category.id),
+            category,
+          ]),
+        ),
       ),
     );
+    if (!saved || !mounted) return;
     _queueCategoryBackup();
   }
 
@@ -2201,10 +2248,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       } else {
         hidden.add(category.id);
       }
-      await _save(
+      final saved = await _saveSetting(
         settings.copyWith(hiddenCategoryIds: hidden.toList()),
         changedFrom: settings,
       );
+      if (!saved || !mounted) return;
       await ref.read(calendarWidgetServiceProvider).refresh();
       return;
     }
@@ -2215,7 +2263,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settingsNotifier = ref.read(appSettingsProvider.notifier);
     final backupService = ref.read(googleDriveSyncServiceProvider);
     final widgetService = ref.read(calendarWidgetServiceProvider);
-    await repository.setCategoryHidden(category.id, !visible);
+    final saved = await _runSettingChange(
+      () => repository.setCategoryHidden(category.id, !visible),
+    );
+    if (!saved) return;
     if (settingsNotifier.mounted) settingsNotifier.state = repository.load();
     unawaited(backupService.queueSettingsBackup().catchError((_) {}));
     await widgetService.refresh();
@@ -2312,12 +2363,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ]),
         );
     var found = false;
-    await _updateLatestSettings((latest) {
-      found = latest.categories.any((item) => item.id == category.id);
-      return replace(latest, updatedCategory);
-    });
+    final saved = await _runSettingChange(
+      () => _updateLatestSettings((latest) {
+        found = latest.categories.any((item) => item.id == category.id);
+        return replace(latest, updatedCategory);
+      }),
+    );
     // Deleted while the dialog was open: nothing to rename.
-    if (!found) return;
+    if (!saved || !found || !mounted) return;
     try {
       await ref
           .read(eventCommandServiceProvider)
@@ -2466,7 +2519,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       return;
     }
-    await removeCategory();
+    // The events are done; an empty category can simply be deleted again.
+    await _runSettingChange(removeCategory);
   }
 
   Future<void> _deleteEmptyCategory(EventCategory category) async {
@@ -2501,7 +2555,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (confirmed != true) {
       return;
     }
-    await _categoryRemover(category)();
+    await _runSettingChange(_categoryRemover(category));
   }
 
   /// [replacement] received the events; it also becomes the LMS category
@@ -2578,6 +2632,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final appSettings = ref.read(appSettingsProvider.notifier);
     final authService = ref.read(googleDriveAuthServiceProvider);
     final syncService = ref.read(googleDriveSyncServiceProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
     final attempt = ++_googleDriveConnectAttempt;
     _activeGoogleDriveConnectAttempt = attempt;
     setState(() {
@@ -2592,9 +2647,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (account == null) {
         return;
       }
+      final cleared = await clearLeftoverDeviceSecrets(container);
       await settingsRepository.saveGoogleAccount(
         GoogleAccount(email: account.email, displayName: account.displayName),
       );
+      if (!cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       appSettings.state = settingsRepository.load();
       if (mounted) {
         // The rejected connection was replaced by this login.
@@ -2751,10 +2810,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('Google 연동 해지')),
+        scrollable: true,
         content: Text(
-          context.tr(
-            'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.',
-          ),
+          [
+            context.tr(
+              'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.',
+            ),
+            context.tr(
+              '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.',
+            ),
+          ].join('\n\n'),
         ),
         actions: [
           TextButton(
@@ -2789,9 +2854,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         setState(() {
           _googleDriveAccount = null;
           _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-          _syncMessage = deleteBackup
-              ? 'Google 연동과 Drive 백업을 삭제했어요.'
-              : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.';
+          _syncMessage = [
+            context.tr(
+              deleteBackup
+                  ? 'Google 연동과 Drive 백업을 삭제했어요.'
+                  : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.',
+            ),
+            context.tr(
+              '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.',
+            ),
+          ].join(' ');
         });
       }
     } on Object catch (error, stack) {
@@ -2952,9 +3024,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _appleAccount = null;
           _googleDriveAccount = null;
           _dailyAccount = null;
-          _syncMessage = hasDailyAccount
-              ? 'Daily 계정 탈퇴가 끝났어요.'
-              : '로컬 데이터 초기화가 끝났어요.';
         });
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
@@ -2992,7 +3061,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await sync
           .syncPendingChangesNow(promptIfNecessary: false)
           .timeout(syncBudget);
-      return !await sync.hasPendingChanges();
+      return !await sync.hasPendingChanges() &&
+          !ref
+              .read(settingsRepositoryProvider)
+              .eventTemplates
+              .hasPendingSyncElsewhere;
     } on Object {
       return false;
     }
@@ -3008,7 +3081,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     final text = error.toString();
     final lower = text.toLowerCase();
-    if (lower.contains('socketexception') ||
+    if (isNetworkError(error) ||
+        lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
         lower.contains('network') ||
         lower.contains('timeoutexception')) {
@@ -4266,7 +4340,7 @@ class _AppVersionTile extends StatelessWidget {
       future: versionInfo,
       builder: (context, snapshot) {
         final info = snapshot.data;
-        final version = info?.version ?? '확인 중';
+        final version = info?.version ?? context.tr('확인 중');
         final buildNumber = info?.buildNumber.trim() ?? '';
         final versionLabel = buildNumber.isEmpty
             ? version
@@ -4440,7 +4514,7 @@ class _TimeFormatTile extends StatelessWidget {
     return _ResponsiveSettingsControlRow(
       icon: Icons.access_time_outlined,
       title: context.tr('시간 표시 방식'),
-      description: context.tr('시간 선택 화면의 기본 표시 방식을 정해요.'),
+      description: context.tr('달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.'),
       controlWidth: 116,
       optionCount: 2,
       control: _ThreeWayCapsule<bool>(
@@ -4675,7 +4749,8 @@ class _CategoryTile extends StatelessWidget {
     required this.onDelete,
   });
 
-  final int reorderIndex;
+  /// Null for a category outside the list, which has no order to change.
+  final int? reorderIndex;
   final EventCategory category;
   final bool visible;
   final ValueChanged<bool> onVisibilityChanged;
@@ -4689,21 +4764,24 @@ class _CategoryTile extends StatelessWidget {
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ReorderableDelayedDragStartListener(
-            index: reorderIndex,
-            child: Tooltip(
-              message: context.tr('길게 눌러 순서 변경'),
-              // Let touch long presses start reordering; mouse hover still works.
-              triggerMode: TooltipTriggerMode.manual,
-              child: Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                color: Colors.transparent,
-                child: const Icon(Icons.drag_indicator, size: 20),
+          if (reorderIndex case final index?)
+            ReorderableDelayedDragStartListener(
+              index: index,
+              child: Tooltip(
+                message: context.tr('길게 눌러 순서 변경'),
+                // Let touch long presses start reordering; mouse hover still works.
+                triggerMode: TooltipTriggerMode.manual,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  color: Colors.transparent,
+                  child: const Icon(Icons.drag_indicator, size: 20),
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox(width: 44),
           const SizedBox(width: 2),
           Tooltip(
             message: context.tr('캘린더에 표시'),
@@ -4737,7 +4815,7 @@ class _CategoryTile extends StatelessWidget {
         children: [
           if (onEdit == null && onDelete == null)
             Tooltip(
-              message: '수정 불가',
+              message: context.tr('수정 불가'),
               child: Icon(
                 Icons.lock_outline,
                 color: Theme.of(context).disabledColor,
@@ -4865,7 +4943,7 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
         if (message.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
-            context.tr(message),
+            context.l10n.notice(message),
             style: Theme.of(context).textTheme.labelMedium,
           ),
         ],
@@ -4939,7 +5017,7 @@ class _AppleSignInSettings extends StatelessWidget {
         if (message.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
-            context.tr(message),
+            context.l10n.notice(message),
             style: Theme.of(context).textTheme.labelMedium,
           ),
         ],
@@ -5113,7 +5191,7 @@ class _SyncStatusTile extends StatelessWidget {
       builder: (context, status, _) {
         final lastSyncedAt = status.lastSyncedAt;
         final error = status.error;
-        final phase = context.tr(status.message);
+        final phase = context.l10n.notice(status.message);
         final message = status.totalItems == null
             ? phase
             : '$phase · ${status.completedItems}/${status.totalItems}';
@@ -5125,7 +5203,7 @@ class _SyncStatusTile extends StatelessWidget {
               args: {'time': _formatDateTime(context, lastSyncedAt)},
             ),
           if (message.isNotEmpty) message,
-          if (error != null && error.isNotEmpty) context.tr(error),
+          if (error != null && error.isNotEmpty) context.l10n.notice(error),
         ].join('\n');
         return ListTile(
           contentPadding: EdgeInsets.zero,
@@ -5506,6 +5584,8 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
+      insetPadding: _pinDialogInsets(context),
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
@@ -5644,6 +5724,8 @@ class _PinVerificationDialogState extends State<_PinVerificationDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
+      insetPadding: _pinDialogInsets(context),
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
@@ -5688,6 +5770,16 @@ class _PinVerificationDialogState extends State<_PinVerificationDialog> {
     );
   }
 }
+
+/// Whether a PIN dialog has to save height, as on a phone in landscape. Every
+/// supported phone is taller than this in portrait.
+bool _isShortForPin(BuildContext context) =>
+    MediaQuery.sizeOf(context).height < 500;
+
+EdgeInsets _pinDialogInsets(BuildContext context) => EdgeInsets.symmetric(
+  horizontal: 40,
+  vertical: _isShortForPin(context) ? 8 : 24,
+);
 
 class _PinEntryDots extends StatelessWidget {
   const _PinEntryDots({
@@ -5743,27 +5835,39 @@ class _SecurePinKeypad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
-    return GridView.count(
-      crossAxisCount: 3,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.45,
-      children: [
-        for (final digit in digits)
-          digit.isEmpty
-              ? const SizedBox.shrink()
-              : TextButton(
-                  onPressed: enabled ? () => onDigit(digit) : null,
-                  child: Text(
-                    digit,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+    // Rows keep a 44-pixel touch height when the screen is short.
+    final keyShape = _isShortForPin(context) ? 100 / 44 : 1.45;
+    final keys = [
+      for (final digit in digits)
+        digit.isEmpty
+            ? const SizedBox.shrink()
+            : TextButton(
+                onPressed: enabled ? () => onDigit(digit) : null,
+                child: Text(
+                  digit,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-        IconButton(
-          tooltip: context.tr('한 자리 지우기'),
-          onPressed: enabled ? onBackspace : null,
-          icon: const Icon(Icons.backspace_outlined),
-        ),
+              ),
+      IconButton(
+        tooltip: context.tr('한 자리 지우기'),
+        onPressed: enabled ? onBackspace : null,
+        icon: const Icon(Icons.backspace_outlined),
+      ),
+    ];
+    // Not a GridView: the dialog scrolls, and a nested viewport cannot report
+    // the height the dialog asks for.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var start = 0; start < keys.length; start += 3)
+          Row(
+            children: [
+              for (final key in keys.sublist(start, start + 3))
+                Expanded(
+                  child: AspectRatio(aspectRatio: keyShape, child: key),
+                ),
+            ],
+          ),
       ],
     );
   }

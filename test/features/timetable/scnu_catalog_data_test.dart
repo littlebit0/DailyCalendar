@@ -169,7 +169,9 @@ void main() {
     }
     expect(courses.where((c) => c.scheduleStatus == 'unrecognized'), isEmpty);
     // XH1028-00 0824판 두 행(월1,2수6·월3,4수7)을 모두 모임으로 넣는다.
-    final ksl = courses.singleWhere((c) => c.sourceId == 'scnu-2026-2-XH1028-00');
+    final ksl = courses.singleWhere(
+      (c) => c.sourceId == 'scnu-2026-2-XH1028-00',
+    );
     expect(
       ksl.meetings.where((m) => m.weekday == 1).first.originalEndMinute,
       780,
@@ -357,7 +359,7 @@ void main() {
     LectureMode.video,
   ]) {
     test(
-      'Actual 1338 model classes 49857 dates full Drive JSON roundtrip ${mode.name}',
+      'Actual 1659 model classes 32096 dates full Drive JSON roundtrip ${mode.name}',
       () {
         final values = <String, TimetableSyncValue>{};
         var count = 0;
@@ -365,7 +367,7 @@ void main() {
           final saved = c.toTimetable(id: c.sourceId, mode: mode);
           expect(saved.isValid, true);
           expect(saved.defaultMode, mode);
-          expect(saved.note, c.remarks);
+          expect(saved.note, c.displayRemarks);
           expect(saved.period!.start, DateTime(2026, 9, 1));
           expect(
             saved.period!.end,

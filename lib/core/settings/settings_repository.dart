@@ -4,6 +4,7 @@ import '../../features/imogi/data/imogi_store.dart';
 import '../../features/timetable/data/timetable_store.dart';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -108,11 +109,58 @@ class SettingsRepository {
   static const _notificationIdsKey = 'notificationIds.v2';
   static final _notificationIdTails = Expando<Future<void>>();
 
-  Set<int> retiredLegacyNotificationIds({required bool delivered}) =>
-      (_preferences.getStringList('notificationLegacyRetired.v2.$delivered') ??
-              const [])
-          .map(int.parse)
-          .toSet();
+  /// Tables decoded from [_preferences], shared by every repository over the
+  /// same store. Reminder scheduling looks them up many times per event, so
+  /// each is parsed again only when its stored text changed.
+  static final _decodedTables = Expando<Map<String, (String, Object)>>();
+
+  /// How often a notification table was parsed; tests measure work with it.
+  @visibleForTesting
+  static int debugNotificationTableDecodes = 0;
+
+  T _decodedTable<T extends Object>(
+    String key,
+    T empty,
+    T Function(String raw) decode,
+  ) {
+    final raw = _preferences.getString(key);
+    if (raw == null) return empty;
+    final tables = _decodedTables[_preferences] ??= {};
+    if (tables[key] case (final known, final T table) when known == raw) {
+      // A reload replaces the string object; keep it so the next lookup
+      // compares by identity again.
+      if (!identical(known, raw)) tables[key] = (raw, table);
+      return table;
+    }
+    debugNotificationTableDecodes++;
+    final table = decode(raw);
+    tables[key] = (raw, table);
+    return table;
+  }
+
+  static final _retiredLegacyIds =
+      Expando<Map<bool, ({dynamic raw, Set<int> ids})>>();
+
+  Set<int> retiredLegacyNotificationIds({required bool delivered}) {
+    final key = 'notificationLegacyRetired.v2.$delivered';
+    // getStringList copies the list on every call; compare the stored object.
+    final raw = _preferences.get(key);
+    final cache = _retiredLegacyIds[_preferences] ??= {};
+    final known = cache[delivered];
+    if (known != null) {
+      if (identical(known.raw, raw)) return known.ids;
+      if (raw is List && known.raw is List && listEquals(known.raw, raw)) {
+        cache[delivered] = (raw: raw, ids: known.ids);
+        return known.ids;
+      }
+    }
+    debugNotificationTableDecodes++;
+    final ids = Set<int>.unmodifiable(
+      (_preferences.getStringList(key) ?? const []).map(int.parse),
+    );
+    cache[delivered] = (raw: raw, ids: ids);
+    return ids;
+  }
 
   Future<void> retireLegacyNotificationIds(
     Set<int> ids, {
@@ -125,13 +173,16 @@ class SettingsRepository {
         ...ids,
       };
       final key = 'notificationLegacyRetired.v2.$delivered';
-      final encoded = all.map((id) => '$id').toList()..sort();
+      final encoded = all.map((id) => '$id').toList();
       final success = await _preferences.setStringList(key, encoded);
       await _preferences.reload();
-      if (!success ||
-          jsonEncode(_preferences.getStringList(key)) != jsonEncode(encoded)) {
+      if (!success || !listEquals(_preferences.getStringList(key), encoded)) {
         throw StateError('기존 알림 전환 기록을 저장하지 못했습니다.');
       }
+      (_retiredLegacyIds[_preferences] ??= {})[delivered] = (
+        raw: _preferences.get(key),
+        ids: all,
+      );
     });
     _notificationIdTails[_preferences] = operation.then<void>(
       (_) {},
@@ -140,38 +191,44 @@ class SettingsRepository {
     return operation;
   }
 
-  Map<String, int> _notificationIds() {
-    final raw = _preferences.getString(_notificationIdsKey);
-    final values = raw == null
-        ? <String, int>{}
-        : Map<String, int>.from(jsonDecode(raw) as Map);
-    if (values.values.any((id) => id >= 0 || id < -2147483647) ||
-        values.values.toSet().length != values.length) {
-      throw StateError('알림 식별 기록을 확인할 수 없습니다.');
-    }
-    return values;
-  }
+  _NotificationIds _notificationIds() => _decodedTable(
+    _notificationIdsKey,
+    const _NotificationIds({}, {}),
+    _NotificationIds.decode,
+  );
 
-  int? existingNotificationId(String key) => _notificationIds()[key];
+  int? existingNotificationId(String key) => _notificationIds().all[key];
 
   /// Allocated notification ids whose logical key starts with [prefix].
-  Map<String, int> notificationIdsWithPrefix(String prefix) => {
-    for (final entry in _notificationIds().entries)
-      if (entry.key.startsWith(prefix)) entry.key: entry.value,
-  };
+  Map<String, int> notificationIdsWithPrefix(String prefix) {
+    final ids = _notificationIds();
+    final group = _NotificationIds.groupOf(prefix);
+    final candidates = group == null ? ids.all : ids.groups[group] ?? const {};
+    return {
+      for (final entry in candidates.entries)
+        if (entry.key.startsWith(prefix)) entry.key: entry.value,
+    };
+  }
 
   static const _notificationTargetsKey = 'notificationTargets.v1';
 
   /// Scheduled notification id -> `[occurrence key, fire time ms]`. Widgets
-  /// cancel a completed occurrence's pending reminders with it (#1266).
-  Map<String, List<Object?>> _notificationTargets() {
-    final raw = _preferences.getString(_notificationTargetsKey);
-    if (raw == null) return {};
+  /// cancel a completed occurrence's pending reminders with it (#1266). A third
+  /// value, when present, is how long the entry is kept once it has fired: until
+  /// then [notificationFired] still knows about it, under a key of its own when
+  /// the id was given to a later occurrence.
+  Map<String, List<Object?>> _notificationTargets() => _decodedTable(
+    _notificationTargetsKey,
+    const {},
+    _decodeNotificationTargets,
+  );
+
+  static Map<String, List<Object?>> _decodeNotificationTargets(String raw) {
     try {
       return {
         for (final entry in (jsonDecode(raw) as Map).entries)
           if (entry.value is List &&
-              (entry.value as List).length == 2 &&
+              const [2, 3].contains((entry.value as List).length) &&
               (entry.value as List)[0] is String &&
               (entry.value as List)[1] is int)
             '${entry.key}': List<Object?>.from(entry.value as List),
@@ -194,28 +251,85 @@ class SettingsRepository {
     return result;
   }
 
+  /// Whether a reminder of [target] scheduled for [at] has already fired.
+  /// Known until the time passed as `keepUntil` when it was recorded.
+  bool notificationFired(String target, DateTime at) {
+    final fireAt = at.millisecondsSinceEpoch;
+    return fireAt <= _now().millisecondsSinceEpoch &&
+        _notificationTargets().values.any(
+          (entry) => entry[0] == target && entry[1] == fireAt,
+        );
+  }
+
+  /// Which of [ids] are recorded with a time that has passed.
+  Set<int> passedNotificationIds(Iterable<int> ids) {
+    final targets = _notificationTargets();
+    final now = _now().millisecondsSinceEpoch;
+    return {
+      for (final id in ids)
+        if (targets['$id'] case [_, final int at, ...] when at <= now) id,
+    };
+  }
+
   /// Records which occurrence notification [id] is scheduled for. Writes
   /// only on change and drops entries whose time has passed.
-  Future<void> recordNotificationTarget(int id, String target, DateTime at) {
+  Future<void> recordNotificationTarget(
+    int id,
+    String target,
+    DateTime at, {
+    DateTime? keepUntil,
+  }) => _changeNotificationTargets((targets, now) {
+    final value = <Object?>[
+      target,
+      at.millisecondsSinceEpoch,
+      ?keepUntil?.millisecondsSinceEpoch,
+    ];
+    final previous = targets['$id'];
+    if (previous != null && listEquals(previous, value)) return null;
+    return {
+      for (final MapEntry(:key, value: entry) in targets.entries)
+        if ((entry.last as int) >= now)
+          if (key != '$id')
+            key: entry
+          else if ((entry[1] as int) <= now)
+            '${entry[0]}|${entry[1]}': entry,
+      '$id': value,
+    };
+  });
+
+  /// Drops the records of reminders cancelled before they fired.
+  Future<void> forgetNotificationTargets(Set<int> ids) =>
+      _changeNotificationTargets((targets, _) {
+        final keys = {for (final id in ids) '$id'};
+        if (!targets.keys.any(keys.contains)) return null;
+        return {
+          for (final MapEntry(:key, :value) in targets.entries)
+            if (!keys.contains(key)) key: value,
+        };
+      });
+
+  /// [change] returns the new table, or null to leave it as it is.
+  Future<void> _changeNotificationTargets(
+    Map<String, List<Object?>>? Function(
+      Map<String, List<Object?>> targets,
+      int now,
+    )
+    change,
+  ) {
     final prior = _notificationIdTails[_preferences] ?? Future<void>.value();
     final operation = prior.then((_) async {
-      final targets = _notificationTargets();
-      final value = [target, at.millisecondsSinceEpoch];
-      final previous = targets['$id'];
-      if (previous != null &&
-          previous[0] == value[0] &&
-          previous[1] == value[1]) {
-        return;
-      }
-      final cutoff = DateTime.now().millisecondsSinceEpoch;
-      targets
-        ..removeWhere((_, entry) => (entry[1] as int) < cutoff)
-        ..['$id'] = value;
+      final updated = change(
+        _notificationTargets(),
+        _now().millisecondsSinceEpoch,
+      );
+      if (updated == null) return;
       // Best effort: a missed record only means the app, not the widget,
       // cancels that reminder.
-      await _preferences.setString(
-        _notificationTargetsKey,
-        jsonEncode(targets),
+      final encoded = jsonEncode(updated);
+      await _preferences.setString(_notificationTargetsKey, encoded);
+      (_decodedTables[_preferences] ??= {})[_notificationTargetsKey] = (
+        encoded,
+        updated,
       );
     });
     _notificationIdTails[_preferences] = operation.then<void>(
@@ -228,14 +342,14 @@ class SettingsRepository {
   Future<int> notificationId(String key) {
     final prior = _notificationIdTails[_preferences] ?? Future<void>.value();
     final operation = prior.then((_) async {
-      final ids = _notificationIds();
-      if (ids.containsKey(key)) return ids[key]!;
+      final known = _notificationIds().all;
+      if (known[key] case final id?) return id;
       // Old hashes are nonnegative. The negative range isolates migration and
       // all new logical keys share this one durable allocation table.
-      final next = ids.values.fold<int>(0, (a, b) => a < b ? a : b) - 1;
+      final next = known.values.fold<int>(0, (a, b) => a < b ? a : b) - 1;
       if (next < -2147483647) throw StateError('알림 식별 공간이 부족합니다.');
-      ids[key] = next;
-      final encoded = jsonEncode(ids);
+      final ids = _notificationIds().adding(key, next);
+      final encoded = jsonEncode(ids.all);
       final success = await _preferences.setString(
         _notificationIdsKey,
         encoded,
@@ -244,6 +358,10 @@ class SettingsRepository {
       if (!success || _preferences.getString(_notificationIdsKey) != encoded) {
         throw StateError('알림 식별 기록을 저장하지 못했습니다.');
       }
+      (_decodedTables[_preferences] ??= {})[_notificationIdsKey] = (
+        encoded,
+        ids,
+      );
       return next;
     });
     _notificationIdTails[_preferences] = operation.then<void>(
@@ -297,22 +415,50 @@ class SettingsRepository {
     };
   });
 
-  Future<void> completeEventFollowUpStage(
-    String id,
-    String token,
+  /// Records that the reminders and alarm of event [id] could not be rebuilt,
+  /// keeping whatever an earlier save of it still has to finish.
+  Future<void> stageEventScheduleRetry(String id, List<int> reminders) =>
+      _changeEventFollowUps((entries) {
+        final old = entries[id];
+        List<T> previous<T>(String key) => old is Map
+            ? (old[key] as List? ?? const []).whereType<T>().toList()
+            : <T>[];
+        entries[id] = {
+          'token': const Uuid().v4(),
+          'stages': <String>{
+            ...previous<String>('stages'),
+            'notification',
+            'alarm',
+          }.toList(),
+          'reminders': <int>{
+            ...previous<int>('reminders'),
+            ...reminders,
+          }.toList(),
+        };
+      });
+
+  /// Marks [stage] done for every event id in [tokens], with one write. A
+  /// record staged again since then has another token and keeps its stages.
+  Future<void> completeEventFollowUpStages(
+    Map<String, String> tokens,
     String stage,
   ) => _changeEventFollowUps((entries) {
-    if (entries[id] is Map && entries[id]['token'] == token) {
-      final stages = List<String>.from(entries[id]['stages'] as List);
-      stages.remove(stage);
-      entries[id]['stages'] = stages;
+    for (final MapEntry(key: id, value: token) in tokens.entries) {
+      if (entries[id] is Map && entries[id]['token'] == token) {
+        final stages = List<String>.from(entries[id]['stages'] as List);
+        stages.remove(stage);
+        entries[id]['stages'] = stages;
+      }
     }
   });
 
-  Future<void> acknowledgeEventFollowUp(String id, String token) =>
+  /// Drops the finished records of [tokens] (event id -> token).
+  Future<void> acknowledgeEventFollowUps(Map<String, String> tokens) =>
       _changeEventFollowUps((entries) {
-        if (entries[id] is Map && entries[id]['token'] == token) {
-          entries.remove(id);
+        for (final MapEntry(key: id, value: token) in tokens.entries) {
+          if (entries[id] is Map && entries[id]['token'] == token) {
+            entries.remove(id);
+          }
         }
       });
 
@@ -550,6 +696,7 @@ class SettingsRepository {
   static const _appLockEnabledKey = 'appLockEnabled';
   static const _appLockBiometricsEnabledKey = 'appLockBiometricsEnabled';
   static const _appLockMethodKey = 'appLockMethod';
+  static const _widgetHideTitlesKey = 'widgetHideTitles';
   static const _use24HourTimeKey = 'use24HourTime';
   static const _themeModeKey = 'themeMode';
   static const _monthNavigationModeKey = 'monthNavigationMode';
@@ -560,6 +707,7 @@ class SettingsRepository {
   static const _settingsSyncPendingKey = 'settingsSyncPending';
   static const _settingsSyncRevisionKey = 'settingsSyncRevision';
   static const _settingsSyncDocumentKey = 'settingsSyncDocument.v1';
+  static const _settingsChangeInProgressKey = 'settingsChangeInProgress.v1';
   static const _driveChangeTokenKey = 'driveChangePageToken';
   static const _driveChangeAccountKey = 'driveChangeAccount';
   static const _driveDocumentsBootstrappedKey = 'driveDocumentsBootstrapped';
@@ -570,6 +718,7 @@ class SettingsRepository {
   static const _appleFamilyNameKey = 'appleFamilyName';
   static const _dailyAccountKey = 'dailyAccount';
   static const _geminiKey = 'geminiApiKey';
+  static const _geminiKeyDeletedKey = 'geminiApiKeyDeleted';
   static const _appLockPinHashKey = 'appLockPinHash';
   static const _appLockPinLengthKey = 'appLockPinLength';
 
@@ -624,6 +773,7 @@ class SettingsRepository {
       appLockEnabled: lock.enabled,
       appLockBiometricsEnabled: lock.biometrics,
       appLockMethod: lock.method,
+      widgetHideTitles: _preferences.getBool(_widgetHideTitlesKey) ?? false,
       use24HourTime: _preferences.getBool(_use24HourTimeKey) ?? true,
       themeMode: AppThemeMode.fromName(_preferences.getString(_themeModeKey)),
       monthNavigationMode: MonthNavigationMode.fromName(
@@ -930,6 +1080,22 @@ class SettingsRepository {
     final previous = load();
     final changedAt = _now();
     final previousSyncDocument = settingsSyncDocument();
+    final before = syncSettingsValues(previous);
+    if (markSyncPending &&
+        canonicalSyncJson(before) !=
+            canonicalSyncJson(syncSettingsValues(settings))) {
+      // If the app is closed between the writes below, the next start still
+      // knows what these values were and registers the change (#1506).
+      await _persist(
+        _preferences.setString(
+          _settingsChangeInProgressKey,
+          jsonEncode({
+            'before': before,
+            'changedAt': changedAt.toUtc().toIso8601String(),
+          }),
+        ),
+      );
+    }
     try {
       await _writeSettingsValues(
         settings,
@@ -943,7 +1109,7 @@ class SettingsRepository {
         // Fields written before the failure stay stored, so register them.
         try {
           await _recordSettingsSyncChanges(
-            previous,
+            before,
             previousSyncDocument,
             changedAt,
           );
@@ -955,15 +1121,33 @@ class SettingsRepository {
     }
     if (!markSyncPending) return;
     try {
-      await _recordSettingsSyncChanges(
-        previous,
-        previousSyncDocument,
-        changedAt,
-      );
+      await _recordSettingsSyncChanges(before, previousSyncDocument, changedAt);
     } on Object {
       await _resyncPreferences();
       rethrow;
     }
+  }
+
+  /// Registers the settings that a save stored before the app was closed in
+  /// the middle of it, so they reach the other devices and are not undone by
+  /// them. Call at start, before sync; every later change runs it too.
+  Future<void> recoverInterruptedSettingsChange() =>
+      _enqueueSettingsMutation(() async {});
+
+  Future<void> _finishInterruptedSettingsChange() async {
+    final raw = _preferences.getString(_settingsChangeInProgressKey);
+    if (raw == null) return;
+    final Map<String, Object?> before;
+    final DateTime changedAt;
+    try {
+      final record = jsonDecode(raw) as Map;
+      before = Map<String, Object?>.from(record['before'] as Map);
+      changedAt = DateTime.parse(record['changedAt'] as String);
+    } on Object {
+      await _persist(_preferences.remove(_settingsChangeInProgressKey));
+      return;
+    }
+    await _recordSettingsSyncChanges(before, settingsSyncDocument(), changedAt);
   }
 
   Future<void> _persist(Future<bool> write) async {
@@ -1263,6 +1447,12 @@ class SettingsRepository {
         _preferences.setBool(_calendarDdayOnlyKey, settings.calendarDdayOnly),
       );
     }
+    if (baseline.widgetHideTitles != settings.widgetHideTitles &&
+        previous.widgetHideTitles != settings.widgetHideTitles) {
+      await _persist(
+        _preferences.setBool(_widgetHideTitlesKey, settings.widgetHideTitles),
+      );
+    }
     for (final legacyKey in const [
       'hideSensitiveEvents',
       'hideSensitiveNotifications',
@@ -1339,14 +1529,14 @@ class SettingsRepository {
   }
 
   Future<void> _recordSettingsSyncChanges(
-    AppSettings previous,
+    Map<String, Object?> before,
     SettingsSyncDocument previousSyncDocument,
     DateTime changedAt,
   ) async {
-    if (canonicalSyncJson(syncSettingsValues(previous)) !=
+    if (canonicalSyncJson(before) !=
         canonicalSyncJson(syncSettingsValues(load()))) {
       final document = previousSyncDocument.recordChanges(
-        before: syncSettingsValues(previous),
+        before: before,
         after: syncSettingsValues(load()),
         changedAt: changedAt,
         deviceId: await deviceId(),
@@ -1370,6 +1560,9 @@ class SettingsRepository {
         settingsSyncRevision + 1,
       );
       if (!revisionSaved) throw StateError('Settings revision write failed');
+    }
+    if (_preferences.containsKey(_settingsChangeInProgressKey)) {
+      await _persist(_preferences.remove(_settingsChangeInProgressKey));
     }
   }
 
@@ -1521,38 +1714,6 @@ class SettingsRepository {
     }
     await _persist(_preferences.setBool(_settingsSyncPendingKey, true));
   });
-
-  Future<void> markSettingsSyncedIfRevision(int revision) {
-    return _enqueueSettingsMutation(() async {
-      if (settingsSyncRevision != revision) {
-        return;
-      }
-      await _preferences.setBool(_settingsSyncPendingKey, false);
-    });
-  }
-
-  /// Applies a downloaded settings snapshot only while the local settings
-  /// state observed before the download is still current.
-  ///
-  /// [buildRestoredSettings] runs inside the settings mutation queue so it can
-  /// preserve device-local fields from the latest persisted snapshot.
-  Future<bool> applyRestoredSettingsIfUnchanged({
-    required int expectedRevision,
-    required int expectedMutationGeneration,
-    required AppSettings Function(AppSettings current) buildRestoredSettings,
-  }) {
-    var applied = false;
-    return _enqueueSettingsMutation(() async {
-      if (hasPendingSettingsSync ||
-          settingsSyncRevision != expectedRevision ||
-          settingsMutationGeneration != expectedMutationGeneration) {
-        return;
-      }
-      final restored = buildRestoredSettings(load());
-      await _saveSettings(restored, markSyncPending: false, changedFrom: null);
-      applied = true;
-    }).then((_) => applied);
-  }
 
   String? driveChangePageToken(String accountEmail) {
     final storedAccount = _preferences.getString(_driveChangeAccountKey);
@@ -1708,7 +1869,20 @@ class SettingsRepository {
   }
 
   Future<void> saveGoogleAccount(GoogleAccount account) =>
-      _enqueueSettingsMutation(() => _switchGoogleAccount(account));
+      _enqueueSettingsMutation(() async {
+        await _switchGoogleAccount(account);
+        await adoptSignedOutTemplates();
+      });
+
+  /// Also run on app start, for an app that was already linked and for a
+  /// failure here: the templates then stay in the signed-out bucket.
+  Future<void> adoptSignedOutTemplates() async {
+    try {
+      await eventTemplates.adoptSignedOut();
+    } on Object {
+      // Neither linking nor the start may fail over this.
+    }
+  }
 
   Future<void> deleteGoogleAccount() =>
       _enqueueSettingsMutation(() => _switchGoogleAccount(null));
@@ -1824,6 +1998,24 @@ class SettingsRepository {
     }
   }
 
+  /// Whether the academic details of a Google account that is not linked now
+  /// are kept here; they return with that account.
+  bool get keepsAcademicProfileOfUnlinkedAccount {
+    final raw = _preferences.getString(_academicProfileAccountsKey);
+    if (raw == null) return false;
+    final linked = dailyAccount()?.googleAccount?.email.trim().toLowerCase();
+    try {
+      return (jsonDecode(raw) as Map).entries.any(
+        (entry) =>
+            entry.key != '_unassigned' &&
+            entry.key != linked &&
+            (entry.value as Map)['profile'] != null,
+      );
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> _writeAcademicAccountValue(String key, Object? value) async {
     final saved = switch (value) {
       null => await _preferences.remove(key),
@@ -1843,16 +2035,12 @@ class SettingsRepository {
     await _preferences.remove(_appleFamilyNameKey);
   }
 
-  Future<String?> geminiApiKey() {
-    return _secureStorage.read(key: _geminiKey);
-  }
-
-  Future<void> saveGeminiApiKey(String value) {
-    return _secureStorage.write(key: _geminiKey, value: value.trim());
-  }
-
-  Future<void> deleteGeminiApiKey() {
-    return _deleteSecureStorageKey(_geminiKey);
+  /// Deletes the Gemini API key an earlier version stored for the removed AI
+  /// input (#1344). A failure is tried again at the next start.
+  Future<void> deleteLegacyGeminiApiKey() async {
+    if (_preferences.getBool(_geminiKeyDeletedKey) ?? false) return;
+    await _deleteSecureStorageKey(_geminiKey);
+    await _preferences.setBool(_geminiKeyDeletedKey, true);
   }
 
   Future<void> saveAppLockPin(String pin) async {
@@ -1913,7 +2101,7 @@ class SettingsRepository {
     timetableStore.invalidate();
     imogiStore.invalidate();
     _settingsMutationGeneration += 1;
-    return _enqueueSettingsMutation(_resetAll);
+    return _enqueueSettingsMutation(_resetAll, recover: false);
   }
 
   Future<void> _resetAll() async {
@@ -1962,6 +2150,7 @@ class SettingsRepository {
     await _preferences.remove(_appLockBiometricsEnabledKey);
     await _preferences.remove(_appLockMethodKey);
     await _preferences.remove(_appLockConfigurationKey);
+    await _preferences.remove(_widgetHideTitlesKey);
     await _preferences.remove(_use24HourTimeKey);
     await _preferences.remove(_themeModeKey);
     await _preferences.remove(_monthNavigationModeKey);
@@ -1972,6 +2161,7 @@ class SettingsRepository {
     await _preferences.remove(_settingsSyncPendingKey);
     await _preferences.remove(_settingsSyncRevisionKey);
     await _preferences.remove(_settingsSyncDocumentKey);
+    await _preferences.remove(_settingsChangeInProgressKey);
     await clearDriveChangePageToken();
     await _preferences.remove(_deviceIdKey);
     await _preferences.remove(_eventFollowUpKey);
@@ -1985,12 +2175,22 @@ class SettingsRepository {
       await _preferences.remove(_notificationIdsKey);
     }
     await deleteDailyAccount();
-    await deleteGeminiApiKey();
+    await _deleteSecureStorageKey(_geminiKey);
     await deleteAppLockPin();
   }
 
-  Future<void> _enqueueSettingsMutation(Future<void> Function() mutation) {
-    final operation = _settingsMutationTail.then((_) => mutation());
+  Future<void> _enqueueSettingsMutation(
+    Future<void> Function() mutation, {
+    bool recover = true,
+  }) {
+    final operation = _settingsMutationTail.then((_) {
+      // With nothing to recover the change starts at once, so an account
+      // switch queued behind another change is not delayed past its effects.
+      if (!recover || !_preferences.containsKey(_settingsChangeInProgressKey)) {
+        return mutation();
+      }
+      return _finishInterruptedSettingsChange().then((_) => mutation());
+    });
     _settingsMutationTail = operation.catchError((Object _) {});
     return operation;
   }
@@ -2156,5 +2356,53 @@ class SettingsRepository {
 
   String _hashPin(String pin) {
     return sha256.convert(utf8.encode(pin)).toString();
+  }
+}
+
+/// The durable notification id table, grouped by the event and kind part of
+/// each key (`<event id>:reminder:`, `<event id>:dday:`) so one event's ids are
+/// found without walking every other event's.
+class _NotificationIds {
+  const _NotificationIds(this.all, this.groups);
+
+  factory _NotificationIds.of(Map<String, int> all) {
+    final groups = <String, Map<String, int>>{};
+    for (final MapEntry(:key, :value) in all.entries) {
+      final group = groupOf(key);
+      if (group != null) (groups[group] ??= {})[key] = value;
+    }
+    return _NotificationIds(all, groups);
+  }
+
+  _NotificationIds adding(String key, int id) {
+    final group = groupOf(key);
+    return _NotificationIds(
+      {...all, key: id},
+      group == null
+          ? groups
+          : {
+              ...groups,
+              group: {...?groups[group], key: id},
+            },
+    );
+  }
+
+  factory _NotificationIds.decode(String raw) {
+    final values = Map<String, int>.from(jsonDecode(raw) as Map);
+    if (values.values.any((id) => id >= 0 || id < -2147483647) ||
+        values.values.toSet().length != values.length) {
+      throw StateError('알림 식별 기록을 확인할 수 없습니다.');
+    }
+    return _NotificationIds.of(values);
+  }
+
+  final Map<String, int> all;
+  final Map<String, Map<String, int>> groups;
+
+  static final _kind = RegExp(':(?:reminder|dday):');
+
+  static String? groupOf(String key) {
+    final match = _kind.firstMatch(key);
+    return match == null ? null : key.substring(0, match.end);
   }
 }

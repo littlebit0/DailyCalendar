@@ -269,6 +269,78 @@ void main() {
       (snapshot['todayEvents'] as List).cast<Map>().map((e) => e['eventId']),
       ['shift'],
     );
+    // The Lock Screen widgets read the last day from here (#1421).
+    expect(
+      {
+        for (final event in (snapshot['scheduleEvents'] as List).cast<Map>())
+          event['eventId']: event['displayEndAt'],
+      },
+      {
+        'shift': DateTime(2026, 10, 31).millisecondsSinceEpoch,
+        'party': DateTime(2026, 10, 30).millisecondsSinceEpoch,
+      },
+    );
+  });
+
+  test('the snapshot carries the next month calendar (#1422)', () {
+    final settings = AppSettings(language: AppLanguage.korean);
+    final event = _event(
+      id: 'new-year',
+      title: 'New year',
+      startAt: DateTime(2027, 1, 4, 9),
+    );
+    Map<String, Object?> build(List<CalendarEvent>? next) =>
+        CalendarWidgetSnapshotBuilder.build(
+          now: DateTime(2026, 12, 31, 9),
+          settings: settings,
+          gridStart: DateTime(2026, 11, 29),
+          monthEvents: const [],
+          allEvents: const [],
+          nextMonthEvents: next,
+        );
+    final next = build([event])['nextMonth'] as Map;
+    expect(next['month'], '2027-01');
+    expect(next['monthTitle'], '2027년 1월');
+    final days = (next['monthDays'] as List).cast<Map>();
+    expect(days, hasLength(42));
+    expect(days.first['date'], '2026-12-27');
+    expect(days.where((day) => day['inMonth'] == true), hasLength(31));
+    expect(
+      days.where((day) => day['eventCount'] == 1).single['date'],
+      '2027-01-04',
+    );
+    expect(build(null).containsKey('nextMonth'), isFalse);
+    expect(
+      CalendarWidgetSnapshotBuilder.monthGridStart(
+        DateTime(2027, 1),
+        AppSettings(weekStartsOnMonday: true),
+      ),
+      DateTime(2026, 12, 28),
+    );
+  });
+
+  test('the schedule list leaves holidays out (#1455)', () {
+    final early = _event(
+      id: 'early',
+      title: 'All day',
+      startAt: DateTime(2026, 12, 24),
+    ).copyWith(allDay: true, endAt: DateTime(2026, 12, 26));
+    final holiday = _event(
+      id: 'holiday',
+      title: 'Holiday',
+      startAt: DateTime(2026, 12, 25),
+    ).copyWith(allDay: true, endAt: DateTime(2026, 12, 26), holiday: true);
+    final snapshot = CalendarWidgetSnapshotBuilder.build(
+      now: DateTime(2026, 12, 25, 9),
+      settings: AppSettings(language: AppLanguage.korean),
+      gridStart: DateTime(2026, 11, 29),
+      monthEvents: [early, holiday],
+      allEvents: const [],
+    );
+    expect(
+      (snapshot['scheduleEvents'] as List).cast<Map>().map((e) => e['id']),
+      ['early'],
+    );
   });
 
   test(
@@ -434,6 +506,10 @@ void main() {
       );
       await settings.saveGoogleAccount(
         const GoogleAccount(email: 'student@example.com'),
+      );
+      // Only the event counts here; 26 September 2026 is also a holiday.
+      await settings.save(
+        settings.load().copyWith(calendarShowHolidays: false),
       );
       var visible = true;
       DateTime? verified = now.subtract(const Duration(minutes: 1));

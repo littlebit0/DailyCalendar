@@ -1,0 +1,147 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:daily/features/timetable/data/university_catalog.dart';
+import 'package:daily/features/timetable/domain/timetable.dart';
+import 'package:daily/features/timetable/domain/university_course.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Words only the people converting the data used.
+final _conversionNotes = RegExp(
+  '예약 ?계획|사용자 ?수업 ?방식|사용자 ?결정|별도 원문 큐|근거 없음은 반증|이어 계산'
+  '|미생성|override|partialCoverage|예약0'
+  r'|내부 식별자|예약 블록|교시 시각:|기존 검증 기준|실제 등교|\{"\w+":',
+);
+
+Map<String, dynamic> _course(Map<String, dynamic> extra) => {
+  'sourceId': 'sample/1',
+  'campus': '본교',
+  'academicYear': 2026,
+  'semester': '2',
+  'courseCode': 'A1',
+  'courseName': '표본',
+  'section': '1',
+  'professor': '',
+  'credits': 3,
+  'departmentCredits': <String, num>{},
+  'departments': ['표본학과'],
+  'schedules': <Map<String, dynamic>>[],
+  'scheduleStatus': 'unscheduled',
+  ...extra,
+};
+
+void main() {
+  test('conversion notes stay out of the details and the class memo', () {
+    final course = UniversityCourse.fromJson(
+      _course({
+        'remarks': '2026-11-23 사용자 결정: 확정\n원문 비고: 공대분반',
+        'appRemarks': {'remarks': '원문 비고: 공대분반'},
+      }),
+    );
+
+    expect(course.remarks, contains('사용자 결정'));
+    expect(course.displayRemarks, '원문 비고: 공대분반');
+    expect(
+      course.toTimetable(id: 'a', mode: LectureMode.inPerson).note,
+      '원문 비고: 공대분반',
+    );
+  });
+
+  test('a course whose remark held only notes shows no remark', () {
+    final course = UniversityCourse.fromJson(
+      _course({
+        'departmentRemarks': {'표본학과': '주간 예약 계획입니다.'},
+        'appRemarks': {
+          'departmentRemarks': {'표본학과': ''},
+        },
+      }),
+    );
+
+    expect(course.displayRemarks, isEmpty);
+  });
+
+  test('a course without separated remarks shows the school text as is', () {
+    final course = UniversityCourse.fromJson(
+      _course({'remarks': '  1학년만\n수강 '}),
+    );
+
+    expect(course.displayRemarks, '  1학년만\n수강 ');
+  });
+
+  test('no school shows conversion notes in course remarks', () {
+    final files =
+        Directory('assets/timetable')
+            .listSync()
+            .whereType<File>()
+            .where((file) => file.path.endsWith('-2026-2.json'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    expect(files, isNotEmpty);
+
+    final problems = <String>[];
+    for (final file in files) {
+      final dataset = UniversityDataset.fromJson(
+        Map<String, dynamic>.from(jsonDecode(file.readAsStringSync()) as Map),
+      );
+      for (final course in dataset.courses) {
+        final note = _conversionNotes.firstMatch(course.displayRemarks);
+        if (note != null) problems.add('${course.sourceId}: ${note[0]}');
+      }
+    }
+
+    expect(problems, isEmpty, reason: problems.take(20).join('\n'));
+  });
+
+  test('remarks published by the school survive the separation', () {
+    String plain(String text) => text.replaceAll(RegExp(r'\s'), '');
+    var checked = 0;
+    final missing = <String>[];
+    // Schools whose own remark is also stored in a separate field.
+    for (final (file, field) in [
+      ('dongguk-seoul', '비고'),
+      ('dongguk-ilsan', '비고'),
+      ('daegu-main', '비고'),
+      ('yonsei-sinchon', 'atntnMattrDesc'),
+      ('yonsei-international', 'atntnMattrDesc'),
+      ('yonsei-mirae', 'atntnMattrDesc'),
+    ]) {
+      final data = jsonDecode(
+        File('assets/timetable/$file-2026-2.json').readAsStringSync(),
+      );
+      final dataset = UniversityDataset.fromJson(data as Map<String, dynamic>);
+      final rows = data['courses'] as List;
+      for (final (index, course) in dataset.courses.indexed) {
+        final row = rows[index] as Map<String, dynamic>;
+        for (final text in _values(row, field)) {
+          final remark = plain(text);
+          if (remark.isEmpty || !plain(course.remarks).contains(remark)) {
+            continue;
+          }
+          checked++;
+          if (!plain(course.displayRemarks).contains(remark)) {
+            missing.add('${course.sourceId}: $text');
+          }
+        }
+      }
+    }
+
+    expect(checked, greaterThan(1000));
+    expect(missing, isEmpty, reason: missing.take(20).join('\n'));
+  });
+}
+
+Iterable<String> _values(Object? node, String field) sync* {
+  if (node is Map) {
+    for (final entry in node.entries) {
+      if (entry.key == field && entry.value is String) {
+        yield entry.value as String;
+      } else {
+        yield* _values(entry.value, field);
+      }
+    }
+  } else if (node is List) {
+    for (final item in node) {
+      yield* _values(item, field);
+    }
+  }
+}

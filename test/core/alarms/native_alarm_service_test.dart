@@ -93,6 +93,52 @@ void main() {
     }
   }
 
+  test('without only the full-screen permission an edit still reaches the '
+      'native side, and the state still asks for permission', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final calls = <MethodCall>[];
+    var hasAlarm = true;
+    var replaced = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return switch (call.method) {
+            'authorizationState' => 'fullScreenOff',
+            'schedule' || 'reconcile' => hasAlarm,
+            _ => null,
+          };
+        });
+    final service = NativeAlarmService(
+      channel: channel,
+      onAlarmScheduled: (_) async => replaced++,
+    );
+    final event = _event(
+      startAt: DateTime.now().add(const Duration(hours: 2)),
+      alarmEnabled: true,
+    );
+
+    await service.scheduleEventAlarm(event);
+    await service.reconcileEventAlarm(event);
+    expect(
+      [for (final call in calls) call.method],
+      ['authorizationState', 'schedule', 'authorizationState', 'reconcile'],
+    );
+    expect(replaced, 2);
+
+    // Native refuses an event without an alarm; its reminder stays.
+    hasAlarm = false;
+    await service.scheduleEventAlarm(event);
+    expect(replaced, 2);
+    expect(
+      await service.authorizationState(),
+      AlarmAuthorizationState.notDetermined,
+    );
+
+    calls.clear();
+    await service.scheduleEventAlarm(event.copyWith(alarmEnabled: false));
+    expect(calls.single.method, 'cancel');
+  });
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     group('$platform', () {
       setUp(() => debugDefaultTargetPlatformOverride = platform);

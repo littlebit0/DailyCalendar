@@ -51,13 +51,31 @@ void main() {
     expect(await repository.verifyAppLockPin('4321'), isTrue);
   });
 
+  test('the Gemini API key of an earlier version is deleted once', () async {
+    storage.values['geminiApiKey'] = 'old';
+    storage.failure = PlatformException(code: 'Exception encountered');
+    await expectLater(
+      repository.deleteLegacyGeminiApiKey(),
+      throwsA(isA<PlatformException>()),
+    );
+
+    // Still there, so the next start tries again.
+    storage.failure = null;
+    await repository.deleteLegacyGeminiApiKey();
+    expect(storage.values, isNot(contains('geminiApiKey')));
+
+    storage.log.clear();
+    await repository.deleteLegacyGeminiApiKey();
+    expect(storage.log, isEmpty);
+  });
+
   test('a readable store keeps its other values', () async {
     storage.values['geminiApiKey'] = 'kept';
 
     await repository.replaceUnreadableAppLockPin('4321');
 
     expect(storage.log, isNot(contains('deleteAll')));
-    expect(await repository.geminiApiKey(), 'kept');
+    expect(storage.values['geminiApiKey'], 'kept');
     expect(await repository.hasAppLockPin(), isTrue);
   });
 
@@ -136,6 +154,21 @@ class _ScriptedStorage extends FlutterSecureStorage {
     log.add('read');
     if (failure != null) throw failure!;
     return values[key];
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    log.add('delete');
+    if (failure != null) throw failure!;
+    values.remove(key);
   }
 
   @override

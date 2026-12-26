@@ -7,10 +7,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/time/calendar_clock.dart';
@@ -25,16 +25,15 @@ import '../../../core/calendar/calendar_event_ordering.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/calendar_period_label.dart';
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/localization/app_localizations.dart';
-import '../../../core/siri/signal_voice_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
 import '../../../core/widgets/smooth_mouse_wheel_scroll_controller.dart';
 import '../../../core/widgets/reorder_slide.dart';
 import '../../../core/theme/calendar_date_color.dart';
-import '../../chat/presentation/chat_input_bar.dart';
 import '../../events/application/event_command_service.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
@@ -44,6 +43,7 @@ import '../../events/presentation/event_details_panel.dart';
 import '../../events/presentation/day_sheet_scroll_physics.dart';
 import '../../events/presentation/day_sheet_drag_release.dart';
 import '../../events/presentation/event_editor_dialog.dart';
+import '../../events/presentation/event_save_failure.dart';
 import '../../events/presentation/event_template_actions.dart';
 import '../../settings/presentation/settings_page.dart';
 import '../../events/data/recurrence_expander.dart';
@@ -56,7 +56,7 @@ import '../../timetable/presentation/timetable_page.dart';
 import '../../settings/presentation/academic_profile_page.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
 
-enum _BottomCenterAction { quickAccess, calendar, ai, timetable, imogi }
+enum _BottomCenterAction { quickAccess, calendar, timetable, imogi }
 
 enum _BottomNavigationItem { quickAccess, week, month, day, timetable, imogi }
 
@@ -121,12 +121,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   final _bottomBarKey = GlobalKey();
-  final _daySheetSurfaceKey = GlobalKey();
+
+  /// The open day sheet's own key; a sheet that is still closing keeps its old
+  /// one.
+  var _daySheetSurfaceKey = GlobalKey();
   final _calendarDragSurfaceKey = GlobalKey();
   final _eventSidebarSurfaceKey = GlobalKey();
-  final _daySheetScrollController = DraggableScrollableController();
   final _daySheetRevealsCalendar = ValueNotifier(false);
-  final _aiOpen = ValueNotifier(false);
   final _bottomBarUiState = ValueNotifier(const _BottomBarUiState());
   Timer? _searchDebounce;
   StreamSubscription<void>? _widgetLaunchSubscription;
@@ -181,9 +182,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _eventDragEdgeTimer?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
-    _daySheetScrollController.dispose();
     _daySheetRevealsCalendar.dispose();
-    _aiOpen.dispose();
     _bottomBarUiState.dispose();
     super.dispose();
   }
@@ -221,10 +220,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         (_usesDesktopCalendarLayout(platform) ||
             usableSize.height >= dailyCalendarDetailsMinHeight);
     final wide = showWideDetails;
-    final inlineAi =
-        (platform == TargetPlatform.iOS ||
-            platform == TargetPlatform.android) &&
-        settings.monthNavigationMode == MonthNavigationMode.horizontal;
     final showScheduleDaySidebar =
         ((platform == TargetPlatform.macOS || platform == TargetPlatform.linux)
             ? usableSize.width >= dailyCalendarWideMinWidth
@@ -511,48 +506,39 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                       ],
                     ),
                   ),
-                  if (inlineAi) _buildInlineAiPanel(),
                   if (!desktop)
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _aiOpen,
-                      builder: (context, aiOpen, _) {
-                        return ValueListenableBuilder<_BottomBarUiState>(
-                          valueListenable: _bottomBarUiState,
-                          builder: (context, bottomState, _) {
-                            return _CalendarBottomBar(
-                              key: _bottomBarKey,
-                              viewMode: viewMode,
-                              calendarActive:
-                                  !_quickAccessSelected &&
-                                  !_timetableSelected &&
-                                  !_imogiSelected,
-                              activeAction: _imogiSelected
-                                  ? _BottomCenterAction.imogi
-                                  : _timetableSelected
-                                  ? _BottomCenterAction.timetable
-                                  : aiOpen
-                                  ? _BottomCenterAction.ai
-                                  : _quickAccessSelected
-                                  ? _BottomCenterAction.quickAccess
-                                  : _BottomCenterAction.calendar,
-                              selectedAction: bottomState.selectedAction,
-                              calendarViewControlSelected:
-                                  bottomState.calendarViewControlSelected,
-                              onCalendarViewInteractionStarted:
-                                  _markCalendarViewControlSelected,
-                              onCalendarViewSelected: (mode) {
-                                _selectCalendarView(mode, fromBottomBar: true);
-                                _markCalendarViewControlSelected();
-                              },
-                              onCenterActionSelected: _selectBottomAction,
-                            );
+                    ValueListenableBuilder<_BottomBarUiState>(
+                      valueListenable: _bottomBarUiState,
+                      builder: (context, bottomState, _) {
+                        return _CalendarBottomBar(
+                          key: _bottomBarKey,
+                          viewMode: viewMode,
+                          calendarActive:
+                              !_quickAccessSelected &&
+                              !_timetableSelected &&
+                              !_imogiSelected,
+                          activeAction: _imogiSelected
+                              ? _BottomCenterAction.imogi
+                              : _timetableSelected
+                              ? _BottomCenterAction.timetable
+                              : _quickAccessSelected
+                              ? _BottomCenterAction.quickAccess
+                              : _BottomCenterAction.calendar,
+                          selectedAction: bottomState.selectedAction,
+                          calendarViewControlSelected:
+                              bottomState.calendarViewControlSelected,
+                          onCalendarViewInteractionStarted:
+                              _markCalendarViewControlSelected,
+                          onCalendarViewSelected: (mode) {
+                            _selectCalendarView(mode, fromBottomBar: true);
+                            _markCalendarViewControlSelected();
                           },
+                          onCenterActionSelected: _selectBottomAction,
                         );
                       },
                     ),
                 ],
               ),
-              _buildAiOverlay(context, desktop: desktop, inline: inlineAi),
               if (_daySheetOpen && !_eventDragActive)
                 Positioned.fill(
                   child: GestureDetector(
@@ -566,20 +552,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         ),
       ),
     );
-    // The search and AI panels are state, not routes: without this the system
-    // back button pops the root route and leaves the app (#965).
-    return ValueListenableBuilder<bool>(
-      valueListenable: _aiOpen,
-      builder: (context, aiOpen, child) => PopScope(
-        canPop: !_searchOpen && !aiOpen,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) {
-            _closeSearch();
-            _closeAiPanel();
-          }
-        },
-        child: child!,
-      ),
+    // The search panel is state, not a route: without this the system back
+    // button pops the root route and leaves the app (#965).
+    return PopScope(
+      canPop: !_searchOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeSearch();
+      },
       child: page,
     );
   }
@@ -601,9 +580,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
 
   void _toggleSearch() {
     final opening = !_searchOpen;
-    if (opening) {
-      _closeAiPanel();
-    }
     setState(() {
       _searchOpen = opening;
     });
@@ -659,7 +635,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
 
   void _setEventDragVisualActive(bool value) {
     if (!mounted) return;
-    if (!value) {
+    // A slow save can end while the next event is being dragged.
+    if (!value && activeCalendarEventDrag.value == null) {
       activeCalendarEventDragFeedbackSpec.value =
           const CalendarEventDragFeedbackSpec.source();
     }
@@ -680,6 +657,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       return;
     }
     final position = renderObject.globalToLocal(globalPosition);
+    // The event sidebar covers the page's right edge, so the calendar's own
+    // edges turn the period.
+    final surface = _calendarDragSurfaceKey.currentContext?.findRenderObject();
+    final calendar = surface is RenderBox && surface.hasSize
+        ? surface.localToGlobal(Offset.zero, ancestor: renderObject) &
+              surface.size
+        : Offset.zero & renderObject.size;
     final viewMode = ref.read(calendarViewModeProvider);
     final settings = ref.read(appSettingsProvider);
     final vertical =
@@ -694,9 +678,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
               : position.dy >= renderObject.size.height - threshold
               ? 1
               : null
-        : position.dx <= threshold
+        : position.dx <= calendar.left + threshold
         ? -1
-        : position.dx >= renderObject.size.width - threshold
+        : position.dx >= calendar.right - threshold
         ? 1
         : null;
     _setEventDragEdgeDirection(direction);
@@ -745,7 +729,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       _setActiveDragFeedbackSpec(const CalendarEventDragFeedbackSpec.source());
       return;
     }
-    _handleEventDragGlobalPosition(globalPosition);
 
     final sidebarRenderObject = _eventSidebarSurfaceKey.currentContext
         ?.findRenderObject();
@@ -754,6 +737,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
           sidebarRenderObject.localToGlobal(Offset.zero) &
           sidebarRenderObject.size;
       if (sidebarBounds.contains(globalPosition)) {
+        // Reordering the list must not turn the calendar beside it.
+        _cancelEventDragEdgeNavigation();
         final event = activeCalendarEventDrag.value?.event;
         _setActiveDragFeedbackSpec(
           CalendarEventDragFeedbackSpec.target(
@@ -768,6 +753,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         return;
       }
     }
+    _handleEventDragGlobalPosition(globalPosition);
 
     final renderObject = _calendarDragSurfaceKey.currentContext
         ?.findRenderObject();
@@ -964,14 +950,24 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                 .read(visibleEventRepositoryProvider)
                 .search(query)
                 .then<List<CalendarEvent>?>(
-                  (events) => events
-                      .where(ref.read(lmsControllerProvider).isEventVisible)
-                      .toList(),
+                  (events) => _searchResultsByDate(
+                    events.where(
+                      ref.read(lmsControllerProvider).isEventVisible,
+                    ),
+                  ),
                   // Handled here so a failure is shown instead of reported as an
                   // unhandled error; the panel offers a retry.
                   onError: (Object _) => null,
                 );
     });
+  }
+
+  /// A series is listed, sorted and opened at its next occurrence.
+  List<CalendarEvent> _searchResultsByDate(Iterable<CalendarEvent> events) {
+    final expander = RecurrenceExpander();
+    final now = DateTime.now();
+    return [for (final event in events) expander.atNextOccurrence(event, now)]
+      ..sort((a, b) => b.startAt.compareTo(a.startAt));
   }
 
   void _selectSearchResult(CalendarEvent event) {
@@ -1008,33 +1004,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     }
     if (!fromBottomBar) {
       _clearBottomAction();
-    }
-  }
-
-  void _toggleAiPanel() {
-    _toggleInlineAiPanel();
-  }
-
-  void _toggleInlineAiPanel() {
-    _closeSearch();
-    final opening = !_aiOpen.value;
-    if (_quickAccessSelected) {
-      setState(() => _quickAccessSelected = false);
-    }
-    _aiOpen.value = opening;
-    _bottomBarUiState.value = _BottomBarUiState(
-      selectedAction: opening ? _BottomCenterAction.ai : null,
-    );
-  }
-
-  void _closeAiPanel() {
-    if (!_aiOpen.value) {
-      return;
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    _aiOpen.value = false;
-    if (_bottomBarUiState.value.selectedAction == _BottomCenterAction.ai) {
-      _bottomBarUiState.value = const _BottomBarUiState();
     }
   }
 
@@ -1089,7 +1058,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case _BottomCenterAction.imogi:
         _closeSearch();
         _dismissDaySheet();
-        _aiOpen.value = false;
         _markBottomAction(action);
         setState(() {
           _imogiSelected = true;
@@ -1098,7 +1066,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case _BottomCenterAction.timetable:
         _closeSearch();
         _dismissDaySheet();
-        _aiOpen.value = false;
         _markBottomAction(action);
         setState(() {
           _timetableSelected = true;
@@ -1107,7 +1074,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case _BottomCenterAction.quickAccess:
         _markBottomAction(action);
         _closeSearch();
-        _aiOpen.value = false;
         if (mounted && !_quickAccessSelected) {
           setState(() => _quickAccessSelected = true);
         }
@@ -1120,39 +1086,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         _recordAnalytics(AnalyticsRecord.screenView(AnalyticsScreen.quickView));
       case _BottomCenterAction.calendar:
         _markBottomAction(action);
-        _aiOpen.value = false;
         if (_quickAccessSelected && mounted) {
           setState(() => _quickAccessSelected = false);
         }
-      case _BottomCenterAction.ai:
-        _toggleAiPanel();
     }
-  }
-
-  Widget _buildInlineAiPanel() {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _aiOpen,
-      builder: (context, aiOpen, _) => AnimatedSize(
-        key: const ValueKey('inline-ai-layout-panel'),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.bottomCenter,
-        child: aiOpen
-            ? _assistantInput(const ValueKey('inline-ai-input'))
-            : const SizedBox(width: double.infinity, height: 0),
-      ),
-    );
-  }
-
-  Widget _assistantInput(Key key) {
-    if (Theme.of(context).platform == TargetPlatform.android) {
-      return ChatInputBar(
-        key: key,
-        onClose: _closeAiPanel,
-        includeBottomSafeArea: false,
-      );
-    }
-    return _SignalVoicePanel(key: key, onClose: _closeAiPanel);
   }
 
   AnalyticsCalendarView _analyticsCalendarView(CalendarViewMode viewMode) {
@@ -1166,51 +1103,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   void _recordAnalytics(AnalyticsRecord record) {
     unawaited(
       ref.read(productAnalyticsProvider).record(record).catchError((_) {}),
-    );
-  }
-
-  Widget _buildAiOverlay(
-    BuildContext context, {
-    required bool desktop,
-    required bool inline,
-  }) {
-    if (inline) {
-      return const SizedBox.shrink();
-    }
-    final bottomInset = desktop
-        ? 0.0
-        : 62.0 + math.max(MediaQuery.paddingOf(context).bottom, 6.0);
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: bottomInset,
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _aiOpen,
-        builder: (context, aiOpen, _) {
-          return IgnorePointer(
-            key: const ValueKey('inline-ai-panel-pointer'),
-            ignoring: !aiOpen,
-            child: ExcludeSemantics(
-              excluding: !aiOpen,
-              child: AnimatedOpacity(
-                key: const ValueKey('inline-ai-panel-opacity'),
-                duration: const Duration(milliseconds: 150),
-                curve: Curves.easeOut,
-                opacity: aiOpen ? 1 : 0,
-                child: AnimatedSlide(
-                  key: const ValueKey('inline-ai-panel'),
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  offset: aiOpen ? Offset.zero : const Offset(0, 1.15),
-                  child: aiOpen
-                      ? _assistantInput(const ValueKey('overlay-ai-input'))
-                      : const SizedBox.shrink(),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
     );
   }
 
@@ -1525,12 +1417,18 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     // The sheet owns its displayed date so swipes can move it without
     // reopening, while drag edge navigation only moves the background range.
     final sheetDate = ValueNotifier(date);
+    // The previous sheet stays attached to its own while it animates away.
+    final sizeController = DraggableScrollableController();
+    final surfaceKey = _daySheetSurfaceKey = GlobalKey();
     final platform = Theme.of(context).platform;
     final dragDismiss =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final controller = scaffold.showBottomSheet(
-      (_) => SafeArea(
-        top: false,
+      (_) => _DaySheetScope(
+        onDispose: () {
+          sizeController.dispose();
+          sheetDate.dispose();
+        },
         child: ValueListenableBuilder<bool>(
           valueListenable: _daySheetRevealsCalendar,
           builder: (context, revealed, child) => IgnorePointer(
@@ -1548,8 +1446,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                       factor +
                       (1 - factor) *
                           (_daySheetReturnHandleHeight /
-                                  (_daySheetScrollController.isAttached
-                                      ? _daySheetScrollController.pixels
+                                  (sizeController.isAttached
+                                      ? sizeController.pixels
                                       : _daySheetReturnHandleHeight))
                               .clamp(0.0, 1.0),
                   child: child,
@@ -1558,11 +1456,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
             ),
           ),
           child: DaySheetDragDismissListener(
-            controller: _daySheetScrollController,
+            controller: sizeController,
             smallestStage: 0.4,
             isSuspended: () => !dragDismiss || _eventDragActive,
             child: DraggableScrollableSheet(
-              controller: _daySheetScrollController,
+              controller: sizeController,
               expand: false,
               initialChildSize: 0.68,
               // Touch platforms close by dragging below the smallest stage.
@@ -1577,7 +1475,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                   enabled: () => !_eventDragActive,
                   onDayDelta: (delta) => _shiftDaySheetDate(sheetDate, delta),
                   child: EventDetailsPanel(
-                    key: _daySheetSurfaceKey,
+                    key: surfaceKey,
                     date: shownDate,
                     // Opening events belong to the opening date only; other dates
                     // wait for their own live query instead of showing stale items.
@@ -1588,8 +1486,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     scrollController: scrollController,
                     scrollPhysics: DaySheetScrollPhysics(
                       isCollapsed: () =>
-                          _daySheetScrollController.isAttached &&
-                          _daySheetScrollController.size <= 0.4001,
+                          sizeController.isAttached &&
+                          sizeController.size <= 0.4001,
                     ),
                     onEventDropped: (drag, targetDate, targetIndex) =>
                         _handleCalendarEventDrop(
@@ -1625,7 +1523,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       _daySheetRevealsCalendar.value = false;
     });
     await controller.closed;
-    sheetDate.dispose();
     if (mounted && identical(_daySheetController, controller)) {
       setState(() {
         _daySheetController = null;
@@ -1675,6 +1572,30 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         );
     }
   }
+}
+
+/// Owns what one day sheet uses until it has animated away, which is later than
+/// [PersistentBottomSheetController.closed].
+class _DaySheetScope extends StatefulWidget {
+  const _DaySheetScope({required this.onDispose, required this.child});
+
+  final VoidCallback onDispose;
+  final Widget child;
+
+  @override
+  State<_DaySheetScope> createState() => _DaySheetScopeState();
+}
+
+class _DaySheetScopeState extends State<_DaySheetScope> {
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SafeArea(top: false, child: widget.child);
 }
 
 /// Moves the day schedule sheet one day per horizontal swipe: left swipe goes
@@ -2261,433 +2182,6 @@ class _SizeReporterRenderObject extends RenderProxyBox {
   }
 }
 
-enum _SignalVoiceState {
-  listening,
-  processing,
-  awaitingConfirmation,
-  completed,
-  failed,
-}
-
-class _SignalVoicePanel extends ConsumerStatefulWidget {
-  const _SignalVoicePanel({super.key, required this.onClose});
-
-  final VoidCallback onClose;
-
-  @override
-  ConsumerState<_SignalVoicePanel> createState() => _SignalVoicePanelState();
-}
-
-class _SignalVoicePanelState extends ConsumerState<_SignalVoicePanel>
-    with WidgetsBindingObserver {
-  final _voice = SignalVoiceService.instance;
-  final _textController = TextEditingController();
-  final _textFocusNode = FocusNode();
-  _SignalVoiceState _state = _SignalVoiceState.listening;
-  String _transcript = '';
-  String _response = '';
-  String _conversation = '';
-  String _pendingCommand = '';
-  bool _closing = false;
-  bool _nativeListening = false;
-  bool _listeningPending = false;
-  int _listenGeneration = 0;
-  bool _showTextInput = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _voice.setHandlers(
-      onTranscriptChanged: (transcript) {
-        if (mounted) setState(() => _transcript = transcript);
-      },
-      onListeningStarted: () {
-        if (mounted) setState(() => _nativeListening = true);
-      },
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _listen());
-  }
-
-  @override
-  void dispose() {
-    _closing = true;
-    _listenGeneration++;
-    WidgetsBinding.instance.removeObserver(this);
-    _voice.setHandlers();
-    _voice.cancelListening().catchError((_) {});
-    _textController.dispose();
-    _textFocusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_listeningPending || _closing) return;
-    if ((state == AppLifecycleState.inactive && _nativeListening) ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      _nativeListening = false;
-      _listeningPending = false;
-      _listenGeneration++;
-      unawaited(_voice.cancelListening().catchError((_) {}));
-      if (mounted) {
-        setState(() {
-          _response = context.tr('음성 듣기가 멈췄어요.');
-          _state = _SignalVoiceState.failed;
-        });
-      }
-    }
-  }
-
-  Future<void> _listen() async {
-    if (!mounted || _listeningPending) return;
-    final generation = ++_listenGeneration;
-    _listeningPending = true;
-    setState(() {
-      _state = _SignalVoiceState.listening;
-      _transcript = '';
-      _response = '';
-      _pendingCommand = '';
-      _showTextInput = false;
-    });
-    try {
-      final spoken = await _voice.startListening();
-      if (!mounted || _closing || generation != _listenGeneration) return;
-      _nativeListening = false;
-      await _acceptCommand(spoken);
-    } on PlatformException catch (error) {
-      if (generation != _listenGeneration) return;
-      _nativeListening = false;
-      if (!mounted || _closing || error.code == 'listening_cancelled') return;
-      _showPlatformError(error);
-    } catch (_) {
-      if (generation != _listenGeneration) return;
-      _nativeListening = false;
-      if (!mounted || _closing || generation != _listenGeneration) return;
-      setState(() {
-        _response = context.tr('음성 명령을 처리하지 못했어요.');
-        _state = _SignalVoiceState.failed;
-      });
-    } finally {
-      if (generation == _listenGeneration) _listeningPending = false;
-    }
-  }
-
-  Future<void> _acceptCommand(String spoken) async {
-    final command = [
-      _conversation,
-      spoken.trim(),
-    ].where((part) => part.isNotEmpty).join(' ');
-    if (command.isEmpty) return;
-    setState(() => _transcript = spoken.trim());
-    // Native parsing asks for missing required fields first. Once the command
-    // is complete it returns signal_confirmation_required immediately before
-    // the mutation, so users confirm exactly once at the correct point.
-    await _execute(command, confirmed: false);
-  }
-
-  Future<void> _execute(String command, {required bool confirmed}) async {
-    setState(() {
-      _pendingCommand = '';
-      _state = _SignalVoiceState.processing;
-    });
-    try {
-      final result = await _voice.runSignal(command, confirmed: confirmed);
-      if (!mounted || _closing) return;
-      if (result.success) {
-        ref.invalidate(eventsInRangeProvider);
-        ref.invalidate(eventsForSelectedDateProvider);
-        unawaited(ref.read(calendarWidgetServiceProvider).refresh());
-      }
-      setState(() {
-        _conversation = '';
-        _response = result.message;
-        _state = result.success
-            ? _SignalVoiceState.completed
-            : _SignalVoiceState.failed;
-      });
-      if (result.message.isNotEmpty) {
-        await _voice.speak(result.message);
-      }
-    } on PlatformException catch (error) {
-      if (!mounted || _closing) return;
-      _showPlatformError(error, command: command);
-    } catch (_) {
-      if (!mounted || _closing) return;
-      setState(() {
-        _response = context.tr('음성 명령을 처리하지 못했어요.');
-        _state = _SignalVoiceState.failed;
-      });
-    }
-  }
-
-  void _showPlatformError(PlatformException error, {String? command}) {
-    if (error.code == 'signal_confirmation_required') {
-      final pending = command ?? _transcript;
-      final message = error.message ?? context.tr('이 명령을 실행할까요?');
-      setState(() {
-        _pendingCommand = pending;
-        _response = message;
-        _state = _SignalVoiceState.awaitingConfirmation;
-      });
-      unawaited(_voice.speak(message));
-      return;
-    }
-    final needsMoreInformation = error.code == 'signal_needs_input';
-    final message = switch (error.code) {
-      'signal_auth_cancelled' ||
-      'signal_cancelled' => context.tr('잠금 해제나 작업이 취소됐어요.'),
-      'signal_auth_failed' => context.tr('기기 잠금 해제를 마치지 못했어요.'),
-      'signal_execution_failed' =>
-        error.message ?? context.tr('음성 명령을 처리하지 못했어요.'),
-      _ when needsMoreInformation => context.tr('필요한 정보를 이어서 말씀해 주세요.'),
-      _ => error.message ?? context.tr('음성 명령을 처리하지 못했어요.'),
-    };
-    setState(() {
-      if (needsMoreInformation && (command ?? _transcript).trim().isNotEmpty) {
-        _conversation = (command ?? _transcript).trim();
-      }
-      _response = message;
-      _state = _SignalVoiceState.failed;
-    });
-    if (needsMoreInformation) unawaited(_voice.speak(message));
-  }
-
-  Future<void> _finishListening() async {
-    try {
-      await _voice.finishListening();
-    } catch (_) {}
-  }
-
-  Future<void> _confirmCommand() async {
-    final command = _pendingCommand;
-    if (command.isEmpty) return;
-    await _execute(command, confirmed: true);
-  }
-
-  void _cancelCommand() {
-    setState(() {
-      _pendingCommand = '';
-      _conversation = '';
-      _response = context.tr('작업을 취소했어요.');
-      _state = _SignalVoiceState.failed;
-    });
-  }
-
-  Future<void> _toggleTextInput() async {
-    if (_listeningPending) {
-      _nativeListening = false;
-      _listeningPending = false;
-      _listenGeneration++;
-      await _voice.cancelListening().catchError((_) {});
-    }
-    if (!mounted) return;
-    setState(() => _showTextInput = !_showTextInput);
-    if (_showTextInput) _textFocusNode.requestFocus();
-  }
-
-  Future<void> _submitTyped(String value) async {
-    final input = value.trim();
-    if (input.isEmpty) return;
-    _textController.clear();
-    await _acceptCommand(input);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final listening = _state == _SignalVoiceState.listening;
-    final processing = _state == _SignalVoiceState.processing;
-    final awaitingConfirmation =
-        _state == _SignalVoiceState.awaitingConfirmation;
-    final status = switch (_state) {
-      _SignalVoiceState.listening => context.tr('지금 듣는 중...'),
-      _SignalVoiceState.processing => context.tr('시그널 처리 중...'),
-      _SignalVoiceState.awaitingConfirmation => context.tr('실행 확인'),
-      _SignalVoiceState.completed => context.tr('완료'),
-      _SignalVoiceState.failed => context.tr('다시 말씀해 주세요'),
-    };
-
-    return Material(
-      color: DailyUi.pageBackground(context),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-          child: Material(
-            color: DailyUi.groupedSurface(context),
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: DailyUi.separator(context)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: IconButton.filled(
-                          tooltip: listening
-                              ? context.tr('듣기 완료')
-                              : context.tr('다시 듣기'),
-                          onPressed: processing || awaitingConfirmation
-                              ? null
-                              : listening
-                              ? _finishListening
-                              : _listen,
-                          style: IconButton.styleFrom(
-                            backgroundColor: DailyUi.purple,
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: DailyUi.purple.withValues(
-                              alpha: 0.35,
-                            ),
-                          ),
-                          icon: processing
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Icon(
-                                  listening
-                                      ? Icons.stop_rounded
-                                      : Icons.mic_rounded,
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                status,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0,
-                                ),
-                              ),
-                              if (_transcript.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  _transcript,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ],
-                              if (_response.isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  _response,
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        color: DailyUi.primaryForeground(
-                                          context,
-                                        ),
-                                        height: 1.35,
-                                      ),
-                                ),
-                              ],
-                              if (awaitingConfirmation) ...[
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    FilledButton(
-                                      onPressed: _confirmCommand,
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: DailyUi.primary,
-                                        foregroundColor: Colors.white,
-                                      ),
-                                      child: Text(context.tr('실행')),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    TextButton(
-                                      onPressed: _cancelCommand,
-                                      child: Text(context.tr('취소')),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                      DailyIconAction(
-                        tooltip: context.tr('텍스트로 입력'),
-                        onPressed: processing ? null : _toggleTextInput,
-                        selected: _showTextInput,
-                        icon: _showTextInput
-                            ? Icons.keyboard_hide_rounded
-                            : Icons.keyboard_alt_outlined,
-                      ),
-                      DailyIconAction(
-                        tooltip: context.tr('AI 입력 닫기'),
-                        onPressed: widget.onClose,
-                        icon: Icons.close_rounded,
-                      ),
-                    ],
-                  ),
-                  if (_showTextInput) ...[
-                    const SizedBox(height: 10),
-                    TextField(
-                      key: const ValueKey('signal-text-input'),
-                      controller: _textController,
-                      focusNode: _textFocusNode,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: _submitTyped,
-                      decoration: InputDecoration(
-                        hintText: context.tr('Daily에 요청할 내용을 입력해 주세요.'),
-                        prefixIcon: const Icon(Icons.keyboard_alt_outlined),
-                        suffixIcon: DailyIconAction(
-                          tooltip: context.tr('실행'),
-                          onPressed: () => _submitTyped(_textController.text),
-                          icon: Icons.arrow_upward_rounded,
-                          size: 36,
-                        ),
-                        fillColor: DailyUi.elevatedSurface(context),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(
-                            color: DailyUi.separator(context),
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(
-                            color: DailyUi.separator(context),
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                            color: DailyUi.primary,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _InlineSearchPanel extends ConsumerWidget {
   const _InlineSearchPanel({
     this.maxResultsHeight = 260,
@@ -2856,7 +2350,7 @@ class _InlineSearchResultTile extends StatelessWidget {
     final date = DateFormat.yMMMMd(locale).format(event.startAt);
     final time = event.allDay
         ? context.tr('종일')
-        : DateFormat.Hm(locale).format(event.startAt);
+        : eventTimeLabel(context, event.startAt);
     final color = Color(event.colorValue);
     return Material(
       color: DailyUi.groupedSurface(context),
@@ -3806,14 +3300,18 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
                     if (notification is ScrollUpdateNotification &&
                         !_applyingExternalPage &&
                         !_preservingVerticalExtent) {
-                      final index = (verticalController.offset / itemExtent)
-                          .round();
+                      final index = _pageAtCenter(
+                        verticalController,
+                        itemExtent,
+                      );
                       _currentPage = index;
                     } else if (notification is ScrollEndNotification &&
                         !_applyingExternalPage &&
                         !_preservingVerticalExtent) {
-                      final index = (verticalController.offset / itemExtent)
-                          .round();
+                      final index = _pageAtCenter(
+                        verticalController,
+                        itemExtent,
+                      );
                       _currentPage = index;
                       if (index != _reportedPage) {
                         final delta = index - _reportedPage;
@@ -4152,6 +3650,12 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
     return replacement;
   }
 
+  /// The month in the middle of the view; a month can be taller than it.
+  int _pageAtCenter(ScrollController controller, double itemExtent) =>
+      ((controller.offset + controller.position.viewportDimension / 2) /
+              itemExtent)
+          .floor();
+
   double _stableVerticalItemExtent(
     BuildContext context,
     BoxConstraints constraints,
@@ -4164,7 +3668,15 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
         constraints.maxHeight > _verticalStableItemExtent!) {
       _verticalStableItemExtent = constraints.maxHeight;
     }
-    return _verticalStableItemExtent!;
+    // iOS can lay out before the window has a size.
+    if (_verticalStableItemExtent == 0) return 0;
+    return math.max(
+      _verticalStableItemExtent!,
+      _MonthBoundaryLabel.heightOf(context) +
+          calendarMinimumGridHeight(
+            compact: calendarMonthGridIsCompact(context, constraints.maxWidth),
+          ),
+    );
   }
 
   bool _sameMonth(DateTime a, DateTime b) {
@@ -4366,22 +3878,43 @@ class _MonthBoundaryLabel extends StatelessWidget {
 
   final DateTime month;
 
+  static const _padding = EdgeInsets.fromLTRB(16, 8, 12, 10);
+
+  static TextStyle? _style(BuildContext context) =>
+      Theme.of(context).textTheme.headlineMedium?.copyWith(
+        color: Theme.of(context).colorScheme.onSurface,
+        fontSize: 34,
+        fontWeight: FontWeight.w800,
+      );
+
+  static double heightOf(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: DateFormat.MMMM(
+          Localizations.localeOf(context).toLanguageTag(),
+        ).format(DateTime(2026)),
+        style: DefaultTextStyle.of(context).style.merge(_style(context)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    return height + _padding.vertical;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 12, 10),
+      padding: _padding,
       child: Row(
         children: [
           Text(
             DateFormat.MMMM(
               Localizations.localeOf(context).toLanguageTag(),
             ).format(month),
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              color: colorScheme.onSurface,
-              fontSize: 34,
-              fontWeight: FontWeight.w800,
-            ),
+            style: _style(context),
           ),
           const SizedBox(width: 14),
           Expanded(child: Divider(color: colorScheme.outlineVariant)),
@@ -4844,6 +4377,34 @@ class _CalendarMonthPage extends ConsumerWidget {
   );
 }
 
+/// Runs the save of a drop. When the event was deleted or changed while it was
+/// dragged, or the write failed, it is left as it is and the user is told.
+Future<CalendarEvent?> _saveCalendarDrop(
+  WidgetRef ref,
+  Future<CalendarEvent?> Function() move,
+) async {
+  try {
+    return await move();
+  } on EventEditTargetGone {
+    _showDropTargetChanged(ref);
+  } on StateError {
+    // The recurring moves report a changed occurrence this way.
+    _showDropTargetChanged(ref);
+  } on Object {
+    if (ref.context.mounted) {
+      EventChangeNotice.of(ref.context).show('일정을 옮기지 못했어요. 다시 시도해 주세요.');
+    }
+  }
+  return null;
+}
+
+void _showDropTargetChanged(WidgetRef ref) {
+  if (!ref.context.mounted) return;
+  ScaffoldMessenger.maybeOf(ref.context)?.showSnackBar(
+    SnackBar(content: Text(ref.context.tr('일정이 바뀌었어요. 다시 확인해 주세요.'))),
+  );
+}
+
 Future<void> _handleCalendarEventDrop(
   BuildContext context,
   WidgetRef ref,
@@ -4896,19 +4457,27 @@ Future<void> _handleCalendarEventDrop(
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      final result = await _moveRecurringCalendarEvent(
+      final result = await _saveCalendarDrop(
         ref,
-        event,
-        movedStartDate,
-        scope,
+        () => _moveRecurringCalendarEvent(ref, event, movedStartDate, scope),
       );
       if (result == null) {
         return;
       }
       movedEvent = result;
     } else {
-      movedEvent = shiftCalendarEventToDate(event, movedStartDate);
-      await ref.read(eventCommandServiceProvider).save(movedEvent);
+      final commands = ref.read(eventCommandServiceProvider);
+      final result = await _saveCalendarDrop(
+        ref,
+        () => commands.moveEvent(
+          event,
+          (latest) => shiftCalendarEventToDate(latest, movedStartDate),
+        ),
+      );
+      if (result == null) {
+        return;
+      }
+      movedEvent = result;
     }
   }
 
@@ -4950,14 +4519,18 @@ Future<List<CalendarEvent>?> _calendarDropRangeEvents(
   if (!context.mounted) {
     return null;
   }
-  // Lists show lecture-mode rows; include them so the drop index matches.
+  // Lists show lecture-mode rows and only the searched events; match both so
+  // the drop index counts the rows the user saw.
+  final searchQuery = ref.read(calendarSearchQueryProvider);
   return withLectureModeChanges(
     context,
     ref.read(timetableStoreProvider),
-    lectureModeChangesShown(settings, ref.read(calendarSearchQueryProvider))
-        ? [targetDate]
-        : const [],
-    _filterVisibleEvents([...storedEvents, ...holidayEvents], settings, ''),
+    lectureModeChangesShown(settings, searchQuery) ? [targetDate] : const [],
+    _filterVisibleEvents(
+      [...storedEvents, ...holidayEvents],
+      settings,
+      searchQuery,
+    ),
   );
 }
 
@@ -4967,7 +4540,9 @@ Future<void> _handleCalendarEventTimeDrop(
   CalendarEvent event,
   DateTime targetStart,
 ) async {
-  if (!calendarEventCanMove(event) || event.allDay) {
+  if (!calendarEventCanMove(event) ||
+      event.allDay ||
+      event.startAt == targetStart) {
     return;
   }
   if (blockedByRequiredUpdate(context, ref)) return;
@@ -5003,31 +4578,37 @@ Future<void> _handleCalendarEventTimeDrop(
     return;
   }
 
-  var movedEvent = event;
-  if (event.startAt != targetStart) {
-    if (event.isRecurring) {
-      final scope = await _showCalendarRecurringDragScopeDialog(context);
-      if (scope == null || !context.mounted) {
-        return;
-      }
-      if (updateRequired(ref)) {
-        if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
-      }
-      final result = await _moveRecurringCalendarEventToStart(
-        ref,
-        event,
-        targetStart,
-        scope,
-      );
-      if (result == null) {
-        return;
-      }
-      movedEvent = result;
-    } else {
-      movedEvent = shiftCalendarEventToStart(event, targetStart);
-      await ref.read(eventCommandServiceProvider).save(movedEvent);
+  final CalendarEvent movedEvent;
+  if (event.isRecurring) {
+    final scope = await _showCalendarRecurringDragScopeDialog(context);
+    if (scope == null || !context.mounted) {
+      return;
     }
+    if (updateRequired(ref)) {
+      if (context.mounted) showUpdateRequiredNotice(context, ref);
+      return;
+    }
+    final result = await _saveCalendarDrop(
+      ref,
+      () => _moveRecurringCalendarEventToStart(ref, event, targetStart, scope),
+    );
+    if (result == null) {
+      return;
+    }
+    movedEvent = result;
+  } else {
+    final commands = ref.read(eventCommandServiceProvider);
+    final result = await _saveCalendarDrop(
+      ref,
+      () => commands.moveEvent(
+        event,
+        (latest) => shiftCalendarEventToStart(latest, targetStart),
+      ),
+    );
+    if (result == null) {
+      return;
+    }
+    movedEvent = result;
   }
 
   final existingTarget =
@@ -5053,6 +4634,8 @@ Future<void> _handleCalendarEventTimeDrop(
     movedEvent: movedEvent,
     visibleEvents: visibleEvents,
     settings: settings,
+    // Dragging to a time is not choosing an order for the day.
+    createsTargetOrder: false,
   );
 }
 
@@ -5078,7 +4661,7 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
   final commandService = ref.read(eventCommandServiceProvider);
   final base = await repository.findById(occurrence.id);
   if (base == null) {
-    return null;
+    throw const EventEditTargetGone();
   }
   if (updateRequired(ref)) {
     if (ref.context.mounted) showUpdateRequiredNotice(ref.context, ref);
@@ -5087,30 +4670,13 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
   switch (scope) {
     case _RecurringDragScope.onlyThis:
     case _RecurringDragScope.future:
-      Future<RecurringMoveResult> move() =>
-          commandService.moveRecurringOccurrence(
-            occurrence: occurrence,
-            targetStart: targetStart,
-            scope: scope == _RecurringDragScope.onlyThis
-                ? RecurringMoveScope.onlyThis
-                : RecurringMoveScope.future,
-          );
-      final result = await move();
-      if (result.followUpFailed && ref.context.mounted) {
-        ScaffoldMessenger.of(ref.context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ref.context.tr('일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.'),
-            ),
-            action: SnackBarAction(
-              label: ref.context.tr('다시 시도'),
-              onPressed: () async {
-                await move();
-              },
-            ),
-          ),
-        );
-      }
+      final result = await commandService.moveRecurringOccurrence(
+        occurrence: occurrence,
+        targetStart: targetStart,
+        scope: scope == _RecurringDragScope.onlyThis
+            ? RecurringMoveScope.onlyThis
+            : RecurringMoveScope.future,
+      );
       final created = result.event;
       return created.recurrence.isRepeating
           ? created.copyWith(
@@ -5119,28 +4685,14 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
             )
           : created;
     case _RecurringDragScope.all:
-      final dayDelta = calendarDayDifference(targetStart, occurrence.startAt);
-      final shiftedBaseDate = shiftCalendarDateByDays(base.startAt, dayDelta);
-      final shiftedBaseStart = DateTime(
-        shiftedBaseDate.year,
-        shiftedBaseDate.month,
-        shiftedBaseDate.day,
-        targetStart.hour,
-        targetStart.minute,
-        targetStart.second,
-        targetStart.millisecond,
-        targetStart.microsecond,
+      await commandService.moveRecurringSeries(
+        occurrence: occurrence,
+        targetStart: targetStart,
       );
-      final shiftedBase = base.copyWith(
-        startAt: shiftedBaseStart,
-        endAt: shiftedBaseStart.add(base.duration),
-        recurrence: shiftRecurrenceRuleByDays(base.recurrence, dayDelta),
-      );
-      await commandService.save(shiftedBase);
       return occurrence.copyWith(
         occurrenceId: '${base.id}@${targetStart.toIso8601String()}',
         startAt: targetStart,
-        endAt: targetStart.add(occurrence.duration),
+        endAt: calendarEventEndForStart(occurrence, targetStart),
       );
   }
 }
@@ -5154,6 +4706,7 @@ Future<void> _saveCalendarManualOrderAfterDrop(
   required CalendarEvent movedEvent,
   required List<CalendarEvent> visibleEvents,
   required AppSettings settings,
+  bool createsTargetOrder = true,
 }) async {
   final sourceKey = calendarDateKey(sourceDate);
   final targetKey = calendarDateKey(targetDate);
@@ -5169,55 +4722,72 @@ Future<void> _saveCalendarManualOrderAfterDrop(
   final now = DateTime.now();
 
   // A multi-day event can still cover the day it was dragged from; that day's
-  // order is then left alone.
-  if (sourceKey != targetKey &&
+  // order is then left alone. Without a stored order the day keeps following
+  // the default sort.
+  final sourceOrder = manualOrders[sourceKey]?.eventKeys;
+  if (sourceOrder != null &&
+      sourceKey != targetKey &&
       !calendarEventListedOnDay(
         movedEvent,
         sourceDate,
         calendarDayAfter(sourceDate, 1),
       )) {
-    final sourceEvents = _eventsForDay(visibleEvents, sourceDate)
-        .where(
-          (candidate) =>
-              calendarEventOrderKey(candidate) != originalOrderKey &&
-              candidate.id != originalEvent.id,
-        )
-        .toList();
     manualOrders[sourceKey] = CalendarManualEventOrder(
-      eventKeys: _storedOrderKeys(sourceEvents),
+      eventKeys: [
+        for (final key in sourceOrder)
+          if (key != originalOrderKey) key,
+      ],
       updatedAt: now,
       deviceId: deviceId,
     );
   }
 
-  final existingTarget = _eventsForDay(visibleEvents, targetDate)
-      .where(
-        (candidate) =>
-            calendarEventOrderKey(candidate) != originalOrderKey &&
-            calendarEventOrderKey(candidate) != movedOrderKey &&
-            candidate.id != originalEvent.id,
-      )
-      .toList();
-  final sortedTarget = sortedCalendarEvents(
-    existingTarget,
-    priority: settings.calendarEventSortPriority,
-    categoryOrder: categoryOrder,
-    manualOrder:
-        settings.calendarManualEventOrders[targetKey]?.eventKeys ??
-        const <String>[],
-  );
-  final insertionIndex = calendarEventInsertionIndex(
-    sortedTarget,
-    movedEvent,
-    targetIndex,
-  );
-  sortedTarget.insert(insertionIndex, movedEvent);
-  manualOrders[targetKey] = CalendarManualEventOrder(
-    eventKeys: _storedOrderKeys(sortedTarget),
-    updatedAt: now,
-    deviceId: deviceId,
-  );
+  final targetOrder = manualOrders[targetKey]?.eventKeys;
+  if (createsTargetOrder || targetOrder != null) {
+    final existingTarget = _eventsForDay(visibleEvents, targetDate)
+        .where(
+          (candidate) =>
+              calendarEventOrderKey(candidate) != originalOrderKey &&
+              calendarEventOrderKey(candidate) != movedOrderKey &&
+              candidate.id != originalEvent.id,
+        )
+        .toList();
+    final sortedTarget = sortedCalendarEvents(
+      existingTarget,
+      priority: settings.calendarEventSortPriority,
+      categoryOrder: categoryOrder,
+      manualOrder: targetOrder ?? const <String>[],
+    );
+    final insertionIndex = calendarEventInsertionIndex(
+      sortedTarget,
+      movedEvent,
+      targetIndex,
+    );
+    sortedTarget.insert(insertionIndex, movedEvent);
+    manualOrders[targetKey] = CalendarManualEventOrder(
+      eventKeys: calendarOrderKeepingHidden(
+        _storedOrderKeys(sortedTarget),
+        // Rows hidden by a category or a search keep their place.
+        previous: [
+          for (final key in targetOrder ?? const <String>[])
+            if (key != originalOrderKey) key,
+        ],
+      ),
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+  }
 
+  if (identical(
+        manualOrders[sourceKey],
+        settings.calendarManualEventOrders[sourceKey],
+      ) &&
+      identical(
+        manualOrders[targetKey],
+        settings.calendarManualEventOrders[targetKey],
+      )) {
+    return;
+  }
   final updatedSettings = settings.copyWith(
     calendarManualEventOrders: manualOrders,
   );
@@ -5324,6 +4894,7 @@ Future<void> _openRangeEventEditor(
         .catchError((_) {}),
   );
   final templateOptions = eventTemplateEditorOptions(context, ref);
+  final notice = EventChangeNotice.of(context);
   // A quick add saves the event itself and closes the editor without a draft.
   var quickAdded = false;
   // Read now: the dialog can rebuild after the page that owns [ref] is gone.
@@ -5333,9 +4904,10 @@ Future<void> _openRangeEventEditor(
       .allEventsForSync;
   final alarmService = ref.read(alarmServiceProvider);
   final use24HourTime = ref.read(appSettingsProvider).use24HourTime;
-  final draft = await showDialog<EventDraft>(
+  Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
     context: context,
     builder: (_) => EventEditorDialog(
+      failedDraft: failed,
       frequentPlaces: frequentPlaces,
       loadPlaceEvents: loadPlaceEvents,
       templates: templateOptions.templates,
@@ -5353,6 +4925,7 @@ Future<void> _openRangeEventEditor(
       use24HourTime: use24HourTime,
     ),
   );
+  final draft = await openEditor();
   unawaited(
     analytics
         .record(
@@ -5371,7 +4944,16 @@ Future<void> _openRangeEventEditor(
       if (context.mounted) showUpdateRequiredNotice(context, ref);
       return;
     }
-    await container.read(eventCommandServiceProvider).create(draft);
+    final commandService = container.read(eventCommandServiceProvider);
+    // One id for every retry: saving again never adds a second event.
+    final id = const Uuid().v4();
+    await saveEditorDraft(
+      draft,
+      notice: notice,
+      canReopen: () => context.mounted,
+      save: (draft) => commandService.create(draft, id: id),
+      reopen: openEditor,
+    );
   }
 }
 
@@ -5426,7 +5008,14 @@ class _CalendarHeader extends ConsumerWidget {
     final androidTablet =
         platform == TargetPlatform.android &&
         dailyWindowClassFor(windowSize) != DailyWindowClass.compact;
-    final actionSize = androidTablet ? 48.0 : 40.0;
+    // The narrowest desktop window (640) holds ten actions, the view switch and
+    // a readable month only with smaller buttons.
+    final narrowDesktop = desktop && compact;
+    final actionSize = androidTablet
+        ? 48.0
+        : narrowDesktop
+        ? 32.0
+        : 40.0;
     final lms = ref.watch(lmsControllerProvider);
     // Another account's sync still running must not hold this one's button.
     final lmsSyncRequested = ref.watch(
@@ -5467,7 +5056,6 @@ class _CalendarHeader extends ConsumerWidget {
           : monthNavigationMode,
       locale: locale,
       weekStartsOnMonday: settings.weekStartsOnMonday,
-      compactHorizontalYearOnly: compact && !mobile,
       showFullDay: fullDayLabel,
     );
     final periodLabelMaxWidth = fullDayLabel && mobile
@@ -5498,11 +5086,13 @@ class _CalendarHeader extends ConsumerWidget {
     final monthButton = TextButton.icon(
       key: const ValueKey('calendar-period-button'),
       onPressed: () => _showMonthPicker(context, ref),
-      icon: Icon(
-        Icons.date_range_rounded,
-        size: 20,
-        color: colorScheme.onSurface,
-      ),
+      icon: narrowDesktop
+          ? null
+          : Icon(
+              Icons.date_range_rounded,
+              size: 20,
+              color: colorScheme.onSurface,
+            ),
       label: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: mobile
@@ -5586,6 +5176,10 @@ class _CalendarHeader extends ConsumerWidget {
         borderless: true,
       ),
     ];
+    final listedIds = {for (final item in settings.categories) item.id};
+    final unlisted = settings.hiddenCategoryIds.every(listedIds.contains)
+        ? const <EventCategory>[]
+        : ref.watch(unlistedCategoriesProvider).value ?? const [];
     final utilityActions = [
       DailyIconAction(
         tooltip: context.tr(searchOpen ? '검색 닫기' : '검색'),
@@ -5598,16 +5192,18 @@ class _CalendarHeader extends ConsumerWidget {
       DailyIconAction(
         tooltip: context.tr('검색/필터'),
         onPressed: () => _showFilterSheet(context, ref),
-        selected: calendarDisplayFilterActive(settings, searchQuery),
+        selected: calendarDisplayFilterActive(
+          settings,
+          searchQuery,
+          unlisted: unlisted,
+        ),
         icon: Icons.tune_rounded,
         size: actionSize,
         borderless: true,
       ),
       DailyIconAction(
         tooltip: context.tr('설정'),
-        onPressed: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+        onPressed: () => openSettingsPage(context),
         icon: Icons.settings_rounded,
         size: actionSize,
         borderless: true,
@@ -5636,7 +5232,7 @@ class _CalendarHeader extends ConsumerWidget {
         style: ButtonStyle(
           visualDensity: VisualDensity.compact,
           padding: WidgetStateProperty.all(
-            const EdgeInsets.symmetric(horizontal: 8),
+            EdgeInsets.symmetric(horizontal: narrowDesktop ? 4 : 8),
           ),
           minimumSize: WidgetStateProperty.all(const Size(38, 34)),
           foregroundColor: WidgetStateProperty.resolveWith(
@@ -5683,6 +5279,7 @@ class _CalendarHeader extends ConsumerWidget {
         onPressed: onQuickAccessPressed,
         icon: Icons.view_agenda_outlined,
         selectedIcon: Icons.view_agenda_rounded,
+        size: actionSize,
         borderless: true,
       );
 
@@ -5713,6 +5310,7 @@ class _CalendarHeader extends ConsumerWidget {
               selected: timetableSelected,
               icon: Icons.school_outlined,
               selectedIcon: Icons.school_rounded,
+              size: actionSize,
               borderless: true,
             ),
             ImogiTabIcon(
@@ -5722,6 +5320,7 @@ class _CalendarHeader extends ConsumerWidget {
                 selected: imogiSelected,
                 icon: imogiIcon,
                 selectedIcon: imogiSelectedIcon,
+                size: actionSize,
                 borderless: true,
               ),
             ),
@@ -5863,8 +5462,7 @@ class _CalendarHeader extends ConsumerWidget {
       _ => '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
     };
     final message = failed
-        ? (controller.lastLoginFailure?.message ??
-              '학교에 연결하지 못했어요. 다시 시도해 주세요.')
+        ? (controller.lastLoginFailure?.message ?? '학교에 연결하지 못했어요. 다시 시도해 주세요.')
         : driveMessage ??
               (partial
                   ? '학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'
@@ -5873,7 +5471,7 @@ class _CalendarHeader extends ConsumerWidget {
                   : '학교 정보를 동기화했어요.');
     ScaffoldMessenger.maybeOf(
       context,
-    )?.showSnackBar(SnackBar(content: Text(context.tr(message))));
+    )?.showSnackBar(SnackBar(content: Text(context.l10n.notice(message))));
   }
 
   Future<void> _showMonthPicker(BuildContext context, WidgetRef ref) async {
@@ -5971,6 +5569,9 @@ class _CalendarHeader extends ConsumerWidget {
             builder: (context, sheetRef, _) {
               final live = sheetRef.watch(appSettingsProvider);
               final liveHidden = live.hiddenCategoryIds.toSet();
+              final unlisted =
+                  sheetRef.watch(unlistedCategoriesProvider).value ??
+                  const <EventCategory>[];
               bool shown(String key, bool liveValue) =>
                   pending[key] ?? liveValue;
               Future<void> savePending(
@@ -6150,7 +5751,9 @@ class _CalendarHeader extends ConsumerWidget {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              for (final category in live.categories)
+                              for (final category in live.categories.followedBy(
+                                unlisted,
+                              ))
                                 FilterChip(
                                   avatar: CircleAvatar(
                                     radius: _categoryDotRadius,
@@ -6399,20 +6002,6 @@ class _CalendarBottomBarState extends State<_CalendarBottomBar> {
 
   @override
   Widget build(BuildContext context) {
-    final platform = Theme.of(context).platform;
-    if (platform != TargetPlatform.iOS && platform != TargetPlatform.android) {
-      return _LegacyCalendarBottomBar(
-        viewMode: widget.viewMode,
-        calendarActive: widget.calendarActive,
-        activeAction: widget.activeAction,
-        selectedAction: widget.selectedAction,
-        calendarViewControlSelected: widget.calendarViewControlSelected,
-        onCalendarViewInteractionStarted:
-            widget.onCalendarViewInteractionStarted,
-        onCalendarViewSelected: widget.onCalendarViewSelected,
-        onCenterActionSelected: widget.onCenterActionSelected,
-      );
-    }
     final scheme = Theme.of(context).colorScheme;
     final emphasized =
         widget.selectedAction != null || widget.calendarViewControlSelected;
@@ -6627,14 +6216,21 @@ class _UnifiedBottomNavigationButton extends StatelessWidget {
       ),
     };
     return Expanded(
-      child: Tooltip(
-        message: tooltip,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => onTapDown(),
-          onTap: onPressed,
-          onTapCancel: onTapCancel,
-          child: Center(child: _content(context)),
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: selected,
+        label: tooltip,
+        child: Tooltip(
+          message: tooltip,
+          excludeFromSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => onTapDown(),
+            onTap: onPressed,
+            onTapCancel: onTapCancel,
+            child: Center(child: ExcludeSemantics(child: _content(context))),
+          ),
         ),
       ),
     );
@@ -6667,317 +6263,6 @@ class _UnifiedBottomNavigationButton extends StatelessWidget {
         fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
       ),
     );
-  }
-}
-
-class _LegacyCalendarBottomBar extends StatelessWidget {
-  const _LegacyCalendarBottomBar({
-    required this.viewMode,
-    required this.calendarActive,
-    required this.activeAction,
-    required this.selectedAction,
-    required this.calendarViewControlSelected,
-    required this.onCalendarViewInteractionStarted,
-    required this.onCalendarViewSelected,
-    required this.onCenterActionSelected,
-  });
-
-  final CalendarViewMode viewMode;
-  final bool calendarActive;
-  final _BottomCenterAction activeAction;
-  final _BottomCenterAction? selectedAction;
-  final bool calendarViewControlSelected;
-  final VoidCallback onCalendarViewInteractionStarted;
-  final ValueChanged<CalendarViewMode> onCalendarViewSelected;
-  final ValueChanged<_BottomCenterAction> onCenterActionSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: 6),
-      child: SizedBox(
-        key: const ValueKey('calendar-bottom-bar'),
-        height: 62,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            const horizontalInset = 16.0;
-            const gap = 8.0;
-            final centerExpanded = selectedAction != null;
-            final centerWidth = centerExpanded ? 152.0 : 124.0;
-            final centerHeight = centerExpanded ? 48.0 : 40.0;
-            final centerLeft = (constraints.maxWidth - centerWidth) / 2;
-            final desiredViewWidth = calendarViewControlSelected ? 96.0 : 76.0;
-            final desiredViewHeight = calendarViewControlSelected ? 48.0 : 40.0;
-            final viewWidth = (centerLeft - horizontalInset - gap).clamp(
-              60.0,
-              desiredViewWidth,
-            );
-            final viewHeight =
-                desiredViewHeight * (viewWidth / desiredViewWidth);
-            return Stack(
-              fit: StackFit.expand,
-              alignment: Alignment.center,
-              children: [
-                if (calendarActive)
-                  Positioned(
-                    left: horizontalInset,
-                    top: (62 - viewHeight) / 2,
-                    child: _LegacyThreeSegmentSlider<CalendarViewMode>(
-                      gestureKey: const ValueKey('calendar-view-button'),
-                      trackKey: const ValueKey('calendar-view-track'),
-                      thumbLayerKey: const ValueKey(
-                        'calendar-view-thumb-layer',
-                      ),
-                      thumbKey: const ValueKey('calendar-view-thumb'),
-                      thumbShapeKey: const ValueKey(
-                        'calendar-view-thumb-circle',
-                      ),
-                      values: CalendarViewMode.values,
-                      value: viewMode,
-                      width: viewWidth,
-                      height: viewHeight,
-                      tooltipBuilder: (mode) =>
-                          context.l10n.calendarViewName(mode),
-                      itemBuilder: (context, mode, selected) => Text(
-                        context.l10n.compactCalendarViewName(mode),
-                        style: TextStyle(
-                          color: selected
-                              ? Colors.white
-                              : DailyUi.secondaryText(context),
-                          fontSize: calendarViewControlSelected ? 13 : 11,
-                          fontWeight: selected
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                        ),
-                      ),
-                      onInteractionStarted: onCalendarViewInteractionStarted,
-                      onChanged: onCalendarViewSelected,
-                    ),
-                  ),
-                Align(
-                  alignment: Alignment.center,
-                  child: _LegacyThreeSegmentSlider<_BottomCenterAction>(
-                    gestureKey: const ValueKey('bottom-mode-switcher'),
-                    trackKey: const ValueKey('bottom-mode-track'),
-                    thumbLayerKey: const ValueKey('bottom-mode-thumb-layer'),
-                    thumbKey: const ValueKey('bottom-mode-thumb'),
-                    thumbShapeKey: const ValueKey('bottom-mode-thumb-circle'),
-                    values: const [
-                      _BottomCenterAction.quickAccess,
-                      _BottomCenterAction.calendar,
-                      _BottomCenterAction.timetable,
-                      _BottomCenterAction.imogi,
-                    ],
-                    value: selectedAction ?? activeAction,
-                    width: centerWidth,
-                    height: centerHeight,
-                    tooltipBuilder: (action) => switch (action) {
-                      _BottomCenterAction.quickAccess => context.tr('빠른 보기'),
-                      _BottomCenterAction.calendar => context.tr('달력'),
-                      _BottomCenterAction.ai => 'AI',
-                      _BottomCenterAction.timetable => context.tr('시간표'),
-                      _BottomCenterAction.imogi => context.tr('잊모기'),
-                    },
-                    itemBuilder: (context, action, selected) => ImogiTabIcon(
-                      enabled: action == _BottomCenterAction.imogi,
-                      child: Icon(
-                        switch (action) {
-                          _BottomCenterAction.quickAccess =>
-                            Icons.view_agenda_outlined,
-                          _BottomCenterAction.calendar =>
-                            Icons.date_range_rounded,
-                          _BottomCenterAction.ai => Icons.stars_rounded,
-                          _BottomCenterAction.timetable =>
-                            Icons.school_outlined,
-                          _BottomCenterAction.imogi => imogiIcon,
-                        },
-                        size: 20,
-                        color: selected
-                            ? Colors.white
-                            : DailyUi.secondaryText(context),
-                      ),
-                    ),
-                    onChanged: onCenterActionSelected,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _LegacyThreeSegmentSlider<T> extends StatefulWidget {
-  const _LegacyThreeSegmentSlider({
-    required this.gestureKey,
-    required this.trackKey,
-    required this.thumbLayerKey,
-    required this.thumbKey,
-    required this.thumbShapeKey,
-    required this.values,
-    required this.value,
-    required this.width,
-    required this.height,
-    required this.tooltipBuilder,
-    required this.itemBuilder,
-    this.onInteractionStarted,
-    required this.onChanged,
-  });
-
-  final Key gestureKey;
-  final Key trackKey;
-  final Key thumbLayerKey;
-  final Key thumbKey;
-  final Key thumbShapeKey;
-  final List<T> values;
-  final T value;
-  final double width;
-  final double height;
-  final String Function(T value) tooltipBuilder;
-  final Widget Function(BuildContext context, T value, bool selected)
-  itemBuilder;
-  final VoidCallback? onInteractionStarted;
-  final ValueChanged<T> onChanged;
-
-  @override
-  State<_LegacyThreeSegmentSlider<T>> createState() =>
-      _LegacyThreeSegmentSliderState<T>();
-}
-
-class _LegacyThreeSegmentSliderState<T>
-    extends State<_LegacyThreeSegmentSlider<T>> {
-  T? _dragValue;
-  T? _pressedValue;
-
-  T get _visibleValue => _dragValue ?? _pressedValue ?? widget.value;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      key: widget.gestureKey,
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragStart: (details) {
-        setState(() => _pressedValue = null);
-        widget.onInteractionStarted?.call();
-        _updateDrag(details.localPosition.dx);
-      },
-      onHorizontalDragUpdate: (details) =>
-          _updateDrag(details.localPosition.dx),
-      onHorizontalDragEnd: (_) {
-        final selected = _dragValue;
-        setState(() => _dragValue = null);
-        if (selected != null) {
-          widget.onChanged(selected);
-        }
-      },
-      onHorizontalDragCancel: () => setState(() => _dragValue = null),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        width: widget.width,
-        height: widget.height,
-        child: Container(
-          key: widget.trackKey,
-          decoration: ShapeDecoration(
-            color: DailyUi.elevatedSurface(context),
-            shape: const StadiumBorder(),
-          ),
-          clipBehavior: Clip.none,
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final segmentWidth =
-                    constraints.maxWidth / widget.values.length;
-                final thumbSize = constraints.maxHeight;
-                final selectedIndex = widget.values.indexOf(_visibleValue);
-                return Stack(
-                  key: widget.thumbLayerKey,
-                  clipBehavior: Clip.none,
-                  children: [
-                    AnimatedPositioned(
-                      key: widget.thumbKey,
-                      duration: const Duration(milliseconds: 170),
-                      curve: Curves.easeOutCubic,
-                      left:
-                          selectedIndex * segmentWidth +
-                          (segmentWidth - thumbSize) / 2,
-                      top: 0,
-                      child: AnimatedScale(
-                        duration: const Duration(milliseconds: 110),
-                        scale: _pressedValue == null ? 1 : 0.9,
-                        child: SizedBox.square(
-                          key: widget.thumbShapeKey,
-                          dimension: thumbSize,
-                          child: const DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: DailyUi.primary,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(0x1a0f172a),
-                                  blurRadius: 6,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        for (final value in widget.values)
-                          Expanded(
-                            child: Tooltip(
-                              message: widget.tooltipBuilder(value),
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTapDown: (_) {
-                                  widget.onInteractionStarted?.call();
-                                  setState(() => _pressedValue = value);
-                                },
-                                onTap: () {
-                                  final selected = _pressedValue ?? value;
-                                  setState(() => _pressedValue = null);
-                                  widget.onChanged(selected);
-                                },
-                                onTapCancel: () =>
-                                    setState(() => _pressedValue = null),
-                                child: Center(
-                                  child: widget.itemBuilder(
-                                    context,
-                                    value,
-                                    value == _visibleValue,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _updateDrag(double dx) {
-    final index = (dx / (widget.width / widget.values.length)).floor().clamp(
-      0,
-      widget.values.length - 1,
-    );
-    final value = widget.values[index];
-    if (_dragValue != value) {
-      setState(() => _dragValue = value);
-    }
   }
 }
 
@@ -7156,7 +6441,7 @@ class _QuickTodoRow extends StatelessWidget {
     final dateLabel = DateFormat.Md(locale).format(event.startAt);
     final timeLabel = event.allDay
         ? context.tr('종일')
-        : DateFormat.Hm(locale).format(event.startAt);
+        : eventTimeLabel(context, event.startAt);
     final titleStyle = calendarEventCompletionStyle(
       context,
       Theme.of(
@@ -7473,7 +6758,7 @@ class _YearCalendarPage extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Text(
-                      '$year년',
+                      context.tr('{year}년', args: {'year': year}),
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -8109,93 +7394,108 @@ class _WeekDayPanel extends ConsumerWidget {
         key: ValueKey('week-day-panel-${day.year}-${day.month}-${day.day}'),
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: selected
-                    ? colorScheme.primary
-                    : colorScheme.outlineVariant,
-                width: selected ? 1.4 : 1,
+        child: Semantics(
+          container: true,
+          button: true,
+          selected: selected,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: selected
+                      ? colorScheme.primary
+                      : colorScheme.outlineVariant,
+                  width: selected ? 1.4 : 1,
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) => Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          key: ValueKey(
-                            'week-list-weekday-${day.year}-${day.month}-${day.day}',
-                          ),
-                          DateFormat.E(
-                            Localizations.localeOf(context).toLanguageTag(),
-                          ).format(day),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: color,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      // 좁은 창에서는 날짜가 패널 폭을 넘지 않도록 잘라내지 않고 축소한다.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth,
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${day.month}/${day.day}',
-                            style: TextStyle(
-                              color: color,
-                              fontWeight: FontWeight.w800,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    label: [
+                      DateFormat.MMMMEEEEd(
+                        Localizations.localeOf(context).toLanguageTag(),
+                      ).format(day),
+                      if (_sameDay(day, CalendarClock.todayOf(context)))
+                        context.tr('오늘'),
+                    ].join(', '),
+                    excludeSemantics: true,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              key: ValueKey(
+                                'week-list-weekday-${day.year}-${day.month}-${day.day}',
+                              ),
+                              DateFormat.E(
+                                Localizations.localeOf(context).toLanguageTag(),
+                              ).format(day),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: color,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                CalendarWeather(date: day),
-                if (events.isEmpty &&
-                    !(hoverDate != null && _sameDay(hoverDate!, day)))
-                  Text(
-                    context.tr('일정 없음'),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: colorScheme.outline,
-                    ),
-                  )
-                else if (compact)
-                  Column(
-                    children: [
-                      ...eventChildren,
-                      if (events.length > visibleEvents.length)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            '+${events.length - visibleEvents.length}',
-                            style: Theme.of(context).textTheme.labelSmall,
+                          // 좁은 창에서는 날짜가 패널 폭을 넘지 않도록 잘라내지 않고 축소한다.
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${day.month}/${day.day}',
+                                style: TextStyle(
+                                  color: color,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                    ],
-                  )
-                else
-                  Expanded(
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: eventChildren,
+                        ],
+                      ),
                     ),
                   ),
-              ],
+                  const SizedBox(height: 10),
+                  CalendarWeather(date: day),
+                  if (events.isEmpty &&
+                      !(hoverDate != null && _sameDay(hoverDate!, day)))
+                    Text(
+                      context.tr('일정 없음'),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colorScheme.outline,
+                      ),
+                    )
+                  else if (compact)
+                    Column(
+                      children: [
+                        ...eventChildren,
+                        if (events.length > visibleEvents.length)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '+${events.length - visibleEvents.length}',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                      ],
+                    )
+                  else
+                    Expanded(
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: eventChildren,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -8220,7 +7520,9 @@ class _WeekDayPanel extends ConsumerWidget {
     final children = <Widget>[];
     var remainingIndex = 0;
     final completedSignature = Object.hashAll(
-      visibleEvents.where((event) => event.completed).map(calendarEventOrderKey),
+      visibleEvents
+          .where((event) => event.completed)
+          .map(calendarEventOrderKey),
     );
     for (var index = 0; index < visibleEvents.length; index++) {
       final event = visibleEvents[index];

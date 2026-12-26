@@ -32,7 +32,8 @@ CI 실행 결과를 확인한 것은 아니다. 기존 작업은 그대로 보�
 
 앱은 Flutter이며 `lib/main.dart` → `lib/app/daily_bootstrap.dart` →
 `lib/app/daily_app.dart`, `lib/core/di/app_providers.dart`로 구성된다.
-현재 Drift schema는 9, 넓은 캘린더 기준은 사용 가능 너비 720px이다.
+현재 Drift schema는 `lib/features/events/data/app_database.dart`의
+`currentSchemaVersion`에서 확인한다. 넓은 캘린더 기준은 사용 가능 너비 720px이다.
 Drive AppData v2에는 일정별 JSON·설정 JSON·시간표 JSON이 있다.
 LMS는 현재 SMU WebView 세션/로컬 보안 저장을 사용한다. 독립 모바일 토큰이나
 다른 기기로의 인증 이식이 완료된 것으로 기술하지 않았다. 이 수치와 구현은

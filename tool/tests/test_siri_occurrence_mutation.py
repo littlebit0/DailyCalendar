@@ -11,6 +11,7 @@ class SiriOccurrenceMutationTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_production_sql(self):
         source = (ROOT / 'apple_siri/DailySiriIntents.swift').read_text()
+        calendar = source.split('// BEGIN SIRI CALENDAR\n', 1)[1].split('// END SIRI CALENDAR', 1)[0]
         identity = source.split('// BEGIN SIRI OCCURRENCE IDENTITY\n', 1)[1].split('// END SIRI OCCURRENCE IDENTITY', 1)[0]
         model = source.split('struct DailySiriEvent: Sendable {', 1)[1].split('\n#if os(iOS)', 1)[0]
         model = 'struct DailySiriEvent: Sendable {' + model
@@ -23,9 +24,11 @@ class SiriOccurrenceMutationTest(unittest.TestCase):
         a = database.index('  private static func lmsVisibility()')
         b = database.index('  private static func withDatabase', a)
         database = database[:a] + '  private static func lmsVisibility() -> DailySiriLmsVisibility { DailySiriLmsVisibility(ownerID: nil, snapshot: nil) }\n\n' + database[b:]
+        # The device calendar is a test value, so a Buddhist or Japanese one can run here.
+        database = database.replace('Calendar.current', 'deviceCalendar')
         with tempfile.TemporaryDirectory() as d:
             main = Path(d) / 'main.swift'
-            main.write_text((ROOT / 'tool/tests/siri_occurrence_mutation_test.swift').read_text() + '\n' + identity + model + visibility + database)
+            main.write_text((ROOT / 'tool/tests/siri_occurrence_mutation_test.swift').read_text() + '\n' + calendar + identity + model + visibility + database)
             executable = Path(d) / 'test'
             compiled = subprocess.run(['swiftc', str(main), '-o', str(executable)], capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
@@ -34,6 +37,15 @@ class SiriOccurrenceMutationTest(unittest.TestCase):
             self.assertIn('Siri occurrence mutation checks passed', result.stdout)
             self.assertIn('Siri recurrence detail fixtures passed', result.stdout)
             self.assertIn('Siri entire-series edit fixtures passed', result.stdout)
+            self.assertIn('Siri all-day daylight saving checks passed', result.stdout)
+            self.assertIn('Siri midnight daylight saving checks passed', result.stdout)
             self.assertIn('Siri until-day inclusion checks passed', result.stdout)
+            self.assertIn('Siri device calendar checks passed', result.stdout)
+            self.assertIn('Siri D-day checks passed', result.stdout)
+            self.assertIn('Siri search checks passed', result.stdout)
+            self.assertIn('Siri next event checks passed', result.stdout)
+            self.assertIn('Siri reminder range checks passed', result.stdout)
+            self.assertIn('Siri midnight deadline checks passed', result.stdout)
+            self.assertIn('Siri category identity checks passed', result.stdout)
             self.assertIn('Siri update requirement checks passed', result.stdout)
             self.assertIn('Siri read failure checks passed', result.stdout)

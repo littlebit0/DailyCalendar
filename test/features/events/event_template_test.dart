@@ -282,7 +282,10 @@ void main() {
       expect(draft.alarmMinutesBefore, 10);
       expect(draft.alarmCustomAt, isNull);
       expect(
-        draft.toEvent(id: 'e', now: DateTime(2026), deviceId: 'd').alarmFireAt,
+        draft
+            .toEvent(id: 'e', now: DateTime(2026), deviceId: 'd')
+            .alarmFireTimes
+            .first,
         DateTime(2026, 11, 2, 18, 50),
       );
     });
@@ -491,6 +494,8 @@ void main() {
       await preferences.setString(EventTemplateStore.storageKey, '{broken');
       final templates = store();
       expect(templates.templates, isEmpty);
+      expect(templates.loadError, isFormatException);
+      expect(templates.hasPendingSync, isTrue);
       await expectLater(templates.save(_template()), throwsFormatException);
       expect(preferences.getString(EventTemplateStore.storageKey), '{broken');
     });

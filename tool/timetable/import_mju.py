@@ -276,6 +276,7 @@ def build(src, root, closures_path):
             'schemaVersion': 2, 'universityId': 'mju', 'campus': campus, 'campusName': name,
             'academicYear': 2026, 'semester': '2', 'publishedDate': '2026-08-12',
             'sourceUrl': NOTICE,
+            'notices': ['학생 참고용 자료예요.'],
             'sourceNotice': f'입학처 게시 「{FILE_NAME}」({FILE_URL}) 캠퍼스 열 "{code_name}" 행. '
                             '학생 참고용 자료이며 분반·이수구분은 공개되지 않았습니다.',
             'sourceHashes': {FILE_NAME: sha}, 'sourceRowCount': len(courses),

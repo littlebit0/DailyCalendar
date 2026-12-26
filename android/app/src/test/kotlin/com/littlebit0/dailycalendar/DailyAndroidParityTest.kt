@@ -182,6 +182,23 @@ class DailyAndroidParityTest {
         service.destroy()
     }
 
+    @Test fun todayWidgetHasNoCompletionButtonForAHoliday() {
+        DailyAndroidWidgetStore.updateSnapshot(context, mapOf(
+            "generatedAt" to 1L, "themeMode" to "light", "monthDays" to emptyList<Any>(),
+            "todayEvents" to listOf(true, false).map { mapOf("id" to "$it", "title" to "Title",
+                "completed" to false, "holiday" to it) }, "ddays" to emptyList<Any>(),
+        ))
+        val service = org.robolectric.Robolectric.buildService(DailyTodayWidgetService::class.java).create()
+        val factory = service.get().onGetViewFactory(Intent())
+        factory.onDataSetChanged()
+        val visibility = (0..1).map {
+            factory.getViewAt(it)!!.apply(context, LinearLayout(context))
+                .findViewById<android.view.View>(R.id.widget_todo_button).visibility
+        }
+        assertEquals(listOf(android.view.View.INVISIBLE, android.view.View.VISIBLE), visibility)
+        service.destroy()
+    }
+
     @Test fun widgetCheckboxDispatchPersistsOnlyTheTargetEvent() {
         DailyAndroidWidgetStore.updateSnapshot(context, mapOf(
             "generatedAt" to 1L, "themeMode" to "system", "monthDays" to emptyList<Any>(),

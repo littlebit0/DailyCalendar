@@ -9,6 +9,7 @@ import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
 import '../domain/event_repository.dart';
+import '../domain/event_schedule.dart';
 import '../domain/event_deletion.dart';
 import '../../../core/sync/sync_version.dart';
 import '../../../core/lms/lms_models.dart';
@@ -16,14 +17,48 @@ import '../../../core/lms/lms_models.dart';
 class DriftEventRepository
     implements
         EventRepository,
+        SeriesBaseStore,
+        WidgetEventSource,
         EventSyncMaintenance,
         RemoteEventFileCache,
+        EventTransactions,
+        CategoryValueStore,
         CategoryEventStore {
-  DriftEventRepository(this._database, {RecurrenceExpander? expander})
-    : _expander = expander ?? RecurrenceExpander();
+  DriftEventRepository(
+    this._database, {
+    RecurrenceExpander? expander,
+    this.savedCategories,
+  }) : _expander = expander ?? RecurrenceExpander();
 
   final AppDatabase _database;
   final RecurrenceExpander _expander;
+
+  /// The categories in the settings, for rows that hold only a category id.
+  final List<EventCategory> Function()? savedCategories;
+
+  /// Reads rows for the app's screens. Asks for the saved categories at most
+  /// once, and only when a row needs them.
+  List<CalendarEvent> _shown(List<EventRecord> rows) =>
+      _read(rows, repairMisread: true);
+
+  List<CalendarEvent> _read(
+    List<EventRecord> rows, {
+    bool repairMisread = false,
+  }) {
+    final load = savedCategories;
+    List<EventCategory>? loaded;
+    return [
+      for (final row in rows)
+        row.toDomain(
+          savedCategories: load == null ? null : () => loaded ??= load(),
+          repairMisread: repairMisread,
+        ),
+    ];
+  }
+
+  @override
+  Future<T> inTransaction<T>(Future<T> Function() action) =>
+      _database.transaction(action);
 
   @override
   Stream<List<CalendarEvent>> watchEventsInRange(
@@ -45,11 +80,8 @@ class DriftEventRepository
 
     return query.watch().map((records) {
       final events =
-          records
-              .expand(
-                (record) =>
-                    _expander.expand(record.toDomain(), rangeStart, rangeEnd),
-              )
+          _shown(records)
+              .expand((event) => _expander.expand(event, rangeStart, rangeEnd))
               .toList()
             ..sort((a, b) => a.startAt.compareTo(b.startAt));
       return events;
@@ -78,11 +110,8 @@ class DriftEventRepository
               ..orderBy([(table) => OrderingTerm.asc(table.startAt)]))
             .get();
     final events =
-        rows
-            .expand(
-              (record) =>
-                  _expander.expand(record.toDomain(), rangeStart, rangeEnd),
-            )
+        _shown(rows)
+            .expand((event) => _expander.expand(event, rangeStart, rangeEnd))
             .toList()
           ..sort((a, b) => a.startAt.compareTo(b.startAt));
     return events;
@@ -115,7 +144,7 @@ class DriftEventRepository
     final lower = normalized.toLowerCase();
     bool has(String? value) =>
         value != null && value.toLowerCase().contains(lower);
-    return [
+    return _shown([
       for (final record in rows)
         if (has(record.title) ||
             has(record.memo) ||
@@ -124,8 +153,8 @@ class DriftEventRepository
             has(record.weather) ||
             has(record.category) ||
             has(record.toDomain().lms?.courseTitle))
-          record.toDomain(),
-    ];
+          record,
+    ]);
   }
 
   @override
@@ -133,7 +162,7 @@ class DriftEventRepository
     final row = await (_database.select(
       _database.eventRecords,
     )..where((table) => table.id.equals(id))).getSingleOrNull();
-    return row?.toDomain();
+    return row == null ? null : _shown([row]).single;
   }
 
   @override
@@ -142,7 +171,7 @@ class DriftEventRepository
       _database.eventRecords,
     )..where((table) => table.syncStatus.equals('synced').not())).get();
 
-    return rows.map((record) => record.toDomain()).toList();
+    return _read(rows);
   }
 
   @override
@@ -151,7 +180,7 @@ class DriftEventRepository
       _database.eventRecords,
     )..orderBy([(table) => OrderingTerm.asc(table.updatedAt)])).get();
 
-    return rows.map((record) => record.toDomain()).toList();
+    return _read(rows);
   }
 
   @override
@@ -200,7 +229,7 @@ class DriftEventRepository
           _database.eventRecords,
         )..where((table) => table.id.isIn(ids.sublist(offset, end)))).get();
         for (final row in rows) {
-          localById[row.id] = row.toDomain();
+          localById[row.id] = _read([row]).single;
         }
       }
       final mutations = <EventRestoreMutation>[];
@@ -259,6 +288,22 @@ class DriftEventRepository
   }
 
   @override
+  Future<List<CalendarEvent>> widgetEvents() async {
+    final rows =
+        await (_database.select(_database.eventRecords)
+              ..where(
+                (table) =>
+                    table.deletedAt.isNull() &
+                    (table.showDday.equals(true) |
+                        table.lmsMetadata.isNotNull()),
+              )
+              ..orderBy([(table) => OrderingTerm.asc(table.updatedAt)]))
+            .get();
+
+    return rows.map((record) => record.toDomain()).toList();
+  }
+
+  @override
   Future<List<CalendarEvent>> updateCategoryReferences({
     required EventCategory previous,
     required EventCategory updated,
@@ -270,18 +315,22 @@ class DriftEventRepository
     final previousStoredValues = {
       previous.id,
       if (matchLegacyLabel) previous.label,
+      if (EventCategory.isImportedId(previous.id))
+        EventCategory.misreadId(previous.id),
     }.where((value) => value.trim().isNotEmpty).toList();
     if (previousStoredValues.isEmpty) {
       return const [];
     }
 
-    final affectedRows =
-        await (_database.select(_database.eventRecords)..where(
-              (table) =>
-                  table.deletedAt.isNull() &
-                  table.category.isIn(previousStoredValues),
-            ))
-            .get();
+    final affectedRows = _inCategory(
+      previous,
+      await (_database.select(_database.eventRecords)..where(
+            (table) =>
+                table.deletedAt.isNull() &
+                table.category.isIn(previousStoredValues),
+          ))
+          .get(),
+    );
     if (affectedRows.isEmpty) {
       return const [];
     }
@@ -294,7 +343,7 @@ class DriftEventRepository
           return event.copyWith(
             category: updated,
             colorValue: updated.colorValue,
-            updatedAt: updatedAt,
+            updatedAt: nextEventChange(event, updatedAt),
             syncStatus: 'pending',
             holiday: updated.id == EventCategory.holiday.id,
           );
@@ -320,13 +369,37 @@ class DriftEventRepository
     return affected;
   }
 
+  /// Drops rows that hold the misread id of [category] for another reason.
+  List<EventRecord> _inCategory(
+    EventCategory category,
+    List<EventRecord> rows,
+  ) => [
+    for (final row in rows)
+      if (!EventCategory.isImportedId(category.id) ||
+          row.category != EventCategory.misreadId(category.id) ||
+          row.toDomain().category.label == category.id)
+        row,
+  ];
+
   List<String> _storedCategoryValues(
     EventCategory category,
     bool matchLegacyLabel,
   ) => {
     category.id,
     if (matchLegacyLabel) category.label,
+    if (EventCategory.isImportedId(category.id))
+      EventCategory.misreadId(category.id),
   }.where((value) => value.trim().isNotEmpty).toList();
+
+  @override
+  Stream<Set<String>> watchCategoryValues() {
+    final category = _database.eventRecords.category;
+    return (_database.selectOnly(_database.eventRecords, distinct: true)
+          ..addColumns([category])
+          ..where(_database.eventRecords.deletedAt.isNull()))
+        .watch()
+        .map((rows) => {for (final row in rows) ?row.read(category)});
+  }
 
   @override
   Future<List<CalendarEvent>> eventsInCategory(
@@ -340,7 +413,7 @@ class DriftEventRepository
               (table) => table.deletedAt.isNull() & table.category.isIn(values),
             ))
             .get();
-    return rows.map((record) => record.toDomain()).toList();
+    return _shown(_inCategory(category, rows));
   }
 
   @override
@@ -364,7 +437,7 @@ class DriftEventRepository
               ))
               .get();
       final deleted = [
-        for (final row in rows)
+        for (final row in _inCategory(category, rows))
           if (deletable(row.toDomain()))
             row.toDomain().copyWith(
               deletedAt: deletedAt,
@@ -402,17 +475,22 @@ class DriftEventRepository
       });
 
   @override
-  Future<void> hardDelete(String eventId) {
-    return (_database.delete(
+  Future<void> hardDelete(String eventId) => _database.transaction(() async {
+    await _database.customStatement(
+      'DELETE FROM sync_series_bases WHERE id = ?',
+      [eventId],
+    );
+    await (_database.delete(
       _database.eventRecords,
     )..where((table) => table.id.equals(eventId))).go();
-  }
+  });
 
   @override
   Future<void> clearAll() {
     return _database.transaction(() async {
       await _database.customStatement('DELETE FROM sync_event_deletions');
       await _database.customStatement('DELETE FROM sync_remote_event_files');
+      await _database.customStatement('DELETE FROM sync_series_bases');
       await _database.delete(_database.eventRecords).go();
     });
   }
@@ -544,7 +622,13 @@ class DriftEventRepository
         )..where((table) => table.deletedAt.isNotNull())).get();
         for (final row in rows) {
           final event = row.toDomain();
-          if (!canCompactDeletedEvent(event, now)) continue;
+          try {
+            if (!canCompactDeletedEvent(event, now)) continue;
+          } on Object {
+            // Cleanup only: an end that cannot be worked out keeps the full
+            // tombstone and must not stop the uploads that follow.
+            continue;
+          }
           await mergeDeletionRecords([
             EventDeletion(
               id: event.id,
@@ -583,6 +667,96 @@ class DriftEventRepository
     '(file_id, md5_checksum, body) VALUES (?, ?, ?)',
     [fileId, md5Checksum, body],
   );
+
+  @override
+  Future<T> atomically<T>(Future<T> Function() action) =>
+      _database.transaction(action);
+
+  @override
+  Future<Map<String, SeriesBase>> seriesBases(
+    Iterable<String> ids,
+    String account,
+  ) async {
+    final wanted = ids.toSet();
+    // A backup asks for one event at a time, a restore for all of them.
+    final few = wanted.length <= 100;
+    final rows = await _database
+        .customSelect(
+          'SELECT id, changed_at, schedule FROM sync_series_bases '
+          'WHERE account = ?'
+          '${few ? ' AND id IN (${List.filled(wanted.length, '?').join(', ')})' : ''}',
+          variables: [
+            Variable.withString(account),
+            if (few)
+              for (final id in wanted) Variable.withString(id),
+          ],
+        )
+        .get();
+    final bases = <String, SeriesBase>{};
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      if (!wanted.contains(id)) continue;
+      final changedAt = DateTime.tryParse(row.read<String>('changed_at'));
+      EventSchedule? schedule;
+      try {
+        schedule = EventSchedule.tryFromJson(
+          jsonDecode(row.read<String>('schedule')),
+        );
+      } on FormatException {
+        // Without a base the versions merge as before.
+      }
+      if (changedAt != null && schedule != null) {
+        bases[id] = (schedule: schedule, changedAt: changedAt);
+      }
+    }
+    return bases;
+  }
+
+  @override
+  Future<void> saveSeriesBases(
+    Iterable<CalendarEvent> events,
+    String account,
+  ) => _database.transaction(() async {
+    for (final event in events) {
+      if (event.isDeleted || !event.recurrence.isRepeating) {
+        await _database.customStatement(
+          'DELETE FROM sync_series_bases WHERE id = ?',
+          [event.id],
+        );
+        continue;
+      }
+      final stored = event.normalizeAllDayBounds();
+      await _database.customStatement(
+        'INSERT OR REPLACE INTO sync_series_bases '
+        '(id, account, changed_at, schedule) VALUES (?, ?, ?, ?)',
+        [
+          stored.id,
+          account,
+          eventChangedAt(stored).toIso8601String(),
+          jsonEncode(EventSchedule.of(stored).toJson()),
+        ],
+      );
+    }
+  });
+
+  @override
+  Future<void> addMissingSeriesBases(String account) =>
+      _database.transaction(() async {
+        final rows = await _database
+            .customSelect(
+              'SELECT id FROM event_records '
+              "WHERE sync_status = 'synced' AND deleted_at IS NULL "
+              "AND recurrence_frequency != 'none' "
+              'AND id NOT IN (SELECT id FROM sync_series_bases '
+              'WHERE account = ?)',
+              variables: [Variable.withString(account)],
+            )
+            .get();
+        for (final row in rows) {
+          final event = await findById(row.read<String>('id'));
+          if (event != null) await saveSeriesBases([event], account);
+        }
+      });
 
   @override
   Future<void> requeueDeletions() =>

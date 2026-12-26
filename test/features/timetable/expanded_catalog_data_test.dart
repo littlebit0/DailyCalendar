@@ -11,7 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   for (final (university, id, count, lastDay) in [
     ('snu', '0000019', 3744, DateTime(2026, 12, 14)),
-    ('ajou', '0000146', 2237, DateTime(2026, 12, 21)),
+    ('ajou', '0000146', 1805, DateTime(2026, 12, 21)),
   ]) {
     test(
       '$university loads its verified catalog and bounded semester',

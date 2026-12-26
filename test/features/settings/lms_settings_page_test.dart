@@ -11,6 +11,7 @@ import 'package:daily/core/lms/lms_controller.dart';
 import 'package:daily/core/lms/lms_credentials_store.dart';
 import 'package:daily/core/lms/lms_sync_service.dart';
 import 'package:daily/core/lms/lms_web_session.dart';
+import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/event_repository.dart';
@@ -73,6 +74,24 @@ class _PendingLoginSession extends _NoSession {
       canceled.add(!authenticated);
 }
 
+class _FailingSettings extends SettingsRepository {
+  _FailingSettings({required super.preferences});
+  var failing = false;
+  @override
+  Future<void> save(
+    AppSettings settings, {
+    bool markSyncPending = true,
+    AppSettings? changedFrom,
+  }) async {
+    if (failing) throw StateError('no space');
+    await super.save(
+      settings,
+      markSyncPending: markSyncPending,
+      changedFrom: changedFrom,
+    );
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -124,6 +143,7 @@ void main() {
     await tester.pumpAndSettle();
     final retry = find.byKey(const ValueKey('lms-local-login-retry'));
     await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
     await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(sessions.last.submittedCredentials?.username, 'fixture-student');
@@ -359,6 +379,55 @@ void main() {
       );
     },
   );
+
+  testWidgets('a due reminder that cannot be saved is reported (#1415)', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 3000);
+    addTearDown(tester.view.reset);
+    final settings = _FailingSettings(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    await settings.saveGoogleAccount(
+      const GoogleAccount(email: 'student@example.com'),
+    );
+    await settings.saveAcademicProfile(
+      const AcademicProfile(
+        universityId: 'institution:academyinfo:0000117',
+        universityName: '상명대학교',
+        schoolKind: 'fourYear',
+      ),
+      expectedGoogleEmail: 'student@example.com',
+    );
+    final controller = LmsController(
+      settings: settings,
+      repository: _Repository(),
+      commands: _Commands(),
+      createSession: (owner, school) => _NoSession(owner, school),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(settings),
+          lmsControllerProvider.overrideWith((ref) => controller),
+        ],
+        child: MaterialApp(home: const LmsSettingsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final toggle = find.widgetWithText(SwitchListTile, '과제 마감 알림');
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    final before = settings.load().lmsDueReminder.enabled;
+    settings.failing = true;
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('선택을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(toggle).value, before);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'Mac password focus requests English input and restores on blur and dialog close',

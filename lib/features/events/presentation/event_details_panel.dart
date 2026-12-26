@@ -6,12 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/di/app_providers.dart';
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../../../core/calendar/calendar_event_ordering.dart';
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_span.dart';
@@ -29,8 +31,8 @@ import '../application/event_command_service.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
 import '../domain/event_draft.dart';
-import '../data/recurrence_expander.dart';
 import 'event_editor_dialog.dart';
+import 'event_save_failure.dart';
 import 'event_template_actions.dart';
 import 'lms_event_status.dart';
 import 'event_completion_action.dart';
@@ -109,18 +111,18 @@ class EventDetailsPanel extends ConsumerWidget {
         event: selectedEvent,
         onEdit: selectedEvent.readOnly
             ? null
-            : () => unawaited(
+            : (event) => unawaited(
                 _editEvent(
                   context,
                   ref,
-                  selectedEvent,
+                  event,
                   settings.categories,
                   settings.defaultReminderMinutesList,
                 ),
               ),
         onDelete: selectedEvent.readOnly || selectedEvent.lms != null
             ? null
-            : () => unawaited(_deleteEvent(context, ref, selectedEvent)),
+            : (event) => unawaited(_deleteEvent(context, ref, event)),
       );
     }
     final dateLabel = _formatDateLabel(context, date);
@@ -318,7 +320,6 @@ class EventDetailsPanel extends ConsumerWidget {
       key: const ValueKey('event-details-date-drop-target'),
       date: date,
       onEventDropped: onEventDropped,
-      borderRadius: BorderRadius.zero,
       child: panel,
     );
   }
@@ -348,13 +349,13 @@ class EventDetailsPanel extends ConsumerWidget {
         event: event,
         onEdit: event.readOnly
             ? null
-            : () {
+            : (current) {
                 Navigator.of(sheetContext).pop();
                 unawaited(
                   _editEvent(
                     context,
                     ref,
-                    event,
+                    current,
                     categories,
                     defaultReminderMinutesList,
                   ),
@@ -362,9 +363,9 @@ class EventDetailsPanel extends ConsumerWidget {
               },
         onDelete: event.readOnly || event.lms != null
             ? null
-            : () {
+            : (current) {
                 Navigator.of(sheetContext).pop();
-                unawaited(_deleteEvent(context, ref, event));
+                unawaited(_deleteEvent(context, ref, current));
               },
       ),
     );
@@ -390,11 +391,13 @@ class EventDetailsPanel extends ConsumerWidget {
           .catchError((_) {}),
     );
     final templateOptions = eventTemplateEditorOptions(context, ref);
+    final notice = EventChangeNotice.of(context);
     // A quick add saves the event itself and closes the editor without a draft.
     var quickAdded = false;
-    final draft = await showDialog<EventDraft>(
+    Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
       context: context,
       builder: (_) => EventEditorDialog(
+        failedDraft: failed,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
             .read(visibleEventRepositoryProvider)
@@ -412,6 +415,7 @@ class EventDetailsPanel extends ConsumerWidget {
         use24HourTime: ref.read(appSettingsProvider).use24HourTime,
       ),
     );
+    final draft = await openEditor();
     unawaited(
       analytics
           .record(
@@ -430,7 +434,16 @@ class EventDetailsPanel extends ConsumerWidget {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      await ref.read(eventCommandServiceProvider).create(draft);
+      final commandService = ref.read(eventCommandServiceProvider);
+      // One id for every retry: saving again never adds a second event.
+      final id = const Uuid().v4();
+      await saveEditorDraft(
+        draft,
+        notice: notice,
+        canReopen: () => context.mounted,
+        save: (draft) => commandService.create(draft, id: id),
+        reopen: openEditor,
+      );
     }
   }
 
@@ -442,8 +455,8 @@ class EventDetailsPanel extends ConsumerWidget {
     List<int> defaultReminderMinutesList,
   ) async {
     if (blockedByRequiredUpdate(context, ref)) return;
-    final commandService = ref.read(eventCommandServiceProvider);
     final settingsRepository = ref.read(settingsRepositoryProvider);
+    final notice = EventChangeNotice.of(context);
     final analytics = ref.read(productAnalyticsProvider);
     final stopwatch = Stopwatch()..start();
     unawaited(
@@ -456,9 +469,10 @@ class EventDetailsPanel extends ConsumerWidget {
           )
           .catchError((_) {}),
     );
-    final draft = await showDialog<EventDraft>(
+    Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
       context: context,
       builder: (_) => EventEditorDialog(
+        failedDraft: failed,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
             .read(visibleEventRepositoryProvider)
@@ -473,6 +487,7 @@ class EventDetailsPanel extends ConsumerWidget {
         use24HourTime: ref.read(appSettingsProvider).use24HourTime,
       ),
     );
+    final draft = await openEditor();
     unawaited(
       analytics
           .record(
@@ -494,20 +509,28 @@ class EventDetailsPanel extends ConsumerWidget {
       return;
     }
 
+    await saveEditorDraft(
+      draft,
+      notice: notice,
+      canReopen: () => context.mounted,
+      save: (draft) => _saveEdited(context, ref, event, draft),
+      reopen: openEditor,
+    );
+  }
+
+  Future<void> _saveEdited(
+    BuildContext context,
+    WidgetRef ref,
+    CalendarEvent event,
+    EventDraft draft,
+  ) async {
+    final commandService = ref.read(eventCommandServiceProvider);
     if (!event.isRecurring) {
-      try {
-        await commandService.save(
-          _applyDraft(event, draft),
-          preserveCategory: !draft.categoryChanged,
-          editDraft: draft,
-        );
-      } on EventEditTargetGone {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.tr('일정이 바뀌었어요. 다시 확인해 주세요.'))),
-          );
-        }
-      }
+      await commandService.save(
+        _applyDraft(event, draft),
+        preserveCategory: !draft.categoryChanged,
+        editDraft: draft,
+      );
       return;
     }
     if (!context.mounted) {
@@ -527,21 +550,23 @@ class EventDetailsPanel extends ConsumerWidget {
       return;
     }
 
-    final result = await commandService.editRecurringOccurrence(
-      occurrence: event,
-      draft: draft,
-      scope: switch (scope) {
-        _RecurringChangeScope.onlyThis => RecurringEditScope.onlyThis,
-        _RecurringChangeScope.future => RecurringEditScope.future,
-        _RecurringChangeScope.all => RecurringEditScope.all,
-      },
-    );
-    if (result.followUpFailed && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.'))),
+    try {
+      await commandService.editRecurringOccurrence(
+        occurrence: event,
+        draft: draft,
+        scope: switch (scope) {
+          _RecurringChangeScope.onlyThis => RecurringEditScope.onlyThis,
+          _RecurringChangeScope.future => RecurringEditScope.future,
+          _RecurringChangeScope.all => RecurringEditScope.all,
+        },
       );
+    } on StateError {
+      // The recurring edits report a changed occurrence this way.
+      throw const EventEditTargetGone();
     }
   }
+
+  static const _deleteFailure = '일정을 삭제하지 못했어요. 다시 시도해 주세요.';
 
   Future<void> _deleteEvent(
     BuildContext context,
@@ -550,6 +575,7 @@ class EventDetailsPanel extends ConsumerWidget {
   ) async {
     if (event.lms != null || blockedByRequiredUpdate(context, ref)) return;
     final commandService = ref.read(eventCommandServiceProvider);
+    final notice = EventChangeNotice.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -595,69 +621,42 @@ class EventDetailsPanel extends ConsumerWidget {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      final base =
-          await ref.read(visibleEventRepositoryProvider).findById(event.id) ??
-          event;
-      if (updateRequired(ref)) {
-        if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
-      }
-      switch (scope) {
-        case _RecurringChangeScope.onlyThis:
-          await commandService.save(_excludeOccurrence(base, event.startAt));
-        case _RecurringChangeScope.future:
-          final ended = _endBefore(base, event.startAt);
-          // Nothing before this occurrence (first one, or the earlier ones
-          // were excluded): a series without occurrences must not stay behind.
-          final remaining = RecurrenceExpander().expand(
-            ended,
-            base.startAt.subtract(const Duration(microseconds: 1)),
-            event.startAt,
-          );
-          if (remaining.isEmpty) {
+      try {
+        final base =
+            await ref.read(visibleEventRepositoryProvider).findById(event.id) ??
+            event;
+        if (updateRequired(ref)) {
+          if (context.mounted) showUpdateRequiredNotice(context, ref);
+          return;
+        }
+        switch (scope) {
+          case _RecurringChangeScope.onlyThis:
+          case _RecurringChangeScope.future:
+            final kept = scope == _RecurringChangeScope.onlyThis
+                ? recurringSeriesWithout(base, event.startAt)
+                : recurringSeriesBefore(base, event.startAt);
+            if (kept == null) {
+              await commandService.delete(event.id);
+            } else {
+              await commandService.save(kept);
+            }
+          case _RecurringChangeScope.all:
             await commandService.delete(event.id);
-          } else {
-            await commandService.save(ended);
-          }
-        case _RecurringChangeScope.all:
-          await commandService.delete(event.id);
+        }
+      } on Object {
+        notice.show(_deleteFailure);
       }
     } else {
-      await commandService.delete(event.id);
+      try {
+        await commandService.delete(event.id);
+      } on Object {
+        notice.show(_deleteFailure);
+      }
     }
   }
 
   CalendarEvent _applyDraft(CalendarEvent event, EventDraft draft) =>
       draft.applyTo(event);
-
-  CalendarEvent _excludeOccurrence(CalendarEvent base, DateTime occurrence) {
-    final occurrenceDay = DateTime(
-      occurrence.year,
-      occurrence.month,
-      occurrence.day,
-    );
-    final excluded = {
-      ...base.recurrence.excludedDates.map(
-        (date) => DateTime(date.year, date.month, date.day),
-      ),
-      occurrenceDay,
-    }.toList()..sort((a, b) => a.compareTo(b));
-    return base.copyWith(
-      recurrence: base.recurrence.copyWith(excludedDates: excluded),
-    );
-  }
-
-  CalendarEvent _endBefore(CalendarEvent base, DateTime occurrence) {
-    // A calendar day earlier, not 24 hours: the day before may have 23 hours.
-    final until = DateTime(
-      occurrence.year,
-      occurrence.month,
-      occurrence.day - 1,
-    );
-    return base.copyWith(
-      recurrence: base.recurrence.copyWith(until: until, clearCount: true),
-    );
-  }
 
   Future<_RecurringChangeScope?> _showRecurringScopeDialog(
     BuildContext context, {
@@ -1278,7 +1277,7 @@ class _EventTile extends StatelessWidget {
                             if (event.weather != null &&
                                 event.weather!.isNotEmpty)
                               Text(
-                                '날씨: ${event.weather!}',
+                                '${context.tr('날씨')}: ${event.weather!}',
                                 style: Theme.of(context).textTheme.labelMedium,
                               ),
                             if (event.url != null && event.url!.isNotEmpty)
@@ -1363,9 +1362,8 @@ class _EventTile extends StatelessWidget {
   String _formatTimeLabel(BuildContext context, CalendarEvent event) {
     final locale = context.l10n.locale.toLanguageTag();
     final dateFormatter = DateFormat.yMMMd(locale);
-    final timeFormatter = DateFormat.Hm(locale);
     if (event.lms?.dueAt != null) {
-      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)}';
+      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)}';
     }
     if (event.allDay) {
       // Calendar-day step, not 24 hours, so DST days keep their date.
@@ -1381,9 +1379,9 @@ class _EventTile extends StatelessWidget {
           '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
     }
     if (_sameDay(event.startAt, event.endAt)) {
-      return '${timeFormatter.format(event.startAt)} - ${timeFormatter.format(event.endAt)}';
+      return '${eventTimeLabel(context, event.startAt)} - ${eventTimeLabel(context, event.endAt)}';
     }
-    return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - ${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
+    return '${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)} - ${dateFormatter.format(event.endAt)} ${eventTimeLabel(context, event.endAt)}';
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -1399,20 +1397,26 @@ class _EventDetailSheet extends ConsumerStatefulWidget {
   });
 
   final CalendarEvent event;
-  final VoidCallback? onEdit;
-  final VoidCallback? onDelete;
+
+  /// Called with the event the sheet shows now, not always [event].
+  final ValueChanged<CalendarEvent>? onEdit;
+  final ValueChanged<CalendarEvent>? onDelete;
 
   @override
   ConsumerState<_EventDetailSheet> createState() => _EventDetailSheetState();
 }
 
 class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
+  /// Completing one occurrence of a series stores it as its own event; every
+  /// later action in this sheet belongs to that event (#1439).
+  late CalendarEvent _event;
   late bool _completed;
   var _updatingCompletion = false;
 
   @override
   void initState() {
     super.initState();
+    _event = widget.event;
     _completed = widget.event.completed;
   }
 
@@ -1422,14 +1426,19 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     if (oldWidget.event.id != widget.event.id ||
         (!_updatingCompletion &&
             oldWidget.event.completed != widget.event.completed)) {
+      _event = widget.event;
       _completed = widget.event.completed;
+    } else if (_event.id == widget.event.id) {
+      _event = widget.event;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final event = widget.event.copyWith(completed: _completed);
-    ref.watch(appSettingsProvider);
+    final event = _event.copyWith(completed: _completed);
+    final category = ref
+        .watch(appSettingsProvider)
+        .currentCategory(event.category);
     if (event.lms != null &&
         !ref.watch(lmsControllerProvider).isEventVisible(event)) {
       return SafeArea(
@@ -1494,8 +1503,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                     const SizedBox(height: 4),
                     Text(
                       context.l10n.categoryName(
-                        id: event.category.id,
-                        label: event.category.label,
+                        id: category.id,
+                        label: category.label,
                       ),
                       style: calendarEventCompletionStyle(
                         context,
@@ -1514,7 +1523,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
           ...[
             CheckboxListTile(
               key: ValueKey(
-                'event-detail-todo-${event.occurrenceId ?? event.id}',
+                'event-detail-todo-${widget.event.occurrenceId ?? widget.event.id}',
               ),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
@@ -1630,7 +1639,10 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
               children: [
                 if (onDelete != null)
                   TextButton.icon(
-                    onPressed: onDelete,
+                    // A running completion decides which event this is.
+                    onPressed: _updatingCompletion
+                        ? null
+                        : () => onDelete(event),
                     icon: const Icon(Icons.delete_outline),
                     label: Text(context.tr('삭제')),
                     style: TextButton.styleFrom(foregroundColor: Colors.red),
@@ -1638,7 +1650,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 if (onEdit != null) ...[
                   const SizedBox(width: 8),
                   FilledButton.icon(
-                    onPressed: onEdit,
+                    onPressed: _updatingCompletion ? null : () => onEdit(event),
                     icon: const Icon(Icons.edit_outlined),
                     label: Text(context.tr('수정')),
                   ),
@@ -1683,9 +1695,9 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       _updatingCompletion = true;
     });
     try {
-      await ref
+      _event = await ref
           .read(eventCommandServiceProvider)
-          .setCompleted(widget.event, completed);
+          .setCompleted(_event, completed);
     } on Object {
       if (mounted) {
         setState(() => _completed = previous);
@@ -1703,9 +1715,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
   String _formatTimeLabel(BuildContext context, CalendarEvent event) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final dateFormatter = DateFormat.yMMMMd(locale);
-    final timeFormatter = DateFormat.Hm(locale);
     if (event.lms?.dueAt != null) {
-      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)}';
+      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)}';
     }
     if (event.allDay) {
       // Calendar-day step, not 24 hours, so DST days keep their date.
@@ -1720,8 +1731,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       return '${dateFormatter.format(event.startAt)} - '
           '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
     }
-    return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - '
-        '${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
+    return '${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)} - '
+        '${dateFormatter.format(event.endAt)} ${eventTimeLabel(context, event.endAt)}';
   }
 
   String _formatAlarmLabel(BuildContext context, CalendarEvent event) {
@@ -1733,7 +1744,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     }
     final locale = context.l10n.locale.toLanguageTag();
     String label(DateTime fireAt) {
-      final time = DateFormat.jm(locale).format(fireAt);
+      final time = eventTimeLabel(context, fireAt);
       return DateUtils.isSameDay(fireAt, event.startAt)
           ? time
           : '${DateFormat.MMMd(locale).format(fireAt)} $time';
@@ -1790,7 +1801,17 @@ Future<void> _openEventLink(BuildContext context, String value) async {
 }
 
 Future<void> _openMap(BuildContext context, String location) async {
-  final opened = await MapLauncher().openLocation(location);
+  final opened = await MapLauncher().openLocation(
+    location,
+    labels: {
+      'title': context.tr('지도에서 열기'),
+      'description': context.tr('선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열려요.'),
+      'cancel': context.tr('취소'),
+      'kakao': context.tr('카카오맵'),
+      'naver': context.tr('네이버지도'),
+      'apple': context.tr('Apple 지도'),
+    },
+  );
   if (opened || !context.mounted) return;
   await _showOpenFailure(context, '지도를 열지 못했어요.');
 }

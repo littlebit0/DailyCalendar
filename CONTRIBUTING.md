@@ -26,11 +26,12 @@ iOS Simulator에서 실행할 때는 기기 ID를 먼저 확인합니다.
 ./tool/flutter.sh run -d <simulator-device-id>
 ```
 
-Windows에서는 `tool/flutter.ps1`을 사용합니다.
+Windows에서는 `tool/flutter.ps1`을 사용합니다. PowerShell이 `-d`나 `-v` 같은 짧은
+옵션을 가져가므로 `--device-id`처럼 `--`로 시작하는 이름을 씁니다.
 
 ```powershell
 .\tool\flutter.ps1 pub get
-.\tool\flutter.ps1 run -d windows
+.\tool\flutter.ps1 run --device-id windows
 ```
 
 Google OAuth 및 Apple 서명 값은 저장소에 포함하지 않습니다. 로컬 설정 방법은
@@ -65,8 +66,9 @@ daily-sync-v2-settings.json
 - [4.3.0 릴리스 노트](docs/RELEASE_NOTES_4.3.0.md)
 - [4.1.1 릴리스 노트](docs/RELEASE_NOTES_4.1.1.md)
 - [4.1.0 릴리스 노트](docs/RELEASE_NOTES_4.1.0.md)
+- [프로젝트 소개와 지원 대학](README.md)
+- [현재 작업 상태와 인계](AGENT_MEMORY.md)
 - [기능 로드맵](docs/FEATURE_ROADMAP.md)
-- [프로젝트 분석](PROJECT_ANALYSIS.md)
 - [Google Drive 동기화 설정](docs/GOOGLE_DRIVE_SYNC_SETUP.md)
 - [Apple 빌드 설정](docs/APPLE_BUILD_SETUP.md)
 - [개인정보 처리방침](docs/PRIVACY_POLICY.md)

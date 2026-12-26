@@ -9,14 +9,15 @@ arm64 is built on Ubuntu 24.04 (intended for Ubuntu 24.04+/Debian 13+).
 Other distributions and headless/WSL installations are not verified targets.
 
 Download the matching architecture from the
-[3.5.0 release](https://github.com/littlebit0/DailyCalendar/releases/tag/v3.5.0),
-then install with APT so dependencies are resolved:
+[latest release](https://github.com/littlebit0/DailyCalendar/releases/latest),
+then install with APT so dependencies are resolved. Replace `VERSION` with the
+version in the file name:
 
 ```sh
 dpkg --print-architecture
-sudo apt install ./daily-linux-3.5.0-1-amd64.deb
+sudo apt install ./daily-linux-VERSION-1-amd64.deb
 # ARM64 instead:
-sudo apt install ./daily-linux-3.5.0-1-arm64.deb
+sudo apt install ./daily-linux-VERSION-1-arm64.deb
 ```
 
 Only install the file matching the computer's architecture. App files reside
@@ -79,6 +80,10 @@ signature checks to work around errors.
   browser. Tokens use Secret Service storage. Automatic sync does not open login.
 - Apple login, Siri, Apple widgets, AlarmKit and native biometric/system unlock
   are not Linux features. Daily's own PIN lock remains available.
+- Connecting a school LMS is not available: its login page needs a web view that
+  `flutter_inappwebview` does not provide on Linux. The LMS settings page says so
+  and hides the login controls; a login saved earlier can still be deleted. LMS
+  events connected on another device arrive through Google Drive sync.
 - Scheduled notifications use `dailycalendar-reminders.timer` in the logged-in
   user's systemd session. The app enables it during notification initialization.
   It checks every 30 seconds, including after Daily closes. Desktop Do Not
@@ -108,6 +113,8 @@ The archive lives in the `linux-apt` **prerelease**, which does not become the
 latest product release. Published product releases trigger the workflow. For
 releases created by `GITHUB_TOKEN`, which do not trigger further release events,
 dispatch the Linux workflow explicitly with the matching tag and revision.
+Publishing stops unless the newest `Platform Builds` run of the tag's commit
+succeeded; a `stage_only` run only builds and skips that check.
 The checkout's `pubspec.yaml` must match that tag.
 
 Debian versions progress as `3.5.0-1`, `3.5.0-2`, then `3.5.1-1`. The suffix is

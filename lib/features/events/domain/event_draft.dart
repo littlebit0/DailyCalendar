@@ -13,7 +13,7 @@ class EventDraft {
     this.url,
     this.weather,
     this.allDay = false,
-    this.category = EventCategory.other,
+    this.category = EventCategory.basic,
     this.colorValue,
     this.categoryChanged = true,
     this.recurrenceCountChanged = false,

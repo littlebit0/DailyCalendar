@@ -2,14 +2,17 @@ import Foundation
 import SQLite3
 let dailySQLiteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 let testURL = URL(fileURLWithPath: CommandLine.arguments[1])
-struct DailySiriCategory { let id: String; let colorValue: Int64 }
-enum DailySiriError: Error { case databaseUnavailable, eventNotFound, ambiguousEvent, occurrenceRequired, invalidTime, lmsOriginalReadOnly, updateRequired }
+var deviceCalendarID: Calendar.Identifier?
+var deviceCalendar: Calendar { deviceCalendarID.map { Calendar(identifier: $0) } ?? Calendar.current }
+struct DailySiriCategory { let id: String; var label = "label"; let colorValue: Int64; var locked = false }
+enum DailySiriError: Error { case databaseUnavailable, eventNotFound, ambiguousEvent, occurrenceRequired, invalidTime, invalidReminder, lmsOriginalReadOnly, updateRequired }
 enum DailySiriUpdateRequirement { static var isActive = false }
 enum DailySiriText {
   static func recurrenceScope(title: String, start: Date, entireSeries: Bool) -> String { "scope" }
 }
+var testHolidays: [DailySiriEvent] = []
 enum DailyKoreanHolidayService {
-  static func events(from: Date, to: Date) -> [DailySiriEvent] { [] }
+  static func events(from: Date, to: Date) -> [DailySiriEvent] { testHolidays }
   static func search(_ text: String, from: Date, to: Date) -> [DailySiriEvent] { [] }
 }
 enum DailySiriSearchIndexer { static func scheduleRefresh() {} }
@@ -95,7 +98,7 @@ assert(DailySiriEventChangeSignal.changes.count == countBefore)
 try sql("DROP TRIGGER fail_clone")
 // #927: a series found by name is its stored row; "this occurrence only" must
 // not fall back to the first occurrence.
-let named = try DailySiriDatabase.searchEditable("same title").first { $0.id == base.id }!
+let named = try DailySiriDatabase.events(withIDs: [base.id]).first!
 func needsOccurrence(_ operation: () throws -> Void) {
   do { try operation(); fatalError("series row must need an occurrence") } catch DailySiriError.occurrenceRequired {} catch { fatalError("unexpected error: \(error)") }
 }
@@ -222,6 +225,16 @@ do {
   let saved = try DailySiriDatabase.events(withIDs: [allDay.id]).first!
   if saved.startAt != day(2, 1) || saved.endAt != day(2, 3) { fatalError("all-day DST span: \(saved.startAt) ... \(saved.endAt)") }
 
+  // #1349: editing or moving only that occurrence keeps its two days too.
+  let moving = DailySiriOccurrenceIdentity.make(sourceID: allDay.id, start: day(3, 8))
+  let shown = try DailySiriDatabase.events(withIDs: [moving]).first!
+  if shown.endAt != day(3, 10) { fatalError("all-day DST occurrence: \(shown.startAt) ... \(shown.endAt)") }
+  let detached = try DailySiriDatabase.update(id: moving, newTitle: nil, newStartAt: day(3, 11), newEndAt: nil)
+  let storedDetached = try DailySiriDatabase.events(withIDs: [detached.id]).first!
+  for event in [detached, storedDetached] where event.startAt != day(3, 11) || event.endAt != day(3, 13) {
+    fatalError("moved all-day DST occurrence: \(event.startAt) ... \(event.endAt)")
+  }
+
   // A timed series turned into an all-day one: the start still has its time
   // of day, and the span is counted between dates, not from 09:00.
   let nine = day(2, 1).addingTimeInterval(9 * 3600)
@@ -235,6 +248,320 @@ do {
 }
 NSTimeZone.default = savedZone
 print("Siri entire-series edit fixtures passed")
+
+// #1478: an all-day occurrence ends at the midnight after its last day, however
+// long its days or the first occurrence's days are.
+func checkAllDaySeries(_ zone: String, first: (Int, Int, Int), length: Int = 1, _ days: [(Int, Int, Int)]) throws {
+  NSTimeZone.default = TimeZone(identifier: zone)!
+  defer { NSTimeZone.default = savedZone }
+  let calendar = DailySiriCalendar.gregorian
+  func day(_ value: (Int, Int, Int), plus offset: Int = 0) -> Date {
+    calendar.startOfDay(for: calendar.date(from: DateComponents(year: value.0, month: value.1, day: value.2 + offset, hour: 12))!)
+  }
+  let event = try DailySiriDatabase.add(title: "all-day \(zone)", startAt: day(first), endAt: day(first, plus: length), allDay: true,
+    category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+  try sql("UPDATE event_records SET recurrence_frequency='weekly' WHERE id='\(event.id)'")
+  func shown(_ from: Date, _ to: Date) throws -> [DailySiriEvent] {
+    try DailySiriDatabase.events(from: from, to: to).filter { DailySiriOccurrenceIdentity.parse($0.id)?.sourceID == event.id }
+  }
+  for value in days {
+    let found = try shown(day(value), day(value, plus: length))
+    guard found.count == 1, found[0].startAt == day(value), found[0].endAt == day(value, plus: length) else {
+      fatalError("\(zone) \(value): \(found.map { ($0.startAt, $0.endAt) })")
+    }
+    if try !shown(day(value, plus: length), day(value, plus: length + 1)).isEmpty { fatalError("\(zone) \(value): shown the day after") }
+  }
+  try sql("DELETE FROM event_records WHERE id='\(event.id)'")
+}
+try checkAllDaySeries("America/New_York", first: (2026, 3, 1), [(2026, 3, 8), (2026, 3, 15), (2026, 11, 1)])
+try checkAllDaySeries("America/New_York", first: (2026, 3, 8), [(2026, 3, 8), (2026, 3, 15), (2026, 11, 1)])
+try checkAllDaySeries("America/New_York", first: (2026, 11, 1), [(2026, 11, 1), (2026, 11, 8), (2026, 11, 15), (2027, 3, 14)])
+try checkAllDaySeries("America/New_York", first: (2026, 10, 31), length: 3, [(2026, 10, 31), (2026, 11, 7), (2027, 3, 13)])
+try checkAllDaySeries("Asia/Seoul", first: (2026, 3, 1), length: 2, [(2026, 3, 8), (2026, 11, 1)])
+// Daylight saving starts at midnight there, so that Sunday begins at 01:00.
+try checkAllDaySeries("America/Santiago", first: (2027, 8, 29), [(2027, 9, 5), (2027, 9, 12)])
+print("Siri all-day daylight saving checks passed")
+
+// #1496: in Chile 2027-09-05 begins at 01:00. A whole series moved by a day from
+// or to that date moves by a day, and keeps its length.
+do {
+  NSTimeZone.default = TimeZone(identifier: "America/Santiago")!
+  defer { NSTimeZone.default = savedZone }
+  let calendar = DailySiriCalendar.gregorian
+  func day(_ month: Int, _ day: Int) -> Date {
+    calendar.startOfDay(for: calendar.date(from: DateComponents(year: 2027, month: month, day: day, hour: 12))!)
+  }
+  func moved(first: Date, length: Int, from: Date, to: Date) throws -> (Date, Date) {
+    let event = try DailySiriDatabase.add(title: "santiago", startAt: first, endAt: DailySiriCalendar.shift(first, days: length), allDay: true,
+      category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='weekly' WHERE id='\(event.id)'")
+    let id = DailySiriOccurrenceIdentity.make(sourceID: event.id, start: from)
+    _ = try DailySiriDatabase.update(id: id, newTitle: nil, newStartAt: to, newEndAt: nil, entireSeries: true)
+    let saved = try DailySiriDatabase.events(withIDs: [event.id]).first!
+    try sql("DELETE FROM event_records WHERE id='\(event.id)'")
+    return (saved.startAt, saved.endAt)
+  }
+  for (first, length, from, to, expected) in [
+    (day(8, 29), 1, day(9, 5), day(9, 6), day(8, 30)),
+    (day(8, 29), 1, day(9, 12), day(9, 13), day(8, 30)),
+    (day(8, 29), 1, day(9, 12), day(9, 5), day(8, 22)),
+    (day(9, 5), 2, day(9, 5), day(9, 6), day(9, 6)),
+    (day(9, 6), 2, day(9, 6), day(9, 5), day(9, 5)),
+  ] {
+    let result = try moved(first: first, length: length, from: from, to: to)
+    if result != (expected, DailySiriCalendar.shift(expected, days: length)) {
+      fatalError("\(first) moved from \(from) to \(to): \(result)")
+    }
+  }
+}
+print("Siri midnight daylight saving checks passed")
+
+// #1343: the end date picked in Shortcuts is the last day of an all-day event.
+do {
+  func picked(_ day: Int, _ hour: Int) -> Date {
+    Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+  }
+  let category = DailySiriCategory(id: "basic", colorValue: 1)
+  let other = try DailySiriDatabase.add(title: "picked end update", startAt: picked(1, 9), endAt: picked(1, 10),
+    allDay: false, category: category, location: nil, memo: nil)
+  for (from, to, end) in [
+    (picked(25, 9), picked(27, 9), picked(28, 0)), (picked(25, 0), picked(27, 0), picked(28, 0)),
+    (picked(25, 0), picked(25, 0), picked(26, 0)), (picked(25, 9), picked(25, 18), picked(26, 0)),
+  ] {
+    let start = Calendar.current.startOfDay(for: from)
+    let added = try DailySiriDatabase.add(title: "picked end", startAt: start,
+      endAt: DailySiriDatabase.allDayEnd(including: to), allDay: true, category: category, location: nil, memo: nil)
+    let updated = try DailySiriDatabase.update(id: other.id, newTitle: nil, newStartAt: start,
+      newEndAt: DailySiriDatabase.allDayEnd(including: to), newAllDay: true)
+    for id in [added.id, updated.id] {
+      let stored = try DailySiriDatabase.events(withIDs: [id]).first!
+      if stored.startAt != picked(25, 0) || stored.endAt != end { fatalError("picked all-day end: \(stored.startAt) ... \(stored.endAt)") }
+    }
+  }
+  rejected {
+    _ = try DailySiriDatabase.add(title: "end before start", startAt: picked(25, 0),
+      endAt: DailySiriDatabase.allDayEnd(including: picked(24, 9)), allDay: true, category: category, location: nil, memo: nil)
+  }
+}
+
+// #1495: a device calendar that counts other years must not change stored days.
+for identifier in [nil, .buddhist, .japanese, .republicOfChina, .islamicUmmAlQura] as [Calendar.Identifier?] {
+  deviceCalendarID = identifier
+  let gregorian = Calendar(identifier: .gregorian)
+  func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+    gregorian.date(from: DateComponents(year: year, month: month, day: day, hour: 9))!
+  }
+  func series(_ start: Date, _ frequency: String, excluded: String) throws -> String {
+    let event = try DailySiriDatabase.add(title: "device calendar", startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='\(frequency)', recurrence_count=4, recurrence_excluded_dates='\(excluded)' WHERE id='\(event.id)'")
+    return event.id
+  }
+  func shown(_ id: String) throws -> [Date] {
+    try DailySiriDatabase.events(from: day(2027, 2, 1), to: day(2027, 5, 1))
+      .filter { DailySiriOccurrenceIdentity.parse($0.id)?.sourceID == id }.map(\.startAt)
+  }
+  // The app deleted the 3rd; Siri deletes the 2nd and edits the 4th.
+  let daily = try series(day(2027, 3, 1), "daily", excluded: "[\"2027-03-03\"]")
+  verify(try shown(daily) == [day(2027, 3, 1), day(2027, 3, 2), day(2027, 3, 4)])
+  _ = try DailySiriDatabase.delete(id: DailySiriOccurrenceIdentity.make(sourceID: daily, start: day(2027, 3, 2)))
+  _ = try DailySiriDatabase.update(id: DailySiriOccurrenceIdentity.make(sourceID: daily, start: day(2027, 3, 4)),
+    newTitle: "edited", newStartAt: nil, newEndAt: nil)
+  verify(try shown(daily) == [day(2027, 3, 1)])
+  let stored = try DailySiriDatabase.events(withIDs: [daily]).first!.recurrenceExcludedDates.sorted()
+  if stored != ["2027-03-02", "2027-03-03", "2027-03-04"] { fatalError("\(String(describing: identifier)): \(stored)") }
+  let leap = try series(day(2028, 2, 26), "daily", excluded: "[\"2028-02-28\"]")
+  _ = try DailySiriDatabase.update(id: leap, newTitle: nil, newStartAt: day(2028, 2, 27), newEndAt: nil, entireSeries: true)
+  let moved = try DailySiriDatabase.events(withIDs: [leap]).first!.recurrenceExcludedDates
+  if moved != ["2028-02-29"] { fatalError("\(String(describing: identifier)): \(moved)") }
+}
+deviceCalendarID = nil
+print("Siri device calendar checks passed")
+
+// #1475: D-days are the occurrences nearest to today, not the oldest rows.
+do {
+  func day(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) -> Date {
+    Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+  }
+  let category = DailySiriCategory(id: "basic", colorValue: 1)
+  func dday(_ title: String, _ start: Date, repeats: String? = nil, until: Date? = nil) throws {
+    let event = try DailySiriDatabase.add(title: title, startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: category, location: nil, memo: nil, showDday: true)
+    if let repeats {
+      let limit = until.map { String(Int64($0.timeIntervalSince1970)) } ?? "NULL"
+      try sql("UPDATE event_records SET recurrence_frequency='\(repeats)', recurrence_until=\(limit) WHERE id='\(event.id)'")
+    }
+  }
+  let now = day(2026, 12, 25, 15)
+  verify(try DailySiriDatabase.ddayEvents(now: now).isEmpty)
+  try dday("birthday", day(2024, 1, 5, 9), repeats: "yearly")
+  try dday("ended", day(2026, 12, 1, 9), repeats: "daily", until: day(2026, 12, 20))
+  for index in 1...10 { try dday("past \(index)", day(2026, 11, index, 9)) }
+  try dday("exam", day(2027, 1, 1, 9))
+  try dday("today", day(2026, 12, 25, 9))
+  let shown = try DailySiriDatabase.ddayEvents(now: now)
+  assert(shown.count == 10)
+  if shown.prefix(5).map(\.title) != ["today", "ended", "exam", "birthday", "past 10"] { fatalError("\(shown.map(\.title))") }
+  assert(shown[1].startAt == day(2026, 12, 20, 9) && shown[3].startAt == day(2027, 1, 5, 9))
+}
+print("Siri D-day checks passed")
+
+// #1476: search and suggestions start with today, not with the oldest event.
+do {
+  func day(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 9) -> Date {
+    Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+  }
+  func add(_ title: String, _ start: Date, daily: Bool = false) throws -> String {
+    let event = try DailySiriDatabase.add(title: title, startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    if daily { try sql("UPDATE event_records SET recurrence_frequency='daily' WHERE id='\(event.id)'") }
+    return event.id
+  }
+  // Without the endless series of the earlier checks.
+  try sql("UPDATE event_records SET deleted_at = 1 WHERE deleted_at IS NULL")
+  let now = day(2045, 12, 25, 15)
+  for index in 1...12 { _ = try add("sync meeting", day(2045, 11, index)) }
+  let tomorrow = try add("sync meeting tomorrow", day(2045, 12, 26))
+  let laterToday = try add("sync meeting today", day(2045, 12, 25))
+  let found = try DailySiriDatabase.searchEditable("sync meeting", now: now)
+  assert(found.count == 10 && found.prefix(2).map(\.id) == [laterToday, tomorrow])
+  assert(found[2].startAt == day(2045, 11, 12) && found[9].startAt == day(2045, 11, 5))
+
+  let standup = try add("standup", day(2045, 11, 1), daily: true)
+  let other = try add("other daily", day(2045, 11, 1), daily: true)
+  let review = try add("yearly review", day(2046, 3, 2))
+  let suggested = try DailySiriDatabase.suggestedEvents(now: now)
+  assert(suggested.allSatisfy { $0.endAt > day(2045, 12, 25, 0) })
+  assert(suggested.contains { $0.id == review } && suggested.contains { $0.id == tomorrow })
+  for series in [standup, other] {
+    assert(suggested.filter { DailySiriOccurrenceIdentity.parse($0.id)?.sourceID == series }.count == 3)
+  }
+
+  // A series is found as its next occurrence, and only that one changes.
+  let match = try DailySiriDatabase.uniqueMatch("standup", now: now)!
+  assert(match.startAt == day(2045, 12, 25) && DailySiriOccurrenceIdentity.parse(match.id)?.sourceID == standup)
+  _ = try DailySiriDatabase.update(id: match.id, newTitle: "standup moved", newStartAt: day(2045, 12, 25, 11), newEndAt: nil)
+  verify(try DailySiriDatabase.events(withIDs: [standup]).first!.recurrenceExcludedDates == ["2045-12-25"])
+  verify(try DailySiriDatabase.uniqueMatch("standup", now: now)!.startAt == day(2045, 12, 26))
+
+  // The old "counsel" is not chosen while another one lies past the tenth match.
+  _ = try add("counsel", day(2045, 6, 1))
+  for index in 1...9 { _ = try add("counsel prep", day(2045, 7, index)) }
+  _ = try add("counsel", day(2045, 12, 26))
+  verify(try DailySiriDatabase.uniqueMatch("counsel", now: now) == nil)
+  verify(try DailySiriDatabase.uniqueMatch("yearly review", now: now)?.id == review)
+}
+print("Siri search checks passed")
+
+// #1342: "next" is the first event still to start, not one already running or a holiday.
+do {
+  func day(_ day: Int, _ hour: Int = 0) -> Date {
+    Calendar.current.date(from: DateComponents(year: 2055, month: 6, day: day, hour: hour))!
+  }
+  func add(_ title: String, _ start: Date, _ end: Date, allDay: Bool = false, repeats: String = "none", count: String = "NULL") throws {
+    let event = try DailySiriDatabase.add(title: title, startAt: start, endAt: end, allDay: allDay,
+      category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='\(repeats)', recurrence_count=\(count) WHERE id='\(event.id)'")
+  }
+  try sql("UPDATE event_records SET deleted_at = 1 WHERE deleted_at IS NULL")
+  let now = day(10, 9)
+  testHolidays = [DailySiriEvent(id: "holiday", title: "holiday", memo: nil, location: nil,
+    startAt: day(11), endAt: day(12), allDay: true, showDday: false, isHoliday: true)]
+  try add("trip", day(9), day(13), allDay: true)
+  verify(try DailySiriDatabase.nextEvent(after: now) == nil)
+  try add("exam", day(9, 9).addingTimeInterval(400 * 86400), day(9, 10).addingTimeInterval(400 * 86400))
+  verify(try DailySiriDatabase.nextEvent(after: now)?.title == "exam")
+  try add("class", day(8, 9), day(8, 11), repeats: "daily", count: "10")
+  verify(try DailySiriDatabase.nextEvent(after: day(10, 10))?.startAt == day(11, 9))
+  verify(try DailySiriDatabase.nextEvent(after: now)?.startAt == day(11, 9))
+  try add("meeting", day(10, 10), day(10, 11))
+  verify(try DailySiriDatabase.nextEvent(after: now)?.title == "meeting")
+  verify(try DailySiriDatabase.events(from: day(11), to: day(12)).contains { $0.isHoliday })
+  testHolidays = []
+}
+print("Siri next event checks passed")
+
+// #1558: a reminder out of range is refused, and one the app stored survives an edit.
+do {
+  let at = Date(timeIntervalSince1970: 1900000000)
+  func add(_ minutes: Int?) throws -> DailySiriEvent {
+    try DailySiriDatabase.add(title: "reminder", startAt: at, endAt: at.addingTimeInterval(3600), allDay: false,
+      category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil, reminderMinutesBefore: minutes)
+  }
+  func refused(_ operation: () throws -> Void) {
+    do { try operation(); fatalError("reminder must be refused") }
+    catch DailySiriError.invalidReminder {} catch { fatalError("unexpected error: \(error)") }
+  }
+  let rows = try DailySiriDatabase.events(from: at, to: at.addingTimeInterval(1)).count
+  for minutes in [-1, Int(Int32.max) + 1, Int.max] { refused { _ = try add(minutes) } }
+  verify(try DailySiriDatabase.events(from: at, to: at.addingTimeInterval(1)).count == rows)
+  let event = try add(Int(Int32.max))
+  refused {
+    _ = try DailySiriDatabase.update(id: event.id, newTitle: nil, newStartAt: nil, newEndAt: nil, reminderMinutesBefore: -1)
+  }
+  let long = 3_000_000_000
+  try sql("UPDATE event_records SET reminder_minutes_before=\(long), reminder_minutes_before_list='[\(long)]' WHERE id='\(event.id)'")
+  _ = try DailySiriDatabase.update(id: event.id, newTitle: "renamed", newStartAt: nil, newEndAt: nil)
+  let saved = try DailySiriDatabase.events(withIDs: [event.id]).first!
+  assert(saved.title == "renamed" && saved.reminderMinutesBefore == [long])
+}
+print("Siri reminder range checks passed")
+
+// #1418: an assignment due at 00:00 starts and ends then. It belongs to its due
+// day only, and an event that ends at 00:00 stays on the day before.
+do {
+  let calendar = Calendar.current
+  let due = calendar.date(from: DateComponents(year: 2031, month: 3, day: 5))!
+  func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: due)! }
+  let category = DailySiriCategory(id: "basic", colorValue: 1)
+  let evening = try DailySiriDatabase.add(title: "evening", startAt: due.addingTimeInterval(-7200), endAt: due,
+    allDay: false, category: category, location: nil, memo: nil)
+  let assignment = try DailySiriDatabase.add(title: "assignment", startAt: due, endAt: due.addingTimeInterval(60),
+    allDay: false, category: category, location: nil, memo: nil)
+  var database: OpaquePointer?
+  assert(sqlite3_open(testURL.path, &database) == SQLITE_OK)
+  assert(sqlite3_exec(database, "UPDATE event_records SET end_at = start_at WHERE id = '\(assignment.id)'", nil, nil, nil) == SQLITE_OK)
+  sqlite3_close(database)
+  func ids(_ offset: Int) throws -> [String] {
+    try DailySiriDatabase.events(from: day(offset), to: day(offset + 1)).map { $0.id }
+      .filter { [evening.id, assignment.id].contains($0) }
+  }
+  verify(try ids(-1) == [evening.id])
+  verify(try ids(0) == [assignment.id])
+  verify(try ids(1).isEmpty)
+}
+print("Siri midnight deadline checks passed")
+
+// #1534: the category is stored the way the app stores it, so that an imported
+// one keeps its id and name.
+do {
+  func identity(_ id: String) throws -> NSDictionary? {
+    var database: OpaquePointer?
+    assert(sqlite3_open(testURL.path, &database) == SQLITE_OK)
+    defer { sqlite3_close(database) }
+    var statement: OpaquePointer?
+    sqlite3_prepare_v2(database, "SELECT sync_timestamp_details FROM event_records WHERE id = '\(id)'", -1, &statement, nil)
+    defer { sqlite3_finalize(statement) }
+    assert(sqlite3_step(statement) == SQLITE_ROW)
+    guard let text = sqlite3_column_text(statement, 0) else { return nil }
+    let value = try JSONSerialization.jsonObject(with: Data(String(cString: text).utf8)) as! [String: Any]
+    assert(value.count == 1, "a stale fingerprint must not stay")
+    return (value["categoryIdentity"] as! [String: Any]) as NSDictionary
+  }
+  let imported = DailySiriCategory(id: "import_0123456789abcdef", label: "가족 \"캘린더\"", colorValue: 0xff112233)
+  let expected: NSDictionary = ["id": imported.id, "label": imported.label, "colorValue": 0xff112233, "locked": false]
+  let added = try DailySiriDatabase.add(title: "imported", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: imported, location: nil, memo: nil)
+  verify(try identity(added.id) == expected)
+  let moved = try DailySiriDatabase.add(title: "moved", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+  _ = try DailySiriDatabase.update(id: moved.id, newTitle: nil, newStartAt: nil, newEndAt: nil, newCategory: imported)
+  verify(try identity(moved.id) == expected)
+  // Without a new category the column stays as it is.
+  _ = try DailySiriDatabase.update(id: moved.id, newTitle: "renamed", newStartAt: nil, newEndAt: nil)
+  verify(try identity(moved.id) == expected)
+}
+print("Siri category identity checks passed")
 
 // #123: the until day is inclusive and a last occurrence may run past it.
 func localDate(_ day: Int, _ hour: Int) -> Date {
@@ -307,6 +634,58 @@ sqlite3_exec(lockHolder, "ROLLBACK", nil, nil, nil)
 sqlite3_close(lockHolder)
 verify(try DailySiriDatabase.events(withIDs: [probe.id]).count == 1)
 verify(try DailySiriDatabase.events(from: probeFrom, to: probeTo).contains { $0.id == probe.id })
+// #1433: a row received from a device whose clock is ahead must still get a
+// later change time than the one it had.
+do {
+  func changedAt(_ id: String) -> Int64 {
+    var db: OpaquePointer?
+    var statement: OpaquePointer?
+    assert(sqlite3_open(testURL.path, &db) == SQLITE_OK)
+    defer { sqlite3_finalize(statement); sqlite3_close(db) }
+    assert(sqlite3_prepare_v2(db, "SELECT updated_at FROM event_records WHERE id = '\(id)'", -1, &statement, nil) == SQLITE_OK)
+    assert(sqlite3_step(statement) == SQLITE_ROW)
+    return sqlite3_column_int64(statement, 0)
+  }
+  let ahead = Int64(Date().timeIntervalSince1970) + 300
+  let received = try DailySiriDatabase.add(title: "ahead", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+  for column in ["updated_at", "created_at"] {
+    func receive() throws {
+      try sql("UPDATE event_records SET created_at = 1, updated_at = 1, deleted_at = NULL, recurrence_frequency='daily', recurrence_count=5, recurrence_excluded_dates='[]' WHERE id='\(received.id)'")
+      try sql("UPDATE event_records SET \(column) = \(ahead) WHERE id='\(received.id)'")
+    }
+    try receive()
+    _ = try DailySiriDatabase.update(id: secondIDOf(received.id), newTitle: "ahead edited", newStartAt: nil, newEndAt: nil, entireSeries: true)
+    assert(changedAt(received.id) > ahead)
+    try receive()
+    _ = try DailySiriDatabase.delete(id: secondIDOf(received.id))
+    assert(changedAt(received.id) > ahead)
+    try receive()
+    _ = try DailySiriDatabase.delete(id: secondIDOf(received.id), entireSeries: true)
+    assert(changedAt(received.id) > ahead)
+  }
+}
+func secondIDOf(_ id: String) -> String { DailySiriOccurrenceIdentity.make(sourceID: id, start: second) }
+// #1501: the change that takes the last occurrence away deletes the series.
+do {
+  for detaching in [false, true] {
+    let short = try DailySiriDatabase.add(title: "short \(detaching)", startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='daily', recurrence_until=\(Int64(third.timeIntervalSince1970)) WHERE id='\(short.id)'")
+    for (index, day) in [start, second, third].enumerated() {
+      verify(try DailySiriDatabase.events(withIDs: [short.id]).count == 1)
+      let id = DailySiriOccurrenceIdentity.make(sourceID: short.id, start: day)
+      if detaching && index == 2 {
+        let moved = try DailySiriDatabase.update(id: id, newTitle: "short moved", newStartAt: nil, newEndAt: nil)
+        verify(try DailySiriDatabase.events(withIDs: [moved.id]).count == 1)
+      } else {
+        _ = try DailySiriDatabase.delete(id: id)
+      }
+    }
+    verify(try DailySiriDatabase.events(withIDs: [short.id]).isEmpty)
+    verify(try !DailySiriDatabase.searchEditable("short \(detaching)").contains { $0.id == short.id })
+  }
+}
 // The schema page is intact, so preparing succeeds and only stepping reports the
 // damaged table page: that must be an error, not "no events".
 var rootPage: Int32 = 0

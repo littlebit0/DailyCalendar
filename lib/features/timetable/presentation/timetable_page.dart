@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -6,6 +9,8 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
+import '../../../core/widgets/close_own_route.dart';
+import '../../../core/widgets/unsaved_changes_scope.dart';
 import '../data/timetable_store.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
@@ -110,12 +115,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           for (final course in courses)
             if (course.meetings.isEmpty) course,
         ];
-        Widget grid({bool compact = false}) => WeeklyTimetableGrid(
+        Widget grid() => WeeklyTimetableGrid(
           days: days,
           occurrences: occurrences,
           use24HourTime: settings.use24HourTime,
           showDates: showWeekChanges,
-          compact: compact,
           onOccurrenceTap: (occurrence) {
             if (showWeekChanges) {
               showClassOccurrence(context, store, occurrence);
@@ -138,6 +142,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             constraints: const BoxConstraints(maxWidth: 1440),
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
                 final content = Column(
                   key: const ValueKey('timetable-page'),
                   children: [
@@ -324,15 +330,21 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         ],
                       ),
                     Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: store.loadError != null
-                            ? Center(
-                                child: Text(
-                                  context.tr('시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.'),
-                                ),
-                              )
-                            : grid(),
+                      child: _MinGridHeight(
+                        // Day names above at least 200 of class cells.
+                        height: 200 + 48 * textScale,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: store.loadError != null
+                              ? Center(
+                                  child: Text(
+                                    context.tr(
+                                      '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.',
+                                    ),
+                                  ),
+                                )
+                              : grid(),
+                        ),
                       ),
                     ),
                     if (untimedCourses.isNotEmpty)
@@ -377,19 +389,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                     ),
                   ],
                 );
-                // A very short window must still allow reaching every control.
-                final textScale =
-                    MediaQuery.textScalerOf(context).scale(14) / 14;
+                // A very short window must still allow reaching every control,
+                // and the rows around the grid must not squeeze it away.
                 final minHeight =
                     320.0 + (textScale > 1 ? textScale - 1 : 0) * 240;
                 final short = constraints.maxHeight < minHeight;
                 return SingleChildScrollView(
                   primary: false,
-                  child: SizedBox(
-                    height: short
-                        ? minHeight.clamp(460.0, double.infinity)
-                        : constraints.maxHeight,
-                    child: content,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: short
+                          ? minHeight.clamp(460.0, double.infinity)
+                          : constraints.maxHeight,
+                    ),
+                    child: IntrinsicHeight(child: content),
                   ),
                 );
               },
@@ -516,6 +529,39 @@ String _detailTime(BuildContext context, int minute) {
     TimeOfDay(hour: (minute ~/ 60) % 24, minute: minute % 60),
     alwaysUse24HourFormat: use24HourTime,
   );
+}
+
+/// Asks for at least [height] when the page is measured. The grid itself lays
+/// out from the space it is given, so it has no height of its own to report.
+class _MinGridHeight extends SingleChildRenderObjectWidget {
+  const _MinGridHeight({required this.height, required Widget super.child});
+  final double height;
+
+  @override
+  _RenderMinGridHeight createRenderObject(BuildContext context) =>
+      _RenderMinGridHeight(height);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMinGridHeight renderObject,
+  ) => renderObject.height = height;
+}
+
+class _RenderMinGridHeight extends RenderProxyBox {
+  _RenderMinGridHeight(this._height);
+  double _height;
+  set height(double value) {
+    if (value == _height) return;
+    _height = value;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _height;
 }
 
 /// Courses the school publishes without weekday or time, shown under the grid.
@@ -699,13 +745,14 @@ Future<void> showTimetableClassDetails(
       blockedByRequiredUpdateIn(context)) {
     return;
   }
-  if (action == 'edit') {
-    await showClassEditor(context, store, course: course);
-    return;
-  }
   final key = action.startsWith('exam:') ? action.substring(5) : null;
   // The sheet may have stayed open while a sync merge changed the class.
   final latest = store.classes.where((c) => c.id == course.id).firstOrNull;
+  if (action == 'edit') {
+    // The editor itself says that a class deleted meanwhile cannot be saved.
+    await showClassEditor(context, store, course: latest ?? course);
+    return;
+  }
   if (latest == null || (key != null && !latest.exams.containsKey(key))) {
     return;
   }
@@ -729,11 +776,29 @@ String? classWeekText(
   return week == null ? null : context.tr('{week}주차', args: {'week': week});
 }
 
+/// Every block of the class day of [meeting] on [date], earliest first.
+List<ClassMeeting> _classDayMeetings(
+  TimetableClass course,
+  ClassMeeting meeting,
+  DateTime date,
+) => {
+  meeting.id: meeting,
+  for (final m in course.meetingsOn(date)) m.id: m,
+}.values.toList()..sort((a, b) => a.startMinute.compareTo(b.startMinute));
+
 Future<void> showClassOccurrence(
   BuildContext context,
   TimetableStore store,
   ClassOccurrence occurrence,
 ) async {
+  // The grid opens one block, but a mode change applies to the class day.
+  final meetings = occurrence.examKey != null
+      ? occurrence.meetings
+      : _classDayMeetings(
+          occurrence.course,
+          occurrence.meeting,
+          occurrence.date,
+        );
   final action = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
@@ -751,7 +816,7 @@ Future<void> showClassOccurrence(
           if (classWeekText(context, store, occurrence) case final week?)
             Text(week),
           // A merged class day lists each block (#1277).
-          for (final meeting in occurrence.meetings) ...[
+          for (final meeting in meetings) ...[
             Text(
               '${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
             ),
@@ -783,7 +848,12 @@ Future<void> showClassOccurrence(
   // The occurrence dialog may have stayed open while a release was found.
   if (blockedByRequiredUpdateIn(context)) return;
   if (action == 'edit') {
-    await showClassEditor(context, store, course: occurrence.course);
+    // A sync merge may have changed the class meanwhile; for a deleted one the
+    // editor itself says that it cannot be saved.
+    final latest = store.classes
+        .where((c) => c.id == occurrence.course.id)
+        .firstOrNull;
+    await showClassEditor(context, store, course: latest ?? occurrence.course);
     return;
   }
   if (action != 'mode') return;
@@ -881,8 +951,17 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
             'default';
   late var _examDate =
       _exam?.day ?? widget.date ?? DateUtils.dateOnly(DateTime.now());
-  late var _start = _exam?.startMinute ?? widget.meeting?.startMinute ?? 9 * 60;
-  late var _end = _exam?.endMinute ?? widget.meeting?.endMinute ?? 10 * 60;
+  // A new exam starts from the whole class day it replaces.
+  late final _day = _replaces
+      ? _classDayMeetings(widget.course, widget.meeting!, widget.date!)
+      : const <ClassMeeting>[];
+  late var _start =
+      _exam?.startMinute ?? _day.firstOrNull?.startMinute ?? 9 * 60;
+  late var _end =
+      _exam?.endMinute ??
+      (_day.isEmpty
+          ? 10 * 60
+          : _day.map((m) => m.endMinute).reduce((a, b) => a > b ? a : b));
   late final _room = TextEditingController(
     text: _exam?.classroom ?? widget.meeting?.roomLabel ?? '',
   );
@@ -921,7 +1000,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     });
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -932,7 +1011,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     final exam = _selected == LectureMode.exam.name;
     final validTime = _start < _end;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: const ValueKey('occurrence-mode-dialog'),
       title: Text(context.tr(_replaces ? '이번 수업 방식' : '시험 일정')),
       scrollable: true,
@@ -1053,6 +1132,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
         ),
       ],
     );
+    return PopScope(canPop: !_busy, child: dialog);
   }
 }
 
@@ -1196,6 +1276,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       ? widget.course!.colorValue
       : selectNewCourseColor(widget.store.activeClasses);
   var _busy = false;
+  late final String _initialInput;
   @override
   void initState() {
     super.initState();
@@ -1211,7 +1292,20 @@ class _ClassEditorState extends State<_ClassEditor> {
         ),
       );
     }
+    _initialInput = _input();
   }
+
+  /// Everything the user can change here, to tell whether closing loses it.
+  String _input() => jsonEncode([
+    _title.text,
+    _professor.text,
+    _note.text,
+    [for (final meeting in _meetings) meeting.toJson()],
+    _mode.name,
+    _color,
+  ]);
+
+  bool _hasChanges() => _input() != _initialInput;
 
   @override
   void dispose() {
@@ -1222,11 +1316,19 @@ class _ClassEditorState extends State<_ClassEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => UnsavedChangesScope(
+    saving: _busy,
+    hasChanges: _hasChanges,
+    child: _content(context),
+  );
+
+  Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
         tooltip: context.tr('닫기'),
-        onPressed: _busy ? null : () => Navigator.pop(context),
+        onPressed: _busy
+            ? null
+            : () => closeEditor(context, hasChanges: _hasChanges()),
         icon: const Icon(Icons.close),
       ),
       title: Text(
@@ -1247,6 +1349,8 @@ class _ClassEditorState extends State<_ClassEditor> {
         child: Form(
           key: _form,
           child: ListView(
+            // Its controller is the route's, which [_submit] scrolls.
+            primary: true,
             padding: const EdgeInsets.all(20),
             children: [
               TextFormField(
@@ -1315,15 +1419,20 @@ class _ClassEditorState extends State<_ClassEditor> {
                 spacing: 8,
                 children: [
                   for (final c in {...timetableCourseColors, _color})
-                    IconButton(
-                      tooltip:
-                          '${context.tr('색상')} #${(c & 0xffffff).toRadixString(16).padLeft(6, '0')}',
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _color = c),
-                      icon: Icon(
-                        c == _color ? Icons.check_circle : Icons.circle,
-                        color: Color(c),
+                    MergeSemantics(
+                      child: Semantics(
+                        selected: c == _color,
+                        child: IconButton(
+                          tooltip:
+                              '${context.tr('색상')} #${(c & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _color = c),
+                          icon: Icon(
+                            c == _color ? Icons.check_circle : Icons.circle,
+                            color: Color(c),
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -1352,6 +1461,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           title: Text(context.tr('수업 시간')),
+          scrollable: true,
           content: Form(
             key: key,
             child: Column(
@@ -1458,14 +1568,41 @@ class _ClassEditorState extends State<_ClassEditor> {
     }
   }
 
+  /// [latest] with what the user did to each block since [opened]: a block
+  /// left alone keeps the change, or the removal, of the other device.
+  List<ClassMeeting> _mergedMeetings(
+    List<ClassMeeting> opened,
+    List<ClassMeeting> latest,
+  ) {
+    final before = {for (final m in opened) m.id: jsonEncode(m.toJson())};
+    final edited = {
+      for (final m in _meetings)
+        if (before[m.id] != jsonEncode(m.toJson())) m.id: m,
+    };
+    final removed = before.keys.toSet()..removeAll(_meetings.map((m) => m.id));
+    return [
+      for (final m in latest)
+        if (!removed.contains(m.id)) edited.remove(m.id) ?? m,
+      ...edited.values,
+    ];
+  }
+
   Future<void> _submit() async {
+    if (_title.text.trim().isEmpty) {
+      // The list drops the title field when it is scrolled far away, so it is
+      // brought back first; its validator then shows the reason in view.
+      PrimaryScrollController.of(context).jumpTo(0);
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) _form.currentState!.validate();
+      return;
+    }
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     final previous = widget.course;
     final editing = previous != null && !widget.isNew;
     // The editor copied the course when it opened. A sync merge may have
-    // changed or deleted it since, so occurrence changes are read from the
-    // store at save time and a deleted course is not written back.
+    // changed or deleted it since, so what the user did not touch is read from
+    // the store at save time and a deleted course is not written back.
     TimetableClass? stored() => editing
         ? widget.store.classes.where((c) => c.id == previous.id).firstOrNull
         : previous;
@@ -1478,10 +1615,13 @@ class _ClassEditorState extends State<_ClassEditor> {
       setState(() => _busy = false);
     }
 
-    final ids = _meetings.map((m) => m.id).toSet();
     final earlier = storedOverrides();
     if (earlier == null) return reportDeleted();
-    var kept = occurrenceOverridesForMeetings(_meetings, earlier);
+    var meetings = editing
+        ? _mergedMeetings(previous.meetings, stored()!.meetings)
+        : _meetings;
+    final ids = meetings.map((m) => m.id).toSet();
+    var kept = occurrenceOverridesForMeetings(meetings, earlier);
     // Changes of blocks that still exist but whose weekday moved can no longer
     // apply; ask before dropping them (removed blocks drop theirs as before).
     final lost = earlier.keys.where(
@@ -1517,30 +1657,41 @@ class _ClassEditorState extends State<_ClassEditor> {
       // The store may have merged again while the question was open.
       final latest = storedOverrides();
       if (latest == null) return reportDeleted();
-      kept = occurrenceOverridesForMeetings(_meetings, latest);
+      if (editing) {
+        meetings = _mergedMeetings(previous.meetings, stored()!.meetings);
+      }
+      kept = occurrenceOverridesForMeetings(meetings, latest);
     }
+    final base = stored();
+    // The other device's value stays unless the user changed that field here.
+    T changed<T>(T opened, T edited, T latest) =>
+        editing && edited == opened ? latest : edited;
     final course = TimetableClass(
       id: previous?.id ?? const Uuid().v4(),
-      title: _title.text.trim(),
-      meetings: _meetings,
-      academicYear: previous?.academicYear ?? widget.store.activeYear,
-      semester: previous?.semester ?? widget.store.activeSemester,
-      professor: _professor.text.trim(),
-      note: _note.text.trim(),
-      colorValue: _color,
-      defaultMode: _mode,
-      sourceType: previous?.sourceType ?? 'manual',
-      sourceId: previous?.sourceId,
-      period: previous?.period,
+      title: changed(previous?.title, _title.text, base?.title)!.trim(),
+      meetings: meetings,
+      academicYear: base?.academicYear ?? widget.store.activeYear,
+      semester: base?.semester ?? widget.store.activeSemester,
+      professor: changed(
+        previous?.professor,
+        _professor.text,
+        base?.professor,
+      )!.trim(),
+      note: changed(previous?.note, _note.text, base?.note)!.trim(),
+      colorValue: changed(previous?.colorValue, _color, base?.colorValue)!,
+      defaultMode: changed(previous?.defaultMode, _mode, base?.defaultMode)!,
+      sourceType: base?.sourceType ?? 'manual',
+      sourceId: base?.sourceId,
+      period: base?.period,
       overrides: kept,
       // Exams survive a moved or removed block as exams that replace nothing.
       // Exams of a moved or removed block then replace nothing; their keys stay.
-      exams: stored()?.exams ?? const {},
+      exams: base?.exams ?? const {},
     );
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -1572,7 +1723,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     );
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }

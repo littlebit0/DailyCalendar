@@ -20,7 +20,7 @@ void main() {
         data.courses.where((c) => c.hasSchedulableMeetings),
         hasLength(1497),
       );
-      expect(data.courses.expand((c) => c.meetings), hasLength(33325));
+      expect(data.courses.expand((c) => c.meetings), hasLength(33400));
       final c = data.courses.singleWhere(
         (c) => c.codeAndSection == 'GIS1007-01',
       );
@@ -33,7 +33,7 @@ void main() {
         final restored = TimetableClass.fromJson(saved.toJson());
         expect(restored.toJson(), saved.toJson());
         expect(restored.note, contains('미디어 전공 대상'));
-        expect(restored.note, contains('학교 공시 수업 계획'));
+        expect(restored.note, c.displayRemarks);
         expect(restored.meetings, hasLength(28));
         for (final m in restored.meetings) {
           expect(m.teachingDate!.weekday, m.weekday);

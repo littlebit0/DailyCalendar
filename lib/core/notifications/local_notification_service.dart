@@ -9,7 +9,9 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_repository.dart';
+import '../calendar/calendar_period_label.dart';
 import '../settings/app_settings.dart';
+import '../calendar/calendar_event_movement.dart';
 import '../localization/app_localizations.dart';
 import '../platform/windows_build_identity.dart';
 import '../settings/settings_repository.dart';
@@ -76,7 +78,7 @@ Future<T> runNotificationReconciliation<T>(Future<T> Function() body) =>
     Zone.current[_reconciliationKey] != null
     ? body()
     : runZoned(
-        body,
+        () => runLinuxReminderBatch(body),
         zoneValues: {_reconciliationKey: <Object, _ReminderSnapshot>{}},
       );
 
@@ -87,6 +89,9 @@ class _ReminderSnapshot {
   final String settingsKey;
   final DateTime now;
   List<CalendarEvent>? events;
+
+  /// Old integer id -> positions in [events] of the events that used it.
+  Map<int, List<int>>? legacyOwners;
   _PendingPlan? plan;
 
   /// Whether requests outside [plan] were already cancelled; nothing in this
@@ -112,18 +117,24 @@ class _PendingPlan {
   final Map<String, int> slots;
 }
 
-class LocalNotificationService implements NotificationService {
+class LocalNotificationService
+    implements NotificationService, NotificationPermissionRequester {
   LocalNotificationService({
     required SettingsRepository settingsRepository,
     required EventRepository eventRepository,
     FlutterLocalNotificationsPlugin? plugin,
+    @visibleForTesting LinuxNotificationScheduler? linuxScheduler,
     @visibleForTesting int? pendingRequestLimit,
+    @visibleForTesting DateTime Function()? now,
   }) : _settingsRepository = settingsRepository,
        _eventRepository = eventRepository,
+       _linuxScheduler = linuxScheduler ?? LinuxNotificationScheduler(),
        _pendingRequestLimit = pendingRequestLimit,
+       _now = now ?? DateTime.now,
        _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final int? _pendingRequestLimit;
+  final DateTime Function() _now;
 
   /// The app-wide pending request cap: iOS's 64, or a test override.
   int? get _pendingLimit =>
@@ -157,7 +168,8 @@ class LocalNotificationService implements NotificationService {
   final SettingsRepository _settingsRepository;
   final EventRepository _eventRepository;
   final FlutterLocalNotificationsPlugin _plugin;
-  final _linuxScheduler = LinuxNotificationScheduler();
+  final LinuxNotificationScheduler _linuxScheduler;
+  var _prepared = false;
   var _initialized = false;
 
   /// Bumped by every call from outside a reconciliation and by a batch that has
@@ -184,8 +196,9 @@ class LocalNotificationService implements NotificationService {
         '${settings.morningBriefingEnabled}|'
         '${settings.morningBriefingHour}:${settings.morningBriefingMinute}|'
         '${settings.allDayReminderHour}:${settings.allDayReminderMinute}|'
-        '${settings.dDayReminderOffsets}';
-    final now = DateTime.now();
+        '${settings.dDayReminderOffsets}|'
+        '${settings.defaultReminderMinutesList}';
+    final now = _now();
     final current = scope?[this];
     if (shareReconciliationSnapshot &&
         current != null &&
@@ -202,24 +215,20 @@ class LocalNotificationService implements NotificationService {
   Future<List<CalendarEvent>> _events(_ReminderSnapshot snapshot) async =>
       snapshot.events ??= await _eventRepository.allEventsForSync();
 
-  @override
-  Future<void> initialize() async {
-    if (_initialized) {
-      return;
-    }
+  /// What cancelling needs. Never asks for a permission.
+  Future<void> _prepare() async {
+    if (_prepared) return;
     tz_data.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation(KoreaTime.timeZoneName));
-
     if (_usesNativeMacNotifications) {
-      await _nativeNotificationChannel.invokeMethod<bool>('initialize');
-      _initialized = true;
+      _prepared = true;
       return;
     }
 
     const darwin = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
     );
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     final windowsIdentity = windowsNotificationIdentityForBuild(
@@ -238,21 +247,54 @@ class LocalNotificationService implements NotificationService {
       linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
     );
     await _plugin.initialize(settings: settings);
+    _prepared = true;
+  }
+
+  @override
+  Future<void> initialize() async {
+    if (_initialized) {
+      return;
+    }
+    await _prepare();
     if (_usesLinuxNotifications) {
       await _linuxScheduler.initialize();
     }
-    final androidPlugin = _plugin
+    _initialized = true;
+  }
+
+  /// Android's exact alarm screen is not opened here: a reminder still comes
+  /// without it, and turning an event alarm on asks for it.
+  @override
+  Future<bool> requestPermission({
+    Duration checkTimeout = const Duration(seconds: 15),
+  }) async {
+    final android = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    await androidPlugin?.requestNotificationsPermission();
-    await androidPlugin?.requestExactAlarmsPermission();
-    await _plugin
+    final ios = _plugin
         .resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin
-        >()
-        ?.requestPermissions(alert: true, badge: true, sound: true);
-    _initialized = true;
+        >();
+    Future<bool?> allowed() async {
+      await _prepare();
+      if (_usesNativeMacNotifications) {
+        final permissions = await _nativeNotificationChannel
+            .invokeMapMethod<String, Object?>('checkPermissions');
+        return permissions?['isEnabled'] == true;
+      }
+      if (android != null) return android.areNotificationsEnabled();
+      return ios == null ? null : (await ios.checkPermissions())?.isEnabled;
+    }
+
+    // Windows and Linux have no permission to ask for.
+    if (await allowed().timeout(checkTimeout) != false) return false;
+    // No limit from here: the user may take as long as they like to answer.
+    final granted = _usesNativeMacNotifications
+        ? await _nativeNotificationChannel.invokeMethod<bool>('initialize')
+        : await (android?.requestNotificationsPermission() ??
+              ios?.requestPermissions(alert: true, badge: true, sound: true));
+    return granted ?? false;
   }
 
   @override
@@ -282,7 +324,7 @@ class LocalNotificationService implements NotificationService {
     final reminderMinutesList = effectiveReminderMinutes(
       event,
       settings,
-      now: DateTime.now(),
+      now: _now(),
     );
     final title = l10n.eventTitle(event.title, holiday: event.holiday);
     final base = _baseReminderTime(event, settings);
@@ -295,6 +337,7 @@ class LocalNotificationService implements NotificationService {
         deliveredImmediateReminder = await _scheduleRepeatingReminders(
           event,
           reminderMinutes,
+          reminders: reminderMinutesList,
           title: title,
           settings: settings,
           l10n: l10n,
@@ -309,17 +352,29 @@ class LocalNotificationService implements NotificationService {
         reminderAt: reminderAt,
         fallbackAt: base,
         eventEndAt: event.endAt,
-        now: DateTime.now(),
-        allowImmediate: allowImmediate,
+        now: _now(),
+        // One that already came is not shown again after an edit (#1502).
+        allowImmediate: allowImmediate && !_fired(event, reminderAt),
         dueGrace: _dueReminderGrace,
+        fallbackAllowed: () =>
+            _movesToStart(event, reminderMinutes, reminderMinutesList, base),
       );
+      // Nothing to send, so no id to cancel at every later start either.
+      if (plan.type == ReminderDeliveryType.none) continue;
+      final key = '${event.id}:reminder:$reminderMinutes';
       if (plan.type == ReminderDeliveryType.immediate) {
         if (deliveredImmediateReminder) {
+          // The one just sent covers this one too.
+          await _recordTarget(
+            await _settingsRepository.notificationId(key),
+            event.id,
+            plan.deliverAt!,
+            _keepUntil(event, base),
+          );
           continue;
         }
         deliveredImmediateReminder = true;
       }
-      final key = '${event.id}:reminder:$reminderMinutes';
       if (plan.type == ReminderDeliveryType.scheduled &&
           pendingPlan?.scheduled.contains(key) == false) {
         // Too far out to fit the limit; a later reconciliation schedules it.
@@ -328,7 +383,9 @@ class LocalNotificationService implements NotificationService {
       await _deliverPlan(
         id: await _settingsRepository.notificationId(key),
         title: title,
-        body: reminderMinutes == 0 || plan.deliverAt == base
+        body: plan.type == ReminderDeliveryType.immediate
+            ? _immediateBody(event, l10n)
+            : reminderMinutes == 0 || plan.deliverAt == base
             ? l10n.text('일정이 시작돼요.')
             : l10n.text(
                 '일정 시작 {time}이에요.',
@@ -337,18 +394,14 @@ class LocalNotificationService implements NotificationService {
         plan: plan,
         payload: '${event.id}:reminder:$reminderMinutes',
         target: event.id,
+        keepUntil: _keepUntil(event, base),
       );
     }
 
     for (final offset
         in event.showDday ? settings.dDayReminderOffsets.toSet() : <int>{}) {
       final key = '${event.id}:dday:$offset';
-      final reminder = _nextDdayReminder(
-        event,
-        settings,
-        offset,
-        now: DateTime.now(),
-      );
+      final reminder = _nextDdayReminder(event, settings, offset, now: _now());
       if (reminder == null) {
         // Nothing takes the place of a request for an occurrence that was
         // deleted, completed or moved.
@@ -366,14 +419,83 @@ class LocalNotificationService implements NotificationService {
         plan: ReminderDeliveryPlan.scheduled(reminder.at),
         payload: key,
         target: reminder.occurrence.occurrenceId ?? event.id,
+        keepUntil: reminder.at,
       );
     }
     if (retireLegacy) {
       await _retireLegacy(
-        _legacyIds(event.id, reminderMinutesList),
+        _legacyIds(settings, event.id, reminderMinutesList),
         exceptEventId: event.id,
       );
     }
+  }
+
+  /// [movesPassedReminderToStart] for one [occurrence] with its fire records.
+  bool _movesToStart(
+    CalendarEvent occurrence,
+    int reminderMinutes,
+    List<int> reminders,
+    DateTime base, {
+    DateTime? now,
+  }) => movesPassedReminderToStart(
+    reminderMinutes: reminderMinutes,
+    reminders: reminders,
+    base: base,
+    now: now ?? _now(),
+    fired: (at) => _fired(occurrence, at),
+  );
+
+  bool _fired(CalendarEvent occurrence, DateTime at) => _settingsRepository
+      .notificationFired(occurrence.occurrenceId ?? occurrence.id, at);
+
+  /// A reminder that came is remembered while an edit could still repeat it.
+  DateTime _keepUntil(CalendarEvent occurrence, DateTime base) =>
+      occurrence.endAt.isAfter(base) ? occurrence.endAt : base;
+
+  /// What a reminder shown right away says: its own time has passed, so the
+  /// distance the user set is no longer true (#1502).
+  String _immediateBody(CalendarEvent occurrence, AppLocalizations l10n) {
+    final now = _now();
+    final start = occurrence.startAt;
+    final String time;
+    if (occurrence.allDay) {
+      final days = calendarDayDifference(start, now);
+      if (days == 0) return l10n.text('오늘 종일 일정이에요.');
+      if (days < 0) return l10n.text('이미 시작한 일정이에요.');
+      time = _minutesLabel(days * 1440, l10n);
+    } else {
+      if (!start.isAfter(now)) {
+        return l10n.text(
+          now.difference(start) <= _dueReminderGrace
+              ? '일정이 시작돼요.'
+              : '이미 시작한 일정이에요.',
+        );
+      }
+      time = _remainingLabel(start.difference(now), l10n);
+    }
+    return l10n.text('일정 시작 {time}이에요.', args: {'time': time});
+  }
+
+  String _remainingLabel(Duration remaining, AppLocalizations l10n) {
+    // A started minute counts, so "0 minutes" is never said.
+    final total = (remaining.inSeconds / 60).ceil().clamp(1, 1 << 31);
+    final days = total ~/ 1440;
+    final hours = total % 1440 ~/ 60;
+    final minutes = total % 60;
+    if (days > 0 && hours > 0) {
+      return l10n.text(
+        '{days}일 {hours}시간 전',
+        args: {'days': days, 'hours': hours},
+      );
+    }
+    if (days > 0) return _minutesLabel(days * 1440, l10n);
+    if (hours > 0 && minutes > 0) {
+      return l10n.text(
+        '{hours}시간 {minutes}분 전',
+        args: {'hours': hours, 'minutes': minutes},
+      );
+    }
+    return _minutesLabel(total, l10n);
   }
 
   DateTime _ddayReminderTime(
@@ -427,20 +549,39 @@ class LocalNotificationService implements NotificationService {
     if (snapshot.trimmed) return plan;
     final upcomingIds = {
       for (final requests
-          in _settingsRepository
-              .pendingNotificationTargets(DateTime.now())
-              .values)
+          in _settingsRepository.pendingNotificationTargets(_now()).values)
         for (final request in requests) request.first,
     };
+    final pendingIds = await _pendingIds();
     final ids = _settingsRepository.notificationIdsWithPrefix('');
+    final cancelled = <int>{};
     for (final MapEntry(:key, value: id) in ids.entries) {
       if (plan.scheduled.contains(key)) continue;
+      if (pendingIds?.contains(id) == false) continue;
       if (plan.deferred.contains(key) || upcomingIds.contains(id)) {
         await _cancelPendingNotification(id);
+        cancelled.add(id);
       }
     }
+    // They will not fire at the recorded time, so nothing may count on it.
+    await _forgetTargets(cancelled.intersection(upcomingIds));
     snapshot.trimmed = true;
     return plan;
+  }
+
+  /// Ids the system still holds, so requests already cancelled are not cancelled
+  /// again on every save. Null when they cannot be read; every request outside
+  /// the plan is then cancelled as before, which keeps the limit.
+  Future<Set<int>?> _pendingIds() async {
+    if (_usesNativeMacNotifications) return null;
+    try {
+      return {
+        for (final request in await _plugin.pendingNotificationRequests())
+          request.id,
+      };
+    } on Object {
+      return null;
+    }
   }
 
   /// Cancels slot [fromSlot] and later of one `<id>:reminder:<min>` key.
@@ -468,7 +609,7 @@ class LocalNotificationService implements NotificationService {
   Future<Map<String, int>?> repeatingSlotAllowance(AppSettings settings) async {
     final limit = _pendingLimit;
     if (limit == null) return null;
-    final snapshot = _ReminderSnapshot(_revision, '', DateTime.now());
+    final snapshot = _ReminderSnapshot(_revision, '', _now());
     return (await _planPending(limit, settings, snapshot)).slots;
   }
 
@@ -519,11 +660,8 @@ class LocalNotificationService implements NotificationService {
           ));
         }
       }
-      for (final minutes in effectiveReminderMinutes(
-        other,
-        settings,
-        now: now,
-      )) {
+      final reminders = effectiveReminderMinutes(other, settings, now: now);
+      for (final minutes in reminders) {
         final key = '${other.id}:reminder:$minutes';
         if (!other.recurrence.isRepeating) {
           final base = _baseReminderTime(other, settings);
@@ -534,6 +672,8 @@ class LocalNotificationService implements NotificationService {
             now: now,
             allowImmediate: false,
             dueGrace: _dueReminderGrace,
+            fallbackAllowed: () =>
+                _movesToStart(other, minutes, reminders, base, now: now),
           );
           if (plan.type == ReminderDeliveryType.scheduled) {
             candidates.add((key: key, slotOf: null, at: plan.deliverAt!));
@@ -549,6 +689,8 @@ class LocalNotificationService implements NotificationService {
           allowImmediate: false,
           dueGrace: _dueReminderGrace,
           probeDays: _probeDays,
+          fallbackAllowed: (occurrence, base) =>
+              _movesToStart(occurrence, minutes, reminders, base, now: now),
         )) {
           candidates.add((
             key: _slotKey(key, request.slot),
@@ -598,6 +740,7 @@ class LocalNotificationService implements NotificationService {
   Future<bool> _scheduleRepeatingReminders(
     CalendarEvent event,
     int reminderMinutes, {
+    required List<int> reminders,
     required String title,
     required AppSettings settings,
     required AppLocalizations l10n,
@@ -616,23 +759,37 @@ class LocalNotificationService implements NotificationService {
       // when every slot is deferred.
       slots: allowImmediate ? max(slots, 1) : slots,
       baseTime: (occurrence) => _baseReminderTime(occurrence, settings),
-      now: DateTime.now(),
+      now: _now(),
       allowImmediate: allowImmediate,
       dueGrace: _dueReminderGrace,
       probeDays: _probeDays,
+      fallbackAllowed: (occurrence, base) =>
+          _movesToStart(occurrence, reminderMinutes, reminders, base),
+      fired: _fired,
     );
     for (final request in requests) {
+      final key = _slotKey(baseKey, request.slot);
       if (request.plan.type == ReminderDeliveryType.immediate) {
-        if (deliveredImmediateReminder) continue;
+        if (deliveredImmediateReminder) {
+          // The one just sent covers this one too.
+          await _recordTarget(
+            await _settingsRepository.notificationId(key),
+            request.occurrence.occurrenceId ?? event.id,
+            request.plan.deliverAt!,
+            _keepUntil(request.occurrence, request.base),
+          );
+          continue;
+        }
         deliveredImmediateReminder = true;
       } else if (request.slot >= slots) {
         continue;
       }
-      final key = _slotKey(baseKey, request.slot);
       await _deliverPlan(
         id: await _settingsRepository.notificationId(key),
         title: title,
-        body: reminderMinutes == 0 || request.plan.deliverAt == request.base
+        body: request.plan.type == ReminderDeliveryType.immediate
+            ? _immediateBody(request.occurrence, l10n)
+            : reminderMinutes == 0 || request.plan.deliverAt == request.base
             ? l10n.text('일정이 시작돼요.')
             : l10n.text(
                 '일정 시작 {time}이에요.',
@@ -641,6 +798,7 @@ class LocalNotificationService implements NotificationService {
         plan: request.plan,
         payload: baseKey,
         target: request.occurrence.occurrenceId ?? event.id,
+        keepUntil: _keepUntil(request.occurrence, request.base),
       );
     }
     // Slots past the planned requests (an excluded, deleted or ended occurrence).
@@ -662,6 +820,7 @@ class LocalNotificationService implements NotificationService {
   }
 
   Set<int> _legacyIds(
+    AppSettings settings,
     String eventId,
     List<int> reminders, {
     List<int> dday = const [],
@@ -669,17 +828,35 @@ class LocalNotificationService implements NotificationService {
     _legacyEventNotificationId(eventId),
     for (final minutes in {
       ..._commonReminderMinutes,
-      ..._settingsRepository.load().defaultReminderMinutesList,
+      ...settings.defaultReminderMinutesList,
       ...reminders,
     })
       _eventNotificationId(eventId, minutes),
     for (final offset in {
       ..._commonDdayOffsets,
-      ..._settingsRepository.load().dDayReminderOffsets,
+      ...settings.dDayReminderOffsets,
       ...dday,
     })
       _eventDdayNotificationId(eventId, offset),
   };
+
+  Map<int, List<int>> _legacyOwners(
+    AppSettings settings,
+    List<CalendarEvent> events,
+  ) {
+    final owners = <int, List<int>>{};
+    for (final (index, event) in events.indexed) {
+      if (event.isDeleted || event.completed) continue;
+      for (final id in _legacyIds(
+        settings,
+        event.id,
+        event.reminderMinutesBeforeList,
+      )) {
+        (owners[id] ??= []).add(index);
+      }
+    }
+    return owners;
+  }
 
   Future<void> _retireLegacy(
     Set<int> ids, {
@@ -694,21 +871,19 @@ class LocalNotificationService implements NotificationService {
     if (ids.isEmpty) return;
     // An old integer may belong to a different event. Reestablish every known
     // colliding owner's requests under unique IDs before removing that integer.
-    for (final other
-        in includeDelivered
-            ? <CalendarEvent>[]
-            : await _events(_snapshot(_settingsRepository.load()))) {
-      if (other.id == exceptEventId || other.isDeleted || other.completed) {
-        continue;
-      }
-      if (_legacyIds(
-        other.id,
-        other.reminderMinutesBeforeList,
-      ).intersection(ids).isNotEmpty) {
+    final settings = _settingsRepository.load();
+    if (!includeDelivered) {
+      final snapshot = _snapshot(settings);
+      final events = await _events(snapshot);
+      final owners = snapshot.legacyOwners ??= _legacyOwners(settings, events);
+      for (final index in {
+        for (final id in ids) ...?owners[id],
+      }.toList()..sort()) {
+        final other = events[index];
+        if (other.id == exceptEventId) continue;
         await _scheduleEventReminder(other, retireLegacy: false);
       }
     }
-    final settings = _settingsRepository.load();
     final briefingIds = {
       _briefingId,
       for (var i = 0; i < _briefingScheduleDays; i++)
@@ -737,6 +912,20 @@ class LocalNotificationService implements NotificationService {
     );
   }
 
+  /// The system may deliver a reminder late (Android without exact alarms).
+  /// One that is still waiting after its time is about to be cancelled, so it
+  /// did not fire.
+  Future<void> _forgetLateReminders(String eventId) async {
+    final passed = _settingsRepository.passedNotificationIds(
+      _settingsRepository
+          .notificationIdsWithPrefix('$eventId:reminder:')
+          .values,
+    );
+    if (passed.isEmpty) return;
+    final pending = await _pendingIds();
+    if (pending != null) await _forgetTargets(passed.intersection(pending));
+  }
+
   @override
   Future<void> cancelEventReminder(
     String eventId, {
@@ -744,13 +933,21 @@ class LocalNotificationService implements NotificationService {
     List<int> dDayOffsets = const [],
     bool includeDelivered = false,
   }) => _reconcile(() async {
-    await initialize();
-    final cancel = includeDelivered
-        ? _cancelNotification
-        : _cancelPendingNotification;
+    await _prepare();
+    final settings = _settingsRepository.load();
+    if (!includeDelivered) await _forgetLateReminders(eventId);
+    final cancelled = <int>{};
+    Future<void> cancel(int id) async {
+      // The lists below overlap.
+      if (!cancelled.add(id)) return;
+      await (includeDelivered
+          ? _cancelNotification(id)
+          : _cancelPendingNotification(id));
+    }
+
     for (final minutes in {
       ..._commonReminderMinutes,
-      ..._settingsRepository.load().defaultReminderMinutesList,
+      ...settings.defaultReminderMinutesList,
       ...reminderMinutesBeforeList,
     }) {
       final id = _settingsRepository.existingNotificationId(
@@ -767,7 +964,7 @@ class LocalNotificationService implements NotificationService {
     }
     for (final offset in {
       ..._commonDdayOffsets,
-      ..._settingsRepository.load().dDayReminderOffsets,
+      ...settings.dDayReminderOffsets,
       ...dDayOffsets,
     }) {
       final id = _settingsRepository.existingNotificationId(
@@ -784,7 +981,12 @@ class LocalNotificationService implements NotificationService {
       await cancel(id);
     }
     await _retireLegacy(
-      _legacyIds(eventId, reminderMinutesBeforeList, dday: dDayOffsets),
+      _legacyIds(
+        settings,
+        eventId,
+        reminderMinutesBeforeList,
+        dday: dDayOffsets,
+      ),
       exceptEventId: eventId,
       includeDelivered: includeDelivered,
     );
@@ -809,7 +1011,7 @@ class LocalNotificationService implements NotificationService {
       final id = _settingsRepository.existingNotificationId('briefing:$index');
       if (id != null) await _cancelPendingNotification(id);
     }
-    final scheduled = _firstBriefingTime(DateTime.now(), hour, minute);
+    final scheduled = _firstBriefingTime(_now(), hour, minute);
 
     for (var dayOffset = 0; dayOffset < _briefingScheduleDays; dayOffset++) {
       final key = 'briefing:$dayOffset';
@@ -840,7 +1042,7 @@ class LocalNotificationService implements NotificationService {
   @override
   Future<void> cancelMorningBriefing({bool includeDelivered = false}) =>
       _reconcile(() async {
-        await initialize();
+        await _prepare();
         final cancel = includeDelivered
             ? _cancelNotification
             : _cancelPendingNotification;
@@ -860,6 +1062,33 @@ class LocalNotificationService implements NotificationService {
             _morningBriefingNotificationId(index),
         }, includeDelivered: includeDelivered);
       });
+
+  /// Cancels every event and briefing notification, delivered ones included,
+  /// without going through the events (#1573).
+  ///
+  /// Not the plugin's `cancelAll` on Android, iOS and macOS: it would also take
+  /// wallpaper results and event alarms, which the app names differently.
+  Future<void> cancelAllReminders() => _reconcile(() async {
+    await _prepare();
+    if (_usesNativeDarwinNotificationControl) {
+      await _nativeNotificationChannel.invokeMethod<void>('cancelReminders');
+    } else if (defaultTargetPlatform == TargetPlatform.android) {
+      await _plugin.cancelAllPendingNotifications();
+      for (final shown in await _plugin.getActiveNotifications()) {
+        if (shown.id case final id?
+            when shown.tag == null && shown.channelId == _androidChannelId) {
+          await _plugin.cancel(id: id);
+        }
+      }
+    } else {
+      if (_usesLinuxNotifications) await _linuxScheduler.cancelAll();
+      // Windows and Linux show nothing but these.
+      await _plugin.cancelAll();
+    }
+    await _forgetTargets(
+      _settingsRepository.notificationIdsWithPrefix('').values.toSet(),
+    );
+  });
 
   Future<String> _morningBriefingBody(DateTime briefingDate) async {
     final today = DateTime(
@@ -894,13 +1123,21 @@ class LocalNotificationService implements NotificationService {
     AppSettings settings,
     DateTime briefingDay,
   ) {
-    final title = _localizations(
-      settings,
-    ).eventTitle(event.title, holiday: event.holiday);
+    final l10n = _localizations(settings);
+    final title = l10n.eventTitle(event.title, holiday: event.holiday);
     if (event.allDay) {
-      return '${_localizations(settings).text('종일')} $title';
+      return '${l10n.text('종일')} $title';
     }
-    return '${briefingTimeRange(event, briefingDay)} $title';
+    final time = briefingTimeRange(
+      event,
+      briefingDay,
+      clock: (value) => calendarTimeLabel(
+        value,
+        locale: l10n.locale.toLanguageTag(),
+        use24HourTime: settings.use24HourTime,
+      ),
+    );
+    return '$time $title';
   }
 
   @override
@@ -1010,6 +1247,7 @@ class LocalNotificationService implements NotificationService {
     required ReminderDeliveryPlan plan,
     required String payload,
     required String target,
+    required DateTime keepUntil,
   }) async {
     final deliverAt = plan.deliverAt;
     if (deliverAt == null) {
@@ -1025,6 +1263,7 @@ class LocalNotificationService implements NotificationService {
           body: body,
           payload: payload,
         );
+        await _recordTarget(id, target, deliverAt, keepUntil);
       case ReminderDeliveryType.scheduled:
         await _scheduleNotification(
           id: id,
@@ -1033,15 +1272,36 @@ class LocalNotificationService implements NotificationService {
           scheduled: deliverAt,
           payload: payload,
         );
-        try {
-          await _settingsRepository.recordNotificationTarget(
-            id,
-            target,
-            deliverAt,
-          );
-        } on Object {
-          // Only the widget's direct cancellation depends on this record.
-        }
+        await _recordTarget(id, target, deliverAt, keepUntil);
+    }
+  }
+
+  /// Best effort: without the record a widget cannot cancel the reminder, and a
+  /// passed one is announced once more when its event starts.
+  Future<void> _recordTarget(
+    int id,
+    String target,
+    DateTime at,
+    DateTime keepUntil,
+  ) async {
+    try {
+      await _settingsRepository.recordNotificationTarget(
+        id,
+        target,
+        at,
+        keepUntil: keepUntil.isAfter(at) ? keepUntil : null,
+      );
+    } on Object {
+      // See above.
+    }
+  }
+
+  Future<void> _forgetTargets(Set<int> ids) async {
+    if (ids.isEmpty) return;
+    try {
+      await _settingsRepository.forgetNotificationTargets(ids);
+    } on Object {
+      // Best effort, like the record itself.
     }
   }
 
@@ -1075,7 +1335,6 @@ class LocalNotificationService implements NotificationService {
     required String body,
     required DateTime scheduled,
     required String payload,
-    bool repeatsDaily = false,
   }) async {
     if (_usesLinuxNotifications) {
       await _linuxScheduler.schedule(
@@ -1083,7 +1342,6 @@ class LocalNotificationService implements NotificationService {
         title: title,
         body: body,
         scheduled: scheduled,
-        repeatsDaily: repeatsDaily,
       );
       return;
     }
@@ -1094,7 +1352,6 @@ class LocalNotificationService implements NotificationService {
         'body': body,
         'payload': payload,
         'scheduledAtMillis': scheduled.millisecondsSinceEpoch,
-        'repeatsDaily': repeatsDaily,
       });
       return;
     }
@@ -1105,7 +1362,6 @@ class LocalNotificationService implements NotificationService {
       scheduledDate: tz.TZDateTime.from(scheduled, tz.local),
       notificationDetails: _notificationDetails(),
       androidScheduleMode: await _androidScheduleMode(),
-      matchDateTimeComponents: repeatsDaily ? DateTimeComponents.time : null,
       payload: payload,
     );
   }

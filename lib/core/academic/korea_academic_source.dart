@@ -27,6 +27,8 @@ class KoreaAcademicSource implements AcademicSource {
     final events = <String, AcademicEvent>{};
     final published = <(int, int), Set<String>>{};
     final outside = <((int, int), String)>[];
+    final empty = <int>{};
+    var lastStarted = 0;
     // Include the preceding December to retain any published cross-year period.
     for (var offset = 0; offset <= 12; offset++) {
       final y = offset == 0 ? year - 1 : year;
@@ -57,14 +59,22 @@ class KoreaAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
-      for (final event in parse(
+      final rows = parse(
         utf8.decode(response.bodyBytes),
         y,
         month,
         url: website.toString(),
         published: published.putIfAbsent((y, month), () => {}),
         outside: outside,
-      )) {
+      );
+      if (rows.isEmpty) {
+        if (y < year) throw const FormatException('Empty KU calendar month');
+        empty.add(month);
+      }
+      for (final event in rows) {
+        if (event.start.year == year && event.start.month == month) {
+          lastStarted = month;
+        }
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
           events[event.sourceId] = event;
@@ -76,6 +86,7 @@ class KoreaAcademicSource implements AcademicSource {
     if (outside.any((row) => published[row.$1]?.contains(row.$2) != true)) {
       throw const FormatException('Unexpected KU period');
     }
+    checkUnpublishedMonths(empty, lastStarted);
     if (events.isEmpty) {
       throw const FormatException('No published KU calendar');
     }
@@ -166,9 +177,6 @@ class KoreaAcademicSource implements AcademicSource {
           url: url,
         ),
       );
-    }
-    if (result.isEmpty) {
-      throw const FormatException('Empty KU calendar month');
     }
     return result;
   }

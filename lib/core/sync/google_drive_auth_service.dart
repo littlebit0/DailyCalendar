@@ -17,6 +17,30 @@ class GoogleDriveAccount {
   final String? displayName;
 }
 
+/// The browser login address, the same rule on iPhone and desktop. iPhone
+/// shares the browser's Google login, so a caller that lets the user choose
+/// an account must ask Google for the account list (#1432).
+@visibleForTesting
+Uri googleAuthorizationUri({
+  required String clientId,
+  required String redirectUri,
+  required List<String> scopes,
+  required String challenge,
+  required String state,
+  required bool forceAccountSelection,
+}) => Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
+  'client_id': clientId,
+  'redirect_uri': redirectUri,
+  'response_type': 'code',
+  'scope': scopes.join(' '),
+  'access_type': 'offline',
+  'include_granted_scopes': 'true',
+  'prompt': forceAccountSelection ? 'select_account consent' : 'consent',
+  'code_challenge': challenge,
+  'code_challenge_method': 'S256',
+  'state': state,
+});
+
 class GoogleDriveAuthService {
   GoogleDriveAuthService({
     FlutterSecureStorage? secureStorage,
@@ -102,6 +126,7 @@ class GoogleDriveAuthService {
   static const _mobileSignOutTimeout = Duration(seconds: 3);
   static const _desktopUserApprovalTimeout = Duration(minutes: 2);
   static const _desktopNetworkTimeout = Duration(seconds: 10);
+  static const _revokeTimeout = Duration(seconds: 10);
   static const _iosOAuthChannel = MethodChannel('daily/google_oauth');
 
   final FlutterSecureStorage _secureStorage;
@@ -446,6 +471,7 @@ class GoogleDriveAuthService {
           forceAccountSelection: forceAccountSelection,
         );
       } on PlatformException catch (error) {
+        if (error.code == 'canceled') return null;
         throw GoogleDriveAuthException(_platformAuthMessage(error));
       } on TimeoutException {
         throw const GoogleDriveAuthException(
@@ -524,6 +550,7 @@ class GoogleDriveAuthService {
       final tokens = await _exchangeAuthorizationCode(codeResponse);
       return await _fetchDesktopAccount(tokens.accessToken);
     } on PlatformException catch (error) {
+      if (error.code == 'canceled') return null;
       throw GoogleDriveAuthException(_platformAuthMessage(error));
     } on TimeoutException {
       throw const GoogleDriveAuthException(
@@ -804,6 +831,24 @@ class GoogleDriveAuthService {
       // Local account state is still cleared below.
     }
     if (generation == _mobileSessionGeneration) _setCurrentUser(null);
+  }
+
+  /// Asks Google to remove every permission this account gave Daily, on all of
+  /// its devices. Only a withdrawal may call it. Returns whether Google did.
+  Future<bool> revokeAccess(Map<String, String> authorization) async {
+    final token = authorization['Authorization']?.replaceFirst('Bearer ', '');
+    if (token == null || token.isEmpty) return false;
+    try {
+      final response = await _httpClient
+          .post(
+            Uri.https('oauth2.googleapis.com', '/revoke'),
+            body: {'token': token},
+          )
+          .timeout(_revokeTimeout);
+      return response.statusCode == 200;
+    } on Object {
+      return false;
+    }
   }
 
   Future<Map<String, String>?> authorizationHeaders({
@@ -1441,7 +1486,10 @@ class GoogleDriveAuthService {
       );
     }
     if (Platform.isIOS) {
-      return _requestIosAuthorizationCode(requestedScopes);
+      return _requestIosAuthorizationCode(
+        requestedScopes,
+        forceAccountSelection: forceAccountSelection,
+      );
     }
     final cancelCompleter = Completer<void>();
     _desktopSignInCancelCompleter = cancelCompleter;
@@ -1460,18 +1508,14 @@ class GoogleDriveAuthService {
     final verifier = _randomUrlSafeString(64);
     final challenge = _pkceChallenge(verifier);
     final state = _randomUrlSafeString(24);
-    final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-      'client_id': _configuredOAuthClientId,
-      'redirect_uri': redirectUri,
-      'response_type': 'code',
-      'scope': requestedScopes.join(' '),
-      'access_type': 'offline',
-      'include_granted_scopes': 'true',
-      'prompt': forceAccountSelection ? 'select_account consent' : 'consent',
-      'code_challenge': challenge,
-      'code_challenge_method': 'S256',
-      'state': state,
-    });
+    final authUri = googleAuthorizationUri(
+      clientId: _configuredOAuthClientId,
+      redirectUri: redirectUri,
+      scopes: requestedScopes,
+      challenge: challenge,
+      state: state,
+      forceAccountSelection: forceAccountSelection,
+    );
 
     try {
       await (_openBrowserOverride ?? _openSystemBrowser)(authUri);
@@ -1550,8 +1594,9 @@ class GoogleDriveAuthService {
   }
 
   Future<_DesktopCodeResponse> _requestIosAuthorizationCode(
-    List<String> requestedScopes,
-  ) async {
+    List<String> requestedScopes, {
+    required bool forceAccountSelection,
+  }) async {
     final redirectScheme = _configuredIosRedirectScheme;
     if (redirectScheme.isEmpty) {
       throw const GoogleDriveAuthException(
@@ -1562,18 +1607,14 @@ class GoogleDriveAuthService {
     final verifier = _randomUrlSafeString(64);
     final challenge = _pkceChallenge(verifier);
     final state = _randomUrlSafeString(24);
-    final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-      'client_id': _configuredOAuthClientId,
-      'redirect_uri': redirectUri,
-      'response_type': 'code',
-      'scope': requestedScopes.join(' '),
-      'access_type': 'offline',
-      'include_granted_scopes': 'true',
-      'prompt': 'consent',
-      'code_challenge': challenge,
-      'code_challenge_method': 'S256',
-      'state': state,
-    });
+    final authUri = googleAuthorizationUri(
+      clientId: _configuredOAuthClientId,
+      redirectUri: redirectUri,
+      scopes: requestedScopes,
+      challenge: challenge,
+      state: state,
+      forceAccountSelection: forceAccountSelection,
+    );
 
     final callbackUrl = await _iosOAuthChannel
         .invokeMethod<String>('authorize', {
@@ -2135,7 +2176,12 @@ class GoogleDriveAuthService {
       return '$_appleClientConfigurationMessage'
           '${detail.isEmpty ? '' : ' ($detail)'}';
     }
-    return 'Google Drive를 연결하는 중 문제가 생겼어요.${detail.isEmpty ? '' : ' ($detail)'}';
+    debugPrint('Google Drive sign-in failed: ${error.code}');
+    return switch (error.code) {
+      'busy' => 'Google 로그인이 이미 진행 중이에요.',
+      'presentation_failed' => 'Google 로그인 창을 열지 못했어요. 다시 시도해 주세요.',
+      _ => 'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.',
+    };
   }
 }
 

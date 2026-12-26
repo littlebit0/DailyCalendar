@@ -189,6 +189,9 @@ CourseCategory courseCategory(String classification) {
 class UniversityCourse {
   UniversityCourse.fromJson(Map<String, dynamic> json)
     : sourceId = json['sourceId'] as String,
+      sourceIdAliases = List<String>.unmodifiable(
+        json['sourceIdAliases'] as List? ?? const [],
+      ),
       campus = json['campus'] as String,
       academicYear = json['academicYear'] as int,
       semester = json['semester'] as String,
@@ -205,6 +208,12 @@ class UniversityCourse {
       sourceClassification = json['classification'] as String? ?? '',
       sourceClassificationGroup = json['classificationGroup'] as String? ?? '',
       sourceRemarks = json['remarks'] as String? ?? '',
+      _appRemarks = (json['appRemarks'] as Map?)?['remarks'] as String?,
+      _appDepartmentRemarks = switch (json['appRemarks']) {
+        {'departmentRemarks': final Map remarks} =>
+          Map<String, String>.unmodifiable(Map<String, String>.from(remarks)),
+        _ => null,
+      },
       period = json['period'] == null
           ? null
           : TimetablePeriod.fromJson(
@@ -265,11 +274,22 @@ class UniversityCourse {
   }
   final String sourceId, campus, semester, code, title, section, professor;
 
+  /// Identities of the per-department rows this course was merged from. A class
+  /// saved from one of them is the same class (#1394).
+  final List<String> sourceIdAliases;
+  bool isSavedAs(TimetableClass saved) =>
+      saved.sourceId == sourceId || sourceIdAliases.contains(saved.sourceId);
+
   /// Alternate names published for the same native offering, never joined into its title.
   final List<String> titleAliases;
 
   /// School-level source notes when no department was published.
   final String sourceRemarks;
+
+  /// Remarks without the notes written while converting the source data.
+  /// Present only when [sourceRemarks] or [departmentRemarks] hold such notes.
+  final String? _appRemarks;
+  final Map<String, String>? _appDepartmentRemarks;
   final String sourceSchedule;
   final String sourceClassroom;
   final String? scheduleStatus;
@@ -306,14 +326,20 @@ class UniversityCourse {
       ? (section.isEmpty ? '' : '분반 $section')
       : (section.isEmpty ? code : '$code-$section');
 
-  String remarkForDepartment(String department) =>
-      departmentRemarks[department] ?? '';
+  /// Source remarks as kept in the dataset, including conversion notes.
+  String get remarks => _joinRemarks(sourceRemarks, departmentRemarks);
 
-  String get remarks {
-    if (departmentRemarks.isEmpty) return sourceRemarks;
-    final values = departmentRemarks.values.toSet();
+  /// Remarks the school wrote, for the course details and the class memo.
+  String get displayRemarks => _joinRemarks(
+    _appRemarks ?? sourceRemarks,
+    _appDepartmentRemarks ?? departmentRemarks,
+  );
+
+  static String _joinRemarks(String common, Map<String, String> byDepartment) {
+    if (byDepartment.isEmpty) return common;
+    final values = byDepartment.values.toSet();
     if (values.length == 1) return values.single;
-    return departmentRemarks.entries
+    return byDepartment.entries
         .where((entry) => entry.value.trim().isNotEmpty)
         .map((entry) => '${entry.key}\n${entry.value}')
         .join('\n\n');
@@ -337,7 +363,7 @@ class UniversityCourse {
       ('daegu', '공통' || '균형') => CourseCategory.generalEducation,
       ('daegu', '자유') => CourseCategory.general,
       ('jeju', 'JNU소양' || '글로벌자율전공') => CourseCategory.generalEducation,
-      ('hanbat', '심선') => CourseCategory.advancedMajor,
+      ('hanbat', '심선' || '심필') => CourseCategory.advancedMajor,
       _ => courseCategory(classification),
     };
   }
@@ -382,24 +408,52 @@ class UniversityCourse {
       ? classificationLabelsFor()
       : _labelsFor(_organizationClassifications(unit));
 
-  /// Department lookup lists major courses only. General education remains in
-  /// whole search even if the department directly opens it.
+  /// Department lookup lists the courses a department opens for its students.
+  /// General education and teaching courses remain in whole search even if the
+  /// department directly opens them. A course without any published
+  /// classification is listed too, but never called a major.
+  bool isListedForOrganization(CourseOrganization unit) =>
+      unit.isDepartment &&
+      (_hasNoClassification ||
+          _organizationClassifications(unit).any(_isListedClassification));
+
+  bool isListedForSourceDepartment(String department) =>
+      _hasNoClassification ||
+      _classificationsFor(department).any(_isListedClassification);
+
+  /// Another department's classification still counts as published, so it is
+  /// neither borrowed nor treated as missing.
+  bool get _hasNoClassification =>
+      sourceClassification.trim().isEmpty &&
+      departmentClassifications.values.every((value) => value.trim().isEmpty);
+
   bool isMajorForOrganization(CourseOrganization unit) =>
       _organizationClassifications(unit).any(_isMajorClassification);
 
   bool isMajorForSourceDepartment(String department) =>
       _classificationsFor(department).any(_isMajorClassification);
 
-  List<String> majorClassificationLabelsForOrganization(
+  List<String> listedClassificationLabelsForOrganization(
     CourseOrganization unit,
   ) => _labelsFor(
-    _organizationClassifications(unit).where(_isMajorClassification),
+    _organizationClassifications(unit).where(_isListedClassification),
   );
 
-  List<String> majorClassificationLabelsForSourceDepartment(
+  List<String> listedClassificationLabelsForSourceDepartment(
     String department,
-  ) =>
-      _labelsFor(_classificationsFor(department).where(_isMajorClassification));
+  ) => _labelsFor(
+    _classificationsFor(department).where(_isListedClassification),
+  );
+
+  /// Courses a department opens outside its major: Hanbat's special program
+  /// (capstone design, career guidance) and Suwon's career seminars. They keep
+  /// the school's own label and are never presented as major courses.
+  bool _isListedClassification(String raw) =>
+      _isMajorClassification(raw) ||
+      switch ((sourceId.split(RegExp(r'[/\-]')).first, raw.trim())) {
+        ('hanbat', '특필' || '특선') || ('suwon', '전취') => true,
+        _ => false,
+      };
 
   bool _isMajorClassification(String raw) {
     final school = sourceId.split(RegExp(r'[/\-]')).first;
@@ -415,6 +469,10 @@ class UniversityCourse {
       // Seokyeong prints 융합 only in the tables titled "<name> 융합전공",
       // so it is that convergence major's own course classification.
       ('sku', '융합') => true,
+      // SKKU's major credit table by department splits major courses into
+      // 전공코어, 전공심화 and 실험실습.
+      // https://eng.skku.edu/_res/skku/etc/y220218.pdf
+      ('skku', '실험실습') => true,
       // Konyang 2026 curricula (https://www.konyang.ac.kr/prog/curriculum/kor/
       // sub06_01_04_04/list.do, e.g. 기업소프트웨어학부) list 제1전공 courses
       // in the "전공 교과목 일람표" under 구분 기본·심화; 68212A is "기본"
@@ -515,7 +573,7 @@ class UniversityCourse {
         academicYear: academicYear,
         semester: semester,
         professor: professor,
-        note: remarks,
+        note: displayRemarks,
         meetings: meetings,
         defaultMode: mode,
         sourceType: 'universityDataset',

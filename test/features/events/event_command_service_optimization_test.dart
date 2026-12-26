@@ -1,10 +1,6 @@
 import 'dart:async';
 
-import 'package:daily/core/localization/app_localizations.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
-import 'package:daily/features/chat/presentation/chat_input_bar.dart';
-import 'package:daily/features/chat/application/rule_based_schedule_parser.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -223,37 +219,40 @@ void main() {
     );
   }
 
-  test('failed delete cleanup still replays after tombstone compaction', () async {
-    SharedPreferences.setMockInitialValues({});
-    final settings = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
-    final database = AppDatabase.forTesting(NativeDatabase.memory());
-    addTearDown(database.close);
-    final repository = DriftEventRepository(database);
-    final event = _event('compacted', EventCategory.basic);
-    await repository.save(event);
-    final notifications = _FailingCancelNotifications()..fail = true;
-    final alarms = _CountingAlarmService();
-    final commands = EventCommandService(
-      repository: repository,
-      settingsRepository: settings,
-      notificationService: notifications,
-      alarmService: alarms,
-      syncService: _CountingSyncService(),
-    );
-    await commands.delete(event.id);
-    expect(settings.pendingEventFollowUps()[event.id]['stages'], [
-      'notification',
-    ]);
-    await repository.compactDeletedEvents(DateTime(2030));
-    expect(await repository.findById(event.id), isNull);
-    notifications.fail = false;
-    expect(await commands.retryPendingFollowUps(), isTrue);
-    expect(notifications.cancelCalls, 1);
-    expect(alarms.cancelCalls, 2);
-    expect(settings.pendingEventFollowUps(), isEmpty);
-  });
+  test(
+    'failed delete cleanup still replays after tombstone compaction',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+      );
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      final repository = DriftEventRepository(database);
+      final event = _event('compacted', EventCategory.basic);
+      await repository.save(event);
+      final notifications = _FailingCancelNotifications()..fail = true;
+      final alarms = _CountingAlarmService();
+      final commands = EventCommandService(
+        repository: repository,
+        settingsRepository: settings,
+        notificationService: notifications,
+        alarmService: alarms,
+        syncService: _CountingSyncService(),
+      );
+      await commands.delete(event.id);
+      expect(settings.pendingEventFollowUps()[event.id]['stages'], [
+        'notification',
+      ]);
+      await repository.compactDeletedEvents(DateTime(2030));
+      expect(await repository.findById(event.id), isNull);
+      notifications.fail = false;
+      expect(await commands.retryPendingFollowUps(), isTrue);
+      expect(notifications.cancelCalls, 1);
+      expect(alarms.cancelCalls, 2);
+      expect(settings.pendingEventFollowUps(), isEmpty);
+    },
+  );
 
   test('replay racing a delete cannot consume its record early', () async {
     SharedPreferences.setMockInitialValues({});
@@ -293,47 +292,50 @@ void main() {
   });
 
   for (final point in ['queued', 'write']) {
-    test('delete cancelled while $point does not tombstone the event', () async {
-      SharedPreferences.setMockInitialValues({});
-      final settings = SettingsRepository(
-        preferences: await SharedPreferences.getInstance(),
-      );
-      final database = AppDatabase.forTesting(NativeDatabase.memory());
-      addTearDown(database.close);
-      final repository = _GatedDeleteRepository(database);
-      final event = _event('cancelled-delete', EventCategory.basic);
-      await repository.save(event);
-      var current = true;
-      final notifications = _GatedCancelNotifications();
-      final sync = _CountingSyncService();
-      final commands = EventCommandService(
-        repository: repository,
-        settingsRepository: settings,
-        notificationService: notifications,
-        syncService: sync,
-      );
-      Future<bool>? replay;
-      if (point == 'queued') {
-        // An unrelated replay holds the queue on a slow cancellation.
-        await settings.stageEventFollowUp('other', 'token', const []);
-        notifications.gate = Completer<void>();
-        replay = commands.retryPendingFollowUps();
-        await notifications.started.future;
-      } else {
-        repository.gate.complete();
-        repository.beforeDelete = () => current = false;
-      }
-      final deletion = commands.delete(event.id, isCurrent: () => current);
-      if (point == 'queued') {
-        await Future<void>.delayed(Duration.zero);
-        current = false;
-        notifications.gate!.complete();
-        expect(await replay, isTrue);
-      }
-      await deletion;
-      expect((await repository.findById(event.id))!.isDeleted, isFalse);
-      expect(sync.deletedIds, isEmpty);
-    });
+    test(
+      'delete cancelled while $point does not tombstone the event',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final settings = SettingsRepository(
+          preferences: await SharedPreferences.getInstance(),
+        );
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(database.close);
+        final repository = _GatedDeleteRepository(database);
+        final event = _event('cancelled-delete', EventCategory.basic);
+        await repository.save(event);
+        var current = true;
+        final notifications = _GatedCancelNotifications();
+        final sync = _CountingSyncService();
+        final commands = EventCommandService(
+          repository: repository,
+          settingsRepository: settings,
+          notificationService: notifications,
+          syncService: sync,
+        );
+        Future<bool>? replay;
+        if (point == 'queued') {
+          // An unrelated replay holds the queue on a slow cancellation.
+          await settings.stageEventFollowUp('other', 'token', const []);
+          notifications.gate = Completer<void>();
+          replay = commands.retryPendingFollowUps();
+          await notifications.started.future;
+        } else {
+          repository.gate.complete();
+          repository.beforeDelete = () => current = false;
+        }
+        final deletion = commands.delete(event.id, isCurrent: () => current);
+        if (point == 'queued') {
+          await Future<void>.delayed(Duration.zero);
+          current = false;
+          notifications.gate!.complete();
+          expect(await replay, isTrue);
+        }
+        await deletion;
+        expect((await repository.findById(event.id))!.isDeleted, isFalse);
+        expect(sync.deletedIds, isEmpty);
+      },
+    );
   }
 
   test('delete that fails before the write is not journaled as done', () async {
@@ -364,86 +366,6 @@ void main() {
     expect(settings.pendingEventFollowUps(), isEmpty);
     expect(sync.deletedIds, isEmpty);
   });
-
-  for (final failDatabase in [false, true]) {
-    testWidgets(
-      'chat preserves only unsaved drafts databaseFailure=$failDatabase',
-      (tester) async {
-        SharedPreferences.setMockInitialValues({});
-        final settings = SettingsRepository(
-          preferences: await SharedPreferences.getInstance(),
-        );
-        final database = AppDatabase.forTesting(NativeDatabase.memory());
-        addTearDown(database.close);
-        final repository = DriftEventRepository(database);
-        await repository.allEventsForSync();
-        if (failDatabase) {
-          await database.customStatement(
-            "CREATE TRIGGER reject_create BEFORE INSERT ON event_records BEGIN SELECT RAISE(ABORT, 'injected write failure'); END",
-          );
-        }
-        final notifications = _FailingMoveNotifications();
-        final commands = EventCommandService(
-          repository: repository,
-          settingsRepository: settings,
-          notificationService: notifications,
-          syncService: _CountingSyncService(),
-        );
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              settingsRepositoryProvider.overrideWithValue(settings),
-              eventCommandServiceProvider.overrideWithValue(commands),
-              scheduleParserProvider.overrideWithValue(
-                RuleBasedScheduleParser(),
-              ),
-            ],
-            child: const MaterialApp(
-              locale: Locale('ko'),
-              supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: [
-                AppLocalizations.delegate,
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                GlobalCupertinoLocalizations.delegate,
-              ],
-              home: Scaffold(body: ChatInputBar()),
-            ),
-          ),
-        );
-        const input = '내일 오후 3시 회의';
-        await tester.enterText(find.byType(TextField), input);
-        await tester.pump();
-        await tester.tap(find.byIcon(Icons.arrow_upward));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.runAsync(() async {
-          await tester.tap(find.byType(FilledButton));
-          for (var attempt = 0; attempt < 200; attempt++) {
-            await Future<void>.delayed(const Duration(milliseconds: 10));
-            await tester.pump();
-            if (find.byType(CircularProgressIndicator).evaluate().isEmpty) {
-              break;
-            }
-          }
-        });
-        await tester.pumpAndSettle();
-        expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          failDatabase ? input : '',
-        );
-        expect(
-          (await repository.allEventsForSync()).length,
-          failDatabase ? 0 : 1,
-        );
-        if (!failDatabase) {
-          notifications.fail = false;
-          expect(await commands.retryPendingFollowUps(), isTrue);
-          expect((await repository.allEventsForSync()).length, 1);
-        }
-      },
-    );
-  }
 
   test(
     'saved create survives notification failure and restart recovery uses same ID',
@@ -498,13 +420,13 @@ void main() {
       );
       await settings.stageEventFollowUp('event', 'old', [10]);
       await settings.stageEventFollowUp('event', 'new', [30]);
-      await settings.acknowledgeEventFollowUp('event', 'old');
+      await settings.acknowledgeEventFollowUps({'event': 'old'});
       expect(settings.pendingEventFollowUps()['event']['token'], 'new');
       expect(
         settings.pendingEventFollowUps()['event']['reminders'],
         containsAll([10, 30]),
       );
-      await settings.acknowledgeEventFollowUp('event', 'new');
+      await settings.acknowledgeEventFollowUps({'event': 'new'});
       expect(settings.pendingEventFollowUps(), isEmpty);
     },
   );
@@ -679,6 +601,8 @@ void main() {
               .toList();
           final actual =
               (await repository.allEventsForSync())
+                  // Taking every occurrence along deletes the original (#1347).
+                  .where((e) => !e.isDeleted)
                   .expand((e) => expander.expand(e, begin, end))
                   .map((e) => e.startAt)
                   .toList()
@@ -1798,7 +1722,17 @@ class _CompletionRepository implements EventRepository {
   Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
     Iterable<CalendarEvent> remoteEvents, {
     required RestoredEventResolver resolve,
-  }) async => const [];
+  }) async {
+    final mutations = <EventRestoreMutation>[];
+    for (final incoming in remoteEvents) {
+      final previous = await findById(incoming.id);
+      final current = resolve(previous, incoming);
+      if (identical(previous, current)) continue;
+      await save(current);
+      mutations.add(EventRestoreMutation(previous: previous, current: current));
+    }
+    return mutations;
+  }
 
   @override
   Future<List<CalendarEvent>> pendingSyncEvents() async => [event];
@@ -1853,6 +1787,15 @@ class _RacingLmsRepository extends DriftEventRepository {
   _RacingLmsRepository(super.database);
   Future<void> Function()? beforeMerge;
 
+  /// A competing write lands before a transaction starts, never inside it.
+  @override
+  Future<T> inTransaction<T>(Future<T> Function() action) async {
+    final write = beforeMerge;
+    beforeMerge = null;
+    await write?.call();
+    return super.inTransaction(action);
+  }
+
   @override
   Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
     Iterable<CalendarEvent> remoteEvents, {
@@ -1894,7 +1837,8 @@ class _MultiCompletionRepository implements EventRepository {
   Future<void> clearAll() async => events.clear();
 
   @override
-  Future<void> delete(String eventId, {void Function()? beforeWrite}) async => events.remove(eventId);
+  Future<void> delete(String eventId, {void Function()? beforeWrite}) async =>
+      events.remove(eventId);
 
   @override
   Future<List<CalendarEvent>> eventsInRange(
@@ -1996,6 +1940,18 @@ class _ThrowingAnalytics extends NoopProductAnalytics {
 
 class _FailingMoveNotifications extends _CountingNotificationService {
   bool fail = true;
+  @override
+  Future<void> cancelEventReminder(
+    String eventId, {
+    List<int> reminderMinutesBeforeList = const [],
+  }) async {
+    if (fail) throw StateError('injected platform cancel failure');
+    await super.cancelEventReminder(
+      eventId,
+      reminderMinutesBeforeList: reminderMinutesBeforeList,
+    );
+  }
+
   @override
   Future<void> scheduleEventReminder(
     CalendarEvent event, {

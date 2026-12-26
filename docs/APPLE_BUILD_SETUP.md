@@ -2,8 +2,8 @@
 
 Daily는 이미 Flutter iOS/macOS 타깃을 포함하고 있습니다. 다만 Apple 플랫폼 산출물을 만들려면 소스에 커밋할 수 없는 로컬 도구, OAuth, 서명 설정이 필요합니다.
 
-현재 App Store 제출 준비 기준은 iOS `3.5.0 (3.5.1)`, macOS `3.5.0 (3.5.0)`입니다.
-서명된 IPA/PKG는 `dist/transporter-upload/3.5.0` 폴더 하나에 모으며,
+버전과 빌드 번호는 `pubspec.yaml`의 `version`을 씁니다.
+서명된 IPA/PKG는 `dist/transporter-upload/<버전>` 폴더 하나에 모으며,
 GitHub의 unsigned IPA/DMG와 구분합니다. 생성만으로 업로드·심사 승인을 의미하지 않습니다.
 최종 서명·해시 검증 결과는 [제출 기록](STORE_SUBMISSION.md)을 참고하세요.
 
@@ -12,7 +12,7 @@ GitHub의 unsigned IPA/DMG와 구분합니다. 생성만으로 업로드·심사
 - iOS 번들 ID: `com.littlebit0.daily`
 - macOS 번들 ID: `com.littlebit0.daily`
 - iOS/macOS 위젯 번들 ID: `com.littlebit0.daily.widgets`
-- 앱 버전 및 빌드: iOS `3.5.0 (3.5.1)`, macOS `3.5.0 (3.5.0)`
+- 앱 버전 및 빌드: `pubspec.yaml`의 `version`
 - 최소 iOS 버전: `15.0`
 
 ## 필요한 로컬 도구
@@ -128,7 +128,7 @@ macOS 빌드는 `flutter build macos`나 `xcodebuild`를 직접 불러도 Flutte
 
 ## 빌드 명령
 
-`./tool/flutter.sh`는 Flutter SDK와 Pub cache를 프로젝트 상위 폴더에서 찾고, Apple 코드서명이 `Documents` 폴더의 확장 속성에 걸리지 않도록 `build`를 `/tmp/daily-flutter-build`로 연결합니다.
+`./tool/flutter.sh`는 Flutter SDK와 Pub cache를 프로젝트 상위 폴더에서 찾고, Apple 코드서명이 `Documents` 폴더의 확장 속성에 걸리지 않도록 `build`를 `/tmp/daily-flutter-build-<저장소 경로로 만든 번호>`로 연결합니다. 작업 폴더마다 번호가 달라 여러 브랜치를 함께 빌드해도 결과가 섞이지 않습니다. 다른 위치를 쓰려면 `DAILY_FLUTTER_BUILD_DIR`에 폴더를 지정합니다. 이미 있는 연결은 바뀌지 않으므로 `build` 연결을 지운 뒤 실행합니다.
 
 iOS 시뮬레이터 빌드:
 

@@ -1426,14 +1426,15 @@ void main() {
     Future<_SingleEventRepository> deleteFuture(
       WidgetTester tester,
       CalendarEvent source,
-      CalendarEvent shown,
-    ) async {
+      CalendarEvent shown, {
+      String scope = '이후 일정',
+    }) async {
       final repository = await _pumpPanel(tester, event: source, shown: shown);
       await tester.tap(find.byKey(ValueKey('event-delete-${source.id}')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('이후 일정'));
+      await tester.tap(find.text(scope));
       await tester.pumpAndSettle();
       return repository;
     }
@@ -1467,6 +1468,33 @@ void main() {
       final repository = await deleteFuture(tester, base, occurrence(base, 19));
       expect(repository.deletes, 0);
       expect(repository.event.recurrence.until, DateTime(2026, 7, 18));
+    });
+
+    testWidgets('"only this" deletes the series with its last occurrence '
+        '(#1501)', (tester) async {
+      for (final (excluded, deletes) in [(17, 1), (null, 0)]) {
+        final source = base.copyWith(
+          recurrence: base.recurrence.copyWith(
+            count: 2,
+            excludedDates: [
+              if (excluded != null) DateTime(2026, 7, excluded),
+            ],
+          ),
+        );
+        final repository = await deleteFuture(
+          tester,
+          source,
+          occurrence(source, 18),
+          scope: '이 일정만',
+        );
+        expect(repository.deletes, deletes);
+        if (deletes == 0) {
+          expect(repository.event.recurrence.excludedDates, [
+            DateTime(2026, 7, 18),
+          ]);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 
@@ -2035,7 +2063,7 @@ class _SingleEventRepository implements EventRepository {
   @override
   Future<CalendarEvent?> findById(String id) async {
     await lookupGate?.future;
-    return event;
+    return id == event.id ? event : null;
   }
 
   @override

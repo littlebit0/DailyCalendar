@@ -115,10 +115,13 @@ void main() {
         id: 'chosen',
         mode: LectureMode.inPerson,
       );
-      expect(added.note, cheonan.remarks);
+      expect(added.note, cheonan.displayRemarks);
       expect(added.defaultMode, LectureMode.inPerson);
       expect(added.sourceId, cheonan.sourceId);
-      expect(TimetableClass.fromJson(added.toJson()).note, cheonan.remarks);
+      expect(
+        TimetableClass.fromJson(added.toJson()).note,
+        cheonan.displayRemarks,
+      );
     },
   );
 
@@ -148,9 +151,9 @@ void main() {
         distinct.remarks,
         '컴퓨터과학과\n신입생 전용\n재수강 신청 제한\n\n미디어학과\n미디어학과 학생 신청 가능',
       );
-      expect(distinct.remarkForDepartment('컴퓨터과학과'), '신입생 전용\n재수강 신청 제한');
-      expect(distinct.remarkForDepartment('융합학과'), '');
-      expect(distinct.remarkForDepartment('미등록 학과'), '');
+      expect(distinct.departmentRemarks['컴퓨터과학과'], '신입생 전용\n재수강 신청 제한');
+      expect(distinct.departmentRemarks['융합학과'] ?? '', '');
+      expect(distinct.departmentRemarks['미등록 학과'], isNull);
       expect(
         course({'A': '공통 비고\n둘째 줄', 'B': '공통 비고\n둘째 줄'}).remarks,
         '공통 비고\n둘째 줄',

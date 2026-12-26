@@ -45,6 +45,15 @@ typedef _Hook = Future<void> Function(String step);
 class _Auth extends FakeGoogleAuth {
   _Auth(this.hook) : super(_email);
   final _Hook hook;
+  var revocable = true;
+  final revoked = <String?>[];
+  @override
+  Future<bool> revokeAccess(Map<String, String> authorization) async {
+    await hook('revoke');
+    revoked.add(authorization['Authorization']);
+    return revocable;
+  }
+
   @override
   Future<GoogleDriveAccount?> connectToDrive() async {
     await hook('google sign-in');
@@ -55,6 +64,20 @@ class _Auth extends FakeGoogleAuth {
   @override
   Future<void> signOut() async {
     await hook('google sign-out');
+    await super.signOut();
+  }
+}
+
+class _Apple extends AppleSignInService {
+  _Apple(this.hook, SettingsRepository settings)
+    : super(
+        settingsRepository: settings,
+        targetPlatform: TargetPlatform.android,
+      );
+  final _Hook hook;
+  @override
+  Future<void> signOut() async {
+    await hook('apple sign-out');
     await super.signOut();
   }
 }
@@ -140,7 +163,9 @@ void main() {
   late GoogleDriveSyncService sync;
   late AccountRemovalService removal;
   late int cancelledReminders;
+  late int changes;
   late List<Duration> retryDelays;
+  late List<bool> deleted;
   late NotificationService notifications;
   late AlarmService alarms;
   late AppleSignInService apple;
@@ -154,10 +179,7 @@ void main() {
     events = _Events(database, run);
     notifications = _Notifications(() => cancelledReminders++);
     alarms = _Alarms(run);
-    apple = AppleSignInService(
-      settingsRepository: settings,
-      targetPlatform: TargetPlatform.android,
-    );
+    apple = _Apple(run, settings);
     sync = GoogleDriveSyncService(
       driveRequestDelay: Duration.zero,
       authService: auth,
@@ -179,7 +201,8 @@ void main() {
       appleSignIn: apple,
       notifications: notifications,
       alarms: alarms,
-      onChanged: () {},
+      onChanged: () => changes++,
+      onDeleted: ({required hadAccount}) => deleted.add(hadAccount),
     );
   }
 
@@ -212,7 +235,9 @@ void main() {
     drive = FakeAppDataDrive();
     hook = (_) async {};
     cancelledReminders = 0;
+    changes = 0;
     retryDelays = const [];
+    deleted = [];
     start();
   });
 
@@ -343,7 +368,6 @@ void main() {
     'wallpaper',
     'cursor in reset',
     'account in reset',
-    'google sign-out',
     'forget record',
   ];
 
@@ -353,6 +377,7 @@ void main() {
       await seedAndSync();
       await cutOff(step);
       await expectLater(removal.deleteAccount(), throwsA(anything));
+      expect(deleted, isEmpty);
       // The app may also stay open, so it must ask right away.
       expect(removal.interrupted.value?.kind, AccountRemovalKind.delete);
 
@@ -375,6 +400,7 @@ void main() {
       expect(await sync.hasPendingChanges(), isTrue);
 
       await removal.resume();
+      expect(deleted, [true]);
       expect(drive.names, isEmpty);
       await expectDevice(data: false);
       expect(settings.dailyAccount(), isNull);
@@ -488,6 +514,36 @@ void main() {
     expect(drive.names, everything);
     await expectDevice(data: true);
   });
+
+  for (final step in ['google sign-out', 'apple sign-out']) {
+    test('a withdrawal finishes when the $step fails (#1413)', () async {
+      await seedAndSync();
+      await settings.saveAppleAccount(
+        const AppleAccount(userIdentifier: 'apple-user'),
+      );
+      var failed = false;
+      hook = (current) async {
+        if (current != step) return;
+        failed = true;
+        throw PlatformException(code: 'sign-out');
+      };
+      await removal.deleteAccount();
+      expect(failed, isTrue);
+      expect(drive.names, isEmpty);
+      await expectDevice(data: false);
+      expect(settings.dailyAccount(), isNull);
+      // The app shows the state after a reset and has nothing to ask.
+      expect(changes, 1);
+      expect(settings.accountRemoval, isNull);
+      expect(removal.interrupted.value, isNull);
+      // The app root deletes the school logins now, or on the next start.
+      expect(removal.secretCleanupDue, isTrue);
+      repair();
+      await restart();
+      expect(removal.interrupted.value, isNull);
+      expect(removal.secretCleanupDue, isTrue);
+    });
+  }
 
   test('a failed Drive deletion keeps the events and their reminders '
       '(#847, #1514)', () async {
@@ -938,5 +994,85 @@ void main() {
     expect(drive.names, everything);
     expect(await tryLeave(tester), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  group('Google and Apple access after a withdrawal (#1333)', () {
+    test(
+      'a withdrawal revokes Google access after everything is deleted',
+      () async {
+        await seedAndSync();
+        hook = (step) async {
+          if (step != 'revoke') return;
+          expect(drive.names, isEmpty);
+          expect(await eventIds(), isEmpty);
+          expect(settings.dailyAccount(), isNull);
+          expect(auth.email, isNotNull);
+        };
+        await removal.deleteAccount();
+        expect(auth.revoked, ['Bearer test-token']);
+        expect(removal.accessLeft.value, isNull);
+      },
+    );
+
+    test('a withdrawal still finishes when Google does not revoke', () async {
+      await seedAndSync();
+      auth.revocable = false;
+      await removal.deleteAccount();
+      await expectDevice(data: false);
+      expect(auth.email, isNull);
+      expect(settings.accountRemoval, isNull);
+      expect(removal.accessLeft.value, (google: true, apple: false));
+    });
+
+    test('resuming after a restart revokes too', () async {
+      await seedAndSync();
+      await cutOff('before events');
+      await expectLater(removal.deleteAccount(), throwsA(anything));
+      expect(auth.revoked, isEmpty);
+      repair();
+      await restart();
+      await removal.resume();
+      expect(auth.revoked, hasLength(1));
+      expect(removal.accessLeft.value, isNull);
+    });
+
+    test(
+      'logging out and unlinking keep the access other devices use',
+      () async {
+        await seedAndSync();
+        await removal.disconnectGoogle(deleteBackup: false);
+        await connect();
+        await removal.disconnectGoogle(deleteBackup: true);
+        await connect();
+        await removal.logout();
+        expect(auth.revoked, isEmpty);
+        expect(removal.accessLeft.value, isNull);
+      },
+    );
+
+    test('an Apple account is only explained, without asking Google', () async {
+      await settings.saveAppleAccount(
+        const AppleAccount(userIdentifier: 'apple-user'),
+      );
+      await removal.deleteAccount();
+      expect(auth.revoked, isEmpty);
+      expect(removal.accessLeft.value, (google: false, apple: true));
+    });
+
+    testWidgets('what is left is shown until the user confirms', (
+      tester,
+    ) async {
+      await tester.runAsync(seedAndSync);
+      auth.revocable = false;
+      await openAccount(tester);
+      await press(tester, 'withdraw');
+      expect(find.text('Daily 계정 탈퇴가 끝났어요.'), findsOneWidget);
+      expect(find.textContaining('연결된 앱 목록에서 Daily'), findsOneWidget);
+      expect(find.textContaining('Apple로 로그인'), findsNothing);
+      await tester.tap(find.text('확인'));
+      await settle(tester);
+      expect(find.textContaining('연결된 앱 목록에서 Daily'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 }

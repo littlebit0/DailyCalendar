@@ -58,6 +58,23 @@ abstract interface class EventRepository {
   Future<void> clearAll();
 }
 
+/// Runs reads and writes of one repository as a single transaction.
+abstract interface class EventTransactions {
+  Future<T> inTransaction<T>(Future<T> Function() action);
+}
+
+/// The few rows a widget refresh needs besides the shown month, so saving one
+/// event does not read every past one (#1574).
+abstract interface class WidgetEventSource {
+  /// Live rows that show a D-day or come from an LMS, oldest change first.
+  Future<List<CalendarEvent>> widgetEvents();
+}
+
+/// The category values live rows are stored under, updated with the rows.
+abstract interface class CategoryValueStore {
+  Stream<Set<String>> watchCategoryValues();
+}
+
 /// Category reads and deletes that match the stored category value, so a
 /// legacy row that stored a label is never confused with another category
 /// whose id happens to equal that label's hash.

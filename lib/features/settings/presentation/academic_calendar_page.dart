@@ -356,9 +356,16 @@ class _AcademicCalendarPageState extends ConsumerState<AcademicCalendarPage> {
                       ),
                     if (result.failed > 0)
                       Text(text(AcademicText.failed, {'count': result.failed})),
+                    if (result.supplementMissing && currentPreview == null)
+                      Text(text(AcademicText.supplementMissing)),
                   ],
                   if (currentPreview case final preview?) ...[
                     const Divider(height: 32),
+                    if (preview.supplementMissing)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(text(AcademicText.supplementMissing)),
+                      ),
                     Text(
                       text(AcademicText.selection, {'count': _selected.length}),
                       style: Theme.of(context).textTheme.titleMedium,

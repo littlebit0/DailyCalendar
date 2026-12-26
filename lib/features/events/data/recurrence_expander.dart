@@ -2,7 +2,30 @@ import '../../../core/calendar/calendar_event_movement.dart';
 import '../domain/calendar_event.dart';
 import '../domain/recurrence_rule.dart';
 
+/// iCalendar dates have four-digit years; a repeat step past them ends the rule.
+final _lastDate = DateTime(9999, 12, 31);
+
+/// [rule]'s interval, held to a size that can be multiplied. Ten million of any
+/// unit is past year 9999, so this never changes an occurrence.
+int _interval(RecurrenceRule rule) => rule.interval.clamp(1, 10000000);
+
+/// Whether [index] steps of [rule] lead past year 9999 from any start, where
+/// building the date itself could fail (#1372, #1503).
+bool _pastCalendar(RecurrenceRule rule, int index) {
+  final most = switch (rule.frequency) {
+    RecurrenceFrequency.none => 0,
+    RecurrenceFrequency.daily => 3660000,
+    RecurrenceFrequency.weekly => 523000,
+    RecurrenceFrequency.monthly => 120000,
+    RecurrenceFrequency.yearly => 10000,
+  };
+  return rule.frequency != RecurrenceFrequency.none &&
+      index > most ~/ _interval(rule);
+}
+
 class RecurrenceExpander {
+  /// Year 9999 for a rule that reaches it, so a deleted one never counts as
+  /// past.
   DateTime lastPlannedEnd(CalendarEvent event) {
     final until = event.recurrence.until;
     final count = event.recurrence.count;
@@ -24,7 +47,7 @@ class RecurrenceExpander {
       while (current.isBefore(limit)) {
         last = current;
         final next = _at(event.startAt, event.recurrence, ++index);
-        if (!next.isAfter(current)) break;
+        if (next == null || !next.isAfter(current)) break;
         current = next;
       }
       final untilEnd = calendarEventEndForStart(event, last);
@@ -37,10 +60,38 @@ class RecurrenceExpander {
     final steps = (event.recurrence.count ?? 1) - 1;
     if (steps <= 0) return event.endAt;
     if (event.recurrence.hasDetails) return _detailedLastEnd(event);
-    return calendarEventEndForStart(
-      event,
-      _at(event.startAt, event.recurrence, steps),
-    );
+    final last = _at(event.startAt, event.recurrence, steps);
+    return last == null ? _lastDate : calendarEventEndForStart(event, last);
+  }
+
+  /// [event] at its first occurrence that ends today or later, or at its last
+  /// one when none is left. It stays the series: it has no occurrence id.
+  CalendarEvent atNextOccurrence(CalendarEvent event, DateTime now) {
+    final rule = event.recurrence;
+    if (!rule.isRepeating) return event;
+    CalendarEvent at(CalendarEvent occurrence) =>
+        event.copyWith(startAt: occurrence.startAt, endAt: occurrence.endAt);
+    final ends = rule.until != null || rule.count != null;
+    final today = DateTime(now.year, now.month, now.day);
+    final seriesEnd = ends
+        ? shiftCalendarDateByDays(lastPlannedEnd(event), 1)
+        : DateTime(today.year + 100);
+    // Growing windows find the occurrence without expanding the whole series.
+    var from = event.startAt.isAfter(today) ? event.startAt : today;
+    for (var days = 32; from.isBefore(seriesEnd); days *= 2) {
+      final to = shiftCalendarDateByDays(from, days);
+      final found = expand(event, from, to);
+      if (found.isNotEmpty) return at(found.first);
+      from = to;
+    }
+    var to = seriesEnd.isBefore(today) ? seriesEnd : today;
+    for (var days = 32; to.isAfter(event.startAt); days *= 2) {
+      final from = shiftCalendarDateByDays(to, -days);
+      final found = expand(event, from, to);
+      if (found.isNotEmpty) return at(found.last);
+      to = from;
+    }
+    return event;
   }
 
   List<CalendarEvent> expand(
@@ -95,7 +146,7 @@ class RecurrenceExpander {
       }
 
       final next = _at(event.startAt, event.recurrence, generated);
-      if (!next.isAfter(current)) {
+      if (next == null || !next.isAfter(current)) {
         break;
       }
       current = next;
@@ -110,7 +161,7 @@ class RecurrenceExpander {
     required DateTime rangeStart,
     required RecurrenceRule rule,
   }) {
-    final interval = rule.interval < 1 ? 1 : rule.interval;
+    final interval = _interval(rule);
     final stepDays = switch (rule.frequency) {
       RecurrenceFrequency.daily => interval,
       RecurrenceFrequency.weekly => 7 * interval,
@@ -140,10 +191,16 @@ class RecurrenceExpander {
     return _FastForwardResult(candidate, skipped);
   }
 
-  DateTime _at(DateTime current, RecurrenceRule rule, int index) {
+  /// Start of occurrence [index] (0 is [start]) of a rule without details.
+  DateTime occurrenceStart(DateTime start, RecurrenceRule rule, int index) =>
+      _at(start, rule, index) ?? _lastDate;
+
+  /// Null past year 9999.
+  DateTime? _at(DateTime current, RecurrenceRule rule, int index) {
     if (index == 0) return current;
-    final interval = (rule.interval < 1 ? 1 : rule.interval) * index;
-    return switch (rule.frequency) {
+    if (_pastCalendar(rule, index)) return null;
+    final interval = _interval(rule) * index;
+    final start = switch (rule.frequency) {
       RecurrenceFrequency.none => current,
       RecurrenceFrequency.daily => shiftCalendarDateByDays(current, interval),
       RecurrenceFrequency.weekly => shiftCalendarDateByDays(
@@ -161,6 +218,7 @@ class RecurrenceExpander {
         rule.anchorDay,
       ),
     };
+    return start.year > 9999 ? null : start;
   }
 
   DateTime _addMonths(DateTime value, int months, int? anchorDay) {
@@ -403,7 +461,7 @@ Iterable<DateTime> _detailedStarts(
   DateTime? skipBefore,
   DateTime? lastDate,
 ) sync* {
-  final interval = rule.interval < 1 ? 1 : rule.interval;
+  final interval = _interval(rule);
   DateTime at(int year, int month, int day) => DateTime(
     year,
     month,
@@ -447,6 +505,7 @@ Iterable<DateTime> _detailedStarts(
   if (firstPeriod == 0) yield start;
   var yielded = 0;
   for (var period = firstPeriod; period < firstPeriod + 200000; period++) {
+    if (_pastCalendar(rule, period)) return;
     final periodStart = switch (rule.frequency) {
       RecurrenceFrequency.daily => DateTime(
         start.year,

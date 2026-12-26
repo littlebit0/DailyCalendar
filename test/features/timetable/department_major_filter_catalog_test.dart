@@ -40,7 +40,7 @@ void main() {
           for (final unit in course.offeringOrganizations.where(
             (unit) => unit.department != null,
           )) {
-            final majors = course.majorClassificationLabelsForOrganization(
+            final majors = course.listedClassificationLabelsForOrganization(
               unit,
             );
             expect(

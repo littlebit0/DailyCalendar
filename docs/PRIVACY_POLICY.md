@@ -47,8 +47,14 @@ the optional Drive connection; subscription preferences remain device-local.
 The school LMS connection is optional and requires a Google login in Daily.
 You authenticate on your school's official login page. Daily reads course
 names and the titles, deadlines, submission status and learning progress of
-assignments, quizzes and learning content, and turns them into events. Daily
-does not submit assignments or change anything in the LMS.
+assignments, quizzes and learning content, and turns them into events.
+
+Daily does not submit assignments, and it does not start or submit quiz
+attempts. To read your quiz status, Daily opens quiz pages with your school
+login. Your school may record this as you viewing the quiz, which can mark a
+quiz as complete if viewing is its completion condition. If an unfinished
+attempt is already past its time limit, opening the page may also make the
+school process it, for example by submitting it.
 
 On your device only: if you choose "save login for this device", your school
 username and password are stored in the operating system's secure storage

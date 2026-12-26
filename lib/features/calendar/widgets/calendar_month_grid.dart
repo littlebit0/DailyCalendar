@@ -22,6 +22,35 @@ import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
 import 'calendar_event_drag_layer.dart';
 
+/// Shortest week, with its spacing, whose date, one event bar and +N line do
+/// not cover each other.
+double calendarMinimumWeekHeight({required bool compact}) =>
+    _MonthFlagMetrics.minimumRowHeight(compact: compact) + _weekSpacing;
+
+const _weekSpacing = 4.0;
+
+EdgeInsets _gridMargin(bool compact) => compact
+    ? const EdgeInsets.fromLTRB(4, 0, 4, 8)
+    : const EdgeInsets.fromLTRB(12, 0, 12, 10);
+EdgeInsets _gridPadding(bool compact) => compact
+    ? const EdgeInsets.fromLTRB(3, 6, 3, 6)
+    : const EdgeInsets.fromLTRB(8, 7, 8, 8);
+
+/// Shortest grid without a weekday header that shows six such weeks.
+double calendarMinimumGridHeight({required bool compact}) =>
+    _gridMargin(compact).vertical +
+    _gridPadding(compact).vertical +
+    6 * calendarMinimumWeekHeight(compact: compact);
+
+/// Whether the month grid of this width uses its phone layout.
+bool calendarMonthGridIsCompact(BuildContext context, double width) {
+  final androidTablet =
+      Theme.of(context).platform == TargetPlatform.android &&
+      dailyWindowClassFor(MediaQuery.sizeOf(context)) !=
+          DailyWindowClass.compact;
+  return width < 720 && !androidTablet;
+}
+
 class CalendarMonthGrid extends StatefulWidget {
   const CalendarMonthGrid({
     super.key,
@@ -97,12 +126,18 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
   late List<List<DateTime>> _weeks;
   late Set<DateTime> _holidayDays;
   RenderBox? _reportedRangeHitTestBox;
-  bool _eventDragActive = false;
+
+  /// The event whose drag this grid started, until its drop finished saving.
+  CalendarEvent? _activeDragEvent;
+  bool get _eventDragActive => _activeDragEvent != null;
   bool _eventDragInteractionActive = false;
   CalendarEvent? _draggingEvent;
   DateTime? _dragHoverDate;
   int? _dragHoverIndex;
   bool _eventDropAccepted = false;
+  final _scrollController = ScrollController();
+  EdgeDraggingAutoScroller? _autoScroller;
+  Offset? _autoScrollPointer;
 
   @override
   void initState() {
@@ -127,6 +162,8 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
       });
     }
     widget.onRangeHitTestBoxChanged?.call(null);
+    _stopAutoScroll();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -136,6 +173,10 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     if (oldWidget.month != widget.month ||
         oldWidget.weekStartsOnMonday != widget.weekStartsOnMonday) {
       _rebuildDayCache();
+    }
+    if (oldWidget.month != widget.month ||
+        !_sameDay(oldWidget.selectedDate, widget.selectedDate)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showSelectedWeek());
     }
     if (!identical(oldWidget.events, widget.events)) {
       _holidayDays = _holidayDaysFor(widget.events);
@@ -153,18 +194,18 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
   @override
   Widget build(BuildContext context) {
     final width = widget.availableWidth ?? MediaQuery.sizeOf(context).width;
-    final windowClass = dailyWindowClassFor(MediaQuery.sizeOf(context));
-    final androidTablet =
-        Theme.of(context).platform == TargetPlatform.android &&
-        windowClass != DailyWindowClass.compact;
-    final compact = width < 720 && !androidTablet;
+    final compact = calendarMonthGridIsCompact(context, width);
+    final platform = Theme.of(context).platform;
+    // Desktop windows turn months with the wheel, and a vertical calendar
+    // already gives each month the height it needs.
+    final canScroll =
+        !widget.continuous &&
+        (platform == TargetPlatform.iOS || platform == TargetPlatform.android);
     final maxFlags = _standardMaxFlagsForWidth(width);
     final colorScheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: compact
-          ? const EdgeInsets.fromLTRB(4, 0, 4, 8)
-          : const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      padding: _gridMargin(compact),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colorScheme.surface,
@@ -178,9 +219,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
           ],
         ),
         child: Padding(
-          padding: compact
-              ? const EdgeInsets.fromLTRB(3, 6, 3, 6)
-              : const EdgeInsets.fromLTRB(8, 7, 8, 8),
+          padding: _gridPadding(compact),
           child: Column(
             children: [
               if (widget.showWeekdayHeader)
@@ -189,9 +228,20 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                 ),
               Expanded(
                 child: LayoutBuilder(
-                  builder: (context, constraints) {
+                  builder: (context, viewport) {
                     _reportRangeHitTestBox(context);
-                    return Listener(
+                    final minimumHeight =
+                        _weeks.length *
+                        calendarMinimumWeekHeight(compact: compact);
+                    final scrolls =
+                        canScroll && viewport.maxHeight < minimumHeight;
+                    final constraints = scrolls
+                        ? BoxConstraints.tightFor(
+                            width: viewport.maxWidth,
+                            height: minimumHeight,
+                          )
+                        : viewport;
+                    final grid = Listener(
                       onPointerDown: (event) {
                         if (!widget.enableRangeGestures) {
                           return;
@@ -205,6 +255,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         _mouseDownPosition = event.localPosition;
                       },
                       onPointerMove: (event) {
+                        if (scrolls) _autoScroll(event.position);
                         if (!widget.enableRangeGestures) {
                           return;
                         }
@@ -249,6 +300,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         );
                       },
                       onPointerUp: (event) {
+                        _stopAutoScroll();
                         if (!widget.enableRangeGestures) {
                           return;
                         }
@@ -263,6 +315,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         _finishRangeSelection();
                       },
                       onPointerCancel: (event) {
+                        _stopAutoScroll();
                         if (!widget.enableRangeGestures) {
                           return;
                         }
@@ -337,7 +390,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                               Expanded(
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    vertical: 2,
+                                    vertical: _weekSpacing / 2,
                                   ),
                                   child: _WeekRow(
                                     key: ValueKey(
@@ -389,6 +442,17 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         ),
                       ),
                     );
+                    if (!scrolls) return grid;
+                    if (!_scrollController.hasClients) {
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => _showSelectedWeek(),
+                      );
+                    }
+                    return SingleChildScrollView(
+                      key: const ValueKey('month-grid-scroll'),
+                      controller: _scrollController,
+                      child: SizedBox(height: minimumHeight, child: grid),
+                    );
                   },
                 ),
               ),
@@ -399,23 +463,72 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     );
   }
 
+  /// Scrolls a month that is taller than the screen to its selected week.
+  void _showSelectedWeek() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final week = _weeks.indexWhere(
+      (days) => days.any((day) => _sameDay(day, widget.selectedDate)),
+    );
+    if (week < 0) return;
+    final position = _scrollController.position;
+    if (!position.hasContentDimensions) return;
+    final height =
+        (position.viewportDimension + position.maxScrollExtent) / _weeks.length;
+    final top = week * height;
+    final bottom = top + height - position.viewportDimension;
+    if (position.pixels > top) {
+      _scrollController.jumpTo(top);
+    } else if (position.pixels < bottom) {
+      _scrollController.jumpTo(bottom);
+    }
+  }
+
+  /// Weeks outside the screen come into view when an event or a date range is
+  /// held at the edge.
+  void _autoScroll(Offset pointer) {
+    if (!(_eventDragInteractionActive || _longPressRangeActive) ||
+        !_scrollController.hasClients) {
+      return _stopAutoScroll();
+    }
+    _autoScrollPointer = pointer;
+    final scrollable = _scrollController.position.context as ScrollableState;
+    if (_autoScroller?.scrollable != scrollable) {
+      _autoScroller?.stopAutoScroll();
+      _autoScroller = EdgeDraggingAutoScroller(
+        scrollable,
+        // A pointer that rests at the edge keeps scrolling.
+        onScrollViewScrolled: () {
+          final pointer = _autoScrollPointer;
+          if (pointer != null) _autoScroll(pointer);
+        },
+        velocityScalar: 20,
+      );
+    }
+    _autoScroller!.startAutoScrollIfNecessary(
+      Rect.fromCenter(center: pointer, width: 1, height: 56),
+    );
+  }
+
+  void _stopAutoScroll() {
+    _autoScrollPointer = null;
+    _autoScroller?.stopAutoScroll();
+  }
+
   void _setEventDragging(CalendarEvent event, bool active) {
     // The drop's save can finish after this grid has been removed.
     if (!mounted) return;
-    if (_eventDragActive == active) {
-      if (active && !_sameDraggedEvent(_draggingEvent, event)) {
-        setState(() => _draggingEvent = event);
-      }
-      return;
-    }
+    // A slow save can end while the next event is being dragged.
+    if (_sameDraggedEvent(_activeDragEvent, event) == active) return;
+    final wasActive = _eventDragActive;
     setState(() {
-      _eventDragActive = active;
+      _activeDragEvent = active ? event : null;
+      if (!active && !_sameDraggedEvent(_draggingEvent, event)) return;
       _draggingEvent = active ? event : null;
       _dragHoverDate = null;
       _dragHoverIndex = null;
       _eventDropAccepted = false;
     });
-    widget.onEventDragStateChanged?.call(active);
+    if (wasActive != active) widget.onEventDragStateChanged?.call(active);
     if (active) {
       _mouseDownPosition = null;
       _mouseRangeActive = false;
@@ -1041,6 +1154,9 @@ class _WeekRowState extends State<_WeekRow> {
                             holidayColorValue: widget.holidayColorValue,
                             showLunarDate: widget.showLunarDates,
                             showContent: showContent,
+                            eventCount: widget.events
+                                .where((event) => _coversDay(event, day))
+                                .length,
                             onTap: showContent
                                 ? () => widget.onDateSelected(day)
                                 : null,
@@ -1518,6 +1634,7 @@ class _DayCellBackground extends StatelessWidget {
     required this.holidayColorValue,
     required this.showLunarDate,
     required this.showContent,
+    required this.eventCount,
     required this.onTap,
     this.showWeather = false,
   });
@@ -1532,6 +1649,7 @@ class _DayCellBackground extends StatelessWidget {
   final int holidayColorValue;
   final bool showLunarDate;
   final bool showContent;
+  final int eventCount;
   final VoidCallback? onTap;
   final bool showWeather;
 
@@ -1554,7 +1672,7 @@ class _DayCellBackground extends StatelessWidget {
         ? _lunarCalendar.fromSolar(day)
         : null;
 
-    return InkWell(
+    final cell = InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
@@ -1628,6 +1746,26 @@ class _DayCellBackground extends StatelessWidget {
                 ],
               ),
       ),
+    );
+    if (!showContent) return cell;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: [
+        DateFormat.MMMMEEEEd(
+          Localizations.localeOf(context).toLanguageTag(),
+        ).format(day),
+        if (today) context.tr('오늘'),
+        if (lunar != null)
+          context.tr('음력 {date}', args: {'date': lunar.shortLabel}),
+        eventCount == 0
+            ? context.tr('일정 없음')
+            : context.tr('일정 {count}개', args: {'count': eventCount}),
+      ].join(', '),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: cell,
     );
   }
 }
@@ -2132,20 +2270,36 @@ class _MonthFlagMetrics {
   /// Lanes that fit when a cell leaves its footer line (+N and weather) empty.
   final int lanesWithoutFooter;
 
+  static const _top = 27.0;
+  static const _tightHeight = 12.0;
+  static const _tightGap = 1.0;
+  static double _overflowHeight(bool compact) => compact ? 10 : 12;
+  static double _overflowGap(bool compact) => compact ? 1 : 2;
+
+  /// The date, one tight bar and the +N line below each other, with the 2 px
+  /// that [_WeekRow] keeps under +N.
+  static double minimumRowHeight({required bool compact}) =>
+      _top +
+      _tightHeight +
+      _tightGap +
+      _overflowGap(compact) +
+      _overflowHeight(compact) +
+      2;
+
   static _MonthFlagMetrics forLayout({
     required bool compact,
     required double rowHeight,
     required int maxFlags,
     required bool reserveOverflow,
   }) {
-    const top = 27.0;
+    const top = _top;
     var bottomReserve = compact ? 3.0 : 10.0;
-    final overflowHeight = compact ? 10.0 : 12.0;
-    final overflowGap = compact ? 1.0 : 2.0;
+    final overflowHeight = _overflowHeight(compact);
+    final overflowGap = _overflowGap(compact);
     final regularHeight = compact ? 13.0 : 19.0;
     final regularGap = compact ? 1.0 : 2.0;
-    const tightHeight = 12.0;
-    const tightGap = 1.0;
+    const tightHeight = _tightHeight;
+    const tightGap = _tightGap;
     final overflowReserve = reserveOverflow ? overflowHeight + overflowGap : 0;
     final minimumVisibleLanes = math.min(4, maxFlags);
     double usableHeight() =>
@@ -2219,6 +2373,11 @@ class _RangeHighlightSegment {
 }
 
 typedef _EventSegment = CalendarEventSpan;
+
+bool _coversDay(CalendarEvent event, DateTime day) => event.overlaps(
+  DateTime(day.year, day.month, day.day),
+  DateTime(day.year, day.month, day.day + 1),
+);
 
 bool _sameDraggedEvent(CalendarEvent? first, CalendarEvent? second) {
   return first != null &&

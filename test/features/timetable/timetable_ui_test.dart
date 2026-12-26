@@ -563,6 +563,8 @@ void main() {
       expect(find.text('월 09:30 – 24:00'), findsOneWidget);
       await tester.tap(find.byTooltip('닫기'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('버리기'));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('class-editor-popup')), findsNothing);
       expect(repo.timetableStore.classes, isEmpty);
       expect(tester.takeException(), isNull);
@@ -991,7 +993,7 @@ void main() {
           'dku/jukjeon': 2722,
           'dku/cheonan': 2562,
           'snu/main': 3744,
-          'ajou/main': 2237,
+          'ajou/main': 1805,
           'cau/seoul': 2408,
           'cau/davinci': 1589,
           'inha/main': 2777,

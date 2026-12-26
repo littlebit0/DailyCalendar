@@ -36,8 +36,8 @@ before public distribution.
 - Linked Apple and Google account metadata is stored locally in secure app
   preferences to restore the user's chosen sign-in state. Daily does not yet
   operate a backend account-linking service.
-- Gemini API key, if used later, is stored through platform secure storage.
-  The AI UI is currently disabled and marked as in development.
+- The in-app AI and voice input is gone (#1344). A Gemini API key that an
+  earlier version stored is deleted from secure storage at the first start.
 
 ## Anonymous Usage Analytics
 
@@ -58,8 +58,7 @@ before public distribution.
   event IDs, accounts, or network addresses. Dedupe hashes expire after seven
   days. Since issue 1253 it also writes one file per accepted event holding the
   server receive time (to the second), build, platform, OS major and the
-  allowlisted attributes. Retention of these files is not decided yet and the
-  time precision needs a policy decision.
+  allowlisted attributes. These files are deleted after 90 days.
 - Transport: production builds must set an HTTPS `DAILY_ANALYTICS_ENDPOINT`.
   HTTP is accepted only for localhost debug tests.
 
@@ -75,18 +74,17 @@ release configuration.
   version, and verified Google email address.
 - Token boundary: the Google bearer token is used only against Google's UserInfo
   endpoint and is never persisted or logged.
-- Public/private boundary: report text and environment are posted to the public
-  `littlebit0/DailyCalendar` GitHub issue tracker. Email is excluded from the
-  issue and stored only in a private server-side contact mapping.
-- Server storage: contact files use directory mode `0700`, file mode `0600`, and
-  a maximum 365-day retention period on `/mnt/storage/daily-analytics`.
+- Public/private boundary: reports are never published and no GitHub issue is
+  created. The receiver masks the report text and stores it privately with the
+  verified contact email (`bug-reports-state.sqlite` and
+  `bug-reports-YYYY-MM-DD.json`). The app shows a report ID.
+- Server storage: directory mode `0700`, file mode `0600`, and 90 days on
+  `/mnt/storage/daily-analytics`. Files left by the earlier GitHub-issue version
+  are only deleted, on their original 365-day schedule.
 - Analytics per-item files (`analytics-events/`, `error-report-events/`) are
   kept 90 days by the date in the file name (UTC), then deleted automatically.
 - Abuse control: each verified Google subject is limited to five reports per
-  hour; only a SHA-256 digest of the Google subject is stored with the contact.
-- GitHub credential: a fine-grained token owned by `littlebit0`, restricted to
-  the DailyCalendar repository with Issues write access, is loaded from a
-  systemd environment file and never committed.
+  hour. No GitHub credential is used.
 
 ## App Store Connect Update For Analytics
 
@@ -116,9 +114,8 @@ For a build that includes authenticated bug reporting, also declare:
 - The app stores private v2 JSON files in the user's app data folder:
   `daily-sync-v2-event-{eventId}.json` for each event and
   `daily-sync-v2-settings.json` for non-secret app settings.
-- Unreleased #74/#75 working-tree code also stores
-  `daily-sync-v2-timetable.json` for the timetable fields listed above, including
-  user-entered course notes. This addition is not in the published 3.5.2 assets.
+- `daily-sync-v2-timetable.json` stores the timetable fields listed above,
+  including user-entered course notes.
 - Sync files do not include the local app lock PIN.
 - The app does not request access to the user's visible Drive files.
 - Google Drive AppData sync files are not yet end-to-end encrypted. Treat that

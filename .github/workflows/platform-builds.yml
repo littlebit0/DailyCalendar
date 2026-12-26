@@ -61,6 +61,8 @@ jobs:
 
       - name: Test bug report receivers and timetable import tools
         run: python3 -m unittest discover -s test/tool -p "*_test.py" -v
+      - name: Test Linux packaging and update scripts
+        run: python3 -m unittest discover -s test/linux -v
       - name: Test Linux reminder delivery
         run: python3 -m unittest discover -s tool/tests -p test_linux_reminders_notify.py -v
       - name: Test release gate on Platform Builds
@@ -89,22 +91,24 @@ jobs:
           test/core/calendar_clock_test.dart
           test/core/calendar_event_movement_test.dart
           test/core/calendar_event_span_test.dart
+          test/core/calendar_import/apple_deleted_occurrences_test.dart
           test/core/calendar_import/calendar_import_service_test.dart
           test/core/calendar_import/google_calendar_source_test.dart
-          test/features/calendar/calendar_dday_dst_test.dart
+          test/core/calendar_import/import_time_zone_test.dart
           test/core/korean_holiday_service_test.dart
+          test/features/calendar/calendar_dday_dst_test.dart
           test/features/calendar/calendar_day_range_dst_test.dart
           test/features/calendar/calendar_month_grid_test.dart
           test/features/calendar/schedule_timeline_view_test.dart
-          test/features/chat/chat_input_bar_test.dart
-          test/features/chat/rule_based_schedule_parser_test.dart
           test/features/events/alarm_fire_time_test.dart
+          test/features/events/all_day_dst_recurrence_test.dart
           test/features/events/event_command_service_optimization_test.dart
           test/features/events/event_details_panel_test.dart
           test/features/events/event_editor_dialog_test.dart
           test/features/events/event_template_quick_add_test.dart
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
+          test/features/events/recurring_dst_time_test.dart
           test/features/timetable/timetable_week_number_test.dart
 
       # Daylight saving starts there around the Korean October holidays.
@@ -156,6 +160,40 @@ jobs:
       - name: Test
         run: find test/features/timetable -name '*_test.dart' | sort | awk -v shard=${{ matrix.shard }} 'NR % 3 == shard' | xargs flutter test --concurrency=3
 
+  # The Claude connector server reads and writes the app's event files. It runs
+  # on every change, not only duet-mcp/**: the app's storage format and
+  # recurrence rules are shared through test/fixtures. No secrets are needed and
+  # nothing is sent to the deployed server.
+  duet-mcp-test:
+    name: Claude connector server tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: duet-mcp
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Same Node major as duet-mcp/Dockerfile.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: duet-mcp/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check types
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
   apple-lms-test:
     name: Apple LMS session tests
     runs-on: macos-latest
@@ -187,13 +225,13 @@ jobs:
 
       - name: Test Siri request ownership and recurrence mutations
         run: |
-          python3 -m unittest discover -s tool/tests -p test_signal_voice_lifecycle.py -v
           python3 -m unittest discover -s tool/tests -p test_siri_occurrence_mutation.py -v
           python3 -m unittest discover -s tool/tests -p test_siri_command_classifier.py -v
           python3 -m unittest discover -s tool/tests -p test_widget_occurrence_action.py -v
           python3 -m unittest discover -s tool/tests -p test_widget_reminder_match.py -v
           python3 -m unittest discover -s tool/tests -p test_siri_narration_validator.py -v
           python3 -m unittest discover -s tool/tests -p test_ios_alarm_replacement.py -v
+          python3 -m unittest discover -s tool/tests -p test_reminder_identifiers.py -v
 
       - name: Test widget date rollover wiring and Swift logic
         run: python3 -m unittest discover -s tool/tests -p test_widget_date_rollover_wiring.py -v
