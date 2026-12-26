@@ -680,6 +680,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       return;
     }
     final position = renderObject.globalToLocal(globalPosition);
+    // The event sidebar covers the page's right edge, so the calendar's own
+    // edges turn the period.
+    final surface = _calendarDragSurfaceKey.currentContext?.findRenderObject();
+    final calendar = surface is RenderBox && surface.hasSize
+        ? surface.localToGlobal(Offset.zero, ancestor: renderObject) &
+              surface.size
+        : Offset.zero & renderObject.size;
     final viewMode = ref.read(calendarViewModeProvider);
     final settings = ref.read(appSettingsProvider);
     final vertical =
@@ -694,9 +701,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
               : position.dy >= renderObject.size.height - threshold
               ? 1
               : null
-        : position.dx <= threshold
+        : position.dx <= calendar.left + threshold
         ? -1
-        : position.dx >= renderObject.size.width - threshold
+        : position.dx >= calendar.right - threshold
         ? 1
         : null;
     _setEventDragEdgeDirection(direction);
@@ -745,7 +752,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       _setActiveDragFeedbackSpec(const CalendarEventDragFeedbackSpec.source());
       return;
     }
-    _handleEventDragGlobalPosition(globalPosition);
 
     final sidebarRenderObject = _eventSidebarSurfaceKey.currentContext
         ?.findRenderObject();
@@ -754,6 +760,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
           sidebarRenderObject.localToGlobal(Offset.zero) &
           sidebarRenderObject.size;
       if (sidebarBounds.contains(globalPosition)) {
+        // Reordering the list must not turn the calendar beside it.
+        _cancelEventDragEdgeNavigation();
         final event = activeCalendarEventDrag.value?.event;
         _setActiveDragFeedbackSpec(
           CalendarEventDragFeedbackSpec.target(
@@ -768,6 +776,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         return;
       }
     }
+    _handleEventDragGlobalPosition(globalPosition);
 
     final renderObject = _calendarDragSurfaceKey.currentContext
         ?.findRenderObject();
