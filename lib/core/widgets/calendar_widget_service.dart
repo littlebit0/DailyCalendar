@@ -471,7 +471,7 @@ class CalendarWidgetSnapshotBuilder {
                   ..._eventJson(event, l10n),
                   // Midnight after the last day the app shows the event on
                   // (#1421).
-                  'displayEndAt': shiftCalendarDateByDays(
+                  'displayEndAt': calendarDayAfter(
                     _lastDisplayDay(event),
                     1,
                   ).millisecondsSinceEpoch,
