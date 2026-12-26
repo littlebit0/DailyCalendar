@@ -138,7 +138,8 @@ void main() {
         : DateTime(
             today.year,
             today.month,
-            today.day + DateTime.wednesday - today.weekday,
+            // The week shown starts on Sunday.
+            today.day + DateTime.wednesday - today.weekday % 7,
           );
     final node = tester.getSemantics(
       find.bySemanticsLabel(RegExp('^${name(other)}')),
