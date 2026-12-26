@@ -1188,6 +1188,7 @@ const Map<String, Map<String, String>> _translations = {
         'Allow Daily alarm access in system settings.',
     '0 이상의 숫자를 입력해 주세요.': 'Enter a number of 0 or greater.',
     '{count} 이상의 숫자를 입력해 주세요.': 'Enter a number of {count} or greater.',
+    '{count} 이하의 숫자를 입력해 주세요.': 'Enter a number of {count} or less.',
     '반복 일정 수정': 'Edit Repeating Event',
     '반복 일정 이동': 'Move Repeating Event',
     '이 반복 일정의 어느 범위를 이동할까요?':
@@ -2653,6 +2654,7 @@ const Map<String, Map<String, String>> _translations = {
     '현재 PIN 없는 잠금 방식에서 변경을 계속할까요?': '現在のPINなしロックから変更を続けますか？',
     '0 이상의 숫자를 입력해 주세요.': '0以上の数値を入力してください。',
     '{count} 이상의 숫자를 입력해 주세요.': '{count}以上の数値を入力してください。',
+    '{count} 이하의 숫자를 입력해 주세요.': '{count}以下の数値を入力してください。',
     'PIN을 계속 입력하거나 지운 뒤 다시 입력해 주세요.': 'そのまま入力するか、消してからもう一度入力してください。',
     'Touch ID 또는 Apple Watch로 Daily PIN 잠금을 풀어요.':
         'Touch IDまたはApple WatchでDaily PINのロックを解除します。',
@@ -3951,6 +3953,7 @@ const Map<String, Map<String, String>> _translations = {
     '현재 PIN 없는 잠금 방식에서 변경을 계속할까요?': '要繼續從目前的無 PIN 鎖定方式變更嗎？',
     '0 이상의 숫자를 입력해 주세요.': '請輸入大於或等於 0 的數字。',
     '{count} 이상의 숫자를 입력해 주세요.': '請輸入大於或等於 {count} 的數字。',
+    '{count} 이하의 숫자를 입력해 주세요.': '請輸入小於或等於 {count} 的數字。',
     'PIN을 계속 입력하거나 지운 뒤 다시 입력해 주세요.': '請繼續輸入，或清除後再輸入一次。',
     'Touch ID 또는 Apple Watch로 Daily PIN 잠금을 풀어요.':
         '使用 Touch ID 或 Apple Watch 解除 Daily PIN 鎖定。',
