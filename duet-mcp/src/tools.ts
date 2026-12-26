@@ -2,10 +2,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { BRIEFING_PLAN } from './briefing.js';
 import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
-import { EditError } from './edit.js';
-import { occurrencesInRange, type DailyEvent } from './events.js';
+import { EditError, usableCategories } from './edit.js';
+import { isDate, occurrencesInRange, type DailyEvent } from './events.js';
+import { isTimeZone } from './timezone.js';
 
-const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식');
+const ymd = z.string().refine(isDate, { error: '실제로 있는 날짜를 YYYY-MM-DD로 줘야 합니다.' });
+const TIME_ZONE_HELP = 'timeZone에 사용자가 있는 곳의 시간대 이름을 넣는다. 예: Asia/Seoul, America/New_York';
+const timeZone = z.string({ error: TIME_ZONE_HELP }).refine(isTimeZone, { error: TIME_ZONE_HELP }).describe('사용자가 있는 곳의 시간대 이름(IANA). 예: Asia/Seoul');
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
@@ -57,18 +60,17 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     'list_events',
     {
       description:
-        'Daily 일정 조회. from 이상 to 미만(YYYY-MM-DD, 사용자 현지 날짜) 구간에 걸치는 일정과 반복 발생분. 종일 일정은 날짜(end는 다음 날, 배타적), 시각 일정은 UTC.',
-      inputSchema: { from: ymd, to: ymd, tzOffsetMinutes: z.number().int().min(-720).max(840).optional() },
+        'Daily 일정 조회. from 이상 to 미만(YYYY-MM-DD, timeZone의 날짜) 구간에 걸치는 일정과 반복 발생분. 종일 일정은 날짜(end는 다음 날, 배타적), 시각 일정은 UTC.',
+      inputSchema: { from: ymd, to: ymd, timeZone },
       annotations: { readOnlyHint: true },
     },
-    async ({ from, to, tzOffsetMinutes }) => {
+    async ({ from, to, timeZone }) => {
       const { entries, skipped } = await loadEntries(await getToken());
       const items = entries
-        .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, tzOffsetMinutes ?? 0) : []))
+        .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, timeZone) : []))
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((o) => ({ ...describe(o.event), start: o.start, end: o.end }));
-      const unsupported = items.filter((i) => i.recurrence?.hasUnsupportedDetails).length;
-      return text({ count: items.length, skippedUnreadableFiles: skipped, recurrenceDetailsNotExpanded: unsupported, events: items });
+      return text({ timeZone, count: items.length, skippedUnreadableFiles: skipped, events: items });
     },
   );
 
@@ -76,9 +78,11 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     'get_event',
     { description: 'Daily 일정 한 건 조회(ID).', inputSchema: { id: z.string().min(1) }, annotations: { readOnlyHint: true } },
     async ({ id }) => {
-      const { entries } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(await getToken());
       const hit = entries.find((e) => e.id === id && e.event);
-      return hit?.event ? text(describe(hit.event)) : { ...text({ error: '일정을 찾지 못했습니다.' }), isError: true };
+      return hit?.event
+        ? text({ ...describe(hit.event), skippedUnreadableFiles: skipped })
+        : { ...text({ error: '일정을 찾지 못했습니다.', skippedUnreadableFiles: skipped }), isError: true };
     },
   );
 
@@ -91,21 +95,21 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     },
     async ({ query }) => {
       const q = query.toLowerCase();
-      const { entries } = await loadEntries(await getToken());
+      const { entries, skipped } = await loadEntries(await getToken());
       const hits = entries
         .map((e) => e.event)
         .filter((e): e is DailyEvent => e !== null)
         .filter((e) => [e.title, e.memo, e.location].some((f) => f?.toLowerCase().includes(q)))
         .slice(0, 50)
         .map(describe);
-      return text({ count: hits.length, events: hits });
+      return text({ count: hits.length, skippedUnreadableFiles: skipped, events: hits });
     },
   );
 
   server.registerTool(
     'list_categories',
     { description: 'Daily 앱의 일정 분류 목록. 일정을 만들기 전에 사용자에게 분류를 물을 때 쓴다.', inputSchema: {}, annotations: { readOnlyHint: true } },
-    async () => text({ categories: (await loadCategories(await getToken())).map((c) => c.label) }),
+    async () => text({ categories: usableCategories(await loadCategories(await getToken())).map((c) => c.label) }),
   );
 
   server.registerTool(
@@ -121,7 +125,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
   server.registerTool(
     'update_event',
     {
-      description: `비반복 일정 수정. 준 필드만 바뀐다. ${TIME_HELP}`,
+      description: `비반복 일정 수정. 준 필드만 바뀐다. ${TIME_HELP} isLms가 true인 일정은 memo와 category만 바꿀 수 있다.`,
       inputSchema: { ...fields, id: z.string().min(1), title: z.string().min(1).max(300).optional(), allDay: z.boolean().optional(), category: z.string().min(1).optional() },
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
@@ -131,7 +135,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
   server.registerTool(
     'delete_event',
     {
-      description: '비반복 일정 삭제. 모든 기기에 반영된다. 실행 전에 사용자에게 어떤 일정인지 확인받는다.',
+      description: '비반복 일정 삭제. isLms가 true인 일정은 지울 수 없다. 모든 기기에 반영된다. 실행 전에 사용자에게 어떤 일정인지 확인받는다.',
       inputSchema: { id: z.string().min(1) },
       annotations: { readOnlyHint: false, destructiveHint: true },
     },

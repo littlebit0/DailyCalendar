@@ -16,10 +16,12 @@ import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
 import '../core/notifications/event_schedule_reconciliation.dart';
+import '../core/security/app_lock_text.dart';
 import '../core/notifications/notification_settings_change.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/settings_repository.dart';
 import '../core/localization/app_localizations.dart';
+import '../core/localization/native_language.dart';
 import '../core/platform/windows_build_identity.dart';
 import '../features/calendar/presentation/month_calendar_page.dart';
 import '../features/onboarding/presentation/analytics_consent_page.dart';
@@ -38,6 +40,7 @@ import '../core/sync/google_drive_auth_service.dart';
 import '../core/support/error_report_service.dart';
 import '../core/sync/google_drive_sync_service.dart';
 import 'daily_theme.dart';
+import 'mac_menu.dart';
 
 class DailyApp extends ConsumerWidget {
   const DailyApp({super.key});
@@ -50,6 +53,14 @@ class DailyApp extends ConsumerWidget {
       AppLockPrivacyService().setEnabled(
         settings.appLockEnabled,
         method: settings.appLockMethod,
+      ),
+    );
+    unawaited(
+      NativeLanguage.apply(
+        resolvedLocaleForLanguage(
+          settings.language,
+          PlatformDispatcher.instance.locale,
+        ),
       ),
     );
 
@@ -127,7 +138,9 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
-                child: _DeviceCleanupRetry(child: content),
+                child: _DeviceCleanupRetry(
+                  child: MacMenuLanguage(child: content),
+                ),
               ),
             ),
           );
@@ -135,7 +148,7 @@ class DailyApp extends ConsumerWidget {
         home: !settings.onboardingCompleted
             ? const WelcomePage()
             : consentPromptCompleted
-            ? const _AppHome()
+            ? const MacSettingsMenu(locked: _isLocked, child: _AppHome())
             : AnalyticsConsentPage(onCompleted: () {}),
       ),
     );
@@ -169,7 +182,9 @@ double appTextScaleForPlatform(AppTextSize size, TargetPlatform platform) {
 }
 
 bool _usesDesktopAppExperience(TargetPlatform platform) {
-  return platform == TargetPlatform.macOS || platform == TargetPlatform.windows;
+  return platform == TargetPlatform.macOS ||
+      platform == TargetPlatform.windows ||
+      platform == TargetPlatform.linux;
 }
 
 bool shouldAutomaticallyRequestBiometrics(
@@ -208,16 +223,21 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
       return;
     }
     final lms = ref.read(lmsControllerProvider);
+    final databaseFile = ref.read(databaseProvider).databaseFile;
     unawaited(
       Future(() async {
-        final cleared = await clearDeviceSecretsAndLogs(settings, lms);
+        final cleared = await clearDeviceSecretsAndLogs(
+          settings,
+          lms,
+          databaseFile,
+        );
         if (cleared) await removal.settle().catchError((_) {});
         if (cleared || !mounted) return;
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(
               context.tr(
-                '저장된 학교 로그인 정보나 Siri 작업 기록을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+                '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
               ),
             ),
           ),
@@ -228,6 +248,11 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+bool _isLocked(BuildContext context) {
+  final gate = context.findAncestorStateOfType<_AppLockGateState>();
+  return gate != null && gate.widget.enabled && !gate._unlocked;
 }
 
 class _AppLockGate extends ConsumerStatefulWidget {
@@ -353,7 +378,8 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(offstage: true, child: widget.child),
+        // Offstage alone keeps keyboard focus and the text input connection.
+        ExcludeFocus(child: Offstage(offstage: true, child: widget.child)),
         Scaffold(
           key: const ValueKey('app-lock-screen'),
           body: KeyboardListener(
@@ -435,7 +461,9 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                         ] else if (lockMethod == AppLockMethod.system) ...[
                           Text(
                             context.tr(
-                              '기기의 Face ID, Touch ID, 암호로 확인해요.',
+                              systemLockScreenDescription(
+                                defaultTargetPlatform,
+                              ),
                             ),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
@@ -499,7 +527,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     }
   }
 
-  Future<void> _loadPinLength() async {
+  Future<void> _loadPinLength({bool reportFailure = true}) async {
     final repository = ref.read(settingsRepositoryProvider);
     try {
       final pinLength = await repository.appLockPinLength();
@@ -515,7 +543,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       setState(() {
         if (SettingsRepository.isSecureStorageKeyLost(error)) {
           _pinRecoveryRequired = true;
-        } else {
+        } else if (reportFailure) {
           _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
         }
       });
@@ -538,8 +566,23 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
         _recoveryFirstPin = null;
         _unlocked = false;
       });
-      // A PIN set since (in Settings) ends the recovery state.
-      if (_pinRecoveryRequired) unawaited(_loadPinLength());
+      // Whatever is typed on the lock screen must not reach a field behind it.
+      // Again once ExcludeFocus is in place, so no scope in there keeps focus.
+      FocusManager.instance.primaryFocus?.unfocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_unlocked && !_pinEntryVisible) {
+          FocusManager.instance.primaryFocus?.unfocus();
+        }
+      });
+      // A PIN set since (in Settings) can have another length (#1434), and it
+      // ends the recovery state. Until its length is known, input is checked
+      // after a pause. The phone may be locking right now, when its secure
+      // storage cannot be read; entering the PIN then reports a real problem.
+      if (_pinRecoveryRequired ||
+          ref.read(appSettingsProvider).appLockMethod == AppLockMethod.appPin) {
+        _pinLength = null;
+        unawaited(_loadPinLength(reportFailure: _pinRecoveryRequired));
+      }
     }
   }
 
@@ -1272,6 +1315,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       acknowledged: acknowledged,
       findEvent: repository.findById,
       notificationService: ref.read(notificationServiceProvider),
+      alarmService: ref.read(alarmServiceProvider),
     );
     if (appliedNow.isNotEmpty) {
       try {
@@ -1437,9 +1481,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     ref.listen(eventFollowUpFailureProvider, (_, _) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
-          content: Text(
-            context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
-          ),
+          content: Text(context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.')),
           action: SnackBarAction(
             label: context.tr('다시 시도'),
             onPressed: () {
@@ -1454,7 +1496,8 @@ class _AppHomeState extends ConsumerState<_AppHome>
     ref.listen<AppSettings>(appSettingsProvider, (previous, next) {
       if (previous != next) {
         ref.read(lmsControllerProvider).settingsChanged();
-        if (previous != null && previous.lmsDueReminder != next.lmsDueReminder) {
+        if (previous != null &&
+            previous.lmsDueReminder != next.lmsDueReminder) {
           unawaited(
             _applyNotificationSettingsChange(
               NotificationSettingsChange.between(previous, next),

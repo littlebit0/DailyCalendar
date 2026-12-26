@@ -82,6 +82,51 @@ class _DailyBootstrapState extends ConsumerState<DailyBootstrap> {
     }
   }
 
+  /// [context] is below the [MaterialApp], for the dialog.
+  Future<void> _startNewDatabase(BuildContext context) async {
+    final linked =
+        ref.read(settingsRepositoryProvider).dailyAccount()?.googleAccount !=
+        null;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.tr('일정 파일을 새로 만들까요?')),
+        content: SingleChildScrollView(
+          child: Text(
+            [
+              context.tr(
+                linked
+                    ? 'Drive에 백업된 일정을 다시 받아요. 아직 백업하지 못한 변경은 돌아오지 않아요.'
+                    : '이 기기에만 있던 일정은 돌아오지 않아요.',
+              ),
+              context.tr('손상된 파일은 지우지 않고 이 기기에 보관해요.'),
+            ].join('\n\n'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.tr('취소')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.tr('새로 만들기')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _running) return;
+    setState(() => _running = true);
+    try {
+      await _migrationService.startNewDatabase();
+    } on Object {
+      // The damaged file is still there, so the check below asks again.
+    }
+    if (!mounted) return;
+    _running = false;
+    await _runMigration();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_ready) {
@@ -111,6 +156,7 @@ class _DailyBootstrapState extends ConsumerState<DailyBootstrap> {
         error: _error,
         running: _running,
         onRetry: _runMigration,
+        onStartNew: _startNewDatabase,
       ),
     );
   }
@@ -122,12 +168,14 @@ class _MigrationScreen extends StatelessWidget {
     required this.error,
     required this.running,
     required this.onRetry,
+    required this.onStartNew,
   });
 
   final TodoMigrationProgress? progress;
   final TodoMigrationException? error;
   final bool running;
   final VoidCallback onRetry;
+  final void Function(BuildContext context) onStartNew;
 
   @override
   Widget build(BuildContext context) {
@@ -151,7 +199,12 @@ class _MigrationScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    context.tr(hasError ? '업데이트를 완료하지 못했어요' : '업데이트하고 있어요'),
+                    context.tr(switch (error?.failure) {
+                      null => '업데이트하고 있어요',
+                      TodoMigrationFailure.damaged => '일정 파일을 읽을 수 없어요',
+                      TodoMigrationFailure.busy => '일정을 아직 열 수 없어요',
+                      TodoMigrationFailure.other => '업데이트를 완료하지 못했어요',
+                    }),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -170,12 +223,20 @@ class _MigrationScreen extends StatelessWidget {
                   const SizedBox(height: 28),
                   if (running)
                     const CircularProgressIndicator()
-                  else if (hasError)
+                  else if (hasError) ...[
                     FilledButton.icon(
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh_rounded),
                       label: Text(context.tr('다시 시도')),
                     ),
+                    if (error!.failure == TodoMigrationFailure.damaged) ...[
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: () => onStartNew(context),
+                        child: Text(context.tr('일정 파일 새로 만들기')),
+                      ),
+                    ],
+                  ],
                 ],
               ),
             ),

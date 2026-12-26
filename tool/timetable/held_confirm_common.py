@@ -11,7 +11,12 @@ import collections
 import datetime
 import hashlib
 import json
+import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
 
 DECISION = ('2026-11-23 사용자 결정: 공식 요일·교시(시각)를 대면 수업 시각으로 확정'
             '(운영 방식 불명확 여부와 무관)')
@@ -24,10 +29,10 @@ def load(path):
 
 def save(path, dataset, reason):
     path = Path(path)
-    text = json.dumps(dataset, ensure_ascii=False, separators=(',', ':'))
+    text = asset_text(dataset)
     if text == path.read_text(encoding='utf-8'):
         return False
-    path.write_text(text, encoding='utf-8')
+    write_asset(path, dataset)
     approved = json.loads(APPROVED_PATH.read_text(encoding='utf-8'))
     key = path.as_posix()
     previous = approved.get(key, {}).get('reason')
@@ -114,6 +119,25 @@ def expand(meetings, dates_by_weekday):
         for date in dates_by_weekday[m['weekday']]:
             out.append({**m, 'date': date})
     return sorted(out, key=lambda s: (s['date'], s['startMinute'], s['classroom']))
+
+
+def unschedule(course, hold, note):
+    """Mark a held course as addable without a weekday and time (시간 미정).
+
+    hold is a regex matching the importer's hold sentence, which note replaces.
+    """
+    if course['schedules']:
+        raise ValueError(course['sourceId'])
+    course['scheduleStatus'] = 'unscheduled'
+
+    def clean(text):
+        lines = [line.strip() for line in re.sub(hold, '', text or '').split('\n')] + [note]
+        return '\n'.join(line for line in lines if line)
+
+    if course.get('departmentRemarks'):
+        course['departmentRemarks'] = {k: clean(v) for k, v in course['departmentRemarks'].items()}
+    if course.get('remarks') or not course.get('departmentRemarks'):
+        course['remarks'] = clean(course.get('remarks'))
 
 
 def confirm(course, schedules, note, drop=()):

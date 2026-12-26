@@ -1,0 +1,112 @@
+name: Build Apple installers
+
+# Builds the unsigned IPA and DMG for both release workflows.
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: "Commit to build, from resolve-release.yml"
+        required: true
+        type: string
+      version:
+        description: "Version the built apps must have"
+        required: true
+        type: string
+    secrets:
+      GOOGLE_DESKTOP_CLIENT_SECRET:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS unsigned IPA
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: "3.44.0"
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign --no-pub
+      - name: Verify built app version
+        shell: bash
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          built="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
+          test "$built" = "${{ inputs.version }}" || { echo "Built iOS version $built != ${{ inputs.version }}" >&2; exit 1; }
+          # The embedded widget must carry the app's version and build number.
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            host="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist")"
+            widget="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/PlugIns/DailyWidgets.appex/Info.plist")"
+            test "$widget" = "$host" || { echo "iOS widget $key $widget != app $host" >&2; exit 1; }
+          done
+      - name: Stage IPA
+        shell: bash
+        run: |
+          mkdir -p dist Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          /usr/bin/zip -qry "dist/daily-ios-${{ inputs.version }}-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: dist/*.ipa
+          if-no-files-found: error
+
+  macos:
+    name: macOS unsigned DMG
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: "3.44.0"
+          cache: true
+      - run: flutter pub get
+      - name: Disable signing for the unsigned DMG
+        shell: bash
+        run: |
+          ruby -pi -e '
+            gsub(%q{CODE_SIGN_IDENTITY = "Apple Development";}, %q{CODE_SIGN_IDENTITY = "-";})
+            gsub(%q{CODE_SIGN_STYLE = Automatic;}, %q{CODE_SIGN_STYLE = Manual;})
+            gsub(%r{DEVELOPMENT_TEAM = [A-Z0-9]+;}, %q{DEVELOPMENT_TEAM = "";})
+          ' macos/Runner.xcodeproj/project.pbxproj
+      - name: Configure supported macOS deployment target
+        run: |
+          printf 'MACOSX_DEPLOYMENT_TARGET = 14.0\n' > "$RUNNER_TEMP/daily-release.xcconfig"
+          echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/daily-release.xcconfig" >> "$GITHUB_ENV"
+      - name: Build macOS app
+        env:
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: flutter build macos --release --no-pub --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET="$GOOGLE_DESKTOP_CLIENT_SECRET"
+      - name: Verify built app version
+        shell: bash
+        run: |
+          app=build/macos/Build/Products/Release/Daily.app
+          built="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
+          test "$built" = "${{ inputs.version }}" || { echo "Built macOS version $built != ${{ inputs.version }}" >&2; exit 1; }
+          # The embedded widget must carry the app's version and build number.
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            host="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist")"
+            widget="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/PlugIns/DailyMacWidgets.appex/Contents/Info.plist")"
+            test "$widget" = "$host" || { echo "macOS widget $key $widget != app $host" >&2; exit 1; }
+          done
+      - name: Stage DMG
+        shell: bash
+        run: |
+          mkdir -p dist dmg-root
+          cp -R build/macos/Build/Products/Release/Daily.app dmg-root/
+          hdiutil create -volname Daily -srcfolder dmg-root -ov -format UDZO "dist/daily-macos-${{ inputs.version }}-unsigned.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*.dmg
+          if-no-files-found: error

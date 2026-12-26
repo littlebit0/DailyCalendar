@@ -18,6 +18,21 @@ later in this document remain the historical 3.5.0 results.
   payload comparison gives every device the same result. Exact ties cannot tell
   which human action happened last. Same-event concurrent edits select one whole
   snapshot; unrelated event IDs merge independently.
+- Excluded days of a repeating event are the exception (#1507). Completing,
+  moving or deleting one occurrence only adds its day, so two versions with the
+  same start and the same rule keep the days of both. Everything else still
+  comes from the later version. The result is stored as a new version one
+  microsecond after the winner and uploaded, so the sync order does not matter
+  and older app versions accept it too. A backup adds the days it finds on Drive
+  to the local event before it replaces the file. Versions whose start or rule
+  differ are not mixed.
+- Known limit: removing the repeat clears the excluded days. When the same
+  repeat is set again before either edit was uploaded, the stored format cannot
+  tell this from an older copy, and the merge brings the old excluded days back.
+- Known limit: when three offline devices change one repeat in the very same
+  microsecond, all days are kept and every device ends up equal, but which of
+  the three titles or memos stays depends on the sync order. The stored format
+  has no place for the version the merge started from.
 - All-day bounds and recurrence date fields travel as calendar dates. Time-zone
   conversion does not shift all-day dates. Incorrect physical device clocks can
   still misorder changes; UTC normalizes zones, not inaccurate clocks.
@@ -52,6 +67,10 @@ later in this document remain the historical 3.5.0 results.
 - Old snapshots have unknown field mutation times. They migrate as an untimed
   baseline, never as an invented current-time edit. Historical ordering between
   conflicting legacy values cannot be recovered; later tracked mutations win.
+- An upload is complete when this app reads the same settings from the document
+  as it has itself. The order in which categories were hidden, and fields or
+  values only another app version knows, are no difference (#1505). They stay in
+  the document.
 - Account credentials, onboarding state, app-lock settings and app language keep
   their existing local-only behavior.
 
@@ -70,10 +89,16 @@ later in this document remain the historical 3.5.0 results.
   listing, download or decoding failure ends the restore before anything is
   marked. Linking another account therefore uploads the shared data to it, while
   templates, the academic profile and LMS events stay with their own account.
+- An event file that can be downloaded but not read is skipped by restore and by
+  backup (#845, #1315). It is not overwritten, since it may hold a newer change
+  of another device; the local change or deletion of that event stays pending,
+  does not fail the run, and the completion message counts the skipped files.
+  Network and sign-in errors still fail the run.
 - Startup restores/checks remote changes before flushing pending changes.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and
-  use bounded retries. Automatic work never requests an interactive login.
+  use bounded retries, counted separately for each kind of sync (#1317).
+  Automatic work never requests an interactive login.
 - Before updating an existing Drive file, read its content and the Drive v2 file
   metadata ETag/checksum. Match the checksum to the downloaded bytes, then use
   `If-Match` on a v2 media update. HTTP 412/404 triggers re-read/re-merge with a
@@ -202,6 +227,10 @@ backup to check:
   and `hasPendingChanges` is true: Drive may hold only part of the backup. The
   app asks whether to finish or keep using. Keep using marks every event, deletion and
   document as pending and drops the change cursor.
+- From the first Drive request of a withdrawal or 'delete backup and unlink' to
+  the sign-out, no sync starts and the waiting automatic retry is dropped; an
+  upload already running finishes first (#1319). When the deletion fails before
+  the record is stored, the pending changes are uploaded again right away.
 - A logout drops the change cursor right before it clears the events, so the
   next connection restores everything. A withdrawal must not do only that: the
   full comparison would upload what is left again.

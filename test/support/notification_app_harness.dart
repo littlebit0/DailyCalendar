@@ -130,7 +130,8 @@ class RecordingNotifications implements NotificationService {
   Future<String> permissionSummary() async => '';
 }
 
-class RecordingAlarms extends UnsupportedAlarmService {
+class RecordingAlarms extends UnsupportedAlarmService
+    implements ReconciliableAlarmService {
   RecordingAlarms(this.calls);
 
   final List<String> calls;
@@ -148,6 +149,10 @@ class RecordingAlarms extends UnsupportedAlarmService {
   @override
   Future<void> scheduleEventAlarm(CalendarEvent event) async =>
       calls.add('alarm ${event.id}');
+
+  @override
+  Future<void> reconcileEventAlarm(CalendarEvent event) async =>
+      calls.add('reconcile alarm ${event.id}');
 }
 
 class MemoryEventRepository implements EventRepository {
