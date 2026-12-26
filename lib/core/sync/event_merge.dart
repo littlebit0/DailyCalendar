@@ -47,7 +47,6 @@ CalendarEvent mergeEventVersions(
       : null;
   if (gone != null &&
       (winner.isDeleted == loser.isDeleted ||
-          _pattern(w) != _pattern(l) ||
           base == null ||
           !_comeFrom(base, a, b) ||
           !_ranEmpty(gone))) {
@@ -69,8 +68,19 @@ CalendarEvent mergeEventVersions(
       : _sameSeries(w, l)
       ? _with(w, excluded: _days(w).union(_days(l)))
       : w;
+  // The other side may have moved the series, given it another rule or made it
+  // longer: what counts is whether the result has an occurrence left.
   final deleted =
-      gone != null && _endOf(merged) == _endOf(EventSchedule.of(gone));
+      gone != null &&
+      merged.recurrence.isRepeating &&
+      !seriesHasOccurrence(
+        winner.copyWith(
+          startAt: merged.startAt,
+          endAt: merged.endAt,
+          allDay: merged.allDay,
+          recurrence: merged.recurrence,
+        ),
+      );
   if (_same(merged, w) && deleted == winner.isDeleted) return winner;
   final changedAt = eventChangedAt(winner).add(const Duration(microseconds: 1));
   return winner.copyWith(

@@ -420,15 +420,7 @@ void main() {
         () => move(b, 7, 8, scope: RecurringMoveScope.onlyThis),
         ['8 회의'],
       ),
-      'deletes': (
-        () async {
-          await b.commands.save(
-            excludingOccurrence(await b.event('series'), day(7)),
-          );
-          await b.commands.delete('series');
-        },
-        [],
-      ),
+      'deletes': (() => b.deleteOnly('series', day(7)), []),
     };
     for (final MapEntry(key: verb, value: (use, left)) in uses.entries) {
       scenario("B '이후 일정' and $verb the 7th, then A '이 일정만'", () async {
@@ -472,6 +464,48 @@ void main() {
             ['7 회의*', '14 회의*', if (extended) '21 회의'],
           );
         });
+      }
+    }
+
+    for (final (name, start, rule, expected) in [
+      ('to another day', day(8), null, ['7 회의*', '14 회의*']),
+      (
+        'to another day and longer',
+        day(8),
+        day(22),
+        ['7 회의*', '14 회의*', '22 회의'],
+      ),
+    ]) {
+      for (final completesLast in [false, true]) {
+        for (final MapEntry(key: order, value: sync) in orders.entries) {
+          test('B completes a series to the end, A moves it $name, '
+              'B last: $completesLast, $order', () async {
+            await a.endAfter('series', day(14));
+            await settle([a, b]);
+            Future<void> complete() async {
+              await b.complete('series', day(7));
+              await b.complete('series', day(14));
+            }
+
+            Future<void> moveAll() async {
+              final base = await a.event('series');
+              await a.commands.save(
+                base.copyWith(
+                  startAt: start,
+                  endAt: start.add(const Duration(hours: 1)),
+                  recurrence: base.recurrence.copyWith(until: rule ?? day(15)),
+                ),
+              );
+            }
+
+            for (final act
+                in completesLast ? [moveAll, complete] : [complete, moveAll]) {
+              await act();
+            }
+            await sync();
+            await expectSettled([a, b], month, expected);
+          });
+        }
       }
     }
 

@@ -594,32 +594,29 @@ class EventDetailsPanel extends ConsumerWidget {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      final base =
-          await ref.read(visibleEventRepositoryProvider).findById(event.id) ??
-          event;
-      if (updateRequired(ref)) {
-        if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
-      }
-      switch (scope) {
-        case _RecurringChangeScope.onlyThis:
-        case _RecurringChangeScope.future:
-          final kept = scope == _RecurringChangeScope.onlyThis
-              ? recurringSeriesWithout(base, event.startAt)
-              : recurringSeriesBefore(base, event.startAt);
-          if (kept == null) {
-            // The tombstone lists this day as well; see [EventCommandService].
-            if (scope == _RecurringChangeScope.onlyThis) {
-              await commandService.save(
-                excludingOccurrence(base, event.startAt),
-              );
-            }
+      try {
+        switch (scope) {
+          case _RecurringChangeScope.onlyThis:
+            await commandService.deleteRecurringOccurrence(
+              event,
+              scope: RecurringMoveScope.onlyThis,
+            );
+          case _RecurringChangeScope.future:
+            await commandService.deleteRecurringOccurrence(
+              event,
+              scope: RecurringMoveScope.future,
+            );
+          case _RecurringChangeScope.all:
             await commandService.delete(event.id);
-          } else {
-            await commandService.save(kept);
-          }
-        case _RecurringChangeScope.all:
-          await commandService.delete(event.id);
+        }
+      } on EventWritesBlocked {
+        if (context.mounted) showUpdateRequiredNotice(context, ref);
+      } on EventEditTargetGone {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.tr('일정이 바뀌었어요. 다시 확인해 주세요.'))),
+          );
+        }
       }
     } else {
       await commandService.delete(event.id);
