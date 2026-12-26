@@ -383,6 +383,11 @@
 - 하루 시트의 `DraggableScrollableController`와 `_daySheetSurfaceKey`는 시트마다 새로 만들어요. `controller.closed`는 닫히는 애니메이션보다 먼저 끝나므로 정리는 `_DaySheetScope.dispose`에서 해요.
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1490 자정 직전 일정이 스케줄 보기에서 잘리지 않게 함 — 2026-12-25
+
+- 시간표 블록은 자정 아래로 넘치지 않게 당겨 그려요. 겹침 계산은 `drawnStartMinute`/`drawnEndMinute`를, 저장하는 시각은 실제 `startMinute`를 써요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #698 / PR #699 Update-required restriction — 2026-11-01
 
 - Changed (shared Dart, all platforms, plus iOS/macOS Siri Swift): once a newer
