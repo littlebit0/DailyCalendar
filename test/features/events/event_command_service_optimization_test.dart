@@ -685,6 +685,8 @@ void main() {
               .toList();
           final actual =
               (await repository.allEventsForSync())
+                  // Taking every occurrence along deletes the original (#1347).
+                  .where((e) => !e.isDeleted)
                   .expand((e) => expander.expand(e, begin, end))
                   .map((e) => e.startAt)
                   .toList()
