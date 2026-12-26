@@ -516,6 +516,11 @@
 - 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
 - 아침 브리핑의 켜기·시각은 바꾼 쪽(설정 화면, Drive 복원)이 예약하고, 언어가 바뀐 경우만 리스너가 다시 예약한다.
 
+## #1573 로그아웃 때 알림을 한 번에 취소 — 2026-12-25
+
+- `LocalNotificationService.cancelAllReminders`가 일정·브리핑 알림만 한 번에 지웁니다. iOS·macOS는 `daily/native_notifications`의 `cancelReminders`(식별자가 정수인 것만), Android는 예약 전체와 `daily_reminders` 채널의 표시된 알림입니다. 새 알림 종류를 만들 때 정수 식별자나 이 채널을 쓰면 로그아웃 때 함께 지워집니다.
+- 남은 정리는 `_DeviceCleanupRetry`가 어느 화면에서든 `resumeCleanup()`으로 이어 갑니다. 취소 경로는 `_prepare()`만 부르고 권한을 묻지 않습니다.
+
 ## #694 Day sheet long-drag dismiss — 2026-11-05
 
 - Changed (shared Dart, iOS/Android only): the day sheet in
@@ -695,6 +700,12 @@
 - Verification: full Flutter suite 2229 passed (the single failure was the lms_controller_test `_Commands.importBatch` signature, corrected; that file 29 passed). Affected suites (calendar, events, widgets, academic, LMS, widget_test) 601 passed under TZ=America/New_York; analyzer lib+test clean; widget queue Python 3 passed. Remote CI not run. Evidence/logs: work/dst-academic-widget-queue-20261017/.
 - Mac: optimized profile build succeeded; canonical ~/Applications/Daily Test.app updated in place (identity, signature, secure entitlements, asset hashes, new AOT checked; backup in the work folder; not launched). The build config carries NO DAILY_ANALYTICS_ENDPOINT (same as the app installed before), so unlike earlier Oct-16 installs the endpoint assertion was dropped; confirm intended analytics endpoint before release. iOS/Android/Windows/Linux not built; Apple widget/iOS native changes (AppDelegate.swift) unbuilt on iOS.
 - Status 2026-10-18: #98/#111/#173/#174/#176/#177/#188 merged via PR #266; #109/#110/#144/#146/#148 via PR #268; #171 via PR #272 (open at time of writing). Main CI fixes merged: analyzer exclusions (#267), Android Gradle heap 4G (#270), Windows gtest discovery timeout (#271). Roles (Claude implements/commits/PRs, Codex reviews, user merges) are in AGENTS.md section 9a.
+
+## #1341 Siri가 말한 날짜·시각 읽기 — 2026-12-25
+
+- `DailySpokenTemporalParser`는 앱의 `rule_based_schedule_parser.dart`와 같은 말을 읽는다. 한쪽에 말을 더하면 다른 쪽도 본다. 일부러 다른 것: Siri는 "밤 1~5시"를 다음 날 새벽으로, "점심 11시"를 오전으로 읽는다(앱은 13시·23시로 읽음).
+- 연도 없이 말한 날짜는 석 달보다 더 지났을 때만 다음 해로 본다. 테스트는 `parse(_, now:)`로 기준 날짜를 넣는다.
+- 남은 실기 확인: iPhone·Mac Siri와 단축어에서 추가 답변에 날짜와 시각이 나오는지.
 
 ## Priority 11 through #97 — implementation and local verification, 2026-10-16
 
