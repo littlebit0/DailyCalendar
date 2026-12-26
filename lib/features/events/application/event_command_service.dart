@@ -121,7 +121,7 @@ class EventCommandService {
   /// made while the editor was open (completion, deletion) are not undone.
   /// [change] does the same for a change that is not a whole draft, such as a
   /// move. Both throw [EventEditTargetGone] when that row was deleted
-  /// meanwhile.
+  /// meanwhile, and [editDraft] also when it became a repeating event.
   Future<void> save(
     CalendarEvent event, {
     bool preserveCategory = false,
@@ -191,24 +191,70 @@ class EventCommandService {
         if (!_isCurrentOwner(updated)) return;
         _requireWritable();
         final changedAt = updated.updatedAt;
-        final mutations = await _repository.mergeRestoredEventsAtomically(
-          [updated],
-          resolve: (latest, _) {
-            _requireWritable();
-            if (latest == null || latest.isDeleted) {
-              throw const EventEditTargetGone();
-            }
-            if (!_isCurrentOwner(latest)) return latest;
-            var merged = change?.call(latest) ?? editDraft!.applyTo(latest);
-            if (preserveCategory) {
-              merged = merged.copyWith(
-                category: _resolveStoredCategory(latest.category),
-                colorValue: latest.colorValue,
+        var mutations = const <EventRestoreMutation>[];
+        Future<void> write() async {
+          CalendarEvent? completedDay;
+          late DateTime completedStart;
+          mutations = await _repository.mergeRestoredEventsAtomically(
+            [updated],
+            resolve: (latest, _) {
+              _requireWritable();
+              if (latest == null || latest.isDeleted) {
+                throw const EventEditTargetGone();
+              }
+              if (!_isCurrentOwner(latest)) return latest;
+              // Only an event that did not repeat is edited this way. Its draft
+              // would drop the days the series now leaves out (#1440).
+              if (editDraft != null && latest.recurrence.isRepeating) {
+                throw const EventEditTargetGone();
+              }
+              var merged = change?.call(latest) ?? editDraft!.applyTo(latest);
+              if (preserveCategory) {
+                merged = merged.copyWith(
+                  category: _resolveStoredCategory(latest.category),
+                  colorValue: latest.colorValue,
+                );
+              }
+              final split = splitCompletedDay(latest, merged);
+              if (split != null) {
+                merged = split.series;
+                completedDay = split.completed;
+                completedStart = latest.startAt;
+              }
+              return merged.copyWith(
+                updatedAt: changedAt,
+                syncStatus: 'pending',
               );
-            }
-            return merged.copyWith(updatedAt: changedAt, syncStatus: 'pending');
-          },
-        );
+            },
+          );
+          final done = completedDay;
+          if (done == null) return;
+          // Stored the way completing one occurrence stores it. The ID holds the
+          // start that was completed: another device can give the same event
+          // another time, and both must write the same row.
+          final id = await _completionId(done.id, completedStart, next: true);
+          await _settingsRepository.stageEventFollowUp(
+            id,
+            _uuid.v4(),
+            done.reminderMinutesBeforeList,
+          );
+          _requireWritable();
+          await _repository.save(
+            done
+                .copyWith(
+                  id: id,
+                  createdAt: changedAt,
+                  updatedAt: changedAt,
+                  syncStatus: 'pending',
+                )
+                .normalizeAllDayBounds(),
+          );
+        }
+
+        // Only a draft that repeats can add the completed day's row.
+        editDraft?.recurrence.isRepeating ?? false
+            ? await _inTransaction(write)
+            : await write();
         if (mutations.isEmpty) return;
         existing = mutations.single.previous;
         updated = mutations.single.current;
