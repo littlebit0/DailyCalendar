@@ -420,13 +420,13 @@ void main() {
       );
       await settings.stageEventFollowUp('event', 'old', [10]);
       await settings.stageEventFollowUp('event', 'new', [30]);
-      await settings.acknowledgeEventFollowUp('event', 'old');
+      await settings.acknowledgeEventFollowUps({'event': 'old'});
       expect(settings.pendingEventFollowUps()['event']['token'], 'new');
       expect(
         settings.pendingEventFollowUps()['event']['reminders'],
         containsAll([10, 30]),
       );
-      await settings.acknowledgeEventFollowUp('event', 'new');
+      await settings.acknowledgeEventFollowUps({'event': 'new'});
       expect(settings.pendingEventFollowUps(), isEmpty);
     },
   );

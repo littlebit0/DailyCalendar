@@ -324,6 +324,9 @@ class EventCommandService {
 
     await attempt(() async {
       final entries = _settingsRepository.pendingEventFollowUps();
+      final tokens = <String, String>{};
+      final shared = <String, Set<String>>{};
+      final failedIds = <String>{};
       for (final entry in entries.entries) {
         var entryFailed = false;
         Future<void> run(Future<void> Function() effect) async {
@@ -354,11 +357,9 @@ class EventCommandService {
                 return;
               }
               await effect();
-              await _settingsRepository.completeEventFollowUpStage(
-                entry.key,
-                token,
-                name,
-              );
+              await _settingsRepository.completeEventFollowUpStages({
+                entry.key: token,
+              }, name);
             });
           }
 
@@ -402,18 +403,47 @@ class EventCommandService {
               await _syncService.queueEventUpsert(event);
             }
           });
-          await stage('briefing', _rescheduleMorningBriefingIfNeeded);
-          await stage('widgets', () async {
-            await _onEventsChanged?.call();
-          });
-          if (!entryFailed && (event == null || _isCurrentOwner(event))) {
-            await _settingsRepository.acknowledgeEventFollowUp(
-              entry.key,
-              token,
-            );
+          if (event != null && !_isCurrentOwner(event)) return;
+          tokens[entry.key] = token;
+          for (final name in stages) {
+            (shared[name] ??= {}).add(entry.key);
           }
         });
-        failed = failed || entryFailed;
+        if (entryFailed) failedIds.add(entry.key);
+      }
+
+      // The briefing and the widgets are rebuilt as a whole, so all entries
+      // share one run of each (#1352).
+      Future<void> sharedStage(
+        String name,
+        Future<void> Function() effect,
+      ) async {
+        final done = <String, String>{};
+        try {
+          for (final id in shared[name] ?? const <String>{}) {
+            final latest = await _repository.findById(id);
+            if (latest != null && !_isCurrentOwner(latest)) {
+              failedIds.add(id);
+            } else {
+              done[id] = tokens[id]!;
+            }
+          }
+          if (done.isEmpty) return;
+          await effect();
+          await _settingsRepository.completeEventFollowUpStages(done, name);
+        } on Object {
+          failedIds.addAll(shared[name]!);
+        }
+      }
+
+      await sharedStage('briefing', _rescheduleMorningBriefingIfNeeded);
+      await sharedStage('widgets', () async {
+        await _onEventsChanged?.call();
+      });
+      failed = failedIds.isNotEmpty;
+      tokens.removeWhere((id, _) => failedIds.contains(id));
+      if (tokens.isNotEmpty) {
+        await _settingsRepository.acknowledgeEventFollowUps(tokens);
       }
     });
     if (failed) {
