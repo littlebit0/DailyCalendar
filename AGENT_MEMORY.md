@@ -557,6 +557,11 @@
 - User authorized five measurement issues; created and read-back verified #149 startup readiness, #150 refresh-aware frame metrics, #151 duration saturation, #152 sync attempt/outcome correlation, #153 feature coverage/filter outcome. Implementation not requested/performed. Evidence: work/analytics-residual-review-20261013/created-issues.json and comparison-receipt.json.
 - iOS4.0.0 startup detectRemoteChanges timeout2 compared with #110/#121. Current normal startup is noninteractive (promptIfNecessary=false), so #110 authorization-window start failure is not the direct path. #121 large ID queries can occur in incremental changed-event restoration, but failure stage/stack/counts/exact build are absent in aggregates. Same cause unconfirmed; no new iOS issue, live reproduction or launch. See ios-cause-comparison.json. Failure-time redacted iPhone diagnostics are needed for definitive matching.
 
+## #1564 공개한 릴리스 다시 쓰기 막기 — 2026-12-25
+
+- Release Installers와 Release Apple Installers는 태그의 릴리스가 이미 공개됐으면 빌드 전과 업로드 직전에 멈춘다. 공개한 뒤 고칠 것이 생기면 패치 번호를 올려 새로 낸다(`docs/RELEASE_CHECKLIST.md`).
+- 이 확인은 `require-platform-builds.yml`에 있다. 공개 뒤에 도는 `release-linux.yml`에서 이 워크플로를 부르면 APT 배포가 막히므로 부르지 않는다.
+
 ## Test app label and analytics version — 2026-10-13
 
 - User clarified 0.0.0 was a version placeholder. Actual numeric package version retained; packages ending .test show Daily 테스트 버전 in settings and send <actual-version>-test (current Mac4.0.0-test). Production numeric versions unchanged. Python/Dart receiver validators accept only optional-test suffix; groups remain separated by appVersion. Old unsuffixed records remain unclassifiable.
