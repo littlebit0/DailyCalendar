@@ -562,16 +562,22 @@ class EventCommandService {
     return _finishRecurringChange([saved!], saved!, previous: previous);
   }
 
-  Future<void> setCompleted(CalendarEvent event, bool completed) async {
+  /// Returns the event that now carries the completion. For one occurrence of
+  /// a series that is its own stored event, no longer the occurrence.
+  Future<CalendarEvent> setCompleted(
+    CalendarEvent event,
+    bool completed,
+  ) async {
     if (event.readOnly || event.systemEvent || event.holiday) {
-      return;
+      return event;
     }
+    final CalendarEvent saved;
     final stopwatch = Stopwatch()..start();
     try {
       final source = await _repository.findById(event.id) ?? event;
-      if (!_isCurrentOwner(source)) return;
+      if (!_isCurrentOwner(source)) return event;
       if (event.occurrenceId != null && source.recurrence.isRepeating) {
-        await _setRecurringOccurrenceCompleted(
+        final detached = await _setRecurringOccurrenceCompleted(
           source: source,
           occurrence: event,
           completed: completed,
@@ -582,11 +588,11 @@ class EventCommandService {
               : AnalyticsOperation.uncomplete,
           stopwatch,
         );
-        return;
+        return detached;
       }
       if (source.completed == completed &&
           (source.lms == null || source.lms!.manuallyCompleted == completed)) {
-        return;
+        return source;
       }
       var updated = source.copyWith(
         completed: completed,
@@ -619,9 +625,10 @@ class EventCommandService {
             );
           },
         );
-        if (mutations.isEmpty) return;
+        if (mutations.isEmpty) return source;
         updated = mutations.single.current;
       }
+      saved = updated;
       await retryPendingFollowUps();
     } on Object catch (error) {
       _recordMutation(
@@ -635,9 +642,10 @@ class EventCommandService {
       completed ? AnalyticsOperation.complete : AnalyticsOperation.uncomplete,
       stopwatch,
     );
+    return saved;
   }
 
-  Future<void> _setRecurringOccurrenceCompleted({
+  Future<CalendarEvent> _setRecurringOccurrenceCompleted({
     required CalendarEvent source,
     required CalendarEvent occurrence,
     required bool completed,
@@ -736,6 +744,7 @@ class EventCommandService {
     );
 
     await retryPendingFollowUps();
+    return detachedOccurrence!;
   }
 
   Future<Set<String>> importBatch(
@@ -998,14 +1007,18 @@ class EventCommandService {
     required EventCategory previous,
     required EventCategory updated,
     bool Function()? isCurrent,
-    bool matchLegacyLabel = true,
+    bool? matchLegacyLabel,
   }) {
     final operation = _categoryUpdateTail.then(
       (_) => _updateCategoryUsage(
         previous: previous,
         updated: updated,
         isCurrent: isCurrent,
-        matchLegacyLabel: matchLegacyLabel,
+        // A category the user edits takes its legacy label rows along even when
+        // an academic category has the same name, but never rows that read back
+        // as another category.
+        matchLegacyLabel:
+            matchLegacyLabel ?? !_labelReadsAsOtherCategory(previous),
       ),
     );
     _categoryUpdateTail = operation.then<void>(
@@ -1111,7 +1124,8 @@ class EventCommandService {
   }
 
   /// A legacy row stored only a label. The label is not matched when it is
-  /// also another category's stored value (its id, or its label), or when it
+  /// also another category's stored value (its id, or its label), when it reads
+  /// back as another category's id (one renamed from this label), or when it
   /// reads back as a built-in category such as `basic` or `holiday`.
   bool _matchesLegacyLabel(EventCategory category) {
     final readsAs = EventCategory.fromStored(category.label).id;
@@ -1119,11 +1133,52 @@ class EventCommandService {
         readsAs == EventCategory.holiday.id) {
       return readsAs == category.id;
     }
+    if (_labelReadsAsOtherCategory(category)) return false;
     return !_settingsRepository.load().categories.any(
       (other) =>
           other.id != category.id &&
           (other.label == category.label || other.id == category.label),
     );
+  }
+
+  /// Whether a row that stored only the label of [category] reads back as
+  /// another category, such as one renamed from this label (#1516).
+  bool _labelReadsAsOtherCategory(EventCategory category) {
+    final readsAs = EventCategory.fromStored(category.label).id;
+    return _settingsRepository.load().categories.any(
+      (other) => other.id != category.id && other.id == readsAs,
+    );
+  }
+
+  /// Categories of this account's events that [listed] no longer has: another
+  /// device deleted the category before it received a change here, or the other
+  /// way round (#1579). [stored] holds the values the rows are stored under.
+  Future<List<EventCategory>> unlistedCategories(
+    Set<String> stored,
+    List<EventCategory> listed,
+  ) async {
+    final result = <String, EventCategory>{};
+    for (final value in stored) {
+      final readsAs = EventCategory.fromStored(value).id;
+      if (listed.any(
+        (category) =>
+            category.id == value ||
+            category.label == value ||
+            category.id == readsAs,
+      )) {
+        continue;
+      }
+      final events = (await _categoryStore.eventsInCategory(
+        EventCategory(id: value, label: value, colorValue: 0),
+        matchLegacyLabel: false,
+      )).where(_isCurrentOwner);
+      if (events.isEmpty) continue;
+      final category = events
+          .reduce((a, b) => b.updatedAt.isAfter(a.updatedAt) ? b : a)
+          .category;
+      if (!listed.contains(category)) result[category.id] = category;
+    }
+    return result.values.toList()..sort((a, b) => a.label.compareTo(b.label));
   }
 
   Future<List<CalendarEvent>> _eventsInCategory(EventCategory category) async =>

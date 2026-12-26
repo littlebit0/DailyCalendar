@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeEvent, createEvent } from '../src/drive.js';
-import { applyChange, buildNewEvent } from '../src/edit.js';
+import { applyChange, buildNewEvent, resolveCategory, usableCategories } from '../src/edit.js';
 import { decodeEventFile } from '../src/events.js';
 
 const NOW = new Date('2026-12-19T00:00:00.000Z');
@@ -123,6 +123,19 @@ describe('분류', () => {
   it('없는 분류는 만들지 않는다', async () => {
     const writes = fake();
     await expect(createEvent('t', { title: 't', start: '2026-12-25', category: '없음' })).rejects.toThrow('개인');
+    expect(writes).toHaveLength(0);
+  });
+  it('잠긴 공휴일 분류는 이름과 id 모두 쓰지 못한다', async () => {
+    const holiday = { id: 'holiday', label: '쉬는 날', colorValue: 1, locked: true };
+    const basic = { id: 'basic', label: '기본', colorValue: 2, locked: false };
+    expect(usableCategories([holiday, basic])).toEqual([basic]);
+    for (const name of ['쉬는 날', 'holiday']) {
+      expect(() => resolveCategory([holiday, basic], name)).toThrow('가능한 분류: 기본');
+    }
+    const writes = fake();
+    settings.settings.categories.push(holiday);
+    await expect(createEvent('t', { title: 't', start: '2026-12-25', category: '쉬는 날' })).rejects.toThrow('개인');
+    settings.settings.categories.pop();
     expect(writes).toHaveLength(0);
   });
   it('수정에서 분류를 바꾸면 색도 바뀐다', () => {

@@ -197,15 +197,18 @@ class GoogleDriveSyncService implements SyncService {
       deletion.isVisibleToOwner(_lmsOwner);
   StreamSubscription<GoogleDriveAccount?>? _accountSubscription;
   Timer? _changeSyncTimer;
-  Timer? _automaticRetryTimer;
-  _SyncRequestKind? _automaticRetryKind;
+  // Each kind of sync has its own retries: one kind failing or using them up
+  // must not leave another without any (#1317).
+  final _automaticRetryTimers = <_SyncRequestKind, Timer>{};
+  final _automaticRetryCounts = <_SyncRequestKind, int>{};
   final _pendingSyncRequests = <_PendingSyncRequest>[];
   final _queuedEventIds = <String>{};
   final _syncStageDurationsMs = <AnalyticsSyncStage, int>{};
   final _syncStageStopwatch = Stopwatch();
   AnalyticsSyncStage? _syncStage;
+  // Above 0 while [whilePaused] runs.
+  var _pauses = 0;
   var _started = false;
-  var _automaticRetryIndex = 0;
   var _manualRestoreDepth = 0;
   // Drive IDs of the unreadable event files the running sync skipped.
   final _skippedCorruptEventFiles = <String>{};
@@ -419,6 +422,9 @@ class GoogleDriveSyncService implements SyncService {
         includeSettings: includeSettings,
         includeTimetable: includeTimetable,
       );
+    } else {
+      // Everything a failed backup left behind has been sent since.
+      _resetAutomaticRetry(_SyncRequestKind.backupOnly);
     }
   }
 
@@ -516,20 +522,46 @@ class GoogleDriveSyncService implements SyncService {
               const <EventDeletion>[])
           .any((item) => _canSyncDeletion(item) && !except.contains(item.id));
 
+  /// Runs [action], which deletes the Drive backup, with no sync running and
+  /// none allowed to start: an upload that Drive has not received yet would put
+  /// a file back. The waiting retry is dropped as well. The changes stay
+  /// stored as pending, and are tried again when [action] fails.
+  Future<T> whilePaused<T>(Future<T> Function() action) async {
+    _pauses++;
+    var failed = true;
+    try {
+      _dropWaitingSyncs();
+      await whenIdle();
+      final result = await action();
+      failed = false;
+      return result;
+    } finally {
+      _pauses--;
+      if (_pauses == 0) {
+        _dropWaitingSyncs();
+        if (failed && _started && !_syncBlocked) {
+          unawaited(syncPendingChangesNow().catchError((_) {}));
+        }
+      }
+    }
+  }
+
+  void _dropWaitingSyncs() {
+    _changeSyncTimer?.cancel();
+    _changeSyncTimer = null;
+    _cancelAutomaticRetries();
+    _queuedEventIds.clear();
+    _cancelQueuedRequests();
+  }
+
+  bool get _syncBlocked => _pauses > 0 || _backupRemovalUnfinished;
+
   /// [beforeDelete] runs once, after Drive answered and before the first file is
   /// deleted. When it was not called, the backup is untouched.
   Future<void> deleteCloudBackup({
     bool promptIfNecessary = false,
     Future<void> Function()? beforeDelete,
-  }) async {
-    _changeSyncTimer?.cancel();
-    _queuedEventIds.clear();
-    _cancelQueuedRequests();
-    final inFlight = _syncInFlight;
-    if (inFlight != null) {
-      await inFlight;
-    }
-
+  }) => whilePaused(() async {
     final headers = await _authService.authorizationHeaders(
       promptIfNecessary: promptIfNecessary,
     );
@@ -549,24 +581,21 @@ class GoogleDriveSyncService implements SyncService {
     ];
 
     if (files.isNotEmpty) await beforeDelete?.call();
-    for (final file in files) {
+    await _mapConcurrently(files, (file) async {
       final response = await _httpClient.delete(
         Uri.https(_driveHost, '/drive/v3/files/${file.id}'),
         headers: headers,
       );
       _throwIfFailed(response);
-    }
-  }
+    });
+  });
 
   Future<void> stop() async {
     _sessionGeneration++;
     _started = false;
     _changeSyncTimer?.cancel();
-    _automaticRetryTimer?.cancel();
     _changeSyncTimer = null;
-    _automaticRetryTimer = null;
-    _automaticRetryKind = null;
-    _automaticRetryIndex = 0;
+    _cancelAutomaticRetries();
     _queuedEventIds.clear();
     _cancelQueuedRequests();
     final inFlight = _syncInFlight;
@@ -586,7 +615,7 @@ class GoogleDriveSyncService implements SyncService {
     _templateStore.localRevisionNotifier.removeListener(_templatesChanged);
     _cancelQueuedRequests();
     _changeSyncTimer?.cancel();
-    _automaticRetryTimer?.cancel();
+    _cancelAutomaticRetries();
     unawaited(_accountSubscription?.cancel());
     statusNotifier.dispose();
     settingsRevisionNotifier.dispose();
@@ -615,7 +644,7 @@ class GoogleDriveSyncService implements SyncService {
     bool initializeChangeToken = false,
     bool prioritize = false,
   }) {
-    if (_backupRemovalUnfinished) {
+    if (_syncBlocked) {
       const error = GoogleDriveSyncException('탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.');
       statusNotifier.value = statusNotifier.value.copyWith(
         syncing: false,
@@ -1080,33 +1109,46 @@ class GoogleDriveSyncService implements SyncService {
     unawaited(_analytics.record(record).catchError((_) {}));
   }
 
-  void _resetAutomaticRetry(_SyncRequestKind completedKind) {
-    if (_automaticRetryKind != null && _automaticRetryKind != completedKind) {
+  void _cancelAutomaticRetries() {
+    for (final timer in _automaticRetryTimers.values) {
+      timer.cancel();
+    }
+    _automaticRetryTimers.clear();
+    _automaticRetryCounts.clear();
+  }
+
+  /// A sync of [kind] succeeded, so its failures are over. A waiting backup
+  /// retry stays: the backup may have been of other events than the ones that
+  /// failed, and a retry with nothing left to send uploads nothing.
+  void _resetAutomaticRetry(_SyncRequestKind kind) {
+    if (kind == _SyncRequestKind.backupOnly &&
+        _automaticRetryTimers[kind] != null) {
       return;
     }
-    _automaticRetryTimer?.cancel();
-    _automaticRetryTimer = null;
-    _automaticRetryKind = null;
-    _automaticRetryIndex = 0;
+    _automaticRetryTimers.remove(kind)?.cancel();
+    _automaticRetryCounts.remove(kind);
   }
 
   void _scheduleAutomaticRetry(_PendingSyncRequest request, Object error) {
-    if (request.promptIfNecessary ||
+    final kind = request.kind;
+    final retries = _automaticRetryCounts[kind] ?? 0;
+    if (_pauses > 0 ||
+        request.promptIfNecessary ||
         !_isRetryableSyncError(error) ||
-        _automaticRetryTimer != null ||
-        _automaticRetryIndex >= _retryDelays.length) {
+        _automaticRetryTimers[kind] != null ||
+        retries >= _retryDelays.length) {
       return;
     }
-    _automaticRetryKind = request.kind;
-    final delay = _retryDelays[_automaticRetryIndex++];
+    _automaticRetryCounts[kind] = retries + 1;
+    final delay = _retryDelays[retries];
     // The first retry is attempt 2. The number travels with the request the
     // timer creates (through the zone), not through scheduler state that later,
     // unrelated requests of the same kind would also see.
-    final attempt = _automaticRetryIndex + 1;
-    _automaticRetryTimer = Timer(delay, () {
-      _automaticRetryTimer = null;
+    final attempt = retries + 2;
+    _automaticRetryTimers[kind] = Timer(delay, () {
+      _automaticRetryTimers.remove(kind);
       final retry = runZoned(
-        () => switch (request.kind) {
+        () => switch (kind) {
           _SyncRequestKind.backupOnly => syncPendingChangesNow(),
           _SyncRequestKind.detectRemoteChanges => checkForRemoteChangesNow(
             initializeChangeToken: request.initializeChangeToken,
@@ -1426,27 +1468,37 @@ class GoogleDriveSyncService implements SyncService {
 
     _remoteMergeSkipped = false;
     final savedToken = _settingsRepository.driveChangePageToken(accountEmail);
-    if (savedToken == null) {
-      if (!initializeIfNeeded) {
-        return false;
-      }
-      _enterSyncStage(AnalyticsSyncStage.changes);
+    if (savedToken == null && !initializeIfNeeded) {
+      return false;
+    }
+    _enterSyncStage(AnalyticsSyncStage.changes);
+    // Null when there is no saved cursor or Drive no longer takes it. A full
+    // restore then replaces it once; until that succeeds the old one stays.
+    final batch = savedToken == null
+        ? null
+        : await _listDriveChanges(authHeaders, savedToken);
+    if (batch == null) {
       final startToken = await _getDriveStartPageToken(authHeaders);
       await _restore(authHeaders);
       _validateSyncSession?.call();
+      // Unmarked, the next check reads the unmerged document again. An account
+      // with a rejected cursor may be marked already, so the mark goes first:
+      // the new cursor no longer lists that document.
+      if (_remoteMergeSkipped) {
+        await _settingsRepository.unmarkDriveDocumentsBootstrapped(
+          accountEmail,
+        );
+      }
       await _settingsRepository.saveDriveChangePageToken(
         accountEmail: accountEmail,
         pageToken: startToken,
       );
-      // Left unmarked, the next check reads the unmerged document again.
       if (!_remoteMergeSkipped) {
         await _settingsRepository.markDriveDocumentsBootstrapped(accountEmail);
       }
       return true;
     }
 
-    _enterSyncStage(AnalyticsSyncStage.changes);
-    final batch = await _listDriveChanges(authHeaders, savedToken);
     _enterSyncStage(AnalyticsSyncStage.download);
     _validateSyncSession?.call();
     final dailyChanges = <String, _DriveChange>{};
@@ -1589,7 +1641,8 @@ class GoogleDriveSyncService implements SyncService {
     return token;
   }
 
-  Future<_DriveChangeBatch> _listDriveChanges(
+  /// Null when Drive rejected [startPageToken] itself.
+  Future<_DriveChangeBatch?> _listDriveChanges(
     Map<String, String> authHeaders,
     String startPageToken,
   ) async {
@@ -1608,6 +1661,7 @@ class GoogleDriveSyncService implements SyncService {
         }),
         headers: authHeaders,
       );
+      if (_isPageTokenRejected(response)) return null;
       _throwIfFailed(response);
       final decoded = jsonDecode(response.body) as Map<String, Object?>;
       final rawChanges = decoded['changes'];
@@ -2047,6 +2101,7 @@ class GoogleDriveSyncService implements SyncService {
       _validateSyncSession?.call();
       await _settingsRepository.acknowledgeSettingsSyncDocument(
         merged,
+        decode: _decodeSettings,
         validateSession: _validateSyncSession,
       );
       return;
@@ -2071,16 +2126,23 @@ class GoogleDriveSyncService implements SyncService {
     return _DownloadedSettings(document: merged);
   }
 
+  /// The settings a document stands for on this device, whose own choices
+  /// that are never synced come from [current].
+  AppSettings _decodeSettings(
+    Map<String, Object?> values,
+    AppSettings current,
+  ) => _settingsFromJson(values).copyWith(
+    onboardingCompleted: current.onboardingCompleted,
+    appLockEnabled: current.appLockEnabled,
+    appLockBiometricsEnabled: current.appLockBiometricsEnabled,
+    appLockMethod: current.appLockMethod,
+    language: current.language,
+  );
+
   Future<bool> _applyDownloadedSettings(_DownloadedSettings remote) async {
     final changed = await _settingsRepository.mergeSettingsSyncDocument(
       remote.document,
-      (values, current) => _settingsFromJson(values).copyWith(
-        onboardingCompleted: current.onboardingCompleted,
-        appLockEnabled: current.appLockEnabled,
-        appLockBiometricsEnabled: current.appLockBiometricsEnabled,
-        appLockMethod: current.appLockMethod,
-        language: current.language,
-      ),
+      _decodeSettings,
       validateSession: _validateSyncSession,
     );
     if (changed) settingsRevisionNotifier.value += 1;
@@ -2195,7 +2257,7 @@ class GoogleDriveSyncService implements SyncService {
     // `ids` is a set, so each event's read-compare-upload runs in exactly one
     // task and never overlaps itself.
     // `ids` is a set, so one event's read-compare-upload never overlaps itself.
-    final List<int> conflictCounts = await _mapConcurrently<String, int>(ids, (
+    final Future<List<int>> uploads = _mapConcurrently<String, int>(ids, (
       eventId,
     ) async {
       var files = List.of(remoteFilesById[eventId] ?? const <_DriveFile>[]);
@@ -2320,7 +2382,13 @@ class GoogleDriveSyncService implements SyncService {
       }
       throw const GoogleDriveSyncException('동시에 변경된 일정이 있어요. 다시 동기화해 주세요.');
     }, progressMessage: '백업 중');
-    if (mergedLocally) await _refreshWidgets();
+    final List<int> conflictCounts;
+    try {
+      conflictCounts = await uploads;
+    } finally {
+      // Days merged before another upload failed are already in the calendar.
+      if (mergedLocally) await _refreshWidgets();
+    }
     var conflictCount = 0;
     for (final count in conflictCounts) {
       conflictCount += count;
@@ -2859,6 +2927,18 @@ class GoogleDriveSyncService implements SyncService {
       // The write succeeded; without its checksum the file is simply not
       // cached and is downloaded next time.
       return const {};
+    }
+  }
+
+  bool _isPageTokenRejected(http.Response response) {
+    if (response.statusCode != 400) return false;
+    try {
+      final error = (jsonDecode(response.body) as Map)['error'] as Map;
+      return (error['errors'] as List).any(
+        (item) => (item as Map)['location'] == 'pageToken',
+      );
+    } on Object {
+      return false; // Not a Drive error document.
     }
   }
 

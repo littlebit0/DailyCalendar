@@ -22,9 +22,7 @@ class PnuAcademicSource implements AcademicSource {
     final page = await _client
         .get(website)
         .timeout(const Duration(seconds: 20));
-    if (page.statusCode != 200 || page.bodyBytes.length > 8000000) {
-      throw const FormatException('PNU public calendar unavailable');
-    }
+    checkAcademicResponse(page);
     final body = utf8.decode(page.bodyBytes);
     String parameter(String pattern) {
       final match = RegExp(pattern).firstMatch(body);
@@ -96,9 +94,7 @@ class PnuAcademicSource implements AcademicSource {
             body: jsonEncode({'_data': chunks.join(',')}),
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('PNU public calendar request failed');
-      }
+      checkAcademicResponse(response);
       rememberCookies(response);
       return utf8.decode(response.bodyBytes);
     }
@@ -215,11 +211,7 @@ class PnuAcademicSource implements AcademicSource {
         final y = int.parse(match[1]!),
             m = int.parse(match[2]!),
             d = int.parse(match[3]!);
-        final value = DateTime(y, m, d);
-        if (value.year != y || value.month != m || value.day != d) {
-          throw const FormatException('Invalid PNU date');
-        }
-        return value;
+        return academicDate(y, m, d);
       }
 
       final start = date(dates.first), last = date(dates.last);

@@ -50,7 +50,11 @@ later in this document remain the historical 3.5.0 results.
   - when two devices each split '이후 일정', both new series stay and overlap;
   - an occurrence completed or moved on one device after the point where the
     other split or ended the series stays as its own event, next to the new
-    series.
+    series;
+  - when three offline devices change one repeat in the very same
+    microsecond, all days are kept and every device ends up equal, but which of
+    the three titles or memos stays depends on the sync order. The stored format
+    has no place for the version the merge started from.
 - All-day bounds and recurrence date fields travel as calendar dates. Time-zone
   conversion does not shift all-day dates. Incorrect physical device clocks can
   still misorder changes; UTC normalizes zones, not inaccurate clocks.
@@ -85,6 +89,10 @@ later in this document remain the historical 3.5.0 results.
 - Old snapshots have unknown field mutation times. They migrate as an untimed
   baseline, never as an invented current-time edit. Historical ordering between
   conflicting legacy values cannot be recovered; later tracked mutations win.
+- An upload is complete when this app reads the same settings from the document
+  as it has itself. The order in which categories were hidden, and fields or
+  values only another app version knows, are no difference (#1505). They stay in
+  the document.
 - Account credentials, onboarding state, app-lock settings and app language keep
   their existing local-only behavior.
 
@@ -111,7 +119,8 @@ later in this document remain the historical 3.5.0 results.
 - Startup restores/checks remote changes before flushing pending changes.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and
-  use bounded retries. Automatic work never requests an interactive login.
+  use bounded retries, counted separately for each kind of sync (#1317).
+  Automatic work never requests an interactive login.
 - Before updating an existing Drive file, read its content and the Drive v2 file
   metadata ETag/checksum. Match the checksum to the downloaded bytes, then use
   `If-Match` on a v2 media update. HTTP 412/404 triggers re-read/re-merge with a
@@ -240,6 +249,10 @@ backup to check:
   and `hasPendingChanges` is true: Drive may hold only part of the backup. The
   app asks whether to finish or keep using. Keep using marks every event, deletion and
   document as pending and drops the change cursor.
+- From the first Drive request of a withdrawal or 'delete backup and unlink' to
+  the sign-out, no sync starts and the waiting automatic retry is dropped; an
+  upload already running finishes first (#1319). When the deletion fails before
+  the record is stored, the pending changes are uploaded again right away.
 - A logout drops the change cursor right before it clears the events, so the
   next connection restores everything. A withdrawal must not do only that: the
   full comparison would upload what is left again.

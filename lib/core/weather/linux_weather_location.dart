@@ -1,5 +1,6 @@
 import 'package:dbus/dbus.dart';
 import 'package:geoclue/geoclue.dart';
+import 'kma_weather_service.dart' show checkWeatherLocationAccuracy;
 
 const _desktopId = 'com.littlebit0.daily';
 
@@ -52,9 +53,12 @@ Future<({double latitude, double longitude})?> linuxWeatherLocation({
       if (cancelled) return null;
       await current.start();
       final position = current.location ?? await current.locationUpdated.first;
-      if (!position.accuracy.isFinite || position.accuracy > 30000) return null;
+      checkWeatherLocationAccuracy(position.accuracy);
       return (latitude: position.latitude, longitude: position.longitude);
     })().timeout(const Duration(seconds: 15));
+  } on DBusMethodResponseException {
+    // GeoClue is missing or refused this app: retrying soon cannot help.
+    return null;
   } finally {
     cancelled = true;
     try {
