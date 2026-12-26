@@ -1,11 +1,7 @@
 import 'dart:async';
 
-import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
-import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/app_settings.dart';
-import 'package:daily/core/settings/settings_repository.dart';
-import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/widgets/calendar_widget_service.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
@@ -16,16 +12,10 @@ import 'package:daily/features/imogi/presentation/imogi_page.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-class _SilentAuth extends GoogleDriveAuthService {
-  @override
-  Future<GoogleDriveAccount?> restorePreviousSignIn() async => null;
-}
+import '../../support/calendar_page_host.dart';
 
 class _Repository implements EventRepository {
   _Repository(this.event);
@@ -91,53 +81,15 @@ void main() {
     WidgetTester tester, {
     CalendarEvent? event,
   }) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(400, 860);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    SharedPreferences.setMockInitialValues({});
-    final settings = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
-    PackageInfo.setMockInitialValues(
-      appName: 'Daily',
-      packageName: 'daily.test',
-      version: '4.2.0',
-      buildNumber: '420',
-      buildSignature: '',
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(settings),
-          appSettingsProvider.overrideWith((_) => settings.load()),
-          timetableStoreProvider.overrideWithValue(settings.timetableStore),
-          eventsInRangeProvider.overrideWith(
-            (_, _) => Stream.value(const <CalendarEvent>[]),
-          ),
-          visibleEventRepositoryProvider.overrideWithValue(
-            _Repository(event ?? _event),
-          ),
-          googleDriveAuthServiceProvider.overrideWithValue(_SilentAuth()),
-        ],
-        child: MaterialApp(
-          locale: const Locale('ko'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          theme: DailyTheme.light(),
-          home: const MonthCalendarPage(),
+    final host = await pumpCalendarPage(
+      tester,
+      overrides: [
+        visibleEventRepositoryProvider.overrideWithValue(
+          _Repository(event ?? _event),
         ),
-      ),
+      ],
     );
-    await tester.pumpAndSettle();
-    return ProviderScope.containerOf(
-      tester.element(find.byType(MonthCalendarPage)),
-    );
+    return host.container;
   }
 
   testWidgets('a cold-start date tap selects that day once', (tester) async {

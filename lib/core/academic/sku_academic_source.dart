@@ -35,9 +35,7 @@ class SkuAcademicSource implements AcademicSource {
           },
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-      throw const FormatException('SKU calendar unavailable');
-    }
+    checkAcademicResponse(response);
     return parse(utf8.decode(response.bodyBytes), year);
   }
 
@@ -60,13 +58,7 @@ class SkuAcademicSource implements AcademicSource {
         throw const FormatException('Invalid SKU date');
       }
       final parts = value.split('-').map(int.parse).toList();
-      final result = DateTime(parts[0], parts[1], parts[2]);
-      if (result.year != parts[0] ||
-          result.month != parts[1] ||
-          result.day != parts[2]) {
-        throw const FormatException('Invalid SKU date');
-      }
-      return result;
+      return academicDate(parts[0], parts[1], parts[2]);
     }
 
     final events = <AcademicEvent>[];

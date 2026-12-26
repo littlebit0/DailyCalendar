@@ -64,7 +64,7 @@ void main() {
 
     await expectLater(
       repository.save(before.copyWith(morningBriefingEnabled: false)),
-      throwsA(isA<Object>()),
+      throwsStateError,
     );
 
     final reread = await cold();
@@ -102,7 +102,7 @@ void main() {
       final failedSwitch = repository.saveGoogleAccount(
         const GoogleAccount(email: 'b@x.com'),
       );
-      final failure = expectLater(failedSwitch, throwsA(isA<Object>()));
+      final failure = expectLater(failedSwitch, throwsStateError);
       await pumpEventQueue();
       final appleSave = repository.saveAppleAccount(_apple);
       await pumpEventQueue();

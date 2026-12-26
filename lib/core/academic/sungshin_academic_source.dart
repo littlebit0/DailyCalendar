@@ -93,11 +93,7 @@ class SungshinAcademicSource implements AcademicSource {
           throw const FormatException('Invalid Sungshin date');
         }
         final mm = int.parse(m[1]!), dd = int.parse(m[2]!);
-        final v = DateTime(y, mm, dd);
-        if (v.year != y || v.month != mm || v.day != dd) {
-          throw const FormatException('Invalid Sungshin date');
-        }
-        return v;
+        return academicDate(y, mm, dd);
       }
 
       var start = date(ranges.first, year);

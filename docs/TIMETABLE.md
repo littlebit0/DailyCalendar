@@ -83,6 +83,10 @@ Daily는 전국 대학생이 자신의 학교를 등록할 수 있는 캘린더�
 변경하거나 복원합니다. 같은 메뉴에서 **기본 시간표**로 돌아갑니다.
 주간 변경은 학기 기간 안의 회차만 표시합니다. 그 안에서는 휴강과 영상 강의도
 남겨 다시 변경할 수 있습니다. 기본 시간표는 방학에도 열어 볼 수 있습니다.
+날짜별 수업 자료를 쓰는 강좌가 하나라도 있으면 날짜마다 시간이 다를 수 있어 **기본
+시간표** 없이 주간 보기만 씁니다. 화면을 열거나 학기·기간을 바꾸거나 강좌를 추가할 때
+오늘이 학기 밖이면 가까운 주(개강 전에는 첫 주, 종강 뒤에는 마지막 주)를 엽니다. 학기
+기간이 없으면 오늘과 가장 가까운 수업 날짜의 주를 엽니다.
 
 **강의 검색**은 하단 탭 바를 포함하지 않는 별도 검색 화면으로 이동합니다.
 현재 시간표 격자 안에 검색 목록을 끼워 넣지 않습니다. 검색 화면의 뒤로가기와
@@ -342,6 +346,42 @@ python tool/timetable/import_sangmyung.py \
 도구는 알 수 없는 행·시간 표기·이수구분·충돌하는 수업 정보를 만나면 중단합니다.
 학과별 중복은 학수번호/분반으로 병합하고 모든 학과와 원본 쪽수를 보존합니다.
 새 학기 적용 시 PDF 표와 교시 안내를 다시 확인한 뒤 테스트합니다.
+
+### 도구 실행 순서
+
+`import_*`는 자료 파일을 처음부터 다시 만듭니다. 그 뒤에 실행한 보완·확정 도구의
+결과는 남지 않으므로, `import_*`를 다시 실행했다면 같은 학교의 나머지 도구도 아래
+순서대로 모두 다시 실행합니다.
+
+1. `fetch_*`·`extract_*`: 공식 원문을 작업 폴더에 저장합니다.
+2. `import_*`: 원문을 자료 파일로 바꿉니다.
+3. `add_*`·`fill_*`: 빠진 행이나 칸을 채웁니다.
+4. `resolve_held_*`·`apply_*`·`confirm_held_*`·`patch_*`: 보류 강좌의 시각과 비고를 확정합니다.
+5. `minify_assets.py --check`: 저장 형식을 확인합니다. CI의 도구 테스트도 실행합니다.
+6. 바뀐 파일의 해시와 이유를 `test/fixtures/timetable_asset_changes_after_4_0_0.json`에
+   적습니다. `confirm_held_*`는 스스로 적습니다.
+
+한 학교에 도구가 여러 개면 다음 순서를 지킵니다. 여기에 없는 학교는 위의 단계 순서만
+지키면 됩니다.
+
+| 학교 | 순서 |
+|---|---|
+| 건국대 | `import_konkuk` → `add_konkuk_glocal_closed` → `apply_konkuk_glocal_intensive` → `apply_konkuk_seoul_remark_times` |
+| 경북대 | `import_knu` → `apply_knu_official_times` → `apply_knu_remark_periods` |
+| 고려대 | `apply_korea_official_times` → `apply_korea_medicine_sessions` |
+| 공주대 | `fill_kongju_lecture_book` → `apply_kongju_held_periods` |
+| 대구대 | `import_daegu_missing_rows` → `import_daegu_closed_rows` → `patch_daegu_notices_20261123` → `patch_daegu_blank_clock_20261123` |
+| 백석대 | `apply_baekseok_period_clock` → `patch_baekseok_display_remarks` |
+| 서강대 | `patch_sogang_phy_syllabus_clock` → `patch_sogang_weekly_reservation_remarks` |
+| 창원대 | `apply_changwon_period15` → `apply_changwon_held_periods` |
+| 동국대 WISE | `import_dongguk_wise` → `patch_dongguk_wise_ambiguous_departments` |
+
+`import_daegu_*`는 이름과 달리 기존 자료에 행을 더합니다. 이름에 날짜가 있거나 특정
+학기를 적은 도구는 2026-2 자료에 한 번 쓰도록 만든 것입니다. 이미 확정한 자료에서
+다시 실행하면 아무것도 바꾸지 않습니다. 다음 학기에는 원문을 다시 확인하고 고쳐 씁니다.
+
+자료를 저장할 때는 `asset_json.py`의 `write_asset`을 씁니다. 공백 없는 배포 형식으로
+저장하므로 실행 뒤에는 실제로 바뀐 내용만 차이로 보입니다.
 
 ## 최초 구현 검증 기록 (2026-09-25)
 

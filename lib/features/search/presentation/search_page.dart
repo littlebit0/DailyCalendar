@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
@@ -28,6 +29,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(appSettingsProvider); // eventTimeLabel
     return Scaffold(
       backgroundColor: DailyUi.pageBackground(context),
       appBar: DailyNavigationBar(title: context.tr('검색')),
@@ -153,7 +155,7 @@ class _SearchResultTile extends StatelessWidget {
     final date = DateFormat.yMMMMd(locale).format(event.startAt);
     final time = event.allDay
         ? context.tr('종일')
-        : DateFormat.Hm(locale).format(event.startAt);
+        : eventTimeLabel(context, event.startAt);
     final color = Color(event.colorValue);
     return Material(
       color: DailyUi.groupedSurface(context),

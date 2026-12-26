@@ -149,11 +149,12 @@ class EventCategory {
   }) {
     final name = label.trim().toLowerCase();
     final baseId = _customId(label);
-    // Reuse a same-name category anywhere in this hash's id chain first, so a
-    // freed lower slot does not split one name across two ids.
+    // Reuse a same-name category first, whatever its id: a freed lower slot
+    // must not split one name across two ids, and a renamed category keeps the
+    // id of its first name (#1516).
     final sameName = existing.where(
       (category) =>
-          (category.id == baseId || category.id.startsWith('${baseId}_')) &&
+          category.id.startsWith('custom_') &&
           category.label.trim().toLowerCase() == name,
     );
     if (sameName.isNotEmpty) {

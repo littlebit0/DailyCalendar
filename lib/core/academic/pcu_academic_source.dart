@@ -126,11 +126,7 @@ class PcuAcademicSource implements AcademicSource {
   }
 
   static DateTime _date(int year, int month, int day) {
-    final value = DateTime(year, month, day);
-    if (value.year != year || value.month != month || value.day != day) {
-      throw const FormatException('Invalid PCU date');
-    }
-    return value;
+    return academicDate(year, month, day);
   }
 
   @override
