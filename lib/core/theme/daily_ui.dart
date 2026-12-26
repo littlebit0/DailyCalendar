@@ -761,6 +761,8 @@ class DailyOnboardingFrame extends StatelessWidget {
               // space above the buttons.
               Expanded(
                 child: CustomScrollView(
+                  // Each step starts at its title, not where the last one was.
+                  key: ValueKey(step),
                   slivers: [
                     SliverToBoxAdapter(
                       child: Column(
