@@ -54,6 +54,14 @@ bool canCompactDeletedEvent(CalendarEvent event, DateTime now) {
     final count = event.recurrence.count;
     // An unbounded deleted series still has future planned dates.
     if (until == null && count == null) return false;
+    // '이후 일정' ended it and excluded the next day. The sync still needs that
+    // schedule when another device moved the same occurrence (#1501).
+    if (until != null &&
+        event.recurrence.excludes(
+          DateTime(until.year, until.month, until.day + 1),
+        )) {
+      return false;
+    }
     end = RecurrenceExpander().lastPlannedEnd(event);
   }
   // endAt is exclusive; an event ending at midnight is past on that date.

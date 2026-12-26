@@ -24,7 +24,7 @@ CalendarEvent? recurringSeriesBefore(
       clearCount: true,
     ),
   );
-  return _hasOccurrence(ended) ? ended : null;
+  return seriesHasOccurrence(ended) ? ended : null;
 }
 
 /// [series] without its occurrence on the day of [occurrenceStart], or null
@@ -33,18 +33,26 @@ CalendarEvent? recurringSeriesWithout(
   CalendarEvent series,
   DateTime occurrenceStart,
 ) {
+  final kept = excludingOccurrence(series, occurrenceStart);
+  return seriesHasOccurrence(kept) ? kept : null;
+}
+
+/// [series] with the day of [occurrenceStart] excluded, even if none is left.
+CalendarEvent excludingOccurrence(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) {
   final excluded = {
     for (final date in [...series.recurrence.excludedDates, occurrenceStart])
       DateTime(date.year, date.month, date.day),
   }.toList()..sort();
-  final kept = series.copyWith(
+  return series.copyWith(
     recurrence: series.recurrence.copyWith(excludedDates: excluded),
   );
-  return _hasOccurrence(kept) ? kept : null;
 }
 
 /// Whether [series] still has a date that is not excluded.
-bool _hasOccurrence(CalendarEvent series) {
+bool seriesHasOccurrence(CalendarEvent series) {
   final rule = series.recurrence;
   if (rule.count == null && rule.until == null) return true;
   // One date more than there are exclusions settles it, however long the
@@ -96,7 +104,7 @@ bool _hasOccurrence(CalendarEvent series) {
       ),
     );
   }
-  if (!_hasOccurrence(series)) return null;
+  if (!seriesHasOccurrence(series)) return null;
   final sameDay = calendarDayDifference(edited.startAt, latest.startAt) == 0;
   return (
     series: series,
