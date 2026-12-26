@@ -178,7 +178,7 @@ void main() {
         for (final course in approved) {
           final saved = course.toTimetable(id: course.sourceId, mode: mode);
           expect(saved.isValid, isTrue);
-          expect(saved.note, course.remarks);
+          expect(saved.note, course.displayRemarks);
           final key = timetableCourseSyncKey(saved);
           values[key] = TimetableSyncValue(
             {...saved.toJson(), 'id': key},

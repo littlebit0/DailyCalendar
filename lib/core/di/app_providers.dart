@@ -2,8 +2,8 @@ import '../localization/app_localizations.dart';
 import '../notifications/recoverable_notification_service.dart';
 import 'provider_retention.dart';
 import 'dart:async';
+import 'dart:ui' show Locale;
 
-import 'package:flutter/material.dart';
 import '../../features/imogi/data/imogi_store.dart';
 import '../../features/timetable/data/timetable_store.dart';
 import '../../features/timetable/data/timetable_period_defaults.dart';
@@ -179,7 +179,6 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
 
 /// Temporary source-compatibility alias for extensions that still reference
 /// the pre-parity provider name.
-final appleWidgetServiceProvider = calendarWidgetServiceProvider;
 
 final notificationServiceProvider = Provider<NotificationService>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);
@@ -464,19 +463,6 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             Error.throwWithStackTrace(error, stackTrace);
           });
     });
-
-final eventsForSelectedDateProvider = Provider<AsyncValue<List<CalendarEvent>>>(
-  (ref) {
-    final selected = ref.watch(selectedDateProvider);
-    final start = DateTime(selected.year, selected.month, selected.day);
-    final end = start.add(const Duration(days: 1));
-    return ref.watch(eventsInRangeProvider(CalendarRange(start, end)));
-  },
-);
-
-extension DateTimeRangeX on DateTimeRange {
-  CalendarRange toCalendarRange() => CalendarRange(start, end);
-}
 
 final timetablePeriodDefaultsProvider = FutureProvider<TimetablePeriodDefaults>(
   (ref) => TimetablePeriodDefaults.load(),
