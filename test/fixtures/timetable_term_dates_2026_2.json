@@ -1,0 +1,809 @@
+{
+ "note": "2026학년도 2학기 기본 기간. 날짜는 term-periods.json이 아니라 test/fixtures/academic에 보관한 학교 공식 학사일정에서 옮겼다. endRule: lastDay = endEvent의 마지막 날, dayBefore = endEvent가 시작하기 전날.",
+ "schools": {
+  "ajou": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2학기 기말시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "ajou-2026.html"
+   ],
+   "sourceUrl": "https://www.ajou.ac.kr/kr/bachelor/schedule.do?mode=userList&year=2026"
+  },
+  "baekseok": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개시일 / 개강일",
+   "end": "2026-12-21",
+   "endEvent": "종강일",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "bu-2026.json"
+   ],
+   "sourceUrl": "https://www.bu.ac.kr/web/3443/subview.do"
+  },
+  "catholic": {
+   "start": "2026-08-31",
+   "startEvent": "2학기 개시일 (성심교정·성의교정·성신교정)",
+   "end": "2026-12-18",
+   "endEvent": "기말고사 (성심교정·성신교정)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "catholic-2026.json"
+   ],
+   "sourceUrl": "https://www.catholic.ac.kr/ko/support/calendar2024_list.do?mode=list&siteId=ko&selectedYear=2026"
+  },
+  "cau": {
+   "start": "2026-09-01",
+   "startEvent": "2026년 2학기 개시일 / 2026년 2학기 개강일",
+   "end": "2026-12-21",
+   "endEvent": "2026년 2학기 기말시험(16주차)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "cau-2026.json"
+   ],
+   "sourceUrl": "https://www.cau.ac.kr/cms/FR_CON/index.do?MENU_ID=590&SCH_GBN=SUM&SCH_YEAR=2026"
+  },
+  "cbnu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-20",
+   "endEvent": "동기휴가",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "cbnu-2026.html"
+   ],
+   "sourceUrl": "https://www.cbnu.ac.kr/www/selectWebSchdulList.do?key=455&schdulSeNo=1&month=all"
+  },
+  "changwon": {
+   "start": "2026-09-01",
+   "startEvent": "2026-2학기 개강",
+   "end": "2026-12-20",
+   "endEvent": "동계 방학",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "changwon-2026-09.json",
+    "changwon-2026-12.json"
+   ],
+   "sourceUrl": "https://www.changwon.ac.kr/haksa/sv/schdulView/schdulCalendarView.do?mi=10980"
+  },
+  "chosun": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강(2학기 개시)",
+   "end": "2026-12-21",
+   "endEvent": "기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "chosun-2026.html"
+   ],
+   "sourceUrl": "https://csu.chosun.ac.kr/chosun/224/subview.do"
+  },
+  "cnu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강일",
+   "end": "2026-12-20",
+   "endEvent": "동기방학",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "cnu-2026.html"
+   ],
+   "sourceUrl": "https://plus.cnu.ac.kr/_prog/academic_calendar/?site_dvs_cd=kr&menu_dvs_cd=05020101"
+  },
+  "daegu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-14",
+   "endEvent": "제2학기 기말시험기간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "daegu-2026.html"
+   ],
+   "sourceUrl": "https://www.daegu.ac.kr/schedule/detail?schedule_info_seq=1&schedule_start_date=2026"
+  },
+  "deu": {
+   "start": "2026-09-01",
+   "startEvent": "학기개시일, 개강일",
+   "end": "2026-12-21",
+   "endEvent": "기말시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "deu-2026.html"
+   ],
+   "sourceUrl": "https://www.deu.ac.kr/www/scheduleList.do?schYear=2026"
+  },
+  "dju": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강일",
+   "end": "2026-12-21",
+   "endEvent": "기말시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "dju-2026.html"
+   ],
+   "sourceUrl": "https://www.dju.ac.kr/dju/sv/schdulView/schdulCalendarView.do?mi=1166"
+  },
+  "dku": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2026학년도 2학기 기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "dku-2026.json"
+   ],
+   "sourceUrl": "https://www.dankook.ac.kr/web/kor/-2014-"
+  },
+  "donga": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-18",
+   "endEvent": "제2학기 기말시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "donga-2026.html"
+   ],
+   "sourceUrl": "https://www.donga.ac.kr/community/academic-calendar"
+  },
+  "dongguk": {
+   "start": "2026-09-01",
+   "startEvent": "개강/학기개시일",
+   "end": "2026-12-21",
+   "endEvent": "2026학년도 2학기 보강 시행기간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "dongguk-seoul-2026.html"
+   ],
+   "sourceUrl": "https://www.dongguk.edu/schedule/detail?schedule_info_seq=22&schedule_start_date=2026"
+  },
+  "eulji": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2026학년도 2학기 보강/학부제 전공 선택(재학생)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "eulji-2026-09.html",
+    "eulji-2026-12.html"
+   ],
+   "sourceUrl": "https://eulji.ac.kr/renewal/index.html?menuno=8069&calendar_no=105&year=2026&month=6"
+  },
+  "ewha": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "ewha-2026.html"
+   ],
+   "sourceUrl": "https://www.ewha.ac.kr/ewha/bachelor/calendar2026.do?mode=user_list&year=2026"
+  },
+  "gachon": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "보강기간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "gachon-2026.html"
+   ],
+   "sourceUrl": "https://www.gachon.ac.kr/kor/1075/subview.do"
+  },
+  "gknu": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-20",
+   "endEvent": "겨울방학",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "gknu-2026-09.json",
+    "gknu-2026-12.json"
+   ],
+   "sourceUrl": "https://www.gknu.ac.kr/main/module/schedule/index.do?menu_idx=300&category1=101"
+  },
+  "gnu": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개시일 및 개강일",
+   "end": "2026-12-21",
+   "endEvent": "2학기 종강일",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "gnu-2026.json"
+   ],
+   "sourceUrl": "https://www.gnu.ac.kr/main/ps/schdul/selectSchdulMainList.do?mi=1084&srchYear=2026"
+  },
+  "hanbat": {
+   "start": "2026-09-01",
+   "startEvent": "개강, 2학기 개시일",
+   "end": "2026-12-21",
+   "endEvent": "제2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "hanbat-2026.json"
+   ],
+   "sourceUrl": "https://hanbat.ac.kr/prog/schafsSchdul/kor/sub05_0201/A/scheduleList.do"
+  },
+  "hansung": {
+   "start": "2026-08-31",
+   "startEvent": "개시일 및 개강일",
+   "end": "2026-12-19",
+   "endEvent": "종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "hansung-2026-12.html",
+    "hansung-2026.html"
+   ],
+   "sourceUrl": "https://www.hansung.ac.kr/hansung/6096/subview.do"
+  },
+  "hanyang": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2026학년도 2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "hanyang-erica-2026.json"
+   ],
+   "sourceUrl": "https://www.hanyang.ac.kr/-33"
+  },
+  "hongik": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강",
+   "end": "2026-12-14",
+   "endEvent": "2026학년도 2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "hongik-2026.json"
+   ],
+   "sourceUrl": "https://www.hongik.ac.kr/kr/education/academic-schedule.do"
+  },
+  "hoseo": {
+   "start": "2026-08-31",
+   "startEvent": "2026학년도 2학기 개강",
+   "end": "2026-12-18",
+   "endEvent": "학기종료일",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "hoseo-2026-revised.txt"
+   ],
+   "sourceUrl": "https://www.hoseo.ac.kr/Home/Contents.mbz?action=MAPP_2405312496"
+  },
+  "hufs": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 학기개시일·개강",
+   "end": "2026-12-21",
+   "endEvent": "제2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "hufs-2026.html"
+   ],
+   "sourceUrl": "https://www.hufs.ac.kr/hufs/11360/subview.do"
+  },
+  "inha": {
+   "start": "2026-08-31",
+   "startEvent": "2026-2학기 개강(개시)일",
+   "end": "2026-12-18",
+   "endEvent": "2026-2학기 보강주간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "inha-2026.html"
+   ],
+   "sourceUrl": "https://www.inha.ac.kr/kr/1908/subview.do"
+  },
+  "inje": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 학기개시일",
+   "end": "2026-12-21",
+   "endEvent": "기말고사 기간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "inje-2026.html"
+   ],
+   "sourceUrl": "https://www.inje.ac.kr/kor/setRoute/B_Page.asp?pCode=IF010010000&viewType=vy&setYear=2026"
+  },
+  "inu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2학기 보강주간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "inu-2026.html"
+   ],
+   "sourceUrl": "https://www.inu.ac.kr/inu/651/subview.do"
+  },
+  "jbnu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-22",
+   "endEvent": "제2학기 종강, 기말시험 완료",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "jbnu-2026-2.html"
+   ],
+   "sourceUrl": "https://www.jbnu.ac.kr/mobile/academic/schedule.do"
+  },
+  "jeju": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "jeju-2026.html"
+   ],
+   "sourceUrl": "https://www.jejunu.ac.kr/admission/eduguide/degree/academyschedule/academic.htm?year=2026"
+  },
+  "jnu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "제2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "jnu-2026.html"
+   ],
+   "sourceUrl": "https://events.jnu.ac.kr/Schedule.aspx?mode=1&YY=2026"
+  },
+  "kangwon": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-14",
+   "endEvent": "보강기간",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "kangwon-2026-09.html",
+    "kangwon-gwnu-2026-12.html"
+   ],
+   "sourceUrl": "https://www.kangwon.ac.kr/ko/bbs/714/list.do"
+  },
+  "kau": {
+   "start": "2026-09-01",
+   "startEvent": "개강",
+   "end": "2026-12-21",
+   "endEvent": "2학기 보강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "kau-2026.html"
+   ],
+   "sourceUrl": "https://www.kau.ac.kr/kaulife/schedule.php"
+  },
+  "khu": {
+   "start": "2026-09-01",
+   "startEvent": "개강 (학기 개시일)",
+   "end": "2026-12-21",
+   "endEvent": "2학기 기말시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "khu-2026.html"
+   ],
+   "sourceUrl": "https://haksa.khu.ac.kr/nhaksa/user/contents/view.do?menuNo=21200042"
+  },
+  "kmu": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개시일(개강일)",
+   "end": "2026-12-18",
+   "endEvent": "2학기 정기시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "kmu-2026.html"
+   ],
+   "sourceUrl": "https://www.kmu.ac.kr/uni/main/page.jsp?mnu_uid=3373&parm_doc_year=2026"
+  },
+  "knu": {
+   "start": "2026-09-01",
+   "startEvent": "개강",
+   "end": "2026-12-18",
+   "endEvent": "기말고사 기간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "knu-2026.html"
+   ],
+   "sourceUrl": "https://www.knu.ac.kr/wbbs/wbbs/user/yearSchedule/index.action?menu_idx=43&vo.search_year=2026"
+  },
+  "kongju": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-18",
+   "endEvent": "2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "kongju-2026.html"
+   ],
+   "sourceUrl": "https://www.kongju.ac.kr/KNU/16834/subview.do"
+  },
+  "konkuk": {
+   "start": "2026-08-31",
+   "startEvent": "2026학년도 2학기 개강",
+   "end": "2026-12-18",
+   "endEvent": "기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "konkuk-2026.html"
+   ],
+   "sourceUrl": "https://www.konkuk.ac.kr/konkuk/2161/subview.do"
+  },
+  "konyang": {
+   "start": "2026-08-24",
+   "startEvent": "2학기 개강(학기개시일), 3TERM 개강",
+   "end": "2026-12-11",
+   "endEvent": "2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "konyang-2026.html"
+   ],
+   "sourceUrl": "https://www.konyang.ac.kr/prog/schedule/kor/sub06_01_01_01/3/haksa.do?rdate=2026-03-01"
+  },
+  "kookmin": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강일",
+   "end": "2026-12-14",
+   "endEvent": "2학기 기말시험 기간(수업 15주차)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "kookmin-2026.html"
+   ],
+   "sourceUrl": "https://www.kookmin.ac.kr/user/scGuid/scSchedule/index.do?type=yy&yyyy=2026&listType=list"
+  },
+  "korea": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 제2학기 개강",
+   "end": "2026-12-18",
+   "endEvent": "제2학기 종강(16주차)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "korea-2026-09.html",
+    "korea-2026-12.html"
+   ],
+   "sourceUrl": "https://www.korea.ac.kr/ko/460/subview.do"
+  },
+  "koreatech": {
+   "start": "2026-08-31",
+   "startEvent": "2학기 개강(학기개시일)",
+   "end": "2026-12-20",
+   "endEvent": "동계방학",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "koreatech-2026.html"
+   ],
+   "sourceUrl": "https://www.koreatech.ac.kr/board.es?bid=0006&mid=a10501010000"
+  },
+  "kunsan": {
+   "start": "2026-08-31",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-17",
+   "endEvent": "2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "kunsan-2026.html"
+   ],
+   "sourceUrl": "https://www.kunsan.ac.kr/index.kunsan?menuCd=DOM_000000103001001000&sYear=2026&sso=ok"
+  },
+  "kwangwoon": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강(학기개시일)",
+   "end": "2026-12-21",
+   "endEvent": "2학기 보강(기말고사)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "kwangwoon-2026.html"
+   ],
+   "sourceUrl": "https://www.kw.ac.kr/ko/life/bachelor_calendar.jsp"
+  },
+  "kyonggi": {
+   "start": "2026-09-01",
+   "startEvent": "[학사]학기개시일, 2학기 개강",
+   "end": "2026-12-14",
+   "endEvent": "[학사]보강기간",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "kyonggi-2026.html"
+   ],
+   "sourceUrl": "https://www.kyonggi.ac.kr/www/selectTnSchafsSchdulListUS.do?key=5819&sc1=10&sc3=2026"
+  },
+  "mju": {
+   "start": "2026-09-01",
+   "startEvent": "[학부·대학원] 학기 개시일, 2학기 개강",
+   "end": "2026-12-18",
+   "endEvent": "[학부·대학원] 공휴일로 인한 수업보강(기말고사) 기간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "mju-2026.html"
+   ],
+   "sourceUrl": "https://www.mju.ac.kr/mjukr/262/subview.do"
+  },
+  "mokpo": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강",
+   "end": "2026-12-18",
+   "endEvent": "기말시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "mokpo-2026-2.html"
+   ],
+   "sourceUrl": "https://www.mokpo.ac.kr/www/148/subview.do"
+  },
+  "nsu": {
+   "start": "2026-08-31",
+   "startEvent": "2학기 개강일",
+   "end": "2026-12-20",
+   "endEvent": "동계방학",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "nsu-2026-08.json",
+    "nsu-2026-12.json"
+   ],
+   "sourceUrl": "https://nsu.ac.kr/?m1=page&menu_id=218"
+  },
+  "pcu": {
+   "start": "2026-09-01",
+   "startEvent": "개강(2학기 시작)",
+   "end": "2026-12-18",
+   "endEvent": "2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "pcu-2026.html"
+   ],
+   "sourceUrl": "https://www.pcu.ac.kr/kor/30/schedules/CAT072?year=2026"
+  },
+  "pknu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-20",
+   "endEvent": "제2학기 기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "pknu-2026-09.json",
+    "pknu-2026-12.json"
+   ],
+   "sourceUrl": "https://www.pknu.ac.kr/main/31"
+  },
+  "pnu": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2학기 기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "pnu-2026-0020.html"
+   ],
+   "sourceUrl": "https://onestop.pusan.ac.kr/login"
+  },
+  "sch": {
+   "start": "2026-08-31",
+   "startEvent": "2026학년도 2학기 개강일",
+   "end": "2026-12-18",
+   "endEvent": "2026학년도 2학기 보강주간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "sch-2026.html"
+   ],
+   "sourceUrl": "https://home.sch.ac.kr/sch/05/010000.jsp?board_no=20110224223754285127&defparam-year_month=2026-01"
+  },
+  "scnu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-18",
+   "endEvent": "제2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "sunchon.json"
+   ],
+   "sourceUrl": "https://www.scnu.ac.kr/haksa/sv/schdulView/schdulCalendarView.do?mi=1416"
+  },
+  "sejong": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2학기 기말고사 및 수업결손 보충",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "sejong-2026.json"
+   ],
+   "sourceUrl": "https://www.sejong.ac.kr/kor/academics/academic-calendar.do?mode=list&selectedYear=2026"
+  },
+  "seoultech": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개시 및 개강일",
+   "end": "2026-12-14",
+   "endEvent": "2026학년도 2학기 16주차 보강주",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "seoultech-2026-2.html"
+   ],
+   "sourceUrl": "https://aai.seoultech.ac.kr/bachelor/bachelor?year=2026&typ=2"
+  },
+  "skku": {
+   "start": "2026-08-31",
+   "startEvent": "2026학년도 2학기 개시일/개강",
+   "end": "2026-12-18",
+   "endEvent": "2학기 종강 (수업일수 4/4)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "skku-2026.html"
+   ],
+   "sourceUrl": "https://www.skku.edu/skku/edu/bachelor/ca_de_schedule.do?mode=view&srBachelorYear=2026"
+  },
+  "sku": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강일",
+   "end": "2026-12-15",
+   "endEvent": "2학기 동계방학",
+   "endRule": "dayBefore",
+   "calendarFiles": [
+    "sku-2026.json"
+   ],
+   "sourceUrl": "https://www.skuniv.ac.kr/academic-calendar"
+  },
+  "smu": {
+   "start": "2026-09-01",
+   "startEvent": "2026-2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2026-2학기 자율보강(기말고사)주간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "smu-2026.json"
+   ],
+   "sourceUrl": "https://www.smu.ac.kr/kor/life/academicCalendar.do?mode=view&articleNo=765589&boardNo=85"
+  },
+  "snu": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강",
+   "end": "2026-12-14",
+   "endEvent": "제2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "snu-2026.html"
+   ],
+   "sourceUrl": "https://www.snu.ac.kr/academics/resources/calendar?year=2026"
+  },
+  "sogang": {
+   "start": "2026-09-01",
+   "startEvent": "개강",
+   "end": "2026-12-21",
+   "endEvent": "학기말시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "sogang-2026.json"
+   ],
+   "sourceUrl": "https://www.sogang.ac.kr/ko/academic-support/calendar"
+  },
+  "sookmyung": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2학기 보강 및 기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "sookmyung-2026.json"
+   ],
+   "sourceUrl": "https://www.sookmyung.ac.kr/kr/university-life/academic-calendar.do?mode=list&selectedYear=2026"
+  },
+  "ssu": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "2026학년도 2학기 종강",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "ssu-2026.html"
+   ],
+   "sourceUrl": "https://ssu.ac.kr/학사/학사일정/?years=2026"
+  },
+  "sungshin": {
+   "start": "2026-09-01",
+   "startEvent": "2026학년도 2학기 개강 (2026. 9. 1.)",
+   "end": "2026-12-22",
+   "endEvent": "2026학년도 2학기 종강 (2026. 12. 22.)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "sungshin-2026-09.html",
+    "sungshin-2026-12.html"
+   ],
+   "sourceUrl": "https://www.sungshin.ac.kr/main_kor/10999/subview.do"
+  },
+  "sunmoon": {
+   "start": "2026-09-01",
+   "startEvent": "개강일, 학기개시일, 입학일",
+   "end": "2026-12-14",
+   "endEvent": "기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "sunmoon-2026.html"
+   ],
+   "sourceUrl": "https://communication.sunmoon.ac.kr/communication/sv/schdulView/schdulCalendarView.do?mi=40193"
+  },
+  "suwon": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강(Fall Semester begins)",
+   "end": "2026-12-22",
+   "endEvent": "보강기간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "suwon-2026.json"
+   ],
+   "sourceUrl": "https://www.suwon.ac.kr/index.html?menuno=727"
+  },
+  "swu": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강",
+   "end": "2026-12-21",
+   "endEvent": "기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "swu-2026-09.html",
+    "swu-2026-12.html"
+   ],
+   "sourceUrl": "https://www.swu.ac.kr/swu/689/subview.do"
+  },
+  "tuk": {
+   "start": "2026-09-01",
+   "startEvent": "`26학년도 2학기 개강(학기개시일)",
+   "end": "2026-12-22",
+   "endEvent": "`26하년도 2학기 보강주(16주차)",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "tuk-2026-09.json",
+    "tuk-2026-12.json"
+   ],
+   "sourceUrl": "https://www.tukorea.ac.kr/haksa/3000/subview.do"
+  },
+  "ulsan": {
+   "start": "2026-09-01",
+   "startEvent": "2026-2학기 개강일",
+   "end": "2026-12-21",
+   "endEvent": "2026-2학기 기말고사",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "ulsan-2026.html"
+   ],
+   "sourceUrl": "https://www.ulsan.ac.kr/kor/CMS/ScheduleMgr/YearList.do?mCode=MN080&calendar_year=2026"
+  },
+  "uos": {
+   "start": "2026-09-01",
+   "startEvent": "2학기 개강 [2nd semester classes begin]",
+   "end": "2026-12-21",
+   "endEvent": "기말시험 [Final exams]",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "uos-2026.html"
+   ],
+   "sourceUrl": "https://www.uos.ac.kr/korCalendarYear/list.do?list_id=CA1&menuid=2000003003001000000&identified=anonymous&year_code=2026"
+  },
+  "ut": {
+   "start": "2026-09-01",
+   "startEvent": "제2학기 개강일(학기개시일)",
+   "end": "2026-12-21",
+   "endEvent": "기말고사기간",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "ut-2026-09.json",
+    "ut-2026-12.json"
+   ],
+   "sourceUrl": "https://www.ut.ac.kr/prog/schedule/kor/sub05_01/1/scheduleList.do"
+  },
+  "yonsei": {
+   "start": "2026-09-01",
+   "startEvent": "개강",
+   "end": "2026-12-21",
+   "endEvent": "학기말 시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "yonsei-2026.html"
+   ],
+   "sourceUrl": "https://yonsei.ac.kr/sc/373/subview.do"
+  },
+  "yu": {
+   "start": "2026-09-01",
+   "startEvent": "개강",
+   "end": "2026-12-18",
+   "endEvent": "기말시험",
+   "endRule": "lastDay",
+   "calendarFiles": [
+    "yu-2026.html"
+   ],
+   "sourceUrl": "https://www.yu.ac.kr/main/bachelor/calendar.do"
+  }
+ }
+}
