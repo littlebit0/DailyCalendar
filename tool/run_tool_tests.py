@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Privacy and platform policy checks.
 POLICY_SUITES = [
     "test_flutter_build_folder",
+    "test_desktop_minimum_window_size",
     "test_inappwebview_android_keep_rules",
     "test_ios_location_privacy",
     "test_lms_cookie_read_policy",
