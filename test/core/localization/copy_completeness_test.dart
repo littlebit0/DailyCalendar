@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:daily/core/localization/app_localizations.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 
 final _placeholder = RegExp(r'\{[a-zA-Z_]+\}');
@@ -56,6 +57,72 @@ void main() {
         );
       });
     }
+  });
+
+  test('English counts have wording for exactly one (#1427)', () {
+    // Read the same for one and for many.
+    const sameWording = {
+      '완료한 잊모기 {count}개',
+      '미완료 {count}개',
+      '(+{count}일)',
+      ' 외 {count}개 더 있어요.',
+      '{count} 이상의 숫자를 입력해 주세요.',
+    };
+    final missing = [
+      for (final MapEntry(:key, :value) in translations['en']!.entries)
+        if (key.contains('{count}') &&
+            !value.contains('(s)') &&
+            !debugEnglishSingular.containsKey(key) &&
+            !sameWording.contains(key))
+          key,
+    ];
+    expect(missing, isEmpty, reason: 'add these to _englishSingular');
+
+    const english = AppLocalizations(Locale('en'));
+    String text(String key, int count) =>
+        english.text(key, args: {'count': count, 'category': 'Work'});
+    for (final (key, one, two) in [
+      (
+        '일정 {count}개를 삭제할까요? 삭제한 일정은 되돌릴 수 없어요.',
+        'Delete 1 event?',
+        'Delete 2 events?',
+      ),
+      ('"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?', '1 event.', '2 events.'),
+      (
+        'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.',
+        '1 event that',
+        '2 events that',
+      ),
+      (
+        'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.',
+        '1 event that',
+        '2 events that',
+      ),
+      ('수업 {count}개', '1 course', '2 courses'),
+    ]) {
+      expect(text(key, 1), contains(one));
+      expect(text(key, 2), contains(two));
+    }
+  });
+
+  test('one term per meaning in Japanese and Traditional Chinese (#1427)', () {
+    void expectNone(String language, Pattern term, {Pattern? except}) {
+      expect([
+        for (final value in translations[language]!.values)
+          if (value.contains(term) &&
+              (except == null || !value.contains(except)))
+            value,
+      ], isEmpty);
+    }
+
+    expectNone('ja', 'デバイス');
+    expectNone('ja', '学年暦');
+    // Apple's own word, used only for Sign in with Apple.
+    expectNone('ja', 'サインイン', except: 'Apple');
+    expectNone('zh_Hant', '帳戶');
+    expectNone('zh_Hant', RegExp('大學行事曆|學校行事曆'));
+    // The Android settings menu keeps its own name.
+    expectNone('zh_Hant', '應用程式', except: '設定 > 應用程式');
   });
 
   test('every static context.tr key has a translation in all languages', () {
