@@ -484,8 +484,13 @@ class EventCommandService {
             // Changed since it was read below; its cleanup is not journaled.
             throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
           }
+          // The tombstone has the end as well: the sync tells by it that a new
+          // event took the place of the series.
           return savedSource = kept == null
-              ? latest.copyWith(
+              ? endingRecurringSeriesBefore(
+                  marked,
+                  occurrence.startAt,
+                ).copyWith(
                   deletedAt: now,
                   updatedAt: now,
                   syncStatus: 'pending_delete',

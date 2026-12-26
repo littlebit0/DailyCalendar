@@ -13,23 +13,45 @@ CalendarEvent? recurringSeriesBefore(
   CalendarEvent series,
   DateTime occurrenceStart,
 ) {
-  final ended = series.copyWith(
-    recurrence: series.recurrence.copyWith(
-      // A calendar day earlier, not 24 hours: the day before may have 23 hours.
-      until: DateTime(
-        occurrenceStart.year,
-        occurrenceStart.month,
-        occurrenceStart.day - 1,
-      ),
-      clearCount: true,
+  final ended = endingRecurringSeriesBefore(series, occurrenceStart);
+  return seriesHasOccurrence(ended) ? ended : null;
+}
+
+/// [series] ending the day before [occurrenceStart], even if none is left.
+CalendarEvent endingRecurringSeriesBefore(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) => series.copyWith(
+  recurrence: series.recurrence.copyWith(
+    // A calendar day earlier, not 24 hours: the day before may have 23 hours.
+    until: DateTime(
+      occurrenceStart.year,
+      occurrenceStart.month,
+      occurrenceStart.day - 1,
     ),
-  );
-  final remaining = RecurrenceExpander().expand(
-    ended,
-    series.startAt.subtract(const Duration(microseconds: 1)),
-    occurrenceStart,
-  );
-  return remaining.isEmpty ? null : ended;
+    clearCount: true,
+  ),
+);
+
+/// Whether [series] still has a date that is not excluded.
+bool seriesHasOccurrence(CalendarEvent series) {
+  final rule = series.recurrence;
+  if (rule.count == null && rule.until == null) return true;
+  // One date more than there are exclusions settles it, however long the
+  // series is.
+  final enough = rule.excludedDates.length + 1;
+  final first = rule.count != null && rule.count! <= enough
+      ? series
+      : series.copyWith(recurrence: rule.copyWith(count: enough));
+  final expander = RecurrenceExpander();
+  const instant = Duration(microseconds: 1);
+  return expander
+      .expand(
+        first,
+        first.startAt.subtract(instant),
+        expander.lastPlannedEnd(first).add(instant),
+      )
+      .isNotEmpty;
 }
 
 /// Translate an occurrence-based editor into a series-based storage operation.
