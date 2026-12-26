@@ -603,6 +603,8 @@ class DailyWidgetActionReceiver : BroadcastReceiver() {
                         runCatching {
                             DailyWidgetReminderCanceller.cancel(context, eventId, intent.getStringExtra("occurrenceId"))
                         }
+                        // Only non-repeating events have system alarms (#1351).
+                        runCatching { DailyAlarmScheduler.cancel(context, eventId) }
                     }
                     DailyWidgetUpdater.refreshAll(context)
                     DailyAndroidWidgetBridge.notifyTodoActionsChanged()

@@ -8,9 +8,12 @@ Lecture modes are deliberately absent: users choose them when adding a course.
 """
 import argparse
 import hashlib
-import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 SCHEDULE = re.compile(r'([월화수목금토일])([0-9A-I]+(?:,[0-9A-I]+)*)\(([^()]*)\)')
@@ -115,5 +118,5 @@ if __name__ == '__main__':
     p.add_argument('--year',type=int,required=True)
     for name in ['semester','pdf','source-url','published-date','output']: p.add_argument('--'+name,required=True)
     a=p.parse_args();result=extract(a.pdf,a.campus,a.year,a.semester,a.source_url,a.published_date)
-    Path(a.output).write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n', encoding='utf-8')
+    write_asset(a.output, result)
     print(a.campus,'rows',result['sourceRowCount'],'unique sections',len(result['courses']))

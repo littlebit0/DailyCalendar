@@ -20,6 +20,7 @@
 #include <variant>
 
 #include "app_identity.h"
+#include "mini_calendar_layout.h"
 #include "widget_date_rollover.h"
 #include "resource.h"
 
@@ -656,22 +657,28 @@ void WindowsWidgetBridge::PositionPopup() {
   POINT cursor{};
   GetCursorPos(&cursor);
   const HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+  const UINT dpi = CurrentDpi();
+  PlacePopup(monitor, cursor.x - Scale(440), cursor.y - Scale(708),
+             SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  // Moving to a monitor with another scale changes the size to use there.
+  if (CurrentDpi() != dpi) {
+    PlacePopup(monitor, cursor.x - Scale(440), cursor.y - Scale(708),
+               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  }
+}
+
+void WindowsWidgetBridge::PlacePopup(HMONITOR monitor, int left, int top,
+                                     UINT flags) {
   MONITORINFO monitor_info{};
   monitor_info.cbSize = sizeof(monitor_info);
   GetMonitorInfoW(monitor, &monitor_info);
-
-  const int width = Scale(440);
-  const int height = Scale(700);
-  int x = cursor.x - width;
-  int y = cursor.y - height - Scale(8);
-  const int work_left = static_cast<int>(monitor_info.rcWork.left);
-  const int work_top = static_cast<int>(monitor_info.rcWork.top);
-  const int work_right = static_cast<int>(monitor_info.rcWork.right);
-  const int work_bottom = static_cast<int>(monitor_info.rcWork.bottom);
-  x = std::clamp(x, work_left, std::max(work_left, work_right - width));
-  y = std::clamp(y, work_top, std::max(work_top, work_bottom - height));
-  SetWindowPos(popup_, HWND_TOPMOST, x, y, width, height,
-               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  const RECT& work = monitor_info.rcWork;
+  const auto bounds = daily_widgets::FitPopup(
+      {left, top, Scale(440), Scale(700)}, static_cast<int>(work.left),
+      static_cast<int>(work.top), static_cast<int>(work.right),
+      static_cast<int>(work.bottom));
+  SetWindowPos(popup_, HWND_TOPMOST, bounds.left, bounds.top, bounds.width,
+               bounds.height, flags);
 }
 
 void WindowsWidgetBridge::Paint(HDC target_dc) {
@@ -809,8 +816,14 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
   cursor_y += Scale(28);
 
   event_hit_targets_.clear();
+  // On a short window fewer events are drawn, so that a D-day still fits.
+  const daily_widgets::TodayLayout today_layout{
+      height - cursor_y, Scale(38), Scale(20), Scale(6),
+      snapshot_.ddays.empty() ? 0 : Scale(25) + Scale(36) + Scale(10)};
   const std::size_t visible_today =
-      std::min<std::size_t>(snapshot_.today_events.size(), 4);
+      static_cast<std::size_t>(daily_widgets::VisibleTodayEvents(
+          today_layout, static_cast<int>(snapshot_.today_events.size()),
+          snapshot_.today_remaining_count));
   if (visible_today == 0) {
     RECT empty_bounds{padding, cursor_y, width - padding,
                       cursor_y + Scale(34)};
@@ -1222,9 +1235,10 @@ LRESULT WindowsWidgetBridge::HandlePopupMessage(HWND window,
     }
     case WM_DPICHANGED: {
       const auto* suggested = reinterpret_cast<RECT*>(lparam);
-      SetWindowPos(window, HWND_TOPMOST, suggested->left, suggested->top,
-                   suggested->right - suggested->left,
-                   suggested->bottom - suggested->top, SWP_NOACTIVATE);
+      // Not the suggested size: it follows the current height, which a short
+      // screen may have reduced, and need not fit the new work area (#1497).
+      PlacePopup(MonitorFromRect(suggested, MONITOR_DEFAULTTONEAREST),
+                 suggested->left, suggested->top, SWP_NOACTIVATE);
       InvalidateRect(window, nullptr, FALSE);
       return 0;
     }
