@@ -113,11 +113,7 @@ class EuljiAcademicSource implements AcademicSource {
 }
 
 DateTime _date(int year, int month, int day) {
-  final date = DateTime(year, month, day);
-  if (date.year != year || date.month != month || date.day != day) {
-    throw const FormatException('Invalid published academic date');
-  }
-  return date;
+  return academicDate(year, month, day);
 }
 
 AcademicEvent _event(String title, DateTime start, DateTime last, Uri url) {
