@@ -49,9 +49,9 @@ class AppUpdateService {
     'https://api.github.com/repos/littlebit0/DailyCalendar/releases/latest',
   );
 
-  /// The index that packaging/linux/dailycalendar.sources points APT at.
-  static final _aptPackagesUri = Uri.parse(
-    'https://github.com/littlebit0/DailyCalendar/releases/download/linux-apt/Packages',
+  /// The archive that packaging/linux/dailycalendar.sources points APT at.
+  static final _aptArchiveUri = Uri.parse(
+    'https://github.com/littlebit0/DailyCalendar/releases/download/linux-apt/',
   );
 
   final http.Client _client;
@@ -136,17 +136,26 @@ class AppUpdateService {
   /// The version the signed APT channel offers to this computer, or null when
   /// it cannot be read. The channel is filled after the GitHub release is
   /// published, so Linux is only restricted once APT can install the update.
+  /// tool/linux/publish.py uploads `InRelease` last, and APT refuses an index
+  /// that it does not list, so such an index is no answer here either. The
+  /// signature itself is left to APT.
   Future<String?> aptVersion({String? architecture}) async {
     try {
-      final response = await _client
+      Future<http.Response> read(String name) => _client
           .get(
-            _aptPackagesUri,
+            _aptArchiveUri.resolve(name),
             headers: const {'User-Agent': 'Daily-Update-Check'},
           )
           .timeout(releaseLookupTimeout);
-      if (response.statusCode != HttpStatus.ok) return null;
+      final index = await read('Packages');
+      if (index.statusCode != HttpStatus.ok) return null;
+      final manifest = await read('InRelease');
+      if (manifest.statusCode != HttpStatus.ok ||
+          !aptManifestLists(manifest.body, index.bodyBytes)) {
+        return null;
+      }
       return parseAptVersion(
-        response.body,
+        index.body,
         architecture ?? (Abi.current() == Abi.linuxArm64 ? 'arm64' : 'amd64'),
       );
     } on Object {
@@ -441,6 +450,14 @@ List<Uri> appStoreAppPages(Uri web, TargetPlatform platform) => [
       url != null && url.scheme == 'https' && url.host == 'apps.apple.com';
   return (version: version, url: valid ? url.toString() : null);
 }
+
+/// Whether an APT `InRelease` manifest lists [packages] as its `Packages`
+/// index, by SHA-256 and size.
+@visibleForTesting
+bool aptManifestLists(String manifest, List<int> packages) => RegExp(
+  '^ ${sha256.convert(packages)} +${packages.length} Packages\r?\$',
+  multiLine: true,
+).hasMatch(manifest);
 
 /// The highest Daily version for [architecture] in an APT `Packages` index,
 /// without the package revision (`4.3.1-1` is `4.3.1`), or null.

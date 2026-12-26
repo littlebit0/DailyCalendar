@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:daily/core/update/app_update_service.dart';
 import 'package:daily/core/update/update_requirement.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,15 @@ String package(String version, String architecture, {String? name}) =>
     'Depends: libc6 (>= 2.34)\n'
     'Description: Daily calendar and tasks\n'
     ' Calendar, tasks and Google Drive sync.\n';
+
+/// The part of `InRelease` that apt-ftparchive writes about the index.
+String manifest(String packages) {
+  final bytes = utf8.encode(packages);
+  return '-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n'
+      'SHA256:\n'
+      ' ${sha256.convert(bytes)}            ${bytes.length} Packages\n'
+      ' ${sha256.convert([0])}             3686 Packages.gz\n';
+}
 
 void main() {
   test('reads the highest package version of this architecture', () {
@@ -35,12 +45,17 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     var now = DateTime(2026, 12, 25, 9);
-    http.Response apt = http.Response(package('4.3.0-1', 'amd64'), 200);
+    final previous = package('4.3.0-1', 'amd64');
+    final released = package('4.3.1-1', 'amd64');
+    http.Response apt = http.Response(previous, 200);
+    http.Response signed = http.Response(manifest(previous), 200);
     final service = AppUpdateService(
       enabled: false,
       client: MockClient(
         (request) async => request.url.path.endsWith('/linux-apt/Packages')
             ? apt
+            : request.url.path.endsWith('/linux-apt/InRelease')
+            ? signed
             // GitHub already has the release that APT does not offer yet.
             : http.Response(jsonEncode({'tag_name': 'v4.3.1'}), 200),
       ),
@@ -62,8 +77,19 @@ void main() {
     await controller.check();
     expect(controller.requiredVersion.value, isNull);
 
+    // publish.py stopped before the signed manifest: APT refuses this index.
     now = now.add(const Duration(minutes: 5));
-    apt = http.Response(package('4.3.1-1', 'amd64'), 200);
+    apt = http.Response(released, 200);
+    await controller.check();
+    expect(controller.requiredVersion.value, isNull);
+
+    now = now.add(const Duration(minutes: 5));
+    signed = http.Response('', 404);
+    await controller.check();
+    expect(controller.requiredVersion.value, isNull);
+
+    now = now.add(const Duration(minutes: 5));
+    signed = http.Response(manifest(released), 200);
     await controller.check();
     expect(controller.requiredVersion.value, '4.3.1');
   });
