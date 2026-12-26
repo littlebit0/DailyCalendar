@@ -73,7 +73,7 @@ void main() {
       final restored = TimetableClass.fromJson(saved.toJson());
       expect(restored.meetings, hasLength(28));
       expect(course.remarks, contains('공시 수업 계획'));
-      expect(restored.toJson().toString(), contains('공시 수업 계획'));
+      expect(restored.note, course.displayRemarks);
       expect(
         classOccurrences(
           [restored],

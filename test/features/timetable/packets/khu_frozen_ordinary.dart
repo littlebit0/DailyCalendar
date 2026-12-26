@@ -295,7 +295,7 @@ void main() {
           final saved = c.toTimetable(id: c.sourceId, mode: mode);
           expect(saved.isValid, true);
           expect(saved.professor, c.professor);
-          expect(saved.note, c.remarks);
+          expect(saved.note, c.displayRemarks);
           for (var index = 0; index < saved.meetings.length; index++) {
             final m = saved.meetings[index];
             final published =
