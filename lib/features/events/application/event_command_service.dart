@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
+import '../../../core/calendar/recurrence_move_id.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../data/recurrence_expander.dart';
 import '../../../core/notifications/local_notification_service.dart'
@@ -731,6 +732,8 @@ class EventCommandService {
       );
     }
     CalendarEvent? saved;
+    final stored = await _repository.findById(occurrence.id);
+    final endedBySplit = stored != null && await _endedBySplit(stored);
     _requireWritable();
     final stored = await _repository.findById(occurrence.id);
     await _settingsRepository.stageEventFollowUp(
@@ -755,6 +758,7 @@ class EventCommandService {
           occurrence: occurrence,
           draft: draft,
           scope: scope,
+          endedBySplit: endedBySplit,
         ).copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending');
         return saved!;
       },
@@ -975,6 +979,55 @@ class EventCommandService {
         : action();
   }
 
+  /// Whether '이후 일정' detached the day after the end of [series], which is
+  /// excluded then too. That event is a series; one whose deletion was compacted
+  /// counts as well.
+  Future<bool> _endedBySplit(CalendarEvent series) async {
+    final until = series.recurrence.until;
+    if (until == null) return false;
+    final start = DateTime(
+      until.year,
+      until.month,
+      until.day + 1,
+      series.startAt.hour,
+      series.startAt.minute,
+      series.startAt.second,
+      series.startAt.millisecond,
+      series.startAt.microsecond,
+    );
+    if (!series.recurrence.excludedDates.any(
+      (day) => calendarDayDifference(day, start) == 0,
+    )) {
+      return false;
+    }
+    final deleted = await _deletedIds();
+    for (var number = 1, used = true; used; number++) {
+      used = false;
+      for (final id in recurrenceMoveEventIds(
+        series.id,
+        start,
+        seriesStart: series.startAt,
+        number: number,
+      )) {
+        final event = await _repository.findById(id);
+        if (event == null && !deleted.contains(id)) continue;
+        if (event?.recurrence.isRepeating ?? true) return true;
+        used = true;
+      }
+    }
+    return false;
+  }
+
+  Future<Set<String>> _deletedIds() async {
+    final repository = _repository;
+    return {
+      if (repository is EventSyncMaintenance)
+        for (final record
+            in await (repository as EventSyncMaintenance).deletionRecords())
+          record.id,
+    };
+  }
+
   /// Whether the stored [series] still has the occurrence starting at [start].
   bool _isAvailable(CalendarEvent? series, DateTime start) =>
       series != null && !series.isDeleted && _hasOccurrenceAt(series, start);
@@ -992,13 +1045,7 @@ class EventCommandService {
     DateTime start, {
     required bool next,
   }) async {
-    final repository = _repository;
-    final deleted = {
-      if (repository is EventSyncMaintenance)
-        for (final record
-            in await (repository as EventSyncMaintenance).deletionRecords())
-          record.id,
-    };
+    final deleted = await _deletedIds();
     String id(int number) => _uuid.v5(
       Namespace.url.value,
       'daily:recurrence-$kind:$seriesId:${start.toIso8601String()}'
