@@ -70,11 +70,7 @@ class MjuAcademicSource implements AcademicSource {
         DateTime date(RegExpMatch m, int y) {
           final mm = int.parse(m[1]!);
           final dd = int.parse(m[2]!);
-          final result = DateTime(y, mm, dd);
-          if (result.year != y || result.month != mm || result.day != dd) {
-            throw const FormatException('Invalid MJU date');
-          }
-          return result;
+          return academicDate(y, mm, dd);
         }
 
         final startMonth = int.parse(matches.first[1]!);

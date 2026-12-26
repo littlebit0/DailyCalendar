@@ -35,17 +35,22 @@ class SyncDevice {
       httpClient: MockClient(drive.handle),
       changeSyncDelay: const Duration(days: 1),
       automaticRetryDelays: const [],
+      onEventsChanged: () async => widgetRefreshes++,
     );
   }
 
   static const _email = 'a@example.com';
 
-  static Future<SyncDevice> create(String name, FakeAppDataDrive drive) async {
+  static Future<SyncDevice> create(
+    String name,
+    FakeAppDataDrive drive, {
+    bool eventsOnly = true,
+  }) async {
     final settings = SettingsRepository(
       preferences: _MemoryPreferences({
         'deviceId': name,
-        // Only the events matter: no first upload of the other documents.
-        'driveDocumentsBootstrapped': [_email],
+        // Only the events matter: no first check of the other documents.
+        if (eventsOnly) 'driveDocumentsBootstrapped': [_email],
       }),
     );
     final device = SyncDevice._(
@@ -69,6 +74,7 @@ class SyncDevice {
   final AppDatabase database;
   final DriftEventRepository repository;
   final SettingsRepository settings;
+  int widgetRefreshes = 0;
   late final EventCommandService commands;
   late final GoogleDriveSyncService service;
 
