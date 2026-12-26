@@ -26,6 +26,15 @@ DateTime eventChangedAt(CalendarEvent event) {
   return latest.toUtc();
 }
 
+/// Time for a change made on this device after seeing [latest]: now, or just
+/// after it when [latest] comes from a device whose clock is ahead (#1433).
+/// Otherwise the older value would win the next sync.
+DateTime nextEventChange(CalendarEvent? latest, DateTime now) =>
+    latest == null ? now : laterChange(eventChangedAt(latest), now);
+
+DateTime laterChange(DateTime previous, DateTime now) =>
+    now.isAfter(previous) ? now : previous.add(const Duration(microseconds: 1));
+
 /// Uses only persisted event values, never upload time or pending/synced state.
 int compareEventVersions(CalendarEvent left, CalendarEvent right) {
   final time = eventChangedAt(left).compareTo(eventChangedAt(right));
