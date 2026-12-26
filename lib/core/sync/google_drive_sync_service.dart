@@ -203,8 +203,11 @@ class GoogleDriveSyncService implements SyncService {
   var _started = false;
   var _automaticRetryIndex = 0;
   var _manualRestoreDepth = 0;
-  // Unreadable Drive event files skipped by the running sync.
-  var _skippedCorruptEventFiles = 0;
+  // Drive IDs of the unreadable event files the running sync skipped.
+  final _skippedCorruptEventFiles = <String>{};
+  // Events the running sync could not back up because of such a file. They
+  // stay pending; overwriting could lose a newer change of another device.
+  final _corruptBackupEventIds = <String>{};
 
   /// Called for every failed sync run (startup, uploads after edits, automatic
   /// retries), except sign-in problems and cancellations. Used for automatic
@@ -497,12 +500,17 @@ class GoogleDriveSyncService implements SyncService {
     );
   }
 
-  Future<bool> _eventsOrSettingsPending() async =>
+  /// [except] holds event IDs that do not count.
+  Future<bool> _eventsOrSettingsPending({
+    Set<String> except = const {},
+  }) async =>
       _settingsRepository.hasPendingSettingsSync ||
-      (await _eventRepository.pendingSyncEvents()).any(_canSyncEvent) ||
+      (await _eventRepository.pendingSyncEvents()).any(
+        (event) => _canSyncEvent(event) && !except.contains(event.id),
+      ) ||
       (await _maintenance?.deletionRecords(pendingOnly: true) ??
               const <EventDeletion>[])
-          .any(_canSyncDeletion);
+          .any((item) => _canSyncDeletion(item) && !except.contains(item.id));
 
   /// Runs [action], which deletes the Drive backup, with no sync running and
   /// none allowed to start: an upload that Drive has not received yet would put
@@ -763,7 +771,8 @@ class GoogleDriveSyncService implements SyncService {
     _skippedUnreadableDocuments.clear();
     _syncStageDurationsMs.clear();
     _syncStage = null;
-    _skippedCorruptEventFiles = 0;
+    _skippedCorruptEventFiles.clear();
+    _corruptBackupEventIds.clear();
     final analyticsOperation = _analyticsOperation(request.kind);
     final analyticsTrigger = _analyticsTrigger(request);
     // Only a request created by the automatic retry timer is numbered (from 2);
@@ -953,7 +962,7 @@ class GoogleDriveSyncService implements SyncService {
         );
         if (conflicts > 0 ||
             _uploadableDocumentsPending ||
-            await _eventsOrSettingsPending()) {
+            await _eventsOrSettingsPending(except: _corruptBackupEventIds)) {
           throw const GoogleDriveSyncException(
             '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.',
           );
@@ -964,9 +973,9 @@ class GoogleDriveSyncService implements SyncService {
             '$completionMessage · 읽을 수 없는 ${_skippedUnreadableDocuments.join('·')} 데이터는 건너뛰었어요';
       }
       _resetAutomaticRetry(request.kind);
-      if (_skippedCorruptEventFiles > 0) {
+      if (_skippedCorruptEventFiles.isNotEmpty) {
         completionMessage =
-            '$completionMessage · 읽을 수 없는 일정 파일 $_skippedCorruptEventFiles개는 건너뛰었어요';
+            '$completionMessage · 읽을 수 없는 일정 파일 ${_skippedCorruptEventFiles.length}개는 건너뛰었어요';
       }
       statusNotifier.value = statusNotifier.value.copyWith(
         syncing: false,
@@ -2108,7 +2117,7 @@ class GoogleDriveSyncService implements SyncService {
             useCache: useCache,
           );
         } on _CorruptEventFile {
-          _skippedCorruptEventFiles++;
+          _skippedCorruptEventFiles.add(file.id);
           return null;
         }
       },
@@ -2224,15 +2233,23 @@ class GoogleDriveSyncService implements SyncService {
         }
         // Compare a 4.1.0-or-older file as restore applies it, with this
         // device's following-day value and alarm lists, so it can upload.
-        final remote = (await _mapSequentially(
-          files,
-          (file) => _downloadEventFile(
-            authHeaders,
-            file.id,
-            requireVersion: true,
-            md5Checksum: file.md5Checksum,
-          ),
-        )).map((item) => item.withLocalLegacyFields(local)).toList();
+        final remote = <_DownloadedEvent>[];
+        for (final file in files) {
+          try {
+            final item = await _downloadEventFile(
+              authHeaders,
+              file.id,
+              requireVersion: true,
+              md5Checksum: file.md5Checksum,
+            );
+            remote.add(item.withLocalLegacyFields(local));
+          } on _CorruptEventFile {
+            // As in a restore, one unreadable file must not stop the others.
+            _skippedCorruptEventFiles.add(file.id);
+            _corruptBackupEventIds.add(eventId);
+            return 0;
+          }
+        }
         for (final item in remote) {
           if (item.event?.lms != null && !_canSyncEvent(item.event!) ||
               item.deletion?.lmsOwnerId != null &&
