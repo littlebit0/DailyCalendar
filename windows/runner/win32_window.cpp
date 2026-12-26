@@ -3,6 +3,8 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include <algorithm>
+
 #include "resource.h"
 
 namespace {
@@ -149,6 +151,10 @@ bool Win32Window::Create(const std::wstring& title,
   return OnCreate();
 }
 
+void Win32Window::SetMinimumSize(const Size& size) {
+  minimum_size_ = size;
+}
+
 bool Win32Window::Show() {
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
@@ -186,6 +192,18 @@ Win32Window::MessageHandler(HWND hwnd,
         PostQuitMessage(0);
       }
       return 0;
+
+    case WM_GETMINMAXINFO: {
+      const double scale_factor = FlutterDesktopGetDpiForHWND(hwnd) / 96.0;
+      auto info = reinterpret_cast<MINMAXINFO*>(lparam);
+      info->ptMinTrackSize.x =
+          std::max(info->ptMinTrackSize.x,
+                   static_cast<LONG>(Scale(minimum_size_.width, scale_factor)));
+      info->ptMinTrackSize.y = std::max(
+          info->ptMinTrackSize.y,
+          static_cast<LONG>(Scale(minimum_size_.height, scale_factor)));
+      return 0;
+    }
 
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
