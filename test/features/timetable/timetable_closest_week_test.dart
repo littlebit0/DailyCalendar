@@ -205,6 +205,30 @@ void main() {
     expect(shown(tester), contains('매주 수업'));
   });
 
+  testWidgets('after the term a week with an exam stays open', (tester) async {
+    final repo = await repository();
+    final store = repo.timetableStore;
+    await store.setTermPeriod(
+      2026,
+      '2',
+      TimetablePeriod(start: monday(day(-160)), end: day(-30)),
+    );
+    final course = dated([day(-40)]);
+    await store.save(course);
+    await store.setExam(
+      course.id,
+      course.overrideKey(course.meetings.single, day(-40)),
+      ClassExam(
+        date: timetableDateKey(day(0)),
+        startMinute: 600,
+        endMinute: 660,
+      ),
+    );
+    await pump(tester, repo);
+    expect(grid(tester).days.first, monday(day(0)));
+    expect(shown(tester), ['날짜별 수업']);
+  });
+
   testWidgets('adding a class returns from an empty week to the term', (
     tester,
   ) async {
