@@ -73,6 +73,10 @@ void main() {
     allDay: true,
   );
   final untilMidnight = event(DateTime(2026, 3, 1, 22), DateTime(2026, 3, 2));
+  final pastMidnight = event(
+    DateTime(2026, 3, 1, 22),
+    DateTime(2026, 3, 2, 0, 0, 30),
+  );
   final untilOne = event(DateTime(2026, 3, 1, 22), DateTime(2026, 3, 2, 1));
 
   final cases = <(String, CalendarEvent?, DateTime, DateTime)>[
@@ -102,6 +106,13 @@ void main() {
     ),
     ('a new event', null, DateTime(2026, 3, 1), DateTime(2026, 3, 2)),
   ];
+  testWidgets('an imported end seconds after midnight keeps its last day', (
+    tester,
+  ) async {
+    final draft = await save(tester, pastMidnight, toggles: 1);
+    expect(draft?.startAt, DateTime(2026, 3, 1));
+    expect(draft?.endAt, DateTime(2026, 3, 3));
+  });
   for (final templateMode in [false, true]) {
     for (final (name, source, start, end) in cases) {
       if (templateMode && source == null) continue;
