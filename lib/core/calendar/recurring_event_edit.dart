@@ -1,9 +1,58 @@
+import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_draft.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import 'calendar_event_movement.dart';
 
 enum RecurringEditScope { onlyThis, future, all }
+
+/// [series] ending the day before [occurrenceStart], or null when that leaves no
+/// occurrence: it was the first one, or every earlier one is excluded. Such a
+/// row must be deleted, not kept (#882, #1347).
+CalendarEvent? recurringSeriesBefore(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) {
+  final ended = endingRecurringSeriesBefore(series, occurrenceStart);
+  return seriesHasOccurrence(ended) ? ended : null;
+}
+
+/// [series] ending the day before [occurrenceStart], even if none is left.
+CalendarEvent endingRecurringSeriesBefore(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) => series.copyWith(
+  recurrence: series.recurrence.copyWith(
+    // A calendar day earlier, not 24 hours: the day before may have 23 hours.
+    until: DateTime(
+      occurrenceStart.year,
+      occurrenceStart.month,
+      occurrenceStart.day - 1,
+    ),
+    clearCount: true,
+  ),
+);
+
+/// Whether [series] still has a date that is not excluded.
+bool seriesHasOccurrence(CalendarEvent series) {
+  final rule = series.recurrence;
+  if (rule.count == null && rule.until == null) return true;
+  // One date more than there are exclusions settles it, however long the
+  // series is.
+  final enough = rule.excludedDates.length + 1;
+  final first = rule.count != null && rule.count! <= enough
+      ? series
+      : series.copyWith(recurrence: rule.copyWith(count: enough));
+  final expander = RecurrenceExpander();
+  const instant = Duration(microseconds: 1);
+  return expander
+      .expand(
+        first,
+        first.startAt.subtract(instant),
+        expander.lastPlannedEnd(first).add(instant),
+      )
+      .isNotEmpty;
+}
 
 /// Translate an occurrence-based editor into a series-based storage operation.
 /// The latest stored series owns exclusions; the editor cannot erase them.
@@ -79,11 +128,11 @@ CalendarEvent applyRecurringEventDraft({
               ? inherited.weekStart
               : null,
         );
-  return draft
-      .applyTo(latest)
+  final applied = draft.applyTo(latest);
+  return applied
       .copyWith(
         startAt: start,
-        endAt: start.add(draft.endAt.difference(draft.startAt)),
+        endAt: calendarEventEndForStart(applied, start),
         recurrence: rule,
         category: draft.categoryChanged ? draft.category : latest.category,
         colorValue: draft.categoryChanged

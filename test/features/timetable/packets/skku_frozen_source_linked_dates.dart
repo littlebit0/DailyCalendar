@@ -38,72 +38,69 @@ void main() {
             as Map<String, dynamic>,
   };
   final all = datasets.values.expand((d) => d['courses'] as List).toList();
-  test(
-    'Exact frozen education role, source association and literal twenty-eight plans',
-    () {
-      final source =
-          read('source-current-attachment-identity.json')['records'] as List;
-      final receipt =
-          read('independent-literal-date-validation.json')['byCourse'] as List;
-      var count = 0;
-      for (final r in source) {
-        final key = r['offeringCode'] as String;
-        final c = all.singleWhere(
-          (c) => '${c['courseCode']}-${c['section']}' == key,
-        );
-        final d = r['detail'][0];
-        expect(d['GAESUL_YEAR'], '2026');
-        expect(d['GAESUL_TERM'], '20');
-        expect(d['PER_NAME'], c['professor']);
-        expect(d['HAKSU_NO'], c['courseCode']);
-        expect(d['BUNBAN'], c['section']);
-        expect(r['sourceRow']['GYOSI_NAME'], c['sourceSchedule']);
-        expect(c['partialCoverage'], true);
-        final f = read('${key.toLowerCase()}-full-education.json');
-        expect(f['fullEducationalTextRead'], true);
-        expect(f['rawBytesSaved'], false);
-        final text = f['educationFullText'] as String;
-        expect(text, contains('Fall 2026'));
-        expect(text, contains('BIZ 3012'));
-        expect(text, contains('심수옥'));
-        expect(c['reservationEvidenceV82']['ownCodePrinted'], true);
-        final link =
-            c['reservationEvidenceV82']['directSchoolCurrentPrimaryLocatorEvidence'];
-        expect(link['currentLocatorBytesEqualFrozenEducation'], true);
-        expect(link['downloadedCurrentLocatorRawSHAOnly'], f['sha256']);
-        expect(
-          c['reservationEvidenceV82']['currentSchoolCodeSectionLocatorConfirmed'],
-          true,
-        );
-        expect(c['reservationEvidenceV82']['sourceSectionPrinted'], false);
-        expect(
-          c['reservationEvidenceV82']['exactFullPublicAttachmentEducation']['sha256'],
-          f['sha256'],
-        );
-        expect(c['reservationEvidenceV82']['ordinalProjectionApplied'], false);
-        expect(
-          c['reservationEvidenceV82']['plannedDatesDerivedFromNativeSemester'],
-          false,
-        );
-        expect(
-          c['reservationEvidenceV82']['sourceActualLiteralDates'],
-          isNotEmpty,
-        );
-        final expected =
-            receipt.singleWhere(
-                  (x) => x['offeringCode'] == key,
-                )['expectedSchedulesLiteral']
-                as List;
-        expect(c['schedules'], expected);
-        for (final m in expected) {
-          expect(DateTime.parse(m['date']).weekday, m['weekday']);
-        }
-        count += expected.length;
+  test('Exact frozen education role, source association and literal 26 plans', () {
+    final source =
+        read('source-current-attachment-identity.json')['records'] as List;
+    final receipt =
+        read('independent-literal-date-validation.json')['byCourse'] as List;
+    var count = 0;
+    for (final r in source) {
+      final key = r['offeringCode'] as String;
+      final c = all.singleWhere(
+        (c) => '${c['courseCode']}-${c['section']}' == key,
+      );
+      final d = r['detail'][0];
+      expect(d['GAESUL_YEAR'], '2026');
+      expect(d['GAESUL_TERM'], '20');
+      expect(d['PER_NAME'], c['professor']);
+      expect(d['HAKSU_NO'], c['courseCode']);
+      expect(d['BUNBAN'], c['section']);
+      expect(r['sourceRow']['GYOSI_NAME'], c['sourceSchedule']);
+      expect(c['partialCoverage'], true);
+      final f = read('${key.toLowerCase()}-full-education.json');
+      expect(f['fullEducationalTextRead'], true);
+      expect(f['rawBytesSaved'], false);
+      final text = f['educationFullText'] as String;
+      expect(text, contains('Fall 2026'));
+      expect(text, contains('BIZ 3012'));
+      expect(text, contains('심수옥'));
+      expect(c['reservationEvidenceV82']['ownCodePrinted'], true);
+      final link =
+          c['reservationEvidenceV82']['directSchoolCurrentPrimaryLocatorEvidence'];
+      expect(link['currentLocatorBytesEqualFrozenEducation'], true);
+      expect(link['downloadedCurrentLocatorRawSHAOnly'], f['sha256']);
+      expect(
+        c['reservationEvidenceV82']['currentSchoolCodeSectionLocatorConfirmed'],
+        true,
+      );
+      expect(c['reservationEvidenceV82']['sourceSectionPrinted'], false);
+      expect(
+        c['reservationEvidenceV82']['exactFullPublicAttachmentEducation']['sha256'],
+        f['sha256'],
+      );
+      expect(c['reservationEvidenceV82']['ordinalProjectionApplied'], false);
+      expect(
+        c['reservationEvidenceV82']['plannedDatesDerivedFromNativeSemester'],
+        false,
+      );
+      expect(
+        c['reservationEvidenceV82']['sourceActualLiteralDates'],
+        isNotEmpty,
+      );
+      final expected =
+          receipt.singleWhere(
+                (x) => x['offeringCode'] == key,
+              )['expectedSchedulesLiteral']
+              as List;
+      expect(c['schedules'], expected);
+      for (final m in expected) {
+        expect(DateTime.parse(m['date']).weekday, m['weekday']);
       }
-      expect(count, 26);
-    },
-  );
-  test('2781 other whole and1823 prior classes49932 plans preserved', () {
+      count += expected.length;
+    }
+    expect(count, 26);
+  });
+  test('2781 other whole and1824 prior classes49933 plans preserved', () {
     var unchanged = 0, oldscheduled = 0, oldplans = 0;
     for (final dataset in bases.values) {
       for (final b in dataset['courses']) {
@@ -141,7 +138,7 @@ void main() {
     expect(oldscheduled, 1824);
     expect(oldplans, 49933);
   });
-  test('All1824 actual models49932 plans three user defaults fullDrive v2', () {
+  test('All1825 actual models49959 plans three user defaults fullDrive v2', () {
     for (final mode in [
       LectureMode.inPerson,
       LectureMode.liveOnline,

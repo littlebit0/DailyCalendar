@@ -544,15 +544,20 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                   ),
                                 if (result != null)
                                   Text(
-                                    context.tr(
-                                      '수업 {courses}개 · 일정 {activities}개',
-                                      args: {
-                                        'courses': result.courses,
-                                        'activities':
-                                            result.activities -
-                                            result.unscheduled,
-                                      },
-                                    ),
+                                    [
+                                      context.tr(
+                                        '수업 {count}개',
+                                        args: {'count': result.courses},
+                                      ),
+                                      context.tr(
+                                        '일정 {count}개',
+                                        args: {
+                                          'count':
+                                              result.activities -
+                                              result.unscheduled,
+                                        },
+                                      ),
+                                    ].join(' · '),
                                   ),
                                 if (result != null && result.unscheduled > 0)
                                   Text(

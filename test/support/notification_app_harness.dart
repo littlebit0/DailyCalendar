@@ -1,5 +1,6 @@
 import 'package:daily/app/daily_app.dart';
 import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/settings/settings_repository.dart';
@@ -18,17 +19,25 @@ import 'university_regions_override.dart';
 /// Runs the real [DailyApp] over in-memory events and records every reminder,
 /// alarm and briefing call it makes, in order.
 class NotificationAppHarness {
-  NotificationAppHarness(Iterable<CalendarEvent> events) {
+  NotificationAppHarness(
+    Iterable<CalendarEvent> events, {
+    this.signedIn = false,
+  }) {
     for (final event in events) {
       repository.events[event.id] = event;
     }
   }
 
+  /// Starts with a linked Google account and a sync that already finished.
+  final bool signedIn;
   final repository = MemoryEventRepository();
   late final notifications = RecordingNotifications(calls);
   late final alarms = RecordingAlarms(calls);
   late final SettingsRepository settings;
   final calls = <String>[];
+
+  /// Added to the device clock the calendar date is read from.
+  var clockOffset = Duration.zero;
 
   Future<ProviderContainer> pump(
     WidgetTester tester, {
@@ -39,11 +48,15 @@ class NotificationAppHarness {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({
       'onboardingCompleted': true,
+      'language': 'korean',
       ...preferences,
     });
     settings = SettingsRepository(
       preferences: await SharedPreferences.getInstance(),
     );
+    if (signedIn) {
+      await settings.saveGoogleAccount(const GoogleAccount(email: _email));
+    }
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -53,7 +66,10 @@ class NotificationAppHarness {
           alarmServiceProvider.overrideWithValue(alarms),
           syncServiceProvider.overrideWithValue(_Sync()),
           eventRepositoryProvider.overrideWithValue(repository),
-          googleDriveAuthServiceProvider.overrideWithValue(_Auth()),
+          calendarNowProvider.overrideWithValue(
+            () => DateTime.now().add(clockOffset),
+          ),
+          googleDriveAuthServiceProvider.overrideWithValue(_Auth(signedIn)),
         ],
         child: const DailyApp(),
       ),
@@ -193,10 +209,25 @@ class _Sync implements SyncService {
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
 
+const _email = 'tester@example.com';
+
 class _Auth extends GoogleDriveAuthService {
+  _Auth(this.signedIn);
+
+  final bool signedIn;
+
+  @override
+  GoogleDriveAccount? get currentAccount =>
+      signedIn ? const GoogleDriveAccount(email: _email) : null;
+
   @override
   Future<void> initialize() async {}
 
   @override
-  Future<GoogleDriveAccount?> restorePreviousSignIn() async => null;
+  Future<GoogleDriveAccount?> restorePreviousSignIn() async => currentAccount;
+
+  @override
+  Future<Map<String, String>?> authorizationHeaders({
+    bool promptIfNecessary = false,
+  }) async => signedIn ? const {} : null;
 }

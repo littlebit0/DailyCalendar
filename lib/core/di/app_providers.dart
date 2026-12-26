@@ -44,6 +44,7 @@ import '../settings/settings_repository.dart';
 import '../sync/google_drive_auth_service.dart';
 import '../sync/google_drive_sync_service.dart';
 import '../sync/sync_service.dart';
+import '../time/calendar_clock.dart';
 import '../widgets/calendar_widget_service.dart';
 import '../weather/weather_controller.dart';
 import '../weather/kma_weather_service.dart';
@@ -80,6 +81,9 @@ final preparedUpdateVersionProvider = Provider<ValueListenable<String?>>(
 /// Drives the periodic release check; null when update enforcement is off.
 final updateRequirementControllerProvider =
     Provider<UpdateRequirementController?>((ref) => null);
+
+/// The clock behind the calendar's "today"; tests replace it.
+final calendarNowProvider = Provider<CalendarNow>((ref) => DateTime.now);
 
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   throw UnimplementedError('settingsRepositoryProvider must be overridden');
@@ -163,6 +167,7 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
         settingsRepository: ref.watch(settingsRepositoryProvider),
         isEventVisible: presentation.isEventVisible,
         lmsVerifiedAt: () => presentation.verifiedAt,
+        holidayService: ref.watch(koreanHolidayServiceProvider),
       );
       ref.onDispose(service.dispose);
       return service;

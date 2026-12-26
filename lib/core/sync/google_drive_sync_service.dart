@@ -24,6 +24,8 @@ import 'sync_version.dart';
 import 'settings_sync_document.dart';
 import '../analytics/product_analytics.dart';
 import '../auth/account_removal.dart';
+import '../notifications/local_notification_service.dart'
+    show runNotificationReconciliation;
 import '../notifications/notification_service.dart';
 import '../alarms/alarm_service.dart';
 import '../settings/app_settings.dart';
@@ -220,6 +222,9 @@ class GoogleDriveSyncService implements SyncService {
   final int _driveConcurrency;
   final ProductAnalytics _analytics;
   final Future<void> Function()? _onEventsChanged;
+
+  /// A sync changed a stored event since the briefing was last scheduled.
+  bool _briefingOutdated = false;
   final DateTime Function() _now;
   EventSyncMaintenance? get _maintenance =>
       _eventRepository is EventSyncMaintenance
@@ -1119,6 +1124,29 @@ class GoogleDriveSyncService implements SyncService {
       rethrow;
     } finally {
       _validateSyncSession = null;
+      // Also after a later step failed: the events are stored by then.
+      if (generation == _sessionGeneration && identity == _accountIdentity) {
+        await _updateBriefing();
+      }
+    }
+  }
+
+  /// The briefing's text is written when it is scheduled, so events received in
+  /// this sync need a new one. Best effort: a failure does not fail the sync,
+  /// and the next one tries again.
+  Future<void> _updateBriefing() async {
+    if (!_briefingOutdated) return;
+    try {
+      final settings = _settingsRepository.load();
+      if (settings.morningBriefingEnabled) {
+        await _notificationService.scheduleMorningBriefing(
+          hour: settings.morningBriefingHour,
+          minute: settings.morningBriefingMinute,
+        );
+      }
+      _briefingOutdated = false;
+    } on Object {
+      // Kept as outdated.
     }
   }
 
@@ -1424,6 +1452,7 @@ class GoogleDriveSyncService implements SyncService {
 
     final events = <CalendarEvent>[];
     final deletions = <EventDeletion>[];
+    final liveBefore = <String>{};
     final markers = {
       for (final item
           in await _maintenance?.deletionRecords() ?? <EventDeletion>[])
@@ -1433,6 +1462,7 @@ class GoogleDriveSyncService implements SyncService {
       final local = await _eventRepository.findById(record.id);
       _validateSyncSession?.call();
       if (local != null && !_canSyncEvent(local)) continue;
+      if (local != null && !local.isDeleted) liveBefore.add(local.id);
       final marker = markers[record.id];
       if (marker?.lmsOwnerId != null && !_canSyncDeletion(marker!)) continue;
       var event = record.event;
@@ -1490,6 +1520,11 @@ class GoogleDriveSyncService implements SyncService {
       _queuedEventIds.addAll(keptLocalEventIds);
       _queueChangeSync();
     }
+    final eventsChanged = mutations.any(
+      (mutation) =>
+          mutation.previous == null ||
+          !_sameEventSnapshot(mutation.previous!, mutation.current),
+    );
     await _applyRestoredEventSideEffects(mutations);
     for (final deletion in deletions) {
       _validateSyncSession?.call();
@@ -1497,6 +1532,8 @@ class GoogleDriveSyncService implements SyncService {
       final current = await _eventRepository.findById(deletion.id);
       _validateSyncSession?.call();
       if (current != null && !current.isDeleted) continue;
+      // A deletion record stays on Drive; only its first arrival is a change.
+      if (liveBefore.contains(deletion.id)) _briefingOutdated = true;
       try {
         await _notificationService.cancelEventReminder(deletion.id);
         await _alarmService.cancelEventAlarm(deletion.id);
@@ -1504,12 +1541,7 @@ class GoogleDriveSyncService implements SyncService {
         /* Reconciled again when notification services initialize. */
       }
     }
-    return deletions.isNotEmpty ||
-        mutations.any(
-          (mutation) =>
-              mutation.previous == null ||
-              !_sameEventSnapshot(mutation.previous!, mutation.current),
-        );
+    return deletions.isNotEmpty || eventsChanged;
   }
 
   Future<bool> _detectAndRestoreExternalChanges(
@@ -2202,6 +2234,7 @@ class GoogleDriveSyncService implements SyncService {
     appLockEnabled: current.appLockEnabled,
     appLockBiometricsEnabled: current.appLockBiometricsEnabled,
     appLockMethod: current.appLockMethod,
+    widgetHideTitles: current.widgetHideTitles,
     language: current.language,
   );
 
@@ -2255,9 +2288,19 @@ class GoogleDriveSyncService implements SyncService {
     return winners.values.toList();
   }
 
+  /// One batch: planning the reminders reads the whole event list, and every
+  /// restored event is already stored.
   Future<void> _applyRestoredEventSideEffects(
     Iterable<EventRestoreMutation> mutations,
-  ) async {
+  ) => runNotificationReconciliation(() async {
+    // Deleted or changed while the ones before it were handled.
+    Future<CalendarEvent?> latest(CalendarEvent restored) async {
+      final event = await _eventRepository.findById(restored.id);
+      return event == null || event.isDeleted || !_canSyncEvent(event)
+          ? null
+          : event;
+    }
+
     for (final mutation in mutations) {
       _validateSyncSession?.call();
       final previous = mutation.previous;
@@ -2266,6 +2309,7 @@ class GoogleDriveSyncService implements SyncService {
       if (previous != null && _sameEventSnapshot(previous, current)) {
         continue;
       }
+      _briefingOutdated = true;
       try {
         await _notificationService.cancelEventReminder(
           current.id,
@@ -2274,13 +2318,15 @@ class GoogleDriveSyncService implements SyncService {
             current,
           ),
         );
+        final reminder = await latest(current);
         _validateSyncSession?.call();
-        if (current.deletedAt == null) {
-          await _notificationService.scheduleEventReminder(current);
+        if (reminder != null) {
+          await _notificationService.scheduleEventReminder(reminder);
         }
+        final alarm = await latest(current);
         _validateSyncSession?.call();
-        if (current.deletedAt == null) {
-          await _alarmService.scheduleEventAlarm(current);
+        if (alarm != null) {
+          await _alarmService.scheduleEventAlarm(alarm);
         } else {
           await _alarmService.cancelEventAlarm(current.id);
         }
@@ -2289,7 +2335,7 @@ class GoogleDriveSyncService implements SyncService {
         // reconciliation is retried when the app next initializes.
       }
     }
-  }
+  });
 
   Future<int> _backupQueuedEvents(
     Map<String, String> authHeaders,
@@ -3188,7 +3234,7 @@ class GoogleDriveSyncService implements SyncService {
     // A full Drive is also a 403, but reconnecting cannot free any space.
     if (body.contains('storagequotaexceeded')) {
       return const GoogleDriveSyncException(
-        'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+        'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.',
       );
     }
     if (response.statusCode == 403 ||

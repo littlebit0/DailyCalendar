@@ -61,6 +61,8 @@ jobs:
 
       - name: Test bug report receivers and timetable import tools
         run: python3 -m unittest discover -s test/tool -p "*_test.py" -v
+      - name: Test Linux packaging and update scripts
+        run: python3 -m unittest discover -s test/linux -v
       - name: Test Linux reminder delivery
         run: python3 -m unittest discover -s tool/tests -p test_linux_reminders_notify.py -v
       - name: Test release gate on Platform Builds
@@ -89,6 +91,7 @@ jobs:
           test/core/calendar_clock_test.dart
           test/core/calendar_event_movement_test.dart
           test/core/calendar_event_span_test.dart
+          test/core/calendar_import/apple_deleted_occurrences_test.dart
           test/core/calendar_import/calendar_import_service_test.dart
           test/core/calendar_import/google_calendar_source_test.dart
           test/features/calendar/calendar_dday_dst_test.dart
@@ -100,6 +103,7 @@ jobs:
           test/features/chat/chat_input_bar_test.dart
           test/features/chat/rule_based_schedule_parser_test.dart
           test/features/events/alarm_fire_time_test.dart
+          test/features/events/all_day_dst_recurrence_test.dart
           test/features/events/event_command_service_optimization_test.dart
           test/features/events/event_details_panel_test.dart
           test/features/events/event_editor_dialog_test.dart
