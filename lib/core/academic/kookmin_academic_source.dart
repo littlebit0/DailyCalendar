@@ -101,12 +101,9 @@ class KookminAcademicSource implements AcademicSource {
         final y = start == null
             ? academicYear + (m <= 2 ? 1 : 0)
             : academicRangeEndYear(start, m);
-        final result = DateTime(y, m, d);
+        final result = academicDate(y, m, d);
         // The published weekday confirms the inferred calendar year.
-        if (result.year != y ||
-            result.month != m ||
-            result.day != d ||
-            '월화수목금토일'[result.weekday - 1] != match[3]) {
+        if ('월화수목금토일'[result.weekday - 1] != match[3]) {
           throw const FormatException('Invalid Kookmin date');
         }
         return result;

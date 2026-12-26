@@ -27,9 +27,7 @@ class SnuAcademicSource implements AcademicSource {
       final response = await _client
           .get(website.replace(queryParameters: {'year': '$academicYear'}))
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('SNU academic source unavailable');
-      }
+      checkAcademicResponse(response);
       events.addAll(
         parse(utf8.decode(response.bodyBytes), academicYear).where(
           (event) =>
@@ -124,11 +122,7 @@ class SnuAcademicSource implements AcademicSource {
     final y = int.tryParse(match.group(1) ?? '') ?? year;
     final m = int.tryParse(match.group(2) ?? '') ?? month;
     final d = int.parse(match.group(3)!);
-    final date = DateTime(y, m, d);
-    if (date.year != y || date.month != m || date.day != d) {
-      throw const FormatException('Invalid SNU academic date');
-    }
-    return date;
+    return academicDate(y, m, d);
   }
 
   @override

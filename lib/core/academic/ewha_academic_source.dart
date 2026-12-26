@@ -152,11 +152,7 @@ class EwhaAcademicSource implements AcademicSource {
   static final _monthHeading = RegExp(r'^(?:(\d{4})년\s*)?(\d{1,2})월$');
 
   static DateTime _date(int year, int month, int day) {
-    final date = DateTime(year, month, day);
-    if (date.year != year || date.month != month || date.day != day) {
-      throw const FormatException('Invalid published academic date');
-    }
-    return date;
+    return academicDate(year, month, day);
   }
 
   static AcademicEvent _event(

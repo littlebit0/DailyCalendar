@@ -48,11 +48,7 @@ class KauAcademicSource implements AcademicSource {
       final y = int.parse(m[1] ?? '$fallbackYear');
       final mm = int.parse(m[2] ?? '$fallbackMonth');
       final dd = int.parse(m[3]!);
-      final result = DateTime(y, mm, dd);
-      if (result.year != y || result.month != mm || result.day != dd) {
-        throw const FormatException('Invalid KAU date');
-      }
-      return result;
+      return academicDate(y, mm, dd);
     }
 
     final events = <String, AcademicEvent>{};

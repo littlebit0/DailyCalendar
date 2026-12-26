@@ -22,9 +22,7 @@ class SsuAcademicSource implements AcademicSource {
       final response = await _client
           .get(website.replace(queryParameters: {'years': '$selectedYear'}))
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('SSU calendar unavailable');
-      }
+      checkAcademicResponse(response);
       events.addAll(
         parse(utf8.decode(response.bodyBytes), selectedYear).where(
           (e) =>
@@ -72,11 +70,7 @@ class SsuAcademicSource implements AcademicSource {
           }
           final m = int.parse(match[1]!);
           final d = int.parse(match[2]!);
-          final result = DateTime(dateYear, m, d);
-          if (result.year != dateYear || result.month != m || result.day != d) {
-            throw const FormatException('Invalid SSU date');
-          }
-          return result;
+          return academicDate(dateYear, m, d);
         }
 
         final start = date(range.first, year);

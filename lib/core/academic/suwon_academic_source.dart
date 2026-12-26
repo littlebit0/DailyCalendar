@@ -45,11 +45,7 @@ class SuwonAcademicSource implements AcademicSource {
       final y = int.parse(value.substring(0, 4));
       final m = int.parse(value.substring(4, 6));
       final d = int.parse(value.substring(6, 8));
-      final result = DateTime(y, m, d);
-      if (result.year != y || result.month != m || result.day != d) {
-        throw const FormatException('Invalid Suwon date');
-      }
-      return result;
+      return academicDate(y, m, d);
     }
 
     final events = <String, AcademicEvent>{};
