@@ -140,6 +140,7 @@ class GoogleDriveSyncService implements SyncService {
       fileName: 'daily-sync-v2-timetable.json',
       type: 'timetable',
       conflictMessage: '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.',
+      pendingMessage: '아직 동기화되지 않은 시간표 변경이 남아 있어요. 다시 시도해 주세요.',
       store: _settingsRepository.timetableStore,
       empty: TimetableSyncDocument(),
       decode: TimetableSyncDocument.fromJson,
@@ -149,6 +150,7 @@ class GoogleDriveSyncService implements SyncService {
       fileName: 'daily-sync-v2-imogi.json',
       type: 'imogi',
       conflictMessage: '동시에 변경된 잊모기가 있어요. 다시 동기화해 주세요.',
+      pendingMessage: '아직 동기화되지 않은 잊모기 변경이 남아 있어요. 다시 시도해 주세요.',
       store: _settingsRepository.imogiStore,
       empty: ImogiSyncDocument(),
       decode: ImogiSyncDocument.fromJson,
@@ -159,6 +161,7 @@ class GoogleDriveSyncService implements SyncService {
       fileName: 'daily-sync-v2-templates.json',
       type: 'eventTemplates',
       conflictMessage: '동시에 변경된 일정 템플릿이 있어요. 다시 동기화해 주세요.',
+      pendingMessage: '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.',
       store: _settingsRepository.eventTemplates,
       empty: const SettingsSyncDocument(),
       decode: (json) {
@@ -858,7 +861,7 @@ class GoogleDriveSyncService implements SyncService {
             final pending = _documents.where(_uploadPending).firstOrNull;
             if (pending != null) {
               throw GoogleDriveSyncException(
-                '아직 동기화되지 않은 ${pending.label} 변경이 남아 있어요. 다시 시도해 주세요.',
+                pending.pendingMessage,
                 retryable: true,
               );
             }
@@ -3262,6 +3265,7 @@ class _DriveDocument {
     required this.fileName,
     required this.type,
     required this.conflictMessage,
+    required this.pendingMessage,
     required this.store,
     required this.empty,
     required this.decode,
@@ -3272,6 +3276,7 @@ class _DriveDocument {
   final String fileName;
   final String type;
   final String conflictMessage;
+  final String pendingMessage;
   final SyncedDocumentStore store;
   final SyncedDocument empty;
 
