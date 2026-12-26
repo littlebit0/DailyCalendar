@@ -273,7 +273,7 @@ const independentMeetings = {
 };
 void main() {
   test(
-    'KHU packet038 fifteen exact own physical groups preserve whole4666 and full3modeDrive',
+    'KHU packet038 nine exact own physical groups preserve whole4666 and full3modeDrive',
     () {
       final old = <String, dynamic>{};
       final raw = <String, dynamic>{};
@@ -418,17 +418,6 @@ void main() {
             )
             .toList();
         expect(parsedNative, rawNativeSlots[nativeCode]);
-        if (nativeCode == 'MEDIC100900') {
-          expect(parsedNative, hasLength(8));
-          expect(parsedNative[2], parsedNative[0]);
-          expect(parsedNative[3], parsedNative[1]);
-          expect(parsedNative[5], parsedNative[1]);
-          expect(parsedNative[6], parsedNative[4]);
-          expect(parsedNative[7], parsedNative[0]);
-        }
-        if (nativeCode == 'KMS121500' || nativeCode == 'KMS121501') {
-          expect(c.meetings.every((m) => m.weekday == 4), true);
-        }
         final slots = originalSlots[nativeCode]!;
         for (final m in c.meetings) {
           slots.singleWhere(

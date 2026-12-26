@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
+import '../../../core/calendar/recurrence_move_id.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../data/recurrence_expander.dart';
 import '../../../core/notifications/notification_service.dart';
@@ -423,10 +424,7 @@ class EventCommandService {
   }) async {
     final now = _clock.now();
     // Stable across retries/restarts; only one split may consume this occurrence.
-    final movedId = _uuid.v5(
-      Namespace.url.value,
-      'daily:recurrence-move:${occurrence.id}:${occurrence.startAt.toIso8601String()}',
-    );
+    final movedId = recurrenceMoveEventId(occurrence.id, occurrence.startAt);
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
     CalendarEvent? savedSource;
@@ -465,16 +463,22 @@ class EventCommandService {
             occurrence.startAt.month,
             occurrence.startAt.day,
           );
-          final kept = scope == RecurringMoveScope.onlyThis
+          final excluded = {...latest.recurrence.excludedDates, day}.toList()
+            ..sort();
+          final goesOn = draft?.recurrence.isRepeating ?? true;
+          // The excluded day hides nothing after the end. It tells the sync
+          // that a new series went on from here; a deletion or an edit to a
+          // single event leaves no such day.
+          final marked = scope == RecurringMoveScope.onlyThis || goesOn
               ? latest.copyWith(
                   recurrence: latest.recurrence.copyWith(
-                    excludedDates: {
-                      ...latest.recurrence.excludedDates,
-                      day,
-                    }.toList()..sort(),
+                    excludedDates: excluded,
                   ),
                 )
-              : recurringSeriesBefore(latest, occurrence.startAt);
+              : latest;
+          final kept = scope == RecurringMoveScope.onlyThis
+              ? marked
+              : recurringSeriesBefore(marked, occurrence.startAt);
           return savedSource = kept == null
               ? latest.copyWith(
                   deletedAt: now,

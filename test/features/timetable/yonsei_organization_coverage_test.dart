@@ -1,6 +1,8 @@
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/organization_gaps.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -8,32 +10,16 @@ void main() {
     'Yonsei leaves only user-held labels without an official affiliation',
     () async {
       final catalog = await UniversityCatalog.load(university: 'yonsei');
-      final raw = <String>{};
-      final orphans = <String>{};
+      final gaps = OrganizationGaps();
       for (final dataset in catalog.where((d) => d.universityId == 'yonsei')) {
         for (final course in dataset.courses) {
-          for (final label in course.departments) {
-            if (course.isMajorForSourceDepartment(label) &&
-                !course.offeringOrganizations.any(
-                  (o) => o.sourceLabel == label,
-                )) {
-              raw.add('${dataset.campus} $label');
-            }
-          }
-          for (final o in course.offeringOrganizations) {
-            if (o.department != null &&
-                o.college == null &&
-                o.group == null &&
-                course.isMajorForOrganization(o)) {
-              orphans.add('${dataset.campus} ${o.department}');
-            }
-          }
+          gaps.add(course, campus: dataset.campus);
         }
       }
       // These need a user decision: pre-2010 curriculum areas, a graduate
       // label, the first-year medical tree node, and transitional
       // affiliations whose official college differs by entering cohort.
-      expect(raw, {
+      expect(gaps.raw, {
         for (final campus in ['sinchon', 'international']) ...{
           for (final area in [
             '건강과스포츠',
@@ -59,7 +45,7 @@ void main() {
         'sinchon Study Abroad Course Graduate',
         'sinchon 공통 창업,현장실습',
       });
-      expect(orphans, isEmpty);
+      expect(gaps.orphans, isEmpty);
     },
   );
 }
