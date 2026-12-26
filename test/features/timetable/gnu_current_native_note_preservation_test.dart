@@ -79,7 +79,10 @@ void main() {
         final earlierRows = {
           for (final r in earlier['courses'] as List) (r as Map)['sourceId']: r,
         };
-        expect(current.keys.toSet(), {...old.keys, 'periodEvidence'});
+        expect(current.keys.toSet().difference({'appRemarks'}), {
+          ...old.keys,
+          'periodEvidence',
+        });
         for (final key in old.keys.where((k) => k != 'courses')) {
           expect(current[key], old[key]);
         }

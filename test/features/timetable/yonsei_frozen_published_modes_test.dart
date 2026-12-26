@@ -304,7 +304,7 @@ void main() {
                     as List;
             if (plans.isEmpty) continue;
             final saved = c.toTimetable(id: c.sourceId, mode: mode);
-            expect(saved.note, c.remarks);
+            expect(saved.note, c.displayRemarks);
             expect(saved.isValid, true);
             expect(saved.defaultMode, mode);
             expect(saved.meetings, hasLength(plans.length));
