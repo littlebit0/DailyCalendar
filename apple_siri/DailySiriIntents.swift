@@ -1,11 +1,9 @@
 import AppIntents
-import AVFoundation
 import CoreSpotlight
 import Foundation
 import FoundationModels
 import LocalAuthentication
 import SQLite3
-import Speech
 import SwiftUI
 #if os(iOS)
 import Flutter
@@ -70,12 +68,6 @@ struct DailySiriLmsVisibility: Equatable {
   }
 }
 // END LMS VISIBILITY POLICY
-
-/// A failure already recorded by `loggedSiriOperation` during an in-app
-/// Signal request.
-struct DailySignalExecutionFailed: Error {
-  let underlying: Error
-}
 
 struct DailySiriLogRecord: Codable, Sendable {
   let id: String
@@ -182,297 +174,40 @@ enum DailySiriLogStore {
   }
 }
 
-final class DailySignalVoiceBridge: NSObject {
-  static let channelName = "daily/signal_voice"
-
-  private let channel: FlutterMethodChannel
-  private let audioEngine = AVAudioEngine()
-  private let synthesizer = AVSpeechSynthesizer()
-  private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
-  private var recognitionTask: SFSpeechRecognitionTask?
-  private var silenceTimer: Timer?
-  private var maximumTimer: Timer?
-  private var pendingResult: FlutterResult?
-  private var activeRequestID: Int?
-  private var latestTranscript = ""
-  private var inputTapInstalled = false
-
-  init(binaryMessenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(
-      name: Self.channelName,
-      binaryMessenger: binaryMessenger
-    )
-    super.init()
-    channel.setMethodCallHandler { [weak self] call, result in
-      guard let self else {
-        result(FlutterError(code: "voice_unavailable", message: DailySiriText.voiceUnavailable, details: nil))
-        return
-      }
-      switch call.method {
-      case "startListening":
-        guard let arguments = call.arguments as? [String: Any],
-              let requestID = arguments["requestId"] as? Int else {
-          result(FlutterError(code: "invalid_request", message: "Missing voice request ID", details: nil))
-          return
-        }
-        self.requestPermissionsAndStart(requestID: requestID, result: result)
-      case "finishListening":
-        self.finishListening(requestID: (call.arguments as? [String: Any])?["requestId"] as? Int, cancelled: false)
-        result(nil)
-      case "cancelListening", "stopListening":
-        self.finishListening(requestID: (call.arguments as? [String: Any])?["requestId"] as? Int, cancelled: true)
-        result(nil)
-      case "runSignal":
-        guard let arguments = call.arguments as? [String: Any],
-              let command = arguments["command"] as? String,
-              !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-          result(FlutterError(code: "empty_command", message: DailySiriText.emptyCommand, details: nil))
-          return
-        }
-        let confirmed = arguments["confirmed"] as? Bool ?? false
-        self.runSignal(command: command, confirmed: confirmed, result: result)
-      case "speak":
-        guard let arguments = call.arguments as? [String: Any],
-              let message = arguments["message"] as? String else {
-          result(FlutterError(code: "empty_response", message: DailySiriText.emptyResponse, details: nil))
-          return
-        }
-        self.speak(message)
-        result(nil)
-      default:
-        result(FlutterMethodNotImplemented)
-      }
-    }
+// BEGIN SIRI CALENDAR
+/// Stored day keys, date arithmetic and spoken years are Gregorian, as in the
+/// app: with a Buddhist, Japanese or Minguo device calendar `Calendar.current`
+/// counts other years (#1495). Only dates that are shown or read aloud follow
+/// the device calendar.
+enum DailySiriCalendar {
+  static var gregorian: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = Calendar.current.timeZone
+    return calendar
   }
 
-  private func requestPermissionsAndStart(requestID: Int, result: @escaping FlutterResult) {
-    guard activeRequestID == nil else {
-      result(FlutterError(code: "already_listening", message: DailySiriText.alreadyListening, details: nil))
-      return
+  /// Dates between two moments, counted as dates. Where daylight saving starts
+  /// at midnight the day begins at 01:00, and counting elapsed time from there
+  /// loses a day (#1496).
+  static func days(from start: Date, to end: Date) -> Int {
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(secondsFromGMT: 0)!
+    let local = gregorian
+    func date(_ value: Date) -> Date {
+      utc.date(from: local.dateComponents([.year, .month, .day], from: value)) ?? value
     }
-    // Reserve ownership before either asynchronous permission request.
-    activeRequestID = requestID
-    pendingResult = result
-    latestTranscript = ""
-    SFSpeechRecognizer.requestAuthorization { [weak self] speechStatus in
-      DispatchQueue.main.async {
-        guard let self, self.activeRequestID == requestID else { return }
-        guard speechStatus == .authorized else {
-          self.complete(requestID: requestID, value: FlutterError(code: "speech_denied", message: DailySiriText.speechPermissionRequired, details: nil))
-          return
-        }
-        self.requestMicrophonePermission { [weak self] granted in
-          DispatchQueue.main.async {
-            guard let self, self.activeRequestID == requestID else { return }
-            guard granted else {
-              self.complete(requestID: requestID, value: FlutterError(code: "microphone_denied", message: DailySiriText.microphonePermissionRequired, details: nil))
-              return
-            }
-            self.startListening(requestID: requestID)
-          }
-        }
-      }
-    }
+    return utc.dateComponents([.day], from: date(start), to: date(end)).day ?? 0
   }
 
-  private func requestMicrophonePermission(_ completion: @escaping (Bool) -> Void) {
-    #if os(iOS)
-    if #available(iOS 17.0, *) {
-      AVAudioApplication.requestRecordPermission(completionHandler: completion)
-    } else {
-      AVAudioSession.sharedInstance().requestRecordPermission(completion)
-    }
-    #else
-    AVCaptureDevice.requestAccess(for: .audio, completionHandler: completion)
-    #endif
-  }
-
-  private func startListening(requestID: Int) {
-    guard activeRequestID == requestID else { return }
-    stopAudioSession()
-    synthesizer.stopSpeaking(at: .immediate)
-    guard let recognizer = SFSpeechRecognizer(locale: Locale.current), recognizer.isAvailable else {
-      complete(requestID: requestID, value: FlutterError(code: "recognizer_unavailable", message: DailySiriText.recognizerUnavailable, details: nil))
-      return
-    }
-
-    let request = SFSpeechAudioBufferRecognitionRequest()
-    request.shouldReportPartialResults = true
-    request.taskHint = .dictation
-    recognitionRequest = request
-    latestTranscript = ""
-
-    #if os(iOS)
-    do {
-      let session = AVAudioSession.sharedInstance()
-      try session.setCategory(
-        .record,
-        mode: .measurement,
-        options: [.duckOthers, .allowBluetooth]
-      )
-      try session.setActive(true, options: .notifyOthersOnDeactivation)
-    } catch {
-      finishListening(requestID: requestID, error: error)
-      return
-    }
-    #endif
-
-    let inputNode = audioEngine.inputNode
-    let format = inputNode.outputFormat(forBus: 0)
-    inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-      request.append(buffer)
-    }
-    inputTapInstalled = true
-
-    recognitionTask = recognizer.recognitionTask(with: request) { [weak self] recognitionResult, error in
-      DispatchQueue.main.async {
-        guard let self, self.activeRequestID == requestID else { return }
-        if let recognitionResult {
-          self.latestTranscript = recognitionResult.bestTranscription.formattedString
-          self.channel.invokeMethod("transcriptChanged", arguments: ["requestId": requestID, "transcript": self.latestTranscript])
-          self.scheduleSilenceFinish(requestID: requestID)
-          if recognitionResult.isFinal {
-            self.finishListening(requestID: requestID, cancelled: false)
-          }
-        } else if let error {
-          self.finishListening(requestID: requestID, error: error)
-        }
-      }
-    }
-
-    do {
-      audioEngine.prepare()
-      try audioEngine.start()
-      channel.invokeMethod("listeningStarted", arguments: ["requestId": requestID])
-      maximumTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
-        self?.finishListening(requestID: requestID, cancelled: false)
-      }
-    } catch {
-      finishListening(requestID: requestID, error: error)
-    }
-  }
-
-  private func scheduleSilenceFinish(requestID: Int) {
-    silenceTimer?.invalidate()
-    silenceTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: false) { [weak self] _ in
-      self?.finishListening(requestID: requestID, cancelled: false)
-    }
-  }
-
-  private func finishListening(requestID: Int?, cancelled: Bool) {
-    guard let requestID, activeRequestID == requestID else { return }
-    let transcript = latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-    if cancelled {
-      complete(requestID: requestID, value: FlutterError(code: "listening_cancelled", message: DailySiriText.listeningCancelled, details: nil))
-    } else if transcript.isEmpty {
-      complete(requestID: requestID, value: FlutterError(code: "no_speech", message: DailySiriText.noSpeech, details: nil))
-    } else {
-      complete(requestID: requestID, value: transcript)
-    }
-  }
-
-  private func finishListening(requestID: Int, error: Error) {
-    complete(requestID: requestID, value: FlutterError(code: "recognition_failed", message: error.localizedDescription, details: nil))
-  }
-
-  private func complete(requestID: Int, value: Any) {
-    guard activeRequestID == requestID else { return }
-    let result = pendingResult
-    // Invalidate before cancellation can deliver an old recognition callback.
-    activeRequestID = nil
-    pendingResult = nil
-    stopAudioSession()
-    result?(value)
-  }
-
-  private func stopAudioSession() {
-    silenceTimer?.invalidate()
-    maximumTimer?.invalidate()
-    silenceTimer = nil
-    maximumTimer = nil
-    if audioEngine.isRunning {
-      audioEngine.stop()
-    }
-    if inputTapInstalled {
-      audioEngine.inputNode.removeTap(onBus: 0)
-      inputTapInstalled = false
-    }
-    recognitionRequest?.endAudio()
-    recognitionTask?.cancel()
-    recognitionRequest = nil
-    recognitionTask = nil
-    #if os(iOS)
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    #endif
-  }
-
-  private func runSignal(
-    command: String,
-    confirmed: Bool,
-    result: @escaping FlutterResult
-  ) {
-    #if os(iOS)
-    guard #available(iOS 17.0, *) else {
-      result(FlutterError(code: "signal_unavailable", message: DailySiriText.signalUnavailable, details: nil))
-      return
-    }
-    #else
-    guard #available(macOS 14.0, *) else {
-      result(FlutterError(code: "signal_unavailable", message: DailySiriText.signalUnavailable, details: nil))
-      return
-    }
-    #endif
-    Task { @MainActor in
-      self.runAvailableSignal(command: command, confirmed: confirmed, result: result)
-    }
-  }
-
-  @available(iOS 17.0, macOS 14.0, *)
-  @MainActor
-  private func runAvailableSignal(
-    command: String,
-    confirmed: Bool,
-    result: @escaping FlutterResult
-  ) {
-    Task { @MainActor in
-      var intent = DailySignalCommandIntent()
-      intent.spokenCommand = command
-      intent.isBridgeExecution = true
-      intent.confirmedInApp = confirmed
-      do {
-        let message = try await intent.execute()
-        result(["message": message, "success": true])
-      } catch {
-        if let confirmation = error as? DailySignalConfirmationRequired {
-          result(FlutterError(code: "signal_confirmation_required", message: confirmation.message, details: nil))
-          return
-        }
-        if let localAuthenticationError = error as? LAError {
-          let cancelledCodes: Set<LAError.Code> = [
-            .appCancel, .systemCancel, .userCancel, .userFallback,
-          ]
-          let code = cancelledCodes.contains(localAuthenticationError.code)
-            ? "signal_auth_cancelled"
-            : "signal_auth_failed"
-          result(FlutterError(code: code, message: error.localizedDescription, details: nil))
-          return
-        }
-        if let failure = error as? DailySignalExecutionFailed {
-          result(FlutterError(code: "signal_execution_failed", message: failure.underlying.localizedDescription, details: nil))
-          return
-        }
-        result(FlutterError(code: "signal_needs_input", message: error.localizedDescription, details: nil))
-      }
-    }
-  }
-
-  private func speak(_ message: String) {
-    synthesizer.stopSpeaking(at: .immediate)
-    let utterance = AVSpeechUtterance(string: message)
-    utterance.voice = AVSpeechSynthesisVoice(language: Locale.preferredLanguages.first)
-    synthesizer.speak(utterance)
+  /// [date] moved by [days], keeping its time of day. The start of a day stays
+  /// the start of a day, whichever hour that is.
+  static func shift(_ date: Date, days: Int) -> Date {
+    let calendar = gregorian
+    let shifted = calendar.date(byAdding: .day, value: days, to: date) ?? date
+    return date == calendar.startOfDay(for: date) ? calendar.startOfDay(for: shifted) : shifted
   }
 }
+// END SIRI CALENDAR
 
 struct DailySpokenTemporalValues: Sendable {
   let startAt: Date
@@ -490,23 +225,23 @@ enum DailySpokenTemporalParser {
   /// True when the command names a calendar date that does not exist
   /// (for example 2월 30일 or 13월 1일), so callers can ask for a new date
   /// instead of falling back to another source.
-  static func containsInvalidExplicitDate(_ value: String?) -> Bool {
+  static func containsInvalidExplicitDate(_ value: String?, now: Date = Date()) -> Bool {
     guard let value else { return false }
-    if case .invalid = explicitDateRange(in: value, calendar: Calendar.current) {
+    if case .invalid = explicitDateRange(in: value, now: now, calendar: DailySiriCalendar.gregorian) {
       return true
     }
     return false
   }
 
-  static func parse(_ spoken: String?) -> DailySpokenTemporalValues? {
+  static func parse(_ spoken: String?, now: Date = Date()) -> DailySpokenTemporalValues? {
     guard let spoken else { return nil }
     // A length ("2시간", "30분 동안") is not a clock time: take it out before
     // reading clock times, so "3시부터 2시간" cannot end at 2 o'clock.
     let duration = spokenDuration(in: spoken)
     let value = duration?.remainder ?? spoken
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let explicitRange: (start: Date, end: Date?)?
-    switch explicitDateRange(in: value, calendar: calendar) {
+    switch explicitDateRange(in: value, now: now, calendar: calendar) {
     case .absent: explicitRange = nil
     case .invalid: return nil
     case let .valid(start, end): explicitRange = (start, end)
@@ -528,10 +263,12 @@ enum DailySpokenTemporalParser {
       baseDate = calendar.date(
         byAdding: .day,
         value: dayOffset,
-        to: calendar.startOfDay(for: Date())
+        to: calendar.startOfDay(for: now)
       )!
     }
-    let hasClockTime = firstMatch(#"(?:오전|오후)\s*\d{1,2}|\d{1,2}\s*시"#, in: value) != nil
+    let hasClockTime = firstMatch(
+      #"(?:오전|오후)\s*\d{1,2}|\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}|"# + namedTimePattern, in: value
+    ) != nil
     if (value.contains("종일") || explicitRange?.end != nil) && !hasClockTime {
       return DailySpokenTemporalValues(
         startAt: calendar.startOfDay(for: baseDate),
@@ -539,38 +276,23 @@ enum DailySpokenTemporalParser {
         allDay: true
       )
     }
-    let rangePattern = #"(?:(오전|오후)\s*)?(\d{1,2})(?:\s*시)?(?:\s*(\d{1,2})\s*분)?\s*(?:~|〜|–|—|-|부터)\s*(?:(오전|오후)\s*)?(\d{1,2})(?:\s*시)?(?:\s*(\d{1,2})\s*분)?"#
-    if let match = firstMatch(rangePattern, in: value),
-       let start = date(
-         on: baseDate,
-         period: group(1, match: match, source: value),
-         hour: group(2, match: match, source: value),
-         minute: group(3, match: match, source: value),
-         calendar: calendar
-       ),
-       var end = date(
-         on: baseDate,
-         period: group(4, match: match, source: value) ??
-           group(1, match: match, source: value),
-         hour: group(5, match: match, source: value),
-         minute: group(6, match: match, source: value),
-         calendar: calendar
-       ) {
-      if end <= start {
-        end = calendar.date(byAdding: .day, value: 1, to: end)!
-      }
+    // The hour's own word is optional in a range ("3~5시"), so a number that
+    // belongs to a date ("3시부터 1월 2일") must not be read as an hour.
+    let hour = #"(\d{1,2})(?:\s*시(?!간)"# + minutePattern + #"|:(\d{2}))?(?!\d|:|\s*[년월일])"#
+    let time = "(?:(?:" + periodPattern + #"\s*)?"# + hour + "|" + namedTimePattern + ")"
+    if let match = firstMatch(time + #"\s*(?:~|〜|–|—|-|부터)\s*"# + time, in: value),
+       let startTime = spokenTime(1, match: match, source: value),
+       let endTime = spokenTime(7, match: match, source: value),
+       let start = date(on: baseDate, time: startTime, calendar: calendar),
+       let end = endDate(endTime, on: baseDate, after: start, calendar: calendar) {
       return DailySpokenTemporalValues(startAt: start, endAt: end, allDay: false)
     }
 
-    let singlePattern = #"(?:(오전|오후)\s*)?(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?"#
+    let singleHour = #"(\d{1,2})(?:\s*시(?!간)"# + minutePattern + #"|:(\d{2}))"#
+    let singlePattern = "(?:(?:" + periodPattern + #"\s*)?"# + singleHour + "|" + namedTimePattern + ")"
     if let match = firstMatch(singlePattern, in: value),
-       let start = date(
-            on: baseDate,
-            period: group(1, match: match, source: value),
-            hour: group(2, match: match, source: value),
-            minute: group(3, match: match, source: value),
-            calendar: calendar
-          ) {
+       let time = spokenTime(1, match: match, source: value),
+       let start = date(on: baseDate, time: time, calendar: calendar) {
       return DailySpokenTemporalValues(
         startAt: start,
         endAt: duration.map { start.addingTimeInterval($0.seconds) },
@@ -586,12 +308,12 @@ enum DailySpokenTemporalParser {
     )
   }
 
-  /// "N시간", "N시간 M분" or "N분 동안/간" as a length, with the command text
+  /// "N시간", "N시간 M분", "N시간 반" or "N분 동안/간" as a length, with the command text
   /// left after removing it. "3시 30분 동안" keeps 30분 as part of the clock time.
   /// A length followed by 전/후/뒤 ("2시간 전에 알림") is an offset, not the
   /// event's length: it is skipped, and also removed so it is not read as 2시.
   private static func spokenDuration(in value: String) -> (seconds: TimeInterval, remainder: String)? {
-    let pattern = #"(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?(?:\s*(?:동안|간))?|(?<!시)(?<!시\s)(?<!\d)(\d{1,3})\s*분\s*(?:동안|간)"#
+    let pattern = #"(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분|\s*(반)(?=\s|$|동안|간))?(?:\s*(?:동안|간))?|(?<!시)(?<!시\s)(?<!\d)(\d{1,3})\s*분\s*(?:동안|간)"#
     guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
     var seconds: TimeInterval?
     var removed: [Range<String.Index>] = []
@@ -604,8 +326,9 @@ enum DailySpokenTemporalParser {
       }
       guard seconds == nil else { continue }
       let hours = group(1, match: match, source: value).flatMap(Int.init) ?? 0
-      let minutes = (group(2, match: match, source: value) ?? group(3, match: match, source: value))
-        .flatMap(Int.init) ?? 0
+      let minutes = group(3, match: match, source: value) != nil ? 30
+        : (group(2, match: match, source: value) ?? group(4, match: match, source: value))
+          .flatMap(Int.init) ?? 0
       guard hours * 60 + minutes > 0 else { continue }
       seconds = TimeInterval(hours * 3600 + minutes * 60)
       removed.append(range)
@@ -618,8 +341,21 @@ enum DailySpokenTemporalParser {
     return (seconds, remainder)
   }
 
+  /// A month and day said without a year. A date that passed a few days ago is
+  /// this year's; one more than three months back means the coming one, so
+  /// "1월 3일" in December is next January.
+  private static func assumedYear(month: Int, day: Int, now: Date, calendar: Calendar) -> Int {
+    let year = calendar.component(.year, from: now)
+    guard let thisYear = calendar.date(from: DateComponents(year: year, month: month, day: day)),
+          let oldest = calendar.date(byAdding: .month, value: -3, to: calendar.startOfDay(for: now)) else {
+      return year
+    }
+    return thisYear < oldest ? year + 1 : year
+  }
+
   private static func explicitDateRange(
     in value: String,
+    now: Date,
     calendar: Calendar
   ) -> ExplicitDate {
     let pattern = #"(?:(\d{2,4})년\s*)?(\d{1,2})월\s*(\d{1,2})일(?:\s*(?:부터|~|〜|–|—|-)\s*(?:(\d{2,4})년\s*)?(?:(\d{1,2})월\s*)?(\d{1,2})일)?"#
@@ -628,16 +364,25 @@ enum DailySpokenTemporalParser {
           let startDay = group(3, match: match, source: value).flatMap(Int.init) else {
       return .absent
     }
-    let nowYear = calendar.component(.year, from: Date())
-    let startYear = normalizedYear(group(1, match: match, source: value).flatMap(Int.init)) ?? nowYear
+    let startYear = normalizedYear(group(1, match: match, source: value).flatMap(Int.init))
+      ?? assumedYear(month: startMonth, day: startDay, now: now, calendar: calendar)
     guard let start = exactDate(year: startYear, month: startMonth, day: startDay, calendar: calendar) else {
       return .invalid
     }
     guard let endDay = group(6, match: match, source: value).flatMap(Int.init) else {
       return .valid(start: start, end: nil)
     }
-    let endYear = normalizedYear(group(4, match: match, source: value).flatMap(Int.init)) ?? startYear
-    let endMonth = group(5, match: match, source: value).flatMap(Int.init) ?? startMonth
+    let spokenEndYear = normalizedYear(group(4, match: match, source: value).flatMap(Int.init))
+    let spokenEndMonth = group(5, match: match, source: value).flatMap(Int.init)
+    var endYear = spokenEndYear ?? startYear
+    var endMonth = spokenEndMonth ?? startMonth
+    // An end without a year or month that would come before the start is in the
+    // next month ("1월 30일부터 2일") or year ("12월 30일부터 1월 2일").
+    if spokenEndMonth == nil, endDay < startDay { endMonth += 1 }
+    if endMonth == 13, spokenEndMonth == nil { endMonth = 1; endYear += 1 }
+    if spokenEndYear == nil, let month = spokenEndMonth, (month, endDay) < (startMonth, startDay) {
+      endYear += 1
+    }
     guard let inclusiveEnd = exactDate(year: endYear, month: endMonth, day: endDay, calendar: calendar) else {
       return .invalid
     }
@@ -697,31 +442,83 @@ enum DailySpokenTemporalParser {
     return String(source[swiftRange])
   }
 
-  private static func date(
-    on baseDate: Date,
-    period: String?,
-    hour: String?,
-    minute: String?,
-    calendar: Calendar
-  ) -> Date? {
-    guard var hour = hour.flatMap(Int.init), (0...23).contains(hour) else {
-      return nil
+  // Clock times follow the rules of the app's own sentence parser
+  // (rule_based_schedule_parser.dart). Groups of one time: 1 period, 2 hour,
+  // 3 minute, 4 half, 5 minute after a colon, 6 noon or midnight.
+  private static let periodPattern = "(오전|오후|새벽|아침|점심|낮|저녁|밤)"
+  /// "반" (half past) only as its own word, not the start of "반상회".
+  private static let minutePattern = #"(?:\s*(\d{1,2})\s*분|\s*(반)(?=\s|$|에|부터|까지|[,，~〜–—-]))?"#
+  private static let namedTimePattern =
+    #"(?:(?<![가-힣])|(?<=오늘|내일|모레|\d일))(정오|자정)(?=\s|$|에|부터|까지|[,，~〜–—-])"#
+
+  private struct SpokenTime {
+    let period: String?
+    let hour: Int
+    let minute: Int
+  }
+
+  private static func spokenTime(
+    _ first: Int, match: NSTextCheckingResult, source: String
+  ) -> SpokenTime? {
+    if let name = group(first + 5, match: match, source: source) {
+      return SpokenTime(period: name == "정오" ? "오후" : "밤", hour: 12, minute: 0)
     }
-    let minute = minute.flatMap(Int.init) ?? 0
-    guard (0...59).contains(minute) else { return nil }
-    if period == "오전" {
-      guard hour <= 12 else { return nil }
-      if hour == 12 { hour = 0 }
-    } else if period == "오후" {
-      guard hour <= 12 else { return nil }
-      if hour < 12 { hour += 12 }
-    }
-    return calendar.date(
-      bySettingHour: hour,
-      minute: minute,
-      second: 0,
-      of: baseDate
+    guard let hour = group(first + 1, match: match, source: source).flatMap(Int.init) else { return nil }
+    let minute = (group(first + 2, match: match, source: source) ?? group(first + 4, match: match, source: source))
+      .flatMap(Int.init)
+    let half = group(first + 3, match: match, source: source) != nil
+    return SpokenTime(
+      period: group(first, match: match, source: source), hour: hour, minute: minute ?? (half ? 30 : 0)
     )
+  }
+
+  /// The end of a range, always after [start]. Without its own 오전/오후 it is
+  /// the first such hour after the start: "오전 9시부터 6시" ends at 18:00 and
+  /// "오후 11시부터 1시" at 01:00 the next day.
+  private static func endDate(
+    _ time: SpokenTime, on baseDate: Date, after start: Date, calendar: Calendar
+  ) -> Date? {
+    let hours = time.period == nil && (1...12).contains(time.hour)
+      ? [time.hour % 12, time.hour % 12 + 12] : [time.hour]
+    for offset in 0...2 {
+      guard let day = calendar.date(byAdding: .day, value: offset, to: baseDate) else { return nil }
+      for hour in hours {
+        guard let end = date(
+          on: day, time: SpokenTime(period: time.period, hour: hour, minute: time.minute), calendar: calendar
+        ) else { return nil }
+        if end > start { return end }
+      }
+    }
+    return nil
+  }
+
+  private static func date(on baseDate: Date, time: SpokenTime, calendar: Calendar) -> Date? {
+    var hour = time.hour
+    guard (0...23).contains(hour), (0...59).contains(time.minute) else { return nil }
+    var day = baseDate
+    switch time.period {
+    case "오전", "새벽", "아침":
+      guard hour <= 12 || time.period != "오전" else { return nil }
+      if hour == 12 { hour = 0 }
+    case "오후", "저녁":
+      guard hour <= 12 || time.period != "오후" else { return nil }
+      if hour < 12 { hour += 12 }
+    case "낮", "점심":
+      // "점심 11시 반" is before noon.
+      if hour < 7 { hour += 12 }
+    case "밤":
+      if hour == 12 || hour < 6 {
+        // "밤 12시" is midnight at the end of that day, not noon.
+        hour %= 12
+        guard let next = calendar.date(byAdding: .day, value: 1, to: baseDate) else { return nil }
+        day = next
+      } else if hour < 12 {
+        hour += 12
+      }
+    default:
+      break
+    }
+    return calendar.date(bySettingHour: hour, minute: time.minute, second: 0, of: day)
   }
 }
 
@@ -828,47 +625,6 @@ private enum DailySiriText {
     return "\(title) · \(start.formatted(date: .abbreviated, time: .shortened)) · \(scope)"
   }
 
-  static var voiceUnavailable: String { localized(
-    "음성 서비스를 시작할 수 없습니다.", "Voice service could not be started.",
-    "音声サービスを開始できません。", "無法啟動語音服務。"
-  ) }
-  static var emptyCommand: String { localized(
-    "인식된 음성이 없습니다.", "No speech was recognized.",
-    "音声を認識できませんでした。", "未辨識到語音。"
-  ) }
-  static var emptyResponse: String { localized(
-    "읽을 응답이 없습니다.", "There is no response to read.",
-    "読み上げる応答がありません。", "沒有可朗讀的回覆。"
-  ) }
-  static var alreadyListening: String { localized(
-    "이미 음성을 듣고 있습니다.", "Daily is already listening.",
-    "すでに音声を聞き取っています。", "Daily 已在聆聽。"
-  ) }
-  static var speechPermissionRequired: String { localized(
-    "음성 인식 권한이 필요합니다.", "Speech recognition permission is required.",
-    "音声認識の権限が必要です。", "需要語音辨識權限。"
-  ) }
-  static var microphonePermissionRequired: String { localized(
-    "마이크 권한이 필요합니다.", "Microphone permission is required.",
-    "マイクの権限が必要です。", "需要麥克風權限。"
-  ) }
-  static var recognizerUnavailable: String { localized(
-    "현재 언어의 음성 인식을 사용할 수 없습니다.", "Speech recognition is unavailable for the current language.",
-    "現在の言語では音声認識を利用できません。", "目前語言無法使用語音辨識。"
-  ) }
-  static var listeningCancelled: String { localized(
-    "음성 듣기를 취소했습니다.", "Listening was cancelled.",
-    "音声入力をキャンセルしました。", "已取消語音聆聽。"
-  ) }
-  static var noSpeech: String { localized(
-    "음성을 인식하지 못했습니다. 다시 말씀해 주세요.", "I couldn't recognize the speech. Please try again.",
-    "音声を認識できませんでした。もう一度お話しください。", "無法辨識語音，請再說一次。"
-  ) }
-  static var signalUnavailable: String { localized(
-    "이 운영체제 버전에서는 Daily Signal을 사용할 수 없습니다.", "Daily Signal is unavailable on this operating system version.",
-    "このOSバージョンではDaily Signalを利用できません。", "此作業系統版本無法使用 Daily Signal。"
-  ) }
-
   static var databaseUnavailable: String {
     return switch language {
     case .korean: "Daily 캘린더 데이터를 사용할 수 없습니다. Daily를 한 번 연 후 다시 시도해 주세요."
@@ -907,6 +663,13 @@ private enum DailySiriText {
     case .traditionalChinese: "在 Daily 中找不到符合的行程。"
     }
   }
+
+  static var invalidReminder: String { localized(
+    "알림은 0분 전부터 2,147,483,647분 전까지로 정할 수 있어요. 저장하지 않았어요.",
+    "Set the reminder from 0 to 2,147,483,647 minutes before. Nothing was saved.",
+    "通知は0分前から2,147,483,647分前までで指定できます。保存していません。",
+    "提醒可設定為 0 到 2,147,483,647 分鐘前。尚未儲存。"
+  ) }
 
   static var occurrenceRequired: String { localized(
     "반복 일정입니다. 바꿀 회차를 선택하거나 범위를 '전체 반복'으로 지정해 주세요.",
@@ -1115,12 +878,15 @@ private enum DailySiriText {
     return formatter.string(from: date)
   }
 
-  static func added(_ title: String) -> String {
-    switch language {
-    case .korean: "Daily에 \(title) 일정을 추가했습니다."
-    case .english: "Added \(title) to Daily."
-    case .japanese: "Dailyに\(title)の予定を追加しました。"
-    case .traditionalChinese: "已將「\(title)」新增至 Daily。"
+  /// Says the saved date and time too: Siri does not ask before adding, so
+  /// this is where a misheard time can be noticed.
+  static func added(_ event: DailySiriEvent) -> String {
+    let value = spokenDetailedEvent(event)
+    return switch language {
+    case .korean: "Daily에 \(value) 일정을 추가했습니다."
+    case .english: "Added \(value) to Daily."
+    case .japanese: "Dailyに\(value)の予定を追加しました。"
+    case .traditionalChinese: "已將\(value)新增至 Daily。"
     }
   }
 
@@ -1131,6 +897,12 @@ private enum DailySiriText {
     case .japanese: "Dailyで\(title)の予定を変更しました。"
     case .traditionalChinese: "已在 Daily 中修改「\(title)」。"
     }
+  }
+
+  /// The event with its date, so that one of several with the same name can be
+  /// told apart before it is deleted.
+  static func deleteTarget(title: String, start: Date, allDay: Bool) -> String {
+    "\(title) · \(date(start, includeTime: !allDay))"
   }
 
   static func deleteConfirmation(_ title: String) -> String {
@@ -1544,10 +1316,6 @@ enum DailySiriEventChangeSignal {
       forSecurityApplicationGroupIdentifier: appGroup
     ))?.appendingPathComponent(fileName)
   }
-}
-
-private struct DailySignalConfirmationRequired: Error {
-  var message: String = DailySiriText.commandConfirmation
 }
 
 @available(iOS 16.0, macOS 13.0, *)
@@ -2365,6 +2133,7 @@ private enum DailySiriError: Error, CustomLocalizedStringResourceConvertible {
   case ambiguousEvent
   case occurrenceRequired
   case invalidTime
+  case invalidReminder
   case lmsOriginalReadOnly
   case updateRequired
 
@@ -2380,6 +2149,8 @@ private enum DailySiriError: Error, CustomLocalizedStringResourceConvertible {
       LocalizedStringResource(stringLiteral: DailySiriText.occurrenceRequired)
     case .invalidTime:
       LocalizedStringResource(stringLiteral: DailySiriText.invalidTime)
+    case .invalidReminder:
+      LocalizedStringResource(stringLiteral: DailySiriText.invalidReminder)
     case .lmsOriginalReadOnly:
       LocalizedStringResource(stringLiteral: DailySiriText.lmsOriginalReadOnly)
     case .updateRequired:
@@ -2437,6 +2208,14 @@ private enum DailySiriDatabase {
     }
   }
 
+  /// The stored end of an all-day event whose last day is the date a person
+  /// picked: that day is included, as in the app's editor, so the exclusive end
+  /// is the next midnight (#1343). A spoken or generated end already is one.
+  static func allDayEnd(including lastDay: Date) -> Date {
+    let calendar = DailySiriCalendar.gregorian
+    return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: lastDay))!
+  }
+
   static func add(
     title: String,
     startAt: Date,
@@ -2453,6 +2232,7 @@ private enum DailySiriDatabase {
     allDayAlarmMinutes: Int = 540
   ) throws -> DailySiriEvent {
     try requireNoUpdate()
+    try requireValidReminder(reminderMinutesBefore)
     guard endAt > startAt else { throw DailySiriError.invalidTime }
     let id = UUID().uuidString
     let now = Int64(Date().timeIntervalSince1970)
@@ -2486,7 +2266,7 @@ private enum DailySiriDatabase {
       bind(category.id, to: 10, in: statement)
       sqlite3_bind_int64(statement, 11, category.colorValue)
       if let reminderMinutesBefore {
-        sqlite3_bind_int(statement, 12, Int32(reminderMinutesBefore))
+        sqlite3_bind_int64(statement, 12, Int64(reminderMinutesBefore))
         bind("[\(reminderMinutesBefore)]", to: 13, in: statement)
       } else {
         sqlite3_bind_null(statement, 12)
@@ -2560,13 +2340,22 @@ private enum DailySiriDatabase {
       .sorted { $0.startAt < $1.startAt }
   }
 
+  /// The first of the person's own events that starts after [date]. One already
+  /// running and public holidays are not "next" (#1342).
   static func nextEvent(after date: Date) throws -> DailySiriEvent? {
-    let horizon = Calendar.current.date(byAdding: .year, value: 10, to: date)!
-    return try events(from: date, to: horizon).first
+    let calendar = DailySiriCalendar.gregorian
+    // Widening windows, so a daily series is not expanded over ten years.
+    for days in [1, 31, 366, 3660] {
+      guard let end = calendar.date(byAdding: .day, value: days, to: date) else { break }
+      if let next = try storedEvents(from: date, to: end).first(where: { $0.startAt > date }) {
+        return next
+      }
+    }
+    return nil
   }
 
   static func search(_ queryText: String) throws -> [DailySiriEvent] {
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let now = Date()
     let holidayStart = calendar.date(byAdding: .year, value: -1, to: now) ?? now
     let holidayEnd = calendar.date(byAdding: .year, value: 10, to: now) ?? now
@@ -2575,18 +2364,45 @@ private enum DailySiriDatabase {
       from: holidayStart,
       to: holidayEnd
     )
-    return Array((try searchEditable(queryText) + holidays)
-      .sorted { $0.startAt < $1.startAt }
-      .prefix(10))
+    return Array(nearestFirst(try allMatches(queryText, now: now) + holidays, now: now).prefix(10))
   }
 
-  static func searchEditable(_ queryText: String) throws -> [DailySiriEvent] {
+  static func searchEditable(_ queryText: String, now: Date = Date()) throws -> [DailySiriEvent] {
+    Array(try allMatches(queryText, now: now).prefix(10))
+  }
+
+  /// The one event a spoken name stands for, or nil when the person has to
+  /// choose. Looks at every match, not only the ten a list shows (#1476).
+  static func uniqueMatch(_ reference: String, now: Date = Date()) throws -> DailySiriEvent? {
+    let matches = try allMatches(reference, now: now)
+    let exact = matches.filter {
+      $0.title.compare(reference, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+    if !exact.isEmpty { return exact.count == 1 ? exact[0] : nil }
+    return matches.count == 1 ? matches[0] : nil
+  }
+
+  /// Every event matching the text. A series is its next occurrence, so that
+  /// the date shown is the one "this occurrence only" changes (#927).
+  private static func allMatches(_ queryText: String, now: Date) throws -> [DailySiriEvent] {
     let pattern = "%\(queryText)%"
-    return try query(
+    let today = DailySiriCalendar.gregorian.startOfDay(for: now)
+    let matches = try query(
       whereClause: "deleted_at IS NULL AND (title LIKE ? OR memo LIKE ? OR location LIKE ?)",
-      bindings: [.text(pattern), .text(pattern), .text(pattern)],
-      limit: 10
-    )
+      bindings: [.text(pattern), .text(pattern), .text(pattern)]
+    ).map { nearestOccurrence(of: $0, on: today) }
+    return nearestFirst(matches, now: now)
+  }
+
+  /// Today's and coming events by date, then past ones from the most recent.
+  private static func nearestFirst(_ events: [DailySiriEvent], now: Date) -> [DailySiriEvent] {
+    let today = DailySiriCalendar.gregorian.startOfDay(for: now)
+    func isPast(_ event: DailySiriEvent) -> Bool { event.startAt < today && event.endAt <= today }
+    return events.sorted { left, right in
+      if isPast(left) != isPast(right) { return !isPast(left) }
+      if left.startAt != right.startAt { return (left.startAt < right.startAt) != isPast(left) }
+      return left.title < right.title
+    }
   }
 
   static func events(withIDs identifiers: [String], database: OpaquePointer? = nil) throws -> [DailySiriEvent] {
@@ -2608,10 +2424,18 @@ private enum DailySiriDatabase {
     }
   }
 
-  static func suggestedEvents() throws -> [DailySiriEvent] {
-    let start = Calendar.current.date(byAdding: .month, value: -1, to: Date()) ?? Date()
-    let end = Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date()
-    return Array(try storedEvents(from: start, to: end).prefix(50))
+  /// Events from today on. Each series gives a few occurrences, so a daily one
+  /// cannot fill the list by itself.
+  static func suggestedEvents(now: Date = Date()) throws -> [DailySiriEvent] {
+    let calendar = DailySiriCalendar.gregorian
+    let start = calendar.startOfDay(for: now)
+    let end = calendar.date(byAdding: .year, value: 1, to: start) ?? start
+    var shown: [String: Int] = [:]
+    return Array(try storedEvents(from: start, to: end).filter { event in
+      let sourceID = DailySiriOccurrenceIdentity.parse(event.id)?.sourceID ?? event.id
+      shown[sourceID, default: 0] += 1
+      return shown[sourceID]! <= 3
+    }.prefix(50))
   }
 
   static func indexableEvents() throws -> [DailySiriEvent] {
@@ -2623,6 +2447,12 @@ private enum DailySiriDatabase {
 
   private static func requireNoUpdate() throws {
     guard !DailySiriUpdateRequirement.isActive else { throw DailySiriError.updateRequired }
+  }
+
+  /// A negative time would be dropped by the app and never ring (#1558).
+  private static func requireValidReminder(_ minutes: Int?) throws {
+    guard let minutes else { return }
+    guard (0...Int(Int32.max)).contains(minutes) else { throw DailySiriError.invalidReminder }
   }
 
   static func requireEditable(id: String) throws {
@@ -2647,12 +2477,39 @@ private enum DailySiriDatabase {
     }
   }
 
-  static func ddayEvents() throws -> [DailySiriEvent] {
-    try query(
-      whereClause: "deleted_at IS NULL AND show_dday = 1",
-      bindings: [],
-      limit: 10
-    )
+  /// The occurrence a repeating event stands for on [day]: the next one that
+  /// starts that day or later, or the last one of a series that already ended.
+  /// Same rule as `ddayTarget` in calendar_widget_service.dart.
+  private static func nearestOccurrence(of event: DailySiriEvent, on day: Date) -> DailySiriEvent {
+    guard event.recurrenceFrequency != "none" else { return event }
+    let calendar = DailySiriCalendar.gregorian
+    // Widening windows; the last one spans eight repeats of the longest period
+    // (a 29 February yearly rule needs up to eight years per interval).
+    for days in [1, 31, 366, 366 * 8 * max(event.recurrenceInterval, 1)] {
+      guard let end = calendar.date(byAdding: .day, value: days, to: day) else { break }
+      if let next = occurrences(of: event, from: day, to: end)
+        .first(where: { calendar.startOfDay(for: $0.startAt) >= day }) {
+        return next
+      }
+    }
+    return occurrences(of: event, from: event.startAt.addingTimeInterval(-1), to: day).last ?? event
+  }
+
+  /// D-days nearest to today first, as the widgets show them (#1475).
+  static func ddayEvents(now: Date = Date()) throws -> [DailySiriEvent] {
+    let calendar = DailySiriCalendar.gregorian
+    let today = calendar.startOfDay(for: now)
+    func distance(_ event: DailySiriEvent) -> Int {
+      abs(DailySiriCalendar.days(from: today, to: event.startAt))
+    }
+    let targets = try query(whereClause: "deleted_at IS NULL AND show_dday = 1", bindings: [])
+      .map { nearestOccurrence(of: $0, on: today) }
+      .map { (event: $0, distance: distance($0)) }
+      .sorted { left, right in
+        left.distance != right.distance
+          ? left.distance < right.distance : left.event.startAt < right.event.startAt
+      }
+    return targets.prefix(10).map(\.event)
   }
 
   static func update(
@@ -2747,6 +2604,7 @@ private enum DailySiriDatabase {
   ) throws -> DailySiriEvent {
     try requireNoUpdate()
     guard !event.isLms else { throw DailySiriError.lmsOriginalReadOnly }
+    try requireValidReminder(reminderMinutesBefore)
     let sourceID = DailySiriOccurrenceIdentity.parse(event.id)?.sourceID ?? event.id
     let base: DailySiriEvent
     if entireSeries {
@@ -2759,18 +2617,21 @@ private enum DailySiriDatabase {
     // "Entire series" keeps the series start. Only the day difference between
     // the chosen occurrence and the new start moves it, with the new time, as
     // the app's all-occurrences edit does (#930).
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     var dayShift = 0
     let updatedStart: Date
     if entireSeries, let newStartAt {
-      dayShift = calendar.dateComponents(
-        [.day], from: calendar.startOfDay(for: event.startAt), to: calendar.startOfDay(for: newStartAt)
-      ).day ?? 0
-      let day = calendar.date(byAdding: .day, value: dayShift, to: calendar.startOfDay(for: base.startAt)) ?? base.startAt
-      let time = calendar.dateComponents([.hour, .minute, .second], from: newStartAt)
-      updatedStart = calendar.date(
-        bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: day
-      ) ?? newStartAt
+      dayShift = DailySiriCalendar.days(from: event.startAt, to: newStartAt)
+      let day = DailySiriCalendar.shift(calendar.startOfDay(for: base.startAt), days: dayShift)
+      if newAllDay ?? event.allDay, newStartAt == calendar.startOfDay(for: newStartAt) {
+        // That day may begin at 01:00 (#1496); the series start has its own midnight.
+        updatedStart = day
+      } else {
+        let time = calendar.dateComponents([.hour, .minute, .second], from: newStartAt)
+        updatedStart = calendar.date(
+          bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: day
+        ) ?? newStartAt
+      }
     } else {
       updatedStart = newStartAt ?? base.startAt
     }
@@ -2791,16 +2652,11 @@ private enum DailySiriDatabase {
     // and a time of day on either side must not shorten the span. The days
     // are counted between dates, as the app's all-day bounds are.
     func keptEnd(lengthFrom from: Date, to: Date) -> Date {
-      guard newAllDay ?? event.allDay,
-            let days = calendar.dateComponents(
-              [.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)
-            ).day,
-            let end = calendar.date(
-              byAdding: .day, value: max(days, 1), to: calendar.startOfDay(for: updatedStart)
-            ) else {
+      guard newAllDay ?? event.allDay else {
         return updatedStart.addingTimeInterval(to.timeIntervalSince(from))
       }
-      return end
+      let days = DailySiriCalendar.days(from: from, to: to)
+      return DailySiriCalendar.shift(calendar.startOfDay(for: updatedStart), days: max(days, 1))
     }
     let updatedEnd: Date
     if let newEndAt, entireSeries, let newStartAt {
@@ -2868,7 +2724,8 @@ private enum DailySiriDatabase {
       bind(location: newURL ?? event.url, to: 9, in: statement)
       bind(location: newWeather ?? event.weather, to: 10, in: statement)
       if let first = resolvedReminders.first {
-        sqlite3_bind_int(statement, 11, Int32(first))
+        // The app accepts longer times than a shortcut does; keep a stored one.
+        sqlite3_bind_int64(statement, 11, Int64(first))
       } else {
         sqlite3_bind_null(statement, 11)
       }
@@ -2936,7 +2793,7 @@ private enum DailySiriDatabase {
   private static func movedSeriesLimits(
     _ source: DailySiriEvent, days: Int
   ) -> (until: Date?, exclusions: Set<String>) {
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let shiftedUntil = source.recurrenceUntil.map { calendar.date(byAdding: .day, value: days, to: $0) ?? $0 }
     let shiftedExclusions = Set(source.recurrenceExcludedDates.map { shiftedDayKey($0, days: days) })
     let unit: Calendar.Component = source.recurrenceFrequency == "monthly" ? .month : .year
@@ -2970,7 +2827,7 @@ private enum DailySiriDatabase {
       period == 0 ? newStart : nextOccurrence(index: period, event: moved, calendar: calendar) ?? newStart
     }
     func dayDistance(_ from: Date, _ to: Date) -> Int {
-      abs(calendar.dateComponents([.day], from: from, to: to).day ?? 0)
+      abs(DailySiriCalendar.days(from: from, to: to))
     }
     // The occurrences before the move, whole periods at a time.
     let unlimited = series(
@@ -3005,12 +2862,12 @@ private enum DailySiriDatabase {
   private static func day(fromKey key: String) -> Date? {
     let parts = key.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return nil }
-    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    return DailySiriCalendar.gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
 
   private static func shiftedDayKey(_ key: String, days: Int) -> String {
     guard let date = day(fromKey: key),
-          let shifted = Calendar.current.date(byAdding: .day, value: days, to: date) else { return key }
+          let shifted = DailySiriCalendar.gregorian.date(byAdding: .day, value: days, to: date) else { return key }
     return dayKey(shifted)
   }
 
@@ -3392,13 +3249,8 @@ private enum DailySiriDatabase {
     guard event.recurrenceFrequency != "none" else {
       return event.startAt < rangeEnd && event.endAt > rangeStart ? [event] : []
     }
-    let calendar = Calendar.current
+    let calendar = DailySiriCalendar.gregorian
     let duration = event.endAt.timeIntervalSince(event.startAt)
-    let allDaySpan = event.allDay
-      ? calendar.dateComponents(
-          [.day], from: calendar.startOfDay(for: event.startAt), to: calendar.startOfDay(for: event.endAt)
-        ).day
-      : nil
     var start = event.startAt
     var occurrenceIndex = 0
     var result: [DailySiriEvent] = []
@@ -3411,9 +3263,9 @@ private enum DailySiriDatabase {
       if let until = event.recurrenceUntil, calendar.startOfDay(for: start) > calendar.startOfDay(for: until) { break }
       // An all-day occurrence keeps its calendar days, as the app does: a day of
       // 23 or 25 hours (daylight saving) is still one day (#1349).
-      let occurrenceEnd = allDaySpan.flatMap {
-        calendar.date(byAdding: .day, value: $0, to: start)
-      } ?? start.addingTimeInterval(duration)
+      let occurrenceEnd = event.allDay
+        ? DailySiriCalendar.shift(event.endAt, days: DailySiriCalendar.days(from: event.startAt, to: start))
+        : start.addingTimeInterval(duration)
       if occurrenceEnd > rangeStart &&
           !event.recurrenceExcludedDates.contains(dayKey(start)) {
         result.append(
@@ -3662,7 +3514,7 @@ private enum DailySiriDatabase {
   }
 
   private static func dayKey(_ date: Date) -> String {
-    let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    let parts = DailySiriCalendar.gregorian.dateComponents([.year, .month, .day], from: date)
     return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
   }
 }
@@ -4005,7 +3857,10 @@ struct AddDailyEventIntent: AppIntent {
   }
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
-    let calendar = Calendar.current
+    guard !eventTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw $eventTitle.requestValue(IntentDialog(stringLiteral: DailySiriText.addTitleRequest))
+    }
+    let calendar = DailySiriCalendar.gregorian
     let start = allDay ? calendar.startOfDay(for: startAt) : startAt
     if !allDay && endAt == nil {
       throw $endAt.requestValue(IntentDialog(stringLiteral: DailySiriText.endRequest))
@@ -4013,12 +3868,12 @@ struct AddDailyEventIntent: AppIntent {
     guard let resolvedCategory = DailySiriPreferences.category(matching: category) else {
       throw $category.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
     }
-    let fallbackEnd = calendar.date(byAdding: .day, value: 1, to: start)!
+    let resolvedEnd = allDay ? DailySiriDatabase.allDayEnd(including: endAt ?? start) : endAt!
     let event = try loggedSiriOperation(action: "add", summary: eventTitle) {
       try DailySiriDatabase.add(
         title: eventTitle,
         startAt: start,
-        endAt: endAt ?? fallbackEnd,
+        endAt: resolvedEnd,
         allDay: allDay,
         category: resolvedCategory,
         location: location,
@@ -4038,7 +3893,7 @@ struct AddDailyEventIntent: AppIntent {
       success: true,
       details: siriEventDetails(event)
     )
-    return .result(dialog: IntentDialog(stringLiteral: DailySiriText.added(event.title)))
+    return .result(dialog: IntentDialog(stringLiteral: DailySiriText.added(event)))
   }
 }
 
@@ -4048,8 +3903,8 @@ struct GetTodayDailyEventsIntent: AppIntent {
   static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
-    let start = Calendar.current.startOfDay(for: Date())
-    let response = try await eventDialog(action: "today", label: DailySiriText.todayLabel(), from: start, to: Calendar.current.date(byAdding: .day, value: 1, to: start)!)
+    let start = DailySiriCalendar.gregorian.startOfDay(for: Date())
+    let response = try await eventDialog(action: "today", label: DailySiriText.todayLabel(), from: start, to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!)
     return .result(dialog: response.dialog, view: DailySiriSnippetView(message: response.message))
   }
 }
@@ -4060,9 +3915,9 @@ struct GetTomorrowDailyEventsIntent: AppIntent {
   static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
-    let today = Calendar.current.startOfDay(for: Date())
-    let start = Calendar.current.date(byAdding: .day, value: 1, to: today)!
-    let response = try await eventDialog(action: "tomorrow", label: DailySiriText.tomorrowLabel(), from: start, to: Calendar.current.date(byAdding: .day, value: 1, to: start)!)
+    let today = DailySiriCalendar.gregorian.startOfDay(for: Date())
+    let start = DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: today)!
+    let response = try await eventDialog(action: "tomorrow", label: DailySiriText.tomorrowLabel(), from: start, to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!)
     return .result(dialog: response.dialog, view: DailySiriSnippetView(message: response.message))
   }
 }
@@ -4074,8 +3929,8 @@ struct GetDailyEventsOnDateIntent: AppIntent {
   @Parameter(title: "Date") var date: Date
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
-    let start = Calendar.current.startOfDay(for: date)
-    let response = try await eventDialog(action: "date", label: DailySiriText.date(date, includeTime: false), from: start, to: Calendar.current.date(byAdding: .day, value: 1, to: start)!)
+    let start = DailySiriCalendar.gregorian.startOfDay(for: date)
+    let response = try await eventDialog(action: "date", label: DailySiriText.date(date, includeTime: false), from: start, to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!)
     return .result(dialog: response.dialog, view: DailySiriSnippetView(message: response.message))
   }
 }
@@ -4159,7 +4014,8 @@ struct UpdateDailyEventIntent: AppIntent {
           let resolvedCategory = DailySiriPreferences.category(matching: newCategory) else {
       throw $newCategory.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
     }
-    let resolvedEnd = newEndAt ?? Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: newStartAt))!
+    let resolvedStart = newAllDay ? DailySiriCalendar.gregorian.startOfDay(for: newStartAt) : newStartAt
+    let resolvedEnd = newAllDay ? DailySiriDatabase.allDayEnd(including: newEndAt ?? newStartAt) : newEndAt!
     if let scope {
       try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: scope + " · " + DailySiriText.commandConfirmation)))
     }
@@ -4167,7 +4023,7 @@ struct UpdateDailyEventIntent: AppIntent {
       try DailySiriDatabase.update(
         id: event.id,
         newTitle: newTitle,
-        newStartAt: newStartAt,
+        newStartAt: resolvedStart,
         newEndAt: resolvedEnd,
         newAllDay: newAllDay,
         newCategory: resolvedCategory,
@@ -4204,7 +4060,9 @@ struct DeleteDailyEventIntent: AppIntent {
     let scope = try DailySiriDatabase.mutationScopeLabel(id: event.id, entireSeries: repeatScope == .entireSeries)
     do {
       try await requestConfirmation(result: .result(
-        dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(scope ?? event.title))
+        dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(
+          scope ?? DailySiriText.deleteTarget(title: event.title, start: event.startAt, allDay: event.allDay)
+        ))
       ))
     } catch {
       DailySiriLogStore.append(
@@ -4291,11 +4149,6 @@ struct DailySignalCommandIntent: AppIntent {
   @Parameter(title: "New all-day") var newAllDay: Bool?
   @Parameter(title: "New category") var newCategory: String?
 
-  // These values are set only by Daily's in-app bridge and are intentionally
-  // scoped to this intent value so concurrent Siri requests cannot share state.
-  var isBridgeExecution = false
-  var confirmedInApp = false
-
   static var parameterSummary: some ParameterSummary {
     Summary("Run \(\.$spokenCommand) in Daily")
   }
@@ -4309,9 +4162,8 @@ struct DailySignalCommandIntent: AppIntent {
     )
   }
 
-  /// Returns this request's live answer. The in-app bridge uses it directly
-  /// because the shared action history is redacted for LMS reads and may hold
-  /// records from concurrent Siri requests.
+  /// Returns this request's live answer. The shared action history is redacted
+  /// for LMS reads and may hold records from concurrent Siri requests.
   @MainActor
   func execute() async throws -> String {
     let ruleBasedAction = classify(spokenCommand)
@@ -4339,45 +4191,45 @@ struct DailySignalCommandIntent: AppIntent {
 
     switch resolvedAction {
     case .yesterday:
-      let today = Calendar.current.startOfDay(for: Date())
-      let start = Calendar.current.date(byAdding: .day, value: -1, to: today)!
-      let response = try await executing { try await eventDialog(
+      let today = DailySiriCalendar.gregorian.startOfDay(for: Date())
+      let start = DailySiriCalendar.gregorian.date(byAdding: .day, value: -1, to: today)!
+      let response = try await eventDialog(
         action: "signal-yesterday",
         label: DailySiriText.yesterdayLabel(),
         from: start,
         to: today
-      ) }
+      )
       return response.message
     case .today:
-      let start = Calendar.current.startOfDay(for: Date())
-      let response = try await executing { try await eventDialog(
+      let start = DailySiriCalendar.gregorian.startOfDay(for: Date())
+      let response = try await eventDialog(
         action: "signal-today",
         label: DailySiriText.todayLabel(),
         from: start,
-        to: Calendar.current.date(byAdding: .day, value: 1, to: start)!
-      ) }
+        to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
+      )
       return response.message
     case .tomorrow:
-      let today = Calendar.current.startOfDay(for: Date())
-      let start = Calendar.current.date(byAdding: .day, value: 1, to: today)!
-      let response = try await executing { try await eventDialog(
+      let today = DailySiriCalendar.gregorian.startOfDay(for: Date())
+      let start = DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: today)!
+      let response = try await eventDialog(
         action: "signal-tomorrow",
         label: DailySiriText.tomorrowLabel(),
         from: start,
-        to: Calendar.current.date(byAdding: .day, value: 1, to: start)!
-      ) }
+        to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
+      )
       return response.message
     case .date:
       guard let date = date ?? generatedUnderstanding?.startAt else {
         throw $date.requestValue(IntentDialog(stringLiteral: DailySiriText.dateRequest))
       }
-      let start = Calendar.current.startOfDay(for: date)
-      let response = try await executing { try await eventDialog(
+      let start = DailySiriCalendar.gregorian.startOfDay(for: date)
+      let response = try await eventDialog(
         action: "signal-date",
         label: DailySiriText.date(date, includeTime: false),
         from: start,
-        to: Calendar.current.date(byAdding: .day, value: 1, to: start)!
-      ) }
+        to: DailySiriCalendar.gregorian.date(byAdding: .day, value: 1, to: start)!
+      )
       return response.message
     case .next:
       let nextEvent = try loggedOperation(action: "signal-next", summary: "Next event") {
@@ -4444,9 +4296,10 @@ struct DailySignalCommandIntent: AppIntent {
             let resolvedCategory = DailySiriPreferences.category(matching: categoryName) else {
         throw $category.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
       }
-      let calendar = Calendar.current
+      let calendar = DailySiriCalendar.gregorian
       let start = isAllDay ? calendar.startOfDay(for: startAt) : startAt
-      let suppliedEnd = endAt ?? spokenTemporal?.endAt ?? generatedUnderstanding?.endAt
+      let suppliedEnd = endAt.map { isAllDay ? DailySiriDatabase.allDayEnd(including: $0) : $0 } ??
+        spokenTemporal?.endAt ?? generatedUnderstanding?.endAt
       if !isAllDay && suppliedEnd == nil {
         throw $endAt.requestValue(IntentDialog(stringLiteral: DailySiriText.endRequest))
       }
@@ -4454,9 +4307,6 @@ struct DailySignalCommandIntent: AppIntent {
       let resolvedReminder = reminderMinutesBefore ??
         generatedUnderstanding?.reminderMinutesBefore ??
         (generatedUnderstanding?.reminderRequested == true ? 60 : nil)
-      if isBridgeExecution && !confirmedInApp {
-        throw DailySignalConfirmationRequired()
-      }
       let addedEvent = try loggedOperation(action: "signal-add", summary: eventTitle) {
         try DailySiriDatabase.add(
           title: eventTitle,
@@ -4480,7 +4330,7 @@ struct DailySignalCommandIntent: AppIntent {
         success: true,
         details: siriEventDetails(addedEvent)
       )
-      let message = DailySiriText.added(addedEvent.title)
+      let message = DailySiriText.added(addedEvent)
       return message
     case .update:
       guard let event = event ?? resolvedEvent(from: generatedUnderstanding?.eventReference) else {
@@ -4504,7 +4354,9 @@ struct DailySignalCommandIntent: AppIntent {
           generatedUnderstanding?.newAllDay else {
         throw $newAllDay.requestValue(IntentDialog(stringLiteral: DailySiriText.allDayRequest))
       }
-      let suppliedNewEnd = newEndAt ??
+      let suppliedNewEnd = newEndAt.map {
+        resolvedNewAllDay ? DailySiriDatabase.allDayEnd(including: $0) : $0
+      } ??
         spokenTemporal?.endAt ??
         generatedUnderstanding?.newEndAt
       if !resolvedNewAllDay && suppliedNewEnd == nil {
@@ -4514,15 +4366,8 @@ struct DailySignalCommandIntent: AppIntent {
             let resolvedNewCategory = DailySiriPreferences.category(matching: categoryName) else {
         throw $newCategory.requestValue(IntentDialog(stringLiteral: DailySiriText.categoryRequest))
       }
-      let resolvedNewEnd = suppliedNewEnd ?? Calendar.current.date(
-        byAdding: .day,
-        value: 1,
-        to: Calendar.current.startOfDay(for: resolvedNewStartAt)
-      )!
-      if isBridgeExecution && !confirmedInApp {
-        throw DailySignalConfirmationRequired(message: scopeLabel.map { $0 + " · " + DailySiriText.commandConfirmation } ?? DailySiriText.commandConfirmation)
-      }
-      if !isBridgeExecution, let scopeLabel {
+      let resolvedNewEnd = suppliedNewEnd ?? DailySiriDatabase.allDayEnd(including: resolvedNewStartAt)
+      if let scopeLabel {
         try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: scopeLabel + " · " + DailySiriText.commandConfirmation)))
       }
       try await authenticateMutation(DailySiriText.updateAuthentication)
@@ -4530,7 +4375,8 @@ struct DailySignalCommandIntent: AppIntent {
         try DailySiriDatabase.update(
           id: event.id,
           newTitle: resolvedNewTitle,
-          newStartAt: resolvedNewStartAt,
+          newStartAt: resolvedNewAllDay
+            ? DailySiriCalendar.gregorian.startOfDay(for: resolvedNewStartAt) : resolvedNewStartAt,
           newEndAt: resolvedNewEnd,
           newAllDay: resolvedNewAllDay,
           newCategory: resolvedNewCategory,
@@ -4559,19 +4405,16 @@ struct DailySignalCommandIntent: AppIntent {
       }
       try DailySiriDatabase.requireEditable(id: event.id)
       let scopeLabel = try DailySiriDatabase.mutationScopeLabel(id: event.id, entireSeries: repeatScope == .entireSeries)
+      let deleteTarget = scopeLabel ??
+        DailySiriText.deleteTarget(title: event.title, start: event.startAt, allDay: event.allDay)
       try await authenticateMutation(DailySiriText.deleteAuthentication)
-      if isBridgeExecution && !confirmedInApp {
-        throw DailySignalConfirmationRequired(message: DailySiriText.deleteConfirmation(scopeLabel ?? event.title))
-      }
-      if !confirmedInApp {
-        do {
-          try await requestConfirmation(result: .result(
-            dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(scopeLabel ?? event.title))
-          ))
-        } catch {
-          DailySiriLogStore.append(action: "signal-delete", summary: event.title, result: "cancelled", success: false)
-          throw error
-        }
+      do {
+        try await requestConfirmation(result: .result(
+          dialog: IntentDialog(stringLiteral: DailySiriText.deleteConfirmation(deleteTarget))
+        ))
+      } catch {
+        DailySiriLogStore.append(action: "signal-delete", summary: event.title, result: "cancelled", success: false)
+        throw error
       }
       let deletedEvent = try loggedOperation(action: "signal-delete", summary: event.title) {
         try DailySiriDatabase.delete(id: event.id, entireSeries: repeatScope == .entireSeries)
@@ -4588,26 +4431,13 @@ struct DailySignalCommandIntent: AppIntent {
     }
   }
 
-  /// Runs an operation that logs its own failure and tags that failure for
-  /// the in-app bridge, so it never has to infer it from shared history.
+  /// Runs an operation that logs its own failure.
   private func loggedOperation<T>(
     action: String,
     summary: String,
     operation: () throws -> T
   ) throws -> T {
-    do {
-      return try loggedSiriOperation(action: action, summary: summary, operation: operation)
-    } catch {
-      throw isBridgeExecution ? DailySignalExecutionFailed(underlying: error) : error
-    }
-  }
-
-  private func executing<T>(_ operation: () async throws -> T) async throws -> T {
-    do {
-      return try await operation()
-    } catch {
-      throw isBridgeExecution ? DailySignalExecutionFailed(underlying: error) : error
-    }
+    try loggedSiriOperation(action: action, summary: summary, operation: operation)
   }
 
   private func normalized(_ value: String?) -> String? {
@@ -4626,19 +4456,10 @@ struct DailySignalCommandIntent: AppIntent {
 
   private func resolvedEvent(from reference: String?) -> DailyEventEntity? {
     guard let reference = normalized(reference),
-          let matches = try? DailySiriDatabase.searchEditable(reference) else {
+          let match = try? DailySiriDatabase.uniqueMatch(reference) else {
       return nil
     }
-    let exactMatches = matches.filter {
-      $0.title.compare(reference, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-    }
-    if exactMatches.count == 1 {
-      return DailyEventEntity(exactMatches[0])
-    }
-    if matches.count == 1 {
-      return DailyEventEntity(matches[0])
-    }
-    return nil
+    return DailyEventEntity(match)
   }
 
   private func authenticateMutation(_ reason: String) async throws {

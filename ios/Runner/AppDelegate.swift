@@ -1220,7 +1220,6 @@ private final class DailyMapLauncher {
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let googleOAuthSession = DailyGoogleOAuthSession()
   private var siriEventChangesBridge: DailySiriEventChangesBridge?
-  private var signalVoiceBridge: DailySignalVoiceBridge?
   private var wallpaperBridge: DailyWallpaperBridge?
 
   override func application(
@@ -1263,11 +1262,6 @@ private final class DailyMapLauncher {
     }
     if let registrar = registrar(forPlugin: "DailySiriEventChangesBridge") {
       siriEventChangesBridge = DailySiriEventChangesBridge(
-        binaryMessenger: registrar.messenger()
-      )
-    }
-    if let registrar = registrar(forPlugin: "DailySignalVoiceBridge") {
-      signalVoiceBridge = DailySignalVoiceBridge(
         binaryMessenger: registrar.messenger()
       )
     }

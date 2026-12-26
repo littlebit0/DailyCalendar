@@ -571,6 +571,7 @@ class SettingsRepository {
   static const _appleFamilyNameKey = 'appleFamilyName';
   static const _dailyAccountKey = 'dailyAccount';
   static const _geminiKey = 'geminiApiKey';
+  static const _geminiKeyDeletedKey = 'geminiApiKeyDeleted';
   static const _appLockPinHashKey = 'appLockPinHash';
   static const _appLockPinLengthKey = 'appLockPinLength';
 
@@ -1880,12 +1881,12 @@ class SettingsRepository {
     await _preferences.remove(_appleFamilyNameKey);
   }
 
-  Future<String?> geminiApiKey() {
-    return _secureStorage.read(key: _geminiKey);
-  }
-
-  Future<void> deleteGeminiApiKey() {
-    return _deleteSecureStorageKey(_geminiKey);
+  /// Deletes the Gemini API key an earlier version stored for the removed AI
+  /// input (#1344). A failure is tried again at the next start.
+  Future<void> deleteLegacyGeminiApiKey() async {
+    if (_preferences.getBool(_geminiKeyDeletedKey) ?? false) return;
+    await _deleteSecureStorageKey(_geminiKey);
+    await _preferences.setBool(_geminiKeyDeletedKey, true);
   }
 
   Future<void> saveAppLockPin(String pin) async {
@@ -2019,7 +2020,7 @@ class SettingsRepository {
       await _preferences.remove(_notificationIdsKey);
     }
     await deleteDailyAccount();
-    await deleteGeminiApiKey();
+    await _deleteSecureStorageKey(_geminiKey);
     await deleteAppLockPin();
   }
 

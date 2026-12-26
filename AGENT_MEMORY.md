@@ -185,6 +185,15 @@
 
 - 위젯 자료에 `nextMonth`(`month`, `monthTitle`, `monthDays`)가 있다. 세 네이티브 rollover는 달이 바뀌면 이 값을 쓰고, 없으면 월간 위젯만 새로고침을 안내한다(Apple·Android는 `monthNeedsRefresh`).
 - 완료 전환은 `nextMonth.monthDays`에도 적용해야 한다. iPhone·Mac 실제 위젯은 확인하지 않았다.
+## #1342 Siri의 다음 일정 — 2026-12-25
+
+- `DailySiriDatabase.nextEvent`는 지금보다 뒤에 시작하는 사용자의 일정만 답한다. 진행 중인 일정과 공휴일은 넣지 않는다. 단축어와 Daily 시그널이 같은 함수를 쓴다.
+- 실제 Siri 음성 답변은 iPhone·Mac에서 확인이 남아 있다.
+
+## #1344 앱 안의 음성·AI 입력 제거 — 2026-12-25
+
+- `lib/features/chat`, `signal_voice_service.dart`, Apple의 `DailySignalVoiceBridge`와 마이크·음성 인식 권한 설명을 지웠다. Siri·단축어(`DailySignalIntent`)는 그대로 쓴다.
+- 설정의 `aiEnabled`, `blockSensitiveAi` 필드는 동기화 형식을 바꾸지 않으려고 남겼다. 저장된 Gemini 키는 업데이트 뒤 한 번 지운다.
 
 ## iPhone Duo 지원 — 2026-11-18
 
@@ -610,6 +619,18 @@
 - Mac: optimized profile build succeeded; canonical ~/Applications/Daily Test.app updated in place (identity, signature, secure entitlements, asset hashes, new AOT checked; backup in the work folder; not launched). The build config carries NO DAILY_ANALYTICS_ENDPOINT (same as the app installed before), so unlike earlier Oct-16 installs the endpoint assertion was dropped; confirm intended analytics endpoint before release. iOS/Android/Windows/Linux not built; Apple widget/iOS native changes (AppDelegate.swift) unbuilt on iOS.
 - Status 2026-10-18: #98/#111/#173/#174/#176/#177/#188 merged via PR #266; #109/#110/#144/#146/#148 via PR #268; #171 via PR #272 (open at time of writing). Main CI fixes merged: analyzer exclusions (#267), Android Gradle heap 4G (#270), Windows gtest discovery timeout (#271). Roles (Claude implements/commits/PRs, Codex reviews, user merges) are in AGENTS.md section 9a.
 
+## #1341 Siri가 말한 날짜·시각 읽기 — 2026-12-25
+
+- `DailySpokenTemporalParser`는 앱의 `rule_based_schedule_parser.dart`와 같은 말을 읽는다. 한쪽에 말을 더하면 다른 쪽도 본다. 일부러 다른 것: Siri는 "밤 1~5시"를 다음 날 새벽으로, "점심 11시"를 오전으로 읽는다(앱은 13시·23시로 읽음).
+- 연도 없이 말한 날짜는 석 달보다 더 지났을 때만 다음 해로 본다. 테스트는 `parse(_, now:)`로 기준 날짜를 넣는다.
+- 남은 실기 확인: iPhone·Mac Siri와 단축어에서 추가 답변에 날짜와 시각이 나오는지.
+
+## #1476 Siri 일정 검색 순서 — 2026-12-25
+
+- Siri 검색과 추천 목록은 오늘 이후를 가까운 순서로 먼저, 지난 일정을 최근 순서로 뒤에 둔다. 검색에서 나온 반복 일정은 다음 회차(끝났으면 마지막 회차)이므로 "이 회차만"으로 고칠 수 있다. 회차 없는 원본에 대한 #927의 거절은 그대로다.
+- 이름 하나로 일정을 고를 때는 잘린 목록이 아니라 `uniqueMatch`를 쓴다. 같은 제목이 둘 이상이면 고르지 않고 묻는다.
+- 남은 실기 확인: 단축어의 일정 선택 화면, 삭제 확인 문구의 날짜.
+
 ## Priority 11 through #97 — implementation and local verification, 2026-10-16
 
 - Latest user decision: finish #97, fix encountered failures, verify, then commit/push; NO test-app update/install/launch and NO CI result review. Earlier request to file problems as new issues was revoked: no new issues created. Normal push CI remains enabled.
@@ -620,11 +641,22 @@
 - Include intertwined earlier issue implementations/dependencies in commit; preserve concurrent Dot awareness and unrelated deployment/policy/receiver files. Upstream vendored whitespace/CRLF is retained, not treated as changed product failure. Review: docs/reviews/PRIORITY11_CHECKPOINT_2026-10-16.md. Logs: work/priority11-onward-20261016/. No new university source work.
 
 
+## #1343 단축어 종일 일정의 끝 — 2026-12-25
+
+- 단축어·시그널에서 직접 고른 종일 끝 날짜는 마지막 날로 읽는다(`DailySiriDatabase.allDayEnd(including:)`). 말한 문장과 시스템 언어 모델이 준 끝은 이미 다음 날 0시이므로 다시 더하지 않는다.
+- 이미 저장된 일정은 바꾸지 않는다. 남은 실기 확인: 단축어 앱에서 추가·수정.
+
 ## #160 LMS ID label and Apple Password AutoFill — 2026-10-19 (PR #325)
 
 - Changed (shared Dart, all platforms): the LMS login field is labelled `ID`, the username/password fields sit in an `AutofillGroup` (hints username/password, `onDisposeAction` cancel), so the saved login can be reused through the system password manager. Existing stored accounts, pause/retry rules and the Keychain/secure-storage code paths are unchanged.
 - NOT verified: real iPhone and Mac Password AutoFill selection (suggestion shown, saved account filled, "save password" prompt behaviour) — needs a device run on iOS and macOS before release. Android/Windows/Linux autofill behaviour also unverified. Unit/widget tests only check hints and the group.
 - Remaining Apple acceptance checks: (1) iPhone and Mac show a saved ID/password suggestion on the LMS settings form; (2) accepting it fills both fields without exposing them in logs; (3) cancelling the form does not save credentials; (4) the stored-account auto-login and its pause state still work afterwards.
+
+## #1495 Siri의 날짜 계산은 서력 — 2026-12-25
+
+- `DailySiriIntents.swift`에서 저장·비교·날짜 계산·말한 연도 해석은 `DailySiriCalendar.gregorian`만 쓴다. `Calendar.current`는 보여 주거나 읽어 주는 날짜에만 쓴다.
+- 이미 다른 연도로 저장된 제외 날짜는 고치지 않는다. 그 회차는 Siri에도 다시 나오므로 한 번 더 지우면 된다.
+- Siri 테스트는 추출한 코드의 `Calendar.current`를 `deviceCalendar`로 바꿔 불기·일본력·민국력·이슬람력을 흉내 낸다. 남은 실기 확인: 기기 달력을 불기로 바꾼 iPhone.
 
 ## Workspace paths - 2026-10-15
 
@@ -636,6 +668,11 @@
 
 2026-10-10 Markdown consolidation. This file is the current entrypoint; detailed history is archived, not deleted.
 
+
+## #1475 Siri D-day 순서 — 2026-12-25
+
+- `DailySiriDatabase.nearestOccurrence(of:on:)`는 `calendar_widget_service.dart`의 `ddayTarget`과 같은 규칙이다. 위젯의 D-day 회차나 정렬 규칙을 바꾸면 여기도 함께 바꾼다.
+- 남은 실기 확인: Siri D-day 음성 답변.
 
 ## Priority 5–10: #207 / #208 / #201 / #205 / #140 / #142 — 2026-10-16
 
@@ -934,6 +971,10 @@
 - Optimized Mac profile/AOT build and canonical ~/Applications/Daily Test.app in-place update complete. Identity/version/team/keychain entitlements/signatures and every source-built-installed academic/timetable/logo hash verified. Backup /private/tmp/daily-test-before-issues-89-90-20261012.tar.gz; generated launchable build bundle unregistered/removed. Data/accounts/production preserved, no other-platform update. User authorized restart/existing-account measurement and it is done: Dart launch→first calendar frame25.717ms; local data60.119ms; account restore40.245ms; Drive1939.641ms, complete by2006.172ms, idle/no error/last success present. LMS184.275ms returned but fallback with prior success: not live LMS refresh success. Academic phase absent/unverified, no real Drive failure/recovery exercised. UI access timed out. No native before comparison or OS launch latency claim. Evidence work/issues-89-90-20261012/live/measurement-receipt.json; app left running canonical path. No new login/account change.
 - Evidence work/issues-89-90-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,tests.log,app-recheck.log,baseline-auth.log,mac-build.log}. Shared category persistence/startup changes require other-platform/device acceptance before release. No git commit/push, release or GitHub close performed.
 
+## #1478 Siri 종일 반복의 종료일 — 2026-12-25
+
+- Swift의 종일 회차도 앱처럼 날짜 수로 끝을 구한다. `DailySiriCalendar.days`와 `shift`를 쓰고, 초 단위 길이를 더하지 않는다. iPhone 배경화면도 이 결과를 쓴다.
+
 ## Mac LMS password English input — updated 2026-10-12
 
 - User identifies prior missing-key symptom as Korean input/composition and explicitly requests English-fixed password typing. This is user-confirmed context, not independent reproduction of missing physical keys. Existing visiblePassword/obscured text did not constrain the Mac IME; do not claim those Flutter flags force English.
@@ -967,6 +1008,11 @@
 - Changed only credential dialog: keep text fields stable instead of rebuilding whole popup for each keystroke; save-button listens to both controllers. Explicit password keyboard, no smart punctuation, inline prediction or IME learning; password remains obscured and untrimmed. Username next action retained. These changes are input stabilization, not proof that Mac native missing-key bug or live SSO failure is resolved.
 - Added synthetic incremental letters/digits/special characters/Korean/whitespace test through actual dialog → mocked secure store → fake login driver.27 unique relevant tests pass (combined26pass/1 UI fixture focus failure; narrow2 UI tests then passed). Changed-scope analyzer clean. School form selectors/doLogin rechecked through anonymous HTTPS only, no authentication or token retained. Live Mac typing, real Keychain and SSO success remain unverified.
 - User later confirms input was English and BOTH typing and login became normal. Recovery predates patch live acceptance; root cause unresolved and no claim patch caused recovery. User authorized fake input/cancel; observed existing app, attempted configure while automatic sync busy, then observed calendar; no fake string entered, credentials saved or login initiated. Stopped after user confirms normal login. Mac profile/AOT build and canonical in-place update verified; unchanged identity/team/keychain entitlements and source-built-installed assets/signatures; generated duplicate removed, no launch/restart. Evidence `work/lms-password-input-fix-20261012/`; backup `/private/tmp/daily-test-before-lms-password-input-fix-20261012.tar.gz`.
+
+## #1496 자정에 서머타임이 시작되는 지역 — 2026-12-25
+
+- 산티아고·아바나·베이루트에서는 서머타임 첫날이 01:00에 시작한다. Swift에서 날짜 차이는 `DailySiriCalendar.days`로 세고, 하루의 시작에 날짜를 더한 뒤에는 `startOfDay`로 다시 맞춘다.
+- `tool/tests/test_wallpaper_model.py`가 macOS CI에서 배경화면 모델을 검사한다. Linux에서는 CoreGraphics가 없어 건너뛴다.
 
 ## Device-only LMS automatic login — Mac updated 2026-10-12
 

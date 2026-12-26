@@ -5792,7 +5792,7 @@ void main() {
       expect(storage.deleteAllCalls, 1);
       expect(await repository.verifyAppLockPin('2468'), isTrue);
       expect(await repository.appLockPinLength(), 4);
-      expect(await repository.geminiApiKey(), isNull);
+      expect(await storage.read(key: 'geminiApiKey'), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -5909,7 +5909,7 @@ void main() {
       await enterNewPin(tester, '1357');
       expect(lockScreen, findsNothing);
       expect(await repository.verifyAppLockPin('1357'), isTrue);
-      expect(await repository.geminiApiKey(), 'kept');
+      expect(await storage.read(key: 'geminiApiKey'), 'kept');
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

@@ -82,12 +82,14 @@ IMPORT_SUITES += sorted(
     path.stem for path in (ROOT / "tool" / "tests").glob("test_*_held_periods.py")
 )
 
-# Apple widget behaviour checks (compile Swift).
+# Apple widget and Siri behaviour checks (compile Swift).
 WIDGET_SUITES = [
     "test_mini_calendar_layout",
     "test_widget_unreadable_snapshot",
     "test_widget_timeline_plan",
     "test_apple_widget_text",
+    "test_siri_spoken_times",
+    "test_wallpaper_model",
 ]
 
 # Apple colour and credential storage checks (compile Swift).

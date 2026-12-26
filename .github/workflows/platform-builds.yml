@@ -98,8 +98,6 @@ jobs:
           test/features/calendar/calendar_day_range_dst_test.dart
           test/features/calendar/calendar_month_grid_test.dart
           test/features/calendar/schedule_timeline_view_test.dart
-          test/features/chat/chat_input_bar_test.dart
-          test/features/chat/rule_based_schedule_parser_test.dart
           test/features/events/alarm_fire_time_test.dart
           test/features/events/all_day_dst_recurrence_test.dart
           test/features/events/event_command_service_optimization_test.dart
@@ -224,7 +222,6 @@ jobs:
 
       - name: Test Siri request ownership and recurrence mutations
         run: |
-          python3 -m unittest discover -s tool/tests -p test_signal_voice_lifecycle.py -v
           python3 -m unittest discover -s tool/tests -p test_siri_occurrence_mutation.py -v
           python3 -m unittest discover -s tool/tests -p test_siri_command_classifier.py -v
           python3 -m unittest discover -s tool/tests -p test_widget_occurrence_action.py -v
