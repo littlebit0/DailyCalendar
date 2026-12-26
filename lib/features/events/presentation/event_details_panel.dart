@@ -12,6 +12,7 @@ import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../../../core/calendar/calendar_event_ordering.dart';
+import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/maps/map_launcher.dart';
@@ -1241,8 +1242,8 @@ class _EventTile extends StatelessWidget {
                               ),
                             if (event.showDday)
                               Text(
-                                _formatDday(
-                                  event,
+                                calendarDdayLabel(
+                                  event.startAt,
                                   CalendarClock.todayOf(context),
                                 ),
                                 style: calendarEventCompletionStyle(
@@ -1282,7 +1283,8 @@ class _EventTile extends StatelessWidget {
                               ),
                             if (event.url != null && event.url!.isNotEmpty)
                               TextButton.icon(
-                                onPressed: () => _openUrl(event.url!),
+                                onPressed: () =>
+                                    _openEventLink(context, event.url!),
                                 icon: Icon(
                                   event.lms != null
                                       ? Icons.open_in_new
@@ -1358,19 +1360,6 @@ class _EventTile extends StatelessWidget {
     );
   }
 
-  Future<void> _openUrl(String value) async {
-    final raw = value.trim();
-    final uri = Uri.tryParse(
-      raw.startsWith('http://') || raw.startsWith('https://')
-          ? raw
-          : 'https://$raw',
-    );
-    if (uri == null) {
-      return;
-    }
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
   String _formatTimeLabel(BuildContext context, CalendarEvent event) {
     final locale = context.l10n.locale.toLanguageTag();
     final dateFormatter = DateFormat.yMMMd(locale);
@@ -1395,19 +1384,6 @@ class _EventTile extends StatelessWidget {
       return '${timeFormatter.format(event.startAt)} - ${timeFormatter.format(event.endAt)}';
     }
     return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - ${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
-  }
-
-  String _formatDday(CalendarEvent event, DateTime base) {
-    final target = DateTime(
-      event.startAt.year,
-      event.startAt.month,
-      event.startAt.day,
-    );
-    final diff = target.difference(base).inDays;
-    if (diff == 0) {
-      return 'D-day';
-    }
-    return diff > 0 ? 'D-$diff' : 'D+${diff.abs()}';
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -1584,7 +1560,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
                   key: const ValueKey('event-detail-open-lms'),
-                  onPressed: () => _openUrl(event.url!),
+                  onPressed: () => _openEventLink(context, event.url!),
                   icon: const Icon(Icons.open_in_new),
                   label: Text(context.tr('LMS에서 열기')),
                 ),
@@ -1603,7 +1579,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                     ),
                     const SizedBox(width: 4),
                     TextButton(
-                      onPressed: () => _openUrl(event.url!),
+                      onPressed: () => _openEventLink(context, event.url!),
                       child: _AcademicLinkLabel(url: event.url!),
                     ),
                   ],
@@ -1616,7 +1592,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 value: event.url!,
                 actionIcon: Icons.open_in_new,
                 actionLabel: context.tr('열기'),
-                onPressed: () => _openUrl(event.url!),
+                onPressed: () => _openEventLink(context, event.url!),
               ),
             if (event.memo != null && event.memo!.trim().isNotEmpty)
               _DetailRow(
@@ -1628,7 +1604,10 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
               _DetailRow(
                 icon: Icons.flag_outlined,
                 label: 'D-day',
-                value: _formatDday(event, CalendarClock.todayOf(context)),
+                value: calendarDdayLabel(
+                  event.startAt,
+                  CalendarClock.todayOf(context),
+                ),
               ),
             if ((event.location?.trim().isEmpty ?? true) &&
                 (event.weather?.trim().isEmpty ?? true) &&
@@ -1745,19 +1724,6 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
         '${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
   }
 
-  String _formatDday(CalendarEvent event, DateTime today) {
-    final target = DateTime(
-      event.startAt.year,
-      event.startAt.month,
-      event.startAt.day,
-    );
-    final difference = target.difference(today).inDays;
-    if (difference == 0) {
-      return 'D-day';
-    }
-    return difference > 0 ? 'D-$difference' : 'D+${difference.abs()}';
-  }
-
   String _formatAlarmLabel(BuildContext context, CalendarEvent event) {
     final fireTimes = event.alarmFireTimes;
     if (!event.allDay &&
@@ -1779,41 +1745,71 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     );
   }
 
-  Future<void> _openUrl(String value) async {
-    final raw = value.trim();
-    final uri = Uri.tryParse(
-      raw.startsWith('http://') || raw.startsWith('https://')
-          ? raw
-          : 'https://$raw',
-    );
-    if (uri != null) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
   bool _sameDay(DateTime a, DateTime b) {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 }
 
+/// Schemes an event link may hand to the system. Other links are refused, so an
+/// imported event cannot open a local file or run a script.
+const _eventLinkSchemes = {'http', 'https', 'mailto', 'tel', 'zoommtg'};
+
+/// The address to open for an event link, or null when its scheme is not
+/// supported. Text without a scheme, including `host:port`, is a web address.
+Uri? _eventLinkUri(String value) {
+  final raw = value.trim();
+  final scheme = RegExp(
+    '^([a-z][a-z0-9+.-]*):',
+    caseSensitive: false,
+  ).firstMatch(raw);
+  // Checked before a port: `tel:12345` is a phone number, not a host.
+  if (_eventLinkSchemes.contains(scheme?.group(1)!.toLowerCase())) {
+    return Uri.tryParse(raw);
+  }
+  return scheme == null ||
+          RegExp(r'^\d+(?:[/?#]|$)').hasMatch(raw.substring(scheme.end))
+      ? Uri.tryParse('https://$raw')
+      : null;
+}
+
+Future<void> _openEventLink(BuildContext context, String value) async {
+  final uri = _eventLinkUri(value);
+  if (uri == null) {
+    return _showOpenFailure(
+      context,
+      '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.',
+    );
+  }
+  try {
+    if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+  } on Object {
+    // Fall through to the same notice as a refused launch.
+  }
+  if (!context.mounted) return;
+  await _showOpenFailure(context, '링크를 열지 못했어요.');
+}
+
 Future<void> _openMap(BuildContext context, String location) async {
   final opened = await MapLauncher().openLocation(location);
   if (opened || !context.mounted) return;
-  // A dialog, not a SnackBar: the detail sheet is a modal bottom sheet without
-  // its own Scaffold, so a SnackBar would appear underneath it.
-  await showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      content: Text(context.tr('지도를 열지 못했어요.')),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.tr('확인')),
-        ),
-      ],
-    ),
-  );
+  await _showOpenFailure(context, '지도를 열지 못했어요.');
 }
+
+// A dialog, not a SnackBar: the detail sheet is a modal bottom sheet without
+// its own Scaffold, so a SnackBar would appear underneath it.
+Future<void> _showOpenFailure(BuildContext context, String message) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text(context.tr(message)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(context.tr('확인')),
+          ),
+        ],
+      ),
+    );
 
 class _DetailRow extends StatelessWidget {
   const _DetailRow({

@@ -39,7 +39,8 @@ object DailyAndroidWidgetBridge {
 
     internal fun takeLaunchTarget(): Map<String, String>? = launchTarget.also { launchTarget = null }
 
-    fun register(context: Context, messenger: BinaryMessenger) {
+    /** Returns the connection made, to give back to [unregister]. */
+    fun register(context: Context, messenger: BinaryMessenger): MethodChannel {
         channel?.setMethodCallHandler(null)
         val applicationContext = context.applicationContext
         val registeredChannel = MethodChannel(messenger, CHANNEL_NAME)
@@ -84,10 +85,16 @@ object DailyAndroidWidgetBridge {
                 result.error("android_widget_failed", error.message, null)
             }
         }
+        return registeredChannel
     }
 
-    fun unregister() {
-        channel?.setMethodCallHandler(null)
+    /**
+     * Ends [registered] only while it is the current connection: a new activity
+     * can register before the previous one is destroyed (#1353).
+     */
+    fun unregister(registered: MethodChannel?) {
+        if (registered == null || channel !== registered) return
+        registered.setMethodCallHandler(null)
         channel = null
     }
 

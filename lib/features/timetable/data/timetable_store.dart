@@ -51,6 +51,10 @@ class TimetableStore extends ChangeNotifier {
   TimetablePeriod? periodFor(int year, String semester) =>
       _termPeriods[year]?[semester];
 
+  /// Whether a class added to this term brings its published period with it.
+  bool hasDefaultPeriod(int year, String semester) =>
+      _periodDefaults.containsKey(timetableTermSyncKey(year, semester));
+
   List<TimetableTerm> get terms {
     final keys = <(int, String)>{
       for (final course in _classes) (course.academicYear, course.semester),
@@ -71,14 +75,10 @@ class TimetableStore extends ChangeNotifier {
           period: periodFor(year, semester),
         ),
     ];
-    result.sort((a, b) {
-      final year = b.year.compareTo(a.year);
-      if (year != 0) return year;
-      final semester = _semesterOrder(
-        b.semester,
-      ).compareTo(_semesterOrder(a.semester));
-      return semester != 0 ? semester : b.semester.compareTo(a.semester);
-    });
+    result.sort(
+      (a, b) =>
+          compareTermsNewestFirst((a.year, a.semester), (b.year, b.semester)),
+    );
     return List.unmodifiable(result);
   }
 
@@ -381,18 +381,31 @@ class TimetableStore extends ChangeNotifier {
   }) => _enqueue((validate) async {
     _requireReadable();
     final merged = _withDefaultPeriods(_document.merge(remote));
+    final classes = merged.materializeClasses(existing: _classes);
+    final (year, semester) = _termAfterReceiving(classes);
     await _persist(
       merged,
-      classes: merged.materializeClasses(existing: _classes),
+      classes: classes,
       names: merged.materializeNames(),
       periods: merged.materializePeriods(),
-      year: activeYear,
-      semester: activeSemester,
+      year: year,
+      semester: semester,
       pending: !merged.sameAs(remote),
       device: _writerId(),
       validate: validate,
     );
   }, validateSession: validateSession);
+
+  /// A device that never chose a term opens the latest term with classes when
+  /// today's has none, so received classes do not look lost after New Year.
+  (int, String) _termAfterReceiving(List<TimetableClass> classes) {
+    final today = (activeYear, activeSemester);
+    final terms = {for (final c in classes) (c.academicYear, c.semester)};
+    if (_activeYear != null || terms.isEmpty || terms.contains(today)) {
+      return today;
+    }
+    return (terms.toList()..sort(compareTermsNewestFirst)).first;
+  }
 
   /// Marks a saved timetable for upload because Drive has no timetable file.
   /// An empty or unreadable timetable is left alone.
@@ -727,6 +740,14 @@ void _validateTerm(int year, String semester) {
   if (year < 1900 || year > 9999 || semester.trim().isEmpty) {
     throw ArgumentError('Invalid term');
   }
+}
+
+/// Sorts (academic year, semester) pairs with the latest term first.
+int compareTermsNewestFirst((int, String) a, (int, String) b) {
+  final year = b.$1.compareTo(a.$1);
+  if (year != 0) return year;
+  final semester = _semesterOrder(b.$2).compareTo(_semesterOrder(a.$2));
+  return semester != 0 ? semester : b.$2.compareTo(a.$2);
 }
 
 int _semesterOrder(String semester) {

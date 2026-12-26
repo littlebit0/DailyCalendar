@@ -112,11 +112,19 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
 
   @override
   void dispose() {
-    if (_eventDragActive) {
-      widget.onEventDragStateChanged?.call(false);
-    }
-    if (_eventDragInteractionActive) {
-      widget.onEventDragInteractionStateChanged?.call(false);
+    if (_eventDragActive || _eventDragInteractionActive) {
+      final dragStateChanged = _eventDragActive
+          ? widget.onEventDragStateChanged
+          : null;
+      final interactionStateChanged = _eventDragInteractionActive
+          ? widget.onEventDragInteractionStateChanged
+          : null;
+      // The page rebuilds itself in these, which the framework forbids while
+      // it is removing this grid.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        dragStateChanged?.call(false);
+        interactionStateChanged?.call(false);
+      });
     }
     widget.onRangeHitTestBoxChanged?.call(null);
     super.dispose();
@@ -561,7 +569,13 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     final row = (position.dy / (constraints.maxHeight / weekCount))
         .floor()
         .clamp(0, weekCount - 1);
-    return days[row * 7 + col];
+    final day = days[row * 7 + col];
+    // A hidden adjacent-month cell is blank, so a range never reaches into it.
+    if (!widget.showAdjacentMonthDates &&
+        (day.year != widget.month.year || day.month != widget.month.month)) {
+      return null;
+    }
+    return day;
   }
 
   List<DateTime> _visibleDays(DateTime month, bool weekStartsOnMonday) {
@@ -1591,11 +1605,12 @@ class _DayCellBackground extends StatelessWidget {
                         today: today,
                         holiday: holiday,
                       ),
-                      if (lunar != null) ...[
-                        const SizedBox(width: 3),
+                      if (lunar != null)
+                        // The gap gives way first in a cell narrower than it.
                         Flexible(
-                          child: SizedBox(
+                          child: Container(
                             height: 21,
+                            padding: const EdgeInsets.only(left: 3),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: FittedBox(
@@ -1617,7 +1632,6 @@ class _DayCellBackground extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                 ],
@@ -1644,10 +1658,11 @@ class _DayNumber extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final color = !inMonth
-        ? colorScheme.outline
-        : today
+    // Today sits on the blue circle even in an adjacent month's cell.
+    final color = today
         ? Colors.white
+        : !inMonth
+        ? colorScheme.outline
         : holiday || day.weekday == DateTime.sunday
         ? calendarSundayAccent(colorScheme.brightness)
         : day.weekday == DateTime.saturday
@@ -1855,7 +1870,7 @@ class _EventSpanFlag extends StatelessWidget {
         event.startAt.month == segmentStart.month &&
         event.startAt.day == segmentStart.day;
     final prefix = event.showDday && !compact
-        ? '${_formatDday(event, CalendarClock.todayOf(context))}  '
+        ? '${calendarDdayLabel(event.startAt, CalendarClock.todayOf(context))}  '
         : '';
     final suffix = showStartTime
         ? '  ${calendarTimeLabel(event.startAt, locale: Localizations.localeOf(context).toLanguageTag(), use24HourTime: use24HourTime)}'
@@ -1958,19 +1973,6 @@ class _EventSpanFlag extends StatelessWidget {
     final dayWidth = (width + inset * 2) / dayCount;
     final dayIndex = ((dx + inset) / dayWidth).floor().clamp(0, dayCount - 1);
     return shiftCalendarDateByDays(segmentStart, dayIndex);
-  }
-
-  String _formatDday(CalendarEvent event, DateTime today) {
-    final target = DateTime(
-      event.startAt.year,
-      event.startAt.month,
-      event.startAt.day,
-    );
-    final diff = calendarDayDifference(target, today);
-    if (diff == 0) {
-      return 'D-day';
-    }
-    return diff > 0 ? 'D-$diff' : 'D+${diff.abs()}';
   }
 }
 

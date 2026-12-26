@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { BRIEFING_PLAN } from './briefing.js';
 import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
 import { EditError, usableCategories } from './edit.js';
-import { occurrencesInRange, type DailyEvent } from './events.js';
+import { isDate, occurrencesInRange, type DailyEvent } from './events.js';
 
-const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식');
+const ymd = z.string().refine(isDate, { error: '실제로 있는 날짜를 YYYY-MM-DD로 줘야 합니다.' });
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
@@ -67,8 +67,7 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
         .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, tzOffsetMinutes ?? 0) : []))
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((o) => ({ ...describe(o.event), start: o.start, end: o.end }));
-      const unsupported = items.filter((i) => i.recurrence?.hasUnsupportedDetails).length;
-      return text({ count: items.length, skippedUnreadableFiles: skipped, recurrenceDetailsNotExpanded: unsupported, events: items });
+      return text({ count: items.length, skippedUnreadableFiles: skipped, events: items });
     },
   );
 
