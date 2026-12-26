@@ -192,6 +192,7 @@ class EventCommandService {
         var mutations = const <EventRestoreMutation>[];
         Future<void> write() async {
           CalendarEvent? completedDay;
+          late DateTime completedStart;
           mutations = await _repository.mergeRestoredEventsAtomically(
             [updated],
             resolve: (latest, _) {
@@ -211,6 +212,7 @@ class EventCommandService {
               if (split != null) {
                 merged = split.series;
                 completedDay = split.completed;
+                completedStart = latest.startAt;
               }
               return merged.copyWith(
                 updatedAt: changedAt,
@@ -220,8 +222,10 @@ class EventCommandService {
           );
           final done = completedDay;
           if (done == null) return;
-          // Stored the way completing one occurrence stores it.
-          final id = await _completionId(done.id, done.startAt, next: true);
+          // Stored the way completing one occurrence stores it. The ID holds the
+          // start that was completed: another device can give the same event
+          // another time, and both must write the same row.
+          final id = await _completionId(done.id, completedStart, next: true);
           await _settingsRepository.stageEventFollowUp(
             id,
             _uuid.v4(),
