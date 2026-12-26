@@ -83,6 +83,41 @@ expect("내일 회의 삭제\\n하지 마", nil)
 expect("내일 회의\\n삭제해 줘.\\n오늘 뭐 있어?", .delete)
 expect("Can you add a meeting tomorrow?", .add)
 expect("Please edit my meeting.", .update)
+// #1498: Japanese and Traditional Chinese queries without the language model.
+for (text, action) in [
+  ("今日の予定", DailySiriAction.today), ("明日の予定", .tomorrow), ("次の予定", .next), ("予定の検索", .search), ("昨日の予定", .yesterday),
+  ("今天的行程", .today), ("明天的行程", .tomorrow), ("下一個行程", .next), ("搜尋", .search), ("昨天的行程", .yesterday),
+  ("明日の予定を教えて", .tomorrow), ("今日の次の予定は？", .next), ("告訴我今天的行程", .today),
+] { expect(text, action) }
+for text in ["今日の予定を削除", "昨日の予定を削除", "明日の予定を変更", "明日の会議を追加", "予定を検索して削除",
+             "刪除今天的行程", "刪除昨天的行程", "修改明天的行程", "新增明天的會議",
+             "明日の会議を変更希望", "会議追加明日の10時", "明日の登録説明会を削除", "今日の予定の変更のお願い", "キャンセルして今日の予定",
+             "取消今天的行程", "明天新增會議", "請幫我更新明天的行程", "把今天的取消掉", "搜尋牙醫並刪除今天的行程", "搜尋牙醫然後取消"] { expect(text, nil) }
+// The same words inside a name ask for nothing.
+for (text, action) in [
+  ("昨日の登録説明会", DailySiriAction.yesterday), ("明日の免許更新の予定", .tomorrow), ("キャンセル料の予定を検索", .search),
+  ("今日の変更点レビュー", .today), ("搜尋取消費的行程", .search), ("明天的更新會議", .tomorrow),
+] { expect(text, action) }
+func expectQuery(_ text: String, _ query: String?) {
+  let actual = DailySiriCommandClassifier.searchQuery(from: text)
+  if actual != query { fatalError("\\(text): expected query \\(String(describing: query)), got \\(String(describing: actual))") }
+}
+expectQuery("予定の検索", nil)
+expectQuery("歯医者の予定を検索", "歯医者")
+expectQuery("歯医者を検索して", "歯医者")
+expectQuery("予定から歯医者を探してください", "歯医者")
+expectQuery("歯医者 検索", "歯医者")
+expectQuery("搜尋", nil)
+expectQuery("搜尋牙醫", "牙醫")
+expectQuery("搜尋牙醫。", "牙醫")
+expectQuery("搜尋牙醫？", "牙醫")
+expectQuery("搜尋牙醫的行程。", "牙醫")
+expectQuery("キャンセル料の予定を検索", "キャンセル料")
+expectQuery("請幫我搜尋牙醫的行程", "牙醫")
+expectQuery("在行程中尋找牙醫", "牙醫")
+expectQuery("치과 일정 검색해줘", "치과")
+expectQuery("Search dentist please", "dentist")
+expectQuery("  ", nil)
 print("Siri command classifier checks passed")
 '''
 

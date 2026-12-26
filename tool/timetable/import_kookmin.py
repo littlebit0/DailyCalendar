@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from asset_json import write_asset  # noqa: E402
 
 DAY_LABELS = '월화수목금토일'
+CLOSED_NOTE = '공식 개설강좌 조회에 폐강(closed) 표기로 게시된 분반'
 DAYS = {'MONDAY':1,'TUESDAY':2,'WEDNESDAY':3,'THURSDAY':4,'FRIDAY':5,'SATURDAY':6,'SUNDAY':7}
 
 
@@ -151,7 +152,7 @@ def convert(rows, dictionary, short_periods, verified_department_names=None,
     ids = set()
     unresolved = []
     for row in rows:
-        if row['standardDeptCode'] != '20000' or row['closed']:
+        if row['standardDeptCode'] != '20000':
             continue
         if row['year'] != '2026' and row['year'] != 2026:
             raise ValueError('Wrong published year')
@@ -180,6 +181,7 @@ def convert(rows, dictionary, short_periods, verified_department_names=None,
             if proof and proof.get('unresolvedReason'):
                 notes.append(proof['unresolvedReason'])
         if department == department_code:notes.append(f'공식 학과 코드: {department_code} (학과명 미게시)')
+        if row['closed']:notes.append(CLOSED_NOTE)
         source_schedule='\n'.join(f"{DAY_LABELS[m['weekday']-1]}요일 {m['startMinute']//60:02}:{m['startMinute']%60:02}~{m['endMinute']//60:02}:{m['endMinute']%60:02}" for m in original_meetings)
         course={'sourceId':f'kookmin/main/2026/2/{code}/{section}','universityId':'kookmin','campus':'main',
             'academicYear':2026,'semester':'2','courseCode':code,'section':section,'courseName':row['subjectNm'],
