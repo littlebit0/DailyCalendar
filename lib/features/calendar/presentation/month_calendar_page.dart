@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/time/calendar_clock.dart';
@@ -42,6 +43,7 @@ import '../../events/presentation/event_details_panel.dart';
 import '../../events/presentation/day_sheet_scroll_physics.dart';
 import '../../events/presentation/day_sheet_drag_release.dart';
 import '../../events/presentation/event_editor_dialog.dart';
+import '../../events/presentation/event_save_failure.dart';
 import '../../events/presentation/event_template_actions.dart';
 import '../../settings/presentation/settings_page.dart';
 import '../../events/data/recurrence_expander.dart';
@@ -4286,8 +4288,8 @@ class _CalendarMonthPage extends ConsumerWidget {
   );
 }
 
-/// Runs the save of a drop. An event that was deleted or changed while it was
-/// dragged is left as it is, and the user is told.
+/// Runs the save of a drop. When the event was deleted or changed while it was
+/// dragged, or the write failed, it is left as it is and the user is told.
 Future<CalendarEvent?> _saveCalendarDrop(
   WidgetRef ref,
   Future<CalendarEvent?> Function() move,
@@ -4299,6 +4301,10 @@ Future<CalendarEvent?> _saveCalendarDrop(
   } on StateError {
     // The recurring moves report a changed occurrence this way.
     _showDropTargetChanged(ref);
+  } on Object {
+    if (ref.context.mounted) {
+      EventChangeNotice.of(ref.context).show('일정을 옮기지 못했어요. 다시 시도해 주세요.');
+    }
   }
   return null;
 }
@@ -4570,28 +4576,13 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
   switch (scope) {
     case _RecurringDragScope.onlyThis:
     case _RecurringDragScope.future:
-      Future<RecurringMoveResult> move() =>
-          commandService.moveRecurringOccurrence(
-            occurrence: occurrence,
-            targetStart: targetStart,
-            scope: scope == _RecurringDragScope.onlyThis
-                ? RecurringMoveScope.onlyThis
-                : RecurringMoveScope.future,
-          );
-      final result = await move();
-      if (result.followUpFailed && ref.context.mounted) {
-        ScaffoldMessenger.of(ref.context).showSnackBar(
-          SnackBar(
-            content: Text(ref.context.tr('일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.')),
-            action: SnackBarAction(
-              label: ref.context.tr('다시 시도'),
-              onPressed: () async {
-                await move();
-              },
-            ),
-          ),
-        );
-      }
+      final result = await commandService.moveRecurringOccurrence(
+        occurrence: occurrence,
+        targetStart: targetStart,
+        scope: scope == _RecurringDragScope.onlyThis
+            ? RecurringMoveScope.onlyThis
+            : RecurringMoveScope.future,
+      );
       final created = result.event;
       return created.recurrence.isRepeating
           ? created.copyWith(
@@ -4791,6 +4782,7 @@ Future<void> _openRangeEventEditor(
         .catchError((_) {}),
   );
   final templateOptions = eventTemplateEditorOptions(context, ref);
+  final notice = EventChangeNotice.of(context);
   // A quick add saves the event itself and closes the editor without a draft.
   var quickAdded = false;
   // Read now: the dialog can rebuild after the page that owns [ref] is gone.
@@ -4800,9 +4792,10 @@ Future<void> _openRangeEventEditor(
       .allEventsForSync;
   final alarmService = ref.read(alarmServiceProvider);
   final use24HourTime = ref.read(appSettingsProvider).use24HourTime;
-  final draft = await showDialog<EventDraft>(
+  Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
     context: context,
     builder: (_) => EventEditorDialog(
+      failedDraft: failed,
       frequentPlaces: frequentPlaces,
       loadPlaceEvents: loadPlaceEvents,
       templates: templateOptions.templates,
@@ -4820,6 +4813,7 @@ Future<void> _openRangeEventEditor(
       use24HourTime: use24HourTime,
     ),
   );
+  final draft = await openEditor();
   unawaited(
     analytics
         .record(
@@ -4838,7 +4832,16 @@ Future<void> _openRangeEventEditor(
       if (context.mounted) showUpdateRequiredNotice(context, ref);
       return;
     }
-    await container.read(eventCommandServiceProvider).create(draft);
+    final commandService = container.read(eventCommandServiceProvider);
+    // One id for every retry: saving again never adds a second event.
+    final id = const Uuid().v4();
+    await saveEditorDraft(
+      draft,
+      notice: notice,
+      canReopen: () => context.mounted,
+      save: (draft) => commandService.create(draft, id: id),
+      reopen: openEditor,
+    );
   }
 }
 

@@ -19,6 +19,7 @@ import '../domain/event_draft.dart';
 import '../domain/event_template.dart';
 import '../domain/recurrence_rule.dart';
 import '../domain/frequent_places.dart';
+import 'event_save_failure.dart';
 import 'frequent_places_field.dart';
 
 enum _RecurrenceEndMode { never, until, count }
@@ -46,6 +47,7 @@ class EventEditorDialog extends StatefulWidget {
     this.onQuickAdd,
     this.onSaveTemplate,
     this.templateMode = false,
+    this.failedDraft,
   });
 
   final DateTime initialDate;
@@ -81,6 +83,10 @@ class EventEditorDialog extends StatefulWidget {
 
   /// Edits a template's contents: no recurrence or weather, no quick add.
   final bool templateMode;
+
+  /// What was entered before a save that failed. The editor opens with it and
+  /// says so instead of starting over from [event].
+  final EventDraft? failedDraft;
 
   @override
   State<EventEditorDialog> createState() => _EventEditorDialogState();
@@ -133,7 +139,17 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   @override
   void initState() {
     super.initState();
-    final event = widget.event;
+    final failed = widget.failedDraft;
+    final source = widget.event;
+    final event = failed == null
+        ? source
+        : source == null
+        ? failed.toEvent(id: '', now: failed.startAt, deviceId: '')
+        : failed.applyTo(source);
+    if (failed != null) {
+      _categoryChanged = failed.categoryChanged;
+      _recurrenceCountChanged = failed.recurrenceCountChanged;
+    }
     _titleController = TextEditingController(
       text: event?.title ?? widget.initialTitle ?? '',
     );
@@ -259,6 +275,11 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     final startTimeLabel = _formatTime(_startTime);
     final endTimeLabel = _formatTime(_endTime);
     final contentMaxHeight = MediaQuery.sizeOf(context).height * 0.72;
+    final message =
+        _validationMessage ??
+        (widget.failedDraft == null
+            ? null
+            : context.tr(eventSaveFailureMessage));
 
     final editorTheme = Theme.of(context).copyWith(
       inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
@@ -323,8 +344,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (_validationMessage != null) ...[
-                  _DialogValidationMessage(message: _validationMessage!),
+                if (message != null) ...[
+                  _DialogValidationMessage(message: message),
                   const SizedBox(height: 12),
                 ],
                 Flexible(

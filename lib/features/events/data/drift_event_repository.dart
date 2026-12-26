@@ -325,7 +325,7 @@ class DriftEventRepository
           return event.copyWith(
             category: updated,
             colorValue: updated.colorValue,
-            updatedAt: updatedAt,
+            updatedAt: nextEventChange(event, updatedAt),
             syncStatus: 'pending',
             holiday: updated.id == EventCategory.holiday.id,
           );

@@ -634,6 +634,58 @@ sqlite3_exec(lockHolder, "ROLLBACK", nil, nil, nil)
 sqlite3_close(lockHolder)
 verify(try DailySiriDatabase.events(withIDs: [probe.id]).count == 1)
 verify(try DailySiriDatabase.events(from: probeFrom, to: probeTo).contains { $0.id == probe.id })
+// #1433: a row received from a device whose clock is ahead must still get a
+// later change time than the one it had.
+do {
+  func changedAt(_ id: String) -> Int64 {
+    var db: OpaquePointer?
+    var statement: OpaquePointer?
+    assert(sqlite3_open(testURL.path, &db) == SQLITE_OK)
+    defer { sqlite3_finalize(statement); sqlite3_close(db) }
+    assert(sqlite3_prepare_v2(db, "SELECT updated_at FROM event_records WHERE id = '\(id)'", -1, &statement, nil) == SQLITE_OK)
+    assert(sqlite3_step(statement) == SQLITE_ROW)
+    return sqlite3_column_int64(statement, 0)
+  }
+  let ahead = Int64(Date().timeIntervalSince1970) + 300
+  let received = try DailySiriDatabase.add(title: "ahead", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+  for column in ["updated_at", "created_at"] {
+    func receive() throws {
+      try sql("UPDATE event_records SET created_at = 1, updated_at = 1, deleted_at = NULL, recurrence_frequency='daily', recurrence_count=5, recurrence_excluded_dates='[]' WHERE id='\(received.id)'")
+      try sql("UPDATE event_records SET \(column) = \(ahead) WHERE id='\(received.id)'")
+    }
+    try receive()
+    _ = try DailySiriDatabase.update(id: secondIDOf(received.id), newTitle: "ahead edited", newStartAt: nil, newEndAt: nil, entireSeries: true)
+    assert(changedAt(received.id) > ahead)
+    try receive()
+    _ = try DailySiriDatabase.delete(id: secondIDOf(received.id))
+    assert(changedAt(received.id) > ahead)
+    try receive()
+    _ = try DailySiriDatabase.delete(id: secondIDOf(received.id), entireSeries: true)
+    assert(changedAt(received.id) > ahead)
+  }
+}
+func secondIDOf(_ id: String) -> String { DailySiriOccurrenceIdentity.make(sourceID: id, start: second) }
+// #1501: the change that takes the last occurrence away deletes the series.
+do {
+  for detaching in [false, true] {
+    let short = try DailySiriDatabase.add(title: "short \(detaching)", startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='daily', recurrence_until=\(Int64(third.timeIntervalSince1970)) WHERE id='\(short.id)'")
+    for (index, day) in [start, second, third].enumerated() {
+      verify(try DailySiriDatabase.events(withIDs: [short.id]).count == 1)
+      let id = DailySiriOccurrenceIdentity.make(sourceID: short.id, start: day)
+      if detaching && index == 2 {
+        let moved = try DailySiriDatabase.update(id: id, newTitle: "short moved", newStartAt: nil, newEndAt: nil)
+        verify(try DailySiriDatabase.events(withIDs: [moved.id]).count == 1)
+      } else {
+        _ = try DailySiriDatabase.delete(id: id)
+      }
+    }
+    verify(try DailySiriDatabase.events(withIDs: [short.id]).isEmpty)
+    verify(try !DailySiriDatabase.searchEditable("short \(detaching)").contains { $0.id == short.id })
+  }
+}
 // The schema page is intact, so preparing succeeds and only stepping reports the
 // damaged table page: that must be an error, not "no events".
 var rootPage: Int32 = 0
