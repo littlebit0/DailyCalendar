@@ -259,9 +259,19 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
             'failed': result.failed,
           },
         );
-        _message = result.unsupportedRecurrence == 0
-            ? summary
-            : '$summary\n${context.tr('{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.', args: {'count': result.unsupportedRecurrence})}';
+        _message = [
+          summary,
+          if (result.failedCalendars.isNotEmpty)
+            context.tr(
+              '읽지 못한 캘린더: {names}. 다시 가져오면 빠진 일정만 추가해요.',
+              args: {'names': result.failedCalendars.join(', ')},
+            ),
+          if (result.unsupportedRecurrence > 0)
+            context.tr(
+              '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.',
+              args: {'count': result.unsupportedRecurrence},
+            ),
+        ].join('\n');
       });
     } on CalendarImportCancelled {
       _recordImportUsage(analytics, AnalyticsOutcome.canceled);
