@@ -789,14 +789,18 @@ private enum DailySiriPreferences {
     return decoded.isEmpty ? fallback : decoded
   }
 
+  /// The holiday category is locked to holidays, so no event is put into it.
+  static var usableCategories: [DailySiriCategory] {
+    categories.filter { $0.id != "holiday" }
+  }
+
   static func category(matching value: String) -> DailySiriCategory? {
     let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
       .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     let aliases: [String: Set<String>] = [
       "basic": ["basic", "기본", "default", "標準", "基本"],
-      "holiday": ["holiday", "holidays", "공휴일", "祝日", "國定假日"],
     ]
-    return categories.first { category in
+    return usableCategories.first { category in
       let candidates = [category.id, category.label] + Array(aliases[category.id] ?? [])
       return candidates.contains {
         $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == normalized
@@ -1020,7 +1024,7 @@ private enum DailySiriText {
   }
 
   static var categoryRequest: String {
-    let labels = DailySiriPreferences.categories.map(\.label).joined(separator: listSeparator)
+    let labels = DailySiriPreferences.usableCategories.map(\.label).joined(separator: listSeparator)
     return switch language {
     case .korean: "일정 분류를 말해 주세요. 사용할 수 있는 분류는 \(labels)입니다."
     case .english: "Tell me the event category. Available categories are \(labels)."
