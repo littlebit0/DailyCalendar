@@ -3805,6 +3805,7 @@ enum DailySiriCommandClassifier {
     // never be downgraded to a read-only tomorrow query.
     // A refused verb ("삭제하지 마", "don't delete") or one that only describes
     // an event ("취소된 수업", "등록금") is not a request to change anything.
+    // Nor is one inside a question ("내일 추가 근무 있어?") (#1494).
     var refused = false
     func requests(_ verbs: [String]) -> Bool {
       let found = requestedVerb(in: command, verbs)
@@ -3821,7 +3822,12 @@ enum DailySiriCommandClassifier {
     if requests(["추가", "등록", "만들", "생성", "잡아", "add", "create"]) || schedulesSomething(command) {
       return .add
     }
-    if containsAny(command, ["검색", "찾아", "찾기", "search", "find"]) {
+    // Japanese and Traditional Chinese are only read here. A request to change
+    // something must not be answered with a list of events (#1498).
+    if containsAny(command, mutationWordsNotSupported) { return nil }
+    if containsAny(command, [
+      "검색", "찾아", "찾기", "search", "find", "検索", "探し", "探す", "搜尋", "搜索", "查找", "尋找",
+    ]) {
       return .search
     }
     // "내일 일정 삭제하지 마" must not turn into reading tomorrow's events.
@@ -3829,22 +3835,55 @@ enum DailySiriCommandClassifier {
     if containsAny(command, ["d-day", "d day", "dday", "디데이"]) {
       return .dday
     }
-    if containsAny(command, ["다음 일정", "가장 가까운", "다가오는", "예정된 다음", "next event", "what's next"]) {
+    if containsAny(command, ["다음 일정", "가장 가까운", "다가오는", "예정된 다음", "next event", "what's next",
+                             "次の予定", "次の用事", "次の日程", "次のスケジュール", "次のイベント", "直近の予定",
+                             "下一個行程", "下個行程", "下一項行程", "下一個日程", "下一個活動", "接下來的行程"]) {
       return .next
     }
-    if containsAny(command, ["어제", "yesterday", "昨日", "昨天"]) {
+    if containsAny(command, ["어제", "yesterday", "昨日", "きのう", "昨天"]) {
       return .yesterday
     }
-    if containsAny(command, ["내일", "tomorrow"]) {
+    if containsAny(command, ["내일", "tomorrow", "明日", "あした", "明天"]) {
       return .tomorrow
     }
-    if containsAny(command, ["오늘", "today"]) {
+    if containsAny(command, ["오늘", "today", "今日", "本日", "きょう", "今天"]) {
       return .today
     }
     if containsAny(command, ["지정 날짜", "특정 날짜", "날짜별", "그날", "on a date", "specific date"]) {
       return .date
     }
     return nil
+  }
+
+  private static let mutationWordsNotSupported = [
+    "削除", "消して", "消す", "取り消", "取消", "キャンセル", "追加", "登録", "作成", "作って", "入れて",
+    "変更", "修正", "編集", "更新", "移動", "ずらし",
+    "刪除", "刪掉", "移除", "新增", "加入", "增加", "添加", "建立", "修改", "更改", "變更", "編輯",
+    "改到", "改成", "移到", "調整",
+  ]
+
+  /// What to look for, without the words that ask for a search.
+  static func searchQuery(from value: String?) -> String? {
+    guard var command = value else { return nil }
+    let removable = [
+      "시그널", "데일리", "daily", "일정", "스케줄", "검색해줘", "검색", "찾아줘", "찾아", "찾기",
+      "search", "find", "please", "해줘", "해주세요",
+    ]
+    for token in removable {
+      command = command.replacingOccurrences(of: token, with: "", options: [.caseInsensitive])
+    }
+    for pattern in [
+      // 歯医者の予定を検索して, 予定から歯医者を探してください
+      #"(?:の)?(?:(?:予定|スケジュール|イベント|日程)(?:を|の|で)?|を)?\s*(?:検索|探し|探す)(?:を)?(?:して|て)?(?:ください|下さい|ほしい|欲しい)?[。！!？?]*\s*$"#,
+      #"^\s*(?:予定|スケジュール|イベント|日程)(?:の中)?(?:から|で)\s*"#,
+      // 請幫我搜尋牙醫的行程, 在行程中尋找牙醫
+      #"^\s*(?:請)?(?:幫我)?(?:在)?(?:行程|日程|活動)?(?:中|裡)?\s*(?:搜尋|搜索|查找|尋找)(?:一下)?"#,
+      #"(?:的)?(?:行程|日程|活動)[。！!？?]*\s*$"#,
+    ] {
+      command = command.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+    }
+    command = command.trimmingCharacters(in: .whitespacesAndNewlines)
+    return command.isEmpty ? nil : command
   }
 
   /// "schedule" is a verb in "schedule a meeting" but a noun in "show today's
@@ -3872,12 +3911,47 @@ enum DailySiriCommandClassifier {
   private static let refusalBeforeVerb = #"(?:don't|dont|do not|never)\s+$"#
   private static let descriptionAfterVerb = #"^(?:된|됐|되었|되어|돼)"#
 
-  /// Whether one of the verbs is asked for, and whether one was refused.
+  /// A sentence that ends by asking what there is, or when, where or what it is.
+  private static let questionEnding = [
+    #"(?:있|없)(?:어|어요|니|나|나요|냐|습니까|을까|을까요|는지|지|지요|죠|던가)[\s?!.~]*$"#,
+    #"(?:언제|뭐|무엇|어디|누구|몇\s*시|며칠|몇\s*일)(?:야|이야|예요|에요|이에요|인가|인가요|입니까|지|이지|니|이니|더라|였지|였더라)?[\s?!.~]*$"#,
+    #"(?:언제|뭐|무엇|어디|누구|몇\s*시|며칠|몇\s*일).*\?\s*$"#,
+  ].joined(separator: "|")
+  /// What follows a verb that is still asked for in such a sentence:
+  /// "추가해 줄 수 있어?", "만들 수 있어?", "추가해 줘, 그리고 내일 뭐 있어?".
+  private static let requestAfterVerb = [
+    #"^\s*수\s*(?:가|는|도)?\s*[있없]"#,
+    #"^.{0,8}[할줄들울앨꿀칠될]\s*수\s*(?:가|는|도)?\s*[있없]"#,
+    #"^(?:해|어|하고)?\s*(?:좀\s*)?(?:줘|주세|주시|주실|줄래|놔|둬|싶)"#,
+    #"^\s*(?:좀\s*)?부탁(?:해|해요|드려|드려요|드립니다|합니다|할게|할게요)(?![가-힣])"#,
+  ].joined(separator: "|")
+
+  /// Whether one of the verbs is asked for, and whether one was refused. Each
+  /// sentence is read on its own, so that the question in "내일 회의 삭제.
+  /// 오늘 뭐 있어?" does not undo the request before it.
   private static func requestedVerb(in command: String, _ verbs: [String]) -> (requested: Bool, refused: Bool) {
+    var refused = false
     // Typographic apostrophes (don’t) must match the ASCII form.
-    let command = command.replacingOccurrences(of: "\u{2019}", with: "'")
+    // A line break is only a space: "삭제\n하지 마" is still a refusal.
+    for sentence in command.replacingOccurrences(of: "\u{2019}", with: "'")
+      .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: #"([?!]|(?<!\.)\.)\s+"#, with: "$1\n", options: .regularExpression)
+      .components(separatedBy: "\n") {
+      let found = requestedVerb(inSentence: sentence, verbs)
+      refused = refused || found.refused
+      if found.requested { return (true, refused) }
+    }
+    return (false, refused)
+  }
+
+  private static func requestedVerb(inSentence command: String, _ verbs: [String]) -> (requested: Bool, refused: Bool) {
+    let asksAboutEvents = command.range(of: questionEnding, options: .regularExpression) != nil
+    func isEnglishLetter(_ character: Character?) -> Bool {
+      character.map { $0.isASCII && $0.isLetter } ?? false
+    }
     var refused = false
     for verb in verbs {
+      let isEnglish = isEnglishLetter(verb.first)
       var searchRange = command.startIndex..<command.endIndex
       while let found = command.range(of: verb, range: searchRange) {
         searchRange = found.upperBound..<command.endIndex
@@ -3887,9 +3961,15 @@ enum DailySiriCommandClassifier {
             (verb == "등록" && after.hasPrefix("금")) {
           continue
         }
+        // "add" is not asked for in "address", nor "edit" in "credit".
+        if isEnglish, isEnglishLetter(before.last) || isEnglishLetter(after.first) { continue }
         if after.range(of: refusalAfterVerb, options: .regularExpression) != nil ||
             before.range(of: refusalBeforeVerb, options: .regularExpression) != nil {
           refused = true
+          continue
+        }
+        if !isEnglish, asksAboutEvents,
+           after.range(of: requestAfterVerb, options: .regularExpression) == nil {
           continue
         }
         return (true, refused)
@@ -4315,7 +4395,7 @@ struct DailySignalCommandIntent: AppIntent {
       guard let query = normalized(query) ??
           generatedUnderstanding?.searchText ??
           generatedUnderstanding?.eventReference ??
-          searchQuery(from: spokenCommand) else {
+          DailySiriCommandClassifier.searchQuery(from: spokenCommand) else {
         throw $query.requestValue(IntentDialog(stringLiteral: DailySiriText.searchRequest))
       }
       let events = try loggedOperation(action: "signal-search", summary: query) {
@@ -4567,18 +4647,6 @@ struct DailySignalCommandIntent: AppIntent {
       .deviceOwnerAuthentication,
       localizedReason: reason
     )
-  }
-
-  private func searchQuery(from value: String?) -> String? {
-    guard var command = normalized(value) else { return nil }
-    let removable = [
-      "시그널", "데일리", "daily", "일정", "스케줄", "검색해줘", "검색", "찾아줘", "찾아", "찾기",
-      "search", "find", "please", "해줘", "해주세요",
-    ]
-    for token in removable {
-      command = command.replacingOccurrences(of: token, with: "", options: [.caseInsensitive])
-    }
-    return normalized(command)
   }
 }
 

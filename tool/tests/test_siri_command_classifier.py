@@ -41,6 +41,72 @@ expect("휴강 취소된 수업 찾아줘", .search)
 expect("등록금 납부 내일 3시 추가", .add)
 expect("내일 회의 등록", .add)
 expect("내일 회의 취소", .delete)
+// #1494: a question about events is not a request to change them.
+expect("내일 생성형 AI 세미나 있어?", .tomorrow)
+expect("내일 추가 근무 있어?", .tomorrow)
+expect("내일 추가 근무 있어", .tomorrow)
+expect("내일 등록 마감 일정 있어?", .tomorrow)
+expect("오늘 만들기 수업 있어?", .today)
+expect("오늘 수정이랑 약속 있어?", .today)
+expect("이번 주 취소 수수료 내는 날 언제야", nil)
+expect("추가 근무 언제 시작해?", nil)
+expect("내일 추가 근무 몇 시야", .tomorrow)
+expect("오늘 등록해 둔 일정 뭐 있어요?", .today)
+expect("Show today's events at the new address", .today)
+expect("Show tomorrow's credit card payment", .tomorrow)
+expect("Is there a foreign exchange class tomorrow", .tomorrow)
+expect("Is the film editing class today", .today)
+// Asking for a change politely still is one.
+expect("내일 회의 추가해 줄 수 있어?", .add)
+expect("내일 회의 추가해줄 수 있나요?", .add)
+expect("내일 회의 추가할 수 있어?", .add)
+expect("내일 회의 만들 수 있어?", .add)
+expect("내일 회의 잡아 줄 수 있어?", .add)
+expect("회의 시간 바꿔 줄 수 있어?", .update)
+expect("내일 회의 지워 줄 수 있을까요?", .delete)
+expect("회의 추가해 줘, 그리고 내일 뭐 있어?", .add)
+expect("내일 회의 추가하고 싶어", .add)
+expect("회의 삭제 부탁해", .delete)
+expect("내일 회의 삭제 부탁해. 오늘 뭐 있어?", .delete)
+expect("내일 회의 추가 부탁해. 오늘 뭐 있어?", .add)
+expect("내일 회의 삭제. 오늘 뭐 있어?", .delete)
+expect("내일 회의 삭제 부탁해 오늘 뭐 있어", .delete)
+expect("오늘 뭐 있어? 내일 회의 추가", .add)
+// Each sentence is read on its own, so a question stays one.
+expect("내일 추가 근무 있어? 알려줘", .tomorrow)
+expect("내일 추가 근무... 있어?", .tomorrow)
+expect("오늘 등록 부탁한 일정 뭐 있어?", .today)
+expect("내일 일정 삭제하지 마. 오늘 뭐 있어?", nil)
+// A line break inside a refusal keeps it a refusal.
+expect("Don't\\ndelete tomorrow's meeting", nil)
+expect("내일 회의 삭제\\n하지 마", nil)
+expect("내일 회의\\n삭제해 줘.\\n오늘 뭐 있어?", .delete)
+expect("Can you add a meeting tomorrow?", .add)
+expect("Please edit my meeting.", .update)
+// #1498: Japanese and Traditional Chinese queries without the language model.
+for (text, action) in [
+  ("今日の予定", DailySiriAction.today), ("明日の予定", .tomorrow), ("次の予定", .next), ("予定の検索", .search), ("昨日の予定", .yesterday),
+  ("今天的行程", .today), ("明天的行程", .tomorrow), ("下一個行程", .next), ("搜尋", .search), ("昨天的行程", .yesterday),
+  ("明日の予定を教えて", .tomorrow), ("今日の次の予定は？", .next), ("告訴我今天的行程", .today),
+] { expect(text, action) }
+for text in ["今日の予定を削除", "昨日の予定を削除", "明日の予定を変更", "明日の会議を追加", "予定を検索して削除",
+             "刪除今天的行程", "刪除昨天的行程", "修改明天的行程", "新增明天的會議"] { expect(text, nil) }
+func expectQuery(_ text: String, _ query: String?) {
+  let actual = DailySiriCommandClassifier.searchQuery(from: text)
+  if actual != query { fatalError("\\(text): expected query \\(String(describing: query)), got \\(String(describing: actual))") }
+}
+expectQuery("予定の検索", nil)
+expectQuery("歯医者の予定を検索", "歯医者")
+expectQuery("歯医者を検索して", "歯医者")
+expectQuery("予定から歯医者を探してください", "歯医者")
+expectQuery("歯医者 検索", "歯医者")
+expectQuery("搜尋", nil)
+expectQuery("搜尋牙醫", "牙醫")
+expectQuery("請幫我搜尋牙醫的行程", "牙醫")
+expectQuery("在行程中尋找牙醫", "牙醫")
+expectQuery("치과 일정 검색해줘", "치과")
+expectQuery("Search dentist please", "dentist")
+expectQuery("  ", nil)
 print("Siri command classifier checks passed")
 '''
 
