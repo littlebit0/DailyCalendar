@@ -478,6 +478,35 @@ void main() {
       expect(tapped, [parts.first.id]);
     });
 
+    testWidgets('같은 날 이어진 두 시험은 합치지 않고 각각 열린다', (tester) async {
+      final exams = [
+        for (final (index, part)
+            in split('exam', [(540, 600), (610, 670)]).indexed)
+          ClassOccurrence(
+            part.course,
+            part.meeting,
+            part.date,
+            LectureMode.exam,
+            examKey: '/exam-$index',
+          ),
+      ];
+      final tapped = <String?>[];
+      await tester.pumpWidget(
+        app(
+          courses: exams,
+          onOccurrenceTap: (occurrence) => tapped.add(occurrence.examKey),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(blocks(), findsNWidgets(2));
+      for (final exam in exams) {
+        await tester.tap(
+          find.byKey(ValueKey('timetable-occurrence-${exam.id}')),
+        );
+      }
+      expect(tapped, ['/exam-0', '/exam-1']);
+    });
+
     testWidgets('합쳐지지 않은 블록은 바로 열린다', (tester) async {
       final tapped = <String>[];
       final single = split('single', [(540, 600)]);
