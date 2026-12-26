@@ -49,9 +49,11 @@ class SiriKoreanHolidaysTest(unittest.TestCase):
         expected = (ROOT / "tool/tests/fixtures/korean-holidays-2000-2051.txt").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            # Foundation has the same types on Linux.
+            # Linux has no CoreGraphics; its Foundation has the same types.
             model = (ROOT / "ios/Runner/DailyWallpaperModel.swift").read_text(encoding="utf-8")
-            (tmp / "model.swift").write_text(model.replace("import CoreGraphics\n", ""), encoding="utf-8")
+            (tmp / "model.swift").write_text(model.replace(
+                "import CoreGraphics\n", "#if canImport(CoreGraphics)\nimport CoreGraphics\n#endif\n"
+            ), encoding="utf-8")
             (tmp / "main.swift").write_text("import Foundation\n" + STUBS + service + MAIN, encoding="utf-8")
             build = subprocess.run(
                 ["swiftc", "main.swift", "model.swift", "-o", "t"],
