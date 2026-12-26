@@ -2,6 +2,7 @@ import '../localization/app_localizations.dart';
 import '../notifications/recoverable_notification_service.dart';
 import 'provider_retention.dart';
 import 'dart:async';
+import 'dart:ui' show Locale;
 
 import '../../features/imogi/data/imogi_store.dart';
 import '../../features/timetable/data/timetable_store.dart';
