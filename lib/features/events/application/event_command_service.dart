@@ -57,6 +57,7 @@ class EventCommandService {
     ProductAnalytics analytics = const NoopProductAnalytics(),
     Future<void> Function()? onEventsChanged,
     void Function()? onFollowUpFailure,
+    Future<void> Function()? askForNotificationPermission,
     bool Function()? blocked,
     KoreaTime? clock,
     Uuid? uuid,
@@ -68,6 +69,7 @@ class EventCommandService {
        _analytics = analytics,
        _onEventsChanged = onEventsChanged,
        _onFollowUpFailure = onFollowUpFailure,
+       _askForNotificationPermission = askForNotificationPermission,
        _blocked = blocked,
        _clock = clock ?? const KoreaTime(),
        _uuid = uuid ?? const Uuid();
@@ -80,6 +82,7 @@ class EventCommandService {
   final ProductAnalytics _analytics;
   final Future<void> Function()? _onEventsChanged;
   final void Function()? _onFollowUpFailure;
+  final Future<void> Function()? _askForNotificationPermission;
   final bool Function()? _blocked;
   final KoreaTime _clock;
   final Uuid _uuid;
@@ -282,6 +285,7 @@ class EventCommandService {
     );
     // From here the write succeeded: failures must not keep the draft in the
     // input or invite another create with a fresh ID.
+    await _askForPermissions(updated);
     final followUpWatch = Stopwatch()..start();
     final succeeded = await retryPendingFollowUps(
       allowImmediate: _remindsAnew(existing, updated),
@@ -300,6 +304,24 @@ class EventCommandService {
           )
           .catchError((_) {}),
     );
+  }
+
+  /// Asks before scheduling: iOS and macOS refuse a reminder without the
+  /// permission. The event is already stored, whatever the answer is.
+  Future<void> _askForPermissions(CalendarEvent event) async {
+    if (event.isDeleted || event.completed) return;
+    try {
+      if (event.reminderMinutesBeforeList.isNotEmpty || event.showDday) {
+        await _askForNotificationPermission?.call();
+      }
+      if (event.alarmEnabled &&
+          await _alarmService.authorizationState() ==
+              AlarmAuthorizationState.notDetermined) {
+        await _alarmService.requestAuthorization();
+      }
+    } on Object {
+      // Scheduling reports what does not work without the permission.
+    }
   }
 
   /// Whether a save may show a reminder that is already due right away: a new
@@ -686,6 +708,7 @@ class EventCommandService {
         ),
       );
     });
+    await _askForPermissions(moved!);
     return RecurringMoveResult(
       moved!,
       followUpFailed: !await retryPendingFollowUps(),
@@ -736,6 +759,7 @@ class EventCommandService {
         return saved!;
       },
     );
+    await _askForPermissions(saved!);
     return RecurringMoveResult(
       saved!,
       followUpFailed: !await retryPendingFollowUps(),

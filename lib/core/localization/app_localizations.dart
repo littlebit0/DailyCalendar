@@ -475,6 +475,10 @@ const Map<String, Map<String, String>> _translations = {
         'This course has no weekday or time. Once added, it appears under Remote & untimed courses below the timetable.',
     '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.':
         'Classes in exam weeks may be missing. Check the actual class days with your university.',
+    '일부 강좌만 있어요.': 'Only some courses are listed.',
+    '학생 참고용 자료예요.': 'For student reference only.',
+    '수업 시각이 공개되지 않았어요.': 'Class times have not been published.',
+    '최신 변경은 학교에서 확인해 주세요.': 'Check with your university for the latest changes.',
     '시간 확인이 필요해요': 'Check class times',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         'There is no time info to place on the timetable. Check the times with your university, then add the class manually.',
@@ -890,6 +894,7 @@ const Map<String, Map<String, String>> _translations = {
     '연결 취소': 'Cancel connection',
     '검색': 'Search',
     '오늘': 'Today',
+    '음력 {date}': 'Lunar {date}',
     '빠른 보기': 'Quick View',
     '일정 추가': 'Add Event',
     '이전 날': 'Previous Day',
@@ -1164,6 +1169,10 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         '{count} events that can\'t be deleted, such as LMS events, will move to the selected category instead.',
     '닫기': 'Close',
+    '입력한 내용을 버릴까요?': 'Discard what you entered?',
+    '저장하지 않고 닫으면 입력한 내용이 사라져요.': 'What you entered will be lost if you close without saving.',
+    '계속 편집': 'Keep editing',
+    '버리기': 'Discard',
     '빨강': 'Red',
     '초록': 'Green',
     '파랑': 'Blue',
@@ -1927,6 +1936,10 @@ const Map<String, Map<String, String>> _translations = {
         '曜日・時刻のない講座です。追加すると、時間割の下の遠隔・時間未定の講座に表示されます。',
     '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.':
         '試験期間の授業は抜けている場合があります。実際の授業日は大学の案内を確認してください。',
+    '일부 강좌만 있어요.': '一部の講座のみ掲載しています。',
+    '학생 참고용 자료예요.': '学生向けの参考資料です。',
+    '수업 시각이 공개되지 않았어요.': '授業時刻は公開されていません。',
+    '최신 변경은 학교에서 확인해 주세요.': '最新の変更は大学で確認してください。',
     '시간 확인이 필요해요': '授業時間の確認が必要です',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         '時間割に入れられる時間情報がありません。大学で時間を確認してから手動で追加してください。',
@@ -2294,6 +2307,7 @@ const Map<String, Map<String, String>> _translations = {
     '연결 취소': '接続をキャンセル',
     '검색': '検索',
     '오늘': '今日',
+    '음력 {date}': '旧暦 {date}',
     '빠른 보기': 'クイック表示',
     '일정 추가': '予定を追加',
     '이전 날': '前日',
@@ -2546,6 +2560,10 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         'LMSの予定など削除できない予定{count}件は削除せず、移動先のカテゴリに移動します。',
     '닫기': '閉じる',
+    '입력한 내용을 버릴까요?': '入力した内容を破棄しますか？',
+    '저장하지 않고 닫으면 입력한 내용이 사라져요.': '保存せずに閉じると、入力した内容が失われます。',
+    '계속 편집': '編集を続ける',
+    '버리기': '破棄',
     '빨강': '赤',
     '초록': '緑',
     '파랑': '青',
@@ -3250,6 +3268,10 @@ const Map<String, Map<String, String>> _translations = {
     '요일·시각이 없는 강좌예요. 추가하면 시간표 아래 원격·시간 미정 강좌에 보여요.':
         '此課程沒有星期與時間。加入後會顯示在課表下方的遠距・時間未定課程。',
     '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.': '考試期間的課可能未列入。實際上課日請查看學校公告。',
+    '일부 강좌만 있어요.': '僅列出部分課程。',
+    '학생 참고용 자료예요.': '僅供學生參考。',
+    '수업 시각이 공개되지 않았어요.': '尚未公布上課時間。',
+    '최신 변경은 학교에서 확인해 주세요.': '最新變更請向學校確認。',
     '시간 확인이 필요해요': '需要確認上課時間',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         '沒有可排入課表的時間資訊。請向學校確認時間後手動新增。',
@@ -3607,6 +3629,7 @@ const Map<String, Map<String, String>> _translations = {
     '연결 취소': '取消連接',
     '검색': '搜尋',
     '오늘': '今天',
+    '음력 {date}': '農曆 {date}',
     '빠른 보기': '快速檢視',
     '일정 추가': '新增行程',
     '이전 날': '前一天',
@@ -3852,6 +3875,10 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         'LMS 行程等 {count} 個無法刪除的行程不會刪除，將移至所選分類。',
     '닫기': '關閉',
+    '입력한 내용을 버릴까요?': '要捨棄輸入的內容嗎？',
+    '저장하지 않고 닫으면 입력한 내용이 사라져요.': '如果不儲存就關閉，輸入的內容會消失。',
+    '계속 편집': '繼續編輯',
+    '버리기': '捨棄',
     '빨강': '紅色',
     '초록': '綠色',
     '파랑': '藍色',

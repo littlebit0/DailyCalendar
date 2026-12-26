@@ -8,7 +8,8 @@ import 'notification_service.dart';
 
 /// Keeps reset cleanup independent of the event DB, which is about to be erased.
 /// All OS mutations share one queue. A timeout never releases that queue early.
-class RecoverableNotificationService implements NotificationService {
+class RecoverableNotificationService
+    implements NotificationService, NotificationPermissionRequester {
   RecoverableNotificationService(
     this._delegate,
     this._settings, {
@@ -173,6 +174,19 @@ class RecoverableNotificationService implements NotificationService {
           await delegate.confirmAlarmScheduled(event);
         }
       });
+
+  Future<bool>? _permissionRequest;
+
+  /// Outside the queue and its time limit: the user decides how long the system
+  /// dialog stays open. Android refuses a second request while one is open.
+  @override
+  Future<bool> requestPermission() {
+    final delegate = _delegate;
+    if (delegate is! LocalNotificationService) return Future.value(false);
+    return _permissionRequest ??= delegate
+        .requestPermission(checkTimeout: operationTimeout)
+        .whenComplete(() => _permissionRequest = null);
+  }
 
   @override
   Future<void> initialize() => _mutation(_delegate.initialize);
