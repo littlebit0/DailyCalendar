@@ -42,6 +42,21 @@ double calendarMinimumGridHeight({required bool compact}) =>
     _gridPadding(compact).vertical +
     6 * calendarMinimumWeekHeight(compact: compact);
 
+/// Where a week is in a grid without a weekday header.
+({double top, double bottom}) calendarWeekBounds({
+  required double gridHeight,
+  required bool compact,
+  required int week,
+  required int weekCount,
+}) {
+  final margin = _gridMargin(compact);
+  final padding = _gridPadding(compact);
+  final height =
+      (gridHeight - margin.vertical - padding.vertical) / weekCount;
+  final top = margin.top + padding.top + week * height;
+  return (top: top, bottom: top + height);
+}
+
 /// Whether the month grid of this width uses its phone layout.
 bool calendarMonthGridIsCompact(BuildContext context, double width) {
   final androidTablet =
@@ -138,6 +153,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
   final _scrollController = ScrollController();
   EdgeDraggingAutoScroller? _autoScroller;
   Offset? _autoScrollPointer;
+  final _weeksKey = GlobalKey();
 
   @override
   void initState() {
@@ -359,18 +375,15 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                                 if (!_longPressRangeActive) {
                                   return;
                                 }
-                                _updateRangeSelection(
-                                  details.localPosition,
-                                  _days,
-                                  constraints,
-                                );
+                                _updateRangeAt(details.globalPosition);
                               }
                             : null,
                         onLongPressEnd: widget.enableRangeGestures
-                            ? (_) {
+                            ? (details) {
                                 if (!_longPressRangeActive) {
                                   return;
                                 }
+                                _updateRangeAt(details.globalPosition);
                                 _longPressRangeActive = false;
                                 _finishRangeSelection();
                               }
@@ -385,6 +398,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                               }
                             : null,
                         child: Column(
+                          key: _weeksKey,
                           children: [
                             for (final week in _weeks)
                               Expanded(
@@ -499,7 +513,9 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
         // A pointer that rests at the edge keeps scrolling.
         onScrollViewScrolled: () {
           final pointer = _autoScrollPointer;
-          if (pointer != null) _autoScroll(pointer);
+          if (pointer == null) return;
+          if (_longPressRangeActive) _updateRangeAt(pointer);
+          _autoScroll(pointer);
         },
         velocityScalar: 20,
       );
@@ -639,6 +655,18 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
       return;
     }
     setState(() => _rangeEnd = day);
+  }
+
+  /// The weeks can have scrolled since the finger went down, so the gesture's
+  /// own local position is not where it is now.
+  void _updateRangeAt(Offset globalPosition) {
+    final box = _weeksKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    _updateRangeSelection(
+      box.globalToLocal(globalPosition),
+      _days,
+      BoxConstraints.tight(box.size),
+    );
   }
 
   void _finishRangeSelection() {

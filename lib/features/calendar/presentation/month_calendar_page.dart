@@ -3764,6 +3764,7 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
 
   SmoothMouseWheelScrollController? _verticalController;
   double? _verticalItemExtent;
+  var _verticalViewport = Size.zero;
   Size? _verticalHostSize;
   double? _verticalStableItemExtent;
   late final DateTime _anchorMonth;
@@ -3816,6 +3817,7 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
     final currentMonth = _monthForPage(_currentPage);
     if (_sameMonth(currentMonth, widget.month) &&
         !activeController.position.isScrollingNotifier.value) {
+      _showSelectedVerticalWeek();
       return;
     }
     final targetPage = _currentPage + _monthDelta(currentMonth, widget.month);
@@ -3847,7 +3849,10 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
                   context,
                   constraints,
                 );
-                final verticalController = _verticalControllerFor(itemExtent);
+                final verticalController = _verticalControllerFor(
+                  itemExtent,
+                  constraints.biggest,
+                );
                 return NotificationListener<ScrollNotification>(
                   onNotification: (notification) {
                     if (notification.depth != 0) {
@@ -4163,7 +4168,7 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
       animate:
           widget.settings.monthNavigationMode == MonthNavigationMode.vertical
           ? () => _verticalController!.animateTo(
-              targetPage * _verticalItemExtent!,
+              _verticalOffsetFor(targetPage),
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
             )
@@ -4171,9 +4176,60 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
     );
   }
 
-  SmoothMouseWheelScrollController _verticalControllerFor(double itemExtent) {
+  bool get _verticalMonthIsOversized =>
+      (_verticalItemExtent ?? 0) > _verticalViewport.height;
+
+  /// Where [page] is shown: from its top, or from [offset], moved only as far
+  /// as the selected week needs when the month is taller than the view.
+  double _verticalOffsetFor(int page, {double? offset}) {
+    final itemExtent = _verticalItemExtent!;
+    final pageTop = page * itemExtent;
+    final from = offset ?? pageTop;
+    final month = _monthForPage(page);
+    final selected = widget.selectedDate;
+    if (!_verticalMonthIsOversized || !_sameMonth(month, selected)) return from;
+    final leadingDays = widget.settings.weekStartsOnMonday
+        ? month.weekday - 1
+        : month.weekday % 7;
+    final days = DateUtils.getDaysInMonth(month.year, month.month);
+    final label = _MonthBoundaryLabel.heightOf(context);
+    final week = calendarWeekBounds(
+      gridHeight: itemExtent - label,
+      compact: calendarMonthGridIsCompact(context, _verticalViewport.width),
+      week: (leadingDays + selected.day - 1) ~/ 7,
+      weekCount: ((leadingDays + days) / 7).ceil(),
+    );
+    final top = pageTop + label + week.top;
+    final bottom = pageTop + label + week.bottom - _verticalViewport.height;
+    return math.min(top, math.max(bottom, from));
+  }
+
+  void _showSelectedVerticalWeek() {
+    final controller = _verticalController;
+    if (widget.settings.monthNavigationMode != MonthNavigationMode.vertical ||
+        controller == null ||
+        !_verticalMonthIsOversized) {
+      return;
+    }
+    final target = _verticalOffsetFor(_currentPage, offset: controller.offset);
+    if (target == controller.offset) return;
+    unawaited(
+      controller.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  SmoothMouseWheelScrollController _verticalControllerFor(
+    double itemExtent,
+    Size viewport,
+  ) {
     final current = _verticalController;
     final previousExtent = _verticalItemExtent;
+    final wasOversized = _verticalMonthIsOversized;
+    _verticalViewport = viewport;
     if (current != null && previousExtent == itemExtent) {
       return current;
     }
@@ -4186,19 +4242,25 @@ class _MonthPageViewState extends ConsumerState<_MonthPageView>
             current.hasClients
         ? current.offset / previousExtent
         : _currentPage.toDouble();
+    _verticalItemExtent = itemExtent;
+    // Inside a month taller than the view, an offset is no share of a month
+    // that keeps its meaning in another size.
+    final offset =
+        current == null || wasOversized || _verticalMonthIsOversized
+        ? _verticalOffsetFor(_currentPage)
+        : logicalPage * itemExtent;
     final replacement = SmoothMouseWheelScrollController(
-      initialScrollOffset: logicalPage * itemExtent,
+      initialScrollOffset: offset,
       keepScrollOffset: false,
     );
     final revision = ++_verticalExtentRevision;
     _preservingVerticalExtent = true;
     _verticalController = replacement;
-    _verticalItemExtent = itemExtent;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       current?.dispose();
       if (mounted && revision == _verticalExtentRevision) {
         if (replacement.hasClients) {
-          replacement.jumpTo(logicalPage * itemExtent);
+          replacement.jumpTo(offset);
         }
         _preservingVerticalExtent = false;
       }
