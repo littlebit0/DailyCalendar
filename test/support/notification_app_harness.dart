@@ -6,10 +6,13 @@ import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/sync_service.dart';
+import 'package:daily/core/widgets/calendar_widget_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_repository.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,6 +59,20 @@ class NotificationAppHarness {
     );
     if (signedIn) {
       await settings.saveGoogleAccount(const GoogleAccount(email: _email));
+    }
+    // Without an answer a widget refresh, and what waits for it, never ends.
+    final widgets = CalendarWidgetChannelContract.channelNameFor(
+      defaultTargetPlatform,
+    );
+    if (widgets != null) {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        MethodChannel(widgets),
+        (_) async => null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(MethodChannel(widgets), null),
+      );
     }
     await tester.pumpWidget(
       ProviderScope(
