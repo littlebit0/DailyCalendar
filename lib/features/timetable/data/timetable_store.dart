@@ -606,9 +606,6 @@ class TimetableStore extends ChangeNotifier {
     );
   }
 
-  Future<void> renameActive(String name) =>
-      _rename(name, () => (activeYear, activeSemester));
-
   Future<void> renameTerm(int year, String semester, String name) {
     if (year < 1900 || year > 9999 || semester.trim().isEmpty) {
       throw ArgumentError('Invalid term');
@@ -649,13 +646,6 @@ class TimetableStore extends ChangeNotifier {
   });
   Future<void> remove(String id) =>
       _mutate(() => _classes.where((c) => c.id != id).toList());
-  Future<void> clearActive() => _mutate(
-    () => _classes
-        .where(
-          (c) => c.academicYear != activeYear || c.semester != activeSemester,
-        )
-        .toList(),
-  );
   Future<void> clearTerm(int year, String semester) {
     if (year < 1900 || year > 9999 || semester.trim().isEmpty) {
       throw ArgumentError('Invalid term');
