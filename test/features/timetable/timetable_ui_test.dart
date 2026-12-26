@@ -563,6 +563,8 @@ void main() {
       expect(find.text('월 09:30 – 24:00'), findsOneWidget);
       await tester.tap(find.byTooltip('닫기'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('버리기'));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('class-editor-popup')), findsNothing);
       expect(repo.timetableStore.classes, isEmpty);
       expect(tester.takeException(), isNull);

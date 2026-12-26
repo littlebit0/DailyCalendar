@@ -23,10 +23,10 @@ import 'sync_version.dart';
 /// [singleDetachedAt] tells when the single event was made that the occurrence
 /// starting at that time now exists as, if it does; see [_end].
 ///
-/// A deletion wins or loses as a whole. The exception is a series that
-/// '이후 일정' ended with no occurrence left before it: a new event took its place
-/// (see [_ranEmpty]). It is merged like a series that still exists, and stays
-/// deleted unless it gets its later occurrences back.
+/// A deletion wins or loses as a whole. The exception is a series that ran out
+/// of occurrences: '이후 일정' replaced it, or they were taken out one by one (see
+/// [_ranEmpty]). It is merged like a series that still exists, and stays deleted
+/// unless it gets later occurrences back.
 ///
 /// Returns [a] or [b] itself when nothing had to be combined.
 CalendarEvent mergeEventVersions(
@@ -47,10 +47,9 @@ CalendarEvent mergeEventVersions(
       : null;
   if (gone != null &&
       (winner.isDeleted == loser.isDeleted ||
-          _pattern(w) != _pattern(l) ||
           base == null ||
           !_comeFrom(base, a, b) ||
-          !_ranEmpty(base.schedule, gone))) {
+          !_ranEmpty(gone))) {
     return winner;
   }
   final merged = base != null && _comeFrom(base, a, b)
@@ -69,8 +68,19 @@ CalendarEvent mergeEventVersions(
       : _sameSeries(w, l)
       ? _with(w, excluded: _days(w).union(_days(l)))
       : w;
+  // The other side may have moved the series, given it another rule or made it
+  // longer: what counts is whether the result has an occurrence left.
   final deleted =
-      gone != null && _endOf(merged) == _endOf(EventSchedule.of(gone));
+      gone != null &&
+      merged.recurrence.isRepeating &&
+      !seriesHasOccurrence(
+        winner.copyWith(
+          startAt: merged.startAt,
+          endAt: merged.endAt,
+          allDay: merged.allDay,
+          recurrence: merged.recurrence,
+        ),
+      );
   if (_same(merged, w) && deleted == winner.isDeleted) return winner;
   final changedAt = eventChangedAt(winner).add(const Duration(microseconds: 1));
   return winner.copyWith(
@@ -85,11 +95,10 @@ CalendarEvent mergeEventVersions(
   );
 }
 
-/// Whether [series] is deleted because '이후 일정' ended it since [base] and left
-/// no occurrence, not because someone deleted the series (#1347).
-bool _ranEmpty(EventSchedule base, CalendarEvent series) =>
-    occurrenceAfterEnd(base, EventSchedule.of(series)) != null &&
-    !seriesHasOccurrence(series);
+/// Whether [series] is deleted because no occurrence is left in it, not because
+/// someone deleted the series (#1347, #1501).
+bool _ranEmpty(CalendarEvent series) =>
+    series.recurrence.isRepeating && !seriesHasOccurrence(series);
 
 /// A version older than the base does not come from it: Drive was emptied and
 /// filled again by a device that had been away.
@@ -113,8 +122,7 @@ bool _comeFrom(SeriesBase base, CalendarEvent a, CalendarEvent b) =>
   final (ended, open) = xEnded ? (x, y) : (y, x);
   if (!_detachedByBoth(base.schedule, ended, open)) return null;
   final (endedEvent, openEvent) = xEnded ? (a, b) : (b, a);
-  if (openEvent.isDeleted ||
-      endedEvent.isDeleted && !_ranEmpty(base.schedule, endedEvent)) {
+  if (openEvent.isDeleted || endedEvent.isDeleted && !_ranEmpty(endedEvent)) {
     return null;
   }
   return xEnded ? (ended: a, open: b) : (ended: b, open: a);

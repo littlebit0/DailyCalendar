@@ -33,6 +33,21 @@ CalendarEvent endingRecurringSeriesBefore(
   ),
 );
 
+/// [series] with the day of [occurrenceStart] excluded. When that was the last
+/// one left ([seriesHasOccurrence]), the row must be deleted (#1501).
+CalendarEvent excludingOccurrence(
+  CalendarEvent series,
+  DateTime occurrenceStart,
+) {
+  final excluded = {
+    for (final date in [...series.recurrence.excludedDates, occurrenceStart])
+      DateTime(date.year, date.month, date.day),
+  }.toList()..sort();
+  return series.copyWith(
+    recurrence: series.recurrence.copyWith(excludedDates: excluded),
+  );
+}
+
 /// Whether [series] still has a date that is not excluded.
 bool seriesHasOccurrence(CalendarEvent series) {
   final rule = series.recurrence;
@@ -74,9 +89,8 @@ bool seriesHasOccurrence(CalendarEvent series) {
     latest.startAt.month,
     latest.startAt.day,
   );
-  final expander = RecurrenceExpander();
   var series = edited.normalizeAllDayBounds().copyWith(completed: false);
-  final repeatsThatDay = expander
+  final repeatsThatDay = RecurrenceExpander()
       .expand(series, day, shiftCalendarDateByDays(day, 1))
       .any((occurrence) => !occurrence.startAt.isBefore(day));
   if (repeatsThatDay) {
