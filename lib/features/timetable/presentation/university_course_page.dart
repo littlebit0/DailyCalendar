@@ -1392,7 +1392,7 @@ String _meetingText(BuildContext context, ClassMeeting meeting) {
   final day = DateFormat.E(
     Localizations.localeOf(context).toLanguageTag(),
   ).format(DateTime(2026, 1, 5 + meeting.weekday - 1));
-  return '$day ${_time(meeting.startMinute)}–${_time(meeting.endMinute)}${meeting.classroom.isEmpty ? '' : ' · ${meeting.classroom}'}';
+  return '$day ${_time(meeting.startMinute)}–${_time(meeting.endMinute)}${meeting.roomLabel.isEmpty ? '' : ' · ${meeting.roomLabel}'}';
 }
 
 String _time(int minute) =>
