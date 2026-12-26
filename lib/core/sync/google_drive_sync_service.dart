@@ -30,7 +30,7 @@ import '../notifications/notification_service.dart';
 import '../alarms/alarm_service.dart';
 import '../settings/app_settings.dart';
 import '../academic/academic_profile.dart';
-import '../calendar/recurrence_move_id.dart';
+import '../calendar/detached_occurrence_id.dart';
 import '../lms/lms_models.dart';
 import '../settings/settings_repository.dart';
 import 'google_drive_auth_service.dart';
@@ -887,8 +887,7 @@ class GoogleDriveSyncService implements SyncService {
       }
       validateSession();
       final authenticatedEmail = identity.$3;
-      if (authenticatedEmail != null &&
-          linkedEmail != authenticatedEmail) {
+      if (authenticatedEmail != null && linkedEmail != authenticatedEmail) {
         throw const GoogleDriveAuthException('Google Drive 계정이 바뀌었어요.');
       }
 
@@ -2675,7 +2674,11 @@ class GoogleDriveSyncService implements SyncService {
     );
     if (bases.isEmpty) return mergeEventVersions;
     final remoteById = {for (final event in remote) event.id: event};
-    final singles = <String>{};
+    final deleted = {
+      for (final record in await _maintenance?.deletionRecords() ?? const [])
+        record.id,
+    };
+    final singles = <(String, DateTime)>{};
     for (final MapEntry(key: id, value: base) in bases.entries) {
       for (final version in [
         remoteById[id],
@@ -2687,16 +2690,25 @@ class GoogleDriveSyncService implements SyncService {
           EventSchedule.of(version),
         );
         if (next == null) continue;
-        final detachedId = recurrenceMoveEventId(id, next);
-        final here = await _eventRepository.findById(detachedId);
-        final there = remoteById[detachedId];
-        final latest = here == null || there == null
-            ? here ?? there
-            : compareEventVersions(here, there) >= 0
-            ? here
-            : there;
+        // The last number is what either side detached now; a lower one is from
+        // before the occurrence came back to the series (#1355).
+        CalendarEvent? latest;
+        for (var number = 1; ; number++) {
+          final detachedId = detachedOccurrenceId(id, next, number: number);
+          final here = await _eventRepository.findById(detachedId);
+          final there = remoteById[detachedId];
+          if (here == null && there == null) {
+            if (deleted.contains(detachedId)) continue;
+            break;
+          }
+          latest =
+              there == null ||
+                  here != null && compareEventVersions(here, there) >= 0
+              ? here
+              : there;
+        }
         if (latest != null && !latest.recurrence.isRepeating) {
-          singles.add(detachedId);
+          singles.add((id, next));
         }
       }
     }
@@ -2704,8 +2716,7 @@ class GoogleDriveSyncService implements SyncService {
       a,
       b,
       base: bases[a.id],
-      detachedAsSingle: (start) =>
-          singles.contains(recurrenceMoveEventId(a.id, start)),
+      detachedAsSingle: (start) => singles.contains((a.id, start)),
     );
   }
 

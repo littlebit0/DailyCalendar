@@ -129,8 +129,8 @@ EventSchedule? _onePatternChanged(
 /// The side whose end the merged series gets.
 ///
 /// '이후 일정' ends the series the day before an occurrence and lets a new
-/// series with a fixed ID go on from it. '이 일정만' on that same occurrence
-/// uses the same ID for a single event. When the single event replaced the new
+/// series with a fixed ID go on from it. '이 일정만' on that same occurrence,
+/// and completing it, use the same ID for a single event. When the single event replaced the new
 /// series, nothing goes on after the early end, so that end must not be kept.
 EventSchedule _end(
   EventSchedule base,

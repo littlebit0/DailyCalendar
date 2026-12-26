@@ -35,9 +35,14 @@ counts later in this document remain the historical 3.5.0 results.
     later version, except that excluded days are joined;
   - when one side moved the whole series to other days, days the other side
     excluded move with it (daily and weekly series only);
-  - when '이 일정만' replaced the series that '이후 일정' had detached at the same
-    occurrence, the early end is dropped, so later occurrences stay;
+  - when '이 일정만' or a completion replaced the series that '이후 일정' had
+    detached at the same occurrence, the early end is dropped, so later
+    occurrences stay, on their old days;
   - title, memo, colour and the like still come from the later version.
+- Completing, moving or editing one occurrence gives the event it becomes the
+  same ID (#1580). When one device completes and another moves the same
+  occurrence, only the event of the later action stays. Completions made before
+  this rule keep their old ID, which undoing them still finds.
 - The later version wins as a whole when no agreed schedule is known (before the
   first sync after the update, or after switching accounts), when both sides
   moved the series to different days or rules, and when a monthly or yearly
@@ -49,7 +54,12 @@ counts later in this document remain the historical 3.5.0 results.
   - when two devices each split '이후 일정', both new series stay and overlap;
   - an occurrence completed or moved on one device after the point where the
     other split or ended the series stays as its own event, next to the new
-    series.
+    series;
+  - when one device deletes '이후 일정' and another completes or moves the first
+    deleted occurrence, the later occurrences come back: a deletion looks the
+    same as a new series that was replaced, and nothing may be lost;
+  - versions without the shared ID still make a second event for a completed
+    occurrence.
 - All-day bounds and recurrence date fields travel as calendar dates. Time-zone
   conversion does not shift all-day dates. Incorrect physical device clocks can
   still misorder changes; UTC normalizes zones, not inaccurate clocks.
