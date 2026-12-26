@@ -54,8 +54,8 @@ function ms(v: unknown): number | null {
   return Number.isNaN(t) ? null : t;
 }
 function dateOnly(v: unknown): string | null {
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(str(v) ?? '');
-  return m ? m[1]! : null;
+  const d = str(v)?.slice(0, 10) ?? '';
+  return isDate(d) ? d : null;
 }
 
 /** 파일 하나를 해석한다. 읽을 수 없는 형식이면 null(건너뜀, 덮어쓰지 않음). */
@@ -74,8 +74,9 @@ export function decodeEventFile(fileName: string, raw: unknown): EventEntry | nu
   if (!e) return null;
   const eventId = str(e.id) ?? id;
   const allDay = e.allDay === true;
-  const start = allDay ? dateOnly(e.startDate ?? e.startAt) : str(e.startAt);
-  const end = allDay ? dateOnly(e.endDate ?? e.endAt) : str(e.endAt);
+  const instant = (v: unknown): string | null => (ms(v) === null ? null : str(v));
+  const start = allDay ? dateOnly(e.startDate ?? e.startAt) : instant(e.startAt);
+  const end = allDay ? dateOnly(e.endDate ?? e.endAt) : instant(e.endAt);
   const createdAt = ms(e.createdAt);
   const updatedAt = ms(e.updatedAt);
   if (!start || !end || createdAt === null || updatedAt === null) return null;

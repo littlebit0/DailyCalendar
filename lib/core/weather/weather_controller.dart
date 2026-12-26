@@ -229,8 +229,8 @@ class WeatherController extends ChangeNotifier {
       try {
         await store.cache(selected.gridKey, xml, fetchedAt);
       } on Object {
-        // A request reset or replaced while the cache was writing owns no state.
-        if (_current(revision)) status = WeatherStatus.storageError;
+        // The new forecast is on screen and the settings are saved, so there is
+        // nothing to tell the user; the next request writes it again (#1462).
       }
       if (_current(revision)) _notify();
     } on Object {

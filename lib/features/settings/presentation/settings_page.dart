@@ -352,6 +352,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settings = defaultTargetPlatform == TargetPlatform.windows
         ? _pendingWindowsSettings ?? storedSettings
         : storedSettings;
+    final unlistedCategories =
+        widget._destination == _SettingsDestination.categories
+        ? ref.watch(unlistedCategoriesProvider).value ?? const []
+        : const <EventCategory>[];
     final analytics = ref.watch(productAnalyticsProvider);
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final account = _dailyAccount;
@@ -1156,7 +1160,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         title: Text(context.tr('앱 잠금')),
                         subtitle: _SettingsDescription(
                           settings.appLockEnabled
-                              ? '앱을 열 때 ${settings.appLockMethod.label}으로 확인해요.'
+                              ? context.tr(
+                                  // The Korean particle depends on the name before it.
+                                  settings.appLockMethod == AppLockMethod.system
+                                      ? '앱을 열 때 {method}로 확인해요.'
+                                      : '앱을 열 때 {method}으로 확인해요.',
+                                  args: {
+                                    'method': context.l10n.lockMethodName(
+                                      settings.appLockMethod,
+                                    ),
+                                  },
+                                )
                               : context.tr('앱을 다시 열 때 본인인지 확인해요.'),
                         ),
                         onChanged: (value) => _runSettingChange(
@@ -1244,6 +1258,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           );
                         },
                       ),
+                      if (unlistedCategories.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        _SettingsDescription(
+                          context.tr(
+                            '분류 목록에는 없지만 일정이 남은 분류예요. 숨기거나 일정을 다른 분류로 옮길 수 있어요.',
+                          ),
+                        ),
+                        for (final category in unlistedCategories)
+                          _CategoryTile(
+                            key: ValueKey('category-${category.id}'),
+                            reorderIndex: null,
+                            category: category,
+                            visible: !settings.hiddenCategoryIds.contains(
+                              category.id,
+                            ),
+                            onVisibilityChanged: (visible) =>
+                                _setCategoryVisible(
+                                  settings,
+                                  category,
+                                  visible,
+                                ),
+                            onEdit: null,
+                            onDelete: () => _deleteCategory(settings, category),
+                          ),
+                      ],
                       const Divider(height: 1),
                       _ResponsiveSettingsControlRow(
                         icon: Icons.sort_outlined,
@@ -1974,7 +2013,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         if (_deviceAuthenticationAvailable) {
           return AppLockPrivacyService().duringConfigurationAuthentication(
             () => BiometricAuthService().authenticate(
-              localizedReason: '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.',
+              localizedReason: context.tr('시스템 잠금 방식으로 Daily 앱 잠금을 켜요.'),
               allowDeviceCredentials: true,
             ),
           );
@@ -2011,7 +2050,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ? Icons.radio_button_checked
                       : Icons.radio_button_off,
                 ),
-                title: Text(method.label),
+                title: Text(context.l10n.lockMethodName(method)),
                 subtitle: Text(_lockMethodDescription(method)),
                 enabled:
                     method != AppLockMethod.system ||
@@ -2041,11 +2080,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ? await AppLockPrivacyService().duringConfigurationAuthentication(
             () => defaultTargetPlatform == TargetPlatform.macOS
                 ? BiometricAuthService().authenticateWithBiometricsOrCompanion(
-                    localizedReason:
-                        'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.',
+                    localizedReason: context.tr(
+                      'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.',
+                    ),
                   )
                 : BiometricAuthService().authenticate(
-                    localizedReason: 'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.',
+                    localizedReason: context.tr(
+                      'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.',
+                    ),
                   ),
           )
         : await _confirmCurrentLockMethod(AppLockMethod.appPin);
@@ -2097,7 +2139,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       case AppLockMethod.system:
         return AppLockPrivacyService().duringConfigurationAuthentication(
           () => BiometricAuthService().authenticate(
-            localizedReason: 'Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.',
+            localizedReason: context.tr('Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.'),
             allowDeviceCredentials: true,
           ),
         );
@@ -2765,10 +2807,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('Google 연동 해지')),
+        scrollable: true,
         content: Text(
-          context.tr(
-            'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.',
-          ),
+          [
+            context.tr(
+              'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.',
+            ),
+            context.tr(
+              '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.',
+            ),
+          ].join('\n\n'),
         ),
         actions: [
           TextButton(
@@ -2803,9 +2851,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         setState(() {
           _googleDriveAccount = null;
           _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-          _syncMessage = deleteBackup
-              ? 'Google 연동과 Drive 백업을 삭제했어요.'
-              : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.';
+          _syncMessage = [
+            context.tr(
+              deleteBackup
+                  ? 'Google 연동과 Drive 백업을 삭제했어요.'
+                  : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.',
+            ),
+            context.tr(
+              '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.',
+            ),
+          ].join(' ');
         });
       }
     } on Object catch (error, stack) {
@@ -4280,7 +4335,7 @@ class _AppVersionTile extends StatelessWidget {
       future: versionInfo,
       builder: (context, snapshot) {
         final info = snapshot.data;
-        final version = info?.version ?? '확인 중';
+        final version = info?.version ?? context.tr('확인 중');
         final buildNumber = info?.buildNumber.trim() ?? '';
         final versionLabel = buildNumber.isEmpty
             ? version
@@ -4689,7 +4744,8 @@ class _CategoryTile extends StatelessWidget {
     required this.onDelete,
   });
 
-  final int reorderIndex;
+  /// Null for a category outside the list, which has no order to change.
+  final int? reorderIndex;
   final EventCategory category;
   final bool visible;
   final ValueChanged<bool> onVisibilityChanged;
@@ -4703,21 +4759,24 @@ class _CategoryTile extends StatelessWidget {
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ReorderableDelayedDragStartListener(
-            index: reorderIndex,
-            child: Tooltip(
-              message: context.tr('길게 눌러 순서 변경'),
-              // Let touch long presses start reordering; mouse hover still works.
-              triggerMode: TooltipTriggerMode.manual,
-              child: Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                color: Colors.transparent,
-                child: const Icon(Icons.drag_indicator, size: 20),
+          if (reorderIndex case final index?)
+            ReorderableDelayedDragStartListener(
+              index: index,
+              child: Tooltip(
+                message: context.tr('길게 눌러 순서 변경'),
+                // Let touch long presses start reordering; mouse hover still works.
+                triggerMode: TooltipTriggerMode.manual,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  color: Colors.transparent,
+                  child: const Icon(Icons.drag_indicator, size: 20),
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox(width: 44),
           const SizedBox(width: 2),
           Tooltip(
             message: context.tr('캘린더에 표시'),
@@ -4751,7 +4810,7 @@ class _CategoryTile extends StatelessWidget {
         children: [
           if (onEdit == null && onDelete == null)
             Tooltip(
-              message: '수정 불가',
+              message: context.tr('수정 불가'),
               child: Icon(
                 Icons.lock_outline,
                 color: Theme.of(context).disabledColor,
@@ -4879,7 +4938,7 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
         if (message.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
-            context.tr(message),
+            context.l10n.notice(message),
             style: Theme.of(context).textTheme.labelMedium,
           ),
         ],
@@ -4953,7 +5012,7 @@ class _AppleSignInSettings extends StatelessWidget {
         if (message.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
-            context.tr(message),
+            context.l10n.notice(message),
             style: Theme.of(context).textTheme.labelMedium,
           ),
         ],
@@ -5127,7 +5186,7 @@ class _SyncStatusTile extends StatelessWidget {
       builder: (context, status, _) {
         final lastSyncedAt = status.lastSyncedAt;
         final error = status.error;
-        final phase = context.tr(status.message);
+        final phase = context.l10n.notice(status.message);
         final message = status.totalItems == null
             ? phase
             : '$phase · ${status.completedItems}/${status.totalItems}';
@@ -5139,7 +5198,7 @@ class _SyncStatusTile extends StatelessWidget {
               args: {'time': _formatDateTime(context, lastSyncedAt)},
             ),
           if (message.isNotEmpty) message,
-          if (error != null && error.isNotEmpty) context.tr(error),
+          if (error != null && error.isNotEmpty) context.l10n.notice(error),
         ].join('\n');
         return ListTile(
           contentPadding: EdgeInsets.zero,

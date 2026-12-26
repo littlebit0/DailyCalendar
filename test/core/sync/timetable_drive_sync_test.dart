@@ -642,7 +642,11 @@ void main() {
       final source = await _Device.create(drive);
       await source.store.selectTerm(2026, '2');
       await source.store.save(_course('remote'));
-      await source.store.renameActive('가을 수업');
+      await source.store.renameTerm(
+        source.store.activeYear,
+        source.store.activeSemester,
+        '가을 수업',
+      );
       await source.store.setOverride(
         'remote',
         'meeting',

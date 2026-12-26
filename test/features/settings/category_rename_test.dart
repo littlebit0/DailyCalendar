@@ -317,6 +317,35 @@ void main() {
     });
   }
 
+  testWidgets('a category outside the list can be hidden and moved (#1579)', (
+    tester,
+  ) async {
+    final gone = EventCategory.custom(label: '업무', colorValue: 0xff884422);
+    await tester.runAsync(() => events.save(event('report', gone)));
+    await open(tester);
+    final tile = find.byKey(ValueKey('category-${gone.id}'));
+    expect(
+      find.descendant(of: tile, matching: find.text('업무')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: tile, matching: find.byType(Checkbox)),
+    );
+    await settle(tester);
+    expect(settings.load().hiddenCategoryIds, contains(gone.id));
+
+    await tester.tap(
+      find.descendant(of: tile, matching: find.byTooltip('분류 삭제')),
+    );
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('category-delete-confirm')));
+    await settle(tester);
+    expect(await storedCategory(tester, 'report'), EventCategory.basic.id);
+    expect(settings.load().hiddenCategoryIds, isNot(contains(gone.id)));
+    expect(tile, findsNothing);
+    await close(tester);
+  });
+
   Future<void> removeStudy() => settings.updateLatest(
     (latest) => latest.copyWith(
       categories: [
