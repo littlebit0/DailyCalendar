@@ -1387,9 +1387,9 @@ class GoogleDriveSyncService implements SyncService {
       if (local != null && !_canSyncEvent(local)) continue;
       if (local != null && !local.isDeleted) liveBefore.add(local.id);
       if (record.isDeleted) {
-        deletedAt[record.id] = record.changedAt;
+        deletedAt[record.id] = record.event?.deletedAt ?? record.changedAt;
       } else if (local?.isDeleted ?? false) {
-        deletedAt[record.id] = eventChangedAt(local!);
+        deletedAt[record.id] = local!.deletedAt!;
       } else if (markers[record.id] case final known?) {
         deletedAt[record.id] = known.deletedAt;
       }
@@ -2740,7 +2740,8 @@ class GoogleDriveSyncService implements SyncService {
       mutations.addAll(
         await _eventRepository.mergeRestoredEventsAtomically([
           series.copyWith(
-            deletedAt: now,
+            // Still tells which event the deletion made.
+            deletedAt: deletion,
             updatedAt: now,
             syncStatus: 'pending_delete',
           ),
@@ -2774,8 +2775,17 @@ class GoogleDriveSyncService implements SyncService {
           ?.startAt;
       if (first != null) break;
     }
-    // '이 일정만' has the same ID but always excludes its day.
-    if (first != null && await detachedOn(first) != null) return true;
+    // '이 일정만' has the same ID. The device that made that single event excluded
+    // its day, but a version of the series from another one may not have it. So
+    // a single event counts only when the deletion itself made it.
+    if (first != null) {
+      final detached = await detachedOn(first);
+      if (detached != null &&
+          (detached.recurrence.isRepeating ||
+              detached.createdAt.isAtSameMomentAs(deletion))) {
+        return true;
+      }
+    }
     // On an excluded day only a new series made by the deletion itself counts.
     for (final day in series.recurrence.excludedDates) {
       if (day.isBefore(DateTime(from.year, from.month, from.day)) ||
