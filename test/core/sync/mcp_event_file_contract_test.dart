@@ -79,7 +79,7 @@ void main() {
       'sourceDeviceId': event['deviceId'],
       'event': event,
     });
-    await service.restoreNow();
+    await service.checkForRemoteChangesNow();
     return (await events.findById(id))!;
   }
 

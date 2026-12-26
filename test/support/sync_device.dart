@@ -6,6 +6,7 @@ import 'package:daily/features/events/data/app_database.dart';
 import 'package:daily/features/events/data/drift_event_repository.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
+import 'package:drift/drift.dart' show QueryExecutor;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
@@ -44,6 +45,7 @@ class SyncDevice {
     String name,
     FakeAppDataDrive drive, {
     bool eventsOnly = true,
+    QueryExecutor? executor,
   }) async {
     final settings = SettingsRepository(
       preferences: _MemoryPreferences({
@@ -55,7 +57,7 @@ class SyncDevice {
     final device = SyncDevice._(
       name,
       drive,
-      AppDatabase.forTesting(NativeDatabase.memory()),
+      AppDatabase.forTesting(executor ?? NativeDatabase.memory()),
       settings,
     );
     addTearDown(() async {
@@ -77,7 +79,8 @@ class SyncDevice {
   late final GoogleDriveSyncService service;
 
   /// What opening the app or '지금 동기화' does.
-  Future<void> sync() => service.syncNow();
+  Future<void> sync() =>
+      service.syncPendingChangesNow(restoreAfterBackup: true);
 
   /// What an open app does a moment after a change here: upload only.
   /// That stops when Drive has a newer version, until the next [sync].

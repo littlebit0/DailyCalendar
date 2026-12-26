@@ -232,8 +232,12 @@ void main() {
           drive.writes.clear();
 
           for (final sync in [
-            device.service.syncNow,
-            device.service.syncOnResume,
+            () => device.service.syncPendingChangesNow(
+              promptIfNecessary: true,
+              restoreAfterBackup: true,
+            ),
+            () =>
+                device.service.syncPendingChangesNow(restoreAfterBackup: true),
             device.service.syncPendingChangesNow,
           ]) {
             await sync();

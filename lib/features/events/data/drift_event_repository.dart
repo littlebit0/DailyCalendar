@@ -498,14 +498,26 @@ class DriftEventRepository
   @override
   Future<List<EventDeletion>> deletionRecords({
     bool pendingOnly = false,
+    Set<String>? ids,
   }) async {
+    // A backup asks for one event at a time, a restore for all of them.
+    final few = ids != null && ids.length <= 100;
+    final conditions = [
+      if (pendingOnly) 'pending = 1',
+      if (few) 'id IN (${List.filled(ids.length, '?').join(', ')})',
+    ];
     final rows = await _database
         .customSelect(
           'SELECT id, deleted_at, pending, lms_owner_id FROM sync_event_deletions'
-          '${pendingOnly ? ' WHERE pending = 1' : ''}',
+          '${conditions.isEmpty ? '' : ' WHERE ${conditions.join(' AND ')}'}',
+          variables: [
+            if (few)
+              for (final id in ids) Variable.withString(id),
+          ],
         )
         .get();
     return rows
+        .where((row) => ids == null || ids.contains(row.read<String>('id')))
         .map(
           (row) => EventDeletion(
             id: row.read<String>('id'),
@@ -525,7 +537,13 @@ class DriftEventRepository
   }) => _database.transaction(() async {
     await mergeDeletionRecords(deletions);
     final markers = {
-      for (final record in await deletionRecords()) record.id: record,
+      for (final record in await deletionRecords(
+        ids: {
+          for (final event in events) event.id,
+          for (final deletion in deletions) deletion.id,
+        },
+      ))
+        record.id: record,
     };
     for (final deletion in deletions) {
       final local = await findById(deletion.id);

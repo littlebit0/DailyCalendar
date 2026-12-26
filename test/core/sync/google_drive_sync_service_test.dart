@@ -27,6 +27,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/fake_app_data_drive.dart';
+import '../../support/full_restore.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   _latestMergeTests();
@@ -70,8 +73,8 @@ void main() {
       for (final sync in [
         service.backupNow,
         service.syncPendingChangesNow,
-        service.syncOnResume,
-        service.restoreNow,
+        () => service.syncPendingChangesNow(restoreAfterBackup: true),
+        service.checkForRemoteChangesNow,
       ]) {
         await expectLater(sync(), throwsA(isA<GoogleDriveAuthException>()));
       }
@@ -119,7 +122,7 @@ void main() {
           }
         });
         await expectLater(
-          service.restoreNow(),
+          service.checkForRemoteChangesNow(),
           throwsA(
             isA<GoogleDriveSyncException>().having(
               (error) => error.message,
@@ -242,7 +245,7 @@ void main() {
           }
           downloading.complete();
           return response.future;
-        }),
+        }, answersStartToken: true),
       );
       addTearDown(service.dispose);
       final operation = service.start();
@@ -328,7 +331,7 @@ void main() {
           driveRequestDelay: null,
         );
         addTearDown(service.dispose);
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect(
           peak,
           count < GoogleDriveSyncService.defaultDriveConcurrency
@@ -401,7 +404,7 @@ void main() {
       addTearDown(service.dispose);
       lastService = service;
       lastRepository = repository;
-      await service.restoreNow();
+      await service.checkForRemoteChangesNow();
       return repository.findById('night');
     }
 
@@ -506,7 +509,7 @@ void main() {
       addTearDown(service.dispose);
       lastService = service;
       lastRepository = repository;
-      await service.restoreNow();
+      await service.checkForRemoteChangesNow();
       return repository.findById('alarms');
     }
 
@@ -660,7 +663,7 @@ void main() {
     );
     addTearDown(service.dispose);
 
-    await service.restoreNow();
+    await service.checkForRemoteChangesNow();
 
     final saved = {for (final event in repository.events) event.id: event};
     expect(saved['iphone-all-day']!.allDay, isTrue);
@@ -682,75 +685,57 @@ void main() {
     );
   });
 
-  test(
-    'manual restore defers a scheduled backup until restore completes',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      final preferences = await SharedPreferences.getInstance();
-      final repository = _MemoryEventRepository();
-      final notificationService = _FakeNotificationService();
-      final pending = _event(
-        id: 'pending-before-restore',
-        title: '복원 전 로컬 변경',
-        startAt: DateTime.utc(2026, 8, 21, 9),
-        endAt: DateTime.utc(2026, 8, 21, 10),
-        updatedAt: DateTime.utc(2026, 8, 21, 8),
-        syncStatus: 'pending',
-      );
-      await repository.save(pending);
+  test('a scheduled backup waits until a running restore completes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final repository = _MemoryEventRepository();
+    final notificationService = _FakeNotificationService();
+    final pending = _event(
+      id: 'pending-before-restore',
+      title: '복원 전 로컬 변경',
+      startAt: DateTime.utc(2026, 8, 21, 9),
+      endAt: DateTime.utc(2026, 8, 21, 10),
+      updatedAt: DateTime.utc(2026, 8, 21, 8),
+      syncStatus: 'pending',
+    );
+    await repository.save(pending);
 
-      final restoreStarted = Completer<void>();
-      final releaseRestore = Completer<void>();
-      final uploadRequests = <http.Request>[];
-      final httpClient = _versionedClient((request) async {
-        if (request.method == 'GET' && request.url.path == '/drive/v3/files') {
-          final query = request.url.queryParameters['q'] ?? '';
-          if (query.contains('daily-sync-v2-settings.json')) {
-            if (!restoreStarted.isCompleted) {
-              restoreStarted.complete();
-              await releaseRestore.future;
-            }
-            return _driveFiles([]);
-          }
-          if (query.contains('daily-sync-v2-event-')) {
-            return _driveFiles([]);
-          }
+    final restoreStarted = Completer<void>();
+    final releaseRestore = Completer<void>();
+    final drive = FakeAppDataDrive()
+      ..intercept = (request) async {
+        final query = request.url.queryParameters['q'] ?? '';
+        if (query.contains('daily-sync-v2-settings.json') &&
+            !restoreStarted.isCompleted) {
+          restoreStarted.complete();
+          await releaseRestore.future;
         }
-        if (request.method == 'POST' &&
-            request.url.path == '/upload/drive/v3/files') {
-          uploadRequests.add(request);
-          return _jsonResponse({'id': 'pending-before-restore-file'});
-        }
-        return http.Response(
-          'unexpected ${request.method} ${request.url}',
-          500,
-        );
-      });
+        return null;
+      };
 
-      final service = _service(
-        repository: repository,
-        notificationService: notificationService,
-        preferences: preferences,
-        httpClient: httpClient,
-        changeSyncDelay: const Duration(milliseconds: 50),
-      );
-      addTearDown(service.dispose);
+    final service = _service(
+      repository: repository,
+      notificationService: notificationService,
+      preferences: preferences,
+      httpClient: MockClient(drive.handle),
+      changeSyncDelay: const Duration(milliseconds: 50),
+    );
+    addTearDown(service.dispose);
 
-      await service.queueEventUpsert(pending);
-      final restore = service.restoreNow();
-      await restoreStarted.future;
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-      expect(uploadRequests, isEmpty);
+    await service.queueEventUpsert(pending);
+    final restore = service.checkForRemoteChangesNow();
+    await restoreStarted.future;
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(drive.writes, isEmpty);
 
-      releaseRestore.complete();
-      await restore;
-      await Future<void>.delayed(Duration.zero);
-      expect(uploadRequests, isEmpty);
-
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-      expect(uploadRequests, hasLength(1));
-    },
-  );
+    releaseRestore.complete();
+    await restore;
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(
+      drive.writes.where((name) => name.startsWith('daily-sync-v2-event-')),
+      [eventDriveFile(pending.id)],
+    );
+  });
 
   test(
     'manual restore leaves local settings and events unchanged on partial download failure',
@@ -827,7 +812,7 @@ void main() {
       addTearDown(service.dispose);
 
       await expectLater(
-        service.restoreNow(),
+        service.checkForRemoteChangesNow(),
         throwsA(isA<GoogleDriveSyncException>()),
       );
 
@@ -911,7 +896,10 @@ void main() {
       );
       addTearDown(service.dispose);
 
-      await expectLater(service.restoreNow(), throwsA(isA<StateError>()));
+      await expectLater(
+        service.checkForRemoteChangesNow(),
+        throwsA(isA<StateError>()),
+      );
 
       expect(
         SettingsRepository(preferences: preferences).load().weekStartsOnMonday,
@@ -1452,7 +1440,7 @@ void main() {
     );
     addTearDown(service.dispose);
 
-    await service.restoreNow();
+    await service.checkForRemoteChangesNow();
 
     final savedCategory = settingsRepository.load().categories.singleWhere(
       (category) => category.id == localCategory.id,
@@ -1522,7 +1510,7 @@ void main() {
         );
       }
       return http.Response('unexpected ${request.method} ${request.url}', 500);
-    });
+    }, answersStartToken: true);
 
     final service = _service(
       repository: repository,
@@ -1707,7 +1695,7 @@ void main() {
         );
       }
       return http.Response('unexpected ${request.method} ${request.url}', 500);
-    });
+    }, answersStartToken: true);
 
     final service = _service(
       repository: repository,
@@ -1717,7 +1705,7 @@ void main() {
     );
     addTearDown(service.dispose);
 
-    await service.syncNow();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
 
     final uploadIndex = requests.indexWhere(
       (request) =>
@@ -1754,6 +1742,7 @@ void main() {
     final releaseFirst = Completer<void>();
     final releaseSecond = Completer<void>();
     var settingsRequestCount = 0;
+    var changeRequestCount = 0;
     final httpClient = _versionedClient((request) async {
       if (request.method == 'GET' && request.url.path == '/drive/v3/files') {
         final query = request.url.queryParameters['q'] ?? '';
@@ -1762,15 +1751,18 @@ void main() {
           if (settingsRequestCount == 1) {
             firstStarted.complete();
             await releaseFirst.future;
-          } else if (settingsRequestCount == 2) {
-            secondStarted.complete();
-            await releaseSecond.future;
           }
           return _driveFiles([]);
         }
         if (query.contains('daily-sync-v2-event-')) {
           return _driveFiles([]);
         }
+      }
+      if (request.url.path == '/drive/v3/changes') {
+        changeRequestCount += 1;
+        secondStarted.complete();
+        await releaseSecond.future;
+        return _jsonResponse({'changes': [], 'newStartPageToken': 'next'});
       }
       return http.Response('unexpected ${request.method} ${request.url}', 500);
     });
@@ -1783,10 +1775,10 @@ void main() {
     );
     addTearDown(service.dispose);
 
-    final first = service.restoreNow();
+    final first = service.checkForRemoteChangesNow();
     await firstStarted.future;
-    final second = service.restoreNow();
-    final third = service.restoreNow();
+    final second = service.checkForRemoteChangesNow();
+    final third = service.checkForRemoteChangesNow();
     var secondCompleted = false;
     var thirdCompleted = false;
     unawaited(second.then((_) => secondCompleted = true));
@@ -1803,7 +1795,8 @@ void main() {
     await third;
     expect(secondCompleted, isTrue);
     expect(thirdCompleted, isTrue);
-    expect(settingsRequestCount, 2);
+    expect(settingsRequestCount, 1);
+    expect(changeRequestCount, 1);
   });
 
   test(
@@ -1864,7 +1857,7 @@ void main() {
       );
       addTearDown(service.dispose);
 
-      await service.restoreNow();
+      await service.checkForRemoteChangesNow();
 
       expect(notificationService.scheduled, isEmpty);
       expect(
@@ -1924,7 +1917,7 @@ void main() {
       addTearDown(service.dispose);
 
       await expectLater(
-        service.syncNow(),
+        service.syncPendingChangesNow(restoreAfterBackup: true),
         throwsA(
           isA<GoogleDriveAuthException>().having(
             (error) => error.message,
@@ -2037,7 +2030,7 @@ void main() {
       addTearDown(service.dispose);
 
       expect(service.settingsRevisionNotifier.value, 0);
-      await service.restoreNow();
+      await service.checkForRemoteChangesNow();
 
       final restored = SettingsRepository(preferences: preferences).load();
       final work = restored.categories.singleWhere(
@@ -2115,7 +2108,7 @@ void main() {
     );
     addTearDown(service.dispose);
 
-    await service.restoreNow();
+    await service.checkForRemoteChangesNow();
 
     final restored = SettingsRepository(preferences: preferences).load();
     expect(restored.appTextSize, AppTextSize.basic);
@@ -2280,7 +2273,7 @@ void main() {
       );
       addTearDown(service.dispose);
 
-      await service.restoreNow();
+      await service.checkForRemoteChangesNow();
 
       final saved = await repository.findById(original.id);
       expect(saved?.category.id, latestCategory.id);
@@ -2426,7 +2419,7 @@ void main() {
           fail('an unreadable file must not be overwritten');
         }
         return http.Response('unexpected ${request.method}', 500);
-      });
+      }, answersStartToken: true);
     }
 
     Future<(GoogleDriveSyncService, _MemoryEventRepository, SharedPreferences)>
@@ -2465,7 +2458,7 @@ void main() {
           savedToken: false,
         );
 
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
 
         expect((await repository.findById('good'))?.title, '다른 기기 수정');
         final local = await repository.findById('bad');
@@ -2613,7 +2606,7 @@ void main() {
           'unexpected ${request.method} ${request.url}',
           500,
         );
-      });
+      }, answersStartToken: true);
 
       final service = _service(
         repository: repository,
@@ -2693,7 +2686,7 @@ void main() {
       );
       addTearDown(service.dispose);
 
-      await service.syncOnResume();
+      await service.syncPendingChangesNow(restoreAfterBackup: true);
 
       expect(
         SettingsRepository(preferences: preferences).load().appTextSize,
@@ -2784,7 +2777,7 @@ void main() {
     );
     addTearDown(service.dispose);
 
-    await service.syncOnResume();
+    await service.syncPendingChangesNow(restoreAfterBackup: true);
 
     expect(requestOrder, ['backup', 'detect']);
     expect((await repository.findById(pending.id))?.syncStatus, 'synced');
@@ -3340,7 +3333,7 @@ void main() {
           driveConcurrency: concurrency,
         );
         addTearDown(service.dispose);
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect(repository.events.length, 9);
         return repository.findById('dup');
       }
@@ -3388,7 +3381,7 @@ void main() {
           responses.add(response);
           if (++started == 3 && !inFlight.isCompleted) inFlight.complete();
           return response.future;
-        }),
+        }, answersStartToken: true),
       );
       addTearDown(service.dispose);
       final expectation = expectLater(
@@ -3476,7 +3469,7 @@ void main() {
     addTearDown(service.dispose);
 
     await expectLater(
-      service.restoreNow(),
+      service.checkForRemoteChangesNow(),
       throwsA(isA<GoogleDriveSyncException>()),
     );
     expect(service.statusNotifier.value.reconnectRequired, isTrue);
@@ -3484,14 +3477,14 @@ void main() {
 
     answer = http.Response('', 503);
     await expectLater(
-      service.restoreNow(),
+      service.checkForRemoteChangesNow(),
       throwsA(isA<GoogleDriveSyncException>()),
     );
     expect(service.statusNotifier.value.reconnectRequired, isTrue);
     expect(authService.discarded, hasLength(1));
 
     answer = _driveFiles([]);
-    await service.restoreNow();
+    await service.checkForRemoteChangesNow();
     expect(service.statusNotifier.value.reconnectRequired, isFalse);
   });
 
@@ -3546,7 +3539,9 @@ void main() {
       addTearDown(service.dispose);
       await service.whenIdle(); // idle already: returns immediately
 
-      final running = service.restoreNow().catchError((Object _) {});
+      final running = service.checkForRemoteChangesNow().catchError(
+        (Object _) {},
+      );
       await reached.future;
       var idle = false;
       final waiting = service.whenIdle().then((_) => idle = true);
@@ -3575,7 +3570,7 @@ void main() {
       addTearDown(service.dispose);
 
       await expectLater(
-        service.restoreNow(),
+        service.checkForRemoteChangesNow(),
         throwsA(isA<GoogleDriveAuthException>()),
       );
       await Future<void>.delayed(Duration.zero);
@@ -3612,7 +3607,9 @@ void main() {
       );
       addTearDown(service.dispose);
 
-      final running = service.restoreNow().catchError((Object _) {});
+      final running = service.checkForRemoteChangesNow().catchError(
+        (Object _) {},
+      );
       await reached.future;
       final stopping = service.stop();
       release.complete();
@@ -3648,9 +3645,9 @@ void main() {
       );
       addTearDown(service.dispose);
 
-      await service.restoreNow().catchError((Object _) {});
+      await service.checkForRemoteChangesNow().catchError((Object _) {});
       // A retry is scheduled, but this is a new, independent sync.
-      await service.restoreNow().catchError((Object _) {});
+      await service.checkForRemoteChangesNow().catchError((Object _) {});
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       final started = analytics.records
@@ -3680,12 +3677,12 @@ void main() {
       );
       addTearDown(service.dispose);
 
-      await service.restoreNow().catchError((Object _) {});
+      await service.checkForRemoteChangesNow().catchError((Object _) {});
       await Future<void>.delayed(
         const Duration(milliseconds: 80),
       ); // the one retry runs and fails
       analytics.records.clear();
-      await service.restoreNow().catchError((Object _) {});
+      await service.checkForRemoteChangesNow().catchError((Object _) {});
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       final started = analytics.records
@@ -3711,7 +3708,7 @@ void main() {
       );
       addTearDown(service.dispose);
 
-      await service.restoreNow().catchError((Object _) {});
+      await service.checkForRemoteChangesNow().catchError((Object _) {});
       await Future<void>.delayed(const Duration(milliseconds: 80));
 
       final started = analytics.records
@@ -3780,10 +3777,15 @@ http.Response _driveFiles(List<Map<String, Object?>> files) {
 }
 
 MockClient _versionedClient(
-  Future<http.Response> Function(http.Request) handler,
-) {
+  Future<http.Response> Function(http.Request) handler, {
+  bool answersStartToken = false,
+}) {
   final bodies = <String, http.Response>{};
   return MockClient((request) async {
+    if (!answersStartToken &&
+        request.url.path == '/drive/v3/changes/startPageToken') {
+      return _jsonResponse({'startPageToken': 'baseline'});
+    }
     // These event/settings fixtures predate timetable, template and imogi
     // storage. Model empty namespaces; their transport and bootstrap have
     // dedicated tests.
@@ -4251,7 +4253,7 @@ void _latestMergeTests() {
         });
         final writesBefore = drive.writes;
 
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         await service.syncPendingChangesNow();
 
         expect((await repository.findById('a'))!.title, 'Drive A');
@@ -4291,7 +4293,7 @@ void _latestMergeTests() {
           return null;
         };
 
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect(
           (await repository.findById('only-local'))!.syncStatus,
           'pending',
@@ -4376,7 +4378,7 @@ void _latestMergeTests() {
               deletedAt: DateTime.utc(2026, 9, 15),
             ).toJson(),
           });
-          await service.restoreNow();
+          await service.checkForRemoteChangesNow();
           expect(mediaDownloads(), 3);
 
           // Another device rewrites B; A and the tombstone D are unchanged.
@@ -4385,7 +4387,7 @@ void _latestMergeTests() {
             'daily-sync-v2-event-b.json',
             file('b', 'Other device B', '2026-09-16T00:00:00.000Z'),
           );
-          await service.restoreNow();
+          await service.restoreAll(settings);
 
           expect(mediaDownloads(), 4);
           expect(
@@ -4424,7 +4426,7 @@ void _latestMergeTests() {
           expect(mediaDownloads(), 1);
           expect(await cachedRows(), 0);
 
-          await service.restoreNow();
+          await service.checkForRemoteChangesNow();
           expect(await cachedRows(), 1);
           expect(await service.downloadEventsForMigration(), hasLength(1));
           expect(mediaDownloads(), 3);
@@ -4437,9 +4439,9 @@ void _latestMergeTests() {
           'daily-sync-v2-event-a.json',
           file('a', 'Drive A', '2026-09-15T00:00:00.000Z'),
         );
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         drive.listChecksums = false;
-        await service.restoreNow();
+        await service.restoreAll(settings);
         expect(mediaDownloads(), 2);
         expect((await repository.findById('a'))!.title, 'Drive A');
       });
@@ -4460,11 +4462,11 @@ void _latestMergeTests() {
             }
             return null;
           };
-          await service.restoreNow().catchError((Object _) {});
+          await service.checkForRemoteChangesNow().catchError((Object _) {});
           expect(mediaDownloads(), 1);
           expect(await repository.findById('a'), isNull);
 
-          await service.restoreNow();
+          await service.checkForRemoteChangesNow();
           expect(mediaDownloads(), 1);
           expect((await repository.findById('a'))!.title, 'Drive A');
         },
@@ -4474,7 +4476,7 @@ void _latestMergeTests() {
         'backup over the cached revision skips the compare download',
         () async {
           drive.seed('file-m', 'daily-sync-v2-event-merge.json', remote());
-          await service.restoreNow();
+          await service.checkForRemoteChangesNow();
           final downloads = mediaDownloads();
 
           await editLocally('Edited', DateTime.utc(2026, 10, 12));
@@ -4500,7 +4502,7 @@ void _latestMergeTests() {
         'a skewed local clock still loses to the newer cached revision',
         () async {
           drive.seed('file-m', 'daily-sync-v2-event-merge.json', remote());
-          await service.restoreNow();
+          await service.checkForRemoteChangesNow();
           final downloads = mediaDownloads();
           final writes = drive.writes;
 
@@ -4522,7 +4524,7 @@ void _latestMergeTests() {
         'another device rewrite after caching is downloaded and wins if newer',
         () async {
           drive.seed('file-m', 'daily-sync-v2-event-merge.json', remote());
-          await service.restoreNow();
+          await service.checkForRemoteChangesNow();
           final downloads = mediaDownloads();
           final writes = drive.writes;
           drive.seed(
@@ -4551,7 +4553,7 @@ void _latestMergeTests() {
         'a Drive change between listing and write is re-read, not overwritten',
         () async {
           drive.seed('file-m', 'daily-sync-v2-event-merge.json', remote());
-          await service.restoreNow();
+          await service.checkForRemoteChangesNow();
           final downloads = mediaDownloads();
           await editLocally('Edited', DateTime.utc(2026, 10, 12));
           var raced = false;
@@ -4604,7 +4606,7 @@ void _latestMergeTests() {
         payload['categoryLabel'] = category.label;
         payload['colorValue'] = category.colorValue;
         drive.seed('remote-category', 'daily-sync-v2-event-merge.json', data);
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         final restored = (await repository.findById('merge'))!;
         expect(restored.category.id, category.id);
         expect(restored.category.label, category.label);
@@ -4767,7 +4769,7 @@ void _latestMergeTests() {
             lmsOwnerId: 'other@example.com',
           ).toJson(),
         });
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect((await repository.findById('merge'))!.lms, metadata());
         expect((await repository.findById('merge'))!.completed, isFalse);
         expect(await repository.findById('lms:other'), isNull);
@@ -4784,7 +4786,7 @@ void _latestMergeTests() {
         final oldClient = remote();
         (oldClient['event'] as Map)['memo'] = '다른 기기의 개인 메모';
         drive.seed('legacy', 'daily-sync-v2-event-merge.json', oldClient);
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         final restored = (await repository.findById('merge'))!;
         expect(restored.title, 'Remote');
         expect(restored.memo, '다른 기기의 개인 메모');
@@ -4827,7 +4829,7 @@ void _latestMergeTests() {
             ).toJson(),
           });
         }
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect(await repository.findById('lms:own'), isNull);
         expect(await repository.findById('lms:foreign-local'), isNotNull);
         final marker = (await repository.deletionRecords()).single;
@@ -4851,7 +4853,7 @@ void _latestMergeTests() {
           'daily-sync-v2-event-lms:own.json',
           strippedAgain,
         );
-        await service.restoreNow();
+        await service.restoreAll(settings);
         expect((await repository.deletionRecords()).single.pending, isTrue);
         await service.syncPendingChangesNow();
         expect(
@@ -4878,7 +4880,7 @@ void _latestMergeTests() {
           'daily-sync-v2-event-lms:stripped-new.json',
           data,
         );
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect(await repository.findById('lms:stripped-new'), isNull);
         expect(await service.hasPendingChanges(), isFalse);
       },
@@ -5032,11 +5034,11 @@ void _latestMergeTests() {
       'incremental sync resolves an older local edit even when the remote cursor is current',
       () async {
         drive.seed('file', 'daily-sync-v2-event-merge.json', remote());
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         await repository.save(local());
         drive.requests.clear();
         final previousRefreshes = widgetRefreshes;
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         expect((await repository.findById('merge'))!.title, 'Remote');
         expect(await service.hasPendingChanges(), isFalse);
         expect(widgetRefreshes, previousRefreshes + 1);
@@ -5095,13 +5097,15 @@ void _latestMergeTests() {
     test(
       'issue787 a combined sync with a local edit has no fixed wait and records stage times',
       () async {
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         service.dispose();
         final analytics = _RecordingAnalytics();
         service = newSession(analytics: analytics);
         await repository.save(local());
         // The removed upload-to-download wait alone was 3 seconds.
-        await service.syncNow().timeout(const Duration(seconds: 1));
+        await service
+            .syncPendingChangesNow(restoreAfterBackup: true)
+            .timeout(const Duration(seconds: 1));
         expect(drive.requests.any((r) => r.method == 'POST'), isTrue);
         await Future<void>.delayed(Duration.zero);
         final record = analytics.records.last;
@@ -5120,7 +5124,7 @@ void _latestMergeTests() {
       'issue787 documents are read once per account on this device, then only on change',
       () async {
         // A token saved by an older app, before the stored bootstrap mark.
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         final token = settings.driveChangePageToken('tester@example.com')!;
         await settings.clearDriveChangePageToken();
         await settings.saveDriveChangePageToken(
@@ -5160,7 +5164,7 @@ void _latestMergeTests() {
     test(
       'combined incremental sync uploads a local edit queued during change download',
       () async {
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         final checking = Completer<void>();
         final finishCheck = Completer<void>();
         drive.requestOverride = (request) async {
@@ -5192,7 +5196,7 @@ void _latestMergeTests() {
     test(
       'failed incremental batch clears progress and does not advance the saved cursor',
       () async {
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         for (var i = 0; i < 2; i++) {
           drive.seed(
             'progress-$i',
@@ -5242,7 +5246,7 @@ void _latestMergeTests() {
       () async {
         await repository.save(local());
         drive.seed('file', 'daily-sync-v2-event-merge.json', remote());
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         expect((await repository.findById('merge'))!.title, 'Remote');
         expect(await service.hasPendingChanges(), isFalse);
         await repository.save(
@@ -5252,7 +5256,7 @@ void _latestMergeTests() {
             syncStatus: 'pending',
           ),
         );
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         expect((drive.payload('file')['event'] as Map)['title'], 'Latest');
         expect(await service.hasPendingChanges(), isFalse);
       },
@@ -5267,10 +5271,10 @@ void _latestMergeTests() {
           'daily-sync-v2-event-merge.json',
           remote(title: 'Old', updated: '2026-09-14T00:00:00Z'),
         );
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect((await repository.findById('merge'))!.title, 'Remote');
         drive.reverseOrder = true;
-        await service.restoreNow();
+        await service.restoreAll(settings);
         expect((await repository.findById('merge'))!.title, 'Remote');
       },
     );
@@ -5297,7 +5301,7 @@ void _latestMergeTests() {
         expect((drive.payload('file')['event'] as Map)['title'], 'Concurrent');
         expect((await repository.findById('merge'))!.title, 'Local');
         expect(service.statusNotifier.value.lastSyncedAt, isNull);
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect((await repository.findById('merge'))!.title, 'Concurrent');
       },
     );
@@ -5379,7 +5383,7 @@ void _latestMergeTests() {
         });
         expect(await service.hasPendingChanges(), isFalse);
         await repository.save(local());
-        await service.restoreNow();
+        await service.checkForRemoteChangesNow();
         expect(await repository.findById('merge'), isNull);
       },
     );
@@ -5403,7 +5407,7 @@ void _latestMergeTests() {
           'settings': {'weekStartsOnMonday': true},
           'fieldRevisions': remoteDoc.toJson(),
         });
-        await service.syncNow();
+        await service.syncPendingChangesNow(restoreAfterBackup: true);
         expect(settings.load().themeMode, AppThemeMode.dark);
         expect(settings.load().weekStartsOnMonday, isTrue);
         expect(settings.hasPendingSettingsSync, isFalse);
@@ -5441,7 +5445,7 @@ void _latestMergeTests() {
           'fieldRevisions': doc.toJson(),
         });
       };
-      await service.syncNow();
+      await service.syncPendingChangesNow(restoreAfterBackup: true);
       expect(drive.preconditionFailures, 1);
       expect(settings.load().themeMode, AppThemeMode.dark);
       expect(settings.load().weekStartsOnMonday, isTrue);

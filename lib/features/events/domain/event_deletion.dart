@@ -66,7 +66,12 @@ abstract interface class EventSyncMaintenance {
     List<EventDeletion> deletions, {
     required RestoredEventResolver resolve,
   });
-  Future<List<EventDeletion>> deletionRecords({bool pendingOnly = false});
+
+  /// [ids] limits the result to those events.
+  Future<List<EventDeletion>> deletionRecords({
+    bool pendingOnly = false,
+    Set<String>? ids,
+  });
 
   /// [EventRepository.mergeRestoredEventsAtomically] for imports: in the same
   /// transaction, an event whose row is gone but whose deletion record remains
