@@ -199,8 +199,11 @@ class CalendarEventDraggable extends StatelessWidget {
                     _calendarEventDragKey(event)) {
               activeCalendarEventDrag.value = null;
             }
-            activeCalendarEventDragFeedbackSpec.value =
-                const CalendarEventDragFeedbackSpec.source();
+            // A slow save can end while the next event is being dragged.
+            if (activeCalendarEventDrag.value == null) {
+              activeCalendarEventDragFeedbackSpec.value =
+                  const CalendarEventDragFeedbackSpec.source();
+            }
             onDragStateChanged?.call(false);
           }
 
