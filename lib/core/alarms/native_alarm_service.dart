@@ -17,6 +17,11 @@ class NativeAlarmService implements AlarmService, ReconciliableAlarmService {
                  : 'daily/alarm_kit',
            );
 
+  /// Android 14: every alarm permission but the full-screen one. A new alarm
+  /// still needs that one, so for the user this is [notDetermined]; an event
+  /// that already has an alarm keeps it with its new content (#1479).
+  static const _fullScreenOff = 'fullScreenOff';
+
   final MethodChannel _channel;
   final Future<void> Function(CalendarEvent)? onAlarmScheduled;
 
@@ -77,9 +82,8 @@ class NativeAlarmService implements AlarmService, ReconciliableAlarmService {
         event.readOnly) {
       return clear();
     }
-    if (await authorizationState() != AlarmAuthorizationState.authorized) {
-      return clear();
-    }
+    final state = await _channel.invokeMethod<String>('authorizationState');
+    if (state != 'authorized' && state != _fullScreenOff) return clear();
     // One native alarm per fire time. Passed times are not scheduled; on
     // reconcile they are still sent so a ringing or snoozed alarm is kept.
     final now = DateTime.now();
@@ -122,7 +126,8 @@ class NativeAlarmService implements AlarmService, ReconciliableAlarmService {
     return switch (value) {
       'authorized' => AlarmAuthorizationState.authorized,
       'denied' => AlarmAuthorizationState.denied,
-      'notDetermined' => AlarmAuthorizationState.notDetermined,
+      'notDetermined' ||
+      _fullScreenOff => AlarmAuthorizationState.notDetermined,
       _ => AlarmAuthorizationState.unsupported,
     };
   }
