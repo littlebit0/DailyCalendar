@@ -62,11 +62,7 @@ class DongaAcademicSource implements AcademicSource {
   static String _clean(String value) =>
       value.replaceAll(RegExp(r'\s+'), ' ').trim();
   static DateTime _date(int y, int m, int d) {
-    final v = DateTime(y, m, d);
-    if (v.year != y || v.month != m || v.day != d) {
-      throw const FormatException('Invalid Donga date');
-    }
-    return v;
+    return academicDate(y, m, d);
   }
 
   static AcademicEvent _event(

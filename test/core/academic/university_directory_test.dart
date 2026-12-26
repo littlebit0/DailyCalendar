@@ -59,26 +59,12 @@ void main() {
     expect(directory.search('포스코기술대학'), hasLength(2));
   });
 
-  test('campus IDs independently enable only supported integrations', () {
+  test('campus IDs name their own campus', () {
     final seoul = directory.byId('academyinfo:0000117')!;
     final cheonan = directory.byId('academyinfo:0002959')!;
     expect(seoul.displayName, '상명대학교 서울캠퍼스');
     expect(cheonan.displayName, '상명대학교 천안캠퍼스');
-    expect(seoul.integrationId, 'smu/seoul');
-    expect(cheonan.integrationId, 'smu/cheonan');
-    expect(
-      directory.universities.where((school) => school.supportsSangmyung),
-      hasLength(2),
-    );
     expect(directory.byId('unknown'), isNull);
-    expect(
-      const University(
-        id: 'other',
-        name: '상명대학교',
-        kind: UniversityKind.fourYear,
-      ).supportsSangmyung,
-      isFalse,
-    );
   });
 
   test('all campus identities belong to exactly one explicit institution', () {

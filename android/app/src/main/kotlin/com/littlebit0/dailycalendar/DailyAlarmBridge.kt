@@ -1,6 +1,8 @@
 package com.littlebit0.dailycalendar
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -41,6 +43,25 @@ internal fun nextAlarmPermissionStep(
     else -> if (notificationsAllowed && exactAllowed && fullScreenAllowed) AlarmPermissionStep.AUTHORIZED else AlarmPermissionStep.DENIED
 }
 
+/**
+ * Opens the notification settings of the whole app, unlike the alarm request, which may open the
+ * alarm channel. Android 7 has no such screen, so it opens the app details. False when neither opens.
+ */
+internal fun openAppNotificationSettings(context: Context, sdk: Int = Build.VERSION.SDK_INT): Boolean {
+    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+    val app = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    return (if (sdk >= 26) listOf(app, details) else listOf(details)).any { intent ->
+        try {
+            context.startActivity(intent)
+            true
+        } catch (error: ActivityNotFoundException) {
+            false
+        } catch (error: SecurityException) {
+            false
+        }
+    }
+}
+
 internal class DailyAlarmBridge(private val activity: FragmentActivity) {
     private var pending: MethodChannel.Result? = null
     private val attempted = mutableSetOf<String>()
@@ -74,6 +95,7 @@ internal class DailyAlarmBridge(private val activity: FragmentActivity) {
                         permissionBlocked = false
                         nextPermission()
                     }
+                    "openNotificationSettings" -> result.success(openAppNotificationSettings(activity))
                     "schedule", "reconcile" -> {
                         val eventId = requireNotNull(call.argument<String>("eventId"))
                         val title = requireNotNull(call.argument<String>("title"))

@@ -95,7 +95,25 @@ class UniversityRegionMap extends StatelessWidget {
             builder: (context, constraints) {
               final size = Size(constraints.maxWidth, constraints.maxHeight);
               final projection = UniversityMapProjection(size);
-              final shrink = (projection.scale / 100).clamp(0.0, 1.0);
+              final labelStyle = Theme.of(context).textTheme.labelLarge!
+                  .copyWith(fontSize: 12, fontWeight: FontWeight.w600);
+              final buttons = regionButtons(
+                data.regions,
+                projection,
+                labelWidth: (region) {
+                  final label = TextPainter(
+                    text: TextSpan(
+                      text: context.tr(region.name),
+                      style: labelStyle,
+                    ),
+                    textDirection: Directionality.of(context),
+                    maxLines: 1,
+                  )..layout();
+                  final width = label.width;
+                  label.dispose();
+                  return width;
+                },
+              );
               final painter = _RegionPainter(
                 data,
                 selected,
@@ -122,9 +140,9 @@ class UniversityRegionMap extends StatelessWidget {
                   key: const ValueKey('university-map-surface'),
                   children: [
                     Positioned.fill(child: CustomPaint(painter: painter)),
-                    for (final region in data.regions)
+                    for (final (region, rect, scale) in buttons)
                       Positioned.fromRect(
-                        rect: regionButtonRect(region, projection),
+                        rect: rect,
                         child: Semantics(
                           selected: selected == region.id,
                           child: TextButton(
@@ -150,15 +168,19 @@ class UniversityRegionMap extends StatelessWidget {
                                 width: .6,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(5 * shrink),
+                                borderRadius: BorderRadius.circular(5 * scale),
                               ),
                             ),
                             child: Text(
                               context.tr(region.name),
+                              maxLines: 1,
+                              softWrap: false,
                               textScaler: TextScaler.noScaling,
-                              style: TextStyle(
-                                fontSize: 12 * shrink,
-                                fontWeight: FontWeight.w600,
+                              style: labelStyle.copyWith(
+                                fontSize: 12 * scale,
+                                color: selected == region.id
+                                    ? colors.onPrimaryContainer
+                                    : colors.onSurface,
                               ),
                             ),
                           ),
@@ -175,17 +197,48 @@ class UniversityRegionMap extends StatelessWidget {
   }
 }
 
-/// Centred on the geographic anchor, not a separately positioned callout.
-Rect regionButtonRect(
-  UniversityRegion region,
-  UniversityMapProjection projection,
-) {
+/// Each button with its size relative to a 12pt label, centred on the
+/// geographic anchor, not a separately positioned callout.
+///
+/// [labelWidth] is the width of the shown name at 12pt. Names longer than the
+/// Korean ones shrink only as far as needed to not cover a neighbour.
+List<(UniversityRegion, Rect, double)> regionButtons(
+  List<UniversityRegion> regions,
+  UniversityMapProjection projection, {
+  required double Function(UniversityRegion region) labelWidth,
+}) {
+  const height = 24.0;
   final shrink = (projection.scale / 100).clamp(0.0, 1.0);
-  return Rect.fromCenter(
-    center: projection.project(region.anchor),
-    width: (region.name.length * 12 + 10) * shrink,
-    height: 24 * shrink,
-  );
+  final centers = [for (final r in regions) projection.project(r.anchor)];
+  final widths = [for (final r in regions) labelWidth(r) + 10];
+  return [
+    for (var i = 0; i < regions.length; i++)
+      () {
+        var scale = shrink;
+        for (var j = 0; j < regions.length; j++) {
+          if (i == j) continue;
+          final apart = centers[i] - centers[j];
+          // Two buttons are clear of each other once they are apart in either
+          // direction; both of the pair use the same bound.
+          scale = math.min(
+            scale,
+            math.max(
+              apart.dx.abs() * 2 / (widths[i] + widths[j]),
+              apart.dy.abs() / height,
+            ),
+          );
+        }
+        return (
+          regions[i],
+          Rect.fromCenter(
+            center: centers[i],
+            width: widths[i] * scale,
+            height: height * scale,
+          ),
+          scale,
+        );
+      }(),
+  ];
 }
 
 class _RegionPainter extends CustomPainter {
