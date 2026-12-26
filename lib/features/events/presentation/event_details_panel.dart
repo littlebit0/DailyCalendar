@@ -594,25 +594,29 @@ class EventDetailsPanel extends ConsumerWidget {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      final base =
-          await ref.read(visibleEventRepositoryProvider).findById(event.id) ??
-          event;
-      if (updateRequired(ref)) {
-        if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
-      }
-      switch (scope) {
-        case _RecurringChangeScope.onlyThis:
-          await commandService.save(_excludeOccurrence(base, event.startAt));
-        case _RecurringChangeScope.future:
-          final ended = recurringSeriesBefore(base, event.startAt);
-          if (ended == null) {
+      try {
+        switch (scope) {
+          case _RecurringChangeScope.onlyThis:
+            await commandService.deleteRecurringOccurrence(
+              event,
+              scope: RecurringMoveScope.onlyThis,
+            );
+          case _RecurringChangeScope.future:
+            await commandService.deleteRecurringOccurrence(
+              event,
+              scope: RecurringMoveScope.future,
+            );
+          case _RecurringChangeScope.all:
             await commandService.delete(event.id);
-          } else {
-            await commandService.save(ended);
-          }
-        case _RecurringChangeScope.all:
-          await commandService.delete(event.id);
+        }
+      } on EventWritesBlocked {
+        if (context.mounted) showUpdateRequiredNotice(context, ref);
+      } on EventEditTargetGone {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.tr('일정이 바뀌었어요. 다시 확인해 주세요.'))),
+          );
+        }
       }
     } else {
       await commandService.delete(event.id);
@@ -621,23 +625,6 @@ class EventDetailsPanel extends ConsumerWidget {
 
   CalendarEvent _applyDraft(CalendarEvent event, EventDraft draft) =>
       draft.applyTo(event);
-
-  CalendarEvent _excludeOccurrence(CalendarEvent base, DateTime occurrence) {
-    final occurrenceDay = DateTime(
-      occurrence.year,
-      occurrence.month,
-      occurrence.day,
-    );
-    final excluded = {
-      ...base.recurrence.excludedDates.map(
-        (date) => DateTime(date.year, date.month, date.day),
-      ),
-      occurrenceDay,
-    }.toList()..sort((a, b) => a.compareTo(b));
-    return base.copyWith(
-      recurrence: base.recurrence.copyWith(excludedDates: excluded),
-    );
-  }
 
   Future<_RecurringChangeScope?> _showRecurringScopeDialog(
     BuildContext context, {
