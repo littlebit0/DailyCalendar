@@ -53,9 +53,10 @@ void main() {
           .length;
       // Every published row is either an undergraduate or graduate entry.
       expect(undergraduate + graduate, links.length);
+      // 2025 publishes "1학기 복학신청(수업일수 1/4선)" twice (8872, 8873).
       expect(
         GnuAcademicSource.parse(fixture(year), year),
-        hasLength(undergraduate),
+        hasLength(undergraduate - (year == 2025 ? 1 : 0)),
       );
     }
   });
