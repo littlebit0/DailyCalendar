@@ -1,5 +1,6 @@
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/core/sync/settings_sync_document.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -97,10 +98,27 @@ void main() {
     expect(restored?.eventKeys, ['first', 'second']);
     expect(restored?.updatedAt, older.updatedAt.toLocal());
 
-    final merged = mergeCalendarManualEventOrders(
-      {'2026-08-21': older},
-      {'2026-08-21': newer},
-    );
-    expect(merged['2026-08-21']?.eventKeys, ['second', 'first']);
+    // Two devices that ordered the same day: the later order wins either way.
+    SettingsSyncDocument ordered(CalendarManualEventOrder order) =>
+        const SettingsSyncDocument().recordChanges(
+          before: const {'calendarManualEventOrders': <String, Object?>{}},
+          after: {
+            'calendarManualEventOrders': {
+              '2026-08-21': {'eventKeys': order.eventKeys},
+            },
+          },
+          changedAt: order.updatedAt,
+          deviceId: order.deviceId,
+        );
+    for (final merged in [
+      ordered(older).merge(ordered(newer)),
+      ordered(newer).merge(ordered(older)),
+    ]) {
+      expect(merged.values(const {})['calendarManualEventOrders'], {
+        '2026-08-21': {
+          'eventKeys': ['second', 'first'],
+        },
+      });
+    }
   });
 }

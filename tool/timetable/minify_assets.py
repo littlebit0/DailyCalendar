@@ -15,8 +15,6 @@ from decimal import Decimal
 from pathlib import Path
 
 REASON = '공백만 제거(내용 동일): 파싱 비용과 앱 용량 절감'
-# Index files are pruned by design and not hash-checked by the integrity test.
-INDEX_FILES = {'catalog.json', 'term-periods.json'}
 APPROVED_PATH = Path('test/fixtures/timetable_asset_changes_after_4_0_0.json')
 WHITESPACE = ' \t\n\r'
 
@@ -65,8 +63,6 @@ def main() -> None:
             continue
         assert exact(minified) == exact(raw), path
         path.write_text(minified, encoding='utf-8')
-        if path.name in INDEX_FILES:
-            continue
         entry = approved.get(path.as_posix(), {})
         previous = entry.get('reason')
         approved[path.as_posix()] = {
