@@ -30,10 +30,12 @@ jobs:
 
   linux:
     needs: [resolve, verify]
-    # release-linux.yml declares contents: write on its publish job; a called
-    # workflow cannot hold more than its caller grants.
+    # release-linux.yml declares contents: write on its publish job and
+    # actions: read on its check; a called workflow cannot hold more than its
+    # caller grants, even for jobs that stage_only skips.
     permissions:
       contents: write
+      actions: read
     uses: ./.github/workflows/release-linux.yml
     with:
       tag: ${{ inputs.tag }}
