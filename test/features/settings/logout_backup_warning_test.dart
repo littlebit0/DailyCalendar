@@ -48,6 +48,17 @@ class _OfflineDrive extends Fake implements GoogleDriveSyncService {
   Future<void> stop() async {}
 }
 
+/// Drive took everything the linked account had to upload.
+class _BackedUpDrive extends _OfflineDrive {
+  @override
+  Future<void> syncPendingChangesNow({
+    bool promptIfNecessary = false,
+    bool restoreAfterBackup = false,
+  }) async {}
+  @override
+  Future<bool> hasPendingChanges() async => false;
+}
+
 class _Notifications implements NotificationService {
   @override
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
@@ -136,11 +147,14 @@ void main() {
     }
   }
 
-  Future<void> openLogout(WidgetTester tester) async {
+  Future<void> openLogout(
+    WidgetTester tester, {
+    _OfflineDrive? connectedDrive,
+  }) async {
     tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final drive = _OfflineDrive();
+    final drive = connectedDrive ?? _OfflineDrive();
     addTearDown(drive.statusNotifier.dispose);
     await tester.pumpWidget(
       ProviderScope(
@@ -235,6 +249,25 @@ void main() {
     await tester.tap(find.text('취소'));
     await settle(tester);
     await tester.runAsync(() => expectLeft(data: true));
+    expect(settings.dailyAccount()?.googleAccount, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('logout warns when another account still has templates that '
+      'were never uploaded (#1538)', (tester) async {
+    await tester.runAsync(() async {
+      await settings.saveGoogleAccount(
+        const GoogleAccount(email: 'other@example.com'),
+      );
+      await seed();
+      await settings.saveGoogleAccount(googleOnly);
+    });
+    await openLogout(tester, connectedDrive: _BackedUpDrive());
+    await tester.tap(find.widgetWithText(FilledButton, '로그아웃'));
+    await settle(tester);
+    expect(find.text('백업하지 못했어요'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await settle(tester);
     expect(settings.dailyAccount()?.googleAccount, isNotNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
