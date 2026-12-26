@@ -94,6 +94,36 @@ def cnu_meetings(course):
     return dated(course, out, CNU_CLOSED, datetime.date(2026, 12, 18))
 
 
+def cnu_partial(course):
+    """Scheduled rows that only held a first class or exam dates."""
+    return bool((course.get('sourceEducation') or {}).get('partialSchedule'))
+
+
+CNU_PARTIAL_LINE = re.compile(r'\n?일반 수업 날짜 확인 중:[^\n]*')
+CNU_PARTIAL_KEYS = ('partialSchedule', 'periodMeaning', 'unconfirmedScheduleParts')
+
+
+def cnu_partial_finish(course, known):
+    """Fill the published weeks without losing what the plan said about a date."""
+    if not cnu_partial(course):
+        return
+    dated_facts = {(m['date'], m['startMinute'], m['endMinute']): m for m in known}
+    meetings = [dated_facts.pop((m['date'], m['startMinute'], m['endMinute']), m) for m in course['schedules']]
+    if dated_facts:
+        raise ValueError(f"{course['sourceId']}: {sorted(dated_facts)} outside the published weeks")
+    course['schedules'] = meetings
+    education = {k: v for k, v in course['sourceEducation'].items() if k not in CNU_PARTIAL_KEYS}
+    exams = education.get('directPrintedExamDates') or []
+    note = CNU_PLAN
+    if exams:
+        days = ', '.join(f'{int(d[5:7])}월 {int(d[8:])}일' for d in exams)
+        note += f' 공개 계획의 중간·기말시험: {days}.'
+    education['registrationStatus'] = 'scheduledPublishedRegularPlan'
+    course['sourceEducation'] = education
+    course['departmentRemarks'] = {k: '\n'.join(filter(None, [CNU_PARTIAL_LINE.sub('', v).strip(), note]))
+                                   for k, v in course['departmentRemarks'].items()}
+
+
 def hufs_meetings(course):
     src = (course.get('sourceSchedule') or '').strip()
     if not src:
@@ -376,7 +406,10 @@ def dataset_path(name, root=None, suspended=None):
 
 
 def process(name, timed=None, note=None, replacement='', path=None, rule_from=None):
-    """`timed` returns dated meetings; a (weekly, finish, partial) tuple uses the dataset date rule."""
+    """`timed` returns dated meetings; a (weekly, finish, partial) tuple uses the dataset date rule.
+
+    CNU rows that only held a few dates (`cnu_partial`) are rebuilt with `timed` too.
+    """
     path = path or dataset_path(name)
     data = json.loads(path.read_text(encoding='utf-8'))
     changed = {'unscheduled': 0, 'scheduled': 0}
@@ -384,6 +417,8 @@ def process(name, timed=None, note=None, replacement='', path=None, rule_from=No
     if isinstance(timed, tuple):
         weekly, finish, partial = timed
         timed = None
+    elif timed is cnu_meetings:
+        partial = cnu_partial
     rule = period = None
     for course in data['courses']:
         held = course['scheduleStatus'] == 'unrecognized'
@@ -401,11 +436,13 @@ def process(name, timed=None, note=None, replacement='', path=None, rule_from=No
         elif timed:
             meetings = timed(course)
         if meetings:
-            course['schedules'] = meetings
+            known, course['schedules'] = course.get('schedules') or [], meetings
             course['scheduleStatus'] = 'scheduled'
             changed['scheduled'] += 1
             if finish:
                 finish(course)
+            if timed is cnu_meetings:
+                cnu_partial_finish(course, known)
         elif held and name in UNTIMED_FILES and untimed(course):
             course['scheduleStatus'] = 'unscheduled'
             changed['unscheduled'] += 1

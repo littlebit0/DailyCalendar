@@ -3692,16 +3692,16 @@ enum DailySiriAction: String, AppEnum {
 
   static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Daily action")
   static var caseDisplayRepresentations: [DailySiriAction: DisplayRepresentation] = [
-    .yesterday: DisplayRepresentation(title: "어제 일정"),
-    .today: DisplayRepresentation(title: "오늘 일정"),
-    .tomorrow: DisplayRepresentation(title: "내일 일정"),
-    .date: DisplayRepresentation(title: "지정 날짜 일정"),
-    .next: DisplayRepresentation(title: "다음 일정"),
-    .search: DisplayRepresentation(title: "일정 검색"),
-    .dday: DisplayRepresentation(title: "D-day 일정"),
-    .add: DisplayRepresentation(title: "일정 추가"),
-    .update: DisplayRepresentation(title: "일정 수정"),
-    .delete: DisplayRepresentation(title: "일정 삭제"),
+    .yesterday: DisplayRepresentation(title: "Yesterday's events"),
+    .today: DisplayRepresentation(title: "Today's events"),
+    .tomorrow: DisplayRepresentation(title: "Tomorrow's events"),
+    .date: DisplayRepresentation(title: "Events on a date"),
+    .next: DisplayRepresentation(title: "Next event"),
+    .search: DisplayRepresentation(title: "Search events"),
+    .dday: DisplayRepresentation(title: "D-day events"),
+    .add: DisplayRepresentation(title: "Add an event"),
+    .update: DisplayRepresentation(title: "Update an event"),
+    .delete: DisplayRepresentation(title: "Delete an event"),
   ]
 }
 
@@ -3946,8 +3946,8 @@ enum DailyRecurringMutationScope: String, AppEnum {
   case entireSeries
   static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Repeat scope")
   static var caseDisplayRepresentations: [DailyRecurringMutationScope: DisplayRepresentation] = [
-    .occurrence: DisplayRepresentation(title: "이 회차만"),
-    .entireSeries: DisplayRepresentation(title: "전체 반복"),
+    .occurrence: DisplayRepresentation(title: "This occurrence only"),
+    .entireSeries: DisplayRepresentation(title: "Entire series"),
   ]
 }
 

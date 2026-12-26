@@ -49,7 +49,7 @@ def meetings(text, campus):
     for part in time_parts:
         match = re.fullmatch(r'([월화수목금토일])(?:\(?(\d{2}):(\d{2})~(\d{2}):(\d{2})\)?|([0-9A-H,]+))', part)
         if not match:
-            return [], 'unparsed'
+            return [], 'unrecognized'
         if match[2] is not None:
             if int(match[3]) > 59 or int(match[5]) > 59:
                 raise ValueError('Invalid CAU clock minute')
@@ -67,7 +67,7 @@ def meetings(text, campus):
                     start = base + (int(period)-1)*60
                     end = start+60
                 else:
-                    return [], 'unparsed'
+                    return [], 'unrecognized'
                 times.append((start, end))
         for start, end in times:
             if not 0 <= start < end <= 1440:
@@ -83,7 +83,7 @@ def meetings(text, campus):
             merged.append(meeting)
     for meeting in merged:
         del meeting['clock']
-    return merged, 'scheduled' if merged else 'unparsed'
+    return merged, 'scheduled' if merged else 'unrecognized'
 
 
 def parse_rows(rows, year, semester):
@@ -162,7 +162,7 @@ def main():
         target = Path(f'assets/timetable/cau-{campus}-2026-2.json')
         write_asset(target, {'schemaVersion':1,'publishedDate':'2026-10-06','universityId':'cau','campus':campus,'academicYear':2026,'semester':'2',
             'sourceUrl':'https://mportal.cau.ac.kr/std/usk/sUskSif001/search.do','courses':selected})
-        print(campus,len(selected),{status:sum(c['scheduleStatus']==status for c in selected) for status in ['scheduled','unscheduled','unparsed']})
+        print(campus,len(selected),{status:sum(c['scheduleStatus']==status for c in selected) for status in ['scheduled','unscheduled','unrecognized']})
 
 
 if __name__ == '__main__':

@@ -100,7 +100,7 @@ def parse_page(body, year, semester):
         for schedule, mode, room in meetings:
             match = re.fullmatch(r'([월화수목금토일])\((\d{2}):(\d{2})~(\d{2}):(\d{2})\)', schedule)
             if not match:
-                statuses.append('unscheduled' if not schedule else 'unparsed')
+                statuses.append('unscheduled' if not schedule else 'unrecognized')
                 continue
             start = int(match[2]) * 60 + int(match[3])
             end = int(match[4]) * 60 + int(match[5])
@@ -108,7 +108,7 @@ def parse_page(body, year, semester):
                 raise ValueError('Invalid SNU meeting time')
             course['schedules'].append({'weekday': '월화수목금토일'.index(match[1]) + 1, 'startMinute': start, 'endMinute': end, 'classroom': room})
             statuses.append('scheduled')
-        course['scheduleStatus'] = 'scheduled' if all(s == 'scheduled' for s in statuses) else 'unparsed' if 'unparsed' in statuses else 'unscheduled'
+        course['scheduleStatus'] = 'scheduled' if all(s == 'scheduled' for s in statuses) else 'unrecognized' if 'unrecognized' in statuses else 'unscheduled'
         # Never let a partially parsed meeting silently create an incomplete schedule.
         if course['scheduleStatus'] != 'scheduled':
             course['schedules'] = []

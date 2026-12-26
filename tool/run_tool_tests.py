@@ -37,6 +37,7 @@ IMPORT_SUITES = [
     "test_dankook_import",
     "test_expanded_university_courses",
     "test_fetch_konkuk",
+    "test_fetch_truncated_response",
     "test_gachon_fetch",
     "test_hansung_import",
     "test_resolve_held_published_times",
@@ -75,6 +76,7 @@ IMPORT_SUITES += sorted(
 
 # Apple widget behaviour checks (compile Swift).
 WIDGET_SUITES = [
+    "test_mini_calendar_layout",
     "test_widget_unreadable_snapshot",
     "test_widget_timeline_plan",
     "test_apple_widget_text",

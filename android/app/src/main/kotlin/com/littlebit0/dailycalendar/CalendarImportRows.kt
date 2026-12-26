@@ -102,6 +102,13 @@ internal object CalendarImportRows {
         return events
     }
 
+    /**
+     * An all-day event's reminder is counted from 00:00, so one later that day is negative; Dart
+     * converts it. MINUTES_DEFAULT (-1) means "use the default reminder" and is not a time.
+     */
+    fun keepsReminder(minutes: Int, allDay: Boolean): Boolean =
+        minutes >= 0 || (allDay && minutes != CalendarContract.Reminders.MINUTES_DEFAULT)
+
     private val duration = Regex("([+-])?P(?:(\\d+)W)?(?:(\\d+)D)?T?(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?")
 
     /**
