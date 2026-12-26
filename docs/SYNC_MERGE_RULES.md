@@ -39,7 +39,10 @@ later in this document remain the historical 3.5.0 results.
   - when '이 일정만' replaced the series that '이후 일정' had detached at the same
     occurrence, the early end is dropped, so later occurrences stay. Moving or
     editing '이후 일정' therefore also excludes the first detached day; deleting
-    '이후 일정' does not, and its end always stays. The two files can arrive in
+    '이후 일정', or editing it into a single event, does not, and its end always
+    stays. A single event that the splitting device made of its own new series
+    replaces nothing either; the times both were made tell. The two files can
+    arrive in
     separate syncs, so a device that chose the end before the other's detached
     event was there remembers it (local table `sync_contested_splits`, schema 16,
     never uploaded) and chooses again when that event arrives;
@@ -53,6 +56,12 @@ later in this document remain the historical 3.5.0 results.
     again before upload and another device excluded a day meanwhile, the old
     excluded days come back;
   - when two devices each split '이후 일정', both new series stay and overlap;
+  - when the splitting device made its new series a single event, both devices
+    then changed the old series again, and the other had excluded the same
+    occurrence, the early end is dropped;
+  - two devices in different time zones give the event detached from the same
+    occurrence different IDs, so both events stay. A device whose zone changed
+    after the split still finds it;
   - an app version without that excluded day looks like a deletion, so when
     '이 일정만' replaced its new series the later occurrences are gone;
   - an occurrence completed or moved on one device after the point where the

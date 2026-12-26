@@ -611,7 +611,7 @@ void main() {
         hasLength(1),
       );
       expect(
-        await repository.contestedSplits(['kept'], 'a@example.com'),
+        await repository.contestedSplits('a@example.com'),
         isEmpty,
       );
     });
