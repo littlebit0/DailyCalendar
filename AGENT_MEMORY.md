@@ -992,6 +992,16 @@
 -67 unique affected tests passed after narrow corrections (combined64pass/3fail; capability mapping restored correctly and test fixture reopened filter after card expansion; affected31pass/1fixturefail then final1pass). Initial6-file and corrected2-file analysis clean. No unrelated global suite rerun/clean claim. Optimized Mac profile/AOT build succeeded; canonical ~/Applications/Daily Test.app updated in place,3.6.0/com.littlebit0.daily.test/team and Keychain entitlements preserved. Strict signatures/AOT/hash source-built-installed checks passed for all timetable/organization/academic/logo assets. Backup /private/tmp/daily-test-before-raw-filter-dju-disabled-20261012.tar.gz; generated build app unregistered/removed. No launch/restart/login/live sync, production/data/accounts/keychain preserved; other platforms not built/updated. Running process requires user restart to load changes. No commit/push/release.
 - Evidence work/raw-filter-dju-disabled-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,analyze.log,correction-analyze.log,tests.log,corrections.log,fallback-correction.log,mac-final-build.log}. Remaining unknown college affiliations remain as original-source groups, not verified departments. University expansion outside approved scope remains paused.
 
+## #1433 시계가 빠른 기기에서 받은 일정·설정을 고친 내용이 되돌아가지 않게 함 — 2026-12-25
+
+- 이 기기에서 일정을 바꿀 때 수정 시각은 `nextEventChange(latest, now)`로 적어요(#1433). 받은 시각이 미래이면 그 바로 뒤가 돼요. 일반 설정은 `recordChanges`가 항목마다 같은 일을 해요. 새 저장 경로도 현재 시각을 그대로 적지 마세요.
+- Siri(Swift)는 초 단위 열이라 `nextUpdatedAt` SQL로 1초 뒤를 적어요. 시간표 동기화 문서는 바꾸지 않았어요.
+
+## #1577 옛 버전이 제목만 고친 일정에서 모르는 값이 사라지지 않게 함 — 2026-12-25
+
+- 받은 일정 파일에 `_laterEventFields`(요일 조건·기준일·알람 시각·완료) 키가 아예 없으면 쓴 앱이 그 값을 모르는 것으로 보고 이 기기의 값을 지켜요(#1577). `null`이면 일부러 지운 값이에요. 반복 종류·간격·시작이나 알람 켜짐이 바뀌었으면 받은 값을 써요.
+- 지킨 일정은 받은 시각의 1µs 뒤로 적어 한 번만 다시 올려요. 형식은 바꾸지 않았고, 새 필드를 추가할 때는 이 목록도 확인해 주세요. 공통 Dart라 모든 플랫폼에 적용돼요.
+
 ## #1322 Google이 거절한 Drive 변경 기준점을 한 번의 전체 복원으로 바꾸기 — 2026-12-25
 
 - 공통 Dart(전 플랫폼). 400 응답의 `errors[].location`이 `pageToken`일 때만 전체 복원으로 넘어간다. 복원이 끝나야 새 기준점으로 바꾸고, 실패하면 옛 값을 남겨 다음 동기화가 다시 시도한다. 미확인: 실제 Google의 거절 응답.
