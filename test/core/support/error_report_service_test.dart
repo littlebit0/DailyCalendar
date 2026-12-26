@@ -6,6 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+class _FailingStore extends InMemorySharedPreferencesStore {
+  _FailingStore() : super.empty();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) =>
+      throw StateError('no space');
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -220,6 +229,25 @@ void main() {
     await reports.flush();
     expect(requests, isEmpty);
     expect(preferences.getString('errorReportQueue.v1'), isNull);
+  });
+
+  test('an opt-out that cannot be saved is reported and still stops sending '
+      'in this run (#1415)', () async {
+    final original = SharedPreferencesStorePlatform.instance;
+    final reports = service();
+    SharedPreferencesStorePlatform.instance = _FailingStore();
+    addTearDown(() => SharedPreferencesStorePlatform.instance = original);
+    expect(await reports.setEnabled(false), isFalse);
+    expect(reports.enabled, isTrue);
+    await fail(reports);
+    await reports.flush();
+    expect(requests, isEmpty);
+
+    SharedPreferencesStorePlatform.instance = original;
+    expect(await reports.setEnabled(true), isTrue);
+    await fail(reports);
+    await reports.flush();
+    expect(requests, isNotEmpty);
   });
 
   test('opting out while a send waits for sign-in stops it', () async {

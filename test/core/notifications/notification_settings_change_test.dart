@@ -42,4 +42,12 @@ void main() {
     final reordered = base.copyWith(dDayReminderOffsets: const [0, -1, -3, -7]);
     expect(NotificationSettingsChange.between(base, reordered).isEmpty, isTrue);
   });
+
+  test('a new language makes every scheduled text stale', () {
+    final english = base.copyWith(language: AppLanguage.english);
+    final change = NotificationSettingsChange.between(base, english);
+    expect(change.eventReminders, isTrue);
+    expect(change.language, isTrue);
+    expect(change.briefing, isFalse);
+  });
 }
