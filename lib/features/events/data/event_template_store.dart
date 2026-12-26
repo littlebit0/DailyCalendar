@@ -74,11 +74,23 @@ class EventTemplateStore extends ChangeNotifier {
 
   SettingsSyncDocument syncDocument() => _bucket(_readAll(), _owner).document;
 
+  /// Why the stored templates of the current account cannot be read; null when
+  /// they can. They stay as they are and must not be synced.
+  Object? get loadError {
+    try {
+      syncDocument();
+      return null;
+    } on Object catch (error) {
+      return error;
+    }
+  }
+
+  /// Unreadable templates count as pending: they are not known to be on Drive.
   bool get hasPendingSync {
     try {
       return _bucket(_readAll(), _owner).pending;
     } on Object {
-      return false;
+      return true;
     }
   }
 
