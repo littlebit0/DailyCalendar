@@ -17,6 +17,7 @@ import '../../../core/theme/daily_ui.dart';
 import 'analytics_consent_page.dart';
 import '../feature_announcements.dart';
 import '../../settings/application/account_removal_service.dart';
+import '../../settings/application/device_cleanup.dart';
 import '../../settings/presentation/settings_page.dart';
 
 enum _WelcomeAction { apple, local, googleDrive, permissions, siri }
