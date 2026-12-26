@@ -1,7 +1,7 @@
 import 'dart:convert';
+import '../../support/drive_round_trip.dart';
 import '../../support/source_fixture.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
-import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -213,6 +213,8 @@ void main() {
             final int start;
             final int end;
             if ([1, 3, 4].contains(day)) {
+              // Recorded before the original PDF was checked. The PDF prints
+              // 목 11M~12M as 19:25~20:40 (hansung_frozen_original_pdf_clock_test).
               start = day == 4 && m[2] == '11M' ? 1180 : starts75[m[2]]!;
               end = day == 4 && m[3] == '12M' ? 1250 : ends75[m[3]]!;
             } else {
@@ -285,24 +287,10 @@ void main() {
         final original = slots
             .map((c) => c.toTimetable(id: c.sourceId, mode: mode))
             .toList();
-        final doc = TimetableSyncDocument.legacy(
-          courses: original,
-          termNames: {},
-          activeYear: 2026,
-          activeSemester: '2',
-        );
-        final restored = TimetableSyncDocument.fromJson(
-          jsonDecode(jsonEncode(doc.toJson())) as Map<String, dynamic>,
-        ).materializeClasses();
+        final restored = expectLegacyDrivePreserved(original);
         expect(restored, hasLength(1111));
         expect(restored.fold<int>(0, (n, c) => n + c.meetings.length), 16211);
-        final map = {for (final c in original) c.sourceId: c};
         for (final c in restored) {
-          expect(c.isValid, true);
-          expect(
-            c.toJson()..remove('id'),
-            map[c.sourceId]!.toJson()..remove('id'),
-          );
           for (final m in c.meetings) {
             expect(c.modeOn(m, DateTime.parse(m.date!)), mode);
           }
