@@ -89,7 +89,10 @@ void main() {
       expect(all.every((c) => c.section.isEmpty), true);
       // 2026-11-23: RISE(시간표 없음)·이러닝·K-MOOC·OCU·교육봉사활동은 공식
       // 자료상 정해진 주간 시각이 없어 시간 미정. 시각을 찾지 못한 4건도 시간 미정.
-      expect(all.where((c) => c.scheduleStatus == 'unscheduled'), hasLength(147));
+      expect(
+        all.where((c) => c.scheduleStatus == 'unscheduled'),
+        hasLength(147),
+      );
       expect(all.where((c) => c.scheduleStatus == 'unrecognized'), isEmpty);
       for (final mode in [
         LectureMode.inPerson,
@@ -115,7 +118,8 @@ void main() {
           final original = lookup[c.sourceId]!;
           expect(c.isValid, true);
           expect(c.note, original.note);
-          expect(c.note, contains('공개 주간 예약 계획, 실제 운영/날짜 미확인'));
+          expect(c.note, contains('공개 조건:'));
+          expect(c.note, isNot(contains('예약 계획')));
           final restoredJson = c.toJson()..remove('id');
           final originalJson = original.toJson()..remove('id');
           expect(restoredJson, originalJson);

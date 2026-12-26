@@ -127,7 +127,7 @@ void main() {
       for (final c in model.courses) {
         final saved = c.toTimetable(id: c.sourceId, mode: mode);
         expect(saved.isValid, true);
-        expect(saved.note, c.remarks);
+        expect(saved.note, c.displayRemarks);
         final published =
             (raw['courses'] as List).singleWhere(
                   (x) => x['sourceId'] == c.sourceId,
