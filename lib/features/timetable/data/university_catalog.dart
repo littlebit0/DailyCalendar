@@ -12,6 +12,7 @@ class UniversityDataset {
        campus = json['campus'] as String,
        campusName = json['campusName'] as String?,
        publishedDate = json['publishedDate'] as String,
+       collectedDate = json['collectedDate'] as String?,
        sourceNotice = json['sourceNotice'] as String? ?? '',
        sourceUrl = json['sourceUrl'] as String,
        courses = List.unmodifiable(
@@ -35,11 +36,22 @@ class UniversityDataset {
               c.academicYear != json['academicYear'] ||
               c.semester != json['semester'],
         ) ||
-        courses.map((c) => c.sourceId).toSet().length != courses.length) {
+        courses
+                .expand((c) => [c.sourceId, ...c.sourceIdAliases])
+                .toSet()
+                .length !=
+            courses.fold<int>(
+              courses.length,
+              (count, c) => count + c.sourceIdAliases.length,
+            )) {
       throw const FormatException('Invalid university dataset');
     }
   }
+
+  /// [publishedDate] is empty when the school gives none; [collectedDate] is
+  /// then the day the data was read, when recorded.
   final String universityId, campus, publishedDate, sourceUrl;
+  final String? collectedDate;
   final String sourceNotice;
   final String? campusName;
   String get university => universityId;

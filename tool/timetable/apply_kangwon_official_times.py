@@ -30,6 +30,10 @@ https://www.kangwon.ac.kr/ko/conts/465/web.do (2026-11-23 조회)
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 CAMPUSES = ['chuncheon', 'dogye', 'gangneung', 'samcheok', 'wonju']
 CLOCK_URL = 'https://www.kangwon.ac.kr/ko/conts/465/web.do'
@@ -214,8 +218,7 @@ def main():
                         '편성되었으며, 강의시간은 시험시간 (첨부: 개설 교과목 및 시간표 취합 안내.xlsx, '
                         '강원LRS공유대학 2026학년도 2학기 개설 교과목 시간표.xlsx)',
                 'rule': "원문 '0' LRS 강좌는 첨부 표의 요일·시각, 삼척 '토n,n,n' 이러닝은 그 교시 한 칸"}
-        text = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-        path.write_text(text + ('\n' if raw.endswith('\n') else ''), encoding='utf-8')
+        write_asset(path, data)
         report[campus] = counts
     print(json.dumps(report, ensure_ascii=False))
 
