@@ -121,10 +121,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   final _bottomBarKey = GlobalKey();
-  final _daySheetSurfaceKey = GlobalKey();
+
+  /// The open day sheet's own key; a sheet that is still closing keeps its old
+  /// one.
+  var _daySheetSurfaceKey = GlobalKey();
   final _calendarDragSurfaceKey = GlobalKey();
   final _eventSidebarSurfaceKey = GlobalKey();
-  final _daySheetScrollController = DraggableScrollableController();
   final _daySheetRevealsCalendar = ValueNotifier(false);
   final _aiOpen = ValueNotifier(false);
   final _bottomBarUiState = ValueNotifier(const _BottomBarUiState());
@@ -181,7 +183,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _eventDragEdgeTimer?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
-    _daySheetScrollController.dispose();
     _daySheetRevealsCalendar.dispose();
     _aiOpen.dispose();
     _bottomBarUiState.dispose();
@@ -1526,12 +1527,18 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     // The sheet owns its displayed date so swipes can move it without
     // reopening, while drag edge navigation only moves the background range.
     final sheetDate = ValueNotifier(date);
+    // The previous sheet stays attached to its own while it animates away.
+    final sizeController = DraggableScrollableController();
+    final surfaceKey = _daySheetSurfaceKey = GlobalKey();
     final platform = Theme.of(context).platform;
     final dragDismiss =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
     final controller = scaffold.showBottomSheet(
-      (_) => SafeArea(
-        top: false,
+      (_) => _DaySheetScope(
+        onDispose: () {
+          sizeController.dispose();
+          sheetDate.dispose();
+        },
         child: ValueListenableBuilder<bool>(
           valueListenable: _daySheetRevealsCalendar,
           builder: (context, revealed, child) => IgnorePointer(
@@ -1549,8 +1556,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                       factor +
                       (1 - factor) *
                           (_daySheetReturnHandleHeight /
-                                  (_daySheetScrollController.isAttached
-                                      ? _daySheetScrollController.pixels
+                                  (sizeController.isAttached
+                                      ? sizeController.pixels
                                       : _daySheetReturnHandleHeight))
                               .clamp(0.0, 1.0),
                   child: child,
@@ -1559,11 +1566,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
             ),
           ),
           child: DaySheetDragDismissListener(
-            controller: _daySheetScrollController,
+            controller: sizeController,
             smallestStage: 0.4,
             isSuspended: () => !dragDismiss || _eventDragActive,
             child: DraggableScrollableSheet(
-              controller: _daySheetScrollController,
+              controller: sizeController,
               expand: false,
               initialChildSize: 0.68,
               // Touch platforms close by dragging below the smallest stage.
@@ -1578,7 +1585,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                   enabled: () => !_eventDragActive,
                   onDayDelta: (delta) => _shiftDaySheetDate(sheetDate, delta),
                   child: EventDetailsPanel(
-                    key: _daySheetSurfaceKey,
+                    key: surfaceKey,
                     date: shownDate,
                     // Opening events belong to the opening date only; other dates
                     // wait for their own live query instead of showing stale items.
@@ -1589,8 +1596,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     scrollController: scrollController,
                     scrollPhysics: DaySheetScrollPhysics(
                       isCollapsed: () =>
-                          _daySheetScrollController.isAttached &&
-                          _daySheetScrollController.size <= 0.4001,
+                          sizeController.isAttached &&
+                          sizeController.size <= 0.4001,
                     ),
                     onEventDropped: (drag, targetDate, targetIndex) =>
                         _handleCalendarEventDrop(
@@ -1626,7 +1633,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       _daySheetRevealsCalendar.value = false;
     });
     await controller.closed;
-    sheetDate.dispose();
     if (mounted && identical(_daySheetController, controller)) {
       setState(() {
         _daySheetController = null;
@@ -1676,6 +1682,30 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         );
     }
   }
+}
+
+/// Owns what one day sheet uses until it has animated away, which is later than
+/// [PersistentBottomSheetController.closed].
+class _DaySheetScope extends StatefulWidget {
+  const _DaySheetScope({required this.onDispose, required this.child});
+
+  final VoidCallback onDispose;
+  final Widget child;
+
+  @override
+  State<_DaySheetScope> createState() => _DaySheetScopeState();
+}
+
+class _DaySheetScopeState extends State<_DaySheetScope> {
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SafeArea(top: false, child: widget.child);
 }
 
 /// Moves the day schedule sheet one day per horizontal swipe: left swipe goes
