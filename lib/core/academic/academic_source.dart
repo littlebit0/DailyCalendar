@@ -107,6 +107,16 @@ int academicRangeStartYear(
 int academicRangeEndYear(DateTime start, int lastMonth) =>
     lastMonth < start.month ? start.year + 1 : start.year;
 
+/// Whether [row] repeats [prior] exactly. Schools sometimes publish a row
+/// twice; another row under the same ID is a conflict, not a repeat.
+bool isRepeatedRow(AcademicEvent? prior, AcademicEvent row) {
+  if (prior == null) return false;
+  if (jsonEncode(prior.toJson()) != jsonEncode(row.toJson())) {
+    throw const FormatException('Conflicting published academic event');
+  }
+  return true;
+}
+
 /// Rejects failed or oversized responses before parsing.
 void checkAcademicResponse(http.Response response) {
   if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
@@ -184,6 +194,15 @@ List<AcademicEvent> academicCalendarEvents(
   return result;
 }
 
+/// Schools publish a year from January on, so the [empty] months after the
+/// last one in which an event starts are not published yet. An empty month
+/// before it, or a year in which nothing starts, is an incomplete response.
+void checkUnpublishedMonths(Set<int> empty, int lastStarted) {
+  if (lastStarted == 0 || empty.any((month) => month < lastStarted)) {
+    throw const FormatException('Incomplete academic calendar year');
+  }
+}
+
 /// Converts a small HTML fragment to plain text.
 String academicHtmlText(String value) => value
     .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
@@ -205,3 +224,10 @@ String academicHtmlText(String value) => value
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&')
     .trim();
+
+/// A school whose calendar is completed from separate notices or guides. When
+/// only such a supplement cannot be read, [fetch] returns the calendar itself.
+abstract interface class SupplementedAcademicSource implements AcademicSource {
+  /// Whether the last [fetch] had to leave a supplement out.
+  bool get supplementMissing;
+}

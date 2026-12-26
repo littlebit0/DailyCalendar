@@ -35,6 +35,8 @@ class _Drive extends Fake implements GoogleDriveSyncService {
     bool promptIfNecessary = false,
     bool restoreAfterBackup = false,
   }) async {}
+  @override
+  Future<void> queueSettingsBackup() async {}
 }
 
 class _Sync extends Fake implements SyncService {
@@ -148,6 +150,12 @@ void main() {
     }
   }
 
+  // The database stream behind the page ends on a timer.
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  }
+
   Future<void> open(WidgetTester tester) async {
     tester.view.physicalSize = const Size(900, 2600);
     tester.view.devicePixelRatio = 1;
@@ -244,7 +252,7 @@ void main() {
     await rename(tester, second, '다른 과제');
     expect(await storedCategory(tester, 'homework'), homework.id);
     expect(await storedCategory(tester, 'new'), second);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await close(tester);
   });
 
   testWidgets('a rename whose events cannot be updated changes nothing', (
@@ -257,7 +265,7 @@ void main() {
     expect(categories(), {homework.id: '과제', study.id: '공부'});
     expect(settings.load().academicProfile!.lmsCategoryId, homework.id);
     expect(templateCategory(), homework.id);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await close(tester);
   });
 
   for (final fails in [false, true]) {
@@ -274,9 +282,38 @@ void main() {
       expect(settings.load().hiddenCategoryIds, [expected]);
       expect(await storedCategory(tester, 'homework'), expected);
       expect(await storedCategory(tester, 'study'), study.id);
-      await tester.pumpWidget(const SizedBox.shrink());
+      await close(tester);
     });
   }
+
+  testWidgets('a category outside the list can be hidden and moved (#1579)', (
+    tester,
+  ) async {
+    final gone = EventCategory.custom(label: '업무', colorValue: 0xff884422);
+    await tester.runAsync(() => events.save(event('report', gone)));
+    await open(tester);
+    final tile = find.byKey(ValueKey('category-${gone.id}'));
+    expect(
+      find.descendant(of: tile, matching: find.text('업무')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: tile, matching: find.byType(Checkbox)),
+    );
+    await settle(tester);
+    expect(settings.load().hiddenCategoryIds, contains(gone.id));
+
+    await tester.tap(
+      find.descendant(of: tile, matching: find.byTooltip('분류 삭제')),
+    );
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('category-delete-confirm')));
+    await settle(tester);
+    expect(await storedCategory(tester, 'report'), EventCategory.basic.id);
+    expect(settings.load().hiddenCategoryIds, isNot(contains(gone.id)));
+    expect(tile, findsNothing);
+    await close(tester);
+  });
 
   Future<void> removeStudy() => settings.updateLatest(
     (latest) => latest.copyWith(
@@ -295,7 +332,7 @@ void main() {
     expect(settings.load().academicProfile!.lmsCategoryId, homework.id);
     expect(templateCategory(), homework.id);
     expect(await storedCategory(tester, 'homework'), homework.id);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await close(tester);
   });
 
   testWidgets('a category a sync removes while events join it stays listed', (
@@ -306,7 +343,7 @@ void main() {
     await rename(tester, homework.id, '공부');
     expect(await storedCategory(tester, 'homework'), study.id);
     expect(categories(), {study.id: '공부'});
-    await tester.pumpWidget(const SizedBox.shrink());
+    await close(tester);
   });
 
   test('a name that a renamed category has now is found again', () {
