@@ -61,6 +61,13 @@
 - 동기화: 시험이 하나라도 있으면 시간표 문서 `schemaVersion` 3(로컬 저장 `version` 3). 3을 본 문서는 시험을 다 지워도 3 유지. 구버전 앱은 3을 거부하고 로컬 데이터를 그대로 둔다(기존 미지원 형식 처리). 동기화 문서에서 시험은 수업 기록과 분리해 시험 하나마다 LWW 기록 `courseExams`(키 `timetableExamSyncKey(수업 동기화 키, 시험 키)`, 삭제는 null)로 저장하고, 수업별 `examResets`에 수업 삭제·재추가 시각을 남긴다. 그 시각보다 오래된 시험 기록은 무효다. 시험 기록은 그 시험이 실제로 바뀔 때만 쓰고, 수업 편집(이름·블록 이동)은 시험 기록과 그 시각을 건드리지 않는다. 처음 추가하는 수업은 reset을 남기지 않아 두 기기가 같은 수업을 추가해도 서로의 시험을 지우지 않는다. 삭제·reset만 있으면 문서는 v3이 되지 않는다(구버전이 다시 쓰며 버려도 이를 쓴 기기가 다음 병합에서 되살림). 이전 초안 형식(수업 기록 안의 `exams`, 수업 키별 단일 시험 기록)은 읽을 때 reset+시험별 기록으로 옮긴다. 불변식 검증은 `test/features/timetable/timetable_exam_property_test.dart`(3기기 무작위 편집·병합 300시드: 저장소=문서, 수렴, 모델과 일치).
 - 남은 일: Windows·Android 실기기 확인.
 
+## #1581 완료했던 날짜에 다시 온 회차 완료 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 회차 완료 일정의 ID는 원본 ID와 시작 시각으로 정한다. 반복 전체를 옮겨 같은 시각에 새 회차가 오면 `#2`, `#3`처럼 빈 첫 번호를 쓰고, 예전 완료 일정은 건드리지 않는다. 정리된 삭제 기록의 번호도 쓴 번호로 본다.
+- 번호 고르기와 저장은 한 트랜잭션(`EventTransactions`)이다. 첫 번호의 ID는 이전과 같아서 저장된 일정과 Drive 형식은 그대로다.
+- #1439(완료한 뒤 상세 창이 저장된 일정으로 이어 감) 위에 쌓은 브랜치다.
+- 미확인: 실제 기기와 실제 Drive.
+
 ## #1269 수업 주차 표시 — 2026-12-16
 
 - 학기 기간(시작일·종료일)을 개강일·종강일로 써서 주차를 센다. 저장 형식 변경 없음. 학교별 기본 날짜 제안은 사용자 결정으로 유지.
@@ -845,6 +852,10 @@
 - Historical CELL/KAIST/staging/checkpoint tests now target their own recorded version instead of later modified product assets; source hashes and model/Drive checks preserved. Separate release manifest verifies every product timetable/organization JSON unchanged. DJU tests assert the existing unsupported state; SKKU/KHU expected current counts corrected. This does NOT complete deferred school original-data/coverage/affiliation work in issue92.
 - Independent checkout with no work/ research directory: combined Dart2003pass/1 existing skip/3 failures (unconverted shared HUFS fixture and resulting loader failures); corrected HUFS+loader13pass, final loader4pass. Whole analysis had1 formatting-only lint, restored and narrowly verified; final helper/source analysis clean. Python safety5pass. Text fixture credential-pattern checks found0 candidates. Remote full run38250817824:1973pass/11fail/33skip; Android/Windows Debug builds and analysis passed. Eleven Linux portability failures came from macOS-only diagnostic outputs and omitted transitive absolute source references. Added existing frozen reference closure (11401 logical/10781 unique), isolated diagnostics in OS temporary storage, and preserved immutable inputs. Independent checkout correction suite45pass, affected analysis clean, Python safety5pass. Historical selected workflow_dispatch ran only corrected scope; this option and its build-skip conditions have now been removed following user criticism. Regular CI always runs the whole test suite and both builds. Correction commit9b5b9070 skips redundant automatic full rerun. Targeted Linux run38325589130 SUCCESS:45 tests passed, full analysis and Python safety5 passed; unchanged Windows/Android builds were deliberately not repeated (both passed run38250817824). No claim of a new full-suite run. GitHub evidence: https://github.com/littlebit0/DailyCalendar/actions/runs/38325589130 . No claim that suspended university sources are complete or live device/account behavior was validated.
 
+## #1520 옛 강좌 자료로 추가한 강좌가 다른 기기의 수업 시간·기간을 지우지 않게 하기 — 2026-12-25
+
+- 공통 Dart(전 플랫폼), 형식 변경 없음. 학교 강좌(`universityDataset`)끼리 합칠 때만 `_withPublishedSchedule`이 빈 시간·날짜·기간을 채운다. 직접 만든 수업은 예전처럼 날짜를 잃는 병합을 거절한다.
+- 요일·시각이 서로 다르면 사용자가 고친 것으로 보고 채우지 않는다. 강의실은 비어 있어도 나중에 고친 쪽 값을 쓴다(사용자가 지울 수 있음). 미확인: 실제 Drive와 실기기 두 대.
 ## #1506 설정을 저장하는 도중 앱이 꺼져도 바뀐 설정을 동기화에 등록 — 2026-12-25
 
 - 공통 Dart(전 플랫폼). 설정 저장은 `settingsChangeInProgress.v1`(저장 전 값·시각)을 먼저 쓰고 변경 기록까지 끝나면 지운다. 남아 있으면 앱 시작(`main.dart`)과 다음 설정 변경이 `recoverInterruptedSettingsChange`로 등록한다. 기기 안에만 있는 키이고 동기화 형식은 그대로다.
