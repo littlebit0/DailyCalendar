@@ -32,9 +32,7 @@ class UlsanAcademicSource implements AcademicSource {
             ),
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('Ulsan calendar unavailable');
-      }
+      checkAcademicResponse(response);
       events.addAll(
         parse(utf8.decode(response.bodyBytes), selectedYear).where(
           (e) =>
@@ -90,11 +88,7 @@ class UlsanAcademicSource implements AcademicSource {
           }
           final m = int.parse(day[1]!);
           final d = int.parse(day[2]!);
-          final result = DateTime(y, m, d);
-          if (result.year != y || result.month != m || result.day != d) {
-            throw const FormatException('Invalid Ulsan date');
-          }
-          return result;
+          return academicDate(y, m, d);
         }
 
         final start = date(range.first, year);
@@ -130,7 +124,7 @@ class UlsanAcademicSource implements AcademicSource {
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete Ulsan calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override

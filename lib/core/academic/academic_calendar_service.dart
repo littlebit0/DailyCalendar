@@ -16,6 +16,7 @@ class AcademicPreview {
     this.events,
     this.generation, [
     this.account,
+    this.supplementMissing = false,
   ]);
   final AcademicSource source;
   final int year;
@@ -24,6 +25,9 @@ class AcademicPreview {
 
   /// Google account active when the preview was fetched.
   final String? account;
+
+  /// A separately published part (such as last winter's session) is absent.
+  final bool supplementMissing;
 }
 
 class AcademicResult {
@@ -32,11 +36,13 @@ class AcademicResult {
     this.updated = 0,
     this.preserved = 0,
     this.failed = 0,
+    this.supplementMissing = false,
   });
   final int added;
   final int updated;
   final int preserved;
   final int failed;
+  final bool supplementMissing;
 }
 
 class AcademicCalendarService extends ChangeNotifier {
@@ -233,12 +239,22 @@ class AcademicCalendarService extends ChangeNotifier {
     }
   }
 
+  static bool _supplementMissing(AcademicSource source) =>
+      source is SupplementedAcademicSource && source.supplementMissing;
+
   Future<AcademicPreview> preview(AcademicSource source, int year) =>
       _run((generation) async {
         final events = await source.fetch(year);
         _check(generation);
         if (events.isEmpty) throw const FormatException('No academic records');
-        return AcademicPreview(source, year, events, generation, _account());
+        return AcademicPreview(
+          source,
+          year,
+          events,
+          generation,
+          _account(),
+          _supplementMissing(source),
+        );
       });
 
   Future<void> importSelection(
@@ -265,7 +281,7 @@ class AcademicCalendarService extends ChangeNotifier {
       ..enabled = true
       ..owner = _ownerKey(_operationAccount)
       ..year = preview.year
-      ..followCurrentYear = preview.year == _now().year
+      ..followCurrentYear = preview.year >= _now().year
       ..lastAttempt = _now();
     // Exclusions matching this preview are replaced by the user's choice;
     // ones for events absent from the feed are kept.
@@ -296,6 +312,7 @@ class AcademicCalendarService extends ChangeNotifier {
         preview.events,
         generation,
         initialColor: colorValue,
+        supplementMissing: preview.supplementMissing,
       );
     } on Object {
       _check(generation);
@@ -305,6 +322,18 @@ class AcademicCalendarService extends ChangeNotifier {
     }
   });
 
+  /// Moves a subscription that follows the calendar on to this year. One
+  /// imported ahead for next year keeps that year until it has passed; older
+  /// versions pinned it there, so any pinned year not yet past follows too.
+  void _followYear(AcademicSubscription subscription) {
+    final year = _now().year;
+    if (subscription.year >= year) {
+      subscription.followCurrentYear = true;
+    } else if (subscription.followCurrentYear) {
+      subscription.year = year;
+    }
+  }
+
   Future<void> refresh(String universityId) => _run((generation) async {
     final source = sources.firstWhere((source) => source.id == universityId);
     final subscription = _subscriptions[universityId]!;
@@ -313,14 +342,20 @@ class AcademicCalendarService extends ChangeNotifier {
     // An explicit refresh adopts an ownerless or signed-out subscription.
     subscription.owner = _ownerKey(_operationAccount);
     subscription.lastAttempt = _now();
-    if (subscription.followCurrentYear) subscription.year = _now().year;
+    _followYear(subscription);
     // Unsaved owner, attempt time or year must not throttle or redirect a
     // later refresh in this session.
     await _saveOrRestore(generation, universityId, before);
     try {
       final events = await source.fetch(subscription.year);
       _check(generation);
-      result = await _apply(source, subscription, events, generation);
+      result = await _apply(
+        source,
+        subscription,
+        events,
+        generation,
+        supplementMissing: _supplementMissing(source),
+      );
     } on Object {
       _check(generation);
       subscription.failed = true;
@@ -343,7 +378,7 @@ class AcademicCalendarService extends ChangeNotifier {
       final previous = subscription.lastAttempt;
       final now = _now();
       final yearChanged =
-          subscription.followCurrentYear && subscription.year != now.year;
+          subscription.followCurrentYear && subscription.year < now.year;
       // Once per local calendar day; a future timestamp (clock or zone
       // correction) must not suppress refreshes.
       if (!yearChanged &&
@@ -366,6 +401,7 @@ class AcademicCalendarService extends ChangeNotifier {
     List<AcademicEvent> events,
     int generation, {
     int? initialColor,
+    bool supplementMissing = false,
   }) async {
     _check(generation);
     if (events.isEmpty) throw const FormatException('No academic records');
@@ -523,6 +559,7 @@ class AcademicCalendarService extends ChangeNotifier {
       updated: saved.difference(newIds).length,
       preserved: preserved,
       failed: failed,
+      supplementMissing: supplementMissing,
     );
   }
 

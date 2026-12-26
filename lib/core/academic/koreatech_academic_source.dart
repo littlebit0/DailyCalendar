@@ -34,9 +34,7 @@ class KoreatechAcademicSource implements AcademicSource {
             ),
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('Koreatech calendar unavailable');
-      }
+      checkAcademicResponse(response);
       for (final event in parse(
         utf8.decode(response.bodyBytes),
         selected,
@@ -112,11 +110,7 @@ class KoreatechAcademicSource implements AcademicSource {
           if (m == null) throw const FormatException('Invalid Koreatech date');
           final mm = int.parse(m[1]!);
           final d = int.parse(m[2]!);
-          final result = DateTime(y, mm, d);
-          if (result.year != y || result.month != mm || result.day != d) {
-            throw const FormatException('Invalid Koreatech date');
-          }
-          return result;
+          return academicDate(y, mm, d);
         }
 
         var start = date(range.first, year);

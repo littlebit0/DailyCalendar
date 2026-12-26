@@ -16,6 +16,10 @@ import re
 import time
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener, HTTPCookieProcessor
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 URL = 'https://hakstd.jnu.ac.kr/web/Suup/TimeTable/Suup030_C.aspx'
 PREFIX = 'ctl00$ctl00$ContentPlaceHolder$ContentPlaceHolderSub$'
@@ -273,7 +277,7 @@ def build(records, groups, year, semester, output, checked):
         source_rows = sum(1 for cells, _ in records if cells[0] == {'gwangju':'광주','yeosu':'여수'}[campus])
         data={'schemaVersion':1,'universityId':'jnu','university':'jnu','campus':campus,'academicYear':year,'semester':semester,'publishedDate':checked,'sourceUrl':URL,'timeModuleSourceUrl':MODULE_SOURCE,'saturdayModuleSourceUrl':SATURDAY_MODULE_SOURCE,'retrievedAt':checked,'sourceRowCount':source_rows,'sourceQueryCount':len(groups),'counts':dict(Counter(c['scheduleStatus'] for c in subset)),'courses':subset}
         path=output/f'jnu-{campus}-{year}-{semester}.json'
-        path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+        write_asset(path, data)
         print(path,len(subset),data['counts'],flush=True)
     return {'groups':groups,'rowCount':len(records),'courseCount':len(courses),'statuses':dict(Counter(c['scheduleStatus'] for c in courses.values())),'unrecognized':[{k:c[k] for k in ('sourceId','courseName','sourceSchedule')} for c in courses.values() if c['scheduleStatus']=='unrecognized']}
 

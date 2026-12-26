@@ -140,6 +140,7 @@ void main() {
   late GoogleDriveSyncService sync;
   late AccountRemovalService removal;
   late int cancelledReminders;
+  late List<Duration> retryDelays;
   late NotificationService notifications;
   late AlarmService alarms;
   late AppleSignInService apple;
@@ -168,7 +169,7 @@ void main() {
         return drive.handle(request);
       }),
       changeSyncDelay: const Duration(days: 1),
-      automaticRetryDelays: const [],
+      automaticRetryDelays: retryDelays,
     );
     removal = AccountRemovalService(
       settings: settings,
@@ -211,6 +212,7 @@ void main() {
     drive = FakeAppDataDrive();
     hook = (_) async {};
     cancelledReminders = 0;
+    retryDelays = const [];
     start();
   });
 
@@ -494,6 +496,98 @@ void main() {
     await expectLater(removal.deleteAccount(), throwsA(anything));
     expect(cancelledReminders, 0);
     await expectDevice(data: true);
+  });
+
+  group('while the Drive backup is deleted (#1319)', () {
+    const retry = Duration(milliseconds: 20);
+    const wait = Duration(milliseconds: 100);
+    final removals = {
+      'withdrawal': () => removal.deleteAccount(),
+      'unlinking': () => removal.disconnectGoogle(deleteBackup: true),
+    };
+
+    bool isBackupListing(http.Request request) =>
+        request.method == 'GET' &&
+        (request.url.queryParameters['q'] ?? '').contains(
+          "name contains 'daily-sync-v2-'",
+        );
+
+    /// An event whose upload failed, with its retry timer running.
+    Future<void> failOneUpload() async {
+      retryDelays = const [retry];
+      await restart();
+      await seedAndSync();
+      await events.save(event('three'));
+      drive.intercept = (_) => http.Response('', 503);
+      await expectLater(sync.syncPendingChangesNow(), throwsA(anything));
+      drive.intercept = null;
+    }
+
+    for (final MapEntry(key: name, value: remove) in removals.entries) {
+      test('$name: neither a waiting retry nor going to the background '
+          'uploads', () async {
+        await failOneUpload();
+        final uploads = drive.writes.length;
+        Future<void> leaveApp() async {
+          unawaited(sync.syncPendingChangesNow().catchError((_) {}));
+          await Future<void>.delayed(wait);
+        }
+
+        // The listing is answered late: a file uploaded meanwhile would not be
+        // in it, and would stay on Drive.
+        drive.intercept = (request) async {
+          if (!isBackupListing(request)) return null;
+          drive.intercept = null;
+          final listed = await drive.handle(request);
+          await leaveApp();
+          return listed;
+        };
+        hook = (step) async {
+          if (step == 'drive' || step == 'google sign-out') await leaveApp();
+        };
+        await remove();
+        await Future<void>.delayed(wait);
+        expect(drive.names, isEmpty);
+        expect(drive.writes, hasLength(uploads));
+      });
+
+      test('$name waits for the upload that is already running', () async {
+        await seedAndSync();
+        await events.save(event('three'));
+        final uploading = Completer<void>();
+        final answer = Completer<void>();
+        final afterwards = <String>[];
+        drive.intercept = (request) async {
+          if (request.method == 'POST') {
+            uploading.complete();
+            await answer.future;
+          } else if (uploading.isCompleted && !answer.isCompleted) {
+            afterwards.add('${request.method} ${request.url.path}');
+          }
+          return null;
+        };
+        final upload = sync.syncPendingChangesNow();
+        await uploading.future;
+        final removed = remove();
+        await Future<void>.delayed(wait);
+        expect(afterwards, isEmpty);
+        answer.complete();
+        await upload;
+        await removed;
+        expect(drive.names, isEmpty);
+      });
+
+      test('$name that fails lets the pending change upload', () async {
+        await failOneUpload();
+        drive.intercept = (request) =>
+            isBackupListing(request) ? http.Response('', 503) : null;
+        await expectLater(remove(), throwsA(anything));
+        await Future<void>.delayed(wait);
+        await sync.whenIdle();
+        expect(drive.names, contains(eventDriveFile('three')));
+        expect(await sync.hasPendingChanges(), isFalse);
+      });
+    }
   });
 
   test('nothing is deleted when the record cannot be stored (#1514)', () async {

@@ -112,12 +112,24 @@ void main() {
             {'서울': 'seoul', '일산': 'ilsan'}[row['강의지역']] ?? 'unknown',
           );
           total++;
-          if (course.meetings.isEmpty) continue;
+          if (course.meetings.isEmpty) {
+            // Every course whose source prints a clock can be added.
+            expect(course.sourceSchedule, isEmpty, reason: course.sourceId);
+            continue;
+          }
           final chunks = (row['요일/교시'] as String).split(
-            RegExp(r'(?<=\)), (?=[월화수목금토일])'),
+            RegExp(r'(?<=\)), (?=[월화수목금토일\d])'),
           );
           final slots = <String>{};
-          for (final chunk in chunks) {
+          // `8주차 - 15주차` limits the blocks after it; week 1 is 9/1-9/7.
+          final weeks = <String, (int, int)>{};
+          var range = (1, 15);
+          for (var chunk in chunks) {
+            final week = RegExp(r'^(\d+)주차 - (\d+)주차 ').firstMatch(chunk);
+            if (week != null) {
+              range = (int.parse(week[1]!), int.parse(week[2]!));
+              chunk = chunk.substring(week.end);
+            }
             final clocks = RegExp(
               r'\((\d\d):(\d\d)\)',
             ).allMatches(chunk).toList();
@@ -127,11 +139,19 @@ void main() {
             for (final day in RegExp(
               '[월화수목금토일]',
             ).allMatches(chunk.split('교시').first)) {
-              slots.add(
-                '${'월화수목금토일'.indexOf(day[0]!) + 1}/${minute(clocks[0])}/${minute(clocks[1])}',
-              );
+              final slot =
+                  '${'월화수목금토일'.indexOf(day[0]!) + 1}/${minute(clocks[0])}/${minute(clocks[1])}';
+              slots.add(slot);
+              weeks[slot] = range;
             }
           }
+          final confirmed = course.remarks.contains('2026-11-23 기준');
+          final note = row['비고'] as String? ?? '';
+          final intensive = confirmed && note.contains('집중이수')
+              ? RegExp(
+                  r'(\d+)[./](\d+)\.?(?:\(.\))?\s*~\s*(\d+)[./](\d+)',
+                ).firstMatch(note)!
+              : null;
           final expected = <String>{};
           for (
             var d = DateTime(2026, 9, 1);
@@ -151,10 +171,31 @@ void main() {
                     !d.isAfter(DateTime(2026, 10, 26)))) {
               continue;
             }
+            if (intensive != null) {
+              DateTime day(int i) => DateTime(
+                2026,
+                int.parse(intensive[i]!),
+                int.parse(intensive[i + 1]!),
+              );
+              if (d.isBefore(day(1)) || d.isAfter(day(3))) continue;
+            }
+            final week =
+                DateTime.utc(
+                      d.year,
+                      d.month,
+                      d.day,
+                    ).difference(DateTime.utc(2026, 9, 1)).inDays ~/
+                    7 +
+                1;
             for (final slot in slots.where(
-              (s) => s.startsWith('${d.weekday}/'),
+              (s) =>
+                  s.startsWith('${d.weekday}/') &&
+                  weeks[s]!.$1 <= week &&
+                  week <= weeks[s]!.$2,
             )) {
               var room = row['강의실'] ?? '';
+              // Which room belongs to which block is not published.
+              if (confirmed && (room as String).contains('), ')) room = '';
               final review = reviewedRooms[course.sourceId];
               if (review != null) {
                 final nativeSlot = (review['literalSlots'] as List).singleWhere(
@@ -186,8 +227,24 @@ void main() {
         }
       }
       expect(total, 2543);
-      expect(scheduled, hasLength(2295));
-      expect(meetings, 42705);
+      final byCode = {for (final c in scheduled) c.codeAndSection: c};
+      expect(
+        [
+          for (final m in byCode['STA2005-01']!.meetings.take(2))
+            '${m.weekday}/${m.originalStartMinute}/${m.originalEndMinute}/${m.classroom}',
+        ],
+        ['2/540/630/', '4/630/720/'],
+      );
+      expect(byCode['CHE4051-01']!.meetings.last.date, '2026-10-19');
+      expect(byCode['RGC1074-07']!.meetings.first.date, '2026-10-28');
+      expect(
+        byCode['PRI4013-01']!.meetings
+            .firstWhere((m) => m.originalStartMinute == 540)
+            .date,
+        '2026-11-02',
+      );
+      expect(scheduled, hasLength(2344));
+      expect(meetings, 43711);
       for (final mode in [
         LectureMode.inPerson,
         LectureMode.liveOnline,
@@ -209,7 +266,7 @@ void main() {
           jsonDecode(jsonEncode(doc.toJson())) as Map<String, dynamic>,
         ).materializeClasses();
         final before = {for (final c in classes) c.sourceId: c};
-        expect(restored, hasLength(2295));
+        expect(restored, hasLength(2344));
         for (final c in restored) {
           final prior = before[c.sourceId]!;
           expect(c.isValid, true);

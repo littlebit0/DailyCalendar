@@ -41,6 +41,7 @@ class ExternalCalendarEvent {
     this.location,
     this.url,
     this.recurrenceRule,
+    this.timeZone,
     this.excludedDates = const <DateTime>[],
     this.colorValue,
     this.reminderMinutesBeforeList = const <int>[],
@@ -57,6 +58,9 @@ class ExternalCalendarEvent {
   final DateTime endAt;
   final bool allDay;
   final String? recurrenceRule;
+
+  /// IANA zone whose dates [recurrenceRule] names. Null means the device zone.
+  final String? timeZone;
 
   /// Local dates of repeat occurrences the source removed (EXDATE, cancelled
   /// or moved instances). Empty for single events.

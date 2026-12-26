@@ -8,6 +8,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS='월화수목금토일'
 CLOCK=re.compile(r'([월화수목금토일])(\d{2}):(\d{2})[-~](\d{2}):(\d{2})')
@@ -40,11 +44,12 @@ def parse_records(payload,closures,year,semester,expected_core):
         if not re.fullmatch(r'\d{6}[A-Z]\d{2}',row['rawCode']):raise ValueError('Invalid Yongin closure code')
         closed.add((row['courseCode'],row['section']))
     if not closed or len(closed)!=len(closures):raise ValueError('Empty/duplicate Yongin closure scope')
-    courses=[];removed=set();unresolved=[]
+    courses=[];listed=set();unresolved=[]
     for row in records:
         code,section=row['codeSection'].split('-')
         if not re.fullmatch(r'[A-Z0-9]{6}',code) or not re.fullmatch(r'\d{2}',section):raise ValueError('Invalid Yongin identity')
-        if (code,section) in closed:removed.add((code,section));continue
+        # 2026-11-23 사용자 결정: 폐강 목록에 있어도 빼지 않고 표시만 남긴다.
+        if (code,section) in closed:listed.add((code,section))
         credits=re.fullmatch(r'(\d+)\((\d*)\)',row['creditsCapacity'])
         if not credits or not row['name'] or not row['classification'] or not row['department']:raise ValueError('Invalid Yongin academic row')
         slots=[s for meeting in row['meetings'] for s in parse_clock(meeting['rawTime'],meeting['rawRoom'])]
@@ -62,7 +67,8 @@ def parse_records(payload,closures,year,semester,expected_core):
                 'departmentClassifications':{row['department']:row['classification']},
                 'departmentRemarks':{row['department']:'\n'.join(v for v in [note,'수강대상: '+row['target'] if row['target'] else '',
                  '학년: '+text(row['grade']) if row['grade'] else '',
-                 '실제 수업일자 미공개: 별도 확인 필요' if blocked else ''] if v)}}
+                 '실제 수업일자 미공개: 별도 확인 필요' if blocked else '',
+                 '학교 공개 폐강 목록에 있던 강좌' if (code,section) in closed else ''] if v)}}
         courses.append(course)
     remote=payload['remote']
     if len(remote)!=22 or len({r['rawCode'] for r in remote})!=22:raise ValueError('Incomplete Yongin OCU/KCU scope')
@@ -78,8 +84,8 @@ def parse_records(payload,closures,year,semester,expected_core):
             'departmentCredits':{department:row['credits']},'departmentClassifications':{department:row['classification']},
             'departmentRemarks':{department:f'공식 학수번호: {raw}\n'+row['notes']+'\n공개 표에 정기 수업시각 없음. 시험 일시는 별도 공지 확인 필요'}})
     if len({c['sourceId'] for c in courses})!=len(courses):raise ValueError('Duplicate final Yongin identity')
-    return courses,{'coreRows':len(records),'consortiumRows':len(remote),'closedKeysExcluded':sorted(removed),
-                    'closedKeysAbsentFromSnapshot':sorted(closed-removed),'unresolvedActualDateCourses':unresolved}
+    return courses,{'coreRows':len(records),'consortiumRows':len(remote),'closedKeysKept':sorted(listed),
+                    'closedKeysAbsentFromSnapshot':sorted(closed-listed),'unresolvedActualDateCourses':unresolved}
 
 
 if __name__=='__main__':
@@ -97,5 +103,5 @@ if __name__=='__main__':
     result={'schemaVersion':1,'universityId':'yongin','campus':'main','academicYear':args.year,'semester':args.semester,
             'publishedDate':args.published_date,'sourceUrl':args.source_url,'completionClaim':False,'audit':audit,
             'remainingVerification':['unpublished intensive and mixed-mode actual teaching dates','campus building mapping','all current notice changes reflected'], 'courses':courses}
-    args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+    write_asset(args.output, result)
     print(len(courses),audit)
