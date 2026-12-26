@@ -5099,9 +5099,7 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
       if (result.followUpFailed && ref.context.mounted) {
         ScaffoldMessenger.of(ref.context).showSnackBar(
           SnackBar(
-            content: Text(
-              ref.context.tr('일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.'),
-            ),
+            content: Text(ref.context.tr('일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.')),
             action: SnackBarAction(
               label: ref.context.tr('다시 시도'),
               onPressed: () async {
@@ -5119,24 +5117,13 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
             )
           : created;
     case _RecurringDragScope.all:
-      final dayDelta = calendarDayDifference(targetStart, occurrence.startAt);
-      final shiftedBaseDate = shiftCalendarDateByDays(base.startAt, dayDelta);
-      final shiftedBaseStart = DateTime(
-        shiftedBaseDate.year,
-        shiftedBaseDate.month,
-        shiftedBaseDate.day,
-        targetStart.hour,
-        targetStart.minute,
-        targetStart.second,
-        targetStart.millisecond,
-        targetStart.microsecond,
+      await commandService.save(
+        moveCalendarSeries(
+          base,
+          occurrenceStart: occurrence.startAt,
+          targetStart: targetStart,
+        ),
       );
-      final shiftedBase = base.copyWith(
-        startAt: shiftedBaseStart,
-        endAt: shiftedBaseStart.add(base.duration),
-        recurrence: shiftRecurrenceRuleByDays(base.recurrence, dayDelta),
-      );
-      await commandService.save(shiftedBase);
       return occurrence.copyWith(
         occurrenceId: '${base.id}@${targetStart.toIso8601String()}',
         startAt: targetStart,
@@ -5863,8 +5850,7 @@ class _CalendarHeader extends ConsumerWidget {
       _ => '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
     };
     final message = failed
-        ? (controller.lastLoginFailure?.message ??
-              '학교에 연결하지 못했어요. 다시 시도해 주세요.')
+        ? (controller.lastLoginFailure?.message ?? '학교에 연결하지 못했어요. 다시 시도해 주세요.')
         : driveMessage ??
               (partial
                   ? '학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'
@@ -7895,7 +7881,9 @@ class _WeekDayPanel extends ConsumerWidget {
     final children = <Widget>[];
     var remainingIndex = 0;
     final completedSignature = Object.hashAll(
-      visibleEvents.where((event) => event.completed).map(calendarEventOrderKey),
+      visibleEvents
+          .where((event) => event.completed)
+          .map(calendarEventOrderKey),
     );
     for (var index = 0; index < visibleEvents.length; index++) {
       final event = visibleEvents[index];
