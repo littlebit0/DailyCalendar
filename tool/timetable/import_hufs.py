@@ -9,6 +9,10 @@ from html import unescape
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 CAMPUS_NAMES = {'H1': '서울캠퍼스', 'H2': '글로벌캠퍼스'}
@@ -165,5 +169,5 @@ if __name__ == '__main__':
             'sourceUrl': manifest['sourceUrl'], 'courses': selected,
         }
         filename = f'hufs-{campus_id}-{manifest["year"]}-{manifest["semester"]}.json'
-        (args.output / filename).write_text(json.dumps(document, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        write_asset(args.output / filename, document)
         print(campus_id, len(selected), sum(bool(c['schedules']) for c in selected))

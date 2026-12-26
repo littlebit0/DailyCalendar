@@ -254,6 +254,37 @@ void main() {
       expect(dated.endAt, DateTime(2026, 6, 1));
     });
 
+    test('"밤 1시" is after midnight and "점심 11시 반" before noon', () async {
+      for (final entry in {
+        '오늘 밤 1시 마감': (DateTime(2026, 5, 12, 1), DateTime(2026, 5, 12, 2)),
+        '오늘 밤 5시 반 출발': (
+          DateTime(2026, 5, 12, 5, 30),
+          DateTime(2026, 5, 12, 6, 30),
+        ),
+        '오늘 밤 7시 약속': (DateTime(2026, 5, 11, 19), DateTime(2026, 5, 11, 20)),
+        '오늘 밤 10시부터 2시까지 작업': (
+          DateTime(2026, 5, 11, 22),
+          DateTime(2026, 5, 12, 2),
+        ),
+        '오늘 밤 1시부터 3시까지 작업': (
+          DateTime(2026, 5, 12, 1),
+          DateTime(2026, 5, 12, 3),
+        ),
+        '오늘 점심 11시 반 회의': (
+          DateTime(2026, 5, 11, 11, 30),
+          DateTime(2026, 5, 11, 12, 30),
+        ),
+        '오늘 점심 11시부터 1시까지 회의': (
+          DateTime(2026, 5, 11, 11),
+          DateTime(2026, 5, 11, 13),
+        ),
+        '오늘 점심 12시 회의': (DateTime(2026, 5, 11, 12), DateTime(2026, 5, 11, 13)),
+      }.entries) {
+        final draft = (await parse(entry.key)).draft!;
+        expect((draft.startAt, draft.endAt), entry.value, reason: entry.key);
+      }
+    });
+
     test('"다음 주" without a weekday asks instead of using today', () async {
       final result = await parse('다음 주 회의', selected: DateTime(2026, 5, 20));
       expect(result.draft, isNull);
