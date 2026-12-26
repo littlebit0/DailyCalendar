@@ -197,7 +197,8 @@ bool shouldAutomaticallyRequestBiometrics(
 /// Finishes a logout or reset that left school logins or the Siri log behind.
 /// It sits above every screen, so it also runs on the welcome screen a reset
 /// leads to. With an account it runs only for a removal that was cut off: a
-/// login saved after signing in again is kept.
+/// login saved after signing in again is kept, so signing in tries it before
+/// ([clearLeftoverDeviceSecrets]).
 class _DeviceCleanupRetry extends ConsumerStatefulWidget {
   const _DeviceCleanupRetry({required this.child});
 
@@ -216,6 +217,14 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual(leftoverDeviceSecretsProvider, (_, left) {
+      if (!left) return;
+      // A login can finish before the welcome screen's root is replaced; its
+      // messenger would take the notice with it, so wait for the next frame.
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _showLeftover())
+        ..ensureVisualUpdate();
+    }, fireImmediately: true);
     final settings = ref.read(settingsRepositoryProvider);
     final removal = ref.read(accountRemovalServiceProvider);
     if (!removal.secretCleanupDue) {
@@ -233,16 +242,38 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
         );
         if (cleared) await removal.settle().catchError((_) {});
         if (cleared || !mounted) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              context.tr(
-                '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+        // It takes the place of "finished" on the start screen (#1427).
+        ScaffoldMessenger.maybeOf(context)
+          ?..removeCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+                ),
               ),
             ),
-          ),
-        );
+          );
       }),
+    );
+  }
+
+  /// Waits for the home screen: the welcome screen is replaced after a login.
+  void _showLeftover() {
+    if (!mounted ||
+        !ref.read(leftoverDeviceSecretsProvider) ||
+        !ref.read(appSettingsProvider).onboardingCompleted) {
+      return;
+    }
+    ref.read(leftoverDeviceSecretsProvider.notifier).state = false;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr(
+            '이전에 저장한 학교 로그인 정보, Siri 작업 기록, 일정 사본이 이 기기에 남아 있어요. 다음에 로그아웃할 때 다시 지워요.',
+          ),
+        ),
+      ),
     );
   }
 
