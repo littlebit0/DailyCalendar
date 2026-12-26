@@ -8,6 +8,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 
@@ -143,8 +147,8 @@ if __name__=='__main__':
     parser.add_argument('--checked-at',required=True)
     args=parser.parse_args()
     manifest,courses=load_complete(args.raw)
-    args.output.write_text(json.dumps({'schemaVersion':1,'universityId':'inha',
+    write_asset(args.output, {'schemaVersion':1,'universityId':'inha',
         'campus':'main','academicYear':manifest['year'],'semester':manifest['semester'],
         'publishedDate':args.checked_at,'sourceUrl':manifest['sourceUrl'],
-        'courses':courses},ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+        'courses':courses})
     print('INHA courses',len(courses),'scheduled',sum(bool(c['schedules']) for c in courses))
