@@ -163,36 +163,47 @@ void main() {
     });
   }
 
-  testWidgets('an event held at the edge reaches a hidden week', (
-    tester,
-  ) async {
-    final (size, safeArea) = sizes.first;
-    final page = await pump(tester, size: size, safeArea: safeArea, perDay: 1);
-    final gesture = await liftEvent(
-      tester,
-      tester.getCenter(
-        inside(
-          week(DateTime(2026, 8, 9)),
-          (widget) => widget is CalendarEventDraggable,
-        ).first,
-      ),
-    );
-    final area = tester.getRect(scroll);
-    await gesture.moveTo(Offset(area.center.dx, area.bottom - 4));
-    for (var i = 0; i < 60; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    final target = tester.getCenter(
-      find.byKey(const ValueKey('day-cell-2026-8-31')),
-    );
-    expect(area.contains(target), isTrue);
-    await gesture.moveTo(target);
-    await tester.pump();
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(page.events['8/9-0'].startAt, DateTime(2026, 8, 31, 8));
-    await CalendarPageHarness.dispose(tester);
-  });
+  for (final still in [true, false]) {
+    testWidgets('an event held at the edge reaches a hidden week, '
+        'finger still: $still', (tester) async {
+      final (size, safeArea) = sizes.first;
+      final page = await pump(
+        tester,
+        size: size,
+        safeArea: safeArea,
+        perDay: 1,
+      );
+      final gesture = await liftEvent(
+        tester,
+        tester.getCenter(
+          inside(
+            week(DateTime(2026, 8, 9)),
+            (widget) => widget is CalendarEventDraggable,
+          ).first,
+        ),
+      );
+      final area = tester.getRect(scroll);
+      await gesture.moveTo(Offset(area.center.dx, area.bottom - 4));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final target = tester.getCenter(
+        find.byKey(const ValueKey('day-cell-2026-8-31')),
+      );
+      expect(area.contains(target), isTrue);
+      if (!still) {
+        await gesture.moveTo(target);
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        page.events['8/9-0'].startAt,
+        still ? DateTime(2026, 9, 2, 8) : DateTime(2026, 8, 31, 8),
+      );
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
 
   testWidgets('a date range held at the edge ends under the finger', (
     tester,

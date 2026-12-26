@@ -152,7 +152,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
   bool _eventDropAccepted = false;
   final _scrollController = ScrollController();
   EdgeDraggingAutoScroller? _autoScroller;
-  Offset? _autoScrollPointer;
+  PointerEvent? _autoScrollMove;
   final _weeksKey = GlobalKey();
 
   @override
@@ -271,7 +271,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         _mouseDownPosition = event.localPosition;
                       },
                       onPointerMove: (event) {
-                        if (scrolls) _autoScroll(event.position);
+                        if (scrolls) _autoScroll(event.original ?? event);
                         if (!widget.enableRangeGestures) {
                           return;
                         }
@@ -316,6 +316,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         );
                       },
                       onPointerUp: (event) {
+                        _resendAutoScrollMove();
                         _stopAutoScroll();
                         if (!widget.enableRangeGestures) {
                           return;
@@ -379,11 +380,10 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                               }
                             : null,
                         onLongPressEnd: widget.enableRangeGestures
-                            ? (details) {
+                            ? (_) {
                                 if (!_longPressRangeActive) {
                                   return;
                                 }
-                                _updateRangeAt(details.globalPosition);
                                 _longPressRangeActive = false;
                                 _finishRangeSelection();
                               }
@@ -499,12 +499,12 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
 
   /// Weeks outside the screen come into view when an event or a date range is
   /// held at the edge.
-  void _autoScroll(Offset pointer) {
+  void _autoScroll(PointerEvent move) {
     if (!(_eventDragInteractionActive || _longPressRangeActive) ||
         !_scrollController.hasClients) {
       return _stopAutoScroll();
     }
-    _autoScrollPointer = pointer;
+    _autoScrollMove = move;
     final scrollable = _scrollController.position.context as ScrollableState;
     if (_autoScroller?.scrollable != scrollable) {
       _autoScroller?.stopAutoScroll();
@@ -512,21 +512,31 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
         scrollable,
         // A pointer that rests at the edge keeps scrolling.
         onScrollViewScrolled: () {
-          final pointer = _autoScrollPointer;
-          if (pointer == null) return;
-          if (_longPressRangeActive) _updateRangeAt(pointer);
-          _autoScroll(pointer);
+          final move = _autoScrollMove;
+          if (move == null) return;
+          _resendAutoScrollMove();
+          _autoScroll(move);
         },
         velocityScalar: 20,
       );
     }
     _autoScroller!.startAutoScrollIfNecessary(
-      Rect.fromCenter(center: pointer, width: 1, height: 56),
+      Rect.fromCenter(center: move.position, width: 1, height: 56),
+    );
+  }
+
+  /// Drags and long presses look for the day under the finger only when it
+  /// moves, so they are told again when the weeks moved instead.
+  void _resendAutoScrollMove() {
+    final move = _autoScrollMove;
+    if (move == null) return;
+    GestureBinding.instance.pointerRouter.route(
+      move.copyWith(delta: Offset.zero, synthesized: true),
     );
   }
 
   void _stopAutoScroll() {
-    _autoScrollPointer = null;
+    _autoScrollMove = null;
     _autoScroller?.stopAutoScroll();
   }
 
