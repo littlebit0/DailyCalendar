@@ -128,10 +128,12 @@ EventSchedule? _onePatternChanged(
 
 /// The side whose end the merged series gets.
 ///
-/// '이후 일정' ends the series the day before an occurrence and lets a new
-/// series with a fixed ID go on from it. '이 일정만' on that same occurrence
-/// uses the same ID for a single event. When the single event replaced the new
-/// series, nothing goes on after the early end, so that end must not be kept.
+/// '이후 일정' ends the series the day before an occurrence, excludes that
+/// occurrence and lets a new series with a fixed ID go on from it. '이 일정만'
+/// on that same occurrence uses the same ID for a single event. When the single
+/// event replaced the new series, nothing goes on after the early end, so that
+/// end must not be kept. Deleting '이후 일정' ends the series without excluding
+/// the occurrence: nothing was to go on there, and the end stays.
 EventSchedule _end(
   EventSchedule base,
   EventSchedule winner,
@@ -145,6 +147,7 @@ EventSchedule _end(
   final next = occurrenceAfterEnd(base, changed);
   final replaced =
       next != null &&
+      _days(changed).difference(_days(base)).contains(_day(next)) &&
       _days(other).difference(_days(base)).contains(_day(next)) &&
       detachedAsSingle(next);
   return replaced ? other : changed;
