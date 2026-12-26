@@ -47,6 +47,7 @@ expect("9월 1일 오후 3시", at(2027, 9, 1, 15))
 expect("12월 31일 오후 3시", at(2026, 12, 31, 15), now: at(2026, 1, 2))
 expect("1월 30일부터 2일까지 여행", at(2027, 1, 30), at(2027, 2, 3), allDay: true)
 expect("12월 30일부터 2일까지 여행", at(2026, 12, 30), at(2027, 1, 3), allDay: true)
+expect("2026년 12월 30일부터 2027년 2일까지 여행", at(2026, 12, 30), at(2027, 1, 3), allDay: true)
 expect("2월 29일 오후 3시", at(2028, 2, 29, 15), now: at(2027, 12, 23))
 // Half past, day periods, noon and midnight.
 expect("내일 오후 3시 반상회", at(2026, 12, 24, 15))
