@@ -455,8 +455,13 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       _busyAction = _WelcomeAction.apple;
       _message = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final account = await ref.read(appleSignInServiceProvider).signIn();
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      final account = await container.read(appleSignInServiceProvider).signIn();
+      if (account != null && !cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       if (account == null) {
         if (mounted) {
           setState(() => _message = context.tr('Apple 로그인을 취소했어요.'));
@@ -513,6 +518,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   Future<bool> _connectGoogleDriveAndRestore() async {
     final attempt = ++_googleDriveAttempt;
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final authService = ref.read(googleDriveAuthServiceProvider);
       final account = await authService.connectToDrive();
@@ -525,7 +531,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         }
         return false;
       }
-      await ref
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      await container
           .read(settingsRepositoryProvider)
           .saveGoogleAccount(
             GoogleAccount(
@@ -533,6 +540,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
               displayName: account.displayName,
             ),
           );
+      if (!cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
+      if (!mounted) return false;
 
       final syncService = ref.read(googleDriveSyncServiceProvider);
       await syncService.startListeningOnly(flushPendingChanges: false);
