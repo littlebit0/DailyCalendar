@@ -77,14 +77,10 @@ class ChonnamAcademicSource implements AcademicSource {
         final y = int.parse(match.group(1)!);
         final m = int.parse(match.group(2)!);
         final d = int.parse(match.group(3)!);
-        final result = DateTime(y, m, d);
-        if (y < 1900 ||
-            result.year != y ||
-            result.month != m ||
-            result.day != d) {
+        if (y < 1900) {
           throw const FormatException('Invalid academic date');
         }
-        return result;
+        return academicDate(y, m, d);
       }
 
       records.add((

@@ -30,9 +30,12 @@ after boot, then every 6 hours, with up to 30 minutes of random delay. It
 updates Daily and required dependencies, not the entire OS. A package hold is
 respected. Network/signature/hash failures keep the existing installation.
 Running Daily defers the update; the updater never force-closes it. The launcher
-holds a shared runtime lock and the updater takes it exclusively, protecting
-against a launch/update race. Starting Daily during an update waits for the
-updater to release that lock. Close Daily before a manual APT upgrade.
+holds a shared runtime lock and the updater takes it exclusively while it replaces
+files, protecting against a launch/update race. Starting Daily during that step
+waits for the updater to release the lock. Checking the source and downloading
+the package do not hold the lock, so Daily starts at once; the updater then
+leaves the downloaded package for the next check. Close Daily before a manual
+APT upgrade.
 
 ```sh
 systemctl status dailycalendar-update.timer
@@ -76,6 +79,10 @@ signature checks to work around errors.
   browser. Tokens use Secret Service storage. Automatic sync does not open login.
 - Apple login, Siri, Apple widgets, AlarmKit and native biometric/system unlock
   are not Linux features. Daily's own PIN lock remains available.
+- Connecting a school LMS is not available: its login page needs a web view that
+  `flutter_inappwebview` does not provide on Linux. The LMS settings page says so
+  and hides the login controls; a login saved earlier can still be deleted. LMS
+  events connected on another device arrive through Google Drive sync.
 - Scheduled notifications use `dailycalendar-reminders.timer` in the logged-in
   user's systemd session. The app enables it during notification initialization.
   It checks every 30 seconds, including after Daily closes. Desktop Do Not
@@ -97,6 +104,9 @@ Apple, Android and Windows assets are not replaced.
 `release-installers.yml` first calls the Linux workflow with `stage_only: true`
 and collects all platform installers into a draft. Only after the complete
 product release is published does the Linux workflow advance the APT channel.
+The Linux app therefore reads the channel's `Packages` index, not the GitHub
+release, to decide when an update is required. An index that `InRelease` does
+not list yet does not count.
 
 The archive lives in the `linux-apt` **prerelease**, which does not become the
 latest product release. Published product releases trigger the workflow. For
