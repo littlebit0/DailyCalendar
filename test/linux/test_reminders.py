@@ -3,6 +3,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("reminders", ROOT / "packaging/linux/reminders.py")
@@ -52,6 +53,18 @@ class ReminderTests(unittest.TestCase):
         sent = []
         reminders.deliver(self.directory, 120, lambda r: sent.append(r["id"]) or True)
         self.assertEqual(sent, [2])
+
+    def test_cancel_all_removes_every_reminder(self):
+        self.write(identifier=1)
+        self.write(identifier=-2, repeat=True)
+        (self.directory / "3.invalid").write_text("kept for investigation")
+        with mock.patch.object(reminders.sys, "argv", ["reminders", "cancel-all"]), \
+                mock.patch.object(reminders.os, "geteuid", return_value=1000), \
+                mock.patch.object(reminders, "data_directory", return_value=self.directory):
+            reminders.main()
+            reminders.main()
+        self.assertEqual(list(self.directory.glob("*.json")), [])
+        self.assertTrue((self.directory / "3.invalid").exists())
 
     def test_corrupt_record_preserved_without_blocking_others(self):
         (self.directory / "1.json").write_text("broken")
