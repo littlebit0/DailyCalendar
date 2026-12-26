@@ -5542,17 +5542,20 @@ void main() {
       return repository;
     }
 
-    Future<void> enterNewPin(WidgetTester tester, String pin) async {
-      for (var round = 0; round < 2; round++) {
-        for (final digit in pin.split('')) {
-          await tester.tap(find.widgetWithText(TextButton, digit));
-          await tester.pump();
-        }
-        await tester.tap(
-          find.byKey(const ValueKey('pin-recovery-continue-button')),
-        );
-        await tester.pumpAndSettle();
+    Future<void> enterPinOnce(WidgetTester tester, String pin) async {
+      for (final digit in pin.split('')) {
+        await tester.tap(find.widgetWithText(TextButton, digit));
+        await tester.pump();
       }
+      await tester.tap(
+        find.byKey(const ValueKey('pin-recovery-continue-button')),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> enterNewPin(WidgetTester tester, String pin) async {
+      await enterPinOnce(tester, pin);
+      await enterPinOnce(tester, pin);
     }
 
     final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
@@ -5610,9 +5613,13 @@ void main() {
       expect(find.text('PIN은 4자리 이상이어야 해요.'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.backspace_outlined));
       await tester.pump();
+      await enterPinOnce(tester, '2468');
+      await enterPinOnce(tester, '2469');
+      expect(find.text('PIN이 일치하지 않아요. 다시 입력해 주세요.'), findsOneWidget);
+      expect(lockScreen, findsOneWidget);
       expect(storage.deleteAllCalls, 0);
 
-      await enterNewPin(tester, '2468');
+      await enterPinOnce(tester, '2468');
       expect(lockScreen, findsNothing);
       expect(storage.deleteAllCalls, 1);
       expect(await repository.verifyAppLockPin('2468'), isTrue);
@@ -5753,6 +5760,75 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });
+  });
+
+  testWidgets('a wrong PIN is cleared and the lock starts only after the app '
+      'is left (#1545)', (tester) async {
+    SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
+    final settingsRepository = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+      secureStorage: _MemorySecureStorage(),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          universityRegionsFromAsset(),
+          settingsRepositoryProvider.overrideWithValue(settingsRepository),
+          notificationServiceProvider.overrideWithValue(_FakeNotification()),
+          syncServiceProvider.overrideWithValue(_FakeSync()),
+          eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+          googleDriveAuthServiceProvider.overrideWithValue(
+            _FakeGoogleDriveAuthService(account: null),
+          ),
+        ],
+        child: const DailyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> enterPin(String pin) async {
+      for (final digit in pin.split('')) {
+        await tester.tap(find.widgetWithText(TextButton, digit));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byTooltip('설정'));
+    await tester.pumpAndSettle();
+    final privacy = find.byKey(const ValueKey('privacy-settings-navigation'));
+    await tester.ensureVisible(privacy);
+    await tester.tap(privacy);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('앱 잠금'));
+    await tester.tap(find.text('앱 잠금'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PIN 잠금').last);
+    await tester.pumpAndSettle();
+    for (final step in ['다음', '설정']) {
+      await enterPin('2468');
+      await tester.tap(find.widgetWithText(FilledButton, step));
+      await tester.pumpAndSettle();
+    }
+
+    final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
+    expect(settingsRepository.load().appLockEnabled, isTrue);
+    expect(lockScreen, findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(lockScreen, findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+    await tester.pump();
+    await enterPin('1357');
+    expect(find.text('PIN이 일치하지 않아요.'), findsOneWidget);
+    expect(lockScreen, findsOneWidget);
+    // No backspace in between: the wrong digits are gone.
+    await enterPin('2468');
+    expect(lockScreen, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('app lock covers Settings immediately after backgrounding', (
