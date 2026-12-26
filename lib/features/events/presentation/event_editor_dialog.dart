@@ -216,7 +216,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     unawaited(_loadAlarmState());
   }
 
-  /// Everything the user can change here, to tell whether closing loses it.
+  /// Everything the user can change here, to tell whether closing loses it. A
+  /// field that is hidden and not saved counts as untouched.
   List<Object?> _input() => [
     _titleController.text,
     _memoController.text,
@@ -225,16 +226,15 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _weatherController.text,
     _startDate,
     _endDate,
-    _startTime,
-    _endTime,
+    _allDay ? null : _startTime,
+    _allDay ? null : _endTime,
     _allDay,
     _category?.id,
     _reminders.join(','),
     _frequency,
-    _recurrenceInterval,
-    _recurrenceEndMode,
-    _recurrenceUntil,
-    _recurrenceCount,
+    _savedInterval,
+    _savedUntil,
+    _savedCount,
     _showDday,
     _showOvernightOnFollowingDays,
     _alarmEnabled,
@@ -242,6 +242,21 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _alarmMinutes.join(','),
     _alarmCustomTimes.join(','),
   ];
+
+  int get _savedInterval =>
+      _frequency == RecurrenceFrequency.none ? 1 : _recurrenceInterval;
+
+  DateTime? get _savedUntil =>
+      _frequency == RecurrenceFrequency.none ||
+          _recurrenceEndMode != _RecurrenceEndMode.until
+      ? null
+      : _recurrenceUntil;
+
+  int? get _savedCount =>
+      _frequency == RecurrenceFrequency.none ||
+          _recurrenceEndMode != _RecurrenceEndMode.count
+      ? null
+      : _recurrenceCount;
 
   bool _hasChanges() => !listEquals(_input(), _initialInput);
 
@@ -1287,19 +1302,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             ? widget.event?.recurrence.rawRule
             : null,
         frequency: _frequency,
-        interval: _frequency == RecurrenceFrequency.none
-            ? 1
-            : _recurrenceInterval,
-        until:
-            _frequency == RecurrenceFrequency.none ||
-                _recurrenceEndMode != _RecurrenceEndMode.until
-            ? null
-            : _recurrenceUntil,
-        count:
-            _frequency == RecurrenceFrequency.none ||
-                _recurrenceEndMode != _RecurrenceEndMode.count
-            ? null
-            : _recurrenceCount,
+        interval: _savedInterval,
+        until: _savedUntil,
+        count: _savedCount,
       ),
       showDday: _showDday,
       showOvernightOnFollowingDays: _showOvernightOnFollowingDays,
