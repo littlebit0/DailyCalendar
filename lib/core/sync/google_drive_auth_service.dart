@@ -1581,6 +1581,20 @@ class GoogleDriveAuthService {
           'callbackUrlScheme': redirectScheme,
         })
         .timeout(_desktopUserApprovalTimeout);
+    return _DesktopCodeResponse(
+      code: iosAuthorizationCode(callbackUrl, expectedState: state),
+      redirectUri: redirectUri,
+      codeVerifier: verifier,
+    );
+  }
+
+  /// The login code in the address iOS hands back, only when it answers the
+  /// request that carried [expectedState].
+  @visibleForTesting
+  String iosAuthorizationCode(
+    String? callbackUrl, {
+    required String expectedState,
+  }) {
     final callbackUri = Uri.tryParse(callbackUrl ?? '');
     if (callbackUri == null) {
       throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
@@ -1592,14 +1606,10 @@ class GoogleDriveAuthService {
     if (error != null) {
       throw GoogleDriveAuthException(_desktopAuthorizationErrorMessage(error));
     }
-    if (requestState != state || code == null || code.isEmpty) {
+    if (requestState != expectedState || code == null || code.isEmpty) {
       throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
     }
-    return _DesktopCodeResponse(
-      code: code,
-      redirectUri: redirectUri,
-      codeVerifier: verifier,
-    );
+    return code;
   }
 
   Future<_DesktopTokens> _exchangeAuthorizationCode(
