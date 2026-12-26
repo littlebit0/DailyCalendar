@@ -391,16 +391,17 @@ private final class DailyCalendarImport {
     guard !selected.isEmpty else { return [] }
     var values: [[String: Any]] = []
     let items = eventsInChunks(calendars: selected)
-    for (item, sourceId) in zip(items, sourceIds(items)) {
+    for (item, previousSourceId) in zip(items, previousSourceIds(items)) {
       let event = item.first
       var value: [String: Any] = [
-        "sourceId": sourceId,
+        "sourceId": item.sourceId,
         "calendarId": event.calendar.calendarIdentifier,
         "title": event.title ?? "",
         "startMilliseconds": Int64(event.startDate.timeIntervalSince1970 * 1000),
         "endMilliseconds": Int64(event.endDate.timeIntervalSince1970 * 1000),
         "allDay": event.isAllDay,
       ]
+      if let previousSourceId = previousSourceId { value["previousSourceId"] = previousSourceId }
       if let notes = event.notes, !notes.isEmpty { value["memo"] = notes }
       if let location = event.location, !location.isEmpty { value["location"] = location }
       if let url = event.url?.absoluteString { value["url"] = url }
@@ -494,6 +495,10 @@ private final class DailyCalendarImport {
     let id: String
     let movedFrom: Date?
     var occurrences = OccurrenceRuns()
+
+    /// Named by the occurrence alone: EventKit may give a moved occurrence the
+    /// id of its series, and what else is in the calendar must not change it.
+    var sourceId: String { movedFrom.map { "\(id)#\(milliseconds($0))" } ?? id }
   }
 
   static func milliseconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
@@ -512,27 +517,25 @@ private final class DailyCalendarImport {
       let itemId = id(item)
       guard !itemId.isEmpty else { continue }
       let original = movedFrom(item)
-      let key = original.map { "\(itemId)#\(milliseconds($0))" } ?? itemId
+      let imported = ImportedItem(first: item, id: itemId, movedFrom: original)
       let index: Int
-      if let known = seen[key] {
+      if let known = seen[imported.sourceId] {
         index = known
       } else {
         index = collected.count
-        seen[key] = index
-        collected.append(ImportedItem(first: item, id: itemId, movedFrom: original))
+        seen[imported.sourceId] = index
+        collected.append(imported)
       }
       collected[index].occurrences.append(milliseconds(start(item)))
     }
   }
 
-  /// The id each item is imported under. A moved occurrence keeps its own id, as
-  /// before, unless EventKit gives it the id of its series.
-  static func sourceIds<Item>(_ items: [ImportedItem<Item>]) -> [String] {
-    var uses: [String: Int] = [:]
-    for item in items { uses[item.id, default: 0] += 1 }
+  /// The id a moved occurrence had before #1420, when only the first item of an
+  /// EventKit id was imported and under that id. Nil for all others.
+  static func previousSourceIds<Item>(_ items: [ImportedItem<Item>]) -> [String?] {
+    var used = Set(items.filter { $0.movedFrom == nil }.map { $0.id })
     return items.map { item in
-      guard let original = item.movedFrom, uses[item.id] != 1 else { return item.id }
-      return "\(item.id)#\(milliseconds(original))"
+      item.movedFrom != nil && used.insert(item.id).inserted ? item.id : nil
     }
   }
   // END FIRST OCCURRENCES

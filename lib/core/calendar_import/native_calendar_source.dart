@@ -151,6 +151,7 @@ class NativeCalendarSource {
         ),
         _ => null,
       },
+      previousSourceId: value['previousSourceId'] as String?,
       colorValue: colorValue,
       reminderMinutesBeforeList:
           (value['reminderMinutesBeforeList'] as List<Object?>? ?? const [])

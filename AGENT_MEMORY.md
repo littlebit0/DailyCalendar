@@ -890,7 +890,7 @@
 ## #1420 Apple 캘린더의 지운 회차 — 2026-12-25
 
 - iOS는 반복 일정마다 실제 회차 시각을 `(처음, 간격, 개수)` 묶음(`occurrenceRuns`)으로 보내고, Dart `keepingSourceOccurrences`가 원본 시간대에서 규칙과 비교해 없는 회차를 제외한다. 규칙 계산을 Swift에 따로 만들지 않는다. 횟수·종료일보다 일찍 끝났으면 실제 마지막 날을 `until`로 저장한다.
-- 옮긴 회차(`isDetached`)는 단일 일정으로 따로 온다. ID가 원본과 같으면 `#원래시각`을 붙인다. 실제 iPhone에서 ID와 `isDetached` 값은 미확인.
+- 옮긴 회차(`isDetached`)는 단일 일정으로 따로 온다. ID에는 늘 `#원래시각`을 붙인다(다른 회차가 있고 없음에 따라 바뀌면 중복 저장된다). 예전 버전이 원본 ID로 저장한 회차는 `previousSourceId`로 찾아 건너뛴다. 실제 iPhone에서 ID와 `isDetached` 값은 미확인.
 
 ## LMS sync efficiency — Mac updated 2026-10-12
 

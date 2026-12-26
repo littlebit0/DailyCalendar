@@ -484,6 +484,73 @@ void main() {
     expect(await eventRepository.findById(id), isNull);
     expect((await eventRepository.allEventsForSync()).single.id, isNot(id));
   });
+
+  test('옮긴 회차는 예전 ID로 저장된 것을 찾고 다시 가져와도 하나다 (#1420)', () async {
+    SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
+    final settingsRepository = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    final eventRepository = DriftEventRepository(database);
+    final commands = EventCommandService(
+      repository: eventRepository,
+      settingsRepository: settingsRepository,
+      notificationService: _SilentNotificationService(),
+      syncService: _SilentSyncService(),
+    );
+    final source = _ListNativeCalendarSource([]);
+    final service = CalendarImportService(
+      nativeSource: source,
+      googleSource: _ListGoogleCalendarSource([]),
+      eventRepository: eventRepository,
+      eventCommandService: commands,
+      settingsRepository: settingsRepository,
+    );
+    ExternalCalendarEvent event(String sourceId, {String? before, String? rule}) =>
+        ExternalCalendarEvent(
+          sourceId: sourceId,
+          previousSourceId: before,
+          calendarId: 'c',
+          provider: CalendarImportProvider.apple,
+          title: sourceId,
+          startAt: DateTime(2020, 11, 3, 1),
+          endAt: DateTime(2020, 11, 3, 2),
+          allDay: false,
+          recurrenceRule: rule,
+        );
+    Future<(int, int)> import(List<ExternalCalendarEvent> events) async {
+      source.events
+        ..clear()
+        ..addAll(events);
+      final result = await service.importCalendars(const [
+        ImportableCalendar(
+          id: 'c',
+          title: 'c',
+          provider: CalendarImportProvider.apple,
+        ),
+      ]);
+      expect(result.failed, 0);
+      return (result.imported, result.skipped);
+    }
+
+    // 예전 버전: 옮긴 회차 하나와 반복 일정이 원본 ID로 저장돼 있다.
+    expect(
+      await import([event('own'), event('series', rule: 'RRULE:FREQ=DAILY')]),
+      (2, 0),
+    );
+    expect(await import([event('own#1', before: 'own')]), (0, 1));
+    // 원본 ID에 있는 것이 반복 일정이면 옮긴 회차는 아직 없는 것이다.
+    final moved = event('series#1', before: 'series');
+    expect(await import([moved]), (1, 0));
+    expect(await import([moved]), (0, 1));
+
+    // 예전 ID로 가져온 회차를 지웠으면 기록을 정리한 뒤에도 되살리지 않는다.
+    await commands.delete(CalendarImportService.externalEventId(event('own')));
+    expect(await import([event('own#1', before: 'own')]), (0, 1));
+    await eventRepository.compactDeletedEvents(DateTime(2100));
+    expect(await import([event('own#1', before: 'own')]), (0, 1));
+  });
   test('가져오기는 원본 시간대의 요일을 기기 날짜로 옮겨 저장한다 (#1346)', () async {
     SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
     final settingsRepository = SettingsRepository(
