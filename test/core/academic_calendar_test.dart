@@ -63,6 +63,11 @@ class Source implements AcademicSource {
   void close() {}
 }
 
+class SupplementedSource extends Source implements SupplementedAcademicSource {
+  @override
+  bool supplementMissing = false;
+}
+
 class Repository implements EventRepository, EventSyncMaintenance {
   final events = <String, CalendarEvent>{};
   final ledger = <EventDeletion>[];
@@ -1818,4 +1823,48 @@ void main() {
       expect(sync.uploaded, hasLength(1));
     },
   );
+
+  test('a missing supplement keeps events imported from it', () async {
+    final partial = SupplementedSource();
+    final local = AcademicCalendarService(
+      sources: [partial],
+      store: settings.academicStore,
+      settings: settings,
+      repository: repository,
+      commands: commands,
+      sync: sync,
+      now: () => now,
+    );
+    addTearDown(local.dispose);
+    AcademicEvent winter(int year) => AcademicEvent(
+      sourceId: 'winter-$year',
+      title: '동계 계절학기',
+      start: DateTime(year, 12, 22),
+      end: DateTime(year + 1, 1, 15),
+      url: 'https://example.com',
+    );
+    partial.events = [remote(), winter(2025)];
+    final preview = await local.preview(partial, 2026);
+    expect(preview.supplementMissing, isFalse);
+    await local.importSelection(
+      preview,
+      preview.events.map((e) => e.sourceId).toSet(),
+    );
+    expect(local.result!.supplementMissing, isFalse);
+    final before = {
+      for (final event in repository.events.values) event.id: event.startAt,
+    };
+
+    partial
+      ..events = [remote(), winter(2026)]
+      ..supplementMissing = true;
+    await local.refresh('smu');
+    expect(local.result!.supplementMissing, isTrue);
+    expect(local.result!.added, 1);
+    expect(local.subscriptions['smu']!.failed, isFalse);
+    for (final MapEntry(key: id, value: start) in before.entries) {
+      expect(repository.events[id]!.startAt, start);
+      expect(repository.events[id]!.isDeleted, isFalse);
+    }
+  });
 }

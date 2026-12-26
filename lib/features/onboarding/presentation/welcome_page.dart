@@ -11,6 +11,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/siri/siri_shortcut_installer.dart';
 import '../../../core/support/error_report_service.dart';
+import '../../../core/support/unexpected_failure.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import 'analytics_consent_page.dart';
@@ -240,7 +241,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             if (_message.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                context.tr(_message),
+                context.l10n.notice(_message),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: DailyUi.destructive,
@@ -296,7 +297,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             if (_message.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                context.tr(_message),
+                context.l10n.notice(_message),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: DailyUi.destructive,
@@ -379,7 +380,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             if (_message.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                context.tr(_message),
+                context.l10n.notice(_message),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: DailyUi.secondaryText(context),
@@ -619,10 +620,14 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   /// Shows a translated notice; the exception text only goes to the report.
   void _showFailure(Object error, StackTrace stack) {
     if (!mounted) return;
-    _report(error, stack);
-    setState(() {
-      _message = context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    });
+    final message = unexpectedFailureNotice(
+      context,
+      ref,
+      error,
+      stack,
+      feature: 'onboarding',
+    );
+    setState(() => _message = message);
   }
 
   void _report(Object error, StackTrace stack) {

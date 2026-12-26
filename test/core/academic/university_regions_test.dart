@@ -5,8 +5,11 @@ import 'package:crypto/crypto.dart';
 
 import 'package:daily/core/academic/university_directory.dart';
 import 'package:daily/core/academic/university_regions.dart';
+import 'package:daily/core/localization/app_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:daily/features/settings/presentation/university_region_map.dart';
 
 void main() {
@@ -241,8 +244,11 @@ void main() {
     () {
       for (final size in [const Size(320, 300), const Size(600, 650)]) {
         final projection = UniversityMapProjection(size);
-        for (final region in regions.regions) {
-          final rect = regionButtonRect(region, projection);
+        for (final (region, rect, _) in regionButtons(
+          regions.regions,
+          projection,
+          labelWidth: (region) => region.name.length * 12,
+        )) {
           expect(
             (rect.center - projection.project(region.anchor)).distance,
             closeTo(0, .0001),
@@ -277,6 +283,60 @@ void main() {
       }
     },
   );
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('region names fit and do not overlap in $locale', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      for (final size in [const Size(320, 340), const Size(600, 690)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: locale,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: Scaffold(
+              body: UniversityRegionMap(
+                data: regions,
+                selected: null,
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final rects = <Rect>[];
+        for (final region in regions.regions) {
+          final button = find.byKey(ValueKey('university-region-${region.id}'));
+          final rect = tester.getRect(button);
+          final label = tester.renderObject<RenderParagraph>(
+            find.descendant(of: button, matching: find.byType(RichText)),
+          );
+          expect(
+            label.getMaxIntrinsicWidth(double.infinity),
+            lessThanOrEqualTo(label.size.width + .5),
+            reason: '${region.name} is cut off',
+          );
+          expect(label.size.width, lessThanOrEqualTo(rect.width));
+          for (final other in rects) {
+            final shared = rect.intersect(other);
+            expect(
+              shared.width > .01 && shared.height > .01,
+              isFalse,
+              reason: '${region.name} overlaps another name',
+            );
+          }
+          rects.add(rect);
+        }
+      }
+    });
+  }
   test(
     'Ulleungdo and both Dokdo outlines are present, not substituted with dots',
     () {

@@ -4,7 +4,8 @@ import 'package:daily/core/weather/weather_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../weather_test.dart' show TestWeatherService, busan, seoul, weatherClock;
+import '../weather_test.dart'
+    show TestWeatherService, busan, seoul, weatherClock;
 
 class _Location implements WeatherLocation {
   Object? failure;
