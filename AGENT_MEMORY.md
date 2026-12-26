@@ -634,6 +634,11 @@
   stop timetable and event / settings restore) and all-platform artifacts (#676).
   PR #699 stays open for the user to merge.
 
+## #1441 템플릿 저장 중 창 닫기 막기 — 2026-12-25
+
+- 저장이 끝난 뒤 창을 닫을 때는 `closeOwnRoute`(`lib/core/widgets/close_own_route.dart`)를 써요. `mounted`는 닫히는 중에도 참이라, 바로 `pop`하면 아래 화면까지 닫혀요.
+- 저장 중에는 `PopScope(canPop: false)`로 닫기를 막아요. 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #1364 일정을 옮겨도 직접 정한 순서를 지킴 — 2026-12-25
 
 - 일정을 옮긴 뒤 순서 저장(`_saveCalendarManualOrderAfterDrop`)은 정한 순서가 있는 날짜만 고쳐요. 시간표의 시각 끌기는 `createsTargetOrder: false`로 순서를 새로 만들지 않아요.
@@ -691,6 +696,12 @@
 - Mac: optimized profile build succeeded; canonical ~/Applications/Daily Test.app updated in place (identity, signature, secure entitlements, asset hashes, new AOT checked; backup in the work folder; not launched). The build config carries NO DAILY_ANALYTICS_ENDPOINT (same as the app installed before), so unlike earlier Oct-16 installs the endpoint assertion was dropped; confirm intended analytics endpoint before release. iOS/Android/Windows/Linux not built; Apple widget/iOS native changes (AppDelegate.swift) unbuilt on iOS.
 - Status 2026-10-18: #98/#111/#173/#174/#176/#177/#188 merged via PR #266; #109/#110/#144/#146/#148 via PR #268; #171 via PR #272 (open at time of writing). Main CI fixes merged: analyzer exclusions (#267), Android Gradle heap 4G (#270), Windows gtest discovery timeout (#271). Roles (Claude implements/commits/PRs, Codex reviews, user merges) are in AGENTS.md section 9a.
 
+## #1341 Siri가 말한 날짜·시각 읽기 — 2026-12-25
+
+- `DailySpokenTemporalParser`는 앱의 `rule_based_schedule_parser.dart`와 같은 말을 읽는다. 한쪽에 말을 더하면 다른 쪽도 본다. 일부러 다른 것: Siri는 "밤 1~5시"를 다음 날 새벽으로, "점심 11시"를 오전으로 읽는다(앱은 13시·23시로 읽음).
+- 연도 없이 말한 날짜는 석 달보다 더 지났을 때만 다음 해로 본다. 테스트는 `parse(_, now:)`로 기준 날짜를 넣는다.
+- 남은 실기 확인: iPhone·Mac Siri와 단축어에서 추가 답변에 날짜와 시각이 나오는지.
+
 ## Priority 11 through #97 — implementation and local verification, 2026-10-16
 
 - Latest user decision: finish #97, fix encountered failures, verify, then commit/push; NO test-app update/install/launch and NO CI result review. Earlier request to file problems as new issues was revoked: no new issues created. Normal push CI remains enabled. University expansion remains STOPPED.
@@ -700,6 +711,11 @@
 - Native: Android app unit18 passed/0skip; Swift voice/widget2 passed initially and Siri production-SQL/shared anchor fixture test passed after one compile correction; portable Windows action codec compiled with clang++ and passed (not Windows OS acceptance). macOS host-target14 and iOS arm64 simulator unsigned native builds passed. No test app installed/launched; no account/device operations. Actual native Windows updater/notification/snooze and physical Apple acceptance remain unverified. CI results deferred, not claimed green.
 - Include intertwined earlier issue implementations/dependencies in commit; preserve concurrent Dot awareness and unrelated deployment/policy/receiver files. Upstream vendored whitespace/CRLF is retained, not treated as changed product failure. Review: docs/reviews/PRIORITY11_CHECKPOINT_2026-10-16.md. Logs: work/priority11-onward-20261016/. No new university source work.
 
+
+## #1343 단축어 종일 일정의 끝 — 2026-12-25
+
+- 단축어·시그널에서 직접 고른 종일 끝 날짜는 마지막 날로 읽는다(`DailySiriDatabase.allDayEnd(including:)`). 말한 문장과 시스템 언어 모델이 준 끝은 이미 다음 날 0시이므로 다시 더하지 않는다.
+- 이미 저장된 일정은 바꾸지 않는다. 남은 실기 확인: 단축어 앱에서 추가·수정.
 
 ## #160 LMS ID label and Apple Password AutoFill — 2026-10-19 (PR #325)
 
