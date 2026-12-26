@@ -27,6 +27,7 @@ void main() {
 /// 칸이 늘면 여기에도 넣는다(`timetable_asset_packer_test.dart`가 확인).
 const packagedCourseFields = {
   'sourceId',
+  'sourceIdAliases',
   'campus',
   'academicYear',
   'semester',

@@ -29,6 +29,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
+
 SWIFT = Path(__file__).with_name('daegu_pdf_columns.swift')
 SOURCE_URL = 'https://www.deu.ac.kr/www/gra-notice.do?mode=view&articleNo=88345'
 CLOSURE_URL = 'https://www.deu.ac.kr/www/gra-notice.do?mode=view&articleNo=90692'
@@ -310,7 +313,7 @@ def main(argv):
         'completionClaim': False, 'wholeOperatingVerified': False,
         'courses': courses,
     }
-    Path(out).write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(out, data)
     print(json.dumps({'rows': len(rows), 'courses': len(courses), 'closureListed': excluded,
                       'status': statuses}, ensure_ascii=False))
 
