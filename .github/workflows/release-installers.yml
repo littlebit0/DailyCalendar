@@ -215,6 +215,10 @@ jobs:
         env:
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: flutter build windows --release --no-pub --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET="$env:GOOGLE_DESKTOP_CLIENT_SECRET"
+      # The installer and the ZIP are both made from this folder.
+      - name: Check the bundled Visual C++ runtime
+        shell: pwsh
+        run: tool/windows/check_vc_runtime.ps1 build/windows/x64/runner/Release
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --version 6.7.1 --no-progress -y

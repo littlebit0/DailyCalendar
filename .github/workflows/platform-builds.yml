@@ -326,6 +326,9 @@ jobs:
 
       - name: Build Windows app
         run: flutter build windows --debug --no-pub
+      - name: Check the bundled Visual C++ runtime
+        shell: pwsh
+        run: tool/windows/check_vc_runtime.ps1 build/windows/x64/runner/Debug
       - name: Windows Hello native regression tests
         shell: pwsh
         run: |

@@ -530,6 +530,11 @@
 - Normal push Platform Builds run38775712225 completed SUCCESS, all4jobs: Analyze and test, Apple LMS session tests, Android debug build/upload, Windows debug build/upload. Linux2044pass/38Apple-onlyskip, Mac46pass/0skip; all38 skipped Linux names matched actual passing Apple results. JS authentication and fixture archive safety checks passed. No CI skipping, no failed jobs, no follow-up code correction required.
 - Evidence work/login-sync-ci-20261016/{final-run.json,final-jobs.json,verification-receipt.json,linux-ci.log,apple-ci.log,apple-lms-results.json}. CI does not replace remaining physical-iOS/new-login/two-device conflict acceptance noted below. Existing verified Mac/simulator updates retained; no new build/install/launch for this commit-only task.
 
+## #1489 Windows에 Visual C++ 런타임 포함 — 2026-12-25
+
+- `windows/CMakeLists.txt`가 `InstallRequiredSystemLibraries`로 런타임 DLL을 실행 파일 옆에 둔다. 설치 파일과 ZIP은 같은 폴더로 만들며, `tool/windows/check_vc_runtime.ps1`이 PR 빌드와 릴리스 빌드에서 세 DLL을 확인한다.
+- 런타임이 없는 새 Windows에서 설치 파일·ZIP·자동 업데이트 뒤 실행은 아직 확인하지 않았다.
+
 ## First-login calendar entry / LMS failure reasons — current 2026-10-15
 
 - Repository relocated while this task ran: current root ~/Documents/Codex/DailyCalendar (same remote/HEADe20494b8 and work files). Native generated paths refreshed to new root, configured analytics endpoint retained; unrequested automatic Mac package pin upgrade restored to original HEAD. Do not recreate the missing old path or change global instructions/settings.
