@@ -27,6 +27,14 @@ class WindowsWidgetBridge final {
 
   void ShowMiniCalendar();
 
+  struct TrayLabels {
+    std::wstring open;
+    std::wstring mini_calendar;
+    std::wstring exit;
+  };
+  // The tray menu in the app language of the last snapshot.
+  TrayLabels TrayMenuLabels(const std::wstring& app_name) const;
+
  private:
   struct MonthDay {
     std::string date;  // yyyy-MM-dd
@@ -78,6 +86,10 @@ class WindowsWidgetBridge final {
     bool week_starts_on_monday = false;
     int today_remaining_count = 0;
     std::vector<MonthDay> month_days;
+    // Calendar of the month after snapshot_date; empty on older snapshots.
+    std::string next_month;  // yyyy-MM
+    std::wstring next_month_title;
+    std::vector<MonthDay> next_month_days;
     std::vector<TodayEvent> today_events;
     std::vector<DdayEvent> ddays;
   };
@@ -103,6 +115,7 @@ class WindowsWidgetBridge final {
 
   void EnsurePopupWindow();
   void PositionPopup();
+  void PlacePopup(HMONITOR monitor, int left, int top, UINT flags);
   void Paint(HDC target_dc);
   void ApplyWindowTheme();
   void ClosePopup();

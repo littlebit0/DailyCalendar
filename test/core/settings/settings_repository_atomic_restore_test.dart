@@ -1,5 +1,6 @@
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/core/sync/settings_sync_document.dart';
 import 'package:daily/features/timetable/data/timetable_store.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -30,33 +31,26 @@ void main() {
     expect(preferences.getString('language'), isNull);
   });
 
-  test('queued local save wins over a stale downloaded snapshot', () async {
+  test('a queued local save wins over an older downloaded change', () async {
     SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
     final preferences = await SharedPreferences.getInstance();
     final repository = SettingsRepository(preferences: preferences);
     final baseline = repository.load();
-    final expectedRevision = repository.settingsSyncRevision;
-    final expectedGeneration = repository.settingsMutationGeneration;
 
     final localSave = repository.save(
       baseline.copyWith(themeMode: AppThemeMode.dark),
       changedFrom: baseline,
     );
-    var restoreBuilderCalled = false;
-    final restoreApplied = repository.applyRestoredSettingsIfUnchanged(
-      expectedRevision: expectedRevision,
-      expectedMutationGeneration: expectedGeneration,
-      buildRestoredSettings: (current) {
-        restoreBuilderCalled = true;
-        return current.copyWith(weekStartsOnMonday: true);
-      },
+    final merge = repository.mergeSettingsSyncDocument(
+      _remote({'themeMode': 'light', 'weekStartsOnMonday': true}),
+      _decode,
     );
 
     await localSave;
-    expect(await restoreApplied, isFalse);
-    expect(restoreBuilderCalled, isFalse);
+    expect(await merge, isTrue);
     expect(repository.load().themeMode, AppThemeMode.dark);
-    expect(repository.load().weekStartsOnMonday, isFalse);
+    // Only the setting this device changed later is kept.
+    expect(repository.load().weekStartsOnMonday, isTrue);
     expect(repository.settingsSyncRevision, 1);
     expect(repository.hasPendingSettingsSync, isTrue);
   });
@@ -80,7 +74,7 @@ void main() {
           ],
         ),
       );
-      await store.renameActive('이번 학기');
+      await store.renameTerm(store.activeYear, store.activeSemester, '이번 학기');
       await store.acknowledgeSyncDocument(store.syncDocument());
       var localChanges = 0;
       store.localRevisionNotifier.addListener(() => localChanges++);
@@ -96,28 +90,33 @@ void main() {
     },
   );
 
-  test('reset generation rejects an older downloaded snapshot', () async {
+  test('a download of an ended session is not applied after a reset', () async {
     SharedPreferences.setMockInitialValues({'themeMode': 'dark'});
     FlutterSecureStorage.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     final repository = SettingsRepository(preferences: preferences);
-    final expectedRevision = repository.settingsSyncRevision;
-    final expectedGeneration = repository.settingsMutationGeneration;
+    final generation = repository.settingsMutationGeneration;
 
     final reset = repository.resetAll();
-    final restoreApplied = repository.applyRestoredSettingsIfUnchanged(
-      expectedRevision: expectedRevision,
-      expectedMutationGeneration: expectedGeneration,
-      buildRestoredSettings: (current) =>
-          current.copyWith(themeMode: AppThemeMode.dark),
+    final merge = expectLater(
+      repository.mergeSettingsSyncDocument(
+        _remote({'themeMode': 'dark'}),
+        _decode,
+        validateSession: () {
+          if (repository.settingsMutationGeneration != generation) {
+            throw StateError('session ended');
+          }
+        },
+      ),
+      throwsStateError,
     );
 
     await reset;
-    expect(await restoreApplied, isFalse);
+    await merge;
     expect(repository.load().themeMode, AppThemeMode.system);
   });
 
-  test('accepted downloaded snapshot keeps sync metadata unchanged', () async {
+  test('a downloaded change keeps sync metadata unchanged', () async {
     SharedPreferences.setMockInitialValues({
       'settingsSyncRevision': 7,
       'language': AppLanguage.korean.name,
@@ -125,17 +124,30 @@ void main() {
     final preferences = await SharedPreferences.getInstance();
     final repository = SettingsRepository(preferences: preferences);
 
-    final applied = await repository.applyRestoredSettingsIfUnchanged(
-      expectedRevision: 7,
-      expectedMutationGeneration: repository.settingsMutationGeneration,
-      buildRestoredSettings: (current) =>
-          current.copyWith(weekStartsOnMonday: true),
+    final changed = await repository.mergeSettingsSyncDocument(
+      _remote({'weekStartsOnMonday': true}),
+      _decode,
     );
 
-    expect(applied, isTrue);
+    expect(changed, isTrue);
     expect(repository.load().weekStartsOnMonday, isTrue);
     expect(repository.load().language, AppLanguage.korean);
     expect(repository.settingsSyncRevision, 7);
     expect(repository.hasPendingSettingsSync, isFalse);
   });
 }
+
+/// Settings another device changed long ago.
+SettingsSyncDocument _remote(Map<String, Object?> values) =>
+    const SettingsSyncDocument().recordChanges(
+      before: const {},
+      after: values,
+      changedAt: DateTime.utc(2026),
+      deviceId: 'other',
+    );
+
+AppSettings _decode(Map<String, Object?> values, AppSettings current) =>
+    current.copyWith(
+      themeMode: AppThemeMode.values.byName(values['themeMode']! as String),
+      weekStartsOnMonday: values['weekStartsOnMonday']! as bool,
+    );

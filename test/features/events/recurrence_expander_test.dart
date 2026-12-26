@@ -537,6 +537,33 @@ void main() {
       );
     });
 
+    test('횟수가 있는 요일 반복은 끝난 뒤의 달을 조회해도 다시 나오지 않는다', () {
+      final start = DateTime(2026, 9, 7, 9);
+      final event = _recurringEvent(
+        startAt: start,
+        endAt: start.add(const Duration(hours: 1)),
+        recurrence: const RecurrenceRule(
+          frequency: RecurrenceFrequency.weekly,
+          count: 10,
+          byDay: ['MO', 'WE'],
+        ),
+      );
+      expect(
+        RecurrenceExpander()
+            .expand(event, DateTime(2026, 10), DateTime(2026, 11))
+            .map((occurrence) => occurrence.startAt.day),
+        [5, 7],
+      );
+      expect(
+        RecurrenceExpander().expand(
+          event,
+          DateTime(2026, 11),
+          DateTime(2026, 12),
+        ),
+        isEmpty,
+      );
+    });
+
     test('주 간격 1, 요일 없는 주간·일·월·연 반복 결과는 그대로다', () {
       final wednesday = DateTime(2026, 10, 7, 9);
       expect(

@@ -171,9 +171,7 @@ void main() {
       await controller.configure(controller.settings.copyWith(enabled: false));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(firstEvent).dy, topWithWeather);
-      // Without weather a 320 px cell at 130% text already clips its lunar
-      // date by a pixel; that header is outside this check.
-      tester.takeException();
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
