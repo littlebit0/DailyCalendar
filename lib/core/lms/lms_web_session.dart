@@ -336,8 +336,12 @@ class LmsWebRequestPolicy {
     if (document.querySelector('input[type="password"]') != null) return null;
     final ids = <String>{};
     for (final anchor in document.querySelectorAll('a[href]')) {
-      final uri = baseUrl.resolve(anchor.attributes['href']!);
-      if (!isSchoolOrigin(uri) || uri.path != '/user/edit.php') continue;
+      final uri = resolveLmsLink(baseUrl, anchor.attributes['href']!);
+      if (uri == null ||
+          !isSchoolOrigin(uri) ||
+          uri.path != '/user/edit.php') {
+        continue;
+      }
       final id = uri.queryParameters['id'];
       if (id != null && RegExp(r'^[1-9][0-9]*$').hasMatch(id)) ids.add(id);
     }

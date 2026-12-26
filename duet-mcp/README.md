@@ -4,7 +4,7 @@ Daily 일정을 Claude(Duet 포함)에 연결하는 원격 MCP 서버. 설계: `
 도구: `list_events`, `get_event`, `search_events`, `create_event`, `update_event`, `delete_event`, `set_completed`, `list_categories`, `setup_briefing`.
 
 알림: Duet에 "Daily 알림 켜줘"라고 하면 `setup_briefing` 계획대로 예약 작업(08:00 오늘·미완료, 22:00 내일, 시작 1시간 전)을 만든다. 서버가 먼저 메시지를 보내지는 않는다.
-쓰기는 비반복 일정만 된다. 분류는 앱이 동기화한 설정에서 읽으며, 새 일정을 만들 때는 분류를 지정해야 한다(말하지 않았으면 Claude가 묻는다). 알림은 설정하지 않는다. claude.ai 커스텀 커넥터 연결·동작은 2026-12-22 사용자가 확인했다. Duet에서의 사용은 확인하지 않았다.
+반복 일정은 앱과 같은 규칙으로 펼쳐 조회한다(`src/recurrence.ts`, 앱과 같은 예시 JSON으로 시험). 쓰기는 비반복 일정만 된다. 분류는 앱이 동기화한 설정에서 읽으며, 새 일정을 만들 때는 분류를 지정해야 한다(말하지 않았으면 Claude가 묻는다). 알림은 설정하지 않는다. claude.ai 커스텀 커넥터 연결·동작은 2026-12-22 사용자가 확인했다. Duet에서의 사용은 확인하지 않았다.
 
 ## 환경 변수
 

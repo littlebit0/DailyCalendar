@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:daily/core/calendar_import/calendar_import_models.dart';
@@ -652,6 +653,52 @@ void main() {
     ]);
     final rdate = events.firstWhere((e) => e.sourceId.contains('#rdate#'));
     expect(rdate.endAt.difference(rdate.startAt), const Duration(hours: 2));
+  });
+
+  test('a server that stops answering ends each request (#1358)', () async {
+    const calendar = ImportableCalendar(
+      id: 'person@example.com',
+      title: '내 캘린더',
+      provider: CalendarImportProvider.google,
+    );
+    final requests = <Uri>[];
+    var answers = 0;
+    final source = GoogleCalendarSource(
+      authService: _FakeAuth(),
+      requestTimeout: const Duration(seconds: 1),
+      httpClient: MockClient((request) {
+        requests.add(request.url);
+        if (answers-- <= 0) return Completer<http.Response>().future;
+        // Slower together than one limit, each page within it.
+        return Future.delayed(
+          const Duration(milliseconds: 300),
+          () => http.Response(
+            jsonEncode({
+              'items': <Object>[],
+              if (requests.length < 4) 'nextPageToken': 'next',
+            }),
+            200,
+          ),
+        );
+      }),
+    );
+    final timedOut = throwsA(
+      isA<CalendarImportException>().having(
+        (error) => error.message,
+        'message',
+        contains('응답하지 않아요'),
+      ),
+    );
+    await expectLater(source.listCalendars(), timedOut);
+    await expectLater(source.loadEvents(const [calendar]), timedOut);
+    requests.clear();
+    answers = 2;
+    await expectLater(source.loadEvents(const [calendar]), timedOut);
+
+    requests.clear();
+    answers = 4;
+    expect(await source.loadEvents(const [calendar]), isEmpty);
+    expect(requests, hasLength(4));
   });
 }
 
