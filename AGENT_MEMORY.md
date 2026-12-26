@@ -514,6 +514,9 @@
 
 - 편집 제한에 쓰는 버전을 Linux만 APT 채널의 `Packages`(자기 아키텍처의 가장 높은 버전)에서 읽는다(`UpdateSource.apt`). `InRelease`에 적힌 SHA-256과 다르면(배포가 중간에 멈춤) 답이 없는 것으로 본다. GitHub 릴리스 기준은 Windows만 쓴다. 이미 배포된 Linux 버전은 계속 GitHub 기준이다.
 - 배포 시간(재검사 20~47분)은 줄이지 않았다. 실제 Linux에서 새 릴리스 직후 편집되는지 확인할 것.
+## #1338 Dart 분석 수신기 삭제 — 2026-12-25
+
+분석 이벤트를 바꾸면 `DAILY_UPDATE_ANALYTICS_EXAMPLE=1 flutter test test/core/analytics/app_events_example_test.dart`로 `app_events.json`을 다시 만듭니다. Python 수신기 테스트가 같은 파일을 읽습니다.
 
 ## 전체 오픈 이슈 우선순위 — 2026-10-16
 
