@@ -437,6 +437,10 @@
 - 반복 알림(8회)과 아침 브리핑(14일)은 `CalendarClockScope`의 날짜가 바뀔 때 `_AppHomeState.didChangeDependencies`에서 다시 채웁니다. 자정 타이머와 앱 복귀가 같은 신호라 하루 한 번이며, 따로 타이머를 두지 않습니다.
 - 앱의 오늘 날짜를 바꾸는 테스트는 `calendarNowProvider`를 바꿉니다(`NotificationAppHarness.clockOffset`).
 
+## #1479 전체 화면 권한만 꺼져도 기존 알람 유지 — 2026-12-25
+
+- Android `authorizationState`의 `fullScreenOff`는 전체 화면 권한만 없는 상태입니다. 화면에는 `notDetermined`로 보이고, 이미 알람이 있는 일정만 `DailyAlarmScheduler.update`가 새 내용으로 다시 예약합니다. 새 알람은 모든 권한이 필요합니다.
+
 ## #91 Automatic error reports — 2026-11-05
 
 - Client: `lib/core/support/error_report_service.dart` (on by default, Settings >
@@ -580,6 +584,11 @@
 
 - 끌기 종료 콜백은 저장이 끝난 뒤에 와요. 그 사이 다른 일정을 끌 수 있으니 전역·화면의 끌기 상태는 "끝난 일정 == 지금 끄는 일정"일 때만 지워요.
 - 달력 화면 전체를 띄우는 테스트는 `test/support/calendar_page_harness.dart`를 써요(저장 지연은 `events.held`).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
+## #1366 닫히는 중인 하루 시트와 새 시트를 나눔 — 2026-12-25
+
+- 하루 시트의 `DraggableScrollableController`와 `_daySheetSurfaceKey`는 시트마다 새로 만들어요. `controller.closed`는 닫히는 애니메이션보다 먼저 끝나므로 정리는 `_DaySheetScope.dispose`에서 해요.
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #698 / PR #699 Update-required restriction — 2026-11-01
@@ -950,6 +959,11 @@
 - Isolated HEAD checks:updated weekly1pass, existing six-segment1pass, Mac LMS40pass/0skip plus exact CI JSON guard; test analysis clean. Final normal push CI38392901737 on2f74c04173a3cb7cdbf14857ea0d6214f0b2bd9c is COMPLETED/SUCCESS, live rechecked when recording this handoff. All four jobs passed: full Linux analysis/tests, Android Debug build, Apple LMS session tests, Windows Debug build. Linux1986pass/0fail/32skip; reactivated weekly test executed/passed. Mac40pass/0fail/0skip, all32 Linux-skipped names individually matched to successful Mac results. No remaining known CI failures for this source commit. See docs/CI_TEST_COVERAGE_2026-10-13.md and work/ci-skip-reactivation-20261013/{verification-receipt.json,FINAL_RESULT.md,remote-ci-result.json,remote-ci.log,remote-apple/apple-lms-results.json}.
 
 - Remaining scope boundaries: these are mocked LMS policy tests, not live login/native WebView/multi-device acceptance. Unrelated current analytics/settings/instruction changes remain uncommitted and are not covered by this commit's CI claim. Deferred university completeness/affiliation/source work remains issue92 and STOPPED; green fixture CI does not establish complete university support. Memory/documentation-only recording does not authorize app update/launch or university resumption.
+
+## #1502 지난 알림 바로 보내기 — 2026-12-25
+
+- 바로 보내는 알림은 새 일정이거나 시작 시각·종일·반복·알림 설정이 바뀐 저장에서만 나간다(`EventCommandService._remindsAnew`). 이미 울린 알림은 `notificationFired`로도 걸러서, 바뀐 값을 모르는 Siri 변경 처리도 되풀이하지 않는다.
+- 그래서 울린 기록은 일정이 끝날 때까지 남긴다(`_keepUntil`). 바로 보내는 문구는 `_immediateBody`가 실제 남은 시간으로 만든다.
 
 ## #1360 Android 알람 자동 종료 — 2026-12-25
 
