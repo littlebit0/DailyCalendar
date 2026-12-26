@@ -186,7 +186,8 @@ object DailyWidgetUpdater {
         views.setTextViewText(R.id.widget_title, context.getString(R.string.app_name))
         views.setTextViewText(
             R.id.widget_subtitle,
-            snapshot?.optString(if (weekly) "weekTitle" else "monthTitle")?.takeIf(String::isNotBlank)
+            snapshot?.takeIf { weekly || !it.optBoolean("monthNeedsRefresh") }
+                ?.optString(if (weekly) "weekTitle" else "monthTitle")?.takeIf(String::isNotBlank)
                 ?: localizedString(context, snapshot, R.string.widget_open_app),
         )
         views.setTextColor(R.id.widget_subtitle, palette.primaryText)
@@ -484,6 +485,8 @@ private class DailyMonthWidgetFactory(
             days = JSONArray().also { week ->
                 for (index in start until minOf(start + 7, days.length())) week.put(days.get(index))
             }
+        } else if (snapshot?.optBoolean("monthNeedsRefresh") == true) {
+            days = JSONArray()
         }
         palette = DailyWidgetPalette.resolve(context, snapshot?.optString("themeMode"))
     }
@@ -605,6 +608,8 @@ class DailyWidgetActionReceiver : BroadcastReceiver() {
                         runCatching {
                             DailyWidgetReminderCanceller.cancel(context, eventId, intent.getStringExtra("occurrenceId"))
                         }
+                        // Only non-repeating events have system alarms (#1351).
+                        runCatching { DailyAlarmScheduler.cancel(context, eventId) }
                     }
                     DailyWidgetUpdater.refreshAll(context)
                     DailyAndroidWidgetBridge.notifyTodoActionsChanged()

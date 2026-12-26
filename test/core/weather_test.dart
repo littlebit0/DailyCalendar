@@ -323,7 +323,7 @@ void main() {
     expect(notified, 0);
   });
 
-  test('a cache failure of the current request is still reported (#262)', () async {
+  test('a cache failure keeps the new forecast without a notice (#1462)', () async {
     SharedPreferences.setMockInitialValues({});
     final store = LateFailingCacheStore(await SharedPreferences.getInstance());
     await store.save(
@@ -340,7 +340,7 @@ void main() {
     await store.writeStarted.future;
     store.release.complete();
     await refresh;
-    expect(controller.status, WeatherStatus.storageError);
+    expect(controller.status, WeatherStatus.ready);
     expect(controller.forecast, isNotNull);
   });
 
