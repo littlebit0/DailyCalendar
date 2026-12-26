@@ -284,9 +284,15 @@ void main() {
       await old.customStatement('PRAGMA user_version = 12');
       await old.close();
 
-      // Opening twice also covers a retry after an interrupted upgrade.
+      // An upgrade stopped before the version was written runs again on the
+      // columns it already added.
       for (var attempt = 0; attempt < 2; attempt++) {
-        final database = AppDatabase.forTesting(NativeDatabase(file));
+        final database = AppDatabase.forTesting(
+          NativeDatabase(
+            file,
+            setup: (raw) => raw.execute('PRAGMA user_version = 12'),
+          ),
+        );
         final loaded = (await DriftEventRepository(
           database,
         ).findById('22222222-2222-4222-8222-222222222222'))!;

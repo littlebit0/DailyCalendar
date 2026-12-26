@@ -114,11 +114,7 @@ class SunmoonAcademicSource implements AcademicSource {
           final year = start == null
               ? (month > tableMonth ? tableYear - 1 : tableYear)
               : academicRangeEndYear(start, month);
-          final value = DateTime(year, month, day);
-          if (value.month != month || value.day != day) {
-            throw const FormatException('Invalid Sunmoon date');
-          }
-          return value;
+          return academicDate(year, month, day);
         }
 
         final start = date(dates.first);
