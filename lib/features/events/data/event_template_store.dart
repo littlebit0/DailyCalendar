@@ -11,7 +11,9 @@ import '../domain/event_template.dart';
 ///
 /// Templates belong to the signed-in Google account: each account (and the
 /// signed-out state) keeps its own bucket, so switching accounts never shows,
-/// uploads or merges another account's templates. Inside a bucket every
+/// uploads or merges another account's templates. Only the signed-out bucket
+/// is merged into the next linked account, as events and imogi are (#1538).
+/// Inside a bucket every
 /// template is one last-writer-wins register (`template/<id>`, null = deleted)
 /// plus one register for the list order.
 ///
@@ -93,6 +95,33 @@ class EventTemplateStore extends ChangeNotifier {
       return true;
     }
   }
+
+  /// Whether a bucket other than the current account's holds a change that
+  /// Drive does not have. [clearLocal] deletes those buckets too.
+  bool get hasPendingSyncElsewhere {
+    try {
+      final all = _readAll();
+      return (all['owners'] as Map).keys.any(
+        (owner) => owner != _owner && _bucket(all, owner as String).pending,
+      );
+    } on Object {
+      return true;
+    }
+  }
+
+  /// Moves the templates made without a Google account into the linked one.
+  /// One write merges them, marks them for upload and empties the signed-out
+  /// bucket, so they are neither lost nor given to a second account.
+  Future<void> adoptSignedOut() => _enqueue(() async {
+    final owner = _owner;
+    if (owner.isEmpty) return;
+    final all = _readAll();
+    final signedOut = _bucket(all, '').document;
+    if (signedOut.fields.isEmpty) return;
+    final account = _bucket(all, owner).document;
+    (all['owners'] as Map<String, Object?>).remove('');
+    await _write(all, owner, account.merge(signedOut), pending: true);
+  });
 
   /// Ordered templates of the current account; empty when data is unreadable.
   List<EventTemplate> get templates {
