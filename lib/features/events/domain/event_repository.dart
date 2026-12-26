@@ -58,6 +58,11 @@ abstract interface class EventRepository {
   Future<void> clearAll();
 }
 
+/// Runs reads and writes of one repository as a single transaction.
+abstract interface class EventTransactions {
+  Future<T> inTransaction<T>(Future<T> Function() action);
+}
+
 /// Category reads and deletes that match the stored category value, so a
 /// legacy row that stored a label is never confused with another category
 /// whose id happens to equal that label's hash.

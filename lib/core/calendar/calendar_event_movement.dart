@@ -191,6 +191,8 @@ RecurrenceRule _withShiftedDetails(
 int? _rotatedWeekday(int? weekday, int days) =>
     weekday == null ? null : (weekday - 1 + days) % 7 + 1;
 
+/// Shifts every date of [rule] by [days]. Monthly and yearly series need their
+/// start as well: use [recurrenceRuleForMovedSeries].
 RecurrenceRule shiftRecurrenceRuleByDays(RecurrenceRule rule, int days) {
   return _withShiftedDetails(
     RecurrenceRule(
@@ -208,6 +210,140 @@ RecurrenceRule shiftRecurrenceRuleByDays(RecurrenceRule rule, int days) {
     rule,
     days,
   );
+}
+
+/// [base] with every occurrence moved the way [occurrenceStart] moves to
+/// [targetStart]: by whole days, at the new time.
+CalendarEvent moveCalendarSeries(
+  CalendarEvent base, {
+  required DateTime occurrenceStart,
+  required DateTime targetStart,
+}) {
+  final days = calendarDayDifference(targetStart, occurrenceStart);
+  final day = shiftCalendarDateByDays(base.startAt, days);
+  final start = DateTime(
+    day.year,
+    day.month,
+    day.day,
+    targetStart.hour,
+    targetStart.minute,
+    targetStart.second,
+    targetStart.millisecond,
+    targetStart.microsecond,
+  );
+  return base.copyWith(
+    startAt: start,
+    endAt: calendarEventEndForStart(base, start),
+    recurrence: recurrenceRuleForMovedSeries(base, days),
+  );
+}
+
+/// The rule of [base] after the whole series moves by [days].
+RecurrenceRule recurrenceRuleForMovedSeries(CalendarEvent base, int days) =>
+    _withMovedLimits(
+      shiftRecurrenceRuleByDays(base.recurrence, days),
+      base: base,
+      from: base.startAt,
+      days: days,
+    );
+
+/// Exclusions and the end of a monthly or yearly series that moved by [days].
+///
+/// Short months clamp the date (31st -> 28 February), so occurrences do not all
+/// move by the same number of days. An excluded occurrence stays excluded in
+/// its own month or year, and the last occurrence stays the last one (#1499).
+/// Exclusions that match no occurrence keep the plain day shift. [from] is the
+/// first occurrence of the part of [base] that moves.
+///
+/// Siri does the same in `DailySiriDatabase.movedSeriesLimits`.
+RecurrenceRule _withMovedLimits(
+  RecurrenceRule moved, {
+  required CalendarEvent base,
+  required DateTime from,
+  required int days,
+}) {
+  final rule = base.recurrence;
+  final monthly = rule.frequency == RecurrenceFrequency.monthly;
+  if (days == 0 ||
+      !monthly && rule.frequency != RecurrenceFrequency.yearly ||
+      rule.until == null && rule.excludedDates.isEmpty) {
+    return moved;
+  }
+  final interval = rule.interval < 1 ? 1 : rule.interval;
+  final firstDay = _calendarDate(from);
+  final newStart = shiftCalendarDateByDays(firstDay, days);
+  int periodOf(DateTime day) => monthly
+      ? ((day.year - from.year) * 12 + day.month - from.month) ~/ interval
+      : (day.year - from.year) ~/ interval;
+  DateTime newDay(int period) =>
+      RecurrenceExpander().occurrenceStart(newStart, moved, period);
+
+  final limits = [
+    for (final date in rule.excludedDates) _calendarDate(date),
+    if (rule.until != null) _calendarDate(rule.until!),
+  ];
+  final latest = limits.reduce((a, b) => a.isAfter(b) ? a : b);
+  // The occurrences before the move, whole periods at a time.
+  final oldDays = RecurrenceExpander()
+      .expand(
+        base.copyWith(
+          recurrence: rule.copyWith(
+            clearUntil: true,
+            clearCount: true,
+            excludedDates: const [],
+          ),
+        ),
+        firstDay,
+        monthly
+            ? DateTime(latest.year, latest.month + 1)
+            : DateTime(latest.year + 1),
+      )
+      .map((event) => _calendarDate(event.startAt))
+      .where((day) => !day.isBefore(firstDay));
+  final byPeriod = <int, List<DateTime>>{};
+  for (final day in oldDays) {
+    (byPeriod[periodOf(day)] ??= []).add(day);
+  }
+
+  /// The moved series has one date per period. It stands for the old date it
+  /// is closest to once the move is undone.
+  bool standsFor(DateTime day, List<DateTime> period) {
+    final origin = shiftCalendarDateByDays(newDay(periodOf(day)), -days);
+    int distance(DateTime other) => calendarDayDifference(other, origin).abs();
+    return period.every((other) => distance(day) <= distance(other));
+  }
+
+  final excluded = <DateTime>[];
+  for (final value in rule.excludedDates) {
+    final day = _calendarDate(value);
+    if (day.isBefore(firstDay) && firstDay != _calendarDate(base.startAt)) {
+      continue; // Belongs to the part that did not move.
+    }
+    final period = byPeriod[periodOf(day)] ?? const <DateTime>[];
+    if (!period.contains(day)) {
+      excluded.add(shiftCalendarDateByDays(value, days));
+    } else if (standsFor(day, period)) {
+      excluded.add(newDay(periodOf(day)));
+    }
+  }
+
+  var until = moved.until;
+  if (until != null) {
+    final limit = _calendarDate(rule.until!);
+    final kept = [
+      for (final period in byPeriod.values)
+        for (final day in period)
+          if (!day.isAfter(limit)) day,
+    ];
+    if (kept.isNotEmpty) {
+      final last = periodOf(kept.last);
+      final day = _calendarDate(until);
+      if (day.isBefore(newDay(last)) || !day.isBefore(newDay(last + 1))) {
+        until = newDay(last);
+      }
+    }
+  }
+  return moved.copyWith(until: until, excludedDates: excluded);
 }
 
 RecurrenceRule recurrenceRuleForMovedFuture({
@@ -240,7 +376,12 @@ RecurrenceRule recurrenceRuleForMovedFuture({
     dayOffset,
   );
   if (shifted.frequency != RecurrenceFrequency.weekly || !shifted.hasDetails) {
-    return shifted;
+    return _withMovedLimits(
+      shifted,
+      base: base,
+      from: occurrence.startAt,
+      days: dayOffset,
+    );
   }
   // The new series starts mid-period; keep the original week boundary so
   // later dates stay where they were.

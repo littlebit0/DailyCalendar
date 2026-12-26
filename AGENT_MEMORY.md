@@ -53,6 +53,12 @@
 - 서버가 Drive v2 일정 파일을 직접 읽고 쓴다(`deviceId`/`sourceDeviceId` = `mcp-duet`). 앱의 일정 JSON 형식·병합 규칙을 바꾸면 `duet-mcp/src/events.ts`·`edit.ts`도 함께 바꾼다.
 - 남은 일: 반복 일정 쓰기, 알림 지정, Duet에서 사용 확인.
 
+## #1499 매월·매년 반복 이동 때 제외 날짜와 종료일 — 2026-12-25
+
+- 매월·매년 반복을 옮기면 제외 날짜와 종료일을 일수로만 밀지 않는다. 제외한 회차는 같은 달(해)의 새 회차로 옮기고, 마지막 회차는 그대로 마지막으로 남긴다. 회차가 아닌 제외 날짜는 전처럼 일수만 민다. 매일·매주는 그대로다.
+- 공용 Dart는 `recurrenceRuleForMovedSeries`·`recurrenceRuleForMovedFuture`(`calendar_event_movement.dart`), Siri는 `movedSeriesLimits`(`DailySiriIntents.swift`). 한쪽을 바꾸면 다른 쪽과 `test/fixtures/recurrence_series_edit_cases.json`도 함께 바꾼다.
+- 이미 어긋나게 저장된 제외 날짜는 고치지 않는다. 미확인: 실제 기기, 음성으로 부른 Siri.
+
 ## #1268 시간표 시험 — 2026-12-16
 
 - 공통 Dart(전 플랫폼): `LectureMode.exam`은 회차 변경에서만 고른다(기본 방식·`overrides` 값으로는 무효). 시험은 `TimetableClass.exams`(`ClassExam`: 날짜·시작·종료·장소)에 저장한다. 키는 대체한 회차 `meetingId/yyyy-MM-dd`, 대체할 회차가 없으면 `/uuid`. 블록이 삭제·요일 변경되어도 키는 다시 쓰지 않는다: `replacesOccurrence(key)`가 지금 회차와 맞을 때만 대체하고, 아니면 추가 시험으로 보여 준다(블록을 되돌리면 다시 대체).
@@ -60,12 +66,26 @@
 - 동기화: 시험이 하나라도 있으면 시간표 문서 `schemaVersion` 3(로컬 저장 `version` 3). 3을 본 문서는 시험을 다 지워도 3 유지. 구버전 앱은 3을 거부하고 로컬 데이터를 그대로 둔다(기존 미지원 형식 처리). 동기화 문서에서 시험은 수업 기록과 분리해 시험 하나마다 LWW 기록 `courseExams`(키 `timetableExamSyncKey(수업 동기화 키, 시험 키)`, 삭제는 null)로 저장하고, 수업별 `examResets`에 수업 삭제·재추가 시각을 남긴다. 그 시각보다 오래된 시험 기록은 무효다. 시험 기록은 그 시험이 실제로 바뀔 때만 쓰고, 수업 편집(이름·블록 이동)은 시험 기록과 그 시각을 건드리지 않는다. 처음 추가하는 수업은 reset을 남기지 않아 두 기기가 같은 수업을 추가해도 서로의 시험을 지우지 않는다. 삭제·reset만 있으면 문서는 v3이 되지 않는다(구버전이 다시 쓰며 버려도 이를 쓴 기기가 다음 병합에서 되살림). 이전 초안 형식(수업 기록 안의 `exams`, 수업 키별 단일 시험 기록)은 읽을 때 reset+시험별 기록으로 옮긴다. 불변식 검증은 `test/features/timetable/timetable_exam_property_test.dart`(3기기 무작위 편집·병합 300시드: 저장소=문서, 수렴, 모델과 일치).
 - 남은 일: Windows·Android 실기기 확인.
 
+## #1581 완료했던 날짜에 다시 온 회차 완료 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 회차 완료 일정의 ID는 원본 ID와 시작 시각으로 정한다. 반복 전체를 옮겨 같은 시각에 새 회차가 오면 `#2`, `#3`처럼 빈 첫 번호를 쓰고, 예전 완료 일정은 건드리지 않는다. 정리된 삭제 기록의 번호도 쓴 번호로 본다.
+- 번호 고르기와 저장은 한 트랜잭션(`EventTransactions`)이다. 첫 번호의 ID는 이전과 같아서 저장된 일정과 Drive 형식은 그대로다.
+- #1439(완료한 뒤 상세 창이 저장된 일정으로 이어 감) 위에 쌓은 브랜치다.
+- 미확인: 실제 기기와 실제 Drive.
+
 ## #1269 수업 주차 표시 — 2026-12-16
 
 - 학기 기간(시작일·종료일)을 개강일·종강일로 써서 주차를 센다. 저장 형식 변경 없음. 학교별 기본 날짜 제안은 사용자 결정으로 유지.
 - 규칙(`timetableWeekNumber`·`classWeekLabel`, `lib/features/timetable/domain/timetable.dart`): 개강일이 든 월~일 주가 1주차. 그 주의 수업일이 2일 이상이면 `N-M`(요일 순, 하루 여러 블록은 한 수업일 — #1277 병합과 맞춤). 개강 전 요일·휴강 회차도 순번에 센다(수요일 개강이면 화·목 수업의 목요일이 `1-2`). 학기 기간 밖·기간 없음은 표시 없음.
 - 표시: 캘린더 수업 제목 `강의명 3-1주차[ 방식]`(월·주·일·일정 패널 공통 `timetableOccurrenceEvent`), 시간표 주간 보기 머리 `날짜 범위 · N주차`, 회차 상세 창. 위젯·배경화면은 수업을 그리지 않아 변경 없음.
 - 시험 날짜 이동(#1268)과의 관계는 미정: 지금은 실제 회차 날짜 기준.
+
+## #1348 끌어 옮기기·완료를 지금 저장된 일정에 적용 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 일정 하나 끌기(`moveEvent`), 반복 '전체' 끌기(`moveRecurringSeries`), 완료(`setCompleted`)가 쓰기 트랜잭션 안에서 저장된 일정을 다시 읽고 날짜나 완료 값만 바꾼다. 끌기 시작 때의 사본으로 덮어쓰지 않는다.
+- 그사이 일정이 지워졌거나 끌던 회차가 없어졌으면 아무것도 저장하지 않고 '일정이 바뀌었어요. 다시 확인해 주세요.'를 띄운다. 수동 순서도 바꾸지 않는다.
+- #1499·#1581 위에 쌓은 브랜치다.
+- 미확인: 실제 기기에서 손으로 끌기, 두 기기 사이의 동기화.
 
 ## #1277 같은 날 여러 칸 수업을 하루 하나로 — 2026-12-16
 
@@ -210,6 +230,12 @@
   (`LmsLoginFailure`가 기준). #1255 화면 문구는 이 이름에 붙인다. 배포는 수신기
   허용 목록 먼저, 앱 나중. iOS·macOS·Android·Windows 실기기 로그인 실패 확인은 미수행.
 
+## #1349 여러 날 종일 반복의 길이는 날짜 수로 — 2026-12-25
+
+- 회차 완료·이동, 반복 편집, '전체 반복' 이동, 위젯 완료 대상이 모두 `calendarEventEndForStart`로 끝을 구한다. 종일 일정은 날짜 수, 시간이 있는 일정은 흐른 시간을 유지한다. 끝을 구할 때 `startAt.add(duration)`을 새로 쓰지 않는다.
+- Siri(`DailySiriIntents.swift`)도 회차를 펼칠 때와 그 회차만 옮길 때 같은 규칙을 쓴다. Android·Windows·Apple 위젯은 일정을 저장하지 않아 바꾸지 않았다.
+- 이미 하루 짧아진 일정은 원래 길이를 알 수 없어 고치지 않는다. 미확인: 실제 기기, 음성으로 부른 Siri.
+
 ## #838 LMS 학교 설정 목록과 6개 대학 추가 — 2026-11-12
 
 - LMS support is one list: `LmsSchool.all` (`lib/core/lms/lms_school.dart`).
@@ -239,6 +265,12 @@
 - Shared Dart only. Not verified on iPhone/Mac devices or the real school SSO;
   confirm desktop/Android still deliver `resumed` at launch.
 
+## #1347 회차가 남지 않은 반복 원본은 삭제 — 2026-12-25
+
+- '이후 일정' 이동·편집·삭제는 `recurringSeriesBefore`(`recurring_event_edit.dart`)로 앞쪽에 회차가 남는지 본다. 남지 않으면(첫 회차, 또는 앞쪽이 모두 제외) 원본을 같은 트랜잭션에서 삭제 표시하고, 알림·알람·Drive 삭제는 일정 삭제와 같은 후속 처리 기록으로 재시도한다.
+- 공통 Dart(전 플랫폼). Siri에는 '이후 일정'이 없어 바꾸지 않았다.
+- 전에 저장된 빈 원본은 자동으로 지우지 않는다(사용자 결정). 미확인: 실제 앱의 끌기, 실제 Drive.
+
 ## #819 구버전 편집 뒤 여러 알람 보존 — 2026-11-09
 
 - User decision: narrows the #798 rule "a 4.1.0 edit overwrites with its
@@ -251,6 +283,12 @@
 - No Drive key, fingerprint or schema change. Dart-only; no native Drive code.
 - Limit: recovery needs a 4.1.1+ device that still holds the list locally.
 - Not verified on devices or production Drive; test apps not updated.
+
+## #1440 완료한 일정을 반복으로 바꾸면 그날만 완료 — 2026-12-25
+
+- 완료한 단일 일정의 편집에서 반복을 켜면 `splitCompletedDay`(`recurring_event_edit.dart`)가 나눈다. 원본은 미완료 반복이 되고, 끝낸 날은 회차 완료와 같은 ID 규칙의 완료 일정으로 같은 트랜잭션에서 저장한다. 반복에 그날이 들어 있으면 제외 날짜로 넣는다.
+- 날짜까지 바꿨으면 끝낸 날의 일정은 예전 내용과 시각 그대로 남긴다. 반복 회차가 그날 하나뿐이면 나누지 않는다. '전체 반복' 수정의 완료 상태(#165)와 `RecurrenceExpander`는 그대로다.
+- 공통 Dart(전 플랫폼). Siri와 `duet-mcp`는 단일 일정을 반복으로 바꾸는 기능이 없다. 이미 모두 완료로 저장된 반복은 고치지 않는다. 미확인: 실제 기기의 알림 도착.
 
 ## #802 요일 지정 주간 반복의 주를 시작일 요일부터 — 2026-11-09
 
@@ -449,6 +487,11 @@
   restore on a second device with the same account, and confirm a different
   account does not see it.
 
+## #1442 종일 스위치를 바꿔도 일정 기간 유지 — 2026-12-25
+
+- 편집 창에서 종일을 켜면 자정에 끝나는 일정의 종료일을 하루 앞당겨 보여 주고, 끄면 되돌려요(`_setAllDay`). 종일 일정의 시각 기본값은 새 일정과 같은 9시·10시예요.
+- Dart 공용 화면이라 네 플랫폼이 같아요. 실제 기기 확인은 남아 있어요.
+
 ## #698 / PR #699 Update-required restriction — 2026-11-01
 
 - Changed (shared Dart, all platforms, plus iOS/macOS Siri Swift): once a newer
@@ -496,6 +539,11 @@
   stop timetable and event / settings restore) and all-platform artifacts (#676).
   PR #699 stays open for the user to merge.
 
+## #1441 템플릿 저장 중 창 닫기 막기 — 2026-12-25
+
+- 저장이 끝난 뒤 창을 닫을 때는 `closeOwnRoute`(`lib/core/widgets/close_own_route.dart`)를 써요. `mounted`는 닫히는 중에도 참이라, 바로 `pop`하면 아래 화면까지 닫혀요.
+- 저장 중에는 `PopScope(canPop: false)`로 닫기를 막아요. 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #679 Academic correction linking — 2026-10-25
 
 - Shared `AcademicCalendarService` now links a school-corrected record whose
@@ -505,6 +553,11 @@
   bracketed notes). Adapter source-ID formats, storage and Drive sync are
   unchanged. Decided 2026-10-25 instead of changing 1st-tier adapter IDs.
 - Dart-only; no native counterpart. Mac/iPhone: not device-verified.
+
+## #1515 시간표 저장 중 창을 닫아도 달력 유지 — 2026-12-25
+
+- 시간표의 학기 선택·기간·수업 편집·회차 방식 창도 저장 중에는 `PopScope`로 닫기를 막고 `closeOwnRoute`로 닫아요. 학기 선택 시트를 끌어내리는 동작은 `PopScope`로 막히지 않으니 두 처리를 함께 써야 해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## University support reset — 1st tier start, 2026-10-22
 
@@ -519,6 +572,11 @@
   are recorded in README `대학 지원 계획`. 1st-tier calendar/timetable work starts from
   this state; the 2026-10-12 suspension handoff numbers no longer describe the app.
 - Shared Flutter change: Mac/iPhone test apps need the same update; no native code changed.
+
+## #1443 편집하던 내용을 닫기 전에 확인하기 — 2026-12-25
+
+- 내용을 잃을 수 있는 편집 창은 `UnsavedChangesScope`로 감싸고, 창 안의 취소·닫기 버튼은 `closeEditor`를 써요(`lib/core/widgets/unsaved_changes_scope.dart`). 새 입력 항목을 만들면 그 창의 `_input()`에도 넣어야 버리기 확인이 떠요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## High-effort issues #98 / #173 / #174 / #176 / #177 / #188 / #111 — 2026-10-17
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +8,8 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
+import '../../../core/widgets/close_own_route.dart';
+import '../../../core/widgets/unsaved_changes_scope.dart';
 import '../data/timetable_store.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
@@ -865,7 +869,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     });
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -876,7 +880,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     final exam = _selected == LectureMode.exam.name;
     final validTime = _start < _end;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: const ValueKey('occurrence-mode-dialog'),
       title: Text(context.tr(_replaces ? '이번 수업 방식' : '시험 일정')),
       scrollable: true,
@@ -997,6 +1001,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
         ),
       ],
     );
+    return PopScope(canPop: !_busy, child: dialog);
   }
 }
 
@@ -1140,6 +1145,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       ? widget.course!.colorValue
       : selectNewCourseColor(widget.store.activeClasses);
   var _busy = false;
+  late final String _initialInput;
   @override
   void initState() {
     super.initState();
@@ -1155,7 +1161,20 @@ class _ClassEditorState extends State<_ClassEditor> {
         ),
       );
     }
+    _initialInput = _input();
   }
+
+  /// Everything the user can change here, to tell whether closing loses it.
+  String _input() => jsonEncode([
+    _title.text,
+    _professor.text,
+    _note.text,
+    [for (final meeting in _meetings) meeting.toJson()],
+    _mode.name,
+    _color,
+  ]);
+
+  bool _hasChanges() => _input() != _initialInput;
 
   @override
   void dispose() {
@@ -1166,11 +1185,19 @@ class _ClassEditorState extends State<_ClassEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => UnsavedChangesScope(
+    saving: _busy,
+    hasChanges: _hasChanges,
+    child: _content(context),
+  );
+
+  Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
         tooltip: context.tr('닫기'),
-        onPressed: _busy ? null : () => Navigator.pop(context),
+        onPressed: _busy
+            ? null
+            : () => closeEditor(context, hasChanges: _hasChanges()),
         icon: const Icon(Icons.close),
       ),
       title: Text(
@@ -1484,7 +1511,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -1516,7 +1543,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     );
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }

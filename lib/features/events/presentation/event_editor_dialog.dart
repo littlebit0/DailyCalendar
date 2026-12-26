@@ -10,6 +10,8 @@ import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/twelve_hour_material_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../../core/widgets/close_own_route.dart';
+import '../../../core/widgets/unsaved_changes_scope.dart';
 import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
@@ -97,6 +99,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
   late bool _allDay;
+
+  /// Set while the all-day switch hides an end time of midnight, whose stored
+  /// end date is the day after the last day the event covers.
+  var _hidesMidnightEnd = false;
   EventCategory? _category;
   bool _categoryChanged = false;
   late List<int> _reminders;
@@ -120,6 +126,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   String? _validationMessage;
   _ValidationTarget? _validationTarget;
   var _quickAdding = false;
+  late final List<Object?> _initialInput;
 
   bool get _isLms => widget.event?.lms != null;
 
@@ -142,12 +149,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _startDate = DateTime(sourceDate.year, sourceDate.month, sourceDate.day);
     final initialEndDate = widget.initialEndDate ?? widget.initialDate;
     final sourceEnd = event == null
-        ? DateTime(
-            initialEndDate.year,
-            initialEndDate.month,
-            initialEndDate.day,
-            10,
-          )
+        ? initialEndDate
         : event.allDay
         // Calendar-day steps, not 24 hours, so DST days keep their date.
         ? DateTime(event.endAt.year, event.endAt.month, event.endAt.day - 1)
@@ -156,16 +158,15 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     if (_endDate.isBefore(_startDate)) {
       _endDate = _startDate;
     }
-    _startTime = TimeOfDay.fromDateTime(
-      event?.startAt ??
-          DateTime(
-            widget.initialDate.year,
-            widget.initialDate.month,
-            widget.initialDate.day,
-            9,
-          ),
-    );
-    _endTime = TimeOfDay.fromDateTime(sourceEnd);
+    // An all-day event stores no time of day, so turning all-day off starts
+    // from the same hours as a new event.
+    final hasTimes = event != null && !event.allDay;
+    _startTime = hasTimes
+        ? TimeOfDay.fromDateTime(event.startAt)
+        : const TimeOfDay(hour: 9, minute: 0);
+    _endTime = hasTimes
+        ? TimeOfDay.fromDateTime(event.endAt)
+        : const TimeOfDay(hour: 10, minute: 0);
     _allDay = event?.allDay ?? widget.initialAllDay ?? false;
     final usableCategories = _usableCategories;
     _category = event == null
@@ -196,8 +197,38 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _alarmMinutes = event?.alarmMinutesBeforeList ?? const [0];
     _alarmCustomTimes = event?.alarmCustomAtList ?? const [];
     _legacyAlarmMinutes = event?.alarmMinutesBefore ?? 0;
+    _initialInput = _input();
     unawaited(_loadAlarmState());
   }
+
+  /// Everything the user can change here, to tell whether closing loses it.
+  List<Object?> _input() => [
+    _titleController.text,
+    _memoController.text,
+    _locationController.text,
+    _urlController.text,
+    _weatherController.text,
+    _startDate,
+    _endDate,
+    _startTime,
+    _endTime,
+    _allDay,
+    _category?.id,
+    _reminders.join(','),
+    _frequency,
+    _recurrenceInterval,
+    _recurrenceEndMode,
+    _recurrenceUntil,
+    _recurrenceCount,
+    _showDday,
+    _showOvernightOnFollowingDays,
+    _alarmEnabled,
+    _allDayAlarmTime,
+    _alarmMinutes.join(','),
+    _alarmCustomTimes.join(','),
+  ];
+
+  bool _hasChanges() => !listEquals(_input(), _initialInput);
 
   @override
   void dispose() {
@@ -248,7 +279,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ),
     );
 
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
@@ -402,7 +433,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             value: _allDay,
                             onChanged: (value) {
                               _clearValidation();
-                              setState(() => _allDay = value);
+                              setState(() => _setAllDay(value));
                             },
                             title: Text(context.tr('종일')),
                             contentPadding: EdgeInsets.zero,
@@ -789,7 +820,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             ),
             const SizedBox(width: 8),
             OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: _quickAdding
+                  ? null
+                  : () => closeEditor(context, hasChanges: _hasChanges()),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(64, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -817,6 +850,12 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
           ],
         ),
       ],
+    );
+    // Closing while a template saves would look like a cancelled add.
+    return UnsavedChangesScope(
+      saving: _quickAdding,
+      hasChanges: _hasChanges,
+      child: dialog,
     );
   }
 
@@ -979,6 +1018,23 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     );
   }
 
+  void _setAllDay(bool value) {
+    _allDay = value;
+    if (value) {
+      _hidesMidnightEnd =
+          _endTime == const TimeOfDay(hour: 0, minute: 0) &&
+          _endDate.isAfter(_startDate);
+    }
+    if (_hidesMidnightEnd) {
+      _endDate = DateTime(
+        _endDate.year,
+        _endDate.month,
+        _endDate.day + (value ? -1 : 1),
+      );
+    }
+    if (!value) _hidesMidnightEnd = false;
+  }
+
   Future<void> _pickStartDate() async {
     _dismissInput();
     final picked = await showDatePicker(
@@ -1035,7 +1091,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   }
 
   void _dismissInput() {
-    FocusManager.instance.primaryFocus?.unfocus();
+    final focus = FocusManager.instance.primaryFocus;
+    // Unfocusing the dialog's own scope would send Esc to the page below.
+    if (focus is! FocusScopeNode) focus?.unfocus();
   }
 
   bool get _showsQuickAdd =>
@@ -1073,7 +1131,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       '\'{name}\' 일정을 추가했어요.',
       args: {'name': template.title},
     );
-    Navigator.of(context).pop();
+    closeOwnRoute(context);
     messenger?.showSnackBar(SnackBar(content: Text(message)));
   }
 

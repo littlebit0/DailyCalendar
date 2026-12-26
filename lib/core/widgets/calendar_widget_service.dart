@@ -602,7 +602,7 @@ class CalendarWidgetTodoAction {
     return source.copyWith(
       occurrenceId: key,
       startAt: start,
-      endAt: start.add(source.duration),
+      endAt: calendarEventEndForStart(source, start),
     );
   }
 
