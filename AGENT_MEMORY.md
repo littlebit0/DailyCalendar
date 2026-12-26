@@ -851,6 +851,10 @@
 
 - 공통 Dart(전 플랫폼), 형식 변경 없음. 학교 강좌(`universityDataset`)끼리 합칠 때만 `_withPublishedSchedule`이 빈 시간·날짜·기간을 채운다. 직접 만든 수업은 예전처럼 날짜를 잃는 병합을 거절한다.
 - 요일·시각이 서로 다르면 사용자가 고친 것으로 보고 채우지 않는다. 미확인: 실제 Drive와 실기기 두 대.
+## #1506 설정을 저장하는 도중 앱이 꺼져도 바뀐 설정을 동기화에 등록 — 2026-12-25
+
+- 공통 Dart(전 플랫폼). 설정 저장은 `settingsChangeInProgress.v1`(저장 전 값·시각)을 먼저 쓰고 변경 기록까지 끝나면 지운다. 남아 있으면 앱 시작(`main.dart`)과 다음 설정 변경이 `recoverInterruptedSettingsChange`로 등록한다. 기기 안에만 있는 키이고 동기화 형식은 그대로다.
+- 미확인: 실제 기기에서 저장 중 강제 종료.
 
 ## 4.0.0 release — authorized, PUBLISHED / verified exports and Mac test update 2026-10-12
 
