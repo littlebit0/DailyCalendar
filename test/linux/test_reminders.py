@@ -66,6 +66,23 @@ class ReminderTests(unittest.TestCase):
         self.assertEqual(list(self.directory.glob("*.json")), [])
         self.assertTrue((self.directory / "3.invalid").exists())
 
+    def test_batch_answers_each_request_and_one_bad_one_changes_nothing_else(self):
+        self.write(identifier=1)
+        good = dict(id=2, title="Meeting", body="Details", scheduledAt=200, repeatsDaily=False)
+        answers = []
+        reminders.batch(self.directory, [
+            json.dumps({"schedule": good}),
+            "not json",
+            json.dumps([]),
+            json.dumps({"schedule": dict(good, id=3, title=None)}),
+            json.dumps({"cancel": "../4"}),
+            json.dumps({"schedule": dict(good, id=5)}),
+            json.dumps({"cancel": 5}),
+        ], answers.append)
+        self.assertEqual(answers, ["ok", "error", "error", "error", "error", "ok", "ok"])
+        self.assertEqual(sorted(path.name for path in self.directory.glob("*.json")), ["1.json", "2.json"])
+        self.assertEqual(json.loads((self.directory / "2.json").read_text()), good)
+
     def test_corrupt_record_preserved_without_blocking_others(self):
         (self.directory / "1.json").write_text("broken")
         self.write(identifier=2)

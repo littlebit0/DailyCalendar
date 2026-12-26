@@ -260,6 +260,36 @@ def _read_line(connection):
     return bytes(line)
 
 
+def schedule(directory, record):
+    validate(record)
+    with locked(directory):
+        save(directory / f'{record["id"]}.json', record)
+
+
+def cancel(directory, identifier):
+    with locked(directory):
+        (directory / f"{identifier}.json").unlink(missing_ok=True)
+
+
+def batch(directory, lines, answer):
+    """Carries out one JSON request per line and answers each before the next.
+
+    A request is {"schedule": record} or {"cancel": id}. One that is invalid or
+    fails is answered with "error" and leaves every other reminder alone.
+    """
+    for line in lines:
+        try:
+            request = json.loads(line)
+            if "schedule" in request:
+                schedule(directory, request["schedule"])
+            else:
+                cancel(directory, int(request["cancel"]))
+        except Exception:
+            answer("error")
+        else:
+            answer("ok")
+
+
 def main():
     if os.geteuid() == 0:
         raise RuntimeError("Daily notifications require a desktop user session")
@@ -271,14 +301,11 @@ def main():
         subprocess.run(["systemctl", "--user", "enable", "--now",
                         "dailycalendar-reminders.timer"], check=True, timeout=15)
     elif command == "schedule":
-        record = json.load(sys.stdin)
-        validate(record)
-        with locked(directory):
-            save(directory / f'{record["id"]}.json', record)
+        schedule(directory, json.load(sys.stdin))
     elif command == "cancel":
-        identifier = int(sys.argv[2])
-        with locked(directory):
-            (directory / f"{identifier}.json").unlink(missing_ok=True)
+        cancel(directory, int(sys.argv[2]))
+    elif command == "batch":
+        batch(directory, sys.stdin, lambda text: print(text, flush=True))
     elif command == "cancel-all":
         with locked(directory):
             for path in directory.glob("*.json"):
