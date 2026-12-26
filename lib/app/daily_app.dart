@@ -97,7 +97,6 @@ class DailyApp extends ConsumerWidget {
           AppThemeMode.dark => ThemeMode.dark,
         },
         builder: (context, child) {
-          updateMacMenuLanguage(Localizations.localeOf(context));
           Widget content = InterruptedRemovalGate(
             child: child ?? const SizedBox.shrink(),
           );
@@ -130,7 +129,9 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
-                child: _DeviceCleanupRetry(child: content),
+                child: _DeviceCleanupRetry(
+                  child: MacMenuLanguage(child: content),
+                ),
               ),
             ),
           );
