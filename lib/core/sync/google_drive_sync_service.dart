@@ -1410,11 +1410,18 @@ class GoogleDriveSyncService implements SyncService {
       final startToken = await _getDriveStartPageToken(authHeaders);
       await _restore(authHeaders);
       _validateSyncSession?.call();
+      // Unmarked, the next check reads the unmerged document again. An account
+      // with a rejected cursor may be marked already, so the mark goes first:
+      // the new cursor no longer lists that document.
+      if (_remoteMergeSkipped) {
+        await _settingsRepository.unmarkDriveDocumentsBootstrapped(
+          accountEmail,
+        );
+      }
       await _settingsRepository.saveDriveChangePageToken(
         accountEmail: accountEmail,
         pageToken: startToken,
       );
-      // Left unmarked, the next check reads the unmerged document again.
       if (!_remoteMergeSkipped) {
         await _settingsRepository.markDriveDocumentsBootstrapped(accountEmail);
       }
