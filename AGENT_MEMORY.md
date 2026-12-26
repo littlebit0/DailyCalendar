@@ -1060,6 +1060,11 @@
 - Evidence work/academic-symbols-20261011/{tests.log,analyze.log,profile-light.png,profile-dark.png,mac-build.log,verification-receipt.json,install-receipt.json}. Follow-up only genuine Jungseok original acquisition; broader university-expansion completion NOT claimed.
 - Judgment boundary recorded in global ~/.codex/AGENTS.md and repository AGENTS.md, with requested memory note extensions/ad_hoc/notes/2026-10-11-explicit-design-no-substitution.md. Ask before materially changing specified targets/criteria, wait for answer for dependent changes; explicit delegation applies only to that question's scope.
 
+## #1519 Windows와 Linux 창의 최소 크기 — 2026-12-25
+
+- 최소 크기는 640x480이다(`windows/runner/main.cpp`, `linux/runner/my_application.cc`). 달력 도구 모음에 버튼을 더하면 이 폭에 들어가는지 `test/widget_test.dart`의 #1519 테스트로 확인한다.
+- 남은 확인: 실제 Windows 배율 100%, 150%, 200%와 Linux에서 창을 가장 작게 줄였을 때.
+
 ## Prior regional UI installation — superseded by symbol/map correction above
 
 - Latest request supersedes literal offshore distance: maximize complete map in available bounds without map scroll. Mainland and Jeju/western island outlines retained; Ulleungdo/Dokdo translated closer to mainland to compress ocean distance only. Their native relative shape scale retained; no labels/insets/enlargement/leader lines. Compact buttons remain geographical anchors. List scroll and fixed search retained.
