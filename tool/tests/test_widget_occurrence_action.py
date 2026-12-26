@@ -33,13 +33,16 @@ let rows: [[String: Any]] = [(first, 1_792_026_000_000), (second, 1_792_112_400_
   ["id": $0.0, "eventId": "series", "completed": false, "allDay": false, "startAt": $0.1]
 }
 let url = testDirectory.appendingPathComponent(snapshotFileName)
-try JSONSerialization.data(withJSONObject: ["todayEvents": rows, "scheduleEvents": rows]).write(to: url)
+try JSONSerialization.data(withJSONObject: ["todayEvents": rows, "scheduleEvents": rows,
+  "nextMonth": ["month": "2026-11", "monthDays": [["date": "2026-10-15", "events": rows]]]]).write(to: url)
 try DailyWidgetTodoActionStore.append(eventId: "series", completed: true, occurrenceId: first)
 let snapshot = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
 let events = snapshot["todayEvents"] as! [[String: Any]]
 // The completed occurrence moves below the open one (#1270).
 assert(events[0]["id"] as? String == second && events[0]["completed"] as? Bool == false)
 assert(events[1]["id"] as? String == first && events[1]["completed"] as? Bool == true)
+let nextDays = (snapshot["nextMonth"] as! [String: Any])["monthDays"] as! [[String: Any]]
+assert((nextDays[0]["events"] as! [[String: Any]]).map { $0["completed"] as! Bool } == [true, false])
 let actions = try JSONSerialization.jsonObject(with: Data(contentsOf: testDirectory.appendingPathComponent(todoActionsFileName))) as! [[String: Any]]
 assert(actions[0]["eventId"] as? String == "series")
 assert(actions[0]["occurrenceId"] as? String == first)

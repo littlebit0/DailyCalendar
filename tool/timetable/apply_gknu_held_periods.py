@@ -15,6 +15,10 @@ and courses without a printed weekday/period are left alone. Idempotent.
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 PATHS = sorted(Path('assets/timetable').glob('gknu-*-2026-2.json'))
 WEEKDAYS = '월화수목금토'
@@ -72,7 +76,7 @@ def main():
     for path, data in datasets.items():
         n = apply(data, dates)
         if n:
-            path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+            write_asset(path, data)
         print(path, 'scheduled', n)
 
 

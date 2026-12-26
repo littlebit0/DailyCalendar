@@ -60,9 +60,24 @@ export PUB_CACHE="${PUB_CACHE:-$project_root/development/pub-cache}"
 export PATH="$(dirname "$flutter_bin"):$PATH"
 
 build_path="$project_root/build"
-tmp_build_path="${DAILY_FLUTTER_BUILD_DIR:-/tmp/daily-flutter-build}"
+# One folder per checkout: with a shared one, a build of one branch replaces the
+# result of another.
+shared_build_path="/tmp/daily-flutter-build"
+own_build_path="$shared_build_path-$(printf '%s' "$project_root" | cksum | cut -d ' ' -f 1)"
+tmp_build_path="${DAILY_FLUTTER_BUILD_DIR:-$own_build_path}"
+
+# Drops links that earlier versions made to the shared folder, and links whose
+# folder is gone because /tmp was emptied. A real build folder is never touched.
+if [[ -L "$build_path" ]] &&
+   [[ ! -e "$build_path" || "$(readlink "$build_path")" == "$shared_build_path" ]]; then
+  rm "$build_path"
+fi
 
 if [[ ! -e "$build_path" ]]; then
+  if [[ "$tmp_build_path" == "$own_build_path" ]]; then
+    # `flutter clean` removes only the link, so the old results are still here.
+    rm -rf "$own_build_path"
+  fi
   mkdir -p "$tmp_build_path"
   ln -s "$tmp_build_path" "$build_path"
 fi

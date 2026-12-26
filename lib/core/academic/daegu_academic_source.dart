@@ -128,11 +128,7 @@ class DaeguAcademicSource implements AcademicSource {
         final y = start == null
             ? academicYear + (m <= 2 ? 1 : 0)
             : academicRangeEndYear(start, m);
-        final result = DateTime(y, m, d);
-        if (result.year != y || result.month != m || result.day != d) {
-          throw const FormatException('Invalid Daegu date');
-        }
-        return result;
+        return academicDate(y, m, d);
       }
 
       final start = date(range.first);

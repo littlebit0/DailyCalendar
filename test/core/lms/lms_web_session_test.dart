@@ -1,15 +1,23 @@
+// ignore_for_file: depend_on_referenced_packages
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:daily/core/lms/lms_models.dart';
 import 'package:daily/core/lms/lms_web_session.dart';
 import 'package:daily/core/lms/lms_credentials_store.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart'
     show
         InAppWebViewController,
         InAppWebViewPlatform,
+        Cookie,
+        PlatformCookieManager,
+        PlatformCookieManagerCreationParams,
         PlatformHeadlessInAppWebView,
+        PlatformInAppWebViewController,
         PlatformHeadlessInAppWebViewCreationParams,
         WebResourceRequest,
         WebResourceError,
@@ -86,6 +94,7 @@ void main() {
                 ? ['entry']
                 : ['entry', 'submitted'],
           );
+          expect(session.automaticLoginSubmitted, scenario != 'blocked');
           expect(
             session.isAuthenticated,
             scenario == 'mobile' || scenario == 'desktop',
@@ -113,6 +122,102 @@ void main() {
   }
 
   test(
+    'automatic login knows whether the password may have been sent when the '
+    'school page stops answering (#1381)',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      _mockCookieBridge([]);
+      final oldPlatform = InAppWebViewPlatform.instance;
+      final platform = _HeadlessPlatform();
+      InAppWebViewPlatform.instance = platform;
+      final session = LmsWebSession(
+        ownerId: 'student@example.com',
+        schoolId: 'smu',
+      );
+      final async = FakeAsync();
+
+      /// Runs one login to its end on a page set up by [configure].
+      Future<_AuthenticatedWebController> attempt(
+        void Function(_AuthenticatedWebController web) configure,
+      ) async {
+        platform.configure = (view) =>
+            configure(view.controller..automaticScenario = 'mobile');
+        Object? error;
+        var ended = false;
+        async.run((_) {
+          session
+              .loginAutomatically(
+                const LmsLocalCredentials('fixture-id', 'fixture-password'),
+              )
+              .then<void>((_) {}, onError: (Object e) => error = e)
+              .whenComplete(() => ended = true);
+        });
+        for (var second = 0; second < 60 && !ended; second++) {
+          async.elapse(const Duration(seconds: 1));
+          // Earlier work of this session ends outside the fake clock.
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(ended, isTrue);
+        expect(
+          error,
+          isA<LmsWebSessionException>().having(
+            (e) => e.code,
+            'code',
+            LmsWebSessionError.network,
+          ),
+        );
+        expect(session.lastAutomaticLoginFailure, LmsLoginFailure.timedOut);
+        return platform.views.last.controller;
+      }
+
+      try {
+        // The entry page never loads: nothing was sent.
+        var web = await attempt((web) => web.loginPageLoads = false);
+        expect(web.loginLoads, 1);
+        expect(web.automaticStages, isEmpty);
+        expect(session.automaticLoginSubmitted, isFalse);
+
+        // The submitting script never answers: it may have been sent.
+        web = await attempt((web) => web.hangsAtStage = 'entry');
+        expect(web.automaticStages, ['entry']);
+        expect(session.automaticLoginSubmitted, isTrue);
+
+        // It was sent, and the page after it never answers.
+        web = await attempt((web) => web.hangsAtStage = 'submitted');
+        expect(web.automaticStages, ['entry', 'submitted']);
+        expect(session.automaticLoginSubmitted, isTrue);
+
+        // The next attempt starts over.
+        web = await attempt((web) => web.loginPageLoads = false);
+        expect(web.automaticStages, isEmpty);
+        expect(session.automaticLoginSubmitted, isFalse);
+      } finally {
+        await session.retire();
+        session.dispose();
+        // The next activation waits for the last one, which ended on the fake
+        // clock. Wait for it here, or every later test would hang.
+        final next = LmsWebSession(
+          ownerId: 'student@example.com',
+          schoolId: 'smu',
+        );
+        var activated = false;
+        final login = next.beginLogin().whenComplete(() => activated = true);
+        for (var turn = 0; turn < 100 && !activated; turn++) {
+          async.flushMicrotasks();
+          await Future<void>.delayed(Duration.zero);
+        }
+        await login;
+        await next.retire();
+        next.dispose();
+        if (oldPlatform != null) InAppWebViewPlatform.instance = oldPlatform;
+        _clearMockCookieBridge();
+      }
+    },
+    // WebView2 is looked up through a native channel there.
+    skip: Platform.isWindows,
+  );
+
+  test(
     'mobile course read confirms current user without a desktop edit link',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
@@ -129,10 +234,12 @@ void main() {
         session.attachLoginController(web);
         await session.verifyAuthentication();
         await session.finishLogin(authenticated: true);
+        LmsHtmlPage.parses = 0;
         final result = await session.fetchHtml(
           base.resolve('/course/view.php?id=10'),
         );
         expect(result.html, contains('mobile course'));
+        expect(LmsHtmlPage.parses, 1);
         expect(session.principalId, '123');
         web.verification = '456';
         await expectLater(
@@ -146,6 +253,36 @@ void main() {
           ),
         );
         expect(session.isAuthenticated, isFalse);
+      } finally {
+        await session.retire();
+        session.dispose();
+        _clearMockCookieBridge();
+      }
+    },
+    skip: !Platform.isMacOS && !Platform.isIOS,
+  );
+
+  test(
+    'a broken link on the first page does not stop the login check (#1380)',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      _mockCookieBridge([]);
+      final session = LmsWebSession(
+        ownerId: 'student@example.com',
+        schoolId: 'smu',
+      );
+      final web = _AuthenticatedWebController()
+        ..verification = {
+          'principal': '123',
+          'url': base.toString(),
+          'identityVerified': true,
+          'dashboard':
+              '<html><body><a href="http://zoom.us:abc/j/1">회의</a></body></html>',
+        };
+      try {
+        await session.beginLogin();
+        session.attachLoginController(web);
+        expect(await session.verifyAuthentication(), '123');
       } finally {
         await session.retire();
         session.dispose();
@@ -183,7 +320,13 @@ void main() {
         expect(platform.views.single.controller.fetches, 0);
         await session.fetchHtml(base);
         expect(platform.views.single.controller.fetches, 1);
-        await session.fetchHtml(base.resolve('/mod/quiz/view.php?id=9001'));
+        LmsHtmlPage.parses = 0;
+        final quiz = await session.fetchHtml(
+          base.resolve('/mod/quiz/view.php?id=9001'),
+        );
+        // The parsers read the document the identity checks already parsed.
+        expect(quiz.document.querySelector('#region-main'), isNotNull);
+        expect(LmsHtmlPage.parses, 1);
         await session.fetchHtml(base.resolve('/mod/quiz/view.php?id=9001'));
         expect(platform.views.single.controller.fetches, 3);
         await session.close();
@@ -1468,6 +1611,11 @@ class _HeadlessPlatform extends InAppWebViewPlatform {
   void Function(_HeadlessView)? configure;
 
   @override
+  PlatformCookieManager createPlatformCookieManager(
+    PlatformCookieManagerCreationParams params,
+  ) => _NoCookies(params);
+
+  @override
   PlatformHeadlessInAppWebView createPlatformHeadlessInAppWebView(
     PlatformHeadlessInAppWebViewCreationParams params,
   ) {
@@ -1476,6 +1624,17 @@ class _HeadlessPlatform extends InAppWebViewPlatform {
     configure?.call(view);
     return view;
   }
+}
+
+class _NoCookies extends PlatformCookieManager {
+  _NoCookies(super.params) : super.implementation();
+
+  @override
+  Future<List<Cookie>> getCookies({
+    required WebUri url,
+    PlatformInAppWebViewController? iosBelow11WebViewController,
+    PlatformInAppWebViewController? webViewController,
+  }) async => [];
 }
 
 class _HeadlessView extends PlatformHeadlessInAppWebView {
@@ -1529,6 +1688,8 @@ class _AuthenticatedWebController implements InAppWebViewController {
   int loginLoads = 0;
   String? automaticScenario;
   final automaticStages = <String>[];
+  bool loginPageLoads = true;
+  String? hangsAtStage;
   void Function()? onLoadFinished;
   WebUri? currentUrl = WebUri('https://ecampus.smu.ac.kr/');
   Completer<WebUri?>? urlGate;
@@ -1556,6 +1717,7 @@ class _AuthenticatedWebController implements InAppWebViewController {
     if (automaticScenario != null &&
         urlRequest.url?.uriValue.path == '/login.php') {
       loginLoads++;
+      if (!loginPageLoads) return;
     } else {
       expect(urlRequest.url.toString(), 'https://ecampus.smu.ac.kr/');
       rootLoads++;
@@ -1574,6 +1736,9 @@ class _AuthenticatedWebController implements InAppWebViewController {
       expect(arguments['password'], 'fixture-password');
       final stage = arguments['stage'] as String;
       automaticStages.add(stage);
+      if (stage == hangsAtStage) {
+        return Completer<CallAsyncJavaScriptResult?>().future;
+      }
       return CallAsyncJavaScriptResult(
         value: {
           'state': automaticScenario == 'blocked'

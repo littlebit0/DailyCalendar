@@ -34,9 +34,7 @@ class GnuAcademicSource implements AcademicSource {
           },
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-      throw const FormatException('GNU calendar unavailable');
-    }
+    checkAcademicResponse(response);
     return parse(utf8.decode(response.bodyBytes), year);
   }
 
@@ -72,13 +70,7 @@ class GnuAcademicSource implements AcademicSource {
       }
       DateTime date(String raw) {
         final parts = raw.split('/').map(int.parse).toList();
-        final result = DateTime(parts[0], parts[1], parts[2]);
-        if (result.year != parts[0] ||
-            result.month != parts[1] ||
-            result.day != parts[2]) {
-          throw const FormatException('Invalid GNU date');
-        }
-        return result;
+        return academicDate(parts[0], parts[1], parts[2]);
       }
 
       final start = date(match[2]!);
@@ -114,7 +106,8 @@ class GnuAcademicSource implements AcademicSource {
     if (events.isEmpty) {
       throw const FormatException('No GNU undergraduate calendar');
     }
-    return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
+    return withoutRepeatedRows(events.values)
+      ..sort((a, b) => a.start.compareTo(b.start));
   }
 
   @override

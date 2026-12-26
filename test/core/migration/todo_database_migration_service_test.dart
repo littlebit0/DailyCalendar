@@ -678,6 +678,31 @@ void main() {
     },
   );
 
+  test('migration keeps a local edit made after the remote deletion', () async {
+    final local = _event(id: 'edited-later', syncStatus: 'synced');
+    await _createSchemaSixDatabase(databaseFile, [local]);
+    final service = TodoDatabaseMigrationService(
+      databaseFile: () async => databaseFile,
+      hasLinkedGoogleAccount: () => true,
+      loadRemoteEvents: () async => [],
+      remoteDeletionRecords: () => [
+        EventDeletion(
+          id: local.id,
+          deletedAt: local.updatedAt.subtract(const Duration(days: 1)),
+          pending: false,
+        ),
+      ],
+      backupMigratedEvents: () async {},
+    );
+    addTearDown(service.dispose);
+    expect((await service.migrateIfNeeded()).migrated, isTrue);
+    final raw = sqlite3.open(databaseFile.path);
+    addTearDown(raw.close);
+    final row = raw.select('SELECT id, sync_status FROM event_records').single;
+    expect(row['id'], local.id);
+    expect(row['sync_status'], 'pending');
+  });
+
   test(
     'migration uses the normal deterministic rule for equal timestamps',
     () async {

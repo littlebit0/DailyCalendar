@@ -10,6 +10,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 CAMPUS = {'1': 'seongseo', '2': 'daemyeong', '8': 'other'}
@@ -100,12 +104,12 @@ if __name__ == '__main__':
     args = parser.parse_args()
     source = json.loads(args.input.read_text(encoding='utf-8'))
     courses, practicum = convert(source['records'])
-    args.output.write_text(json.dumps({
+    write_asset(args.output, {
         'schemaVersion': 1, 'academicYear': 2026, 'semester': '2',
         'universityId': 'kmu', 'sourceUrl': source['sourceUrl'],
         'researchOnly': True, 'productionReady': False, 'completionClaim': False,
         'courses': courses, 'confirmedWithoutOperatingPeriod': practicum,
         'remaining': ['active-status semantic and current closure audit',
                       'general semester and actual operating dates'],
-    }, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    })
     print('Prepared current KMU courses', len(courses), 'confirmed without operating period', len(practicum))

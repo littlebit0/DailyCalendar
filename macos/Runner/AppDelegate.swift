@@ -14,6 +14,11 @@ class AppDelegate: FlutterAppDelegate {
     }
   }
 
+  /// "Settings…" (⌘,) in the menu bar.
+  @IBAction func openDailySettings(_ sender: Any?) {
+    DailyMacMenu.openSettings()
+  }
+
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
     return true
   }

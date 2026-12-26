@@ -4,16 +4,20 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export DEBIAN_FRONTEND=noninteractive
 export LC_ALL=C
 
-exec 9</run/dailycalendar/runtime.lock
-if ! flock --exclusive --nonblock 9; then
-  printf '%s\n' 'Daily is running; keeping the installed version.'
-  exit 0
-fi
-# Also protect users who started the executable without the launcher.
-if pgrep -x daily >/dev/null; then
-  printf '%s\n' 'Daily is running; keeping the installed version.'
-  exit 0
-fi
+# Takes the lock that the launcher holds while Daily runs, or ends this run.
+lock_unless_running() {
+  exec 9</run/dailycalendar/runtime.lock
+  # Also protect users who started the executable without the launcher.
+  if ! flock --exclusive --nonblock 9 || pgrep -x daily >/dev/null; then
+    printf '%s\n' 'Daily is running; keeping the installed version.'
+    exit 0
+  fi
+}
+
+lock_unless_running
+# Release it at once: nothing below changes an installed file until the lock is
+# taken again, and Daily must be able to start during a slow download.
+exec 9<&-
 if apt-mark showhold | grep -qx dailycalendar; then
   printf '%s\n' 'Daily is held; automatic update skipped.'
   exit 0
@@ -26,6 +30,18 @@ apt-get -o Dir::Etc::sourcelist=sources.list.d/dailycalendar.sources \
   -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 \
   -o APT::Update::Error-Mode=any -o Acquire::Retries=2 \
   -o Acquire::https::Timeout=30 update
-apt-get -o DPkg::Lock::Timeout=120 --yes --only-upgrade --no-remove \
-  -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
-  install dailycalendar
+
+# $1: seconds to wait for another package manager; the rest are options.
+upgrade() {
+  wait=$1
+  shift
+  apt-get -o DPkg::Lock::Timeout="$wait" --yes --only-upgrade --no-remove \
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+    "$@" install dailycalendar
+}
+upgrade 120 --download-only
+
+# Daily may have started during the download; the next run installs then. Wait
+# only briefly for another package manager, because Daily cannot start now.
+lock_unless_running
+upgrade 10 --no-download
