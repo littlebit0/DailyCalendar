@@ -56,11 +56,7 @@ class YonseiAcademicSource implements AcademicSource {
       r'^(\d{2})-(\d{2})\s*\((Mon|Tue|Wed|Thu|Fri|Sat|Sun)\)(?:\s*~\s*(?:(\d{2})-)?(\d{2})\s*\((Mon|Tue|Wed|Thu|Fri|Sat|Sun)\))?$',
     );
     DateTime date(int y, int m, int day) {
-      final value = DateTime(y, m, day);
-      if (value.year != y || value.month != m || value.day != day) {
-        throw const FormatException('Invalid Yonsei date');
-      }
-      return value;
+      return academicDate(y, m, day);
     }
 
     for (final section in document.querySelectorAll(

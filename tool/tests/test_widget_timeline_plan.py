@@ -42,6 +42,11 @@ class WidgetTimelinePlanTest(unittest.TestCase):
         self.assertIn("dailyWidgetTimelinePlan(now: .now)", provider)
         self.assertIn("policy: .after(plan.reload)", provider)
 
+    def test_lock_screen_shows_open_events(self):
+        view = between("struct DailyLockScreenTodayView: View {", "struct DailyTodayWidgetRootView: View {")
+        self.assertIn("let next = openEvents.first {", view)
+        self.assertIn('Text("\\(openEvents.count)")', view)
+
     @unittest.skipUnless(shutil.which("swiftc"), "Swift compiler required")
     def test_timeline_entries(self):
         with tempfile.TemporaryDirectory() as tmp:

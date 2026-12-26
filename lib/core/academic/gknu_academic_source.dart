@@ -63,11 +63,7 @@ class GknuAcademicSource implements AcademicSource {
         throw const FormatException('Invalid GKNU date');
       }
       final p = value.split('-').map(int.parse).toList();
-      final result = DateTime(p[0], p[1], p[2]);
-      if (result.year != p[0] || result.month != p[1] || result.day != p[2]) {
-        throw const FormatException('Invalid GKNU date');
-      }
-      return result;
+      return academicDate(p[0], p[1], p[2]);
     }
 
     final events = <String, AcademicEvent>{};

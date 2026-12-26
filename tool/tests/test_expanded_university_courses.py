@@ -60,14 +60,20 @@ class ExpandedUniversityCoursesTest(unittest.TestCase):
         self.assertEqual(courses[0]['credits'], 0.5)
         self.assertEqual(courses[0]['period']['endDate'], '2026-10-26')
         self.assertIn('소속 학생만 수강', courses[0]['departmentRemarks']['국어국문학과'])
-        self.assertEqual(len(cau.parse_rows([row, dict(other, clsefg='폐강')], 2026, '2')), 1)
+        # A closed course stays, with the mark in its remarks (2026-11-23).
+        opened, closed = cau.parse_rows([row, dict(other, clsefg='폐강')], 2026, '2')
+        self.assertNotIn('폐강', opened['departmentRemarks']['국어국문학과'])
+        self.assertIn('폐강', closed['departmentRemarks']['영어영문학과'])
+        self.assertEqual(closed['schedules'], opened['schedules'])
+        with self.assertRaises(ValueError):
+            cau.parse_rows([dict(row, clsefg='보류')], 2026, '2')
         with self.assertRaises(ValueError):
             cau.parse_rows([dict(row, flx='Term5')], 2026, '2')
 
     def test_cau_empty_or_joined_period_tokens_are_not_read_as_period_a(self):
         cau = load('cau')
         for text in ('월1,2, / 강의실', '월AB / 강의실', '월,1 / 강의실'):
-            self.assertEqual(cau.meetings(text, '1'), ([], 'unparsed'), text)
+            self.assertEqual(cau.meetings(text, '1'), ([], 'unrecognized'), text)
         lettered, status = cau.meetings('월A,B / 강의실', '1')
         self.assertEqual(status, 'scheduled')
         self.assertEqual([(m['startMinute'], m['endMinute']) for m in lettered], [(540, 720)])
@@ -87,6 +93,11 @@ class ExpandedUniversityCoursesTest(unittest.TestCase):
             snu.parse_page(body, 2025, 2)
         with self.assertRaises(ValueError):
             snu.parse_page(body.replace('월(11:00~12:15)', '월(11:00~10:15)'), 2026, 2)
+        # The app refuses a whole university for a status it does not know.
+        _, courses = snu.parse_page(body.replace('월(11:00~12:15)', '월(11시)'), 2026, 2)
+        self.assertEqual(courses[0]['scheduleStatus'], 'unrecognized')
+        self.assertEqual(courses[0]['schedules'], [])
+        self.assertIn('월(11시)', courses[0]['sourceSchedule'])
 
     def test_ajou_official_periods_and_unpublished_room(self):
         ajou = load('ajou')
@@ -99,10 +110,35 @@ class ExpandedUniversityCoursesTest(unittest.TestCase):
         self.assertEqual(rows[0]['startMinute'], 990)
         self.assertEqual(rows[-1]['classroom'], '')
         self.assertEqual(ajou.meetings('화16:30~18:00')[0][0]['endMinute'], 1080)
-        self.assertEqual(ajou.meetings('금I(율256)'), ([], 'unparsed'))
+        self.assertEqual(ajou.meetings('금I(율256)'), ([], 'unrecognized'))
         self.assertEqual(ajou.meetings(''), ([], 'unscheduled'))
         with self.assertRaises(ValueError):
             ajou.meetings('화16:30~16:10')
+
+    def test_ajou_rows_of_one_class_are_merged_by_department(self):
+        spec = importlib.util.spec_from_file_location(
+            'merge_ajou', ROOT / 'tool' / 'timetable' / 'merge_ajou_shared_rows.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        def row(source_id, department, professor='가', section='1', credits=3.0):
+            return {'sourceId': source_id, 'courseCode': 'A', 'section': section, 'courseName': '과목',
+                    'professor': professor, 'credits': credits, 'sourceSchedule': '월A', 'sourceClassroom': '',
+                    'scheduleStatus': 'scheduled', 'schedules': [{'weekday': 1}], 'departments': [department],
+                    'departmentCredits': {} if credits is None else {department: credits},
+                    'departmentClassifications': {department: f'{department} 분류'},
+                    'departmentRemarks': {department: ''}}
+        rows = [row('1', '갑'), row('2', '을', credits=None), row('3', '갑', professor='나'),
+                row('4', '병', section='2'), row('5', '갑')]
+        merged = module.merge_shared_rows(rows)
+        self.assertEqual([c['sourceId'] for c in merged], ['1', '3', '4', '5'])
+        self.assertEqual(merged[0]['sourceIdAliases'], ['2'])
+        self.assertEqual(merged[0]['departments'], ['갑', '을'])
+        self.assertEqual(merged[0]['departmentCredits'], {'갑': 3.0})
+        self.assertIsNone(merged[0]['credits'])
+        self.assertEqual(merged[0]['departmentClassifications'], {'갑': '갑 분류', '을': '을 분류'})
+        self.assertEqual(module.merge_shared_rows(merged), merged)
+        self.assertEqual(rows[0], row('1', '갑'))
 
     def test_ajou_teacher_groups_and_missing_credits_are_preserved(self):
         ajou = load('ajou')

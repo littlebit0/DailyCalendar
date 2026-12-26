@@ -24,6 +24,10 @@ import json
 import re
 import sys
 import unicodedata
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 
 def extract(src, out):
@@ -490,8 +494,8 @@ def apply(rows_path, WT, edition='2026-08', base_rows=None):
     assert len(ids) == len(set(ids))
     ds['courses'].extend(added)
     org['courseOwners'].extend(owners)
-    json.dump(ds, open(DS, 'w', encoding='utf-8'), ensure_ascii=False, indent=2); open(DS, 'a', encoding='utf-8').write('\n')
-    json.dump(org, open(ORG, 'w', encoding='utf-8'), ensure_ascii=False, indent=2); open(ORG, 'a', encoding='utf-8').write('\n')
+    write_asset(DS, ds)
+    write_asset(ORG, org)
     print(json.dumps({'changed': changed, 'missing': missing, 'fullwidth': fullwidth}, ensure_ascii=False))
     for k, v in sorted(stats.items(), key=str): print(v, k)
     print('added', len(added), 'changed', len(changed), 'missing', len(missing), 'owners', len(owners), 'total', len(ds['courses']))

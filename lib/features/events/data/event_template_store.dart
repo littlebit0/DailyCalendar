@@ -182,6 +182,20 @@ class EventTemplateStore extends ChangeNotifier {
     };
   });
 
+  /// Points every template of [from] at [to], which took over its events.
+  Future<void> moveCategory(String from, String to) => _change((current) {
+    final moved = [
+      for (final template in materialize(current))
+        if (template.categoryId == from) template.copyWith(categoryId: to),
+    ];
+    return {
+      for (final template in moved) ...{
+        templateKey(template.id): template.toJson(),
+        fullTemplateKey(template.id): template.toJson(),
+      },
+    };
+  });
+
   Future<void> reorder(List<String> ids) => _change((_) => {orderKey: ids});
 
   Future<void> _change(

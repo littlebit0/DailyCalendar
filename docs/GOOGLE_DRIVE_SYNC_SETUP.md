@@ -107,7 +107,7 @@ correctly until OAuth clients and scopes are configured.
 
 ```powershell
 $env:GOOGLE_DESKTOP_CLIENT_ID = "<desktop-client-id>"
-.\tool\flutter.ps1 run -d windows
+.\tool\flutter.ps1 run --device-id windows
 
 .\tool\flutter.ps1 build windows --release --dart-define=GOOGLE_DESKTOP_CLIENT_ID="<desktop-client-id>"
 # $env:GOOGLE_DESKTOP_CLIENT_SECRET = "<desktop-client-secret>"

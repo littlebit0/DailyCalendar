@@ -22,9 +22,7 @@ class YuAcademicSource implements AcademicSource {
       final response = await _client
           .get(website.replace(queryParameters: {'srYear': '$selected'}))
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('YU calendar unavailable');
-      }
+      checkAcademicResponse(response);
       for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
@@ -61,11 +59,7 @@ class YuAcademicSource implements AcademicSource {
         throw const FormatException('Invalid YU date');
       }
       final p = value.split('-').map(int.parse).toList();
-      final result = DateTime(p[0], p[1], p[2]);
-      if (result.year != p[0] || result.month != p[1] || result.day != p[2]) {
-        throw const FormatException('Invalid YU date');
-      }
-      return result;
+      return academicDate(p[0], p[1], p[2]);
     }
 
     final events = <String, AcademicEvent>{};

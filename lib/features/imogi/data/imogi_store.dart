@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/settings/preference_restore.dart';
 import '../../../core/sync/sync_version.dart';
 import '../../timetable/data/timetable_sync_document.dart';
 import '../domain/imogi_item.dart';
@@ -261,16 +262,22 @@ class ImogiStore extends ChangeNotifier {
     required bool pending,
     required String device,
   }) async {
-    final saved = await _preferences.setString(
-      storageKey,
-      jsonEncode({
-        'version': 1,
-        'document': document.toJson(),
-        'pending': pending,
-        'deviceId': device,
-      }),
-    );
-    if (!saved) throw StateError('Imogi save failed');
+    final previous = _preferences.get(storageKey);
+    try {
+      final saved = await _preferences.setString(
+        storageKey,
+        jsonEncode({
+          'version': 1,
+          'document': document.toJson(),
+          'pending': pending,
+          'deviceId': device,
+        }),
+      );
+      if (!saved) throw StateError('Imogi save failed');
+    } catch (_) {
+      await restorePreference(_preferences, storageKey, previous);
+      rethrow;
+    }
     _document = document;
     _items = document.materialize();
     _pendingSync = pending;
@@ -324,8 +331,14 @@ class ImogiStore extends ChangeNotifier {
   Future<void> clearLocal() {
     invalidate();
     return _enqueue((_) async {
-      if (!await _preferences.remove(storageKey)) {
-        throw StateError('Could not clear imogi cache');
+      final previous = _preferences.get(storageKey);
+      try {
+        if (!await _preferences.remove(storageKey)) {
+          throw StateError('Could not clear imogi cache');
+        }
+      } catch (_) {
+        await restorePreference(_preferences, storageKey, previous);
+        rethrow;
       }
       _document = ImogiSyncDocument();
       _items = const [];

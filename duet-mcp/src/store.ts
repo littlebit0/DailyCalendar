@@ -2,13 +2,22 @@ import { Firestore } from '@google-cloud/firestore';
 
 export type Collection = 'clients' | 'pending' | 'codes' | 'tokens' | 'google';
 
+export interface Write {
+  key: string;
+  value: unknown;
+  expiresAtMs?: number;
+}
+
 /** 만료 시각(ms)이 지난 항목은 읽히지 않는다. */
 export interface Store {
   get<T>(c: Collection, key: string): Promise<T | undefined>;
   set(c: Collection, key: string, value: unknown, expiresAtMs?: number): Promise<void>;
   delete(c: Collection, key: string): Promise<void>;
-  /** accept를 통과한 항목을 읽으면서 지운다(원자적). 동시에 불러도 한 번만 값을 돌려준다. */
-  take<T>(c: Collection, key: string, accept?: (v: T) => boolean): Promise<T | undefined>;
+  /**
+   * accept를 통과한 항목을 읽으면서 지운다(원자적). 동시에 불러도 한 번만 값을 돌려준다.
+   * replace가 돌려준 항목은 같은 묶음으로 저장한다. 저장에 실패하면 원래 항목도 남는다.
+   */
+  take<T>(c: Collection, key: string, accept?: (v: T) => boolean, replace?: (v: T) => Write[]): Promise<T | undefined>;
 }
 
 export class MemoryStore implements Store {
@@ -28,16 +37,20 @@ export class MemoryStore implements Store {
   async delete(c: Collection, key: string): Promise<void> {
     this.m.delete(`${c}/${key}`);
   }
-  async take<T>(c: Collection, key: string, accept?: (v: T) => boolean): Promise<T | undefined> {
+  async take<T>(c: Collection, key: string, accept?: (v: T) => boolean, replace?: (v: T) => Write[]): Promise<T | undefined> {
     const k = `${c}/${key}`;
     // 읽기와 삭제 사이에 await가 없어야 원자적이다.
     const hit = this.m.get(k);
     if (!hit || (hit.exp !== undefined && hit.exp <= Date.now())) return undefined;
     if (accept && !accept(hit.v as T)) return undefined;
+    const writes = replace?.(hit.v as T) ?? [];
     this.m.delete(k);
+    for (const w of writes) this.m.set(`${c}/${w.key}`, { v: w.value, exp: w.expiresAtMs });
     return hit.v as T;
   }
 }
+
+const record = (value: unknown, exp?: number) => ({ v: JSON.stringify(value), ...(exp !== undefined ? { exp } : {}) });
 
 /** Cloud Run 인스턴스가 바뀌어도 로그인이 유지되도록 Firestore에 둔다. */
 export class FirestoreStore implements Store {
@@ -56,12 +69,12 @@ export class FirestoreStore implements Store {
     return JSON.parse(d.v) as T;
   }
   async set(c: Collection, key: string, value: unknown, exp?: number): Promise<void> {
-    await this.ref(c, key).set({ v: JSON.stringify(value), ...(exp !== undefined ? { exp } : {}) });
+    await this.ref(c, key).set(record(value, exp));
   }
   async delete(c: Collection, key: string): Promise<void> {
     await this.ref(c, key).delete();
   }
-  async take<T>(c: Collection, key: string, accept?: (v: T) => boolean): Promise<T | undefined> {
+  async take<T>(c: Collection, key: string, accept?: (v: T) => boolean, replace?: (v: T) => Write[]): Promise<T | undefined> {
     const ref = this.ref(c, key);
     return this.db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -70,7 +83,9 @@ export class FirestoreStore implements Store {
       if (d.exp !== undefined && d.exp <= Date.now()) return undefined;
       const v = JSON.parse(d.v) as T;
       if (accept && !accept(v)) return undefined;
+      const writes = replace?.(v) ?? [];
       tx.delete(ref);
+      for (const w of writes) tx.set(this.ref(c, w.key), record(w.value, w.expiresAtMs));
       return v;
     });
   }

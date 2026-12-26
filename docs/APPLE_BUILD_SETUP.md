@@ -128,7 +128,7 @@ macOS 빌드는 `flutter build macos`나 `xcodebuild`를 직접 불러도 Flutte
 
 ## 빌드 명령
 
-`./tool/flutter.sh`는 Flutter SDK와 Pub cache를 프로젝트 상위 폴더에서 찾고, Apple 코드서명이 `Documents` 폴더의 확장 속성에 걸리지 않도록 `build`를 `/tmp/daily-flutter-build`로 연결합니다.
+`./tool/flutter.sh`는 Flutter SDK와 Pub cache를 프로젝트 상위 폴더에서 찾고, Apple 코드서명이 `Documents` 폴더의 확장 속성에 걸리지 않도록 `build`를 `/tmp/daily-flutter-build-<저장소 경로로 만든 번호>`로 연결합니다. 작업 폴더마다 번호가 달라 여러 브랜치를 함께 빌드해도 결과가 섞이지 않습니다. 다른 위치를 쓰려면 `DAILY_FLUTTER_BUILD_DIR`에 폴더를 지정합니다. 이미 있는 연결은 바뀌지 않으므로 `build` 연결을 지운 뒤 실행합니다.
 
 iOS 시뮬레이터 빌드:
 
