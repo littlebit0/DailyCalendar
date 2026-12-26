@@ -18,8 +18,6 @@ class WeeklyTimetableGrid extends StatelessWidget {
     required this.onOccurrenceTap,
     required this.onEmptySlotTap,
     this.showDates = false,
-    this.previewCourseIds = const {},
-    this.compact = false,
   });
 
   final List<DateTime> days;
@@ -28,12 +26,6 @@ class WeeklyTimetableGrid extends StatelessWidget {
   final ValueChanged<ClassOccurrence> onOccurrenceTap;
   final void Function(int weekday, int startMinute) onEmptySlotTap;
   final bool showDates;
-
-  /// IDs of unsaved candidates displayed alongside the saved timetable.
-  final Set<String> previewCourseIds;
-
-  /// A denser overview for a timetable displayed above the course picker.
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -63,12 +55,12 @@ class WeeklyTimetableGrid extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textScaler = MediaQuery.textScalerOf(context);
     final railWidth = math.max(
-      use24HourTime ? (compact ? 30.0 : 38.0) : (compact ? 38.0 : 46.0),
-      textScaler.scale(compact ? 18 : 24) + 14,
+      use24HourTime ? 38.0 : 46.0,
+      textScaler.scale(24) + 14,
     );
     final headerHeight = math.max(
-      showDates ? (compact ? 44.0 : 52.0) : (compact ? 28.0 : 36.0),
-      textScaler.scale(showDates ? 26 : (compact ? 11 : 14)) + 14,
+      showDates ? 52.0 : 36.0,
+      textScaler.scale(showDates ? 26 : 14) + 14,
     );
     final locale = Localizations.localeOf(context).toLanguageTag();
     final dayLabels = [
@@ -81,14 +73,8 @@ class WeeklyTimetableGrid extends StatelessWidget {
         final bodyHeight = bounded
             ? math.max(0.0, constraints.maxHeight - headerHeight - 2)
             : 9 * 60.0;
-        final minimumHourHeight = compact
-            ? math.max(22.0, textScaler.scale(11) * 1.25 + 8)
-            : 48.0;
         final hourHeight = (bodyHeight / hourCount)
-            .clamp(
-              minimumHourHeight,
-              compact ? math.max(36.0, minimumHourHeight) : 76.0,
-            )
+            .clamp(48.0, 76.0)
             .toDouble();
         final gridHeight = hourCount * hourHeight;
         final dayWidth =
@@ -233,10 +219,6 @@ class WeeklyTimetableGrid extends StatelessWidget {
                         timeLabel:
                             '${_timeLabel(context, placement.block.startMinute)}–${_timeLabel(context, placement.block.endMinute)}',
                         weekday: dayLabels[dayIndex],
-                        isPreview: previewCourseIds.contains(
-                          placement.block.occurrence.course.id,
-                        ),
-                        compact: compact,
                         onTap: () =>
                             onOccurrenceTap(placement.block.occurrence),
                       ),
@@ -296,7 +278,6 @@ class WeeklyTimetableGrid extends StatelessWidget {
                                           ?.copyWith(
                                             color: scheme.onSurface,
                                             fontWeight: FontWeight.w600,
-                                            fontSize: compact ? 11 : null,
                                           ),
                                     ),
                                     if (showDates)
@@ -345,20 +326,16 @@ class _ClassBlock extends StatelessWidget {
     required this.weekday,
     required this.timeLabel,
     required this.onTap,
-    required this.isPreview,
-    required this.compact,
   });
   final ClassOccurrence occurrence;
   final String weekday;
   final String timeLabel;
   final VoidCallback onTap;
-  final bool isPreview;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final course = occurrence.course;
-    final room = occurrence.meeting.classroom;
+    final room = occurrence.meeting.roomLabel;
     final color = Color(course.colorValue);
     final palette = calendarEventPalette(
       color,
@@ -369,7 +346,6 @@ class _ClassBlock extends StatelessWidget {
     );
     final cancelled = occurrence.mode == LectureMode.cancelled;
     final label = [
-      if (isPreview) context.tr('추가 미리보기'),
       course.title,
       '$weekday $timeLabel',
       if (room.isNotEmpty) room,
@@ -377,38 +353,24 @@ class _ClassBlock extends StatelessWidget {
       if (course.professor.isNotEmpty) course.professor,
     ].join(', ');
     return Semantics(
-      button: !isPreview,
+      button: true,
       label: label,
-      onTap: isPreview ? null : onTap,
+      onTap: onTap,
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
         child: Material(
-          key: isPreview
-              ? ValueKey('timetable-preview-border-${course.id}')
-              : null,
           color: palette.background,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(4),
-            side: isPreview
-                ? BorderSide(color: palette.foreground, width: 2)
-                : BorderSide.none,
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: isPreview ? null : onTap,
+            onTap: onTap,
             excludeFromSemantics: true,
             child: ExcludeSemantics(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final inset = compact
-                      ? 3.0
-                      : constraints.maxWidth >= 50
-                      ? 5.0
-                      : 3.0;
-                  final fontSize = compact
-                      ? (constraints.maxWidth >= 50 ? 11.0 : 10.0)
-                      : constraints.maxWidth >= 100
+                  final inset = constraints.maxWidth >= 50 ? 5.0 : 3.0;
+                  final fontSize = constraints.maxWidth >= 100
                       ? 13.0
                       : constraints.maxWidth >= 50
                       ? 12.0
@@ -437,10 +399,6 @@ class _ClassBlock extends StatelessWidget {
                     1,
                     math.min(4, lines - (showDetails ? 1 : 0)),
                   );
-                  final showPreviewBadge =
-                      isPreview &&
-                      constraints.maxWidth >= 44 &&
-                      constraints.maxHeight >= 32;
                   final style = TextStyle(
                     fontSize: fontSize,
                     height: 1.25,
@@ -456,11 +414,9 @@ class _ClassBlock extends StatelessWidget {
                       fit: StackFit.expand,
                       children: [
                         Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            inset,
-                            compact ? 3 : 4,
-                            inset + (showPreviewBadge ? 14 : 0),
-                            compact ? 3 : 4,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: inset,
+                            vertical: 4,
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -500,25 +456,6 @@ class _ClassBlock extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (showPreviewBadge)
-                          Positioned(
-                            top: 4,
-                            right: 4,
-                            child: DecoratedBox(
-                              key: ValueKey(
-                                'timetable-preview-badge-${course.id}',
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.foreground,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                              child: Icon(
-                                Icons.add,
-                                size: 12,
-                                color: palette.background,
-                              ),
-                            ),
-                          ),
                       ],
                     ),
                   );

@@ -160,4 +160,12 @@ class CalendarImportRowsTest {
         assertEquals(setOf("1", "2"), events.keys)
         assertFalse(events["1"]!!.containsKey("excludedMilliseconds"))
     }
+
+    @Test fun onlyAllDayRemindersMayBeNegativeAndTheDefaultMarkerIsDropped() {
+        assertTrue(CalendarImportRows.keepsReminder(900, true))
+        assertTrue(CalendarImportRows.keepsReminder(0, false))
+        assertTrue(CalendarImportRows.keepsReminder(-540, true))
+        assertFalse(CalendarImportRows.keepsReminder(-540, false))
+        assertFalse(CalendarImportRows.keepsReminder(-1, true))
+    }
 }

@@ -97,7 +97,26 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 // shortcut: 지워진 파일 항목은 인스턴스가 내려갈 때까지 남는다. 메모리가 문제되면 상한을 둔다.
 const cache = new Map<string, { md5: string; entry: ReturnType<typeof decodeEventFile> }>();
 
-/** 모든 일정 파일을 읽어 ID별 승자만 돌려준다. 읽을 수 없는 파일은 건너뛴다. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** 파일 내용. 목록을 받은 뒤 지워졌으면 null, JSON이 아니면 raw가 undefined다. 그 밖의 실패는 던진다. */
+async function download(token: string, fileId: string): Promise<{ raw: unknown } | null> {
+  try {
+    const res = await driveFetch(token, `${DRIVE}/files/${encodeURIComponent(fileId)}?alt=media`);
+    return { raw: parseJson(await res.text()) };
+  } catch (e) {
+    if (e instanceof DriveError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** 모든 일정 파일을 읽어 ID별 승자만 돌려준다. 읽을 수 없는 파일은 건너뛰고 센다. */
 export async function loadEntries(token: string): Promise<{ entries: EventEntry[]; skipped: number }> {
   const started = Date.now();
   const files = await listEventFiles(token);
@@ -105,9 +124,10 @@ export async function loadEntries(token: string): Promise<{ entries: EventEntry[
   const decoded = await mapLimit(files, 32, async (f) => {
     const hit = cache.get(f.id);
     if (hit && hit.md5 === f.md5Checksum) return hit.entry;
-    const raw = await (await driveFetch(token, `${DRIVE}/files/${encodeURIComponent(f.id)}?alt=media`)).json();
+    const file = await download(token, f.id);
     downloaded += 1;
-    const entry = decodeEventFile(f.name, raw);
+    if (!file) return undefined;
+    const entry = decodeEventFile(f.name, file.raw);
     if (f.md5Checksum) cache.set(f.id, { md5: f.md5Checksum, entry });
     return entry;
   });
@@ -116,6 +136,7 @@ export async function loadEntries(token: string): Promise<{ entries: EventEntry[
   const byId = new Map<string, EventEntry>();
   let skipped = 0;
   for (const entry of decoded) {
+    if (entry === undefined) continue; // 그사이 지워진 파일
     if (!entry) {
       skipped += 1;
       continue;
@@ -128,21 +149,32 @@ export async function loadEntries(token: string): Promise<{ entries: EventEntry[
 
 const SETTINGS_FILE = 'daily-sync-v2-settings.json';
 
-/** 앱이 동기화한 설정의 분류 목록. 읽기만 한다. 같은 이름 파일이 여럿이면 가장 늦게 쓴 것. */
+/**
+ * 앱이 동기화한 설정의 분류 목록. 읽기만 한다. 같은 이름 파일이 여럿이면 가장 늦게 쓴 것.
+ * 설정 파일이 있는데 하나도 읽을 수 없으면 기본 분류인 척하지 않고 실패한다.
+ */
 export async function loadCategories(token: string): Promise<Category[]> {
   let latest: { at: number; categories: Category[] } | undefined;
+  let unreadable = 0;
+  let readable = 0;
   for (const f of await listEventFiles(token, SETTINGS_FILE)) {
-    const raw = (await (await driveFetch(token, `${DRIVE}/files/${encodeURIComponent(f.id)}?alt=media`)).json()) as {
-      updatedAt?: string;
-      settings?: { categories?: Partial<Category>[] };
-    };
-    const categories = (raw.settings?.categories ?? [])
+    const file = await download(token, f.id);
+    if (!file) continue;
+    const raw = file.raw as { updatedAt?: string; settings?: { categories?: Partial<Category>[] } } | null | undefined;
+    if (!raw || typeof raw !== 'object') {
+      unreadable += 1;
+      continue;
+    }
+    readable += 1;
+    const saved = raw.settings?.categories;
+    const categories = (Array.isArray(saved) ? saved : [])
       .filter((c): c is Partial<Category> & Pick<Category, 'id' | 'label' | 'colorValue'> =>
         typeof c?.id === 'string' && typeof c.label === 'string' && typeof c.colorValue === 'number')
       .map((c) => ({ id: c.id, label: c.label, colorValue: c.colorValue, locked: c.locked === true }));
     const at = Date.parse(raw.updatedAt ?? '') || 0;
     if (categories.length && (!latest || at > latest.at)) latest = { at, categories };
   }
+  if (unreadable && !readable) throw new EditError('분류 설정 파일을 읽을 수 없습니다. Daily 앱에서 동기화한 뒤 다시 시도하세요.');
   return latest?.categories ?? DEFAULT_CATEGORIES;
 }
 
@@ -196,7 +228,7 @@ export async function changeEvent(token: string, eventId: string, change: Change
         stale = true;
         break;
       }
-      const raw = JSON.parse(v.text) as { event?: Record<string, unknown> };
+      const raw = parseJson(v.text) as { event?: Record<string, unknown> };
       const entry = decodeEventFile(f.name, raw);
       // 읽을 수 없는 사본이 있으면 무엇이 최신인지 알 수 없으므로 쓰지 않는다.
       if (!entry) throw new EditError('읽을 수 없는 일정 파일이 있어 변경하지 않았습니다.');
