@@ -1428,7 +1428,9 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final event = widget.event.copyWith(completed: _completed);
-    ref.watch(appSettingsProvider);
+    final category = ref
+        .watch(appSettingsProvider)
+        .currentCategory(event.category);
     if (event.lms != null &&
         !ref.watch(lmsControllerProvider).isEventVisible(event)) {
       return SafeArea(
@@ -1493,8 +1495,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                     const SizedBox(height: 4),
                     Text(
                       context.l10n.categoryName(
-                        id: event.category.id,
-                        label: event.category.label,
+                        id: category.id,
+                        label: category.label,
                       ),
                       style: calendarEventCompletionStyle(
                         context,

@@ -1129,6 +1129,8 @@ const Map<String, Map<String, String>> _translations = {
     '아침 브리핑': 'Morning Briefing',
     '복원': 'Restore',
     '분류 삭제': 'Delete Category',
+    '분류 목록에는 없지만 일정이 남은 분류예요. 숨기거나 일정을 다른 분류로 옮길 수 있어요.':
+        'These categories are not in the list but still have events. You can hide them or move their events to another category.',
     '분류 수정': 'Edit Category',
     '사용자 지정 색상': 'Custom Color',
     '시간 선택': 'Choose Time',
@@ -2588,6 +2590,8 @@ const Map<String, Map<String, String>> _translations = {
     '아침 브리핑': '朝のブリーフィング',
     '복원': '復元',
     '분류 삭제': 'カテゴリを削除',
+    '분류 목록에는 없지만 일정이 남은 분류예요. 숨기거나 일정을 다른 분류로 옮길 수 있어요.':
+        'カテゴリ一覧にはありませんが、予定が残っているカテゴリです。非表示にしたり、予定を別のカテゴリに移したりできます。',
     '분류 수정': 'カテゴリを編集',
     '사용자 지정 색상': 'カスタムカラー',
     '시간 선택': '時刻を選択',
@@ -3969,6 +3973,8 @@ const Map<String, Map<String, String>> _translations = {
     '아침 브리핑': '晨間摘要',
     '복원': '還原',
     '분류 삭제': '刪除分類',
+    '분류 목록에는 없지만 일정이 남은 분류예요. 숨기거나 일정을 다른 분류로 옮길 수 있어요.':
+        '這些分類不在清單中，但仍有行程。你可以隱藏分類，或將行程移到其他分類。',
     '분류 수정': '編輯分類',
     '사용자 지정 색상': '自訂顏色',
     '시간 선택': '選擇時間',
