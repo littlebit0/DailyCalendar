@@ -51,6 +51,10 @@ class TimetableStore extends ChangeNotifier {
   TimetablePeriod? periodFor(int year, String semester) =>
       _termPeriods[year]?[semester];
 
+  /// Whether a class added to this term brings its published period with it.
+  bool hasDefaultPeriod(int year, String semester) =>
+      _periodDefaults.containsKey(timetableTermSyncKey(year, semester));
+
   List<TimetableTerm> get terms {
     final keys = <(int, String)>{
       for (final course in _classes) (course.academicYear, course.semester),

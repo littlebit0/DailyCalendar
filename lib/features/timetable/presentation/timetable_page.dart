@@ -174,26 +174,29 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             tooltip: context.tr('강의 검색'),
                             onPressed: store.loadError != null
                                 ? null
-                                : () =>
-                                      Navigator.of(
-                                        context,
-                                        rootNavigator: true,
-                                      ).push<void>(
-                                        MaterialPageRoute(
-                                          builder: (_) => UniversityCoursePage(
-                                            store: store,
-                                            loadCatalog: widget.loadCatalog,
-                                            university:
-                                                settings
-                                                    .academicProfile
-                                                    ?.timetableUniversity ??
-                                                'smu',
-                                            initialCampus: settings
-                                                .academicProfile
-                                                ?.timetableCampus,
+                                : () => _followTerm(
+                                    store,
+                                    () =>
+                                        Navigator.of(
+                                          context,
+                                          rootNavigator: true,
+                                        ).push<void>(
+                                          MaterialPageRoute(
+                                            builder: (_) => UniversityCoursePage(
+                                              store: store,
+                                              loadCatalog: widget.loadCatalog,
+                                              university:
+                                                  settings
+                                                      .academicProfile
+                                                      ?.timetableUniversity ??
+                                                  'smu',
+                                              initialCampus: settings
+                                                  .academicProfile
+                                                  ?.timetableCampus,
+                                            ),
                                           ),
                                         ),
-                                      ),
+                                  ),
                             icon: const Icon(Icons.search),
                           ),
                           IconButton(
@@ -425,29 +428,30 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     _date = period.contains(today) ? today : period.start;
   }
 
-  Future<void> _openSettings(BuildContext context, TimetableStore store) async {
-    final previous = (
-      store.activeYear,
-      store.activeSemester,
-      store.activePeriod,
-    );
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
-    );
-    if (mounted &&
-        previous !=
-            (store.activeYear, store.activeSemester, store.activePeriod)) {
-      setState(() => _alignWeek(store));
-    }
-  }
+  Future<void> _openSettings(BuildContext context, TimetableStore store) =>
+      _followTerm(
+        store,
+        () => Navigator.of(context, rootNavigator: true).push<void>(
+          MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
+        ),
+      );
 
-  Future<void> _term(BuildContext context, TimetableStore store) async {
+  Future<void> _term(BuildContext context, TimetableStore store) => _followTerm(
+    store,
+    () => showTimetablePicker(context, store, suggestPeriod: _suggestPeriod),
+  );
+
+  /// Shows a week of the term when [open] returns with another term or period.
+  Future<void> _followTerm(
+    TimetableStore store,
+    Future<void> Function() open,
+  ) async {
     final previous = (
       store.activeYear,
       store.activeSemester,
       store.activePeriod,
     );
-    await showTimetablePicker(context, store, suggestPeriod: _suggestPeriod);
+    await open();
     if (mounted &&
         previous !=
             (store.activeYear, store.activeSemester, store.activePeriod)) {

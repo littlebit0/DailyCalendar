@@ -3,9 +3,15 @@ import 'package:daily/features/timetable/data/timetable_store.dart';
 import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
+import 'package:daily/features/timetable/domain/timetable_term.dart';
 import 'package:daily/features/timetable/presentation/university_course_page.dart';
+import 'package:daily/core/di/app_providers.dart';
+import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/features/timetable/presentation/timetable_page.dart';
+import 'package:daily/features/timetable/presentation/weekly_timetable_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -122,19 +128,21 @@ void main() {
   });
 
   Widget app(TimetableStore store, List<UniversityDataset> catalog) =>
-      MaterialApp(
-        locale: const Locale('ko'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: UniversityCoursePage(
-          store: store,
-          initialCampus: 'seoul',
-          loadCatalog: () async => catalog,
+      ProviderScope(
+        child: MaterialApp(
+          locale: const Locale('ko'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: UniversityCoursePage(
+            store: store,
+            initialCampus: 'seoul',
+            loadCatalog: () async => catalog,
+          ),
         ),
       );
   final openLatest = find.byKey(const ValueKey('course-open-latest-term'));
@@ -143,6 +151,12 @@ void main() {
     tester,
   ) async {
     final device = store(DateTime(2027, 1, 2));
+    await device.seedTermPeriods({
+      timetableTermSyncKey(2026, '2'): TimetablePeriod(
+        start: DateTime(2026, 9),
+        end: DateTime(2026, 12, 21),
+      ),
+    });
     await tester.pumpWidget(
       app(device, [_dataset(2026, '1'), _dataset(2026, '2')]),
     );
@@ -157,6 +171,41 @@ void main() {
     expect(openLatest, findsNothing);
   });
 
+  testWidgets('a new term without a published period asks for one first', (
+    tester,
+  ) async {
+    final device = store(DateTime(2027, 1, 2));
+    await tester.pumpWidget(app(device, [_dataset(2026, '2')]));
+    await tester.pumpAndSettle();
+    await tester.tap(openLatest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timetable-term-form')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('timetable-term-save')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('timetable-period-error')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('timetable-term-cancel')));
+    await tester.pumpAndSettle();
+    expect((device.activeYear, device.activeSemester), (2027, '1'));
+    expect(device.terms, isEmpty);
+    expect(openLatest, findsOneWidget);
+  });
+
+  testWidgets('a saved term opens at once even without a period', (
+    tester,
+  ) async {
+    final device = store(DateTime(2027, 1, 2));
+    await device.save(_class('saved', 2026, '2'));
+    await device.selectTerm(2027, '1');
+    await tester.pumpWidget(app(device, [_dataset(2026, '2')]));
+    await tester.pumpAndSettle();
+    await tester.tap(openLatest);
+    await tester.pumpAndSettle();
+    expect((device.activeYear, device.activeSemester), (2026, '2'));
+  });
+
   testWidgets('course search opens new term data directly once published', (
     tester,
   ) async {
@@ -169,5 +218,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('강좌 2027-1'), findsOneWidget);
     expect(openLatest, findsNothing);
+  });
+
+  testWidgets('the weekly view follows a term opened from course search', (
+    tester,
+  ) async {
+    final settings = SettingsRepository(preferences: preferences);
+    final device = settings.timetableStore;
+    final start = DateTime(2020, 8, 31);
+    await device.save(_class('saved', 2020, '2'));
+    await device.setTermPeriod(
+      2020,
+      '2',
+      TimetablePeriod(start: start, end: DateTime(2020, 12, 20)),
+    );
+    await device.selectTerm(2026, '2');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(settings),
+          timetableStoreProvider.overrideWithValue(device),
+          appSettingsProvider.overrideWith((_) => settings.load()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ko'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: TimetablePage(loadCatalog: () async => [_dataset(2020, '2')]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('timetable-search')));
+    await tester.pumpAndSettle();
+    await tester.tap(openLatest);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    final grid = tester.widget<WeeklyTimetableGrid>(
+      find.byType(WeeklyTimetableGrid),
+    );
+    expect(grid.days.first, start);
+    expect(grid.occurrences, hasLength(1));
   });
 }

@@ -400,7 +400,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
   /// The term stays the user's choice: only this tap moves the timetable to it.
   Widget _latestTermButton((int, String) term) => FilledButton.tonal(
     key: const ValueKey('course-open-latest-term'),
-    onPressed: () => widget.store.selectTerm(term.$1, term.$2),
+    onPressed: () => openTimetableTerm(context, widget.store, term.$1, term.$2),
     child: Text(
       context.tr(
         '{term} 자료 보기',
@@ -1027,9 +1027,7 @@ class _CourseDetailsState extends State<_CourseDetails>
           if (!course.canAddToTimetable) ...[
             const SizedBox(height: 10),
             Text(
-              context.tr(
-                '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.',
-              ),
+              context.tr('시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.'),
               key: ValueKey('course-schedule-unavailable-${course.sourceId}'),
               style: theme.textTheme.bodySmall,
             ),
