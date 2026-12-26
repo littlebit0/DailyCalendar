@@ -467,10 +467,18 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   /// Moves a week without classes to the closest term week: the first one
   /// before the term, the last one after it. Without a saved period the
-  /// published class dates decide.
+  /// published class dates and their exams decide.
   void _alignWeek(TimetableStore store) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final courses = store.activeClasses;
+    final monday = _mondayOf(_date);
+    final examDays = [
+      for (final course in courses)
+        for (final exam in course.exams.values) ?exam.day,
+    ];
+    // Exams keep their own date, even outside the term.
+    if (examDays.any((date) => _mondayOf(date) == monday)) return;
     final period = store.activePeriod;
     if (period != null) {
       if (period.contains(_date)) return;
@@ -481,11 +489,19 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           : today;
       return;
     }
+    if (!courses.any(
+      (course) => course.meetings.any((meeting) => meeting.date != null),
+    )) {
+      return;
+    }
     final dates = [
-      for (final course in store.activeClasses)
-        for (final meeting in course.meetings) ?meeting.teachingDate,
+      ...examDays,
+      for (final course in courses)
+        for (final meeting in course.meetings)
+          if (meeting.teachingDate case final date?)
+            // An exam replaces this class day and is shown on its own date.
+            if (course.dayExamKey(meeting, date) == null) date,
     ];
-    final monday = _mondayOf(_date);
     if (dates.isEmpty || dates.any((date) => _mondayOf(date) == monday)) return;
     int distance(DateTime date) => date.difference(today).abs().inHours;
     _date = dates.reduce((a, b) => distance(b) < distance(a) ? b : a);
