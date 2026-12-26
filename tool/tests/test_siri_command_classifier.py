@@ -77,6 +77,10 @@ expect("내일 추가 근무 있어? 알려줘", .tomorrow)
 expect("내일 추가 근무... 있어?", .tomorrow)
 expect("오늘 등록 부탁한 일정 뭐 있어?", .today)
 expect("내일 일정 삭제하지 마. 오늘 뭐 있어?", nil)
+// A line break inside a refusal keeps it a refusal.
+expect("Don't\\ndelete tomorrow's meeting", nil)
+expect("내일 회의 삭제\\n하지 마", nil)
+expect("내일 회의\\n삭제해 줘.\\n오늘 뭐 있어?", .delete)
 expect("Can you add a meeting tomorrow?", .add)
 expect("Please edit my meeting.", .update)
 // #1498: Japanese and Traditional Chinese queries without the language model.

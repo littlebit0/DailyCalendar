@@ -3843,7 +3843,9 @@ enum DailySiriCommandClassifier {
   private static func requestedVerb(in command: String, _ verbs: [String]) -> (requested: Bool, refused: Bool) {
     var refused = false
     // Typographic apostrophes (don’t) must match the ASCII form.
+    // A line break is only a space: "삭제\n하지 마" is still a refusal.
     for sentence in command.replacingOccurrences(of: "\u{2019}", with: "'")
+      .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
       .replacingOccurrences(of: #"([?!]|(?<!\.)\.)\s+"#, with: "$1\n", options: .regularExpression)
       .components(separatedBy: "\n") {
       let found = requestedVerb(inSentence: sentence, verbs)
