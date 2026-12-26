@@ -52,6 +52,10 @@ later in this document remain the historical 3.5.0 results.
 - Old snapshots have unknown field mutation times. They migrate as an untimed
   baseline, never as an invented current-time edit. Historical ordering between
   conflicting legacy values cannot be recovered; later tracked mutations win.
+- An upload is complete when this app reads the same settings from the document
+  as it has itself. The order in which categories were hidden, and fields or
+  values only another app version knows, are no difference (#1505). They stay in
+  the document.
 - Account credentials, onboarding state, app-lock settings and app language keep
   their existing local-only behavior.
 
