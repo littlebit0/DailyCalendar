@@ -18,6 +18,7 @@ class DriftEventRepository
         EventRepository,
         EventSyncMaintenance,
         RemoteEventFileCache,
+        EventTransactions,
         CategoryValueStore,
         CategoryEventStore {
   DriftEventRepository(this._database, {RecurrenceExpander? expander})
@@ -25,6 +26,10 @@ class DriftEventRepository
 
   final AppDatabase _database;
   final RecurrenceExpander _expander;
+
+  @override
+  Future<T> inTransaction<T>(Future<T> Function() action) =>
+      _database.transaction(action);
 
   @override
   Stream<List<CalendarEvent>> watchEventsInRange(
