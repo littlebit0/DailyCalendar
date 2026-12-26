@@ -1031,6 +1031,9 @@ class _WeekRowState extends State<_WeekRow> {
                             holidayColorValue: widget.holidayColorValue,
                             showLunarDate: widget.showLunarDates,
                             showContent: showContent,
+                            eventCount: widget.events
+                                .where((event) => _coversDay(event, day))
+                                .length,
                             onTap: showContent
                                 ? () => widget.onDateSelected(day)
                                 : null,
@@ -1514,6 +1517,7 @@ class _DayCellBackground extends StatelessWidget {
     required this.holidayColorValue,
     required this.showLunarDate,
     required this.showContent,
+    required this.eventCount,
     required this.onTap,
     this.showWeather = false,
   });
@@ -1528,6 +1532,7 @@ class _DayCellBackground extends StatelessWidget {
   final int holidayColorValue;
   final bool showLunarDate;
   final bool showContent;
+  final int eventCount;
   final VoidCallback? onTap;
   final bool showWeather;
 
@@ -1550,7 +1555,7 @@ class _DayCellBackground extends StatelessWidget {
         ? _lunarCalendar.fromSolar(day)
         : null;
 
-    return InkWell(
+    final cell = InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
@@ -1624,6 +1629,26 @@ class _DayCellBackground extends StatelessWidget {
                 ],
               ),
       ),
+    );
+    if (!showContent) return cell;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: [
+        DateFormat.MMMMEEEEd(
+          Localizations.localeOf(context).toLanguageTag(),
+        ).format(day),
+        if (today) context.tr('오늘'),
+        if (lunar != null)
+          context.tr('음력 {date}', args: {'date': lunar.shortLabel}),
+        eventCount == 0
+            ? context.tr('일정 없음')
+            : context.tr('일정 {count}개', args: {'count': eventCount}),
+      ].join(', '),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: cell,
     );
   }
 }
@@ -2227,6 +2252,11 @@ class _RangeHighlightSegment {
 }
 
 typedef _EventSegment = CalendarEventSpan;
+
+bool _coversDay(CalendarEvent event, DateTime day) => event.overlaps(
+  DateTime(day.year, day.month, day.day),
+  DateTime(day.year, day.month, day.day + 1),
+);
 
 bool _sameDraggedEvent(CalendarEvent? first, CalendarEvent? second) {
   return first != null &&

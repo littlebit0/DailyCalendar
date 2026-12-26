@@ -6679,14 +6679,21 @@ class _UnifiedBottomNavigationButton extends StatelessWidget {
       ),
     };
     return Expanded(
-      child: Tooltip(
-        message: tooltip,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => onTapDown(),
-          onTap: onPressed,
-          onTapCancel: onTapCancel,
-          child: Center(child: _content(context)),
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: selected,
+        label: tooltip,
+        child: Tooltip(
+          message: tooltip,
+          excludeFromSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => onTapDown(),
+            onTap: onPressed,
+            onTapCancel: onTapCancel,
+            child: Center(child: ExcludeSemantics(child: _content(context))),
+          ),
         ),
       ),
     );
@@ -8158,93 +8165,108 @@ class _WeekDayPanel extends ConsumerWidget {
         key: ValueKey('week-day-panel-${day.year}-${day.month}-${day.day}'),
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: selected
-                    ? colorScheme.primary
-                    : colorScheme.outlineVariant,
-                width: selected ? 1.4 : 1,
+        child: Semantics(
+          container: true,
+          button: true,
+          selected: selected,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: selected
+                      ? colorScheme.primary
+                      : colorScheme.outlineVariant,
+                  width: selected ? 1.4 : 1,
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) => Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          key: ValueKey(
-                            'week-list-weekday-${day.year}-${day.month}-${day.day}',
-                          ),
-                          DateFormat.E(
-                            Localizations.localeOf(context).toLanguageTag(),
-                          ).format(day),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: color,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      // 좁은 창에서는 날짜가 패널 폭을 넘지 않도록 잘라내지 않고 축소한다.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth,
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${day.month}/${day.day}',
-                            style: TextStyle(
-                              color: color,
-                              fontWeight: FontWeight.w800,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    label: [
+                      DateFormat.MMMMEEEEd(
+                        Localizations.localeOf(context).toLanguageTag(),
+                      ).format(day),
+                      if (_sameDay(day, CalendarClock.todayOf(context)))
+                        context.tr('오늘'),
+                    ].join(', '),
+                    excludeSemantics: true,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              key: ValueKey(
+                                'week-list-weekday-${day.year}-${day.month}-${day.day}',
+                              ),
+                              DateFormat.E(
+                                Localizations.localeOf(context).toLanguageTag(),
+                              ).format(day),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: color,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                CalendarWeather(date: day),
-                if (events.isEmpty &&
-                    !(hoverDate != null && _sameDay(hoverDate!, day)))
-                  Text(
-                    context.tr('일정 없음'),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: colorScheme.outline,
-                    ),
-                  )
-                else if (compact)
-                  Column(
-                    children: [
-                      ...eventChildren,
-                      if (events.length > visibleEvents.length)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            '+${events.length - visibleEvents.length}',
-                            style: Theme.of(context).textTheme.labelSmall,
+                          // 좁은 창에서는 날짜가 패널 폭을 넘지 않도록 잘라내지 않고 축소한다.
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${day.month}/${day.day}',
+                                style: TextStyle(
+                                  color: color,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                    ],
-                  )
-                else
-                  Expanded(
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: eventChildren,
+                        ],
+                      ),
                     ),
                   ),
-              ],
+                  const SizedBox(height: 10),
+                  CalendarWeather(date: day),
+                  if (events.isEmpty &&
+                      !(hoverDate != null && _sameDay(hoverDate!, day)))
+                    Text(
+                      context.tr('일정 없음'),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colorScheme.outline,
+                      ),
+                    )
+                  else if (compact)
+                    Column(
+                      children: [
+                        ...eventChildren,
+                        if (events.length > visibleEvents.length)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '+${events.length - visibleEvents.length}',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                      ],
+                    )
+                  else
+                    Expanded(
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: eventChildren,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
