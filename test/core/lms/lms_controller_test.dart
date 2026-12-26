@@ -720,6 +720,46 @@ void main() {
       });
     }
 
+    test('of a replaced login does not count for the new one', () async {
+      final wait = Completer<void>();
+      configure = (s) {
+        s.stored = false;
+        s.submits = true;
+        s.automaticWait = wait;
+        s.automaticOutcomes.addAll([network, network, true]);
+      };
+      final old = controller.saveAutomaticLogin('test-user', 'old-password');
+      while (sessions.isEmpty || sessions.single.automaticLogins == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final replacement = controller.saveAutomaticLogin(
+        'test-user',
+        'new-password',
+      );
+      while ((await LmsCredentialsStore().read(
+            'student@example.com',
+            'smu',
+          ))!.password !=
+          'new-password') {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await Future<void>.delayed(Duration.zero);
+      wait.complete();
+      await Future.wait([old, replacement]);
+      final session = sessions.single;
+      // The new login itself: its first failure keeps it for one more refresh.
+      while (session.automaticLogins < 2) {
+        await controller.refresh(force: true);
+      }
+      expect(session.automaticLogins, 2);
+      expect(controller.automaticLoginPaused, isFalse);
+      expect(await storedPaused(), isFalse);
+
+      await controller.refresh(force: true);
+      expect(session.automaticLogins, 3);
+      expect(controller.sync.state, LmsSyncState.ready);
+    });
+
     test('a success in between starts the count again', () async {
       configure = (s) {
         s.stored = false;
