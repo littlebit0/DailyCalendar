@@ -6,6 +6,7 @@ import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/theme/daily_ui.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/events/domain/event_category.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,7 @@ Future<void> _until(WidgetTester tester, Future<Object?> future) async {
   await _frames(tester);
 }
 
+final _unlisted = EventCategory.custom(label: '업무', colorValue: 0xff884422);
 final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
 
 void main() {
@@ -52,6 +54,7 @@ void main() {
               builder: (_, shown, _) =>
                   shown ? const MonthCalendarPage() : const SizedBox.shrink(),
             ),
+      unlistedCategories: [_unlisted],
     );
     await tester.tap(
       find.byWidgetPredicate(
@@ -118,6 +121,35 @@ void main() {
     await toggle(tester, b);
     expect(storedHidden(), isEmpty, reason: 'A must not be hidden again');
     expect(chip(tester, b).selected, isTrue);
+  }, variant: _macOS);
+
+  testWidgets('a category outside the list can be hidden and shown (#1579)', (
+    tester,
+  ) async {
+    bool filterSelected() => tester
+        .widget<DailyIconAction>(
+          find.byWidgetPredicate(
+            (widget) => widget is DailyIconAction && widget.tooltip == '검색/필터',
+          ),
+        )
+        .selected;
+    FilterChip unlisted() =>
+        tester.widget(find.widgetWithText(FilterChip, _unlisted.label));
+    await openSheet(tester);
+    expect(unlisted().selected, isTrue);
+    expect(filterSelected(), isFalse);
+    for (final hide in [true, false]) {
+      unlisted().onSelected!(!hide);
+      await _until(
+        tester,
+        Future.doWhile(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          return storedHidden().contains(_unlisted.id) != hide;
+        }),
+      );
+      expect(unlisted().selected, !hide);
+      expect(filterSelected(), hide);
+    }
   }, variant: _macOS);
 
   testWidgets('repeated and concurrent toggles all land', (tester) async {

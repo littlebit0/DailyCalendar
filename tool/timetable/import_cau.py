@@ -17,6 +17,10 @@ import html
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 FLEX = {'Term3': {'startDate': '2026-09-01', 'endDate': '2026-10-26'},
@@ -156,8 +160,8 @@ def main():
     for campus in ['seoul','davinci']:
         selected = [r for r in courses if r['campus']==campus]
         target = Path(f'assets/timetable/cau-{campus}-2026-2.json')
-        target.write_text(json.dumps({'schemaVersion':1,'publishedDate':'2026-10-06','universityId':'cau','campus':campus,'academicYear':2026,'semester':'2',
-            'sourceUrl':'https://mportal.cau.ac.kr/std/usk/sUskSif001/search.do','courses':selected},ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+        write_asset(target, {'schemaVersion':1,'publishedDate':'2026-10-06','universityId':'cau','campus':campus,'academicYear':2026,'semester':'2',
+            'sourceUrl':'https://mportal.cau.ac.kr/std/usk/sUskSif001/search.do','courses':selected})
         print(campus,len(selected),{status:sum(c['scheduleStatus']==status for c in selected) for status in ['scheduled','unscheduled','unrecognized']})
 
 

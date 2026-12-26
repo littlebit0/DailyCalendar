@@ -5,9 +5,12 @@ scoped course numbers and real clock times (not inferred period numbers).
 Requires the already available openpyxl runtime. No student login is involved.
 """
 import argparse
-import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 HEADER = ['순번', '개설대학', '개설학과코드', '개설학과전공', '학수번호', '분반',
@@ -104,9 +107,9 @@ if __name__ == '__main__':
     if workbook.sheetnames != ['개설강좌']:
         raise ValueError('Unexpected Sejong workbook')
     courses = parse_rows(list(workbook.active.values), args.year, args.semester, args.expected_rows)
-    args.output.write_text(json.dumps({'schemaVersion': 1, 'universityId': 'sejong',
+    write_asset(args.output, {'schemaVersion': 1, 'universityId': 'sejong',
                                       'campus': 'main', 'campusName': '서울',
                                       'academicYear': args.year, 'semester': args.semester,
                                       'publishedDate': args.published_date, 'sourceUrl': args.source_url,
-                                      'courses': courses}, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
+                                      'courses': courses})
     print('Sejong courses:', len(courses), 'scheduled:', sum(bool(c['schedules']) for c in courses))

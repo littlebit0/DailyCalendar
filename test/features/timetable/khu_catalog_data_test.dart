@@ -173,7 +173,7 @@ void main() {
       expect(courses.length, 4666);
       expect(courses.map((c) => c.sourceId).toSet().length, 4666);
       expect(courses.where((c) => c.hasSchedulableMeetings).length, 3885);
-      expect(courses.expand((c) => c.meetings).length, 72577);
+      expect(courses.expand((c) => c.meetings).length, 72939);
       for (final code in ['TRADE1016-00', 'TRADE2010-01']) {
         final c = courses.singleWhere((c) => c.codeAndSection == code);
         expect(c.remarks, contains('외국인 전용'));

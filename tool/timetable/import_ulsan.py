@@ -15,6 +15,10 @@ import argparse
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 GROUP = re.compile(r'([월화수목금토일])((?:\d+,?)+)')
@@ -65,64 +69,28 @@ def convert(listings, areas, owners, clock, scope):
         for r in area['rows']:
             if (r['cells'][1], r['cells'][3]) not in in_major:
                 tagged.append((owners[r['setParam'][8]], r))
-    out = []
-    for group, room in zip(groups, room_parts):
-        day = DAYS.index(group[1]) + 1
-        periods = [int(p) for p in group[2].split(',') if p]
-        if any(str(p) not in clock for p in periods):
-            return 'unrecognized', []
-        periods.sort()
-        runs = [[periods[0]]]
-        for p in periods[1:]:
-            if p == runs[-1][-1] + 1:
-                runs[-1].append(p)
-            else:
-                runs.append([p])
-        for run in runs:
-            start = clock[str(run[0])][0]
-            end = clock[str(run[-1])][1]
-            out.append({'weekday': day, 'startMinute': start,
-                        'endMinute': end, 'classroom': room})
-    out.sort(key=lambda m: (m['weekday'], m['startMinute']))
-    for a, b in zip(out, out[1:]):
-        if a['weekday'] == b['weekday'] and b['startMinute'] < a['endMinute']:
-            # e.g. 목6,목6,목7,목7: the same period printed twice (two rooms);
-            # which room meets when is not stated, so keep it unresolved.
-            return 'unrecognized', []
-    return 'scheduled', out
-
-
-def convert(listings, areas, owners, clock, scope):
-    courses = {}
-    in_major = {(r['cells'][1], r['cells'][3]) for l in listings for r in l['rows']}
-    tagged = [(l['sosog'][1], r) for l in listings for r in l['rows']]
-    for area in areas:
-        for r in area['rows']:
-            if (r['cells'][1], r['cells'][3]) not in in_major:
-                tagged.append((owners[r['setParam'][8]], r))
-    if True:
-        for label, row in tagged:
-            c = row['cells']
-            code, name, section, grade, course_kind = c[1], c[2], c[3], c[4], c[5]
-            credits, raw_time, prof, rooms, grading, note = c[6], c[7], c[8], c[9], c[10], c[11]
-            sp = row['setParam']
-            if sp[1:3] != ['2026', '2'] or sp[5] != code or sp[7].strip() != section:
-                raise ValueError(f'unexpected row identity {sp}')
-            if not re.fullmatch(r'[A-Z]{1,2}\d{4,5}', code) or not re.fullmatch(r'[0-9A-Z]{1,2}', section):
-                raise ValueError(f'invalid identity {code}-{section}')
-            key = f'{code}-{section}'
-            base = {'courseName': name, 'professor': prof, 'credits': float(credits),
-                    'sourceSchedule': raw_time, 'sourceClassroom': rooms,
-                    'courseKind': course_kind, 'grading': grading,
-                    'note': note}
-            entry = courses.setdefault(key, {'base': base, 'labels': {}, 'grades': set()})
-            entry['grades'].add(grade)
-            if entry['base'] != base:
-                raise ValueError(f'conflicting rows for {key}: {entry["base"]} != {base}')
-            prev = entry['labels'].get(label)
-            if prev is not None and prev != row['isu']:
-                raise ValueError(f'conflicting 이수구분 for {key} under {label}')
-            entry['labels'][label] = row['isu']
+    for label, row in tagged:
+        c = row['cells']
+        code, name, section, grade, course_kind = c[1], c[2], c[3], c[4], c[5]
+        credits, raw_time, prof, rooms, grading, note = c[6], c[7], c[8], c[9], c[10], c[11]
+        sp = row['setParam']
+        if sp[1:3] != ['2026', '2'] or sp[5] != code or sp[7].strip() != section:
+            raise ValueError(f'unexpected row identity {sp}')
+        if not re.fullmatch(r'[A-Z]{1,2}\d{4,5}', code) or not re.fullmatch(r'[0-9A-Z]{1,2}', section):
+            raise ValueError(f'invalid identity {code}-{section}')
+        key = f'{code}-{section}'
+        base = {'courseName': name, 'professor': prof, 'credits': float(credits),
+                'sourceSchedule': raw_time, 'sourceClassroom': rooms,
+                'courseKind': course_kind, 'grading': grading,
+                'note': note}
+        entry = courses.setdefault(key, {'base': base, 'labels': {}, 'grades': set()})
+        entry['grades'].add(grade)
+        if entry['base'] != base:
+            raise ValueError(f'conflicting rows for {key}: {entry["base"]} != {base}')
+        prev = entry['labels'].get(label)
+        if prev is not None and prev != row['isu']:
+            raise ValueError(f'conflicting 이수구분 for {key} under {label}')
+        entry['labels'][label] = row['isu']
     out = []
     for key in sorted(courses):
         b, labels = courses[key]['base'], courses[key]['labels']
@@ -171,7 +139,7 @@ if __name__ == '__main__':
     owners['10000'] = '대학(공통)'
     courses = convert(json.loads(a.major.read_text(encoding='utf-8')), json.loads(a.area.read_text(encoding='utf-8')),
                       owners, spec['clock'], set(spec['scope']))
-    a.output.write_text(json.dumps({
+    write_asset(a.output, {
         'schemaVersion': 2, 'universityId': 'ulsan', 'campus': 'main',
         'campusName': '울산대학교', 'academicYear': 2026, 'semester': '2',
         'publishedDate': a.published,
@@ -179,6 +147,6 @@ if __name__ == '__main__':
         'researchOnly': False, 'productionIntegrationEnabled': True,
         'completionClaim': False, 'wholeOperatingVerified': False,
         'courses': courses,
-    }, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    })
     from collections import Counter
     print(len(courses), Counter(c['scheduleStatus'] for c in courses))

@@ -16,6 +16,7 @@ import '../core/auth/account_removal.dart';
 import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
+import '../core/security/app_lock_text.dart';
 import '../core/notifications/local_notification_service.dart';
 import '../core/notifications/notification_settings_change.dart';
 import '../core/settings/app_settings.dart';
@@ -443,7 +444,11 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                           ],
                         ] else if (lockMethod == AppLockMethod.system) ...[
                           Text(
-                            context.tr('기기의 Face ID, Touch ID, 암호로 확인해요.'),
+                            context.tr(
+                              systemLockScreenDescription(
+                                defaultTargetPlatform,
+                              ),
+                            ),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
@@ -506,7 +511,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     }
   }
 
-  Future<void> _loadPinLength() async {
+  Future<void> _loadPinLength({bool reportFailure = true}) async {
     final repository = ref.read(settingsRepositoryProvider);
     try {
       final pinLength = await repository.appLockPinLength();
@@ -522,7 +527,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       setState(() {
         if (SettingsRepository.isSecureStorageKeyLost(error)) {
           _pinRecoveryRequired = true;
-        } else {
+        } else if (reportFailure) {
           _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
         }
       });
@@ -553,8 +558,15 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
           FocusManager.instance.primaryFocus?.unfocus();
         }
       });
-      // A PIN set since (in Settings) ends the recovery state.
-      if (_pinRecoveryRequired) unawaited(_loadPinLength());
+      // A PIN set since (in Settings) can have another length (#1434), and it
+      // ends the recovery state. Until its length is known, input is checked
+      // after a pause. The phone may be locking right now, when its secure
+      // storage cannot be read; entering the PIN then reports a real problem.
+      if (_pinRecoveryRequired ||
+          ref.read(appSettingsProvider).appLockMethod == AppLockMethod.appPin) {
+        _pinLength = null;
+        unawaited(_loadPinLength(reportFailure: _pinRecoveryRequired));
+      }
     }
   }
 
@@ -1287,6 +1299,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       acknowledged: acknowledged,
       findEvent: repository.findById,
       notificationService: ref.read(notificationServiceProvider),
+      alarmService: ref.read(alarmServiceProvider),
     );
     if (appliedNow.isNotEmpty) {
       try {

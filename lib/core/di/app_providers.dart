@@ -125,6 +125,20 @@ final visibleEventRepositoryProvider = Provider<EventRepository>((ref) {
   );
 });
 
+/// Categories that events still use but the category list no longer has.
+final unlistedCategoriesProvider =
+    StreamProvider.autoDispose<List<EventCategory>>((ref) {
+      final listed = ref.watch(
+        appSettingsProvider.select((settings) => settings.categories),
+      );
+      final repository = ref.watch(eventRepositoryProvider);
+      if (repository is! CategoryValueStore) return Stream.value(const []);
+      final commands = ref.watch(eventCommandServiceProvider);
+      return (repository as CategoryValueStore).watchCategoryValues().asyncMap(
+        (stored) => commands.unlistedCategories(stored, listed),
+      );
+    });
+
 final lmsPresentationStateProvider = Provider<LmsPresentationState>((ref) {
   final repository = ref.watch(settingsRepositoryProvider);
   return LmsPresentationState(
@@ -242,6 +256,7 @@ final todoDatabaseMigrationServiceProvider =
         backupMigratedEvents: syncService.syncPendingChangesNow,
         legacyShowOvernightOnFollowingDays:
             settingsRepository.legacyShowOvernightOnFollowingDays,
+        onNoEvents: settingsRepository.clearDriveChangePageToken,
       );
       ref.onDispose(service.dispose);
       return service;

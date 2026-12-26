@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:daily/core/academic/academic_profile.dart';
+import 'package:daily/core/academic/academic_source.dart';
 import 'package:daily/core/academic/inje_academic_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html;
@@ -189,6 +190,62 @@ void main() {
       expect(
         () => InjeAcademicSource.parse(
           withRow(12, winter.replaceFirst('01. 12.', '12. 12.')),
+          2026,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('INJE months with the no-schedule notice', () {
+    const notice = '<li class="noEvent">등록된 일정이 없습니다.</li>';
+    // Replaces every row of the cards of [months] with [rows].
+    String withRows(Iterable<int> months, String rows) {
+      final doc = html.parse(fixture(2026));
+      for (final card in doc.querySelectorAll('.monthCard')) {
+        final month = card.querySelector('.monthNum')!.text.trim();
+        if (months.contains(int.parse(month.replaceAll('월', '')))) {
+          card.querySelector('.eventList')!.innerHtml = rows;
+        }
+      }
+      return doc.outerHtml;
+    }
+
+    final original = InjeAcademicSource.parse(fixture(2026), 2026);
+    Iterable<String> ids(Iterable<AcademicEvent> rows) =>
+        rows.map((e) => e.sourceId);
+
+    test('only January and February are published', () {
+      final rows = InjeAcademicSource.parse(
+        withRows([for (var m = 3; m <= 12; m++) m], notice),
+        2026,
+      );
+      expect(rows, isNotEmpty);
+      expect(ids(rows), ids(original.where((e) => e.start.month <= 2)));
+    });
+
+    test('one month in the middle has no events', () {
+      final rows = InjeAcademicSource.parse(withRows([8], notice), 2026);
+      expect(rows, hasLength(49));
+      expect(ids(rows), ids(original.where((e) => e.start.month != 8)));
+    });
+
+    test('a row without a title or date is not the notice', () {
+      for (final row in [
+        '<li>등록된 일정이 없습니다.</li>',
+        '<li class="noEvent"><span class="titleTxt">개강</span></li>',
+      ]) {
+        expect(
+          () => InjeAcademicSource.parse(withRows([8], row), 2026),
+          throwsFormatException,
+        );
+      }
+    });
+
+    test('a year without any event fails', () {
+      expect(
+        () => InjeAcademicSource.parse(
+          withRows([for (var m = 1; m <= 12; m++) m], notice),
           2026,
         ),
         throwsFormatException,

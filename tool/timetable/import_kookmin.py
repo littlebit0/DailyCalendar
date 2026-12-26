@@ -5,6 +5,10 @@ import datetime
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAY_LABELS = '월화수목금토일'
 DAYS = {'MONDAY':1,'TUESDAY':2,'WEDNESDAY':3,'THURSDAY':4,'FRIDAY':5,'SATURDAY':6,'SUNDAY':7}
@@ -216,5 +220,5 @@ if __name__=='__main__':
       'universityId':'kookmin','campus':'main','academicYear':2026,'semester':'2','publishedDate':'2026-10-07',
       'sourceUrl':'https://sugang.kookmin.ac.kr/front/enrollment/course-catalog','courses':courses,
       'unresolvedActualPeriod':unresolved,'remaining':['campus/building scope','special and concentrated operation','actual department40053name','source short period and semester corroboration']}
-    args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+    write_asset(args.output, result)
     print('Current undergraduate courses',len(courses),'unresolved actual periods',len(unresolved))

@@ -1,5 +1,5 @@
 import 'package:daily/core/settings/settings_repository.dart';
-import 'package:daily/core/widgets/apple_widget_service.dart';
+import 'package:daily/core/widgets/calendar_widget_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_repository.dart';
 import 'package:flutter/services.dart';
@@ -41,7 +41,7 @@ void main() {
         ),
       );
       SharedPreferences.setMockInitialValues({});
-      final service = AppleWidgetService(
+      final service = CalendarWidgetService(
         eventRepository: _NoEvents(),
         settingsRepository: SettingsRepository(
           preferences: await SharedPreferences.getInstance(),

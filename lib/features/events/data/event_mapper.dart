@@ -9,6 +9,20 @@ import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
 import '../domain/recurrence_rule.dart';
 
+/// Null for a damaged value too: one such row must not fail the whole query.
+/// An `lms:` event without it is hidden, never uploaded, and filled again by
+/// the next LMS sync.
+LmsEventMetadata? _lmsMetadataFromJson(String? raw) {
+  if (raw == null) return null;
+  try {
+    return LmsEventMetadata.fromJson(
+      Map<String, Object?>.from(jsonDecode(raw) as Map),
+    );
+  } on Object {
+    return null;
+  }
+}
+
 extension EventRecordMapper on EventRecord {
   CalendarEvent toDomain({DateTime? occurrenceStart}) {
     final baseStart = occurrenceStart ?? startAt;
@@ -32,11 +46,7 @@ extension EventRecordMapper on EventRecord {
       location: location,
       url: url,
       weather: weather,
-      lms: lmsMetadata == null
-          ? null
-          : LmsEventMetadata.fromJson(
-              Map<String, Object?>.from(jsonDecode(lmsMetadata!) as Map),
-            ),
+      lms: _lmsMetadataFromJson(lmsMetadata),
       startAt: baseStart,
       endAt: baseStart.add(duration),
       allDay: allDay,
