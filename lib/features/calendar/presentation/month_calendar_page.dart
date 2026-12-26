@@ -1243,7 +1243,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                   settings,
                   query,
                 );
-                final groups = _quickTodoGroups(visibleEvents, settings);
+                final groups = _quickTodoGroups(
+                  visibleEvents,
+                  settings,
+                  currentMonth,
+                );
                 final monthLabel = DateFormat.yMMMM(
                   Localizations.localeOf(context).toLanguageTag(),
                 ).format(currentMonth);
@@ -1257,7 +1261,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                         '{month} · 일정 {count}개',
                         args: {
                           'month': monthLabel,
-                          'count': visibleEvents.length,
+                          'count': groups.fold<int>(
+                            0,
+                            (count, group) => count + group.events.length,
+                          ),
                         },
                       ),
                     ),
@@ -1368,13 +1375,21 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   List<_QuickTodoGroup> _quickTodoGroups(
     List<CalendarEvent> events,
     AppSettings settings,
+    DateTime month,
   ) {
+    // The query covers the month grid's 42 days; the title names one month.
+    final monthStart = DateTime(month.year, month.month);
+    final monthEnd = DateTime(month.year, month.month + 1);
     final categoryOrder = settings.categories
         .map((category) => category.id)
         .toList(growable: false);
     final sorted = sortedCalendarEvents(
       events.where(
-        (event) => !event.holiday && !event.readOnly && !event.systemEvent,
+        (event) =>
+            !event.holiday &&
+            !event.readOnly &&
+            !event.systemEvent &&
+            event.overlaps(monthStart, monthEnd),
       ),
       priority: settings.calendarEventSortPriority,
       categoryOrder: categoryOrder,
