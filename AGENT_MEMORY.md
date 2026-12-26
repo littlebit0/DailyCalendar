@@ -159,6 +159,12 @@
   Play-installed Android device, Android build, App Store button on a release
   build (debug builds skip the check), Windows/Linux.
 
+## #1317 동기화 종류별 자동 재시도 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 자동 재시도의 횟수(2초·10초·30초, 최대 3번)와 타이머를 동기화 종류별로 따로 둔다. 오프라인으로 켜서 변경 확인의 재시도를 다 써도 그 뒤 실패한 일정 업로드는 다시 시도한다.
+- 나중에 고친 일정만 올린 동기화가 성공해도, 먼저 실패한 일정의 기다리는 재시도는 남는다. 동기화는 전처럼 한 번에 하나만 돈다.
+- #1319 위에 쌓은 브랜치다. 미확인: 실제 네트워크 단절과 실제 기기.
+
 ## #1254 LMS 실패 사유 코드 — 2026-11-30
 
 - 서버로 가는 LMS 실패 사유 목록과 지점 표: `docs/LMS_FAILURE_CAUSES.md`
