@@ -161,7 +161,9 @@ void main() {
       {'값: {n}'},
     );
     expect(
-      translationKeysIn("context.tr(switch (s) { '여름' => '여름계절학기', _ => '기타' })"),
+      translationKeysIn(
+        "context.tr(switch (s) { '여름' => '여름계절학기', _ => '기타' })",
+      ),
       {'여름계절학기', '기타'},
     );
     expect(
@@ -300,8 +302,10 @@ void main() {
       startsWith('The Google Drive connection for Windows is not'),
     );
     expect(
-      en.notice('Google Drive를 연결하는 중 문제가 생겼어요. (code / a (b))'),
-      'Something went wrong while connecting Google Drive. (code / a (b))',
+      en.notice(
+        'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요. (code / a (b))',
+      ),
+      '${en.text('Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.')} (code / a (b))',
     );
     expect(en.notice('Already translated. (x)'), 'Already translated. (x)');
     final ko = AppLocalizations(const Locale('ko'));
@@ -315,10 +319,7 @@ void main() {
       AppLocalizations(const Locale('en')).text(title),
       'Remote & untimed courses',
     );
-    expect(
-      AppLocalizations(const Locale('ja')).text(title),
-      '遠隔・時間未定の講座',
-    );
+    expect(AppLocalizations(const Locale('ja')).text(title), '遠隔・時間未定の講座');
     expect(
       AppLocalizations(
         const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
@@ -335,8 +336,7 @@ void main() {
 
   test('English uses the singular only for a count of one', () {
     final en = AppLocalizations(const Locale('en'));
-    String at(String key, Object count) =>
-        en.text(key, args: {'count': count});
+    String at(String key, Object count) => en.text(key, args: {'count': count});
     expect(at('{count}일 전', 1), '1 day before');
     expect(at('{count}시간 전', 1), '1 hour before');
     expect(at('{count}분 전', 1), '1 minute before');
@@ -353,17 +353,15 @@ void main() {
     }
     // Other languages have no singular form.
     expect(
-      AppLocalizations(const Locale('ja')).text(
-        '{count}일 전',
-        args: {'count': 1},
-      ),
+      AppLocalizations(
+        const Locale('ja'),
+      ).text('{count}일 전', args: {'count': 1}),
       '1日前',
     );
     expect(
-      AppLocalizations(const Locale('ko')).text(
-        '{count}일 전',
-        args: {'count': 1},
-      ),
+      AppLocalizations(
+        const Locale('ko'),
+      ).text('{count}일 전', args: {'count': 1}),
       '1일 전',
     );
   });
