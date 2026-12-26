@@ -170,7 +170,9 @@ double appTextScaleForPlatform(AppTextSize size, TargetPlatform platform) {
 }
 
 bool _usesDesktopAppExperience(TargetPlatform platform) {
-  return platform == TargetPlatform.macOS || platform == TargetPlatform.windows;
+  return platform == TargetPlatform.macOS ||
+      platform == TargetPlatform.windows ||
+      platform == TargetPlatform.linux;
 }
 
 bool shouldAutomaticallyRequestBiometrics(
@@ -359,7 +361,8 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(offstage: true, child: widget.child),
+        // Offstage alone keeps keyboard focus and the text input connection.
+        ExcludeFocus(child: Offstage(offstage: true, child: widget.child)),
         Scaffold(
           key: const ValueKey('app-lock-screen'),
           body: KeyboardListener(
@@ -541,6 +544,14 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
         _pinRecoveryVerified = false;
         _recoveryFirstPin = null;
         _unlocked = false;
+      });
+      // Whatever is typed on the lock screen must not reach a field behind it.
+      // Again once ExcludeFocus is in place, so no scope in there keeps focus.
+      FocusManager.instance.primaryFocus?.unfocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_unlocked && !_pinEntryVisible) {
+          FocusManager.instance.primaryFocus?.unfocus();
+        }
       });
       // A PIN set since (in Settings) ends the recovery state.
       if (_pinRecoveryRequired) unawaited(_loadPinLength());
