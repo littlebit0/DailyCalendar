@@ -29,9 +29,7 @@ class InuAcademicSource implements AcademicSource {
             body: {'kind': '', 'year': '$selectedYear'},
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('INU calendar unavailable');
-      }
+      checkAcademicResponse(response);
       for (final event in parse(
         utf8.decode(response.bodyBytes),
         selectedYear,
@@ -87,13 +85,7 @@ class InuAcademicSource implements AcademicSource {
           if (m == null) throw const FormatException('Invalid INU date');
           final mm = int.parse(m[1]!);
           final dd = int.parse(m[2]!);
-          final result = DateTime(dateYear, mm, dd);
-          if (result.year != dateYear ||
-              result.month != mm ||
-              result.day != dd) {
-            throw const FormatException('Invalid INU date');
-          }
-          return result;
+          return academicDate(dateYear, mm, dd);
         }
 
         final start = date(range.first, year);
