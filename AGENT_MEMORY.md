@@ -560,6 +560,11 @@
 - Combined391 tests passed. Narrow corrections: auth66, secure-store11, migration46 (overlapping); PIN save-failure UI default1 passed; Windows1 passed in lock-windows-correction.log after correcting test debug-platform cleanup timing. Final affected static checks clean; iOS arm64 simulator native build succeeded after existing CocoaPods environment and explicit architecture selection. No native login/storage-fault/process-kill/Siri/Windows/Linux/remote-CI acceptance; no installable final artifact claim.
 - Details and logs: docs/reviews/ISSUES_113_131_132_172_2026-10-16.md; work/issues-113-131-132-172-20261016/. No university source/support/classification changes.
 
+## #1403 연구 자료 테스트 이름을 frozen으로 바꿈 — 2026-12-25
+
+배포 자료를 읽지 않는 `*_current_*` 시간표 테스트 108개를 `*_frozen_*`로 바꿨습니다. 단언과 테스트 수는 같습니다.
+이름에 `current`가 남은 9개는 실제로 배포 자료를 읽습니다. 배포 자료의 변경은 `release_asset_integrity_test.dart`가 해시로 잡습니다.
+
 ## #1568 Windows 업데이트 뒤 남는 옛 파일 — 2026-12-25
 
 - 설치 프로그램이 새 파일을 모두 복사한 뒤 `data\flutter_assets`에서 새 버전에 없는 파일만 지운다. 자동 업데이트(`/NOCLOSEAPPLICATIONS`)는 앱이 켜져 있으면 파일을 바꾸기 전에 끝난다. `[InstallDelete]`에 이 폴더를 넣거나 `AppMutex`를 쓰지 말 것.
@@ -836,6 +841,11 @@
 - Controller loads only device-local username for display, with owner/school/revision checks rejecting late reads, loading and Keychain failure states. Save/delete/disconnect update display; passwords remain private secure-store data. Settings use existing Daily grouped cards, icon tiles, surfaces/borders, conditional destructive delete, privacy/other-session logout notices, supported/unsupported gates and category/status controls. Existing SmoothMouseWheelScrollController preserves vsync/native gestures/Reduce Motion; no measured120fps claim.
 -225 unique affected tests passed: combined non-UI220, narrow UI4 and added merge1 (narrow merge/persistence/Drive52 includes previously passed cases). Initial synthetic screenshot test awaited rendering in fake async and hung; stopped and fixed capture in runAsync; UI4 passed. Actual Daily light/dark synthetic renders with host fonts reviewed (opt-in DAILY_LMS_UI_AUDIT=1, visual2pass). Initial controller brace and later test unused import analyzer infos fixed with narrow clean checks. Tests include manual/auto/uncheck/concurrent editor, JSON/SQLite/mocked two-device Drive, owner switch, late credential read/error, username/delete,360px2x text. No personal live LMS or new-build interactive acceptance performed.
 - Mac optimized profile/AOT build and canonical ~/Applications/Daily Test.app update complete. Same identity/version/team/keychain entitlements, strict signatures and academic/timetable/logo source-built-installed hashes verified. Backup /private/tmp/daily-test-before-lms-manual-completion-ui-20261012.tar.gz; generated duplicate removed/unregistered. No launch/restart, user data/accounts/production change or other-platform install. Evidence work/lms-manual-completion-ui-20261012/verification-receipt.json and install-receipt.json. Running app requires user restart.
+
+## #1540 Linux 학교 LMS — 2026-12-25
+
+- Linux에는 학교 로그인 웹 화면(`flutter_inappwebview`)이 없어 `LmsController.loginAvailable`이 false다. 로그인·저장·재로그인을 숨기고 자동 로그인도 하지 않는다. 저장된 로그인 삭제, 분류, 마감 알림은 남긴다.
+- `LmsWebSession._activate`에서 쿠키 지우기가 실패하면 `_active`를 되돌려 다음 시도에서 다시 지운다(모든 플랫폼 공통).
 
 ## Quiz attempt completion — implemented 2026-10-12
 
