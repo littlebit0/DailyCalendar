@@ -939,8 +939,8 @@ class EventCommandService {
   }
 
   /// Whether '이후 일정' detached the day after the end of [series], which is
-  /// excluded then too. That event is a series; one whose deletion was compacted
-  /// counts as well.
+  /// excluded then too. That event is a series; what is left of a compacted one
+  /// does not tell, so its day stays excluded.
   Future<bool> _endedBySplit(CalendarEvent series) async {
     final until = series.recurrence.until;
     if (until == null) return false;
@@ -970,7 +970,7 @@ class EventCommandService {
       )) {
         final event = await _repository.findById(id);
         if (event == null && !deleted.contains(id)) continue;
-        if (event?.recurrence.isRepeating ?? true) return true;
+        if (event?.recurrence.isRepeating ?? false) return true;
         used = true;
       }
     }
