@@ -58,7 +58,8 @@ class AppleSignInService {
       return false;
     }
     try {
-      return _availabilityChecker();
+      // Awaited here so a late failure is also caught (#1334).
+      return await _availabilityChecker();
     } on Object {
       return false;
     }

@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/calendar/calendar_event_movement.dart';
-import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/event_completion_style.dart';
 import '../../events/domain/calendar_event.dart';
 
@@ -348,7 +346,6 @@ class CalendarEventDateDropTarget extends StatefulWidget {
     required this.onEventDropped,
     this.targetIndex = calendarEventAppendIndex,
     this.enabled = true,
-    this.borderRadius = const BorderRadius.all(Radius.circular(8)),
     this.onDropAccepted,
   });
 
@@ -357,7 +354,6 @@ class CalendarEventDateDropTarget extends StatefulWidget {
   final CalendarEventDropCallback? onEventDropped;
   final int targetIndex;
   final bool enabled;
-  final BorderRadius borderRadius;
   final ValueChanged<CalendarEvent>? onDropAccepted;
 
   @override
@@ -392,148 +388,4 @@ class _CalendarEventDateDropTargetState
       builder: (context, candidateData, rejectedData) => widget.child,
     );
   }
-}
-
-class CalendarEventMonthDropOverlay extends StatelessWidget {
-  const CalendarEventMonthDropOverlay({
-    super.key,
-    required this.focusDate,
-    required this.weekStartsOnMonday,
-    required this.onEventDropped,
-  });
-
-  final DateTime focusDate;
-  final bool weekStartsOnMonday;
-  final CalendarEventDropCallback onEventDropped;
-
-  @override
-  Widget build(BuildContext context) {
-    final month = DateTime(focusDate.year, focusDate.month);
-    final firstWeekdayOffset = weekStartsOnMonday
-        ? month.weekday - DateTime.monday
-        : month.weekday % DateTime.daysPerWeek;
-    final firstDate = shiftCalendarDateByDays(month, -firstWeekdayOffset);
-    final days = List.generate(
-      42,
-      (index) => shiftCalendarDateByDays(firstDate, index),
-    );
-    final firstWeekday = weekStartsOnMonday ? DateTime.monday : DateTime.sunday;
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final scheme = Theme.of(context).colorScheme;
-
-    return Material(
-      key: const ValueKey('event-date-drop-overlay'),
-      color: scheme.surface.withValues(alpha: 0.98),
-      elevation: 8,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Icon(Icons.drag_indicator, color: scheme.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    context.tr('일정을 놓을 날짜'),
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                Text(
-                  DateFormat.yMMMM(locale).format(month),
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                for (var index = 0; index < 7; index++)
-                  Expanded(
-                    child: Text(
-                      DateFormat.E(
-                        locale,
-                      ).format(DateTime(2024, 1, firstWeekday + index)),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Expanded(
-              child: Column(
-                children: [
-                  for (var week = 0; week < 6; week++)
-                    Expanded(
-                      child: Row(
-                        children: [
-                          for (var weekday = 0; weekday < 7; weekday++)
-                            Expanded(
-                              child: Builder(
-                                builder: (context) {
-                                  final day = days[week * 7 + weekday];
-                                  final inMonth = day.month == month.month;
-                                  final isSourceDay = _sameDate(day, focusDate);
-                                  return Padding(
-                                    padding: const EdgeInsets.all(2),
-                                    child: CalendarEventDateDropTarget(
-                                      key: ValueKey(
-                                        'event-date-drop-${day.year}-${day.month}-${day.day}',
-                                      ),
-                                      date: day,
-                                      onEventDropped: onEventDropped,
-                                      borderRadius: BorderRadius.circular(7),
-                                      child: Center(
-                                        child: Container(
-                                          width: 32,
-                                          height: 32,
-                                          alignment: Alignment.center,
-                                          decoration: BoxDecoration(
-                                            color: isSourceDay
-                                                ? scheme.secondaryContainer
-                                                : Colors.transparent,
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Text(
-                                            '${day.day}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelMedium
-                                                ?.copyWith(
-                                                  color: inMonth
-                                                      ? scheme.onSurface
-                                                      : scheme.outline,
-                                                  fontWeight: isSourceDay
-                                                      ? FontWeight.w800
-                                                      : FontWeight.w500,
-                                                ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-bool _sameDate(DateTime first, DateTime second) {
-  return first.year == second.year &&
-      first.month == second.month &&
-      first.day == second.day;
 }

@@ -8,6 +8,7 @@ import 'package:daily/core/time/calendar_clock.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/events/domain/event_repository.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/event_category.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,8 @@ class _SilentAuth extends GoogleDriveAuthService {
 ///
 /// Events come from [repository] when given, otherwise from [events] (none by
 /// default). [preferences] are the stored values before the app starts and
-/// [change] edits the loaded settings.
+/// [change] edits the loaded settings. [unlistedCategories] are the categories
+/// that only events still use.
 Future<({SettingsRepository settings, ProviderContainer container})>
 pumpCalendarPage(
   WidgetTester tester, {
@@ -36,6 +38,7 @@ pumpCalendarPage(
   SettingsRepository Function(SharedPreferences preferences)?
   settingsRepository,
   Stream<List<CalendarEvent>> Function(CalendarRange range)? events,
+  List<EventCategory> unlistedCategories = const [],
   EventRepository? repository,
   List<Override> overrides = const [],
   Locale locale = const Locale('ko'),
@@ -70,11 +73,15 @@ pumpCalendarPage(
         googleDriveAuthServiceProvider.overrideWithValue(_SilentAuth()),
         if (repository != null)
           eventRepositoryProvider.overrideWithValue(repository)
-        else
+        else ...[
           eventsInRangeProvider.overrideWith(
             (_, range) =>
                 events?.call(range) ?? Stream.value(const <CalendarEvent>[]),
           ),
+          unlistedCategoriesProvider.overrideWith(
+            (_) => Stream.value(unlistedCategories),
+          ),
+        ],
         ...overrides,
       ],
       child: CalendarClockScope(

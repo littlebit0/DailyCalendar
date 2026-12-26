@@ -23,7 +23,7 @@ String _guideCalendar((Uint8List, int) input) {
   throw const FormatException('Missing actual guide academic calendar');
 }
 
-class HoseoAcademicSource implements AcademicSource {
+class HoseoAcademicSource implements SupplementedAcademicSource {
   HoseoAcademicSource({http.Client? client})
     : _client = client ?? http.Client();
   final http.Client _client;
@@ -35,6 +35,8 @@ class HoseoAcademicSource implements AcademicSource {
   Uri get website => Uri.https('www.hoseo.ac.kr', '/Home/Contents.mbz', {
     'action': 'MAPP_2405312496',
   });
+  @override
+  bool supplementMissing = false;
   static final _guide = Uri.https('www.hoseo.ac.kr', '/Home/Contents.mbz', {
     'action': 'MAPP_2302212208',
   });
@@ -57,6 +59,7 @@ class HoseoAcademicSource implements AcademicSource {
 
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
+    supplementMissing = false;
     final revisions = utf8.decode(
       await _get(
         Uri.https('www.hoseo.ac.kr', '/Search/Board.mbz', {
@@ -116,15 +119,22 @@ class HoseoAcademicSource implements AcademicSource {
     if (revised != null) {
       previous = await _revision(revised, year - 1);
     } else {
-      final guide = selectGuide(utf8.decode(await _get(_guide)), year - 1);
-      final bytes = await _get(guide, limit: 60000000);
-      if (bytes.length < 5 || ascii.decode(bytes.sublist(0, 5)) != '%PDF-') {
-        throw const FormatException('Expected Hoseo official PDF');
+      try {
+        final guide = selectGuide(utf8.decode(await _get(_guide)), year - 1);
+        final bytes = await _get(guide, limit: 60000000);
+        if (bytes.length < 5 || ascii.decode(bytes.sublist(0, 5)) != '%PDF-') {
+          throw const FormatException('Expected Hoseo official PDF');
+        }
+        final text = await Isolate.run(
+          () => _guideCalendar((bytes, year - 1)),
+        ).timeout(const Duration(seconds: 30));
+        previous = parseGuide(text, year - 1, guide.toString());
+      } on Exception {
+        // The guide only adds last winter. An unreadable revision notice is
+        // still a failure, as it could leave corrected dates wrong.
+        supplementMissing = true;
+        return const [];
       }
-      final text = await Isolate.run(
-        () => _guideCalendar((bytes, year - 1)),
-      ).timeout(const Duration(seconds: 30));
-      previous = parseGuide(text, year - 1, guide.toString());
     }
     return previous
         .where((e) => e.start.year < year && e.end.isAfter(DateTime(year)))
@@ -329,11 +339,7 @@ class HoseoAcademicSource implements AcademicSource {
   static String _clean(String text) =>
       text.replaceAll(RegExp(r'\s+'), ' ').trim();
   static DateTime _date(int y, int m, int d) {
-    final value = DateTime(y, m, d);
-    if (value.year != y || value.month != m || value.day != d) {
-      throw const FormatException('Invalid Hoseo date');
-    }
-    return value;
+    return academicDate(y, m, d);
   }
 
   static AcademicEvent _event(

@@ -265,7 +265,11 @@ class EventTemplate {
         draft.endAt.hour * 60 + draft.endAt.minute == endMinutes;
   }
 
-  EventTemplate copyWith({String? name, bool? favorite}) => EventTemplate(
+  EventTemplate copyWith({
+    String? name,
+    bool? favorite,
+    String? categoryId,
+  }) => EventTemplate(
     id: id,
     name: name ?? this.name,
     title: title,
@@ -276,7 +280,7 @@ class EventTemplate {
     startMinutes: startMinutes,
     endDayOffset: endDayOffset,
     endMinutes: endMinutes,
-    categoryId: categoryId,
+    categoryId: categoryId ?? this.categoryId,
     reminderMinutesBeforeList: reminderMinutesBeforeList,
     showDday: showDday,
     alarmEnabled: alarmEnabled,

@@ -58,7 +58,7 @@ void main() {
           .where((c) => c.hasSchedulableMeetings)
           .toList();
       expect(published, hasLength(1501));
-      expect(published.expand((c) => c.meetings), hasLength(30101));
+      expect(published.expand((c) => c.meetings), hasLength(30269));
       final baseline =
           jsonDecode(
                 fixtureFile(

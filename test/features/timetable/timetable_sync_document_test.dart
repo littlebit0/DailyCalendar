@@ -273,10 +273,10 @@ void main() {
     () async {
       final (_, local) = await _store('local');
       await local.selectTerm(2026, '2');
-      await local.renameActive('가을');
+      await local.renameTerm(local.activeYear, local.activeSemester, '가을');
       await local.save(_course('fall'));
       await local.selectTerm(2027, '1');
-      await local.renameActive('봄');
+      await local.renameTerm(local.activeYear, local.activeSemester, '봄');
       await local.save(_course('spring', year: 2027, semester: '1'));
       final (_, remote) = await _store('remote');
       await remote.mergeSyncDocument(local.syncDocument());
@@ -284,7 +284,7 @@ void main() {
       expect(remote.activeSemester, '2');
       expect(remote.activeName, '가을');
       await remote.selectTerm(2027, '1');
-      await remote.clearActive();
+      await remote.clearTerm(remote.activeYear, remote.activeSemester);
       expect(remote.classes.single.id, 'fall');
       expect(remote.activeName, '봄');
       await local.mergeSyncDocument(remote.syncDocument());
@@ -331,11 +331,11 @@ void main() {
       await local.selectTerm(2026, '2');
       await local.save(_course('fall'));
       await local.save(_course('spring', year: 2027, semester: '1'));
-      await local.renameActive('가을');
+      await local.renameTerm(local.activeYear, local.activeSemester, '가을');
       final (_, remote) = await _store('remote');
       await remote.mergeSyncDocument(local.syncDocument());
       await remote.selectTerm(2027, '1');
-      await remote.renameActive('봄');
+      await remote.renameTerm(remote.activeYear, remote.activeSemester, '봄');
       await Future.wait([
         local.mergeSyncDocument(remote.syncDocument()),
         local.renameTerm(2026, '2', '가을 수정'),

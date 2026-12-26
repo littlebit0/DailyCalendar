@@ -1,7 +1,9 @@
 name: Require Platform Builds
 
 # Release workflows call this first: a tag whose commit did not pass
-# Platform Builds must not produce installers or a draft release.
+# Platform Builds, or whose release is already published, must not produce
+# installers or a draft release. release-linux.yml publishes to the APT channel
+# after the release is published, so it must not call this.
 on:
   workflow_call:
     inputs:
@@ -23,8 +25,16 @@ jobs:
       # the tag, so an older tag is checked by the current rule.
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: tool/require_platform_builds.sh
+          sparse-checkout: |
+            tool/require_platform_builds.sh
+            tool/require_unpublished_release.sh
           sparse-checkout-cone-mode: false
+      - name: Check that the release is not published yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: bash tool/require_unpublished_release.sh "$REPO" "$RELEASE_TAG"
       - name: Check the latest Platform Builds run of the tag commit
         env:
           GH_TOKEN: ${{ github.token }}

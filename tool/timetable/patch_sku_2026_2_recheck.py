@@ -14,6 +14,10 @@
 """
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 MAIN = Path('assets/timetable/sku-main-2026-2.json')
 UNKNOWN = Path('assets/timetable/sku-unknown-2026-2.json')
@@ -63,10 +67,7 @@ def load(path):
 
 
 def save(path, data):
-    path.write_text(
-        json.dumps(data, ensure_ascii=False, separators=(',', ':')),
-        encoding='utf-8',
-    )
+    write_asset(path, data)
 
 
 def add_note(course, note):
