@@ -93,13 +93,13 @@ void main() {
       expect(saved.completed, isTrue);
       expect(saved.syncStatus, 'pending');
       expect(find.text(notice), findsNothing);
-      // The dropped-on day still records the event's place.
+      // A day drop records the event's place; a time drop chooses no order.
       expect(
         ref
             .read(appSettingsProvider)
             .calendarManualEventOrders['2027-03-19']
             ?.eventKeys,
-        ['event'],
+        view == 'month' ? ['event'] : isNull,
       );
     });
 

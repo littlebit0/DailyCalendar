@@ -67,6 +67,7 @@ void main() {
       '(+{count}일)',
       ' 외 {count}개 더 있어요.',
       '{count} 이상의 숫자를 입력해 주세요.',
+      '{count} 이하의 숫자를 입력해 주세요.',
     };
     final missing = [
       for (final MapEntry(:key, :value) in translations['en']!.entries)
