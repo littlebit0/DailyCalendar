@@ -5176,6 +5176,10 @@ class _CalendarHeader extends ConsumerWidget {
         borderless: true,
       ),
     ];
+    final listedIds = {for (final item in settings.categories) item.id};
+    final unlisted = settings.hiddenCategoryIds.every(listedIds.contains)
+        ? const <EventCategory>[]
+        : ref.watch(unlistedCategoriesProvider).value ?? const [];
     final utilityActions = [
       DailyIconAction(
         tooltip: context.tr(searchOpen ? '검색 닫기' : '검색'),
@@ -5188,7 +5192,11 @@ class _CalendarHeader extends ConsumerWidget {
       DailyIconAction(
         tooltip: context.tr('검색/필터'),
         onPressed: () => _showFilterSheet(context, ref),
-        selected: calendarDisplayFilterActive(settings, searchQuery),
+        selected: calendarDisplayFilterActive(
+          settings,
+          searchQuery,
+          unlisted: unlisted,
+        ),
         icon: Icons.tune_rounded,
         size: actionSize,
         borderless: true,
@@ -5561,6 +5569,9 @@ class _CalendarHeader extends ConsumerWidget {
             builder: (context, sheetRef, _) {
               final live = sheetRef.watch(appSettingsProvider);
               final liveHidden = live.hiddenCategoryIds.toSet();
+              final unlisted =
+                  sheetRef.watch(unlistedCategoriesProvider).value ??
+                  const <EventCategory>[];
               bool shown(String key, bool liveValue) =>
                   pending[key] ?? liveValue;
               Future<void> savePending(
@@ -5740,7 +5751,9 @@ class _CalendarHeader extends ConsumerWidget {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              for (final category in live.categories)
+                              for (final category in live.categories.followedBy(
+                                unlisted,
+                              ))
                                 FilterChip(
                                   avatar: CircleAvatar(
                                     radius: _categoryDotRadius,

@@ -1107,6 +1107,10 @@
 
 - 반복 일정의 '전체'·'이후' 수정과 이동은 화면의 시각이 연 회차와 같으면 원본의 시각을 유지해요(`seriesStartOn`, #1504). 서머타임으로 밀린 회차에서 '이후 일정'을 고치면 `splitShiftedStart`가 그날을 단일 일정으로, 다음 회차부터 새 반복으로 저장해요(이슈의 권장안).
 - `recurring_dst_time_test.dart`는 CI의 America/New_York 목록에도 있어요.
+## #1579 목록에 없는 분류에 남은 일정을 숨기거나 옮길 수 있게 함 — 2026-12-25
+
+- 목록에 없지만 일정이 남은 분류는 `unlistedCategoriesProvider`로 찾아 필터와 분류 설정에 보여 줘요(#1579). 일정의 분류를 자동으로 바꾸지 않고, 다른 계정만 쓰는 분류는 보여 주지 않아요. 옮기거나 지우는 처리는 분류 삭제와 같은 코드예요.
+- 이름을 표시하거나 검색할 때는 `AppSettings.currentCategory`로 목록의 지금 이름을 써요. 공통 Dart라 모든 플랫폼에 적용되고, 동기화 형식은 그대로예요.
 
 ## University expansion — STOPPED by user 2026-10-12; suspension/issue/Mac update COMPLETE
 
