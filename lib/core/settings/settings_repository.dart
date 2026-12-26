@@ -1997,9 +1997,13 @@ class SettingsRepository {
     Future<void> Function() mutation, {
     bool recover = true,
   }) {
-    final operation = _settingsMutationTail.then((_) async {
-      if (recover) await _finishInterruptedSettingsChange();
-      await mutation();
+    final operation = _settingsMutationTail.then((_) {
+      // With nothing to recover the change starts at once, so an account
+      // switch queued behind another change is not delayed past its effects.
+      if (!recover || !_preferences.containsKey(_settingsChangeInProgressKey)) {
+        return mutation();
+      }
+      return _finishInterruptedSettingsChange().then((_) => mutation());
     });
     _settingsMutationTail = operation.catchError((Object _) {});
     return operation;
