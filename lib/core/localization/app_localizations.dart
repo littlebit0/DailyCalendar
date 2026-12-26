@@ -494,6 +494,10 @@ const Map<String, Map<String, String>> _translations = {
         'This course has no weekday or time. Once added, it appears under Remote & untimed courses below the timetable.',
     '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.':
         'Classes in exam weeks may be missing. Check the actual class days with your university.',
+    '일부 강좌만 있어요.': 'Only some courses are listed.',
+    '학생 참고용 자료예요.': 'For student reference only.',
+    '수업 시각이 공개되지 않았어요.': 'Class times have not been published.',
+    '최신 변경은 학교에서 확인해 주세요.': 'Check with your university for the latest changes.',
     '시간 확인이 필요해요': 'Check class times',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         'There is no time info to place on the timetable. Check the times with your university, then add the class manually.',
@@ -2064,6 +2068,10 @@ const Map<String, Map<String, String>> _translations = {
         '曜日・時刻のない講座です。追加すると、時間割の下の遠隔・時間未定の講座に表示されます。',
     '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.':
         '試験期間の授業は抜けている場合があります。実際の授業日は大学の案内を確認してください。',
+    '일부 강좌만 있어요.': '一部の講座のみ掲載しています。',
+    '학생 참고용 자료예요.': '学生向けの参考資料です。',
+    '수업 시각이 공개되지 않았어요.': '授業時刻は公開されていません。',
+    '최신 변경은 학교에서 확인해 주세요.': '最新の変更は大学で確認してください。',
     '시간 확인이 필요해요': '授業時間の確認が必要です',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         '時間割に入れられる時間情報がありません。大学で時間を確認してから手動で追加してください。',
@@ -3493,6 +3501,10 @@ const Map<String, Map<String, String>> _translations = {
     '요일·시각이 없는 강좌예요. 추가하면 시간표 아래 원격·시간 미정 강좌에 보여요.':
         '此課程沒有星期與時間。加入後會顯示在課表下方的遠距・時間未定課程。',
     '시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.': '考試期間的課可能未列入。實際上課日請查看學校公告。',
+    '일부 강좌만 있어요.': '僅列出部分課程。',
+    '학생 참고용 자료예요.': '僅供學生參考。',
+    '수업 시각이 공개되지 않았어요.': '尚未公布上課時間。',
+    '최신 변경은 학교에서 확인해 주세요.': '最新變更請向學校確認。',
     '시간 확인이 필요해요': '需要確認上課時間',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         '沒有可排入課表的時間資訊。請向學校確認時間後手動新增。',

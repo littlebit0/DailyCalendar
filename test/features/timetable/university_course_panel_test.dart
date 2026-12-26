@@ -1781,7 +1781,7 @@ class _CountingDataset implements UniversityDataset {
   @override
   String? get collectedDate => null;
   @override
-  String get sourceNotice => '';
+  List<String> get notices => const [];
   @override
   String get sourceUrl => 'https://example.edu';
 }

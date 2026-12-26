@@ -150,6 +150,7 @@ def main():
     data = {'schemaVersion': 1, 'universityId': 'inje', 'campus': 'unknown',
             'campusName': '캠퍼스 미확인', 'academicYear': 2026, 'semester': '2',
             'publishedDate': '2026-10-12', 'sourceUrl': 'https://navi.inje.ac.kr/AllUsers/Lecture.aspx',
+            'notices': ['수업 시각이 공개되지 않았어요.'],
             'sourceNotice': '공식 공개 학부 개설강좌 전체 조회 자료입니다. 원문에 없는 캠퍼스·교시 시간은 추정하지 않습니다.',
             'courses': new, 'wholeOperatingVerified': False}
     affiliation_path = BASE / 'inje-full-confirmed-affiliations-b.json'
