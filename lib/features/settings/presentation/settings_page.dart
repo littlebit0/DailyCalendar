@@ -4629,9 +4629,14 @@ class _CategoryTile extends StatelessWidget {
           ),
           const SizedBox(width: 2),
           Tooltip(
-            message: '캘린더에 표시',
+            message: context.tr('캘린더에 표시'),
+            // The checkbox names the category as well.
+            excludeFromSemantics: true,
             child: Checkbox(
               value: visible,
+              semanticLabel:
+                  '${context.tr('캘린더에 표시')}, '
+                  '${context.l10n.categoryName(id: category.id, label: category.label)}',
               visualDensity: VisualDensity.compact,
               onChanged: (value) => onVisibilityChanged(value ?? true),
             ),

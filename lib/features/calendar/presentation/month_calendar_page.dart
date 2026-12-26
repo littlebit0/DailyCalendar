@@ -7171,6 +7171,9 @@ class _QuickTodoRow extends StatelessWidget {
         Checkbox(
           key: ValueKey('quick-todo-checkbox-$eventKey'),
           value: event.completed,
+          semanticLabel:
+              '${context.tr(event.completed ? '미완료로 되돌리기' : '완료')}, '
+              '${context.l10n.eventTitle(event.title, holiday: event.holiday)}',
           shape: const CircleBorder(),
           side: BorderSide(color: DailyUi.tertiaryText(context), width: 1.8),
           activeColor: DailyUi.success,

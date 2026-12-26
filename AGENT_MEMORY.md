@@ -707,6 +707,10 @@
 - Mac optimized profile/AOT build and canonical ~/Applications/Daily Test.app in-place update complete. Same identity/version/team/keychain entitlement set and strict signatures, full academic/timetable/logo source-built-installed hashes verified; generated launchable build duplicate removed. Data/accounts/production preserved; no launch/restart/other-platform update. Backup /private/tmp/daily-test-before-lms-english-password-20261012.tar.gz. Evidence work/lms-english-password-20261012/{verification-receipt.json,install-receipt.json,narrow-tests.log,narrow-native-tests.log,mac-build.log}. Restart required to use new native bridge.
 - References: Apple allowedInputSourceLocales documentation and Flutter's upstream macOS FlutterTextInputPlugin (NSTextView/inputContext). Public API compiled against installed Apple SDK; tests do not establish live IME acceptance.
 
+## #1517 체크 상자의 접근성 이름 — 2026-12-25
+
+- 남은 확인: 실제 VoiceOver와 TalkBack에서 빠른 보기("완료, 일정 제목")와 설정 분류("캘린더에 표시, 분류 이름")의 체크 상자를 읽는 말.
+
 ## Manual LMS completion and connection UI — Mac updated 2026-10-12
 
 - User requested explicit personal completion survive LMS negative submission states, local username display, no delete action when credentials absent and Daily-consistent design. Added optional `manuallyCompleted` event LMS metadata; setCompleted records explicit true even if source already automatically completed, and explicit uncheck clears override. Source import rereads latest marker in atomic transaction, retains manual completion while still updating real school submission status, memo/category/alarms. Source-only completion still updates both ways; unknown states preserve checkbox. Source matching ignores personal marker to prevent repeated identical writes. Stale editor retains latest source/marker. Equal-time older metadata writers cannot strip marker; newer explicit edits/tombstones still win.
