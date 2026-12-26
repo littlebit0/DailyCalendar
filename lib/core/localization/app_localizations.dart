@@ -485,6 +485,7 @@ const Map<String, Map<String, String>> _translations = {
     '강의 목록을 불러오지 못했어요.': 'Could not load the course list.',
     '이 대학의 학교 시간표는 아직 지원하지 않아요.':
         'This university’s course catalog is not supported yet.',
+    '게시일 없음(수집일 {date})': 'no publication date (collected {date})',
     '자료 기준일': 'Source date',
     '{term} 자료 보기': 'Show {term} courses',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.':
@@ -1866,6 +1867,7 @@ const Map<String, Map<String, String>> _translations = {
     '상명대학교': '祥明大学校',
     '강의 목록을 불러오지 못했어요.': '授業一覧を読み込めませんでした。',
     '이 대학의 학교 시간표는 아직 지원하지 않아요.': 'この大学の授業時間割には、まだ対応していません。',
+    '게시일 없음(수집일 {date})': '掲載日なし（収集日 {date}）',
     '자료 기준일': '資料基準日',
     '{term} 자료 보기': '{term}の授業を見る',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': 'この学期の大学データはありません。授業は手動で追加できます。',
@@ -3120,6 +3122,7 @@ const Map<String, Map<String, String>> _translations = {
     '상명대학교': '祥明大學',
     '강의 목록을 불러오지 못했어요.': '無法載入課程清單。',
     '이 대학의 학교 시간표는 아직 지원하지 않아요.': '目前尚未支援此大學的課程表。',
+    '게시일 없음(수집일 {date})': '無發布日期（收集日 {date}）',
     '자료 기준일': '資料日期',
     '{term} 자료 보기': '查看 {term} 課程',
     '이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.': '此學期沒有學校資料。可以手動新增課程。',

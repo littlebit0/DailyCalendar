@@ -417,6 +417,13 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     }
     final prepared = _prepared!;
     final datasets = prepared.datasets;
+    final sourceDates = {
+      for (final dataset in datasets)
+        if (dataset.publishedDate.isNotEmpty)
+          dataset.publishedDate
+        else if (dataset.collectedDate case final date?)
+          context.tr('게시일 없음(수집일 {date})', args: {'date': date}),
+    };
     final all = prepared.all;
     final organizationGroups = prepared.organizationGroups;
     final sourceDepartments = prepared.sourceDepartments;
@@ -664,13 +671,13 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                               color: theme.colorScheme.primary,
                             ),
                           ),
-                          if (datasets.isNotEmpty)
+                          if (sourceDates.isNotEmpty)
                             Tooltip(
                               message: datasets
                                   .map((d) => d.sourceUrl)
                                   .join('\n'),
                               child: Text(
-                                '${context.tr('자료 기준일')}: ${datasets.map((d) => d.publishedDate).toSet().join(', ')}',
+                                '${context.tr('자료 기준일')}: ${sourceDates.join(', ')}',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
