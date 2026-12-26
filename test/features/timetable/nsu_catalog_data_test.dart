@@ -173,7 +173,7 @@ void main() {
       for (final c in model.courses.where((c) => c.meetings.isNotEmpty)) {
         final saved = c.toTimetable(id: c.sourceId, mode: mode);
         expect(saved.isValid, true);
-        expect(saved.note, c.remarks);
+        expect(saved.note, c.displayRemarks);
         final published =
             (raw['courses'] as List).singleWhere(
                   (x) => x['sourceId'] == c.sourceId,
