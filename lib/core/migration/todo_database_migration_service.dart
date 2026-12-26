@@ -45,16 +45,27 @@ class TodoMigrationResult {
   final String? snapshotPath;
 }
 
+enum TodoMigrationFailure {
+  /// SQLite says the file is damaged; opening it again cannot help.
+  damaged,
+
+  /// Someone else is using the file right now.
+  busy,
+  other,
+}
+
 class TodoMigrationException implements Exception {
   const TodoMigrationException({
     required this.stage,
     required this.message,
+    this.failure = TodoMigrationFailure.other,
     this.cause,
     this.snapshotPath,
   });
 
   final TodoMigrationStage stage;
   final String message;
+  final TodoMigrationFailure failure;
   final Object? cause;
   final String? snapshotPath;
 
@@ -96,6 +107,7 @@ class TodoDatabaseMigrationService {
     required Future<void> Function() backupMigratedEvents,
     List<EventDeletion> Function()? remoteDeletionRecords,
     bool Function()? legacyShowOvernightOnFollowingDays,
+    Future<void> Function()? onNoEvents,
     @visibleForTesting this.beforeCommit,
   }) : _databaseFile = databaseFile,
        _legacyShowOvernightOnFollowingDays =
@@ -103,13 +115,19 @@ class TodoDatabaseMigrationService {
        _hasLinkedGoogleAccount = hasLinkedGoogleAccount,
        _loadRemoteEvents = loadRemoteEvents,
        _backupMigratedEvents = backupMigratedEvents,
-       _remoteDeletionRecords = remoteDeletionRecords ?? (() => const []);
+       _remoteDeletionRecords = remoteDeletionRecords ?? (() => const []),
+       _onNoEvents = onNoEvents ?? (() async {});
 
   final Future<File> Function() _databaseFile;
   final bool Function() _hasLinkedGoogleAccount;
   final Future<List<CalendarEvent>?> Function() _loadRemoteEvents;
   final Future<void> Function() _backupMigratedEvents;
   final List<EventDeletion> Function() _remoteDeletionRecords;
+
+  /// Called when there is no event table yet: a first start, or a file that
+  /// was lost. The Drive change cursor must be forgotten, or sync downloads
+  /// only later changes and reports success with no events (#1537).
+  final Future<void> Function() _onNoEvents;
 
   /// The removed app-wide following-day display value (#696, #791).
   final bool Function() _legacyShowOvernightOnFollowingDays;
@@ -128,6 +146,7 @@ class TodoDatabaseMigrationService {
       final databaseFile = await _databaseFile();
       await _recoverInterruptedReplacement(databaseFile);
       if (!await databaseFile.exists()) {
+        await _onNoEvents();
         return const TodoMigrationResult(migrated: false, backupPending: false);
       }
 
@@ -155,6 +174,7 @@ class TodoDatabaseMigrationService {
           );
         }
         if (!_hasEventTable(original)) {
+          await _onNoEvents();
           return const TodoMigrationResult(
             migrated: false,
             backupPending: false,
@@ -162,6 +182,7 @@ class TodoDatabaseMigrationService {
         }
         if (originalVersion == AppDatabase.currentSchemaVersion &&
             _hasCurrentSchema(original, expectedColumns)) {
+          _readEveryEvent(original, expectedColumns);
           await _pruneSnapshots(databaseFile, maxAge: _snapshotRetention);
           return const TodoMigrationResult(
             migrated: false,
@@ -225,12 +246,11 @@ class TodoDatabaseMigrationService {
       _report(stage, '안전하게 보관할 사본을 만들고 있어요.');
       final migrationDirectory = databaseCopiesDirectory(databaseFile);
       await migrationDirectory.create(recursive: true);
-      final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
-        ':',
-        '-',
-      );
       final snapshotFile = File(
-        p.join(migrationDirectory.path, '$_snapshotPrefix$stamp.sqlite'),
+        p.join(
+          migrationDirectory.path,
+          '$_snapshotPrefix${_fileStamp()}.sqlite',
+        ),
       );
       try {
         await _createConsistentSnapshot(databaseFile, snapshotFile);
@@ -373,9 +393,25 @@ class TodoDatabaseMigrationService {
       rethrow;
     } on Object catch (error) {
       _report(TodoMigrationStage.failed, '업데이트를 완료하지 못했어요.');
+      final failure = switch (error) {
+        SqliteException(resultCode: SqlError.SQLITE_CORRUPT) ||
+        SqliteException(
+          resultCode: SqlError.SQLITE_NOTADB,
+        ) => TodoMigrationFailure.damaged,
+        SqliteException(resultCode: SqlError.SQLITE_BUSY) ||
+        SqliteException(
+          resultCode: SqlError.SQLITE_LOCKED,
+        ) => TodoMigrationFailure.busy,
+        _ => TodoMigrationFailure.other,
+      };
       throw TodoMigrationException(
         stage: stage,
-        message: '데이터를 업데이트하지 못했어요. 기존 데이터는 그대로예요.',
+        failure: failure,
+        message: switch (failure) {
+          TodoMigrationFailure.damaged => '시간표, 잊모기, 설정은 그대로 있어요. 앱을 지우지 마세요.',
+          TodoMigrationFailure.busy => '다른 작업이 일정을 쓰고 있어요. 잠시 뒤 다시 시도해 주세요.',
+          TodoMigrationFailure.other => '데이터를 업데이트하지 못했어요. 기존 데이터는 그대로예요.',
+        },
         cause: error,
         snapshotPath: snapshotPath,
       );
@@ -425,6 +461,38 @@ class TodoDatabaseMigrationService {
     } on Object {
       // Never stops the app from starting.
     }
+  }
+
+  /// Puts a damaged event file away under another name, so that the next
+  /// [migrateIfNeeded] starts with a new one. Only after the user agreed.
+  /// Nothing is deleted; [deleteDatabaseCopies] removes the kept file.
+  Future<void> startNewDatabase() async {
+    // First: a new file next to the old cursor would stay empty.
+    await _onNoEvents();
+    final databaseFile = await _databaseFile();
+    final directory = databaseCopiesDirectory(databaseFile);
+    await directory.create(recursive: true);
+    final kept = p.join(directory.path, 'daily-damaged-${_fileStamp()}.sqlite');
+    // The main file goes last: cut off before that, the next start finds it
+    // damaged and asks again.
+    for (final suffix in ['-journal', '-wal', '-shm', '']) {
+      final file = File('${databaseFile.path}$suffix');
+      if (await file.exists()) await file.rename('$kept$suffix');
+    }
+  }
+
+  String _fileStamp() =>
+      DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
+
+  /// Damage in the middle of the file shows only when its rows are read, and
+  /// the calendar would fail on it later.
+  void _readEveryEvent(Database database, List<Map<String, Object?>> columns) {
+    final read = [
+      for (final column in columns) 'total(length("${column['name']}"))',
+    ].join(', ');
+    database
+      ..select('SELECT $read FROM event_records')
+      ..select('SELECT total(length(id)) FROM sync_event_deletions');
   }
 
   void dispose() => progress.dispose();

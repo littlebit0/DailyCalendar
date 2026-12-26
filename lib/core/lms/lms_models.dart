@@ -1,13 +1,28 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:html/dom.dart' show Document;
+import 'package:html/parser.dart' as html_parser;
 
 /// Browser response location is retained so relative LMS links resolve safely.
 class LmsHtmlPage {
-  const LmsHtmlPage({required this.url, required this.html});
+  LmsHtmlPage({required this.url, required this.html});
 
   final Uri url;
   final String html;
+
+  /// Parsed once and shared by the identity checks and the parsers, which must
+  /// not change it: a large page takes tens of milliseconds on the UI isolate.
+  late final Document document = _parse();
+
+  @visibleForTesting
+  static int parses = 0;
+
+  Document _parse() {
+    parses++;
+    return html_parser.parse(html);
+  }
 }
 
 /// The address a link on a school page points to; null when it is not a valid
