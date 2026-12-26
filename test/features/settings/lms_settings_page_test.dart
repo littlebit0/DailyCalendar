@@ -430,6 +430,64 @@ void main() {
   });
 
   testWidgets(
+    'turning due reminders on asks for the notification permission (#1412)',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 3000);
+      addTearDown(tester.view.reset);
+      var asked = 0;
+      final settings = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+      );
+      await settings.saveGoogleAccount(
+        const GoogleAccount(email: 'student@example.com'),
+      );
+      await settings.saveAcademicProfile(
+        const AcademicProfile(
+          universityId: 'institution:academyinfo:0000117',
+          universityName: '상명대학교',
+          schoolKind: 'fourYear',
+        ),
+        expectedGoogleEmail: 'student@example.com',
+      );
+      final controller = LmsController(
+        settings: settings,
+        repository: _Repository(),
+        commands: _Commands(),
+        createSession: (owner, school) => _NoSession(owner, school),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(settings),
+            lmsControllerProvider.overrideWith((ref) => controller),
+            askForNotificationPermissionProvider.overrideWithValue(() async {
+              asked++;
+              throw StateError('refused');
+            }),
+          ],
+          child: MaterialApp(home: const LmsSettingsPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final toggle = find.widgetWithText(SwitchListTile, '과제 마감 알림');
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      expect(asked, 0);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(settings.load().lmsDueReminder.enabled, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(settings.load().lmsDueReminder.enabled, isFalse);
+      expect(asked, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'Mac password focus requests English input and restores on blur and dialog close',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;

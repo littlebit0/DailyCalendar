@@ -2,6 +2,8 @@ import Foundation
 import SQLite3
 let dailySQLiteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 let testURL = URL(fileURLWithPath: CommandLine.arguments[1])
+var deviceCalendarID: Calendar.Identifier?
+var deviceCalendar: Calendar { deviceCalendarID.map { Calendar(identifier: $0) } ?? Calendar.current }
 struct DailySiriCategory { let id: String; let colorValue: Int64 }
 enum DailySiriError: Error { case databaseUnavailable, eventNotFound, ambiguousEvent, occurrenceRequired, invalidTime, lmsOriginalReadOnly, updateRequired }
 enum DailySiriUpdateRequirement { static var isActive = false }
@@ -274,6 +276,40 @@ do {
   }
 }
 
+// #1495: a device calendar that counts other years must not change stored days.
+for identifier in [nil, .buddhist, .japanese, .republicOfChina, .islamicUmmAlQura] as [Calendar.Identifier?] {
+  deviceCalendarID = identifier
+  let gregorian = Calendar(identifier: .gregorian)
+  func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+    gregorian.date(from: DateComponents(year: year, month: month, day: day, hour: 9))!
+  }
+  func series(_ start: Date, _ frequency: String, excluded: String) throws -> String {
+    let event = try DailySiriDatabase.add(title: "device calendar", startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='\(frequency)', recurrence_count=4, recurrence_excluded_dates='\(excluded)' WHERE id='\(event.id)'")
+    return event.id
+  }
+  func shown(_ id: String) throws -> [Date] {
+    try DailySiriDatabase.events(from: day(2027, 2, 1), to: day(2027, 5, 1))
+      .filter { DailySiriOccurrenceIdentity.parse($0.id)?.sourceID == id }.map(\.startAt)
+  }
+  // The app deleted the 3rd; Siri deletes the 2nd and edits the 4th.
+  let daily = try series(day(2027, 3, 1), "daily", excluded: "[\"2027-03-03\"]")
+  verify(try shown(daily) == [day(2027, 3, 1), day(2027, 3, 2), day(2027, 3, 4)])
+  _ = try DailySiriDatabase.delete(id: DailySiriOccurrenceIdentity.make(sourceID: daily, start: day(2027, 3, 2)))
+  _ = try DailySiriDatabase.update(id: DailySiriOccurrenceIdentity.make(sourceID: daily, start: day(2027, 3, 4)),
+    newTitle: "edited", newStartAt: nil, newEndAt: nil)
+  verify(try shown(daily) == [day(2027, 3, 1)])
+  let stored = try DailySiriDatabase.events(withIDs: [daily]).first!.recurrenceExcludedDates.sorted()
+  if stored != ["2027-03-02", "2027-03-03", "2027-03-04"] { fatalError("\(String(describing: identifier)): \(stored)") }
+  let leap = try series(day(2028, 2, 26), "daily", excluded: "[\"2028-02-28\"]")
+  _ = try DailySiriDatabase.update(id: leap, newTitle: nil, newStartAt: day(2028, 2, 27), newEndAt: nil, entireSeries: true)
+  let moved = try DailySiriDatabase.events(withIDs: [leap]).first!.recurrenceExcludedDates
+  if moved != ["2028-02-29"] { fatalError("\(String(describing: identifier)): \(moved)") }
+}
+deviceCalendarID = nil
+print("Siri device calendar checks passed")
+
 // #123: the until day is inclusive and a last occurrence may run past it.
 func localDate(_ day: Int, _ hour: Int) -> Date {
   Calendar.current.date(from: DateComponents(year: 2026, month: 8, day: day, hour: hour))!
@@ -377,6 +413,26 @@ do {
   }
 }
 func secondIDOf(_ id: String) -> String { DailySiriOccurrenceIdentity.make(sourceID: id, start: second) }
+// #1501: the change that takes the last occurrence away deletes the series.
+do {
+  for detaching in [false, true] {
+    let short = try DailySiriDatabase.add(title: "short \(detaching)", startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='daily', recurrence_until=\(Int64(third.timeIntervalSince1970)) WHERE id='\(short.id)'")
+    for (index, day) in [start, second, third].enumerated() {
+      verify(try DailySiriDatabase.events(withIDs: [short.id]).count == 1)
+      let id = DailySiriOccurrenceIdentity.make(sourceID: short.id, start: day)
+      if detaching && index == 2 {
+        let moved = try DailySiriDatabase.update(id: id, newTitle: "short moved", newStartAt: nil, newEndAt: nil)
+        verify(try DailySiriDatabase.events(withIDs: [moved.id]).count == 1)
+      } else {
+        _ = try DailySiriDatabase.delete(id: id)
+      }
+    }
+    verify(try DailySiriDatabase.events(withIDs: [short.id]).isEmpty)
+    verify(try !DailySiriDatabase.searchEditable("short \(detaching)").contains { $0.id == short.id })
+  }
+}
 // The schema page is intact, so preparing succeeds and only stepping reports the
 // damaged table page: that must be an error, not "no events".
 var rootPage: Int32 = 0
