@@ -18,10 +18,10 @@ it('바뀐 파일만 다시 받고 일시 오류는 재시도한다', async () =
     }
     return Response.json({ files: Object.entries(md5).map(([id, m]) => ({ id, name: id, md5Checksum: m })) });
   });
-  expect((await loadEntries('t')).skipped).toBe(2);
+  expect((await loadEntries(async () => 't')).skipped).toBe(2);
   expect(downloads.sort()).toEqual(['a', 'b']);
   md5.b = '2';
   downloads.length = 0;
-  expect((await loadEntries('t')).skipped).toBe(2);
+  expect((await loadEntries(async () => 't')).skipped).toBe(2);
   expect(downloads).toEqual(['b']);
 });
