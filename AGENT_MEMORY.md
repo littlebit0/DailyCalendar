@@ -339,6 +339,10 @@
 - `sync_succeeded`/`sync_failed`에 선택 필드 `backupMs`·`changesMs`·`downloadMs`·`applyMs`(0~120000). 앱 검증기와 `tool/analytics_receiver.py` 함께 갱신. 수신기를 먼저 배포해야 새 필드가 거부되지 않음.
 - Dart 공통 코드만 변경, 네이티브 대응 없음. 실제 기기 동기화 시간은 측정하지 않음.
 
+## #1413 탈퇴 중 로그아웃 실패 — 2026-12-25
+
+- 탈퇴와 로그아웃은 `AccountRemovalService._signOutProviders`를 함께 쓴다. Google·Apple 로그아웃이 실패해도 탈퇴를 끝내고 기록을 지운다. 학교 로그인 정보와 Siri 기록의 정리 표시는 자료를 지우기 전에 남는다.
+
 ## #1458 수업 수정 창은 바꾼 항목만 저장 — 2026-12-25
 
 - 수업 수정 창은 열 때의 값과 다른 항목만 저장하고, 나머지는 저장하는 순간의 `TimetableStore` 값을 쓴다. 수업 시간은 ID로 하나씩 비교한다(`_mergedMeetings`).
