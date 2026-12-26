@@ -88,4 +88,35 @@ void main() {
       source.close();
     },
   );
+
+  test('Suwon rows differing only in their last day are all kept', () {
+    final data = jsonDecode(fixture(2026)) as Map<String, dynamic>;
+    final rows = data['resultList'] as List;
+    final before = SuwonAcademicSource.parse(fixture(2026), 2026);
+    final row = rows.firstWhere((r) => r['schdulBgnde'] == '202603030000');
+    Map<String, dynamic> until(String last) => {
+      ...row as Map<String, dynamic>,
+      'schdulEndde': last,
+    };
+    final index = rows.indexOf(row);
+    // The published row stays last, so it keeps the ID it already has.
+    rows.insertAll(index, [
+      until('202603110000'),
+      until('202603140000'),
+      until('202603110000'),
+      Map<String, dynamic>.of(row),
+    ]);
+    final after = SuwonAcademicSource.parse(jsonEncode(data), 2026);
+    expect(after, hasLength(before.length + 2));
+    expect(after.map((e) => e.sourceId).toSet(), hasLength(after.length));
+    final ends = after
+        .where((e) => e.title == (row['schdulNm'] as String).trim())
+        .map((e) => e.end)
+        .toSet();
+    expect(ends, containsAll([DateTime(2026, 3, 12), DateTime(2026, 3, 15)]));
+    final byId = {for (final e in after) e.sourceId: e.toJson()};
+    for (final e in before) {
+      expect(byId[e.sourceId], e.toJson());
+    }
+  });
 }

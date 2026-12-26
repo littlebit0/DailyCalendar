@@ -67,6 +67,10 @@ later in this document remain the historical 3.5.0 results.
 - Old snapshots have unknown field mutation times. They migrate as an untimed
   baseline, never as an invented current-time edit. Historical ordering between
   conflicting legacy values cannot be recovered; later tracked mutations win.
+- An upload is complete when this app reads the same settings from the document
+  as it has itself. The order in which categories were hidden, and fields or
+  values only another app version knows, are no difference (#1505). They stay in
+  the document.
 - Account credentials, onboarding state, app-lock settings and app language keep
   their existing local-only behavior.
 
@@ -222,6 +226,10 @@ backup to check:
   and `hasPendingChanges` is true: Drive may hold only part of the backup. The
   app asks whether to finish or keep using. Keep using marks every event, deletion and
   document as pending and drops the change cursor.
+- From the first Drive request of a withdrawal or 'delete backup and unlink' to
+  the sign-out, no sync starts and the waiting automatic retry is dropped; an
+  upload already running finishes first (#1319). When the deletion fails before
+  the record is stored, the pending changes are uploaded again right away.
 - A logout drops the change cursor right before it clears the events, so the
   next connection restores everything. A withdrawal must not do only that: the
   full comparison would upload what is left again.

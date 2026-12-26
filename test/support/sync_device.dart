@@ -41,12 +41,16 @@ class SyncDevice {
 
   static const _email = 'a@example.com';
 
-  static Future<SyncDevice> create(String name, FakeAppDataDrive drive) async {
+  static Future<SyncDevice> create(
+    String name,
+    FakeAppDataDrive drive, {
+    bool eventsOnly = true,
+  }) async {
     final settings = SettingsRepository(
       preferences: _MemoryPreferences({
         'deviceId': name,
-        // Only the events matter: no first upload of the other documents.
-        'driveDocumentsBootstrapped': [_email],
+        // Only the events matter: no first check of the other documents.
+        if (eventsOnly) 'driveDocumentsBootstrapped': [_email],
       }),
     );
     final device = SyncDevice._(
@@ -78,7 +82,14 @@ class SyncDevice {
   Future<void> sync() => service.syncNow();
 
   /// What an open app does a moment after a change here: upload only.
-  Future<void> upload() => service.syncPendingChangesNow();
+  /// That stops when Drive has a newer version, until the next [sync].
+  Future<void> upload() async {
+    try {
+      await service.syncPendingChangesNow();
+    } on GoogleDriveSyncException catch (error) {
+      expect(error.message, contains('다른 기기에 더 새로운 변경이 있어'));
+    }
+  }
 
   Future<CalendarEvent> event(String id) async =>
       (await repository.findById(id))!;

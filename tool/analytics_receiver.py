@@ -322,6 +322,10 @@ def _clean_report_text(value, maximum):
     cleaned = "".join(character for character in value.strip() if character >= " " or character in "\n\t")
     if not cleaned or len(cleaned) > maximum:
         return None
+    # Half an emoji cannot be stored. Refusing it makes the app drop that report
+    # and send the ones waiting behind it (#1473).
+    if any("\ud800" <= character <= "\udfff" for character in cleaned):
+        return None
     return cleaned
 
 
@@ -379,6 +383,8 @@ ERROR_REPORT_ENVIRONMENT_FIELDS = {
     "timeZone": 16,
     "environment": 16,
 }
+_PHONE_PATTERN = re.compile(r"\+?\d[\d -]{8,}\d")
+_QUOTE_PATTERN = re.compile(r"'[^'\n]*(?:'|$)", re.M)
 _ERROR_SANITIZERS = [
     (re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+", re.I), lambda m: f"{m[1]} ***"),
     (re.compile(r"\b(Cookie|Set-Cookie|Authorization)\s*:[^\n]*", re.I), lambda m: f"{m[1]}: ***"),
@@ -401,12 +407,50 @@ _ERROR_SANITIZERS = [
         lambda m: "<uuid>",
     ),
     (re.compile(r"\b[0-9a-f]{16,}\b", re.I), lambda m: "<hex>"),
-    (re.compile(r"\+?\d[\d -]{8,}\d"), lambda m: "<number>"),
+    (_PHONE_PATTERN, lambda m: "<number>"),
     (re.compile(r"\d{6,}"), lambda m: "<number>"),
     # An unterminated quote (such as a cut-off JSON value) is masked to the end of its line.
     (re.compile(r"\"[^\"\n]*(?:\"|$)", re.M), lambda m: '"***"'),
-    (re.compile(r"'[^'\n]*(?:'|$)", re.M), lambda m: "'***'"),
+    (_QUOTE_PATTERN, lambda m: "'***'"),
 ]
+
+
+# A date the user wrote, unless it is part of a longer number.
+_REPORT_DATE_PATTERN = re.compile(
+    r"(?<!\d)(?<!\d-)(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?!-?\d)"
+)
+# In a sentence, an apostrophe after a Latin letter ("can't", "users'") does not
+# open a quote, and one between two letters does not close it either.
+_REPORT_QUOTE_PATTERN = re.compile(
+    r"(?<![A-Za-z\u00c0-\u024f])'(?:[^'\n]|(?<=[A-Za-z\u00c0-\u024f])'(?=[A-Za-z\u00c0-\u024f]))*(?:'|$)",
+    re.M,
+)
+
+
+def _mask_phones_around_dates(match):
+    # The pieces at odd positions are the dates themselves.
+    return "".join(
+        piece if index % 2 else _PHONE_PATTERN.sub("<number>", piece)
+        for index, piece in enumerate(_REPORT_DATE_PATTERN.split(match[0]))
+    )
+
+
+_REPORT_SANITIZERS = [
+    (_PHONE_PATTERN, _mask_phones_around_dates)
+    if pattern is _PHONE_PATTERN
+    else (_REPORT_QUOTE_PATTERN, replace)
+    if pattern is _QUOTE_PATTERN
+    else (pattern, replace)
+    for pattern, replace in _ERROR_SANITIZERS
+]
+
+
+def sanitize_report_text(value):
+    """The masking for text the user typed in a bug report: the same private
+    data as in error reports, but dates and plain sentences stay (#1557)."""
+    for pattern, replace in _REPORT_SANITIZERS:
+        value = pattern.sub(replace, value)
+    return value.replace("`", "'")
 
 
 def sanitize_error_text(value):
@@ -541,6 +585,16 @@ class Aggregator:
                     connection.close()
             except (sqlite3.Error, OSError):
                 pass
+
+    def expire(self):
+        """Deletes expired day files, counters and dedupe hashes without a new event."""
+        with self.lock:
+            self._make_private(self.directory, directory=True)
+            connection = self._connect()
+            try:
+                self._delete_expired(connection, self._now())
+            finally:
+                connection.close()
 
     def _accept(self, batch):
         with self.lock:
@@ -876,7 +930,7 @@ class BugReportStore:
                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         report_id, day, now.isoformat().replace("+00:00", "Z"),
-                        *(sanitize_error_text(report[field]) for field in BUG_REPORT_FIELDS),
+                        *(sanitize_report_text(report[field]) for field in BUG_REPORT_FIELDS),
                         environment["version"], environment["buildNumber"], environment["platform"],
                         sanitize_error_text(environment["osVersion"]), email,
                     ),
@@ -1462,7 +1516,7 @@ def expire_event_files(directory, now=None, retention_days=None):
 
 def expire_stored_reports():
     """Retention must hold even when no new report arrives."""
-    for store in (ReceiverHandler.bug_reports, ReceiverHandler.error_reports):
+    for store in (ReceiverHandler.aggregator, ReceiverHandler.bug_reports, ReceiverHandler.error_reports):
         try:
             store.expire()
         except (OSError, sqlite3.Error):

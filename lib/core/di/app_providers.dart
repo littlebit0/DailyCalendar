@@ -71,6 +71,12 @@ final requiredUpdateVersionProvider = Provider<ValueListenable<String?>>(
   (ref) => ValueNotifier<String?>(null),
 );
 
+/// The newer version that installs itself once the app exits, or null. Only an
+/// installed Windows build ever sets it.
+final preparedUpdateVersionProvider = Provider<ValueListenable<String?>>(
+  (ref) => ValueNotifier<String?>(null),
+);
+
 /// Drives the periodic release check; null when update enforcement is off.
 final updateRequirementControllerProvider =
     Provider<UpdateRequirementController?>((ref) => null);
@@ -118,6 +124,20 @@ final visibleEventRepositoryProvider = Provider<EventRepository>((ref) {
     () => settings.dailyAccount()?.googleAccount?.email,
   );
 });
+
+/// Categories that events still use but the category list no longer has.
+final unlistedCategoriesProvider =
+    StreamProvider.autoDispose<List<EventCategory>>((ref) {
+      final listed = ref.watch(
+        appSettingsProvider.select((settings) => settings.categories),
+      );
+      final repository = ref.watch(eventRepositoryProvider);
+      if (repository is! CategoryValueStore) return Stream.value(const []);
+      final commands = ref.watch(eventCommandServiceProvider);
+      return (repository as CategoryValueStore).watchCategoryValues().asyncMap(
+        (stored) => commands.unlistedCategories(stored, listed),
+      );
+    });
 
 final lmsPresentationStateProvider = Provider<LmsPresentationState>((ref) {
   final repository = ref.watch(settingsRepositoryProvider);
@@ -236,6 +256,7 @@ final todoDatabaseMigrationServiceProvider =
         backupMigratedEvents: syncService.syncPendingChangesNow,
         legacyShowOvernightOnFollowingDays:
             settingsRepository.legacyShowOvernightOnFollowingDays,
+        onNoEvents: settingsRepository.clearDriveChangePageToken,
       );
       ref.onDispose(service.dispose);
       return service;
@@ -419,6 +440,14 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             final lms = ref.read(lmsControllerProvider);
             return [...events.where(lms.isEventVisible), ...holidays]
               ..sort((a, b) => a.startAt.compareTo(b.startAt));
+          })
+          .handleError((Object error, StackTrace stackTrace) {
+            // The kind only: the text may quote event contents.
+            debugPrint(
+              'Calendar events could not be read: ${error.runtimeType} '
+              '(${categorizeAnalyticsError(error).name})',
+            );
+            Error.throwWithStackTrace(error, stackTrace);
           });
     });
 
