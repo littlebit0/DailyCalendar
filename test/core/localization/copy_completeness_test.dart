@@ -87,7 +87,11 @@ void main() {
         'Delete 1 event?',
         'Delete 2 events?',
       ),
-      ('"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?', '1 event.', '2 events.'),
+      (
+        '"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?',
+        '1 event.',
+        '2 events.',
+      ),
       (
         'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.',
         '1 event that',
@@ -146,6 +150,8 @@ void main() {
             : text,
       );
     }
+    // The app translates the school names of this file.
+    source.write(File('assets/academic/universities.json').readAsStringSync());
     // A text written over several lines is one text.
     final joined = source.toString().replaceAll(RegExp(r"'\s*\n\s*'"), '');
     final unused = translations['en']!.keys.where((key) {
