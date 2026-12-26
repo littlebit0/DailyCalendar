@@ -86,10 +86,20 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
   Future<void> _saveDueReminder(LmsDueReminder value) async {
     final repository = ref.read(settingsRepositoryProvider);
     final current = ref.read(appSettingsProvider);
-    await repository.save(
-      current.copyWith(lmsDueReminder: value),
-      changedFrom: current,
-    );
+    try {
+      await repository.save(
+        current.copyWith(lmsDueReminder: value),
+        changedFrom: current,
+      );
+    } on Object {
+      if (!mounted) return;
+      ref.read(appSettingsProvider.notifier).state = repository.load();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('선택을 저장하지 못했어요. 다시 시도해 주세요.'))),
+      );
+      return;
+    }
+    if (!mounted) return;
     ref.read(appSettingsProvider.notifier).state = repository.load();
     unawaited(
       ref
@@ -534,15 +544,20 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                   ),
                                 if (result != null)
                                   Text(
-                                    context.tr(
-                                      '수업 {courses}개 · 일정 {activities}개',
-                                      args: {
-                                        'courses': result.courses,
-                                        'activities':
-                                            result.activities -
-                                            result.unscheduled,
-                                      },
-                                    ),
+                                    [
+                                      context.tr(
+                                        '수업 {count}개',
+                                        args: {'count': result.courses},
+                                      ),
+                                      context.tr(
+                                        '일정 {count}개',
+                                        args: {
+                                          'count':
+                                              result.activities -
+                                              result.unscheduled,
+                                        },
+                                      ),
+                                    ].join(' · '),
                                   ),
                                 if (result != null && result.unscheduled > 0)
                                   Text(
