@@ -183,8 +183,4 @@ class _Notifications implements NotificationService {
   }) async {}
   @override
   Future<void> cancelMorningBriefing() async {}
-  @override
-  Future<int> pendingNotificationCount() async => 0;
-  @override
-  Future<String> permissionSummary() async => 'test';
 }

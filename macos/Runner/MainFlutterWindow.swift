@@ -731,10 +731,6 @@ private final class DailyNativeNotifications {
         cancelPending(call, result)
       case "cancelReminders":
         cancelReminders(result)
-      case "pendingCount":
-        pendingCount(result)
-      case "deliveredCount":
-        deliveredCount(result)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -841,18 +837,6 @@ private final class DailyNativeNotifications {
     }
     UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [String(id)])
     result(nil)
-  }
-
-  private static func pendingCount(_ result: @escaping FlutterResult) {
-    UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
-      finish(result, value: requests.count)
-    }
-  }
-
-  private static func deliveredCount(_ result: @escaping FlutterResult) {
-    UNUserNotificationCenter.current().getDeliveredNotifications { notifications in
-      finish(result, value: notifications.count)
-    }
   }
 
   private static func notificationRequest(

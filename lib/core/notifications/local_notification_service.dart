@@ -1140,106 +1140,6 @@ class LocalNotificationService
     return '$time $title';
   }
 
-  @override
-  Future<int> pendingNotificationCount() async {
-    await initialize();
-    if (_usesLinuxNotifications) {
-      return _linuxScheduler.pendingCount();
-    }
-    if (_usesNativeMacNotifications) {
-      final count = await _nativeNotificationChannel.invokeMethod<int>(
-        'pendingCount',
-      );
-      return count ?? 0;
-    }
-    final requests = await _plugin.pendingNotificationRequests();
-    return requests.length;
-  }
-
-  @override
-  Future<String> permissionSummary() async {
-    await initialize();
-    final summary = <String>[];
-    if (_usesLinuxNotifications) {
-      return 'Linux desktop session · ${await pendingNotificationCount()} pending';
-    }
-
-    final androidPlugin = _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
-    if (androidPlugin != null) {
-      final notificationsEnabled = await androidPlugin
-          .areNotificationsEnabled();
-      final exactNotificationsEnabled = await androidPlugin
-          .canScheduleExactNotifications();
-      summary.add('알림 ${notificationsEnabled == true ? '허용' : '차단'}');
-      summary.add(
-        '정확 알림 ${exactNotificationsEnabled == true ? '허용' : '확인 필요'}',
-      );
-    }
-
-    final iosPermissions = await _plugin
-        .resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin
-        >()
-        ?.checkPermissions();
-    final nativeMacPermissions = _usesNativeMacNotifications
-        ? await _nativeNotificationChannel.invokeMapMethod<String, Object?>(
-            'checkPermissions',
-          )
-        : null;
-    final darwinPermissions = iosPermissions;
-    if (nativeMacPermissions != null) {
-      summary.add(
-        '알림 ${nativeMacPermissions['isEnabled'] == true ? '허용' : '차단'}',
-      );
-      summary.add(
-        '알림센터 ${nativeMacPermissions['notificationCenterEnabled'] == true ? '허용' : '차단'}',
-      );
-      summary.add(
-        '배너 ${nativeMacPermissions['isAlertEnabled'] == true ? '허용' : '차단'}',
-      );
-      summary.add(
-        '스타일 ${_macAlertStyleLabel(nativeMacPermissions['alertStyle'])}',
-      );
-      summary.add(
-        '사운드 ${nativeMacPermissions['isSoundEnabled'] == true ? '허용' : '차단'}',
-      );
-      summary.add(
-        '예약 전달 ${nativeMacPermissions['scheduledDeliveryEnabled'] == true ? '켜짐' : '꺼짐'}',
-      );
-    }
-    if (darwinPermissions != null) {
-      summary.add('알림 ${darwinPermissions.isEnabled ? '허용' : '차단'}');
-      summary.add('배너 ${darwinPermissions.isAlertEnabled ? '허용' : '차단'}');
-      summary.add('사운드 ${darwinPermissions.isSoundEnabled ? '허용' : '차단'}');
-    }
-
-    if (summary.isEmpty) {
-      summary.add('권한 상태 확인 불가');
-    }
-    final deliveredCount = await _deliveredNotificationCount();
-    summary.add('예약 ${await pendingNotificationCount()}개');
-    summary.add('도착 $deliveredCount개');
-    return summary.join(' · ');
-  }
-
-  Future<int> _deliveredNotificationCount() async {
-    try {
-      if (_usesNativeMacNotifications) {
-        final count = await _nativeNotificationChannel.invokeMethod<int>(
-          'deliveredCount',
-        );
-        return count ?? 0;
-      }
-      final notifications = await _plugin.getActiveNotifications();
-      return notifications.length;
-    } catch (_) {
-      return 0;
-    }
-  }
-
   Future<void> _deliverPlan({
     required int id,
     required String title,
@@ -1512,12 +1412,4 @@ class LocalNotificationService
     return offset < 0 ? 'D$offset' : 'D+$offset';
   }
 
-  String _macAlertStyleLabel(Object? rawValue) {
-    return switch (rawValue) {
-      0 => '없음',
-      1 => '배너',
-      2 => '알림',
-      _ => '확인 필요',
-    };
-  }
 }

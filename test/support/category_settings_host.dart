@@ -56,13 +56,7 @@ class _NoEvents extends Fake implements EventRepository, CategoryEventStore {
   }) async => const [];
 }
 
-class _Notifications extends Fake implements NotificationService {
-  @override
-  Future<String> permissionSummary() async => '';
-
-  @override
-  Future<int> pendingNotificationCount() async => 0;
-}
+class _Notifications extends Fake implements NotificationService {}
 
 /// Opens Settings > 분류 with [custom] categories after the built-in ones and
 /// no events, on settings kept in memory.
