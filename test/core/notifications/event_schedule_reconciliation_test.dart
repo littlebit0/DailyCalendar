@@ -176,8 +176,8 @@ void main() {
 
   test('a schedule retry keeps the stages an earlier save left', () async {
     await settings.stageEventFollowUp('a', 'saved', [30]);
-    await settings.completeEventFollowUpStage('a', 'saved', 'notification');
-    await settings.completeEventFollowUpStage('a', 'saved', 'widgets');
+    await settings.completeEventFollowUpStages({'a': 'saved'}, 'notification');
+    await settings.completeEventFollowUpStages({'a': 'saved'}, 'widgets');
     await settings.stageEventScheduleRetry('a', [10]);
     await settings.stageEventScheduleRetry('b', [10]);
     final entries = settings.pendingEventFollowUps();
@@ -188,7 +188,7 @@ void main() {
     expect(entries['a']['reminders'], [30, 10]);
     expect(entries['b']['stages'], ['notification', 'alarm']);
     // The save's own run must not acknowledge the newer record.
-    await settings.acknowledgeEventFollowUp('a', 'saved');
+    await settings.acknowledgeEventFollowUps({'a': 'saved'});
     expect(settings.pendingEventFollowUps().keys, {'a', 'b'});
   });
 
@@ -197,7 +197,7 @@ void main() {
     () async {
       await settings.stageEventFollowUp('saved', 'token', [10]);
       await settings.stageEventFollowUp('done', 'token', [10]);
-      await settings.completeEventFollowUpStage('done', 'token', 'alarm');
+      await settings.completeEventFollowUpStages({'done': 'token'}, 'alarm');
       for (final id in ['saved', 'done', 'new']) {
         await settings.stageEventScheduleRetry(id, [10]);
         await settings.stageEventScheduleRetry(id, [10]);

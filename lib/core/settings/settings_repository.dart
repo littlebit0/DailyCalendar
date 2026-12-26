@@ -444,22 +444,28 @@ class SettingsRepository {
         };
       });
 
-  Future<void> completeEventFollowUpStage(
-    String id,
-    String token,
+  /// Marks [stage] done for every event id in [tokens], with one write. A
+  /// record staged again since then has another token and keeps its stages.
+  Future<void> completeEventFollowUpStages(
+    Map<String, String> tokens,
     String stage,
   ) => _changeEventFollowUps((entries) {
-    if (entries[id] is Map && entries[id]['token'] == token) {
-      final stages = List<String>.from(entries[id]['stages'] as List);
-      stages.remove(stage);
-      entries[id]['stages'] = stages;
+    for (final MapEntry(key: id, value: token) in tokens.entries) {
+      if (entries[id] is Map && entries[id]['token'] == token) {
+        final stages = List<String>.from(entries[id]['stages'] as List);
+        stages.remove(stage);
+        entries[id]['stages'] = stages;
+      }
     }
   });
 
-  Future<void> acknowledgeEventFollowUp(String id, String token) =>
+  /// Drops the finished records of [tokens] (event id -> token).
+  Future<void> acknowledgeEventFollowUps(Map<String, String> tokens) =>
       _changeEventFollowUps((entries) {
-        if (entries[id] is Map && entries[id]['token'] == token) {
-          entries.remove(id);
+        for (final MapEntry(key: id, value: token) in tokens.entries) {
+          if (entries[id] is Map && entries[id]['token'] == token) {
+            entries.remove(id);
+          }
         }
       });
 
