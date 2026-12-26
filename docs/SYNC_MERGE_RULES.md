@@ -26,13 +26,57 @@ later in this document remain the historical 3.5.0 results.
   and older app versions accept it too. A backup adds the days it finds on Drive
   to the local event before it replaces the file. Versions whose start or rule
   differ are not mixed.
-- Known limit: removing the repeat clears the excluded days. When the same
-  repeat is set again before either edit was uploaded, the stored format cannot
-  tell this from an older copy, and the merge brings the old excluded days back.
-- Known limit: when three offline devices change one repeat in the very same
-  microsecond, all days are kept and every device ends up equal, but which of
-  the three titles or memos stays depends on the sync order. The stored format
-  has no place for the version the merge started from.
+- Each device also keeps the schedule every repeating event had when it and the
+  account's Drive last agreed (local table `sync_series_bases`, schema 16, never
+  uploaded). With it the merge knows which side changed what (#1578), so a
+  completion or memo edit elsewhere no longer undoes a moved or deleted
+  '이후 일정':
+  - first day and rule, time of day and length, end, and excluded days are four
+    parts. A part only one side changed is kept; one both changed comes from the
+    later version, except that excluded days are joined;
+  - when one side moved the whole series to other days, days the other side
+    excluded move with it (daily and weekly series only);
+  - when '이 일정만' replaced the series that '이후 일정' had detached at the same
+    occurrence, the early end is dropped, so later occurrences stay. Moving or
+    editing '이후 일정' therefore also excludes the first detached day; deleting
+    '이후 일정', or editing it into a single event, does not, and its end always
+    stays. A single event that the splitting device made of its own new series
+    replaces nothing either; the times both were made tell. The two files can
+    arrive in
+    separate syncs, so a device that chose the end before the other's detached
+    event was there remembers it (local table `sync_contested_splits`, schema 16,
+    never uploaded) and chooses again when that event arrives;
+  - title, memo, colour and the like still come from the later version.
+- '이후 일정' from the first remaining occurrence deletes the old series, because
+  the new one replaces all of it (#1347). A later change of the old series on
+  another device does not bring it back while the new series exists: its fixed ID
+  tells it apart from an ordinary deletion, which a later change still undoes.
+- The later version wins as a whole when no agreed schedule is known (before the
+  first sync after the update, or after switching accounts), when both sides
+  moved the series to different days or rules, and when a monthly or yearly
+  series moved while the other side excluded a day.
+- Known limits:
+  - when that other device uploads its change before it receives the deletion,
+    both series show until the device that made the new one syncs again;
+  - removing the repeat clears the excluded days. When the same repeat is set
+    again before upload and another device excluded a day meanwhile, the old
+    excluded days come back;
+  - when two devices each split '이후 일정', both new series stay and overlap;
+  - when the splitting device made its new series a single event, both devices
+    then changed the old series again, and the other had excluded the same
+    occurrence, the early end is dropped;
+  - two devices in different time zones give the event detached from the same
+    occurrence different IDs, so both events stay. A device whose zone changed
+    after the split still finds it;
+  - an app version without that excluded day looks like a deletion, so when
+    '이 일정만' replaced its new series the later occurrences are gone;
+  - an occurrence completed or moved on one device after the point where the
+    other split or ended the series stays as its own event, next to the new
+    series;
+  - when three offline devices change one repeat in the very same
+    microsecond, all days are kept and every device ends up equal, but which of
+    the three titles or memos stays depends on the sync order. The stored format
+    has no place for the version the merge started from.
 - All-day bounds and recurrence date fields travel as calendar dates. Time-zone
   conversion does not shift all-day dates. Incorrect physical device clocks can
   still misorder changes; UTC normalizes zones, not inaccurate clocks.
