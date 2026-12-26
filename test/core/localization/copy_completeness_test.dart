@@ -88,7 +88,11 @@ void main() {
         'Delete 1 event?',
         'Delete 2 events?',
       ),
-      ('"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?', '1 event.', '2 events.'),
+      (
+        '"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?',
+        '1 event.',
+        '2 events.',
+      ),
       (
         'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.',
         '1 event that',
@@ -124,6 +128,52 @@ void main() {
     expectNone('zh_Hant', RegExp('大學行事曆|學校行事曆'));
     // The Android settings menu keeps its own name.
     expectNone('zh_Hant', '應用程式', except: '設定 > 應用程式');
+  });
+
+  test('every translated text is used by the app (#1424)', () {
+    // Put together in code, so the whole text appears nowhere.
+    const composed = {
+      '반복 간격 단위: 일',
+      '반복 간격 단위: 주',
+      '반복 간격 단위: 개월',
+      '반복 간격 단위: 년',
+      '반복 간격 단위: 번',
+      // One part of a longer notice.
+      '다른 기기 변경 복원',
+      // The technical detail follows in the same literal.
+      'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.',
+      // Kept for #1414.
+      '{year}년',
+    };
+    final source = StringBuffer();
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      final text = file.readAsStringSync();
+      source.write(
+        file.path.endsWith('app_localizations.dart')
+            ? text.substring(0, text.indexOf('_englishSingular = {'))
+            : text,
+      );
+    }
+    // The app translates the school and region names of these files.
+    for (final name in ['universities', 'university_regions']) {
+      source.write(File('assets/academic/$name.json').readAsStringSync());
+    }
+    // A text written over several lines is one text.
+    final joined = source.toString().replaceAll(RegExp(r"'\s*\n\s*'"), '');
+    final unused = translations['en']!.keys.where((key) {
+      if (composed.contains(key)) return false;
+      final escaped = key.replaceAll('\n', r'\n').replaceAll(r'$', r'\$');
+      return !joined.contains("'${escaped.replaceAll("'", r"\'")}'") &&
+          !joined.contains('"$escaped"');
+    }).toList();
+    expect(unused, isEmpty, reason: 'delete these from every language');
+    expect(
+      debugEnglishSingular.keys.toSet().difference(
+        translations['en']!.keys.toSet(),
+      ),
+      isEmpty,
+    );
   });
 
   test('every static context.tr key has a translation in all languages', () {

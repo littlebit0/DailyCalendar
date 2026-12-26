@@ -213,7 +213,10 @@ class SettingsRepository {
   static const _notificationTargetsKey = 'notificationTargets.v1';
 
   /// Scheduled notification id -> `[occurrence key, fire time ms]`. Widgets
-  /// cancel a completed occurrence's pending reminders with it (#1266).
+  /// cancel a completed occurrence's pending reminders with it (#1266). A third
+  /// value, when present, is how long the entry is kept once it has fired: until
+  /// then [notificationFired] still knows about it, under a key of its own when
+  /// the id was given to a later occurrence.
   Map<String, List<Object?>> _notificationTargets() => _decodedTable(
     _notificationTargetsKey,
     const {},
@@ -225,7 +228,7 @@ class SettingsRepository {
       return {
         for (final entry in (jsonDecode(raw) as Map).entries)
           if (entry.value is List &&
-              (entry.value as List).length == 2 &&
+              const [2, 3].contains((entry.value as List).length) &&
               (entry.value as List)[0] is String &&
               (entry.value as List)[1] is int)
             '${entry.key}': List<Object?>.from(entry.value as List),
@@ -248,25 +251,78 @@ class SettingsRepository {
     return result;
   }
 
+  /// Whether a reminder of [target] scheduled for [at] has already fired.
+  /// Known until the time passed as `keepUntil` when it was recorded.
+  bool notificationFired(String target, DateTime at) {
+    final fireAt = at.millisecondsSinceEpoch;
+    return fireAt <= _now().millisecondsSinceEpoch &&
+        _notificationTargets().values.any(
+          (entry) => entry[0] == target && entry[1] == fireAt,
+        );
+  }
+
+  /// Which of [ids] are recorded with a time that has passed.
+  Set<int> passedNotificationIds(Iterable<int> ids) {
+    final targets = _notificationTargets();
+    final now = _now().millisecondsSinceEpoch;
+    return {
+      for (final id in ids)
+        if (targets['$id'] case [_, final int at, ...] when at <= now) id,
+    };
+  }
+
   /// Records which occurrence notification [id] is scheduled for. Writes
   /// only on change and drops entries whose time has passed.
-  Future<void> recordNotificationTarget(int id, String target, DateTime at) {
+  Future<void> recordNotificationTarget(
+    int id,
+    String target,
+    DateTime at, {
+    DateTime? keepUntil,
+  }) => _changeNotificationTargets((targets, now) {
+    final value = <Object?>[
+      target,
+      at.millisecondsSinceEpoch,
+      ?keepUntil?.millisecondsSinceEpoch,
+    ];
+    final previous = targets['$id'];
+    if (previous != null && listEquals(previous, value)) return null;
+    return {
+      for (final MapEntry(:key, value: entry) in targets.entries)
+        if ((entry.last as int) >= now)
+          if (key != '$id')
+            key: entry
+          else if ((entry[1] as int) <= now)
+            '${entry[0]}|${entry[1]}': entry,
+      '$id': value,
+    };
+  });
+
+  /// Drops the records of reminders cancelled before they fired.
+  Future<void> forgetNotificationTargets(Set<int> ids) =>
+      _changeNotificationTargets((targets, _) {
+        final keys = {for (final id in ids) '$id'};
+        if (!targets.keys.any(keys.contains)) return null;
+        return {
+          for (final MapEntry(:key, :value) in targets.entries)
+            if (!keys.contains(key)) key: value,
+        };
+      });
+
+  /// [change] returns the new table, or null to leave it as it is.
+  Future<void> _changeNotificationTargets(
+    Map<String, List<Object?>>? Function(
+      Map<String, List<Object?>> targets,
+      int now,
+    )
+    change,
+  ) {
     final prior = _notificationIdTails[_preferences] ?? Future<void>.value();
     final operation = prior.then((_) async {
-      final targets = _notificationTargets();
-      final value = [target, at.millisecondsSinceEpoch];
-      final previous = targets['$id'];
-      if (previous != null &&
-          previous[0] == value[0] &&
-          previous[1] == value[1]) {
-        return;
-      }
-      final cutoff = DateTime.now().millisecondsSinceEpoch;
-      final updated = {
-        for (final entry in targets.entries)
-          if ((entry.value[1] as int) >= cutoff) entry.key: entry.value,
-        '$id': value,
-      };
+      final updated = change(
+        _notificationTargets(),
+        _now().millisecondsSinceEpoch,
+      );
+      if (updated == null) return;
       // Best effort: a missed record only means the app, not the widget,
       // cancels that reminder.
       final encoded = jsonEncode(updated);
@@ -1823,7 +1879,20 @@ class SettingsRepository {
   }
 
   Future<void> saveGoogleAccount(GoogleAccount account) =>
-      _enqueueSettingsMutation(() => _switchGoogleAccount(account));
+      _enqueueSettingsMutation(() async {
+        await _switchGoogleAccount(account);
+        await adoptSignedOutTemplates();
+      });
+
+  /// Also run on app start, for an app that was already linked and for a
+  /// failure here: the templates then stay in the signed-out bucket.
+  Future<void> adoptSignedOutTemplates() async {
+    try {
+      await eventTemplates.adoptSignedOut();
+    } on Object {
+      // Neither linking nor the start may fail over this.
+    }
+  }
 
   Future<void> deleteGoogleAccount() =>
       _enqueueSettingsMutation(() => _switchGoogleAccount(null));
