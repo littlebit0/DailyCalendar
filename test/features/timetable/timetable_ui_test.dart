@@ -993,7 +993,7 @@ void main() {
           'dku/jukjeon': 2722,
           'dku/cheonan': 2562,
           'snu/main': 3744,
-          'ajou/main': 2237,
+          'ajou/main': 1805,
           'cau/seoul': 2408,
           'cau/davinci': 1589,
           'inha/main': 2777,

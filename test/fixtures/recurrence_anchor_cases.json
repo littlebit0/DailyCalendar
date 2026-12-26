@@ -102,6 +102,19 @@
     "anchorDay": 31
   },
   {
+    "name": "yearly-split",
+    "start": "2027-02-28",
+    "frequency": "yearly",
+    "interval": 1,
+    "count": 3,
+    "expected": [
+      "2027-02-28",
+      "2028-02-29",
+      "2029-02-28"
+    ],
+    "anchorDay": 29
+  },
+  {
     "name": "until-excluded",
     "start": "2025-01-31",
     "frequency": "monthly",

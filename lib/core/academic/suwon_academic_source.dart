@@ -45,11 +45,7 @@ class SuwonAcademicSource implements AcademicSource {
       final y = int.parse(value.substring(0, 4));
       final m = int.parse(value.substring(4, 6));
       final d = int.parse(value.substring(6, 8));
-      final result = DateTime(y, m, d);
-      if (result.year != y || result.month != m || result.day != d) {
-        throw const FormatException('Invalid Suwon date');
-      }
-      return result;
+      return academicDate(y, m, d);
     }
 
     final events = <String, AcademicEvent>{};
@@ -74,12 +70,15 @@ class SuwonAcademicSource implements AcademicSource {
       }
       final title = (row['schdulNm'] as String).trim();
       final identity = '${start.toIso8601String()}:$title';
-      events[identity] = AcademicEvent(
-        sourceId: identity,
-        title: title,
-        start: start,
-        end: end,
-        url: 'https://www.suwon.ac.kr/index.html?menuno=727',
+      addByStartAndTitle(
+        events,
+        AcademicEvent(
+          sourceId: identity,
+          title: title,
+          start: start,
+          end: end,
+          url: 'https://www.suwon.ac.kr/index.html?menuno=727',
+        ),
       );
     }
     if (events.isEmpty || !events.values.any((e) => e.start.year == year)) {

@@ -221,6 +221,14 @@ class ErrorReportTests(unittest.TestCase):
         self.assertNotIn("Oncology", cleaned)
         self.assertNotIn("Smith", cleaned)
 
+    def test_half_an_emoji_is_refused_and_a_whole_one_kept(self):
+        # #1473: older apps cut a message in the middle of an emoji.
+        raw = json.dumps(payload(message="boom \U0001f600"))
+        self.assertIsNone(normalize_error_report(json.loads(raw.replace("\\ude00", ""))))
+        self.submit(json.loads(raw))
+        stored = (Path(self.directory.name) / "error-reports-2026-11-05.json").read_text()
+        self.assertIn("\U0001f600", json.dumps(json.loads(stored), ensure_ascii=False))
+
     def test_long_build_numbers_are_accepted(self):
         for build in ("100000", "2026110501"):
             value = payload()

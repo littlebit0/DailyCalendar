@@ -73,6 +73,7 @@ class CalendarImportRowsTest {
                     CalendarContract.Events.DTSTART to start,
                     CalendarContract.Events.DURATION to "P7200S",
                     CalendarContract.Events.RRULE to "FREQ=WEEKLY",
+                    CalendarContract.Events.EVENT_TIMEZONE to "America/New_York",
                 ),
                 row(
                     2,
@@ -88,6 +89,7 @@ class CalendarImportRowsTest {
         assertEquals(setOf("1"), events.keys)
         assertEquals(start + 2 * hour, events["1"]!!["endMilliseconds"])
         assertEquals(listOf(start + 7 * day), events["1"]!!["excludedMilliseconds"])
+        assertEquals("America/New_York", events["1"]!!["timeZone"])
     }
 
     @Test fun movedOccurrenceIsExcludedAndImportedOnceAtItsNewTime() {
@@ -159,5 +161,13 @@ class CalendarImportRowsTest {
         )
         assertEquals(setOf("1", "2"), events.keys)
         assertFalse(events["1"]!!.containsKey("excludedMilliseconds"))
+    }
+
+    @Test fun onlyAllDayRemindersMayBeNegativeAndTheDefaultMarkerIsDropped() {
+        assertTrue(CalendarImportRows.keepsReminder(900, true))
+        assertTrue(CalendarImportRows.keepsReminder(0, false))
+        assertTrue(CalendarImportRows.keepsReminder(-540, true))
+        assertFalse(CalendarImportRows.keepsReminder(-540, false))
+        assertFalse(CalendarImportRows.keepsReminder(-1, true))
     }
 }

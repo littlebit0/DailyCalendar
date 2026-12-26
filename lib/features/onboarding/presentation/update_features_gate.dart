@@ -125,18 +125,16 @@ class _UpdateFeaturesGateState extends ConsumerState<UpdateFeaturesGate> {
           onSecondary: _busy ? null : () => _advance(open: false),
           busy: _busy,
           content: Center(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    icon,
-                    size: 80,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  if (_error != null) Text(_error!),
-                ],
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 80,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                if (_error != null) Text(_error!),
+              ],
             ),
           ),
         ),

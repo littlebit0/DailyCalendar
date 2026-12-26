@@ -92,14 +92,13 @@ class CoursemosLearningIndex {
   /// source data. They produce no deadline even without identity or period data.
   int get excludedNonAttendanceCount =>
       rows.where((row) => row.requiredLearningSeconds == 0).length;
-  int get unresolvedRowCount => rows
-      .where(
-        (row) =>
-            row.requiredLearningSeconds != 0 &&
-            !row.listedUndated &&
-            !row.hasRequiredFields,
-      )
-      .length;
+  Iterable<CoursemosLearningRow> get unresolvedRows => rows.where(
+    (row) =>
+        row.requiredLearningSeconds != 0 &&
+        !row.listedUndated &&
+        !row.hasRequiredFields,
+  );
+  int get unresolvedRowCount => unresolvedRows.length;
 
   /// Learning items the school gave no period, with a known requirement.
   List<CoursemosLearningRow> get undatedRows =>

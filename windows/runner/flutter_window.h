@@ -41,6 +41,7 @@ class FlutterWindow : public Win32Window {
   void ShowMiniCalendar();
   void ExitFromTray();
   void RegisterMapLauncherChannel();
+  void RegisterAppExitChannel();
   void OpenMapChooser(
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
@@ -52,6 +53,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       map_launcher_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      app_exit_channel_;
   std::unique_ptr<WindowsWidgetBridge> windows_widget_bridge_;
 
   NOTIFYICONDATA notify_icon_data_ = {};

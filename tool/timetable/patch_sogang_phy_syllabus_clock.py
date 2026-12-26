@@ -17,6 +17,10 @@ Re-running is a no-op once the rows are scheduled.
 import datetime as dt
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ASSET = Path('assets/timetable/sogang-unknown-2026-2.json')
 IDS = ('PHY4201-01', 'PHY4204-01')
@@ -68,7 +72,7 @@ def patch(data):
 def main():
     data = json.loads(ASSET.read_text(encoding='utf-8'))
     changed = patch(data)
-    ASSET.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(ASSET, data)
     print(f'patched {changed}')
 
 
