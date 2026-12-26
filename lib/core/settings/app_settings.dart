@@ -300,6 +300,7 @@ class AppSettings {
     this.appLockEnabled = false,
     this.appLockBiometricsEnabled = false,
     this.appLockMethod = AppLockMethod.noPin,
+    this.widgetHideTitles = false,
     this.use24HourTime = true,
     this.themeMode = AppThemeMode.system,
     this.monthNavigationMode = MonthNavigationMode.horizontal,
@@ -351,6 +352,10 @@ class AppSettings {
   final bool appLockEnabled;
   final bool appLockBiometricsEnabled;
   final AppLockMethod appLockMethod;
+
+  /// Home screen widgets and the Windows tray calendar show a substitute for
+  /// event titles (#1363). Kept on this device, like the app lock.
+  final bool widgetHideTitles;
   final bool use24HourTime;
   final AppThemeMode themeMode;
   final MonthNavigationMode monthNavigationMode;
@@ -389,6 +394,7 @@ class AppSettings {
     bool? appLockEnabled,
     bool? appLockBiometricsEnabled,
     AppLockMethod? appLockMethod,
+    bool? widgetHideTitles,
     bool? use24HourTime,
     AppThemeMode? themeMode,
     MonthNavigationMode? monthNavigationMode,
@@ -441,6 +447,7 @@ class AppSettings {
       appLockBiometricsEnabled:
           appLockBiometricsEnabled ?? this.appLockBiometricsEnabled,
       appLockMethod: appLockMethod ?? this.appLockMethod,
+      widgetHideTitles: widgetHideTitles ?? this.widgetHideTitles,
       use24HourTime: use24HourTime ?? this.use24HourTime,
       themeMode: themeMode ?? this.themeMode,
       monthNavigationMode: monthNavigationMode ?? this.monthNavigationMode,
