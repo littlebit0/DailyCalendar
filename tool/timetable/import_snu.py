@@ -6,13 +6,16 @@ The published total must match unique records before writing a catalog.
 """
 import argparse
 from html.parser import HTMLParser
-import json
 import math
 from pathlib import Path
 import re
 import subprocess
 import time
 from urllib.parse import urlencode
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 URL = 'https://shine.snu.ac.kr/uni/sugang/cc/cc100.action'
 
@@ -165,7 +168,7 @@ def main():
     result = {'schemaVersion': 1, 'universityId': 'snu', 'campus': 'main', 'academicYear': args.year,
         'semester': str(args.semester), 'publishedDate': args.fetched_date, 'sourceUrl': URL,
         'courses': list(all_courses.values())}
-    args.output.write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    write_asset(args.output, result)
     print(f'Complete: {total} SNU undergraduate courses', flush=True)
 
 
