@@ -16,13 +16,16 @@ import argparse
 from collections import Counter
 import hashlib
 from html.parser import HTMLParser
-import json
 from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
 import time
 from urllib.parse import urlencode
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 
 BASE = 'https://webinfo.dankook.ac.kr/tiac/univ/lssn/lpci/views/lssnPopup/'
@@ -300,6 +303,6 @@ if __name__ == '__main__':
     if args.download:
         fetch_sources(args.source_dir, args.campus, args.year, args.semester)
     result = extract(args.source_dir, args.campus, args.year, args.semester, args.fetched_date)
-    Path(args.output).write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    write_asset(args.output, result)
     print(args.campus, result['sourceGroupCounts'], 'sections', len(result['courses']),
           result['courseScheduleStatusCounts'])

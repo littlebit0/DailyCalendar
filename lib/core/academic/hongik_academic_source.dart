@@ -108,11 +108,7 @@ class HongikAcademicSource implements AcademicSource {
     final d = m[3] != null
         ? int.parse(m[3]!)
         : (lastDayOfMonth ? DateTime(y, mo + 1, 0).day : 1);
-    final date = DateTime(y, mo, d);
-    if (date.year != y || date.month != mo || date.day != d) {
-      throw const FormatException('Invalid Hongik date');
-    }
-    return date;
+    return academicDate(y, mo, d);
   }
 
   @override
