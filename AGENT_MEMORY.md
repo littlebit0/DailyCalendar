@@ -507,6 +507,10 @@
 - Verified: see PR. NOT verified: Mac/iPhone/Android/Windows devices, small
   screens with large text, dark mode on device.
 
+## #1352 여러 일정을 지운 뒤 브리핑·위젯은 한 번만 — 2026-12-26
+
+- `retryPendingFollowUps`는 알림·알람·동기화를 일정별로 처리하고, 브리핑과 위젯은 모든 기록에 한 번만 실행한 뒤 `completeEventFollowUpStages`로 한꺼번에 표시합니다. 새 후속 단계를 넣을 때는 일정별인지 공통인지 먼저 정하세요.
+
 ## #1411 설정이 바뀐 뒤의 재예약 — 2026-12-25
 
 - 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
@@ -561,6 +565,12 @@
   user). Mac/iPhone acceptance: create a template, quick add on another date,
   restore on a second device with the same account, and confirm a different
   account does not see it.
+
+## #1551 앞 일정 저장이 늦어도 지금 끄는 일정의 표시를 지우지 않음 — 2026-12-25
+
+- 끌기 종료 콜백은 저장이 끝난 뒤에 와요. 그 사이 다른 일정을 끌 수 있으니 전역·화면의 끌기 상태는 "끝난 일정 == 지금 끄는 일정"일 때만 지워요.
+- 달력 화면 전체를 띄우는 테스트는 `test/support/calendar_page_harness.dart`를 써요(저장 지연은 `events.held`).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #698 / PR #699 Update-required restriction — 2026-11-01
 
