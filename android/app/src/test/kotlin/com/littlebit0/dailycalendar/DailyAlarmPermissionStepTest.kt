@@ -52,9 +52,18 @@ class DailyAlarmPermissionStepTest {
         steps(sdk = 32, openSettings = false),
     )
 
+    @Test fun exactAlarmAndFullScreenScreensStayClosedUnlessTheUserAsked() {
+        for ((exact, fullScreen) in listOf(false to false, false to true, true to false)) {
+            assertEquals(
+                AlarmPermissionStep.DENIED,
+                nextAlarmPermissionStep(34, true, true, false, exact, fullScreen, false, mutableSetOf()),
+            )
+        }
+    }
+
     @Test fun exactAlarmAndFullScreenScreensEachOpenOnce() {
         val attempted = mutableSetOf<String>()
-        fun next(exact: Boolean, fullScreen: Boolean) = nextAlarmPermissionStep(34, true, true, false, exact, fullScreen, false, attempted)
+        fun next(exact: Boolean, fullScreen: Boolean) = nextAlarmPermissionStep(34, true, true, false, exact, fullScreen, true, attempted)
         assertEquals(AlarmPermissionStep.EXACT_ALARM, next(false, false))
         assertEquals(AlarmPermissionStep.DENIED, next(false, false))
         assertEquals(AlarmPermissionStep.FULL_SCREEN, next(true, false))

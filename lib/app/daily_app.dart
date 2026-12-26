@@ -1573,6 +1573,9 @@ class _AppHomeState extends ConsumerState<_AppHome>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(notificationPermissionGrantsProvider, (_, _) {
+      unawaited(_refillLocalNotifications());
+    });
     ref.listen(eventFollowUpFailureProvider, (_, _) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
@@ -2042,9 +2045,10 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
   }
 
+  /// Nothing here asks for a permission. Without one the reminders are
+  /// scheduled as soon as the user allows it (#1412).
   Future<void> _startLocalNotificationServices() async {
     await _attempt(() => ref.read(notificationServiceProvider).initialize());
-    await _attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
     await _refillLocalNotifications();
     if (mounted) {
       await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
