@@ -42,6 +42,10 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = [ROOT / f'assets/timetable/hanbat-{c}-2026-2.json' for c in ('daejeon', 'sejong')]
@@ -201,9 +205,9 @@ def main():
         raw = path.read_text(encoding='utf-8')
         data = json.loads(raw)
         changed = apply(data)
-        out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+        out = asset_text(data)
         if out != raw:
-            path.write_text(out, encoding='utf-8')
+            write_asset(path, data)
         print(path.name, 'confirmed', len(changed))
 
 

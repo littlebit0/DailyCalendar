@@ -1177,6 +1177,10 @@ const Map<String, Map<String, String>> _translations = {
         'Import finished. Added {imported}, skipped {skipped} duplicates, and {failed} could not be imported.',
     '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
         '{count} events have a repeat rule that is not supported. They were imported once, and the original rule was kept.',
+    '캘린더 가져오기가 취소됐어요.': 'Calendar import was canceled.',
+    '캘린더 권한 요청이 진행 중이에요.':
+        'A calendar permission request is already in progress.',
+    '캘린더 가져오기를 시작하지 못했어요.': 'Couldn’t start importing calendars.',
     '캘린더 권한이나 연결 상태를 확인해 주세요.':
         'Check calendar permission or connection status.',
     '가져올 캘린더를 선택해 주세요.': 'Select a calendar to import.',
@@ -1239,6 +1243,9 @@ const Map<String, Map<String, String>> _translations = {
         'Hide content while away and unlock automatically when you return.',
     'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.':
         'Lock with a Daily PIN and optionally use biometrics.',
+    'Touch ID, Apple Watch 또는 암호로 확인해요.':
+        'Confirm with Touch ID, Apple Watch, or your password.',
+    '생체인식 또는 기기 잠금으로 확인해요.': 'Confirm with biometrics or the device lock.',
     '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.':
         'Confirm with Face ID, Touch ID, or the device passcode.',
     '시스템 알림 설정을 열지 못했어요. 기기 설정에서 Daily 알림을 허용해 주세요.':
@@ -1503,8 +1510,8 @@ const Map<String, Map<String, String>> _translations = {
         'The event was moved. Please retry notifications or sync.',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.':
         'The event was saved. Please retry the notification or sync step.',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        'Auto login is paused. Check your password or extra verification, then save your login again.',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        'Auto login is paused. Check your password or extra verification, then tap “Sign in again with saved login” or save your login again.',
     '저장하고 연결': 'Save and connect',
     '전체': 'All',
     '전체 주관': 'All hosts',
@@ -1654,6 +1661,10 @@ const Map<String, Map<String, String>> _translations = {
         'The way this device stores data doesn\'t support deletion records. Please update the app.',
     'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.':
         'You can unlock with Touch ID or Apple Watch instead of the PIN.',
+    'PIN 대신 생체인식으로 잠금을 해제할 수 있어요.':
+        'You can unlock with biometrics instead of the PIN.',
+    'PIN 대신 생체인식 또는 기기 잠금으로 잠금을 해제할 수 있어요.':
+        'You can unlock with biometrics or the device lock instead of the PIN.',
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         'You can unlock with Face ID or Touch ID instead of the PIN.',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': 'No biometrics are available on this device.',
@@ -2543,6 +2554,9 @@ const Map<String, Map<String, String>> _translations = {
         '読み込みが完了しました。{imported}件を追加し、{skipped}件は重複のためスキップしました。{failed}件は読み込めませんでした。',
     '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
         '{count}件の予定には未対応の繰り返し条件があります。1回だけ読み込み、元のルールはそのまま保存しました。',
+    '캘린더 가져오기가 취소됐어요.': 'カレンダーの読み込みがキャンセルされました。',
+    '캘린더 권한 요청이 진행 중이에요.': 'カレンダーの権限をリクエスト中です。',
+    '캘린더 가져오기를 시작하지 못했어요.': 'カレンダーの読み込みを開始できませんでした。',
     '캘린더 권한이나 연결 상태를 확인해 주세요.': 'カレンダーの権限または接続状態を確認してください。',
     '가져올 캘린더를 선택해 주세요.': '読み込むカレンダーを選択してください。',
     '설정에서 Daily의 캘린더 전체 접근을 허용해 주세요.': '設定でDailyにカレンダーへのフルアクセスを許可してください。',
@@ -2591,6 +2605,9 @@ const Map<String, Map<String, String>> _translations = {
     '알림 권한 설정을 확인했어요.': '通知の許可設定を確認しました。',
     '앱을 벗어난 동안 화면만 가리고, 돌아오면 자동으로 해제해요.': 'アプリを離れている間だけ画面を隠し、戻ると自動解除します。',
     'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.': 'Daily専用PINでロックし、生体認証も任意で利用できます。',
+    'Touch ID, Apple Watch 또는 암호로 확인해요.':
+        'Touch ID、Apple Watch、またはパスワードで確認します。',
+    '생체인식 또는 기기 잠금으로 확인해요.': '生体認証または端末のロックで確認します。',
     '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.':
         'Face ID、Touch ID、またはデバイスのパスコードで確認します。',
     '일정 알림, 아침 브리핑, D-day 알림': '予定通知、朝のブリーフィング、D-day通知',
@@ -2859,8 +2876,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정이 바뀌었어요. 다시 확인해 주세요.': '予定が変更されました。もう一度ご確認ください。',
     '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を移動しました。通知や同期をもう一度お試しください。',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '予定を保存しました。通知や同期をもう一度お試しください。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        '自動ログインを一時停止しました。パスワードや追加認証を確認し、ログイン情報を保存し直してください。',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        '自動ログインを一時停止しました。パスワードや追加認証を確認し、「保存した情報で再ログイン」を押すか、ログイン情報を保存し直してください。',
     '저장하고 연결': '保存して接続',
     '전체': 'すべて',
     '전체 주관': 'すべての主管',
@@ -2995,6 +3012,8 @@ const Map<String, Map<String, String>> _translations = {
         'この端末のデータの保存方式は、削除の記録に対応していません。アプリを更新してください。',
     'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.':
         'PINの代わりにTouch IDまたはApple Watchでロックを解除できます。',
+    'PIN 대신 생체인식으로 잠금을 해제할 수 있어요.': 'PINの代わりに生体認証でロックを解除できます。',
+    'PIN 대신 생체인식 또는 기기 잠금으로 잠금을 해제할 수 있어요.': 'PINの代わりに生体認証または端末のロックで解除できます。',
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         'PINの代わりにFace IDまたはTouch IDでロックを解除できます。',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': 'この端末で使える生体認証がありません。',
@@ -3854,6 +3873,9 @@ const Map<String, Map<String, String>> _translations = {
         '匯入完成。已新增 {imported} 個，{skipped} 個重複已略過，{failed} 個無法匯入。',
     '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
         '{count} 個行程的重複條件尚不支援。已只匯入一次，並保留原始規則。',
+    '캘린더 가져오기가 취소됐어요.': '已取消匯入行事曆。',
+    '캘린더 권한 요청이 진행 중이에요.': '正在要求行事曆權限。',
+    '캘린더 가져오기를 시작하지 못했어요.': '無法開始匯入行事曆。',
     '캘린더 권한이나 연결 상태를 확인해 주세요.': '請檢查行事曆權限或連線狀態。',
     '가져올 캘린더를 선택해 주세요.': '請選擇要匯入的行事曆。',
     '설정에서 Daily의 캘린더 전체 접근을 허용해 주세요.': '請在「設定」中允許 Daily 完整存取行事曆。',
@@ -3900,6 +3922,8 @@ const Map<String, Map<String, String>> _translations = {
     '알림 권한 설정을 확인했어요.': '已確認通知權限設定。',
     '앱을 벗어난 동안 화면만 가리고, 돌아오면 자동으로 해제해요.': '離開 App 時隱藏內容，返回時自動解除。',
     'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.': '使用 Daily 專用 PIN 鎖定，也可選擇搭配生物辨識。',
+    'Touch ID, Apple Watch 또는 암호로 확인해요.': '使用 Touch ID、Apple Watch 或密碼確認。',
+    '생체인식 또는 기기 잠금으로 확인해요.': '使用生物辨識或裝置鎖定確認。',
     '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.': '使用 Face ID、Touch ID 或裝置密碼確認。',
     '일정 알림, 아침 브리핑, D-day 알림': '行程提醒、晨間摘要與 D-day 提醒',
     'Apple, Google, 동기화 및 계정 관리': 'Apple、Google、同步與帳號管理',
@@ -4157,8 +4181,8 @@ const Map<String, Map<String, String>> _translations = {
     '일정이 바뀌었어요. 다시 확인해 주세요.': '行程已變更。請再確認一次。',
     '일정은 이동했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已移動。請再試一次通知或同步。',
     '일정은 저장했어요. 알림이나 동기화는 다시 시도해 주세요.': '行程已儲存。請再試一次通知或同步。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 로그인 정보를 다시 저장해 주세요.':
-        '自動登入已暫停。請確認密碼或額外驗證後，再次儲存登入資訊。',
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+        '自動登入已暫停。請確認密碼或額外驗證後，按「以已儲存的資訊重新登入」，或再次儲存登入資訊。',
     '저장하고 연결': '儲存並連線',
     '전체': '全部',
     '전체 주관': '全部開課單位',
@@ -4275,6 +4299,8 @@ const Map<String, Map<String, String>> _translations = {
     '이 기기의 저장 방식이 삭제 기록을 지원하지 않아요. 앱을 업데이트해 주세요.': '此裝置的儲存方式不支援刪除記錄。請更新 App。',
     'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.':
         '可用 Touch ID 或 Apple Watch 代替 PIN 解鎖。',
+    'PIN 대신 생체인식으로 잠금을 해제할 수 있어요.': '可用生物辨識代替 PIN 解鎖。',
+    'PIN 대신 생체인식 또는 기기 잠금으로 잠금을 해제할 수 있어요.': '可用生物辨識或裝置鎖定代替 PIN 解鎖。',
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         '可用 Face ID 或 Touch ID 代替 PIN 解鎖。',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': '此裝置沒有可用的生物辨識。',

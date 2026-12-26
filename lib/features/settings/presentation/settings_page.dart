@@ -21,6 +21,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/security/app_lock_privacy_service.dart';
+import '../../../core/security/app_lock_text.dart';
 import '../../../core/siri/siri_shortcut_installer.dart';
 import '../../../core/lms/lms_controller.dart';
 import '../../../core/migration/todo_database_migration_service.dart';
@@ -28,6 +29,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_repository.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/support/bug_report_service.dart';
+import '../../../core/support/unexpected_failure.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/sync/google_drive_sync_service.dart';
 import '../../../core/theme/daily_ui.dart';
@@ -332,8 +334,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     });
   }
 
-  void _showSyncError(Object error) {
-    final message = _googleAccountErrorMessage(error);
+  void _showSyncError(Object error, StackTrace stack) {
+    final message = _googleAccountErrorMessage(error, stack);
     setState(() {
       _syncMessage = message;
       _syncError = (at: DateTime.now(), message: message);
@@ -1180,14 +1182,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             title: Text(context.tr('생체인식 잠금 해제')),
                             subtitle: _SettingsDescription(
                               _biometricAuthenticationAvailable
-                                  ? defaultTargetPlatform ==
-                                            TargetPlatform.macOS
-                                        ? context.tr(
-                                            'PIN 대신 Touch ID 또는 Apple Watch로 잠금을 해제할 수 있어요.',
-                                          )
-                                        : context.tr(
-                                            'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.',
-                                          )
+                                  ? context.tr(
+                                      biometricUnlockDescription(
+                                        defaultTargetPlatform,
+                                      ),
+                                    )
                                   : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
                             ),
                             onChanged: _biometricAuthenticationAvailable
@@ -1687,9 +1686,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (mounted) {
         setState(() => _appleMessage = error.message);
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _appleMessage = '$error');
+        final message = unexpectedFailureNotice(
+          context,
+          ref,
+          error,
+          stack,
+          feature: 'account',
+        );
+        setState(() => _appleMessage = message);
       }
     } finally {
       if (mounted) {
@@ -1745,9 +1751,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _appleMessage = context.tr('Apple 연동을 해지했어요.');
         });
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _appleMessage = '$error');
+        final message = unexpectedFailureNotice(
+          context,
+          ref,
+          error,
+          stack,
+          feature: 'account',
+        );
+        setState(() => _appleMessage = message);
       }
     } finally {
       if (mounted) {
@@ -2012,7 +2025,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       'Daily 전용 PIN으로 잠그고, 생체인식을 함께 쓸 수도 있어요.',
     ),
     AppLockMethod.system => context.tr(
-      '기기의 Face ID, Touch ID 또는 기기 비밀번호로 확인해요.',
+      systemLockDescription(defaultTargetPlatform),
     ),
   };
 
@@ -2180,17 +2193,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     EventCategory category,
     bool visible,
   ) async {
-    final hidden = settings.hiddenCategoryIds.toSet();
-    if (visible) {
-      hidden.remove(category.id);
-    } else {
-      hidden.add(category.id);
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      // [settings] already holds the choices still being saved here.
+      final hidden = settings.hiddenCategoryIds.toSet();
+      if (visible) {
+        hidden.remove(category.id);
+      } else {
+        hidden.add(category.id);
+      }
+      await _save(
+        settings.copyWith(hiddenCategoryIds: hidden.toList()),
+        changedFrom: settings,
+      );
+      await ref.read(calendarWidgetServiceProvider).refresh();
+      return;
     }
-    await _save(
-      settings.copyWith(hiddenCategoryIds: hidden.toList()),
-      changedFrom: settings,
-    );
-    await ref.read(calendarWidgetServiceProvider).refresh();
+    // [settings] may predate a choice that is still being saved, so change only
+    // this category in the stored list. Read the providers now: the screen may
+    // be closed before the save ends.
+    final repository = ref.read(settingsRepositoryProvider);
+    final settingsNotifier = ref.read(appSettingsProvider.notifier);
+    final backupService = ref.read(googleDriveSyncServiceProvider);
+    final widgetService = ref.read(calendarWidgetServiceProvider);
+    await repository.setCategoryHidden(category.id, !visible);
+    if (settingsNotifier.mounted) settingsNotifier.state = repository.load();
+    unawaited(backupService.queueSettingsBackup().catchError((_) {}));
+    await widgetService.refresh();
   }
 
   void _reorderCategories(AppSettings settings, int oldIndex, int newIndex) {
@@ -2600,9 +2628,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _syncMessage = context.tr('Google Drive에 연결했어요.');
       });
       await offerAcademicProfile(context, ref);
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted && _isCurrentGoogleDriveConnectAttempt(attempt)) {
-        _showSyncError(error);
+        _showSyncError(error, stack);
       }
     } finally {
       if (mounted && _isCurrentGoogleDriveConnectAttempt(attempt)) {
@@ -2707,9 +2735,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               : status.message,
         );
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        _showSyncError(error);
+        _showSyncError(error, stack);
       }
     } finally {
       if (mounted) {
@@ -2766,9 +2794,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.';
         });
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _syncMessage = _googleAccountErrorMessage(error));
+        final message = _googleAccountErrorMessage(error, stack);
+        setState(() => _syncMessage = message);
       }
     } finally {
       _endAccountRemoval();
@@ -2846,9 +2875,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _syncMessage = _googleAccountErrorMessage(error));
+        final message = _googleAccountErrorMessage(error, stack);
+        setState(() => _syncMessage = message);
       }
     } finally {
       _endAccountRemoval();
@@ -2928,9 +2958,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         });
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (mounted) {
-        setState(() => _syncMessage = _googleAccountErrorMessage(error));
+        final message = _googleAccountErrorMessage(error, stack);
+        setState(() => _syncMessage = message);
       }
     } finally {
       _endAccountRemoval();
@@ -2967,7 +2998,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
-  String _googleAccountErrorMessage(Object error) {
+  String _googleAccountErrorMessage(Object error, StackTrace stack) {
     if (error is GoogleDriveAuthException) {
       return error.message;
     }
@@ -2975,10 +3006,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return error.message;
     }
 
-    final text = error.toString().trim();
-    if (text.isEmpty) {
-      return context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    }
+    final text = error.toString();
     final lower = text.toLowerCase();
     if (lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
@@ -3002,7 +3030,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (RegExp(r'HTTP 5\d\d').hasMatch(text)) {
       return context.tr('Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.');
     }
-    return text;
+    return unexpectedFailureNotice(
+      context,
+      ref,
+      error,
+      stack,
+      feature: 'account',
+    );
   }
 }
 
