@@ -78,7 +78,7 @@ Future<T> runNotificationReconciliation<T>(Future<T> Function() body) =>
     Zone.current[_reconciliationKey] != null
     ? body()
     : runZoned(
-        body,
+        () => runLinuxReminderBatch(body),
         zoneValues: {_reconciliationKey: <Object, _ReminderSnapshot>{}},
       );
 
@@ -123,10 +123,12 @@ class LocalNotificationService
     required SettingsRepository settingsRepository,
     required EventRepository eventRepository,
     FlutterLocalNotificationsPlugin? plugin,
+    @visibleForTesting LinuxNotificationScheduler? linuxScheduler,
     @visibleForTesting int? pendingRequestLimit,
     @visibleForTesting DateTime Function()? now,
   }) : _settingsRepository = settingsRepository,
        _eventRepository = eventRepository,
+       _linuxScheduler = linuxScheduler ?? LinuxNotificationScheduler(),
        _pendingRequestLimit = pendingRequestLimit,
        _now = now ?? DateTime.now,
        _plugin = plugin ?? FlutterLocalNotificationsPlugin();
@@ -166,7 +168,7 @@ class LocalNotificationService
   final SettingsRepository _settingsRepository;
   final EventRepository _eventRepository;
   final FlutterLocalNotificationsPlugin _plugin;
-  final _linuxScheduler = LinuxNotificationScheduler();
+  final LinuxNotificationScheduler _linuxScheduler;
   var _prepared = false;
   var _initialized = false;
 
@@ -357,6 +359,8 @@ class LocalNotificationService
         fallbackAllowed: () =>
             _movesToStart(event, reminderMinutes, reminderMinutesList, base),
       );
+      // Nothing to send, so no id to cancel at every later start either.
+      if (plan.type == ReminderDeliveryType.none) continue;
       final key = '${event.id}:reminder:$reminderMinutes';
       if (plan.type == ReminderDeliveryType.immediate) {
         if (deliveredImmediateReminder) {
@@ -941,9 +945,15 @@ class LocalNotificationService
             .toSet(),
       );
     }
-    final cancel = includeDelivered
-        ? _cancelNotification
-        : _cancelPendingNotification;
+    final cancelled = <int>{};
+    Future<void> cancel(int id) async {
+      // The lists below overlap.
+      if (!cancelled.add(id)) return;
+      await (includeDelivered
+          ? _cancelNotification(id)
+          : _cancelPendingNotification(id));
+    }
+
     for (final minutes in {
       ..._commonReminderMinutes,
       ...settings.defaultReminderMinutesList,
