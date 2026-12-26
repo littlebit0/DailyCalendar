@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'academic_profile.dart';
@@ -357,6 +358,7 @@ String _initialFor(int rune) {
   return String.fromCharCode(rune);
 }
 
+@visibleForTesting
 String hangulInitials(String value) => value.runes.map(_initialFor).join();
 
 String _compact(String value) =>

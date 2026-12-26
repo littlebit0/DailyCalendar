@@ -476,7 +476,17 @@ class CalendarWidgetSnapshotBuilder {
                   }
                   return left.startAt.compareTo(right.startAt);
                 }))
-              .map((event) => _eventJson(event, l10n))
+              .map(
+                (event) => {
+                  ..._eventJson(event, l10n),
+                  // Midnight after the last day the app shows the event on
+                  // (#1421).
+                  'displayEndAt': calendarDayAfter(
+                    _lastDisplayDay(event),
+                    1,
+                  ).millisecondsSinceEpoch,
+                },
+              )
               .toList(growable: false),
       'ddays': ddaysFor(today),
     };
@@ -493,6 +503,16 @@ class CalendarWidgetSnapshotBuilder {
     return true;
   }
 
+  /// Same per-event following-day rule as the app's month view (#791).
+  static DateTime _lastDisplayDay(CalendarEvent event) =>
+      !event.allDay && !event.showOvernightOnFollowingDays
+      ? _dateOnly(event.startAt)
+      : _dateOnly(
+          event.lms != null && event.startAt == event.endAt
+              ? event.endAt
+              : event.endAt.subtract(const Duration(microseconds: 1)),
+        );
+
   static Map<String, List<CalendarEvent>> _eventsByDay(
     List<CalendarEvent> events,
     DateTime rangeStart,
@@ -504,14 +524,7 @@ class CalendarWidgetSnapshotBuilder {
       if (cursor.isBefore(rangeStart)) {
         cursor = rangeStart;
       }
-      // Same per-event following-day rule as the app's month view (#791).
-      var eventEnd = !event.allDay && !event.showOvernightOnFollowingDays
-          ? _dateOnly(event.startAt)
-          : _dateOnly(
-              event.lms != null && event.startAt == event.endAt
-                  ? event.endAt
-                  : event.endAt.subtract(const Duration(microseconds: 1)),
-            );
+      var eventEnd = _lastDisplayDay(event);
       final lastRangeDay = calendarDayAfter(rangeEnd, -1);
       if (eventEnd.isAfter(lastRangeDay)) {
         eventEnd = lastRangeDay;
