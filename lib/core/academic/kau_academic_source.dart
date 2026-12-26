@@ -48,11 +48,7 @@ class KauAcademicSource implements AcademicSource {
       final y = int.parse(m[1] ?? '$fallbackYear');
       final mm = int.parse(m[2] ?? '$fallbackMonth');
       final dd = int.parse(m[3]!);
-      final result = DateTime(y, mm, dd);
-      if (result.year != y || result.month != mm || result.day != dd) {
-        throw const FormatException('Invalid KAU date');
-      }
-      return result;
+      return academicDate(y, mm, dd);
     }
 
     final events = <String, AcademicEvent>{};
@@ -97,12 +93,15 @@ class KauAcademicSource implements AcademicSource {
           continue;
         }
         final identity = '${start.toIso8601String()}:$title';
-        events[identity] = AcademicEvent(
-          sourceId: identity,
-          title: title,
-          start: start,
-          end: end,
-          url: 'https://www.kau.ac.kr/kaulife/schedule.php',
+        addByStartAndTitle(
+          events,
+          AcademicEvent(
+            sourceId: identity,
+            title: title,
+            start: start,
+            end: end,
+            url: 'https://www.kau.ac.kr/kaulife/schedule.php',
+          ),
         );
       }
     }
