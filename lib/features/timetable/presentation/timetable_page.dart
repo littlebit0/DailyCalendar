@@ -635,9 +635,9 @@ Future<void> showTimetableClassDetails(
                           Text(
                             '${_weekday(context, meeting.weekday)} ${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
                           ),
-                          if (meeting.classroom.isNotEmpty)
+                          if (meeting.roomLabel.isNotEmpty)
                             Text(
-                              meeting.classroom,
+                              meeting.roomLabel,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                         ],
@@ -755,7 +755,7 @@ Future<void> showClassOccurrence(
             Text(
               '${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
             ),
-            if (meeting.classroom.isNotEmpty) Text(meeting.classroom),
+            if (meeting.roomLabel.isNotEmpty) Text(meeting.roomLabel),
           ],
           if (occurrence.course.professor.isNotEmpty)
             Text(occurrence.course.professor),
@@ -884,7 +884,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
   late var _start = _exam?.startMinute ?? widget.meeting?.startMinute ?? 9 * 60;
   late var _end = _exam?.endMinute ?? widget.meeting?.endMinute ?? 10 * 60;
   late final _room = TextEditingController(
-    text: _exam?.classroom ?? widget.meeting?.classroom ?? '',
+    text: _exam?.classroom ?? widget.meeting?.roomLabel ?? '',
   );
   var _busy = false;
 
@@ -1284,9 +1284,9 @@ class _ClassEditorState extends State<_ClassEditor> {
                       '${_meetings[i].date ?? _weekday(context, _meetings[i].weekday)} ${_time(_meetings[i].startMinute)} – ${_time(_meetings[i].endMinute)}',
                     ),
                     subtitle: Text(
-                      _meetings[i].classroom.isEmpty
+                      _meetings[i].roomLabel.isEmpty
                           ? context.tr('강의실 미지정')
-                          : _meetings[i].classroom,
+                          : _meetings[i].roomLabel,
                     ),
                     onTap: _busy ? null : () => _meeting(i),
                     trailing: _meetings.length > 1
@@ -1345,7 +1345,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     var day = previous?.weekday ?? 1;
     var start = previous?.startMinute ?? 540;
     var end = previous?.endMinute ?? 600;
-    var room = previous?.classroom ?? '';
+    var room = previous?.roomLabel ?? '';
     final key = GlobalKey<FormState>();
     final result = await showDialog<ClassMeeting>(
       context: context,
