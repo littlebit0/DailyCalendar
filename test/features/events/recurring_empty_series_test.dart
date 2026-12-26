@@ -1,10 +1,12 @@
 import 'package:daily/core/calendar/recurring_event_edit.dart';
+import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_draft.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../support/event_command_harness.dart';
@@ -17,8 +19,9 @@ void main() {
 
   Future<EventCommandHarness> series({
     List<DateTime> excluded = const [],
+    SettingsRepository Function(SharedPreferences preferences)? settings,
   }) async {
-    final harness = await EventCommandHarness.create();
+    final harness = await EventCommandHarness.create(settings: settings);
     await harness.repository.save(
       harnessEvent(
         'series',
@@ -133,6 +136,16 @@ void main() {
     });
   }
 
+  test('nothing changes when the cleanup cannot be journaled', () async {
+    final harness = await series(settings: _NoJournal.new);
+    await expectLater(
+      change(harness, await harness.occurrence('series', first), edit: false),
+      throwsStateError,
+    );
+    expect((await harness.repository.findById('series'))!.isDeleted, isFalse);
+    expect(await harness.repository.search('운동'), hasLength(1));
+  });
+
   test(
     'a deleted series without a moved one still reports the change',
     () async {
@@ -145,4 +158,15 @@ void main() {
       );
     },
   );
+}
+
+class _NoJournal extends SettingsRepository {
+  _NoJournal(SharedPreferences preferences) : super(preferences: preferences);
+
+  @override
+  Future<void> stageEventFollowUp(
+    String id,
+    String token,
+    List<int> reminders,
+  ) async => throw StateError('journal failed');
 }
