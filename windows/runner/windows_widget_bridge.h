@@ -78,6 +78,10 @@ class WindowsWidgetBridge final {
     bool week_starts_on_monday = false;
     int today_remaining_count = 0;
     std::vector<MonthDay> month_days;
+    // Calendar of the month after snapshot_date; empty on older snapshots.
+    std::string next_month;  // yyyy-MM
+    std::wstring next_month_title;
+    std::vector<MonthDay> next_month_days;
     std::vector<TodayEvent> today_events;
     std::vector<DdayEvent> ddays;
   };
