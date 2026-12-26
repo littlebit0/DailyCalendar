@@ -760,11 +760,29 @@ String? classWeekText(
   return week == null ? null : context.tr('{week}주차', args: {'week': week});
 }
 
+/// Every block of the class day of [meeting] on [date], earliest first.
+List<ClassMeeting> _classDayMeetings(
+  TimetableClass course,
+  ClassMeeting meeting,
+  DateTime date,
+) => {
+  meeting.id: meeting,
+  for (final m in course.meetingsOn(date)) m.id: m,
+}.values.toList()..sort((a, b) => a.startMinute.compareTo(b.startMinute));
+
 Future<void> showClassOccurrence(
   BuildContext context,
   TimetableStore store,
   ClassOccurrence occurrence,
 ) async {
+  // The grid opens one block, but a mode change applies to the class day.
+  final meetings = occurrence.examKey != null
+      ? occurrence.meetings
+      : _classDayMeetings(
+          occurrence.course,
+          occurrence.meeting,
+          occurrence.date,
+        );
   final action = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
@@ -782,7 +800,7 @@ Future<void> showClassOccurrence(
           if (classWeekText(context, store, occurrence) case final week?)
             Text(week),
           // A merged class day lists each block (#1277).
-          for (final meeting in occurrence.meetings) ...[
+          for (final meeting in meetings) ...[
             Text(
               '${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
             ),
@@ -917,8 +935,17 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
             'default';
   late var _examDate =
       _exam?.day ?? widget.date ?? DateUtils.dateOnly(DateTime.now());
-  late var _start = _exam?.startMinute ?? widget.meeting?.startMinute ?? 9 * 60;
-  late var _end = _exam?.endMinute ?? widget.meeting?.endMinute ?? 10 * 60;
+  // A new exam starts from the whole class day it replaces.
+  late final _day = _replaces
+      ? _classDayMeetings(widget.course, widget.meeting!, widget.date!)
+      : const <ClassMeeting>[];
+  late var _start =
+      _exam?.startMinute ?? _day.firstOrNull?.startMinute ?? 9 * 60;
+  late var _end =
+      _exam?.endMinute ??
+      (_day.isEmpty
+          ? 10 * 60
+          : _day.map((m) => m.endMinute).reduce((a, b) => a > b ? a : b));
   late final _room = TextEditingController(
     text: _exam?.classroom ?? widget.meeting?.roomLabel ?? '',
   );

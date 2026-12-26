@@ -219,7 +219,8 @@ class WeeklyTimetableGrid extends StatelessWidget {
                         timeLabel:
                             '${_timeLabel(context, placement.block.startMinute)}–${_timeLabel(context, placement.block.endMinute)}',
                         weekday: dayLabels[dayIndex],
-                        onTap: () => _tapBlock(context, placement.block),
+                        onTap: () =>
+                            onOccurrenceTap(placement.block.occurrence),
                       ),
                     ),
               ],
@@ -306,49 +307,6 @@ class WeeklyTimetableGrid extends StatelessWidget {
         );
       },
     );
-  }
-
-  /// A merged block stands for several stored meetings, each with its own
-  /// mode override, so a tap on it first asks which segment is meant.
-  Future<void> _tapBlock(BuildContext context, _TimetableBlock block) async {
-    if (block.members.length == 1) {
-      onOccurrenceTap(block.occurrence);
-      return;
-    }
-    final chosen = await showModalBottomSheet<ClassOccurrence>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                block.occurrence.course.title,
-                style: Theme.of(sheetContext).textTheme.titleMedium,
-              ),
-            ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final member in block.members)
-                    ListTile(
-                      key: ValueKey('timetable-segment-${member.id}'),
-                      leading: const Icon(Icons.schedule),
-                      title: Text(
-                        '${_timeLabel(sheetContext, member.meeting.startMinute)}–${_timeLabel(sheetContext, member.meeting.endMinute)}',
-                      ),
-                      onTap: () => Navigator.pop(sheetContext, member),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (chosen != null) onOccurrenceTap(chosen);
   }
 
   String _timeLabel(BuildContext context, int minute) {
@@ -512,19 +470,15 @@ class _ClassBlock extends StatelessWidget {
 }
 
 /// Consecutive meetings of one course drawn as a single grid block. The
-/// occurrence is the first meeting, so keys still address stored data; every
-/// merged meeting stays in [members] so each can still be opened and
-/// overridden on its own.
+/// occurrence is the first meeting, so keys still address stored data.
 class _TimetableBlock {
   const _TimetableBlock(
     this.occurrence,
     this.startMinute,
     this.endMinute,
     this.sourceEndMinute,
-    this.members,
   );
   final ClassOccurrence occurrence;
-  final List<ClassOccurrence> members;
   final int startMinute;
   final int endMinute;
 
@@ -564,7 +518,6 @@ List<_TimetableBlock> _mergeContinuousOccurrences(
         previous.startMinute,
         math.max(previous.endMinute, item.meeting.endMinute),
         math.max(previous.sourceEndMinute, item.meeting.originalEndMinute),
-        [...previous.members, item],
       );
     } else {
       open[key] = result.length;
@@ -574,7 +527,6 @@ List<_TimetableBlock> _mergeContinuousOccurrences(
           item.meeting.startMinute,
           item.meeting.endMinute,
           item.meeting.originalEndMinute,
-          [item],
         ),
       );
     }
