@@ -3796,12 +3796,26 @@ enum DailySiriCommandClassifier {
     #"^\s*수\s*(?:가|는|도)?\s*[있없]"#,
     #"^.{0,8}[할줄들울앨꿀칠될]\s*수\s*(?:가|는|도)?\s*[있없]"#,
     #"^(?:해|어|하고)?\s*(?:좀\s*)?(?:줘|주세|주시|주실|줄래|놔|둬|싶)"#,
+    #"^\s*(?:좀\s*)?부탁(?:해|해요|드려|드려요|드립니다|합니다|할게|할게요)(?![가-힣])"#,
   ].joined(separator: "|")
 
-  /// Whether one of the verbs is asked for, and whether one was refused.
+  /// Whether one of the verbs is asked for, and whether one was refused. Each
+  /// sentence is read on its own, so that the question in "내일 회의 삭제.
+  /// 오늘 뭐 있어?" does not undo the request before it.
   private static func requestedVerb(in command: String, _ verbs: [String]) -> (requested: Bool, refused: Bool) {
+    var refused = false
     // Typographic apostrophes (don’t) must match the ASCII form.
-    let command = command.replacingOccurrences(of: "\u{2019}", with: "'")
+    for sentence in command.replacingOccurrences(of: "\u{2019}", with: "'")
+      .replacingOccurrences(of: #"([?!]|(?<!\.)\.)\s+"#, with: "$1\n", options: .regularExpression)
+      .components(separatedBy: "\n") {
+      let found = requestedVerb(inSentence: sentence, verbs)
+      refused = refused || found.refused
+      if found.requested { return (true, refused) }
+    }
+    return (false, refused)
+  }
+
+  private static func requestedVerb(inSentence command: String, _ verbs: [String]) -> (requested: Bool, refused: Bool) {
     let asksAboutEvents = command.range(of: questionEnding, options: .regularExpression) != nil
     func isEnglishLetter(_ character: Character?) -> Bool {
       character.map { $0.isASCII && $0.isLetter } ?? false
