@@ -2265,7 +2265,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
     if (!mounted || blockedByRequiredUpdate(context, ref)) return;
-    if (others.any((item) => item.id == edited.id)) {
+    // A sync may have removed or added a category while the dialog was open.
+    // Without that one, this is a plain rename to a free name.
+    if (edited.id != category.id &&
+        ref
+            .read(settingsRepositoryProvider)
+            .load()
+            .categories
+            .any((item) => item.id == edited.id)) {
       await _mergeCategory(category, edited);
       return;
     }
@@ -2314,7 +2321,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     EventCategory target,
   ) async {
     final templates = ref.read(settingsRepositoryProvider).eventTemplates;
-    final removeCategory = _categoryRemover(category, replacement: target);
+    final widgets = ref.read(calendarWidgetServiceProvider);
+    final removeCategory = _categoryRemover(
+      category,
+      replacement: target,
+      merge: true,
+    );
     try {
       await ref
           .read(eventCommandServiceProvider)
@@ -2330,16 +2342,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       return;
     }
-    if (!mounted) return;
-    await _updateLatestSettings(
-      (latest) => latest.copyWith(
-        categories: _normalizeCategories([
-          for (final item in latest.categories)
-            item.id == target.id ? target : item,
-        ]),
-      ),
-    );
-    _queueCategoryBackup();
+    await widgets.refresh();
   }
 
   Future<void> _deleteCategory(
@@ -2478,11 +2481,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   /// [replacement] received the events; it also becomes the LMS category
   /// when [category] was it, so the next LMS refresh keeps them there.
+  /// With [merge], [category] took the name of [replacement]: that category is
+  /// saved as edited, also when a sync removed it meanwhile, and stays hidden
+  /// when [category] was.
   /// The providers are read when this is called, so the returned removal
   /// still completes after the screen is disposed.
   Future<void> Function() _categoryRemover(
     EventCategory category, {
     EventCategory? replacement,
+    bool merge = false,
   }) {
     final repository = ref.read(settingsRepositoryProvider);
     final settingsNotifier = ref.read(appSettingsProvider.notifier);
@@ -2491,12 +2498,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await repository.updateLatest((latest) {
         final profile = latest.academicProfile;
         return latest.copyWith(
-          categories: _normalizeCategories(
-            latest.categories.where((item) => item.id != category.id).toList(),
-          ),
-          hiddenCategoryIds: latest.hiddenCategoryIds
-              .where((id) => id != category.id)
-              .toList(),
+          categories: _normalizeCategories([
+            for (final item in latest.categories)
+              if (item.id != category.id)
+                merge && item.id == replacement!.id ? replacement : item,
+            if (merge &&
+                !latest.categories.any((item) => item.id == replacement!.id))
+              replacement!,
+          ]),
+          hiddenCategoryIds: {
+            for (final id in latest.hiddenCategoryIds)
+              if (id != category.id) id else if (merge) replacement!.id,
+          }.toList(),
           academicProfile:
               replacement != null && profile?.lmsCategoryId == category.id
               ? profile!.withLmsCategory(replacement.id)
