@@ -115,11 +115,14 @@ bool seriesHasOccurrence(CalendarEvent series) {
 /// The latest stored series owns exclusions; the editor cannot erase them. The
 /// day after an end that '이후 일정' set is the exception: it only tells that a new
 /// series went on from there, so a later end brings that occurrence back (#1355).
+/// [endedBySplit] tells that the end is such a one: the same day can also be one
+/// that the user deleted.
 CalendarEvent applyRecurringEventDraft({
   required CalendarEvent latest,
   required CalendarEvent occurrence,
   required EventDraft draft,
   required RecurringEditScope scope,
+  bool endedBySplit = false,
 }) {
   final edited = draft.recurrence;
   final original = occurrence.recurrence;
@@ -154,6 +157,7 @@ CalendarEvent applyRecurringEventDraft({
       : recurrenceRuleForMovedSeries(latest, delta);
   final oldEnd = inherited.until;
   final extended =
+      endedBySplit &&
       scope == RecurringEditScope.all &&
       oldEnd != null &&
       edited.until != original.until &&
