@@ -22,9 +22,7 @@ class CauAcademicSource implements AcademicSource {
           body: {'SCH_YEAR': '$year', 'SCH_SITE_NO': '2'},
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-      throw const FormatException('CAU calendar unavailable');
-    }
+    checkAcademicResponse(response);
     return parse(utf8.decode(response.bodyBytes), year);
   }
 
@@ -52,11 +50,7 @@ class CauAcademicSource implements AcademicSource {
         final y = field('Y');
         final m = field('M');
         final d = field('D');
-        final result = DateTime(y, m, d);
-        if (result.year != y || result.month != m || result.day != d) {
-          throw const FormatException('Invalid CAU date');
-        }
-        return result;
+        return academicDate(y, m, d);
       }
 
       // Recurring holidays retain historic epoch fields. The official renderer

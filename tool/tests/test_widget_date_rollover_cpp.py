@@ -24,6 +24,13 @@ class WidgetDateRolloverCppTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("checks passed", run.stdout)
 
+    def test_windows_reads_the_time_zone_again(self):
+        # #1482: localtime_s alone keeps the zone the process started with.
+        header = (ROOT / "windows/runner/widget_date_rollover.h").read_text()
+        self.assertLess(header.index("_tzset();"), header.index("return localtime_s("))
+        for path in (ROOT / "windows/runner").glob("*.cpp"):
+            self.assertNotIn("localtime_s(", path.read_text(), path.name)
+
 
 if __name__ == "__main__":
     unittest.main()

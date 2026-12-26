@@ -26,6 +26,10 @@ import importlib.util
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location('import_daegu_missing_rows', Path(__file__).with_name('import_daegu_missing_rows.py'))
 base = importlib.util.module_from_spec(_spec)
@@ -232,7 +236,7 @@ def main():
     asset['courses'] = sorted(asset['courses'] + new, key=lambda c: c['courseCode'])
     kept = [c for c in asset['courses'] if c['courseCode'] in existing]
     assert json.dumps(kept, ensure_ascii=False, sort_keys=True) == before, 'existing course changed'
-    Path(a.asset).write_text(json.dumps(asset, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    write_asset(a.asset, asset)
     kinds = collections.Counter()
     for src in by.values():
         kinds[' + '.join(sorted({r['sourceTitleLines'][0] if r['sourceTitleLines'][0].endswith('강의시간표') else '창의융복합전공'

@@ -13,6 +13,7 @@ from tool.analytics_receiver import (
     InvalidGoogleToken,
     MAX_BUG_REPORT_BYTES,
     normalize_bug_report,
+    sanitize_report_text,
     expire_event_files,
     valid_batch,
 )
@@ -54,6 +55,38 @@ class AnalyticsEventFileTests(unittest.TestCase):
             self.assertEqual(len(list(folder.glob('*.json'))), 3)
 
 
+class AppEventsTests(unittest.TestCase):
+    """The app's own list of what it can send, kept true by app_events_example_test.dart."""
+
+    def batch(self, name, attributes):
+        return {
+            'schemaVersion': 1,
+            'sessionId': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+            'environment': {'appVersion': '4.1.2', 'platform': 'ios', 'osMajor': 27},
+            'events': [{
+                'eventId': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                'name': name,
+                'occurredAt': '2026-11-30T00:00:00Z',
+                'attributes': attributes,
+            }],
+        }
+
+    def test_everything_the_app_sends_is_accepted_and_nothing_else(self):
+        source = Path(__file__).resolve().parents[1] / 'core/analytics/app_events.json'
+        events = json.loads(source.read_text(encoding='utf-8'))
+        self.assertGreater(len(events), 100)
+        for event in events:
+            name, attributes = event['name'], event['attributes']
+            with self.subTest(name=name, attributes=attributes):
+                self.assertTrue(valid_batch(self.batch(name, attributes)))
+                self.assertFalse(valid_batch(self.batch(name, {**attributes, 'memo': 'private'})))
+                self.assertFalse(valid_batch(self.batch(f'{name}_x', attributes)))
+                for key in attributes:
+                    self.assertFalse(
+                        valid_batch(self.batch(name, {**attributes, key: 'private'})), key
+                    )
+
+
 class EventFileRetentionTests(unittest.TestCase):
     def test_only_old_dated_item_files_are_deleted(self):
         now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
@@ -88,6 +121,48 @@ class EventFileRetentionTests(unittest.TestCase):
             folder.mkdir()
             (folder / '2026-11-20_000000.json').write_text('{}')
             self.assertEqual(expire_event_files(directory, now=now, retention_days=5), 1)
+
+
+class AggregateRetentionTests(unittest.TestCase):
+    def test_periodic_cleanup_expires_aggregates_without_a_new_event(self):
+        import sqlite3
+        from unittest import mock
+        from tool import analytics_receiver as receiver
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            clock = [datetime(2026, 8, 31, tzinfo=timezone.utc)]
+            aggregator = Aggregator(directory, now=lambda: clock[0])
+            files = AnalyticsEventFileTests()
+            aggregator.accept(files.batch('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'))
+            clock[0] = datetime(2026, 9, 1, tzinfo=timezone.utc)
+            aggregator.accept(files.batch('cccccccc-cccc-4ccc-8ccc-cccccccccccc'))
+            for name in ('analytics-notes.json', 'analytics-2026-13-01.json', 'other-2026-08-01.json'):
+                (root / name).write_text('{}')
+            clock[0] = datetime(2026, 11, 30, tzinfo=timezone.utc)
+
+            reports = mock.Mock()
+            errors = mock.Mock()
+            with mock.patch.multiple(
+                receiver.ReceiverHandler, create=True,
+                aggregator=aggregator, bug_reports=reports, error_reports=errors,
+            ):
+                receiver.expire_stored_reports()
+                # 91 days old is gone, 90 days old is still kept.
+                self.assertFalse((root / 'analytics-2026-08-31.json').exists())
+                self.assertTrue((root / 'analytics-2026-09-01.json').exists())
+                for name in ('analytics-notes.json', 'analytics-2026-13-01.json', 'other-2026-08-01.json'):
+                    self.assertTrue((root / name).exists(), name)
+                with sqlite3.connect(root / 'analytics-state.sqlite') as db:
+                    self.assertEqual(db.execute('SELECT DISTINCT day FROM groups').fetchall(), [('2026-09-01',)])
+                    self.assertEqual(db.execute('SELECT COUNT(*) FROM dedupe').fetchone(), (0,))
+
+                # A failed cleanup neither stops the others nor the receiver.
+                with mock.patch.object(aggregator, '_delete_expired', side_effect=sqlite3.OperationalError('locked')):
+                    receiver.expire_stored_reports()
+                self.assertEqual(reports.expire.call_count, 2)
+                self.assertEqual(errors.expire.call_count, 2)
+                self.assertEqual(aggregator.accept(files.batch('dddddddd-dddd-4ddd-8ddd-dddddddddddd')), 1)
 
 
 class AnalyticsVersionTests(unittest.TestCase):
@@ -373,8 +448,7 @@ class BugReportSizeContractTests(unittest.TestCase):
             if text == "\n":
                 # Newlines are kept; keep at least one visible character.
                 payload = self.payload("a\n", {k: v // 2 for k, v in lengths.items()})
-            if normalize_bug_report(payload) is None:
-                continue
+            self.assertIsNotNone(normalize_bug_report(payload), text)
             # Dart's jsonEncode writes non-ASCII as raw UTF-8 (no \\u escapes).
             size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
             self.assertLess(size, MAX_BUG_REPORT_BYTES, text)
@@ -422,7 +496,9 @@ class MalformedTypeTests(unittest.TestCase):
         self.assertTrue(valid_batch(self.batch()))
 
 
-class DedupeAcrossMidnightTests(unittest.TestCase):
+class AggregateHelpers:
+    """Shared batch and count helpers; holds no tests of its own."""
+
     def batch(self):
         return {
             'schemaVersion': 1,
@@ -443,6 +519,13 @@ class DedupeAcrossMidnightTests(unittest.TestCase):
             total += sum(group['count'] for group in groups)
         return total
 
+    def event_batch(self, event_id):
+        batch = self.batch()
+        batch['events'][0]['eventId'] = event_id
+        return batch
+
+
+class DedupeAcrossMidnightTests(AggregateHelpers, unittest.TestCase):
     def test_a_retry_after_utc_midnight_is_not_counted_again(self):
         from datetime import datetime, timedelta, timezone
         with tempfile.TemporaryDirectory() as directory:
@@ -464,9 +547,7 @@ class DedupeAcrossMidnightTests(unittest.TestCase):
             self.assertEqual(aggregator.accept(self.batch()), 1)
 
 
-class AtomicAggregateTests(DedupeAcrossMidnightTests):
-    """Same batch/count helpers as the midnight tests."""
-
+class AtomicAggregateTests(AggregateHelpers, unittest.TestCase):
     def test_a_failure_while_counting_leaves_neither_totals_nor_dedupe(self):
         from unittest import mock
         with tempfile.TemporaryDirectory() as directory:
@@ -504,7 +585,7 @@ class AtomicAggregateTests(DedupeAcrossMidnightTests):
             self.assertEqual(self.count(directory), 1)
 
 
-class IncrementalStorageTests(DedupeAcrossMidnightTests):
+class IncrementalStorageTests(AggregateHelpers, unittest.TestCase):
     def test_many_requests_never_write_a_growing_dedupe_file(self):
         with tempfile.TemporaryDirectory() as directory:
             aggregator = Aggregator(directory)
@@ -544,12 +625,7 @@ class IncrementalStorageTests(DedupeAcrossMidnightTests):
             self.assertEqual(self.count(directory), 6)
 
 
-class SqliteStateTests(DedupeAcrossMidnightTests):
-    def event_batch(self, event_id):
-        batch = self.batch()
-        batch['events'][0]['eventId'] = event_id
-        return batch
-
+class SqliteStateTests(AggregateHelpers, unittest.TestCase):
     def test_importing_a_hash_seen_on_several_days_keeps_the_newest_day(self):
         import hashlib
         import sqlite3
@@ -644,7 +720,7 @@ class SqliteStateTests(DedupeAcrossMidnightTests):
             self.assertTrue((Path(directory) / 'analytics-2026-10-14.json').exists())
 
 
-class DayChangeExportTests(SqliteStateTests):
+class DayChangeExportTests(AggregateHelpers, unittest.TestCase):
     """Counts held back by the export interval reach their own day's report."""
 
     IDS = [f'00000000-0000-4000-8000-00000000000{n}' for n in range(1, 6)]
@@ -769,6 +845,39 @@ class BugReportBackendTest(unittest.TestCase):
         invalid = _payload()
         invalid["report"]["title"] = " "
         self.assertIsNone(normalize_bug_report(invalid))
+
+    def test_dates_and_sentences_stay_but_private_text_is_masked(self):
+        # #1557
+        for text in (
+            "2026-12-24 09:00 일정이 2026-12-25 로 보여요",
+            "2026-12-24 2026-12-25",
+            "I can't open the calendar after the update, it doesn't show July events.",
+            "my friends' events don't sync",
+        ):
+            self.assertEqual(sanitize_report_text(text), text)
+        for text, stored in {
+            "I can't see 'Doctor visit' tomorrow": "I can't see '***' tomorrow",
+            "'Doctor's visit' is gone": "'***' is gone",
+            "users' list hides 'Dentist'": "users' list hides '***'",
+            "일정'치과 예약'이 사라짐": "일정'***'이 사라짐",
+            "it's 'cut off": "it's '***'",
+            '"치과" 2026-12-24': '"***" 2026-12-24',
+            "2026-12-24 010-1234-5678": "2026-12-24 <number>",
+            "010-1234-5678 2026-12-24": "<number> 2026-12-24",
+            "2026-12-24 +82 10 1234 5678 2026-12-25": "2026-12-24 <number> 2026-12-25",
+            "010-1234-5678": "<number>",
+            "1234-2026-12-24": "<number>",
+            "2026-12-2456": "<number>",
+            "kim@example.com token=abc 20261224": "***@*** token=*** <number>",
+        }.items():
+            self.assertEqual(sanitize_report_text(text), stored)
+
+    def test_half_an_emoji_is_refused(self):
+        value = _payload()
+        value["report"]["description"] = "달력 \ud83d"
+        self.assertIsNone(normalize_bug_report(value))
+        value["report"]["description"] = "달력 \U0001f600"
+        self.assertEqual(normalize_bug_report(value), value)
 
     def test_stores_the_report_privately_with_masked_text_and_contact(self):
         with tempfile.TemporaryDirectory() as directory:
