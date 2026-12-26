@@ -1,32 +1,23 @@
 import 'dart:async';
 
-import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
-import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/lms/lms_controller.dart';
 import 'package:daily/core/lms/lms_web_session.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
-import 'package:daily/core/sync/google_drive_auth_service.dart';
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_repository.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _SilentAuth extends GoogleDriveAuthService {
-  @override
-  Future<GoogleDriveAccount?> restorePreviousSignIn() async => null;
-}
+import '../../support/calendar_page_host.dart';
 
 class _CountingRepository extends Fake implements EventRepository {
   _CountingRepository(this.events);
@@ -81,107 +72,71 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  test('LMS progress notifications keep the range stream and its data', () async {
-    final settings = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
-    final today = DateTime.now();
-    final day = DateTime(today.year, today.month, today.day);
-    final repository = _CountingRepository([_event(day)]);
-    final lms = _NotifyingLmsController(
-      settings: settings,
-      repository: repository,
-    );
-    final container = ProviderContainer(
-      overrides: [
-        settingsRepositoryProvider.overrideWithValue(settings),
-        appSettingsProvider.overrideWith((_) => settings.load()),
-        eventRepositoryProvider.overrideWithValue(repository),
-        lmsControllerProvider.overrideWith((_) => lms),
-      ],
-    );
-    addTearDown(container.dispose);
-    final provider = eventsInRangeProvider(
-      CalendarRange(day, day.add(const Duration(days: 1))),
-    );
-    final states = <AsyncValue<List<CalendarEvent>>>[];
-    container.listen(provider, (_, next) => states.add(next));
-    await container.read(provider.future);
-    states.clear();
+  test(
+    'LMS progress notifications keep the range stream and its data',
+    () async {
+      final settings = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+      );
+      final today = DateTime.now();
+      final day = DateTime(today.year, today.month, today.day);
+      final repository = _CountingRepository([_event(day)]);
+      final lms = _NotifyingLmsController(
+        settings: settings,
+        repository: repository,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(settings),
+          appSettingsProvider.overrideWith((_) => settings.load()),
+          eventRepositoryProvider.overrideWithValue(repository),
+          lmsControllerProvider.overrideWith((_) => lms),
+        ],
+      );
+      addTearDown(container.dispose);
+      final provider = eventsInRangeProvider(
+        CalendarRange(day, day.add(const Duration(days: 1))),
+      );
+      final states = <AsyncValue<List<CalendarEvent>>>[];
+      container.listen(provider, (_, next) => states.add(next));
+      await container.read(provider.future);
+      states.clear();
 
-    for (var i = 0; i < 5; i++) {
-      lms.progress();
-      await Future<void>.delayed(Duration.zero);
-    }
+      for (var i = 0; i < 5; i++) {
+        lms.progress();
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    expect(repository.subscriptions, 1);
-    expect(states, isEmpty);
-    expect(
-      container.read(provider).value?.map((event) => event.id),
-      contains('sync-flicker-event'),
-    );
-  });
+      expect(repository.subscriptions, 1);
+      expect(states, isEmpty);
+      expect(
+        container.read(provider).value?.map((event) => event.id),
+        contains('sync-flicker-event'),
+      );
+    },
+  );
 
   Future<ProviderContainer> pumpCalendar(
     WidgetTester tester,
     StreamController<List<CalendarEvent>> reloads,
     List<CalendarEvent> events, {
     Size size = const Size(400, 860),
-  }) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = size;
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    SharedPreferences.setMockInitialValues({'defaultCalendarView': 'month'});
-    final settings = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
-    await settings.save(
-      settings.load().copyWith(
-        monthNavigationMode: MonthNavigationMode.vertical,
+  }) async => (await pumpCalendarPage(
+    tester,
+    size: size,
+    preferences: const {'defaultCalendarView': 'month'},
+    change: (settings) =>
+        settings.copyWith(monthNavigationMode: MonthNavigationMode.vertical),
+    repository: _CountingRepository(events),
+    overrides: [
+      // A dependency change makes Riverpod reload the range; the new
+      // stream answers only when the test says so.
+      eventsInRangeProvider.overrideWith(
+        (ref, _) =>
+            ref.watch(_reloadTick) == 0 ? Stream.value(events) : reloads.stream,
       ),
-    );
-    PackageInfo.setMockInitialValues(
-      appName: 'Daily',
-      packageName: 'daily.test',
-      version: '4.1.1',
-      buildNumber: '411',
-      buildSignature: '',
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(settings),
-          appSettingsProvider.overrideWith((_) => settings.load()),
-          timetableStoreProvider.overrideWithValue(settings.timetableStore),
-          // A dependency change makes Riverpod reload the range; the new
-          // stream answers only when the test says so.
-          eventsInRangeProvider.overrideWith(
-            (ref, _) => ref.watch(_reloadTick) == 0
-                ? Stream.value(events)
-                : reloads.stream,
-          ),
-          googleDriveAuthServiceProvider.overrideWithValue(_SilentAuth()),
-        ],
-        child: MaterialApp(
-          locale: const Locale('ko'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          theme: DailyTheme.light(),
-          home: const MonthCalendarPage(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    return ProviderScope.containerOf(
-      tester.element(find.byType(MonthCalendarPage)),
-    );
-  }
+    ],
+  )).container;
 
   testWidgets(
     'month view keeps its events and scroll position while ranges reload',
@@ -199,7 +154,11 @@ void main() {
         find.descendant(of: list, matching: find.byType(Scrollable)),
       );
       final offset = scrollable.position.pixels;
-      final title = find.text('깜빡임 확인 일정', findRichText: true, skipOffstage: false);
+      final title = find.text(
+        '깜빡임 확인 일정',
+        findRichText: true,
+        skipOffstage: false,
+      );
       final titlesBefore = title.evaluate().length;
       expect(titlesBefore, greaterThan(0));
 
@@ -228,7 +187,11 @@ void main() {
     container.read(calendarViewModeProvider.notifier).state =
         CalendarViewMode.week;
     await tester.pumpAndSettle();
-    final title = find.text('깜빡임 확인 일정', findRichText: true, skipOffstage: false);
+    final title = find.text(
+      '깜빡임 확인 일정',
+      findRichText: true,
+      skipOffstage: false,
+    );
     expect(title, findsWidgets);
 
     container.read(_reloadTick.notifier).state++;

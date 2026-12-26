@@ -22,17 +22,24 @@ List<CalendarEvent> remainingBriefingEvents(
   });
 }
 
-/// 시간 일정의 `HH:mm~HH:mm` 표기. 브리핑 날짜가 아닌 시각에는 `M/d`를 붙인다.
-String briefingTimeRange(CalendarEvent event, DateTime briefingDay) {
-  final start = _clock(event.startAt, briefingDay);
+/// 시간 일정의 `시작~끝` 표기. 시각은 [clock]으로 쓰고, 브리핑 날짜가 아닌 시각에는
+/// `M/d`를 붙인다.
+String briefingTimeRange(
+  CalendarEvent event,
+  DateTime briefingDay, {
+  required String Function(DateTime value) clock,
+}) {
+  final start = _clock(event.startAt, briefingDay, clock);
   if (!event.endAt.isAfter(event.startAt)) return start;
-  return '$start~${_clock(event.endAt, briefingDay)}';
+  return '$start~${_clock(event.endAt, briefingDay, clock)}';
 }
 
-String _clock(DateTime time, DateTime day) {
-  final hour = time.hour.toString().padLeft(2, '0');
-  final minute = time.minute.toString().padLeft(2, '0');
+String _clock(
+  DateTime time,
+  DateTime day,
+  String Function(DateTime value) clock,
+) {
   final sameDay =
       time.year == day.year && time.month == day.month && time.day == day.day;
-  return sameDay ? '$hour:$minute' : '${time.month}/${time.day} $hour:$minute';
+  return sameDay ? clock(time) : '${time.month}/${time.day} ${clock(time)}';
 }

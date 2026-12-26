@@ -57,6 +57,13 @@ class ClassMeeting {
   int get endMinute => timetableSlotEnd(originalEndMinute);
   final String classroom;
 
+  /// The room to show. Jeonbuk courses added before #1571 stored a bare ':'
+  /// for "no room"; the stored value stays as it is.
+  String get roomLabel {
+    final room = classroom.trim();
+    return room == ':' ? '' : room;
+  }
+
   /// An exact published teaching date. Null retains the weekly recurrence.
   /// Date-only text preserves the calendar date across devices and time zones.
   final String? date;
@@ -408,7 +415,7 @@ class ClassOccurrence {
   List<String> get classrooms => [
     ...{
       for (final m in meetings)
-        if (m.classroom.isNotEmpty) m.classroom,
+        if (m.roomLabel.isNotEmpty) m.roomLabel,
     },
   ];
   DateTime get start => DateTime(
