@@ -2025,6 +2025,18 @@ class _ThrowingAnalytics extends NoopProductAnalytics {
 class _FailingMoveNotifications extends _CountingNotificationService {
   bool fail = true;
   @override
+  Future<void> cancelEventReminder(
+    String eventId, {
+    List<int> reminderMinutesBeforeList = const [],
+  }) async {
+    if (fail) throw StateError('injected platform cancel failure');
+    await super.cancelEventReminder(
+      eventId,
+      reminderMinutesBeforeList: reminderMinutesBeforeList,
+    );
+  }
+
+  @override
   Future<void> scheduleEventReminder(
     CalendarEvent event, {
     bool allowImmediate = false,
