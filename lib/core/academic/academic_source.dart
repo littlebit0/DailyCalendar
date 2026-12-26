@@ -51,6 +51,30 @@ abstract interface class AcademicSource {
   void close();
 }
 
+/// Adds [event] to rows identified by start date and title only. When an
+/// earlier row differs just in its last day, that row moves to an ID that also
+/// names its last day; [event] keeps the plain ID, as in earlier releases where
+/// the later row won. Verbatim repeats stay one event.
+void addByStartAndTitle(
+  Map<String, AcademicEvent> events,
+  AcademicEvent event,
+) {
+  String withEnd(DateTime end) => '${event.sourceId}:${end.toIso8601String()}';
+  final prior = events[event.sourceId];
+  if (prior != null && prior.end != event.end) {
+    final id = withEnd(prior.end);
+    events[id] = AcademicEvent(
+      sourceId: id,
+      title: prior.title,
+      start: prior.start,
+      end: prior.end,
+      url: prior.url,
+    );
+  }
+  events.remove(withEnd(event.end));
+  events[event.sourceId] = event;
+}
+
 /// One published date range; [last] is the inclusive final day.
 typedef AcademicCalendarRecord = ({
   String title,
