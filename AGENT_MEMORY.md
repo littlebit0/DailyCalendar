@@ -417,6 +417,12 @@
   full `flutter test` (see PR). Not verified on devices; test apps not updated
   (deferred).
 
+## #1417 전체 재예약은 한 함수로 — 2026-12-25
+
+- 전체 재예약은 `reconcileEventSchedules`(`lib/core/notifications/event_schedule_reconciliation.dart`)만 쓴다. 일정마다 예약한 뒤 저장소를 다시 읽어, 그사이 지우거나 고친 일정은 지금 값으로 다시 맞춘다. 반복문을 따로 만들지 않는다.
+- 한 일정이 실패하면 `stageEventScheduleRetry`로 후속 기록(`eventFollowUps.v1`)에 알림·알람 단계만 더한다. 저장이 남긴 단계는 지우지 않는다.
+- 앱 화면까지 띄우는 알림 테스트는 `test/support/notification_app_harness.dart`를 쓴다.
+
 ## #91 Automatic error reports — 2026-11-05
 
 - Client: `lib/core/support/error_report_service.dart` (on by default, Settings >
@@ -455,6 +461,16 @@
 - Android 위젯은 `DailyAlarmScheduler.cancel`, macOS 위젯은 `alarmIdentifiers`로 그 일정의 알람 요청을 지웁니다. macOS 알람 식별자(`daily-event-alarm-`, `dailyAlarmEventId`)는 `MainFlutterWindow.swift`와 `DailyWidgets.swift`가 같아야 합니다.
 - iOS는 바꾸지 않았습니다. AlarmKit 알람을 위젯 확장에서 취소할 수 있는지 기기에서 확인하지 못했습니다. 지금은 앱이 완료를 적용할 때 취소합니다.
 - 완료가 남지 않은 일정은 `restoreRemindersAfterWidgetCompletions`가 알림과 함께 알람도 되돌립니다.
+## #1572 받은 일정의 알림은 한 묶음으로 — 2026-12-25
+
+- `importBatch`(가져오기·LMS)는 모두 저장한 뒤, Drive 복원은 병합 뒤에 `runNotificationReconciliation` 하나로 알림을 예약한다. 일정마다 예약하면 전체 목록을 매번 다시 읽는다.
+- 예약 직전에 `findById`로 다시 읽어 그 사이의 삭제·이동·완료를 지킨다. 테스트: `test/core/notifications/batch_follow_up_test.dart`.
+
+## #1410 알림 번호표는 풀어 둔 값을 함께 쓴다 — 2026-12-25
+
+- 알림 번호표·폐기 목록·예약 대상 표는 저장된 글자가 바뀔 때만 다시 푼다(`SettingsRepository._decodedTable`). 돌려받은 표를 직접 고치지 말고 새 표를 만들어 저장한다.
+- iOS의 64개 한도는 기기에 예약된 ID를 한 번 받아 그 안에 있는 것만 취소한다. ID 목록을 못 받으면 예전처럼 모두 취소한다.
+- 지운 일정의 번호와 폐기 기록은 아직 지우지 않는다. 번호를 다시 쓰면 다른 일정의 알림을 지울 수 있어 따로 설계해야 한다.
 
 ## #695 잊모기 (dateless quick to-do tab) — 2026-11-05
 
@@ -476,6 +492,11 @@
 - Not done (follow-up): optional repeat reminder notifications.
 - Verified: see PR. NOT verified: Mac/iPhone/Android/Windows devices, small
   screens with large text, dark mode on device.
+
+## #1411 설정이 바뀐 뒤의 재예약 — 2026-12-25
+
+- 종일 알림 시각·D-day·LMS 마감 알림·언어가 바뀌면 `daily_app.dart`의 `appSettingsProvider` 리스너 한 곳에서만 전체 재예약을 부른다. 설정 화면이나 Drive 복원 쪽에서 따로 부르면 두 번 돈다.
+- 아침 브리핑의 켜기·시각은 바꾼 쪽(설정 화면, Drive 복원)이 예약하고, 언어가 바뀐 경우만 리스너가 다시 예약한다.
 
 ## #694 Day sheet long-drag dismiss — 2026-11-05
 

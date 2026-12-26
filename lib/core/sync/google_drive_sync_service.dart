@@ -24,6 +24,8 @@ import 'sync_version.dart';
 import 'settings_sync_document.dart';
 import '../analytics/product_analytics.dart';
 import '../auth/account_removal.dart';
+import '../notifications/local_notification_service.dart'
+    show runNotificationReconciliation;
 import '../notifications/notification_service.dart';
 import '../alarms/alarm_service.dart';
 import '../settings/app_settings.dart';
@@ -2252,9 +2254,19 @@ class GoogleDriveSyncService implements SyncService {
     return winners.values.toList();
   }
 
+  /// One batch: planning the reminders reads the whole event list, and every
+  /// restored event is already stored.
   Future<void> _applyRestoredEventSideEffects(
     Iterable<EventRestoreMutation> mutations,
-  ) async {
+  ) => runNotificationReconciliation(() async {
+    // Deleted or changed while the ones before it were handled.
+    Future<CalendarEvent?> latest(CalendarEvent restored) async {
+      final event = await _eventRepository.findById(restored.id);
+      return event == null || event.isDeleted || !_canSyncEvent(event)
+          ? null
+          : event;
+    }
+
     for (final mutation in mutations) {
       _validateSyncSession?.call();
       final previous = mutation.previous;
@@ -2271,13 +2283,15 @@ class GoogleDriveSyncService implements SyncService {
             current,
           ),
         );
+        final reminder = await latest(current);
         _validateSyncSession?.call();
-        if (current.deletedAt == null) {
-          await _notificationService.scheduleEventReminder(current);
+        if (reminder != null) {
+          await _notificationService.scheduleEventReminder(reminder);
         }
+        final alarm = await latest(current);
         _validateSyncSession?.call();
-        if (current.deletedAt == null) {
-          await _alarmService.scheduleEventAlarm(current);
+        if (alarm != null) {
+          await _alarmService.scheduleEventAlarm(alarm);
         } else {
           await _alarmService.cancelEventAlarm(current.id);
         }
@@ -2286,7 +2300,7 @@ class GoogleDriveSyncService implements SyncService {
         // reconciliation is retried when the app next initializes.
       }
     }
-  }
+  });
 
   Future<int> _backupQueuedEvents(
     Map<String, String> authHeaders,

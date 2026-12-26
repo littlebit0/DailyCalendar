@@ -7,6 +7,8 @@ import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/recurrence_move_id.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../data/recurrence_expander.dart';
+import '../../../core/notifications/local_notification_service.dart'
+    show runNotificationReconciliation;
 import '../../../core/notifications/notification_service.dart';
 import '../../../core/alarms/alarm_service.dart';
 import '../../../core/settings/settings_repository.dart';
@@ -921,6 +923,7 @@ class EventCommandService {
     // that was already saved: its reminder, alarm and upload still complete.
     bool writable() => !(_blocked?.call() ?? false) && current();
     final importedIds = <String>{};
+    final saved = <CalendarEvent>[];
     for (final event in events) {
       if (!writable()) break;
       CalendarEvent imported;
@@ -1048,38 +1051,20 @@ class EventCommandService {
       }
 
       importedIds.add(imported.id);
+      saved.add(imported);
       if (!current()) break;
-      if (imported.isDeleted || !_isCurrentOwner(imported)) continue;
-      try {
-        if (imported.lms != null && imported.completed) {
-          await _notificationService.cancelEventReminder(
-            imported.id,
-            reminderMinutesBeforeList: imported.reminderMinutesBeforeList,
-          );
-        } else {
-          await _notificationService.scheduleEventReminder(imported);
+    }
+
+    // One batch once every event is stored: planning the reminders reads the
+    // whole event list, which is then shared and already holds all of them.
+    if (saved.isNotEmpty) {
+      await runNotificationReconciliation(() async {
+        for (final event in saved) {
+          if (!current()) break;
+          if (event.isDeleted || !_isCurrentOwner(event)) continue;
+          if (!await _followUpImported(event.id, current)) break;
         }
-      } on Object {
-        // Import must preserve the event even if notification scheduling fails.
-      }
-      if (!current()) break;
-      if (!_isCurrentOwner(imported)) break;
-      try {
-        if (imported.lms != null && imported.completed) {
-          await _alarmService.cancelEventAlarm(imported.id);
-        } else {
-          await _alarmService.scheduleEventAlarm(imported);
-        }
-      } on Object {
-        // Imported events do not enable alarms by default; keep this best-effort.
-      }
-      if (!current()) break;
-      if (!_isCurrentOwner(imported)) break;
-      try {
-        await _syncService.queueEventUpsert(imported);
-      } on Object {
-        // The pending sync status lets a later lifecycle sync retry the upload.
-      }
+      });
     }
 
     if (importedIds.isNotEmpty && (isCurrent == null || isCurrent())) {
@@ -1087,6 +1072,53 @@ class EventCommandService {
       if (isCurrent == null || isCurrent()) await _refreshWidgets();
     }
     return importedIds;
+  }
+
+  /// Reminder, alarm and upload of one imported event, from its row as it is
+  /// now: the event may have been edited, completed or deleted while the ones
+  /// before it were handled. False when the account or session changed.
+  Future<bool> _followUpImported(String id, bool Function() current) async {
+    Future<CalendarEvent?> read() async {
+      final event = await _repository.findById(id);
+      return event == null || event.isDeleted ? null : event;
+    }
+
+    bool valid(CalendarEvent event) => current() && _isCurrentOwner(event);
+
+    var event = await read();
+    if (event == null) return current();
+    if (!valid(event)) return false;
+    try {
+      if (event.lms != null && event.completed) {
+        await _notificationService.cancelEventReminder(
+          event.id,
+          reminderMinutesBeforeList: event.reminderMinutesBeforeList,
+        );
+      } else {
+        await _notificationService.scheduleEventReminder(event);
+      }
+    } on Object {
+      // Import must preserve the event even if notification scheduling fails.
+    }
+    event = await read();
+    if (event == null) return current();
+    if (!valid(event)) return false;
+    try {
+      if (event.lms != null && event.completed) {
+        await _alarmService.cancelEventAlarm(event.id);
+      } else {
+        await _alarmService.scheduleEventAlarm(event);
+      }
+    } on Object {
+      // Imported events do not enable alarms by default; keep this best-effort.
+    }
+    if (!valid(event)) return false;
+    try {
+      await _syncService.queueEventUpsert(event);
+    } on Object {
+      // The pending sync status lets a later lifecycle sync retry the upload.
+    }
+    return true;
   }
 
   Future<void> delete(String eventId, {bool Function()? isCurrent}) async {
