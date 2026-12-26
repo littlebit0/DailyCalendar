@@ -338,8 +338,7 @@ class AcademicProfile {
     };
     if (campusId != null && !allowed.contains(campusId)) return null;
     return switch ((timetableUniversity, selectedCampusId)) {
-      ('inje', 'academyinfo:0000166') => 'unknown',
-      ('inje', _) => 'gimhae',
+      ('inje', _) => 'unknown',
       ('hongik', 'academyinfo:0002949') => 'sejong',
       ('hongik', _) => 'seoul',
       ('wsu', _) => 'unknown',
@@ -374,7 +373,8 @@ class AcademicProfile {
       ('dongguk', _) => 'seoul',
       ('kmou' || 'yu', _) => 'unknown',
 
-      ('korea', _) => 'sejong',
+      ('korea', 'academyinfo:0000070') => 'sejong',
+      ('korea', _) => 'seoul',
       ('jnue' || 'gjue' || 'gnue', _) => 'unknown',
       ('ginue', 'academyinfo:0000257') => 'gyeonggi',
       ('ginue', _) => 'incheon',
@@ -382,7 +382,7 @@ class AcademicProfile {
 
       ('mmu', _) => 'unknown',
       ('kau', _) => 'main',
-      ('jbnu', _) => 'unknown',
+      ('jbnu', _) => 'jeonju',
 
       ('mju', 'academyinfo:0000111') => 'natural',
       ('mju', _) => 'humanities',
@@ -397,14 +397,14 @@ class AcademicProfile {
       ('ulsan', _) => 'main',
       ('scnu', _) => 'unknown',
       ('kumoh', _) => 'yangho',
-      ('inu', _) => 'unknown',
+      ('inu', _) => 'songdo',
       ('jeju', _) => 'unknown',
-      ('pknu', _) => 'unknown',
+      ('pknu', _) => 'daeyeon',
       ('hanbat', _) => 'daejeon',
       ('koreatech', _) => 'unknown',
       ('cbnu', _) => 'main',
       ('daegu', _) => 'main',
-      ('kongju', _) => 'cheonan',
+      ('kongju', _) => 'singwan',
       ('changwon', _) => 'unknown',
       ('gknu', _) => 'unknown',
       ('ssu', _) => 'main',

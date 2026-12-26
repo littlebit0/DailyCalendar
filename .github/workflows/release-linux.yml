@@ -6,6 +6,10 @@ on:
       tag:
         required: true
         type: string
+      sha:
+        description: Commit to build instead of what the tag points to now
+        type: string
+        default: ''
       revision:
         type: string
         default: '1'
@@ -53,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.event.release.tag_name }}
+          ref: ${{ inputs.sha || inputs.tag || github.event.release.tag_name }}
       - name: Validate release identity
         env:
           RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
@@ -123,7 +127,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.event.release.tag_name }}
+          ref: ${{ inputs.sha || inputs.tag || github.event.release.tag_name }}
       - uses: actions/download-artifact@v4
         with:
           pattern: linux-*

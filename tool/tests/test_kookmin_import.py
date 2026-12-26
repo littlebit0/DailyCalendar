@@ -17,14 +17,15 @@ class KookminPublishedRowsTest(unittest.TestCase):
         return kookmin.convert(FIXTURE['rows'], FIXTURE['dictionary'],
                                FIXTURE['shortPeriods'])
 
-    def test_explicit_closure_is_excluded_and_actual_categories_are_retained(self):
+    def test_explicit_closure_is_kept_with_a_note_and_actual_categories_are_retained(self):
         courses, _ = self.converted()
-        self.assertEqual(len(courses), 7)
+        self.assertEqual(len(courses), len(FIXTURE['rows']))
         for course in courses:
             source = next(row for row in FIXTURE['rows']
                           if row['subjectId'] == course['courseCode']
                           and row['classSequence'] == course['section'])
-            self.assertFalse(source['closed'])
+            self.assertEqual(source['closed'], any(
+                kookmin.CLOSED_NOTE in remark for remark in course['departmentRemarks'].values()))
             self.assertNotEqual(next(iter(course['departmentClassifications'].values())), '00')
 
     def test_actual_concentrated_end_dates_use_runtime_period_schema(self):

@@ -50,7 +50,11 @@ void main() {
     expect(store.activeName, isNull);
     expect(store.classes.single.toJson(), original.toJson());
 
-    await store.renameActive('  나의 가을 학기  ');
+    await store.renameTerm(
+      store.activeYear,
+      store.activeSemester,
+      '  나의 가을 학기  ',
+    );
     final restored = TimetableStore(prefs);
     expect(restored.activeName, '나의 가을 학기');
     expect(restored.classes.single.toJson(), original.toJson());
@@ -59,13 +63,13 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final store = TimetableStore(prefs);
     await store.selectTerm(2026, '2');
-    await store.renameActive('가을 학기');
+    await store.renameTerm(store.activeYear, store.activeSemester, '가을 학기');
     await store.selectTerm(2026, '계절/겨울');
     expect(store.activeName, isNull);
-    await store.renameActive('겨울 계절학기');
+    await store.renameTerm(store.activeYear, store.activeSemester, '겨울 계절학기');
     await store.selectTerm(2027, '2');
     expect(store.activeName, isNull);
-    await store.renameActive('다음 가을');
+    await store.renameTerm(store.activeYear, store.activeSemester, '다음 가을');
 
     final restored = TimetableStore(prefs);
     expect(restored.activeName, '다음 가을');
@@ -81,16 +85,16 @@ void main() {
       final store = TimetableStore(prefs);
       await Future.wait([
         store.selectTerm(2026, '2'),
-        store.renameActive('이번 학기'),
+        store.renameTerm(2026, '2', '이번 학기'),
         store.save(course('fall')),
         store.selectTerm(2027, '1'),
-        store.renameActive('다음 학기'),
+        store.renameTerm(2027, '1', '다음 학기'),
         store.save(course('spring', year: 2027, semester: '1')),
-        store.renameActive('다음 봄 학기'),
+        store.renameTerm(2027, '1', '다음 봄 학기'),
       ]);
       expect(store.activeName, '다음 봄 학기');
       expect(store.classes, hasLength(2));
-      await store.clearActive();
+      await store.clearTerm(store.activeYear, store.activeSemester);
       expect(store.activeName, '다음 봄 학기');
       expect(store.activeClasses, isEmpty);
       final restored = TimetableStore(prefs);
@@ -106,10 +110,13 @@ void main() {
     final store = TimetableStore(prefs);
     await store.selectTerm(2026, '2');
     await store.save(course('a'));
-    await store.renameActive('a' * 60);
+    await store.renameTerm(store.activeYear, store.activeSemester, 'a' * 60);
     final before = prefs.getString(TimetableStore.storageKey);
     for (final invalid in ['', '   ', 'a' * 61]) {
-      expect(() => store.renameActive(invalid), throwsArgumentError);
+      expect(
+        () => store.renameTerm(store.activeYear, store.activeSemester, invalid),
+        throwsArgumentError,
+      );
     }
     expect(prefs.getString(TimetableStore.storageKey), before);
     expect(store.classes.single.id, 'a');
@@ -120,10 +127,13 @@ void main() {
     final store = TimetableStore(prefs);
     await store.selectTerm(2026, '2');
     final name = '👩🏽‍💻' * 59 + '각';
-    await store.renameActive(name);
+    await store.renameTerm(store.activeYear, store.activeSemester, name);
     expect(store.activeName, name);
     expect(TimetableStore(prefs).activeName, name);
-    expect(() => store.renameActive('$name🌟'), throwsArgumentError);
+    expect(
+      () => store.renameTerm(store.activeYear, store.activeSemester, '$name🌟'),
+      throwsArgumentError,
+    );
   });
   for (final invalid in [
     null,
@@ -164,7 +174,10 @@ void main() {
       expect(store.loadError, isNotNull);
       expect(store.classes, isEmpty);
       expect(store.activeName, isNull);
-      await expectLater(store.renameActive('새 이름'), throwsStateError);
+      await expectLater(
+        store.renameTerm(store.activeYear, store.activeSemester, '새 이름'),
+        throwsStateError,
+      );
       await expectLater(store.save(course('new')), throwsStateError);
       expect(prefs.getString(TimetableStore.storageKey), raw);
     });
@@ -197,7 +210,7 @@ void main() {
       expect(restored.classes, hasLength(2));
       await restored.selectTerm(2026, '2');
       expect(restored.activeClasses, hasLength(2));
-      await restored.clearActive();
+      await restored.clearTerm(restored.activeYear, restored.activeSemester);
       expect(TimetableStore(prefs).classes, isEmpty);
     },
   );

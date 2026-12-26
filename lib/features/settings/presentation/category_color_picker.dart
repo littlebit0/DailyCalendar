@@ -366,48 +366,58 @@ class _RgbColorDialogState extends State<_RgbColorDialog> {
   }
 
   Widget _channelRow(int index, String label) {
+    final name = context.tr(const ['빨강', '초록', '파랑'][index]);
     return Row(
       children: [
         SizedBox(width: 22, child: Text(label)),
         Expanded(
-          child: Slider(
-            value: _channels[index].toDouble(),
-            min: 0,
-            max: 255,
-            divisions: 255,
-            label: '${_channels[index]}',
-            onChanged: (value) {
-              final channel = value.round();
-              setState(() {
-                _channels[index] = channel;
-                _controllers[index].text = '$channel';
-                _syncHsvFromChannels();
-              });
-            },
+          // A slider keeps its own node, so its name has to be merged in.
+          child: MergeSemantics(
+            child: Semantics(
+              label: name,
+              child: Slider(
+                value: _channels[index].toDouble(),
+                min: 0,
+                max: 255,
+                divisions: 255,
+                label: '${_channels[index]}',
+                onChanged: (value) {
+                  final channel = value.round();
+                  setState(() {
+                    _channels[index] = channel;
+                    _controllers[index].text = '$channel';
+                    _syncHsvFromChannels();
+                  });
+                },
+              ),
+            ),
           ),
         ),
         SizedBox(
           width: 58,
-          child: TextField(
-            controller: _controllers[index],
-            keyboardType: TextInputType.number,
-            textAlign: TextAlign.center,
-            maxLength: 3,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(counterText: '', isDense: true),
-            onChanged: (value) {
-              final channel = int.tryParse(value);
-              if (channel == null) {
-                return;
-              }
-              setState(() {
-                _channels[index] = channel.clamp(0, 255).toInt();
-                _syncHsvFromChannels();
-              });
-            },
-            onSubmitted: (_) {
-              _controllers[index].text = '${_channels[index]}';
-            },
+          child: Semantics(
+            label: name,
+            child: TextField(
+              controller: _controllers[index],
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              maxLength: 3,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(counterText: '', isDense: true),
+              onChanged: (value) {
+                final channel = int.tryParse(value);
+                if (channel == null) {
+                  return;
+                }
+                setState(() {
+                  _channels[index] = channel.clamp(0, 255).toInt();
+                  _syncHsvFromChannels();
+                });
+              },
+              onSubmitted: (_) {
+                _controllers[index].text = '${_channels[index]}';
+              },
+            ),
           ),
         ),
       ],

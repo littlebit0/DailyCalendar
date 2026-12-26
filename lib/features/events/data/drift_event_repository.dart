@@ -19,6 +19,7 @@ class DriftEventRepository
         EventSyncMaintenance,
         RemoteEventFileCache,
         EventTransactions,
+        CategoryValueStore,
         CategoryEventStore {
   DriftEventRepository(
     this._database, {
@@ -370,6 +371,16 @@ class DriftEventRepository
     if (EventCategory.isImportedId(category.id))
       EventCategory.misreadId(category.id),
   }.where((value) => value.trim().isNotEmpty).toList();
+
+  @override
+  Stream<Set<String>> watchCategoryValues() {
+    final category = _database.eventRecords.category;
+    return (_database.selectOnly(_database.eventRecords, distinct: true)
+          ..addColumns([category])
+          ..where(_database.eventRecords.deletedAt.isNull()))
+        .watch()
+        .map((rows) => {for (final row in rows) ?row.read(category)});
+  }
 
   @override
   Future<List<CalendarEvent>> eventsInCategory(
