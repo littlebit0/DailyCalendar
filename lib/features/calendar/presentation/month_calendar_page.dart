@@ -4845,6 +4845,30 @@ class _CalendarMonthPage extends ConsumerWidget {
   );
 }
 
+/// Runs the save of a drop. An event that was deleted or changed while it was
+/// dragged is left as it is, and the user is told.
+Future<CalendarEvent?> _saveCalendarDrop(
+  WidgetRef ref,
+  Future<CalendarEvent?> Function() move,
+) async {
+  try {
+    return await move();
+  } on EventEditTargetGone {
+    _showDropTargetChanged(ref);
+  } on StateError {
+    // The recurring moves report a changed occurrence this way.
+    _showDropTargetChanged(ref);
+  }
+  return null;
+}
+
+void _showDropTargetChanged(WidgetRef ref) {
+  if (!ref.context.mounted) return;
+  ScaffoldMessenger.maybeOf(ref.context)?.showSnackBar(
+    SnackBar(content: Text(ref.context.tr('일정이 바뀌었어요. 다시 확인해 주세요.'))),
+  );
+}
+
 Future<void> _handleCalendarEventDrop(
   BuildContext context,
   WidgetRef ref,
@@ -4897,19 +4921,27 @@ Future<void> _handleCalendarEventDrop(
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      final result = await _moveRecurringCalendarEvent(
+      final result = await _saveCalendarDrop(
         ref,
-        event,
-        movedStartDate,
-        scope,
+        () => _moveRecurringCalendarEvent(ref, event, movedStartDate, scope),
       );
       if (result == null) {
         return;
       }
       movedEvent = result;
     } else {
-      movedEvent = shiftCalendarEventToDate(event, movedStartDate);
-      await ref.read(eventCommandServiceProvider).save(movedEvent);
+      final commands = ref.read(eventCommandServiceProvider);
+      final result = await _saveCalendarDrop(
+        ref,
+        () => commands.moveEvent(
+          event,
+          (latest) => shiftCalendarEventToDate(latest, movedStartDate),
+        ),
+      );
+      if (result == null) {
+        return;
+      }
+      movedEvent = result;
     }
   }
 
@@ -5015,19 +5047,28 @@ Future<void> _handleCalendarEventTimeDrop(
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      final result = await _moveRecurringCalendarEventToStart(
+      final result = await _saveCalendarDrop(
         ref,
-        event,
-        targetStart,
-        scope,
+        () =>
+            _moveRecurringCalendarEventToStart(ref, event, targetStart, scope),
       );
       if (result == null) {
         return;
       }
       movedEvent = result;
     } else {
-      movedEvent = shiftCalendarEventToStart(event, targetStart);
-      await ref.read(eventCommandServiceProvider).save(movedEvent);
+      final commands = ref.read(eventCommandServiceProvider);
+      final result = await _saveCalendarDrop(
+        ref,
+        () => commands.moveEvent(
+          event,
+          (latest) => shiftCalendarEventToStart(latest, targetStart),
+        ),
+      );
+      if (result == null) {
+        return;
+      }
+      movedEvent = result;
     }
   }
 
@@ -5079,7 +5120,7 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
   final commandService = ref.read(eventCommandServiceProvider);
   final base = await repository.findById(occurrence.id);
   if (base == null) {
-    return null;
+    throw const EventEditTargetGone();
   }
   if (updateRequired(ref)) {
     if (ref.context.mounted) showUpdateRequiredNotice(ref.context, ref);
@@ -5118,12 +5159,9 @@ Future<CalendarEvent?> _moveRecurringCalendarEventToStart(
             )
           : created;
     case _RecurringDragScope.all:
-      await commandService.save(
-        moveCalendarSeries(
-          base,
-          occurrenceStart: occurrence.startAt,
-          targetStart: targetStart,
-        ),
+      await commandService.moveRecurringSeries(
+        occurrence: occurrence,
+        targetStart: targetStart,
       );
       return occurrence.copyWith(
         occurrenceId: '${base.id}@${targetStart.toIso8601String()}',

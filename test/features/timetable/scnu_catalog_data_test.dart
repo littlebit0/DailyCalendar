@@ -359,7 +359,7 @@ void main() {
     LectureMode.video,
   ]) {
     test(
-      'Actual 1338 model classes 49857 dates full Drive JSON roundtrip ${mode.name}',
+      'Actual 1659 model classes 32096 dates full Drive JSON roundtrip ${mode.name}',
       () {
         final values = <String, TimetableSyncValue>{};
         var count = 0;

@@ -58,6 +58,13 @@ abstract interface class EventRepository {
   Future<void> clearAll();
 }
 
+/// The few rows a widget refresh needs besides the shown month, so saving one
+/// event does not read every past one (#1574).
+abstract interface class WidgetEventSource {
+  /// Live rows that show a D-day or come from an LMS, oldest change first.
+  Future<List<CalendarEvent>> widgetEvents();
+}
+
 /// Runs reads and writes of one repository as a single transaction.
 abstract interface class EventTransactions {
   Future<T> inTransaction<T>(Future<T> Function() action);

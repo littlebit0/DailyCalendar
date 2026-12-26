@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:daily/core/auth/google_account.dart';
+import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
@@ -10,6 +11,7 @@ import 'package:daily/features/events/data/drift_event_repository.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -279,6 +281,40 @@ void main() {
         expect(uploads, retried ? 4 : 1);
       });
     }
+
+    test('a full Drive says so, and the change goes up once there is space '
+        '(#1340)', () async {
+      await start(const []);
+      final handle = drive.intercept!;
+      var full = true;
+      drive.intercept = (request) async {
+        final failure = await handle(request);
+        return full && request.method == 'POST'
+            ? http.Response('{"error":"storageQuotaExceeded"}', 403)
+            : failure;
+      };
+      await save('A');
+      await settled();
+      final status = service.statusNotifier.value;
+      expect(status.error, contains('저장 공간이 부족해요'));
+      expect(status.reconnectRequired, isFalse);
+      for (final locale in const [
+        Locale('en'),
+        Locale('ja'),
+        Locale('zh', 'TW'),
+      ]) {
+        expect(
+          AppLocalizations(locale).text(status.error!),
+          isNot(status.error),
+        );
+      }
+      expect(await service.hasPendingChanges(), isTrue);
+
+      full = false;
+      await service.syncNow();
+      expect(onDrive('A'), isTrue);
+      expect(await service.hasPendingChanges(), isFalse);
+    });
   });
 
   test('a retry that finds everything uploaded already gives the next '
