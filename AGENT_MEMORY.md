@@ -33,6 +33,11 @@
 - 갱신 토큰 회전은 `Store.take(…, replace)`로 기존 토큰 삭제와 새 토큰 저장을 한 묶음으로 한다. 두 단계로 나누지 않는다.
 - 응답이 클라이언트에 닿지 않은 경우의 재사용 허용은 넣지 않았다(같은 토큰으로 연결이 둘 생길 수 있다).
 
+## #1328 Claude 일정 검색·날짜 검사 — 2026-12-25
+
+- `search_events`는 시작순이고 50건을 넘으면 시작이 늦은 50건만 준다(`total`·`truncated`). `list_events`는 한 번에 366일까지다.
+- 도구가 받는 날짜는 `events.ts`의 `isDate`로 실제로 있는 날짜인지 확인한다. `Date.parse`만으로는 2월 30일이 3월 2일이 된다.
+
 ## #1294 Claude용 원격 MCP 서버 — 2026-12-22
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
