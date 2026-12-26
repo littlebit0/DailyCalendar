@@ -506,7 +506,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.textContaining('긴결과일정0'), findsOneWidget);
+    // The latest date comes first.
+    expect(find.textContaining('긴결과일정11'), findsOneWidget);
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox.shrink());

@@ -580,6 +580,21 @@
 
 - 편집 창에서 종일을 켜면 자정에 끝나는 일정의 종료일을 하루 앞당겨 보여 주고, 끄면 되돌려요(`_setAllDay`). 종일 일정의 시각 기본값은 새 일정과 같은 9시·10시예요.
 - Dart 공용 화면이라 네 플랫폼이 같아요. 실제 기기 확인은 남아 있어요.
+## #1551 앞 일정 저장이 늦어도 지금 끄는 일정의 표시를 지우지 않음 — 2026-12-25
+
+- 끌기 종료 콜백은 저장이 끝난 뒤에 와요. 그 사이 다른 일정을 끌 수 있으니 전역·화면의 끌기 상태는 "끝난 일정 == 지금 끄는 일정"일 때만 지워요.
+- 달력 화면 전체를 띄우는 테스트는 `test/support/calendar_page_harness.dart`를 써요(저장 지연은 `events.held`).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
+## #1366 닫히는 중인 하루 시트와 새 시트를 나눔 — 2026-12-25
+
+- 하루 시트의 `DraggableScrollableController`와 `_daySheetSurfaceKey`는 시트마다 새로 만들어요. `controller.closed`는 닫히는 애니메이션보다 먼저 끝나므로 정리는 `_DaySheetScope.dispose`에서 해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
+## #1490 자정 직전 일정이 스케줄 보기에서 잘리지 않게 함 — 2026-12-25
+
+- 시간표 블록은 자정 아래로 넘치지 않게 당겨 그려요. 겹침 계산은 `drawnStartMinute`/`drawnEndMinute`를, 저장하는 시각은 실제 `startMinute`를 써요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #698 / PR #699 Update-required restriction — 2026-11-01
 
@@ -631,6 +646,17 @@
 - 저장이 끝난 뒤 창을 닫을 때는 `closeOwnRoute`(`lib/core/widgets/close_own_route.dart`)를 써요. `mounted`는 닫히는 중에도 참이라, 바로 `pop`하면 아래 화면까지 닫혀요.
 - 저장 중에는 `PopScope(canPop: false)`로 닫기를 막아요. 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1364 일정을 옮겨도 직접 정한 순서를 지킴 — 2026-12-25
+
+- 일정을 옮긴 뒤 순서 저장(`_saveCalendarManualOrderAfterDrop`)은 정한 순서가 있는 날짜만 고쳐요. 시간표의 시각 끌기는 `createsTargetOrder: false`로 순서를 새로 만들지 않아요.
+- 보이지 않는 일정의 순서 키는 `calendarOrderKeepingHidden`으로 앞 일정 뒤에 다시 끼워 넣어요. 저장할 때 지우면 안 돼요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
+## #1367 검색 결과의 반복 일정을 다음 회차 날짜로 보여 줌 — 2026-12-25
+
+- 검색 결과의 반복 일정은 `RecurrenceExpander.atNextOccurrence`로 다음(없으면 마지막) 회차 날짜를 보여요. `occurrenceId`는 비워 둬요. 넣으면 두 번 눌러 완료하기가 한 회차를 완료해요(#880).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #679 Academic correction linking — 2026-10-25
 
 - Shared `AcademicCalendarService` now links a school-corrected record whose
@@ -649,6 +675,15 @@
 
 - 시간표는 처음 열 때, 학기·기간이 바뀔 때, 강좌를 추가한 뒤에 `_alignWeek`로 학기 안의 가까운 주를 열어요. 기간이 없으면 오늘과 가장 가까운 날짜별 수업의 주예요. 사용자가 옮긴 주는 그대로 둬요.
 - 날짜별 강좌가 있으면 '기본 시간표'는 계속 없어요(권장안). 실제 기기 확인은 남아 있어요.
+## #1453 검색 중 순서를 바꾸면 놓은 자리에 저장 — 2026-12-25
+
+- 목록에 놓은 위치(index)는 검색으로 걸러진 줄을 세요. `_calendarDropRangeEvents`가 현재 검색어로 같은 목록을 만들어야 맞아요. 숨은 일정은 전에 저장된 순서에 있을 때만 자리를 지키고, 새로 순서를 만들지는 않아요(#860).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
+## #1368 날짜 칸과 하단 메뉴를 화면 읽기에 알림 — 2026-12-25
+
+- 월간·주간 날짜 칸과 하단 메뉴는 `Semantics`로 이름·버튼·선택 상태를 직접 넣어요. 칸에 보이는 정보를 늘리면 읽는 이름에도 넣어 주세요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## University support reset — 1st tier start, 2026-10-22
 
@@ -667,6 +702,14 @@
 ## #1443 편집하던 내용을 닫기 전에 확인하기 — 2026-12-25
 
 - 내용을 잃을 수 있는 편집 창은 `UnsavedChangesScope`로 감싸고, 창 안의 취소·닫기 버튼은 `closeEditor`를 써요(`lib/core/widgets/unsaved_changes_scope.dart`). 새 입력 항목을 만들면 그 창의 `_input()`에도 넣어야 버리기 확인이 떠요.
+## #1454 옆 목록에서 머물러도 달력이 넘어가지 않게 함 — 2026-12-25
+
+- 끌기 중 달력 넘기기의 좌우 끝은 페이지가 아니라 달력 영역(`_calendarDragSurfaceKey`) 기준이고, 옆 목록 안에서는 넘기기를 취소해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
+## #1491 휴대전화 가로 화면에서 월간 달력이 겹치지 않게 함 — 2026-12-25
+
+- 월간 달력의 한 주는 `calendarMinimumWeekHeight`보다 낮아지지 않아요. 좌우 넘김은 iPhone·Android에서 `month-grid-scroll`로, 상하 넘김은 한 달의 높이(`itemExtent`)로 늘려요. 막대·"+N" 크기를 바꾸면 `_MonthFlagMetrics.minimumRowHeight`도 맞춰야 해요.
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## High-effort issues #98 / #173 / #174 / #176 / #177 / #188 / #111 — 2026-10-17
