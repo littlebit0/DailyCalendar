@@ -118,11 +118,7 @@ class DjuAcademicSource implements AcademicSource {
         }
         DateTime date(int year, String m, String d) {
           final month = int.parse(m), day = int.parse(d);
-          final value = DateTime(year, month, day);
-          if (value.month != month || value.day != day) {
-            throw const FormatException('Invalid DJU date');
-          }
-          return value;
+          return academicDate(year, month, day);
         }
 
         final startMonth = int.parse(range[1]!);

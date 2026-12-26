@@ -21,8 +21,11 @@ void main() {
     // the past one is among the nearest six; ten days on, it no longer is and
     // the seventh target has taken its place.
     final events = [
-      _event(id: 'past', title: 'past', startAt: DateTime(2026, 9, 28, 9))
-          .copyWith(showDday: true),
+      _event(
+        id: 'past',
+        title: 'past',
+        startAt: DateTime(2026, 9, 28, 9),
+      ).copyWith(showDday: true),
       for (var i = 0; i < 6; i++)
         _event(
           id: 'later-$i',
@@ -85,7 +88,9 @@ void main() {
     // Each cached day carries its own D-day list, measured from that day.
     final remainingOn = {
       for (final view in views)
-        view['date']: (view['ddays'] as List).cast<Map>().single['daysRemaining'],
+        view['date']: (view['ddays'] as List)
+            .cast<Map>()
+            .single['daysRemaining'],
     };
     expect(remainingOn['2026-10-31'], 10);
     expect(remainingOn['2026-11-01'], 9);
@@ -129,9 +134,34 @@ void main() {
 
     test('a yearly event counts down to its next occurrence', () {
       final dday = ddayOf(birthday);
-      expect(dday['id'], 'birthday');
+      expect(dday['id'], 'birthday@2026-12-01T00:00:00.000');
       expect(dday['dateLabel'], '2026.12.01');
       expect(dday['daysRemaining'], 16);
+    });
+
+    test('completing or opening it means the occurrence shown (#1474)', () {
+      for (final (on, day) in [
+        (null, DateTime(2026, 12, 1)),
+        ('2026-12-02', DateTime(2027, 12, 1)),
+      ]) {
+        final dday = ddayOf(birthday, on: on);
+        expect(dday['eventId'], 'birthday');
+        expect(dday['startAt'], day.millisecondsSinceEpoch);
+        final target = CalendarWidgetTodoAction(
+          token: 'token',
+          eventId: dday['eventId'] as String,
+          completed: true,
+          occurrenceId: dday['id'] as String,
+        ).targetFor(birthday)!;
+        expect(target.startAt, day);
+        expect(target.occurrenceId, dday['id']);
+      }
+
+      final once = birthday.copyWith(recurrence: const RecurrenceRule());
+      final dday = ddayOf(once);
+      expect(dday['id'], 'birthday');
+      expect(dday['eventId'], 'birthday');
+      expect(dday['startAt'], once.startAt.millisecondsSinceEpoch);
     });
 
     test('each cached day measures from its own next occurrence', () {
@@ -203,7 +233,10 @@ void main() {
           birthday.copyWith(showDday: true),
         ],
       );
-      expect((snapshot['ddays'] as List).cast<Map>().first['id'], 'birthday');
+      expect(
+        (snapshot['ddays'] as List).cast<Map>().first['eventId'],
+        'birthday',
+      );
     });
   });
 
