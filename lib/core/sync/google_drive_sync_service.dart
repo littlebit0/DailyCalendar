@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show FileSystemException, IOException;
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -863,6 +864,7 @@ class GoogleDriveSyncService implements SyncService {
               _timetableStore.loadError == null) {
             throw const GoogleDriveSyncException(
               '아직 동기화되지 않은 시간표 변경이 남아 있어요. 다시 시도해 주세요.',
+              retryable: true,
             );
           }
           if (request.includeTimetable &&
@@ -870,11 +872,13 @@ class GoogleDriveSyncService implements SyncService {
               _imogiStore.loadError == null) {
             throw const GoogleDriveSyncException(
               '아직 동기화되지 않은 잊모기 변경이 남아 있어요. 다시 시도해 주세요.',
+              retryable: true,
             );
           }
           if (request.includeTimetable && _templateStore.hasPendingSync) {
             throw const GoogleDriveSyncException(
               '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.',
+              retryable: true,
             );
           }
           break;
@@ -969,6 +973,7 @@ class GoogleDriveSyncService implements SyncService {
             await _eventsOrSettingsPending(except: _corruptBackupEventIds)) {
           throw const GoogleDriveSyncException(
             '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.',
+            retryable: true,
           );
         }
         // Every synced row now equals its Drive file.
@@ -1165,48 +1170,23 @@ class GoogleDriveSyncService implements SyncService {
     });
   }
 
-  bool _isRetryableSyncError(Object error) {
-    if (error is TimeoutException) {
-      return true;
-    }
-    if (error is GoogleDriveAuthException) {
-      return error.timedOut;
-    }
-    final text = error.toString().toLowerCase();
-    return text.contains('network') ||
-        text.contains('socket') ||
-        text.contains('host lookup') ||
-        text.contains('시간이 초과') ||
-        text.contains('너무 오래 걸렸') ||
-        text.contains('연결이 느려서') ||
-        text.contains('요청이 너무 많') ||
-        text.contains('동시에 변경된') ||
-        text.contains('아직 동기화되지 않은') ||
-        text.contains('잠시 불안정해요');
-  }
+  /// Decided by what failed, never by its wording: a message can be reworded
+  /// or translated (#1321).
+  bool _isRetryableSyncError(Object error) => switch (error) {
+    GoogleDriveSyncException() => error.retryable,
+    GoogleDriveAuthException() => error.timedOut,
+    _ => isNetworkError(error),
+  };
 
-  String _syncErrorMessage(Object error) {
-    if (error is GoogleDriveAuthException) {
-      return error.message;
-    }
-    if (error is GoogleDriveSyncException) {
-      return error.message;
-    }
-    if (error is TimeoutException) {
-      return '네트워크 연결이 느려서 마치지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.';
-    }
-    final text = error.toString().trim();
-    if (text.isEmpty) {
-      return '동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.';
-    }
-    final lower = text.toLowerCase();
-    if (lower.contains('socketexception') ||
-        lower.contains('failed host lookup') ||
-        lower.contains('network')) {
-      return '네트워크 연결을 확인한 뒤 다시 시도해 주세요.';
-    }
-    return text;
-  }
+  /// For the user: never the text of an unknown error, which can hold the
+  /// request address and with it an event ID.
+  String _syncErrorMessage(Object error) => switch (error) {
+    GoogleDriveAuthException() => error.message,
+    GoogleDriveSyncException() => error.message,
+    TimeoutException() => '네트워크 연결이 느려서 마치지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
+    _ when isNetworkError(error) => '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+    _ => '동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+  };
 
   Future<int> _backup(
     Map<String, String> authHeaders, {
@@ -1816,7 +1796,10 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.');
+    throw const GoogleDriveSyncException(
+      '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.',
+      retryable: true,
+    );
   }
 
   Future<List<_DriveFile>> _listImogiFiles(Map<String, String> headers) =>
@@ -1930,7 +1913,10 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 잊모기가 있어요. 다시 동기화해 주세요.');
+    throw const GoogleDriveSyncException(
+      '동시에 변경된 잊모기가 있어요. 다시 동기화해 주세요.',
+      retryable: true,
+    );
   }
 
   Future<List<_DriveFile>> _listTemplateFiles(Map<String, String> headers) =>
@@ -2047,7 +2033,10 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 일정 템플릿이 있어요. 다시 동기화해 주세요.');
+    throw const GoogleDriveSyncException(
+      '동시에 변경된 일정 템플릿이 있어요. 다시 동기화해 주세요.',
+      retryable: true,
+    );
   }
 
   Future<void> _backupSettings(
@@ -2106,7 +2095,10 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 설정이 있어요. 다시 동기화해 주세요.');
+    throw const GoogleDriveSyncException(
+      '동시에 변경된 설정이 있어요. 다시 동기화해 주세요.',
+      retryable: true,
+    );
   }
 
   Future<List<_DriveFile>> _listSettingsFiles(Map<String, String> headers) =>
@@ -2380,7 +2372,10 @@ class GoogleDriveSyncService implements SyncService {
         }
         return 0;
       }
-      throw const GoogleDriveSyncException('동시에 변경된 일정이 있어요. 다시 동기화해 주세요.');
+      throw const GoogleDriveSyncException(
+        '동시에 변경된 일정이 있어요. 다시 동기화해 주세요.',
+        retryable: true,
+      );
     }, progressMessage: '백업 중');
     final List<int> conflictCounts;
     try {
@@ -2852,7 +2847,10 @@ class GoogleDriveSyncService implements SyncService {
         return (body, etag);
       }
     }
-    throw const GoogleDriveSyncException('동시에 변경된 파일이 있어요. 다시 동기화해 주세요.');
+    throw const GoogleDriveSyncException(
+      '동시에 변경된 파일이 있어요. 다시 동기화해 주세요.',
+      retryable: true,
+    );
   }
 
   /// Returns Drive's `id` and `md5Checksum` for the stored file.
@@ -2967,6 +2965,7 @@ class GoogleDriveSyncService implements SyncService {
                 body.contains('ratelimitexceeded')))) {
       return const GoogleDriveSyncException(
         'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+        retryable: true,
       );
     }
     // A full Drive is also a 403, but reconnecting cannot free any space.
@@ -2996,6 +2995,7 @@ class GoogleDriveSyncService implements SyncService {
     if (response.statusCode >= 500) {
       return const GoogleDriveSyncException(
         'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.',
+        retryable: true,
       );
     }
     return const GoogleDriveSyncException(
@@ -3399,13 +3399,25 @@ class GoogleDriveSyncService implements SyncService {
   }
 }
 
+/// Whether the connection failed, such as one closed before the response or a
+/// broken TLS handshake. A [FileSystemException] is about this device's files.
+bool isNetworkError(Object error) =>
+    error is http.ClientException ||
+    error is TimeoutException ||
+    error is IOException && error is! FileSystemException;
+
 class GoogleDriveSyncException implements Exception {
   const GoogleDriveSyncException(
     this.message, {
     this.reconnectRequired = false,
+    this.retryable = false,
   });
 
   final String message;
+
+  /// The same sync can succeed a little later without anyone doing anything,
+  /// for example after a server error or a simultaneous change.
+  final bool retryable;
 
   /// Drive rejected the saved authorization, so only a new login can help.
   final bool reconnectRequired;

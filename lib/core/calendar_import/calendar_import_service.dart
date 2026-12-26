@@ -10,6 +10,7 @@ import '../../features/events/domain/recurrence_rule.dart';
 import '../settings/settings_repository.dart';
 import 'calendar_import_models.dart';
 import 'google_calendar_source.dart';
+import 'imported_recurrence.dart';
 import 'native_calendar_source.dart';
 
 /// A required update was detected before the import committed anything further.
@@ -132,9 +133,11 @@ class CalendarImportService {
                   minute: settings.allDayReminderMinute,
                 )
               : external.reminderMinutesBeforeList,
-          recurrence: recurrenceFromRrule(
+          recurrence: importedRecurrence(
             external.recurrenceRule,
             startAt: external.startAt,
+            allDay: external.allDay,
+            timeZone: external.timeZone,
           ).copyWith(excludedDates: external.excludedDates),
           createdAt: now,
           updatedAt: now,
@@ -252,6 +255,9 @@ class CalendarImportService {
         '${hex.substring(20)}';
   }
 
+  /// Reads the rule's own words, in the source calendar's dates. To store a
+  /// series on this device use [importedRecurrence].
+  ///
   /// [startAt] is the series start; a non-Monday WKST is only representable
   /// when it matches the start weekday, which is where the app's weeks begin.
   static RecurrenceRule recurrenceFromRrule(String? raw, {DateTime? startAt}) {
@@ -396,14 +402,14 @@ class CalendarImportService {
     final values = [
       for (var index = 1; index <= 6; index++) int.parse(match[index]!),
     ];
-    final date = DateTime.utc(
+    final construct = value.endsWith('Z') ? DateTime.utc : DateTime.new;
+    return construct(
       values[0],
       values[1],
       values[2],
       values[3],
       values[4],
       values[5],
-    );
-    return value.endsWith('Z') ? date.toLocal() : date;
+    ).toLocal();
   }
 }

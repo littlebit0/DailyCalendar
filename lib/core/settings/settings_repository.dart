@@ -297,6 +297,35 @@ class SettingsRepository {
     };
   });
 
+  /// Records that the reminders and alarm of event [id] could not be rebuilt,
+  /// keeping whatever an earlier save of it still has to finish.
+  ///
+  /// The event itself did not change, so `reconcileAlarm` makes the retry keep
+  /// a ringing or snoozed alarm, unless a save still has to replace it.
+  Future<void> stageEventScheduleRetry(String id, List<int> reminders) =>
+      _changeEventFollowUps((entries) {
+        final old = entries[id];
+        List<T> previous<T>(String key) => old is Map
+            ? (old[key] as List? ?? const []).whereType<T>().toList()
+            : <T>[];
+        final alarmOfSavePending =
+            previous<String>('stages').contains('alarm') &&
+            old['reconcileAlarm'] != true;
+        entries[id] = {
+          'token': const Uuid().v4(),
+          'reconcileAlarm': !alarmOfSavePending,
+          'stages': <String>{
+            ...previous<String>('stages'),
+            'notification',
+            'alarm',
+          }.toList(),
+          'reminders': <int>{
+            ...previous<int>('reminders'),
+            ...reminders,
+          }.toList(),
+        };
+      });
+
   Future<void> completeEventFollowUpStage(
     String id,
     String token,

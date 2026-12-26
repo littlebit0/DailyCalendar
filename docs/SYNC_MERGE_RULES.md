@@ -120,6 +120,8 @@ later in this document remain the historical 3.5.0 results.
   Resume/manual sync keeps its backup, delay, change-check/restore sequence, then
   flushes any remaining winners. Failures retain persistent pending state and
   use bounded retries, counted separately for each kind of sync (#1317).
+  Whether to retry is decided by what failed, never by the wording of a message
+  (#1321). Unknown errors show a fixed message without the exception text.
   Automatic work never requests an interactive login.
 - Before updating an existing Drive file, read its content and the Drive v2 file
   metadata ETag/checksum. Match the checksum to the downloaded bytes, then use

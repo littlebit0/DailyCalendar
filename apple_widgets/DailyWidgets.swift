@@ -967,7 +967,9 @@ struct DailyTodayWidgetView: View {
             Text(event.timeLabel)
               .font(.caption)
               .foregroundStyle(Color.dailySecondary)
-              .frame(width: 38, alignment: .leading)
+              .lineLimit(1)
+              .fixedSize()
+              .frame(minWidth: 38, alignment: .leading)
             Text(event.title)
               .font(.subheadline)
               .dailyTodoCompletion(
@@ -1071,7 +1073,9 @@ struct DailyLockScreenTodayView: View {
               DailyTodoToggle(event: event, text: entry.snapshot.text)
               Text(timeLabel(for: event))
                 .font(.caption2)
-                .frame(width: 36, alignment: .leading)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 36, alignment: .leading)
               Text(event.title)
                 .font(.caption)
                 .dailyTodoCompletion(
