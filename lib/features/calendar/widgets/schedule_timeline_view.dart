@@ -1065,10 +1065,14 @@ class _ScheduleTimeGrid extends StatelessWidget {
     const gap = 2.0;
     final laneWidth = (dayWidth - gap * 2) / layout.laneCount;
     final left = dayLeft + gap + laneWidth * layout.lane;
-    final top = layout.startMinute / 60 * _hourHeight + 1;
     final height = math.max(
-      24.0,
+      _minBlockHeight,
       (layout.endMinute - layout.startMinute) / 60 * _hourHeight - 2,
+    );
+    // A short event late in the evening stays whole above midnight.
+    final top = math.min(
+      layout.startMinute / 60 * _hourHeight + 1,
+      24 * _hourHeight - height,
     );
     final eventStart = layout.event.startAt;
     final eventBlock = CalendarEventDraggable(
@@ -1304,13 +1308,25 @@ class _ScheduleTimeDropTarget extends StatelessWidget {
     final payload = details.data;
     final grabDy =
         payload.grabOffset?.dy ??
-        math.max(24.0, payload.event.duration.inMinutes / 60 * hourHeight - 2) /
+        math.max(
+              _minBlockHeight,
+              payload.event.duration.inMinutes / 60 * hourHeight - 2,
+            ) /
             2;
     // Event blocks sit 1px below their start line; keep the grabbed point
     // under the pointer, as the drag feedback does.
     final blockTop = localOffset.dy - grabDy - 1;
     final sourceOffsetMinutes = payload.sourceStartOffset.inMinutes;
     final rawMinutes = blockTop / hourHeight * 60 - sourceOffsetMinutes;
+    // A block pulled up from midnight does not show its own start; put back at
+    // the bottom, it keeps that time.
+    final start = payload.event.startAt;
+    final lowestMinute = 24 * 60 - (_minBlockHeight + 1) / hourHeight * 60;
+    if (sourceOffsetMinutes == 0 &&
+        start.hour * 60 + start.minute > lowestMinute &&
+        rawMinutes > lowestMinute - _snapMinutes / 4) {
+      return DateTime(day.year, day.month, day.day, start.hour, start.minute);
+    }
     final snappedMinutes = (rawMinutes / _snapMinutes).round() * _snapMinutes;
     // Keep the dropped block's top inside this day.
     final startMinute = snappedMinutes.clamp(
@@ -1344,12 +1360,19 @@ class _TimelineSegment {
   final int startMinute;
   final int endMinute;
 
+  /// Start of the drawn block: a short event late in the evening is pulled up
+  /// to stay above midnight.
+  int get drawnStartMinute => math.min(startMinute, 24 * 60 - _minBlockMinutes);
+
   /// End of the drawn block: short events are drawn at least
   /// [_minBlockMinutes] tall, so lanes must treat them as that long.
-  int get drawnEndMinute => math.max(endMinute, startMinute + _minBlockMinutes);
+  int get drawnEndMinute =>
+      math.max(endMinute, drawnStartMinute + _minBlockMinutes);
 }
 
-// 24px minimum block height at 64px per hour, rounded up to whole minutes.
+const _minBlockHeight = 24.0;
+
+// [_minBlockHeight] at 64px per hour, rounded up to whole minutes.
 const _minBlockMinutes = 23;
 
 class _TimelineSegmentLayout {
@@ -1431,7 +1454,7 @@ List<_TimelineSegmentLayout> _layoutSegments(
   while (offset < segments.length) {
     var groupEnd = segments[offset].drawnEndMinute;
     var end = offset + 1;
-    while (end < segments.length && segments[end].startMinute < groupEnd) {
+    while (end < segments.length && segments[end].drawnStartMinute < groupEnd) {
       groupEnd = math.max(groupEnd, segments[end].drawnEndMinute);
       end++;
     }
@@ -1467,8 +1490,8 @@ List<_TimelineSegmentLayout> _layoutSegments(
 }
 
 bool _segmentsOverlap(_TimelineSegment first, _TimelineSegment second) {
-  return first.startMinute < second.drawnEndMinute &&
-      first.drawnEndMinute > second.startMinute;
+  return first.drawnStartMinute < second.drawnEndMinute &&
+      first.drawnEndMinute > second.drawnStartMinute;
 }
 
 /// First scroll position of a timeline, an hour before the anchor so it has
