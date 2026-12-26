@@ -2183,7 +2183,7 @@ class GoogleDriveSyncService implements SyncService {
     // `ids` is a set, so each event's read-compare-upload runs in exactly one
     // task and never overlaps itself.
     // `ids` is a set, so one event's read-compare-upload never overlaps itself.
-    final List<int> conflictCounts = await _mapConcurrently<String, int>(ids, (
+    final Future<List<int>> uploads = _mapConcurrently<String, int>(ids, (
       eventId,
     ) async {
       var files = List.of(remoteFilesById[eventId] ?? const <_DriveFile>[]);
@@ -2311,7 +2311,13 @@ class GoogleDriveSyncService implements SyncService {
       }
       throw const GoogleDriveSyncException('동시에 변경된 일정이 있어요. 다시 동기화해 주세요.');
     }, progressMessage: '백업 중');
-    if (mergedLocally) await _refreshWidgets();
+    final List<int> conflictCounts;
+    try {
+      conflictCounts = await uploads;
+    } finally {
+      // Days merged before another upload failed are already in the calendar.
+      if (mergedLocally) await _refreshWidgets();
+    }
     var conflictCount = 0;
     for (final count in conflictCounts) {
       conflictCount += count;

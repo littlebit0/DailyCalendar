@@ -35,6 +35,7 @@ class SyncDevice {
       httpClient: MockClient(drive.handle),
       changeSyncDelay: const Duration(days: 1),
       automaticRetryDelays: const [],
+      onEventsChanged: () async => widgetRefreshes++,
     );
   }
 
@@ -69,6 +70,7 @@ class SyncDevice {
   final AppDatabase database;
   final DriftEventRepository repository;
   final SettingsRepository settings;
+  int widgetRefreshes = 0;
   late final EventCommandService commands;
   late final GoogleDriveSyncService service;
 

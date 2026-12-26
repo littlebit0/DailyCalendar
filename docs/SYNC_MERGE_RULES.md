@@ -29,6 +29,10 @@ later in this document remain the historical 3.5.0 results.
 - Known limit: removing the repeat clears the excluded days. When the same
   repeat is set again before either edit was uploaded, the stored format cannot
   tell this from an older copy, and the merge brings the old excluded days back.
+- Known limit: when three offline devices change one repeat in the very same
+  microsecond, all days are kept and every device ends up equal, but which of
+  the three titles or memos stays depends on the sync order. The stored format
+  has no place for the version the merge started from.
 - All-day bounds and recurrence date fields travel as calendar dates. Time-zone
   conversion does not shift all-day dates. Incorrect physical device clocks can
   still misorder changes; UTC normalizes zones, not inaccurate clocks.
