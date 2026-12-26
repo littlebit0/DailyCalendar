@@ -109,6 +109,40 @@ void main() {
     );
   }
 
+  test('a course added from older school data does not block sync', () async {
+    final drive = _TimetableDrive();
+    final pc = await _Device.create(drive);
+    final phone = await _Device.create(drive);
+    TimetableClass course(String id, {bool period = false, String note = ''}) =>
+        TimetableClass.fromJson({
+          ..._course(id).toJson(),
+          'sourceId': 'src',
+          'sourceType': 'universityDataset',
+          'note': note,
+          if (period)
+            'period': {'startDate': '2026-09-01', 'endDate': '2026-10-20'},
+        });
+    await pc.store.save(course('pc', period: true));
+    await pc.service.syncPendingChangesNow();
+    await phone.store.save(course('phone', note: '메모'));
+    await phone.store.save(_course('another'));
+
+    await phone.service.syncNow();
+    await phone.service.backupNow();
+    await phone.service.restoreNow();
+    await pc.service.checkForRemoteChangesNow();
+
+    for (final device in [pc, phone]) {
+      final classes = {
+        for (final item in device.store.classes) item.title: item,
+      };
+      expect(classes.keys, containsAll(['phone', 'another']));
+      expect(classes['phone']!.period, isNotNull);
+      expect(classes['phone']!.note, '메모');
+      expect(device.store.hasPendingSync, isFalse);
+    }
+  });
+
   test(
     'a saved cursor cannot strand a preexisting academic profile on a new client',
     () async {

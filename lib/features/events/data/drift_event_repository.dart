@@ -18,8 +18,10 @@ class DriftEventRepository
     implements
         EventRepository,
         SeriesBaseStore,
+        WidgetEventSource,
         EventSyncMaintenance,
         RemoteEventFileCache,
+        EventTransactions,
         CategoryValueStore,
         CategoryEventStore {
   DriftEventRepository(this._database, {RecurrenceExpander? expander})
@@ -27,6 +29,10 @@ class DriftEventRepository
 
   final AppDatabase _database;
   final RecurrenceExpander _expander;
+
+  @override
+  Future<T> inTransaction<T>(Future<T> Function() action) =>
+      _database.transaction(action);
 
   @override
   Stream<List<CalendarEvent>> watchEventsInRange(
@@ -259,6 +265,22 @@ class DriftEventRepository
         resolve: resolve,
       );
     });
+  }
+
+  @override
+  Future<List<CalendarEvent>> widgetEvents() async {
+    final rows =
+        await (_database.select(_database.eventRecords)
+              ..where(
+                (table) =>
+                    table.deletedAt.isNull() &
+                    (table.showDday.equals(true) |
+                        table.lmsMetadata.isNotNull()),
+              )
+              ..orderBy([(table) => OrderingTerm.asc(table.updatedAt)]))
+            .get();
+
+    return rows.map((record) => record.toDomain()).toList();
   }
 
   @override
