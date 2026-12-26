@@ -19,6 +19,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE_PATH = ROOT / 'tool/timetable/korea_medicine_sessions_2026_2.json'
 DATASET = ROOT / 'assets/timetable/korea-seoul-2026-2.json'
@@ -84,10 +87,10 @@ def apply():
         'periodTable': ev['periodTable']['sourceText'],
         'checkedDate': ev['checkedDate'],
     }
-    out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    out = asset_text(data)
     if raw.endswith('\n'):
         out += '\n'
-    DATASET.write_text(out, encoding='utf-8')
+    write_asset(DATASET, data)
     return done
 
 

@@ -53,7 +53,7 @@ describe('occurrencesInRange', () => {
   const ev = (over: Partial<DailyEvent['recurrence']>, allDay = true): DailyEvent => ({
     id: 'r', title: 't', memo: null, location: null, allDay, completed: false, category: '', updatedAt: '',
     start: allDay ? '2026-12-01' : '2026-12-01T01:00:00.000Z', end: allDay ? '2026-12-02' : '2026-12-01T02:00:00.000Z',
-    recurrence: { frequency: 'weekly', interval: 1, until: null, count: null, excludedDates: [], hasUnsupportedDetails: false, ...over },
+    recurrence: { frequency: 'weekly', interval: 1, until: null, count: null, anchorDay: null, excludedDates: [], details: null, ...over },
   });
   it('반복 없음: 구간 밖이면 비어 있다', () => {
     expect(occurrencesInRange(ev({ frequency: 'none' }), '2026-12-02', '2027-01-01')).toHaveLength(0);
@@ -68,10 +68,6 @@ describe('occurrencesInRange', () => {
     expect(occurrencesInRange(ev({ until: '2026-12-15' }), '2026-12-01', '2027-01-31')).toHaveLength(3);
     expect(occurrencesInRange(ev({ excludedDates: ['2026-12-08'] }), '2026-12-01', '2026-12-16').map((x) => x.start))
       .toEqual(['2026-12-01', '2026-12-15']);
-  });
-  it('매월 31일은 없는 달을 건너뛴다', () => {
-    const e = { ...ev({ frequency: 'monthly' }), start: '2026-01-31', end: '2026-02-01' };
-    expect(occurrencesInRange(e, '2026-01-01', '2026-05-01').map((x) => x.start)).toEqual(['2026-01-31', '2026-03-31']);
   });
   it('시각 일정은 시간대 오프셋으로 날짜를 판정한다', () => {
     // 2026-12-01T16:00Z = KST 12-02 01:00

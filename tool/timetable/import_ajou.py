@@ -13,6 +13,10 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 import time
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 BASE = 'https://mhaksa.ajou.ac.kr:30443'
 GROUPS = ['U0209001', 'U0209002', 'U0209003', 'U0209004', 'U0209005', 'U0209007', 'U0209029']
@@ -150,7 +154,7 @@ def main():
     courses = merge_shared_rows(parse_rows(rows, args.year, args.semester))
     result = {'schemaVersion': 1, 'universityId': 'ajou', 'campus': 'main', 'academicYear': args.year,
         'semester': args.semester, 'publishedDate': args.fetched_date, 'sourceUrl': BASE + '/public.html#!/e020101', 'courses': courses}
-    args.output.write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    write_asset(args.output, result)
     print('Complete:', len(courses), 'unique Ajou undergraduate courses')
 
 

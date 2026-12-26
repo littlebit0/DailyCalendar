@@ -1438,27 +1438,37 @@ class GoogleDriveSyncService implements SyncService {
 
     _remoteMergeSkipped = false;
     final savedToken = _settingsRepository.driveChangePageToken(accountEmail);
-    if (savedToken == null) {
-      if (!initializeIfNeeded) {
-        return false;
-      }
-      _enterSyncStage(AnalyticsSyncStage.changes);
+    if (savedToken == null && !initializeIfNeeded) {
+      return false;
+    }
+    _enterSyncStage(AnalyticsSyncStage.changes);
+    // Null when there is no saved cursor or Drive no longer takes it. A full
+    // restore then replaces it once; until that succeeds the old one stays.
+    final batch = savedToken == null
+        ? null
+        : await _listDriveChanges(authHeaders, savedToken);
+    if (batch == null) {
       final startToken = await _getDriveStartPageToken(authHeaders);
       await _restore(authHeaders);
       _validateSyncSession?.call();
+      // Unmarked, the next check reads the unmerged document again. An account
+      // with a rejected cursor may be marked already, so the mark goes first:
+      // the new cursor no longer lists that document.
+      if (_remoteMergeSkipped) {
+        await _settingsRepository.unmarkDriveDocumentsBootstrapped(
+          accountEmail,
+        );
+      }
       await _settingsRepository.saveDriveChangePageToken(
         accountEmail: accountEmail,
         pageToken: startToken,
       );
-      // Left unmarked, the next check reads the unmerged document again.
       if (!_remoteMergeSkipped) {
         await _settingsRepository.markDriveDocumentsBootstrapped(accountEmail);
       }
       return true;
     }
 
-    _enterSyncStage(AnalyticsSyncStage.changes);
-    final batch = await _listDriveChanges(authHeaders, savedToken);
     _enterSyncStage(AnalyticsSyncStage.download);
     _validateSyncSession?.call();
     final dailyChanges = <String, _DriveChange>{};
@@ -1601,7 +1611,8 @@ class GoogleDriveSyncService implements SyncService {
     return token;
   }
 
-  Future<_DriveChangeBatch> _listDriveChanges(
+  /// Null when Drive rejected [startPageToken] itself.
+  Future<_DriveChangeBatch?> _listDriveChanges(
     Map<String, String> authHeaders,
     String startPageToken,
   ) async {
@@ -1620,6 +1631,7 @@ class GoogleDriveSyncService implements SyncService {
         }),
         headers: authHeaders,
       );
+      if (_isPageTokenRejected(response)) return null;
       _throwIfFailed(response);
       final decoded = jsonDecode(response.body) as Map<String, Object?>;
       final rawChanges = decoded['changes'];
@@ -2767,6 +2779,18 @@ class GoogleDriveSyncService implements SyncService {
       // The write succeeded; without its checksum the file is simply not
       // cached and is downloaded next time.
       return const {};
+    }
+  }
+
+  bool _isPageTokenRejected(http.Response response) {
+    if (response.statusCode != 400) return false;
+    try {
+      final error = (jsonDecode(response.body) as Map)['error'] as Map;
+      return (error['errors'] as List).any(
+        (item) => (item as Map)['location'] == 'pageToken',
+      );
+    } on Object {
+      return false; // Not a Drive error document.
     }
   }
 
