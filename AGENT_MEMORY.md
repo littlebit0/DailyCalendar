@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1425 iOS·macOS에 겹친 네이티브 코드 합치기 — 2026-12-26
+
+- 위젯 자료·완료 동작은 `apple_widgets/DailyAppleWidgets.swift`, LMS 쿠키 저장소는 `apple_lms/DailyLmsCookieStore.swift`, Siri 기록·일정 변경 전달은 `apple_siri/DailySiriBridges.swift`에만 있다. 두 앱의 Runner 대상이 함께 컴파일하고 위젯 확장은 컴파일하지 않는다.
+- `AppDelegate.swift`·`MainFlutterWindow.swift`는 메신저를 넘겨 등록만 한다. 앱 그룹 이름, 위젯 신호 방식(iOS Darwin, macOS Distributed), 창 찾기처럼 다른 부분은 공용 파일의 `#if os(...)`에 있다.
+- 미확인: Linux에서 작업해 Xcode 빌드는 CI로만 확인한다. 실기기의 위젯 완료·LMS 로그인·Siri 기록 화면은 확인하지 않았다.
+
 ## #1514 탈퇴·로그아웃·연동 해지·Google 연결을 끝까지 처리 — 2026-12-24
 
 - 처리 순서는 `AccountRemovalService`에 있고 화면은 창과 안내만 맡는다. 화면이 닫혀도 끝까지 간다.
