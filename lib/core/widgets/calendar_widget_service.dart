@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../alarms/alarm_service.dart';
 import '../calendar/calendar_event_movement.dart';
+import '../calendar/calendar_period_label.dart';
 import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_repository.dart';
@@ -467,7 +468,7 @@ class CalendarWidgetSnapshotBuilder {
           'weekTitle': weekTitleFor(day),
           'todayEvents': dayEvents
               .take(8)
-              .map((event) => _eventJson(event, l10n))
+              .map((event) => _eventJson(event, l10n, settings))
               .toList(growable: false),
           'todayRemainingCount': dayEvents.length > 8
               ? dayEvents.length - 8
@@ -498,7 +499,7 @@ class CalendarWidgetSnapshotBuilder {
       'todayTitle': DateFormat.MMMd(localeName).format(now),
       'todayEvents': todayEvents
           .take(8)
-          .map((event) => _eventJson(event, l10n))
+          .map((event) => _eventJson(event, l10n, settings))
           .toList(growable: false),
       'todayRemainingCount': todayEvents.length > 8
           ? todayEvents.length - 8
@@ -515,7 +516,7 @@ class CalendarWidgetSnapshotBuilder {
               }))
               .map(
                 (event) => {
-                  ..._eventJson(event, l10n),
+                  ..._eventJson(event, l10n, settings),
                   // Midnight after the last day the app shows the event on
                   // (#1421).
                   'displayEndAt': calendarDayAfter(
@@ -588,6 +589,7 @@ class CalendarWidgetSnapshotBuilder {
   static Map<String, Object?> _eventJson(
     CalendarEvent event,
     AppLocalizations localizations,
+    AppSettings settings,
   ) {
     return {
       'id': event.occurrenceId ?? event.id,
@@ -595,7 +597,11 @@ class CalendarWidgetSnapshotBuilder {
       'title': localizations.eventTitle(event.title, holiday: event.holiday),
       'timeLabel': event.allDay
           ? localizations.text('종일')
-          : '${_two(event.startAt.hour)}:${_two(event.startAt.minute)}',
+          : calendarTimeLabel(
+              event.startAt,
+              locale: localizations.locale.toLanguageTag(),
+              use24HourTime: settings.use24HourTime,
+            ),
       'color': event.colorValue,
       'startAt': event.startAt.millisecondsSinceEpoch,
       'endAt': event.endAt.millisecondsSinceEpoch,

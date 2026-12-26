@@ -228,23 +228,35 @@ export class DailyOAuthProvider implements OAuthServerProvider {
     if (cached && cached.expMs - 60_000 > Date.now()) return cached.token;
     const g = await this.store.get<GoogleRec>('google', sha256(sub));
     if (!g) throw new AuthError('Google 연결이 없습니다. 커넥터를 다시 연결하세요.');
-    const res = await this.f('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: this.cfg.googleClientId,
-        client_secret: this.cfg.googleClientSecret,
-        refresh_token: decrypt(g.refreshTokenEnc, this.cfg.tokenEncKey),
-        grant_type: 'refresh_token',
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) {
-      this.driveTokens.delete(sub);
-      throw new AuthError('Google 토큰 갱신 실패. 커넥터를 다시 연결하세요.');
-    }
-    const b = (await res.json()) as { access_token: string; expires_in: number };
+    const b = await this.refreshGoogleToken(decrypt(g.refreshTokenEnc, this.cfg.tokenEncKey));
     this.driveTokens.set(sub, { token: b.access_token, expMs: Date.now() + b.expires_in * 1000 });
     return b.access_token;
+  }
+
+  /** 연결이 끊긴 것(invalid_grant)과 일시 오류를 구분한다. Google 응답 원문은 안내와 로그에 넣지 않는다. */
+  private async refreshGoogleToken(refreshToken: string): Promise<{ access_token: string; expires_in: number }> {
+    let status = 0;
+    let body: { access_token?: string; expires_in?: number; error?: string } = {};
+    try {
+      const res = await this.f('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: this.cfg.googleClientId,
+          client_secret: this.cfg.googleClientSecret,
+          refresh_token: refreshToken,
+          grant_type: 'refresh_token',
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      status = res.status;
+      body = ((await res.json()) ?? {}) as typeof body;
+    } catch {
+      // 시간 초과, 연결 실패, JSON이 아닌 응답은 아래에서 일시 오류로 안내한다.
+    }
+    if (status === 200 && body.access_token && body.expires_in) return { access_token: body.access_token, expires_in: body.expires_in };
+    if (status === 400 && body.error === 'invalid_grant') throw new AuthError('Google 연결이 끊겼습니다. 커넥터를 다시 연결하세요.');
+    console.error(`google token refresh failed status=${status}`);
+    throw new AuthError('Google에 잠시 연결할 수 없습니다. 잠시 뒤 다시 시도하세요. 커넥터를 다시 연결할 필요는 없습니다.');
   }
 }

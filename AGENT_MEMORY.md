@@ -38,6 +38,10 @@
 - `search_events`는 시작순이고 50건을 넘으면 시작이 늦은 50건만 준다(`total`·`truncated`). `list_events`는 한 번에 366일까지다.
 - 도구가 받는 날짜는 `events.ts`의 `isDate`로 실제로 있는 날짜인지 확인한다. `Date.parse`만으로는 2월 30일이 3월 2일이 된다.
 
+## #1468 Google 일시 오류 안내 — 2026-12-25
+
+- `duet-mcp`의 Google 토큰 갱신은 400 `invalid_grant`일 때만 재연결을 안내한다. 나머지는 잠시 뒤 다시 하라고 하고, 로그에는 상태 코드만 남긴다.
+
 ## #1294 Claude용 원격 MCP 서버 — 2026-12-22
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
@@ -220,6 +224,12 @@
 - Live login was not run for any school in this change. The six new schools
   were checked against their public login pages only. Not built or run on
   Windows/Android.
+
+## #1321 끊긴 연결 재시도와 오류 문구 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 자동으로 다시 시도할지를 오류 문구가 아니라 종류로 정한다. `GoogleDriveSyncException.retryable`(서버 불안정·요청 과다·동시 변경), 로그인 오류의 `timedOut`, 연결 오류(`isNetworkError`: 응답 전 끊김·TLS·소켓·시간 초과)만 다시 시도한다. 새 동기화 오류를 추가할 때 다시 해 볼 만하면 `retryable: true`를 준다.
+- 상태 오류와 설정 화면은 모르는 오류의 원문(요청 주소·일정 ID·영문 예외 이름) 대신 정해진 문구를 보여 준다. 오류 보고에는 전처럼 원래 오류가 간다.
+- #1317 위에 쌓은 브랜치다. 미확인: 실제 연결을 끊은 확인과 실제 기기.
 
 ## #829 앱 시작 LMS 자동 재로그인 — 2026-11-10
 
@@ -965,6 +975,12 @@
 - Region labels appear right of university name; multiple official campus names appear underneath, using current source-backed campus captions when disclosure records only contain generic campus labels. Single-campus rows have no campus text/placeholder gap. Existing logos/selection/branch-auto-selection/save/account isolation preserved. Cards show LMS support using the same eligibility predicate as LmsController; no new LMS adapter enabled. Unsupported LMS settings now say 해당 대학의 LMS 연결은 아직 지원하지 않습니다, without naming Sangmyung as the only supported school.
 -32 unique related tests passed across one combined run plus narrow correction rechecks; six-file analyzer and corrected-file analyzer clean. Simulated120Hz wheel interpolation, rapid region transitions, single/multi-campus captions, LMS labels, filtering/save, narrow large text and light/dark layout tested. Existing global support-count assertions corrected to intended tile scope; visual review caught a missing fallback for generic campus records, corrected and only affected test rerun. Evidence `work/academic-list-motion-20261012/`; final Mac profile/AOT build and canonical `~/Applications/Daily Test.app` in-place update verified. Bundle/version3.6.0/team/keychain entitlements unchanged; source/built/installed academic/timetable/logo hashes and strict signatures match. Backup `/private/tmp/daily-test-before-academic-list-motion-20261012.tar.gz`; generated duplicate removed. No launch/restart, hardware FPS or live account/session test claim; running old app needs user restart. Other-platform build/device checks unperformed.
 
+## #1371 일정 시각도 12·24시간 설정을 따름 — 2026-12-25
+
+- 화면에 보이는 일정 시각은 `eventTimeLabel`(화면) 또는 `calendarTimeLabel`(위젯·알림)로 만듭니다. `DateFormat.Hm`을 새로 쓰지 않습니다.
+- 홈 화면 위젯은 Dart가 만든 `timeLabel`을 그대로 씁니다. 12시간 표시가 길어 Swift·Windows 위젯의 시각 칸을 내용에 맞게 넓혔습니다. Mac/iPhone과 Windows에서 실제 위젯 폭 확인이 필요합니다.
+- 설정을 바꾸면 예약된 아침 브리핑을 다시 씁니다.
+
 ## Animation policy — always apply120Hz support
 
 - User requires all new/modified animations to support120Hz or higher on capable displays, using platform-vsync/tickers and elapsed-time interpolation. Never cap at60Hz or replace animation duration with120ms as an alleged Hz fix. Preserve144Hz monitors, hardware/OS limits and Reduce Motion; no display/user setting changes. No guaranteed120fps claim without actual frame measurement. Profile/optimized builds are required for meaningful performance assessment; debug frame timings do not prove shipping performance.
@@ -1060,6 +1076,11 @@
 - Mac Debug build passed, canonical ~/Applications/Daily Test.app updated IN PLACE with unchanged bundle identity/version3.6.0/team/keychain entitlements. Source/built/installed academic/timetable JSON and182 PNG hashes, removed substitute absence and strict signatures verified. Backup /private/tmp/daily-test-before-symbol-only-logos-20261011.tar.gz; generated duplicate removed. Spotlight only canonical app. Did NOT launch/restart app; no live acceptance or other-platform build claim.
 - Evidence work/academic-symbols-20261011/{tests.log,analyze.log,profile-light.png,profile-dark.png,mac-build.log,verification-receipt.json,install-receipt.json}. Follow-up only genuine Jungseok original acquisition; broader university-expansion completion NOT claimed.
 - Judgment boundary recorded in global ~/.codex/AGENTS.md and repository AGENTS.md, with requested memory note extensions/ad_hoc/notes/2026-10-11-explicit-design-no-substitution.md. Ask before materially changing specified targets/criteria, wait for answer for dependent changes; explicit delegation applies only to that question's scope.
+
+## #1519 Windows와 Linux 창의 최소 크기 — 2026-12-25
+
+- 최소 크기는 640x480이다(`windows/runner/main.cpp`, `linux/runner/my_application.cc`). 달력 도구 모음에 버튼을 더하면 이 폭에 들어가는지 `test/widget_test.dart`의 #1519 테스트로 확인한다.
+- 남은 확인: 실제 Windows 배율 100%, 150%, 200%와 Linux에서 창을 가장 작게 줄였을 때.
 
 ## Prior regional UI installation — superseded by symbol/map correction above
 

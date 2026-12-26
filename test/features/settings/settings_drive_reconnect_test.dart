@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
@@ -10,6 +12,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -35,6 +38,9 @@ class _Auth extends GoogleDriveAuthService {
 }
 
 class _Drive extends Fake implements GoogleDriveSyncService {
+  _Drive(this.failure);
+  final Object failure;
+
   @override
   final statusNotifier = ValueNotifier(const GoogleDriveSyncStatus());
 
@@ -46,7 +52,7 @@ class _Drive extends Fake implements GoogleDriveSyncService {
     bool promptIfNecessary = false,
     bool restoreAfterBackup = false,
   }) async {
-    throw const GoogleDriveSyncException(_syncFailure);
+    throw failure;
   }
 }
 
@@ -69,6 +75,7 @@ void main() {
   Future<_Drive> pumpAndReconnect(
     WidgetTester tester, {
     required bool connectFails,
+    Object failure = const GoogleDriveSyncException(_syncFailure),
   }) async {
     tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 1;
@@ -77,7 +84,7 @@ void main() {
       preferences: await SharedPreferences.getInstance(),
     );
     await settings.saveGoogleAccount(const GoogleAccount(email: _email));
-    final drive = _Drive();
+    final drive = _Drive(failure);
     addTearDown(drive.statusNotifier.dispose);
     await tester.pumpWidget(
       ProviderScope(
@@ -127,6 +134,33 @@ void main() {
     },
     variant: macOS,
   );
+
+  for (final (error, message) in [
+    (
+      http.ClientException(
+        'Connection closed before full header was received',
+        Uri.parse('https://www.googleapis.com/drive/v3/files?q=secret-id'),
+      ),
+      _syncFailure,
+    ),
+    (const HandshakeException('Connection terminated'), _syncFailure),
+    (StateError('secret-id'), '처리하지 못했어요. 잠시 후 다시 시도해 주세요.'),
+  ]) {
+    testWidgets('a ${error.runtimeType} never shows its own text (#1321)', (
+      tester,
+    ) async {
+      await pumpAndReconnect(tester, connectFails: false, failure: error);
+      expect(find.text(message), findsOneWidget);
+      for (final text in [
+        'secret-id',
+        'googleapis',
+        'Exception',
+        'Bad state',
+      ]) {
+        expect(find.textContaining(text), findsNothing, reason: text);
+      }
+    }, variant: macOS);
+  }
 
   testWidgets('an older success does not clear a newer sync error (#773)', (
     tester,
