@@ -1,10 +1,14 @@
+import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
+import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/features/settings/presentation/siri_activity_log_page.dart';
 import 'package:daily/core/theme/daily_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -57,9 +61,10 @@ void main() {
           ];
         });
 
-    await tester.pumpWidget(_testApp());
+    await tester.pumpWidget(await _testApp(use24HourTime: false));
     await tester.pumpAndSettle();
 
+    expect(find.text('9:30\u{202f}AM'), findsOneWidget);
     expect(find.text('회의'), findsOneWidget);
     expect(find.text('병원'), findsOneWidget);
     expect(find.textContaining('Success'), findsOneWidget);
@@ -84,6 +89,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Siri Action Details'), findsOneWidget);
+    expect(find.textContaining('9:00\u{202f}AM'), findsOneWidget);
     expect(find.text('Location'), findsOneWidget);
     expect(find.text('회의실'), findsOneWidget);
     expect(find.text('Notes'), findsOneWidget);
@@ -109,7 +115,7 @@ void main() {
           return null;
         });
 
-    await tester.pumpWidget(_testApp());
+    await tester.pumpWidget(await _testApp());
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Clear all activity'));
     await tester.pumpAndSettle();
@@ -173,11 +179,18 @@ void main() {
   });
 }
 
-Widget _testApp() {
-  return const MaterialApp(
-    locale: Locale('en'),
-    supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: [AppLocalizations.delegate],
-    home: SiriActivityLogPage(),
+Future<Widget> _testApp({bool use24HourTime = true}) async {
+  SharedPreferences.setMockInitialValues({'use24HourTime': use24HourTime});
+  final settings = SettingsRepository(
+    preferences: await SharedPreferences.getInstance(),
+  );
+  return ProviderScope(
+    overrides: [settingsRepositoryProvider.overrideWithValue(settings)],
+    child: const MaterialApp(
+      locale: Locale('en'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: [AppLocalizations.delegate],
+      home: SiriActivityLogPage(),
+    ),
   );
 }

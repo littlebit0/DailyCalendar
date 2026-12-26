@@ -12,6 +12,7 @@ import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../../../core/calendar/calendar_event_ordering.dart';
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_span.dart';
@@ -1342,9 +1343,8 @@ class _EventTile extends StatelessWidget {
   String _formatTimeLabel(BuildContext context, CalendarEvent event) {
     final locale = context.l10n.locale.toLanguageTag();
     final dateFormatter = DateFormat.yMMMd(locale);
-    final timeFormatter = DateFormat.Hm(locale);
     if (event.lms?.dueAt != null) {
-      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)}';
+      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)}';
     }
     if (event.allDay) {
       // Calendar-day step, not 24 hours, so DST days keep their date.
@@ -1360,9 +1360,9 @@ class _EventTile extends StatelessWidget {
           '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
     }
     if (_sameDay(event.startAt, event.endAt)) {
-      return '${timeFormatter.format(event.startAt)} - ${timeFormatter.format(event.endAt)}';
+      return '${eventTimeLabel(context, event.startAt)} - ${eventTimeLabel(context, event.endAt)}';
     }
-    return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - ${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
+    return '${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)} - ${dateFormatter.format(event.endAt)} ${eventTimeLabel(context, event.endAt)}';
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -1694,9 +1694,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
   String _formatTimeLabel(BuildContext context, CalendarEvent event) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final dateFormatter = DateFormat.yMMMMd(locale);
-    final timeFormatter = DateFormat.Hm(locale);
     if (event.lms?.dueAt != null) {
-      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)}';
+      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)}';
     }
     if (event.allDay) {
       // Calendar-day step, not 24 hours, so DST days keep their date.
@@ -1711,8 +1710,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       return '${dateFormatter.format(event.startAt)} - '
           '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
     }
-    return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - '
-        '${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
+    return '${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)} - '
+        '${dateFormatter.format(event.endAt)} ${eventTimeLabel(context, event.endAt)}';
   }
 
   String _formatAlarmLabel(BuildContext context, CalendarEvent event) {
@@ -1724,7 +1723,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     }
     final locale = context.l10n.locale.toLanguageTag();
     String label(DateTime fireAt) {
-      final time = DateFormat.jm(locale).format(fireAt);
+      final time = eventTimeLabel(context, fireAt);
       return DateUtils.isSameDay(fireAt, event.startAt)
           ? time
           : '${DateFormat.MMMd(locale).format(fireAt)} $time';

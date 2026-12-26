@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 
@@ -123,9 +124,7 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
               child: DailyInfoCallout(
                 icon: Icons.record_voice_over_outlined,
                 title: context.tr('기록된 Siri 작업이 없어요.'),
-                text: context.tr(
-                  'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.',
-                ),
+                text: context.tr('Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.'),
               ),
             )
           : RefreshIndicator(
@@ -217,7 +216,9 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final startAt = log.detailDate('startAtMillis');
     final endAt = log.detailDate('endAtMillis');
-    final dateFormat = DateFormat.yMMMMd(locale).add_Hm();
+    final dateFormat = DateFormat.yMMMMd(locale);
+    String dateTime(DateTime value) =>
+        '${dateFormat.format(value)} ${eventTimeLabel(context, value)}';
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -262,7 +263,7 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
                       ),
                       _DetailRow(
                         label: context.tr('실행 시각'),
-                        value: dateFormat.format(log.occurredAt),
+                        value: dateTime(log.occurredAt),
                       ),
                       if (log.summary.isNotEmpty)
                         _DetailRow(label: context.tr('요약'), value: log.summary),
@@ -276,12 +277,12 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
                       if (startAt != null)
                         _DetailRow(
                           label: context.tr('시작'),
-                          value: dateFormat.format(startAt),
+                          value: dateTime(startAt),
                         ),
                       if (endAt != null)
                         _DetailRow(
                           label: context.tr('종료'),
-                          value: dateFormat.format(endAt),
+                          value: dateTime(endAt),
                         ),
                       if (log.details.containsKey('allDay'))
                         _DetailRow(
@@ -320,7 +321,6 @@ class _SiriLogTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context).toLanguageTag();
     return ListTile(
       onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
@@ -340,7 +340,7 @@ class _SiriLogTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(DateFormat.Hm(locale).format(log.occurredAt)),
+          Text(eventTimeLabel(context, log.occurredAt)),
           const SizedBox(width: 4),
           const Icon(Icons.chevron_right),
         ],

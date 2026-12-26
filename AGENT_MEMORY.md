@@ -1132,6 +1132,12 @@
 - Region labels appear right of university name; multiple official campus names appear underneath, using current source-backed campus captions when disclosure records only contain generic campus labels. Single-campus rows have no campus text/placeholder gap. Existing logos/selection/branch-auto-selection/save/account isolation preserved. Cards show LMS support using the same eligibility predicate as LmsController; no new LMS adapter enabled. Unsupported LMS settings now say 해당 대학의 LMS 연결은 아직 지원하지 않습니다, without naming Sangmyung as the only supported school.
 -32 unique related tests passed across one combined run plus narrow correction rechecks; six-file analyzer and corrected-file analyzer clean. Simulated120Hz wheel interpolation, rapid region transitions, single/multi-campus captions, LMS labels, filtering/save, narrow large text and light/dark layout tested. Existing global support-count assertions corrected to intended tile scope; visual review caught a missing fallback for generic campus records, corrected and only affected test rerun. Evidence `work/academic-list-motion-20261012/`; final Mac profile/AOT build and canonical `~/Applications/Daily Test.app` in-place update verified. Bundle/version3.6.0/team/keychain entitlements unchanged; source/built/installed academic/timetable/logo hashes and strict signatures match. Backup `/private/tmp/daily-test-before-academic-list-motion-20261012.tar.gz`; generated duplicate removed. No launch/restart, hardware FPS or live account/session test claim; running old app needs user restart. Other-platform build/device checks unperformed.
 
+## #1371 일정 시각도 12·24시간 설정을 따름 — 2026-12-25
+
+- 화면에 보이는 일정 시각은 `eventTimeLabel`(화면) 또는 `calendarTimeLabel`(위젯·알림)로 만듭니다. `DateFormat.Hm`을 새로 쓰지 않습니다.
+- 홈 화면 위젯은 Dart가 만든 `timeLabel`을 그대로 씁니다. 12시간 표시가 길어 Swift·Windows 위젯의 시각 칸을 내용에 맞게 넓혔습니다. Mac/iPhone과 Windows에서 실제 위젯 폭 확인이 필요합니다.
+- 설정을 바꾸면 예약된 아침 브리핑을 다시 씁니다.
+
 ## Animation policy — always apply120Hz support
 
 - User requires all new/modified animations to support120Hz or higher on capable displays, using platform-vsync/tickers and elapsed-time interpolation. Never cap at60Hz or replace animation duration with120ms as an alleged Hz fix. Preserve144Hz monitors, hardware/OS limits and Reduce Motion; no display/user setting changes. No guaranteed120fps claim without actual frame measurement. Profile/optimized builds are required for meaningful performance assessment; debug frame timings do not prove shipping performance.
