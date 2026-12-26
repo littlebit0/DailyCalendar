@@ -98,6 +98,12 @@ jobs:
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
 
+      # Daylight saving starts there around the Korean October holidays.
+      - name: Test Korean holidays where daylight saving starts in October
+        env:
+          TZ: Australia/Sydney
+        run: flutter test --no-pub test/core/korean_holiday_dst_test.dart test/core/korean_holiday_service_test.dart
+
       - name: Test Windows widget date rollover helpers
         run: python3 -m unittest discover -s tool/tests -p test_widget_date_rollover_cpp.py -v
 
