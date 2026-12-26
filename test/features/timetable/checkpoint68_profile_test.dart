@@ -100,7 +100,7 @@ void main() {
           schoolKind: 'fourYear',
         );
         expect(profile.timetableUniversity, 'pknu');
-        expect(profile.timetableCampus, 'unknown');
+        expect(profile.timetableCampus, 'daeyeon');
         expect(
           AcademicProfile(
             universityId: id,
@@ -142,7 +142,7 @@ void main() {
           schoolKind: 'fourYear',
         );
         expect(p.timetableUniversity, 'inu');
-        expect(p.timetableCampus, 'unknown');
+        expect(p.timetableCampus, 'songdo');
         expect(
           AcademicProfile(
             universityId: id,
