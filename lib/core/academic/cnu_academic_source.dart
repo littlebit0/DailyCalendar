@@ -32,9 +32,7 @@ class CnuAcademicSource implements AcademicSource {
             ),
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('CNU calendar unavailable');
-      }
+      checkAcademicResponse(response);
       for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
@@ -91,11 +89,7 @@ class CnuAcademicSource implements AcademicSource {
             throw const FormatException('Invalid CNU date');
           }
           final month = int.parse(match[1]!), day = int.parse(match[2]!);
-          final value = DateTime(y, month, day);
-          if (value.year != y || value.month != month || value.day != day) {
-            throw const FormatException('Invalid CNU date');
-          }
-          return value;
+          return academicDate(y, month, day);
         }
 
         var start = date(range.first, year);

@@ -142,28 +142,11 @@ void main() {
     },
   );
 
-  test('Daily coalesces rapid Apple widget theme refreshes', () async {
-    final sources = await Future.wait([
-      _readNormalized('lib/core/widgets/apple_widget_service.dart'),
-      _readNormalized('lib/core/widgets/calendar_widget_service.dart'),
-      _readNormalized('lib/app/daily_app.dart'),
-    ]);
-    final serviceSource = '${sources[0]}\n${sources[1]}';
-    final appSource = sources[2];
-
-    expect(
-      serviceSource,
-      contains(
-        'Duration themeRefreshDelay = const Duration(milliseconds: 400)',
-      ),
-    );
-    expect(
-      serviceSource,
-      contains('final generation = ++_themeRefreshGeneration'),
-    );
-    expect(serviceSource, contains('generation != _themeRefreshGeneration'));
-    expect(appSource, contains('previous?.themeMode != next.themeMode'));
-    expect(appSource, contains('.refreshTheme().catchError'));
+  // The service itself is run in test/core/widgets/widget_theme_refresh_test.dart.
+  test('Daily sends a theme change through the coalesced refresh', () async {
+    final source = await _readNormalized('lib/app/daily_app.dart');
+    expect(source, contains('previous?.themeMode != next.themeMode'));
+    expect(source, contains('.refreshTheme().catchError'));
   });
 
   test('Apple runners receive live widget Todo action signals', () async {
@@ -457,6 +440,12 @@ void main() {
           r'@Parameter\(\s*title: "([^"]+)"',
         ).allMatches(source).map((m) => m.group(1)!),
       ];
+      // Choices of the pickers, such as the repeat scope (#1480).
+      final choices = RegExp(
+        r'DisplayRepresentation\(title: "([^"]+)"\)',
+      ).allMatches(source).map((m) => m.group(1)!).toList();
+      expect(choices, hasLength(12));
+      titles.addAll(choices);
       expect(titles.length, greaterThan(60));
       expect(
         general.keys.toSet().containsAll(titles),

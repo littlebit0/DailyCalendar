@@ -340,6 +340,7 @@ class _LmsLoginPopupState extends State<_LmsLoginPopup> {
       appBar: AppBar(
         title: Text(AppLocalizations.of(context).text('학교 로그인')),
         leading: IconButton(
+          tooltip: AppLocalizations.of(context).text('닫기'),
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),
         ),
