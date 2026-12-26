@@ -1615,10 +1615,6 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 연결이 너무 오래 걸렸어요. 브라우저 창을 닫고 다시 시도해 주세요.':
         'Connecting to Google Drive took too long. Close the browser window and try again.',
     'Google Drive 일정 백업이 손상되었어요.': 'Your Google Drive event backup is damaged.',
-    'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Drive event template data is damaged or in an unsupported format. Your existing data is untouched.',
-    'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Drive Imogi data is damaged or in an unsupported format. Your existing data is untouched.',
     'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.':
         'Couldn\'t get change info for the Google Drive file. Your existing data wasn\'t overwritten.',
     'Google Drive에 연결됐어요. 이 창을 닫고 Daily로 돌아가 주세요.':
@@ -2963,10 +2959,6 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 연결이 너무 오래 걸렸어요. 브라우저 창을 닫고 다시 시도해 주세요.':
         'Google Driveへの連携に時間がかかりすぎました。ブラウザを閉じて、もう一度お試しください。',
     'Google Drive 일정 백업이 손상되었어요.': 'Google Driveの予定バックアップが破損しています。',
-    'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Driveの予定テンプレートのデータが破損しているか、対応していない形式です。既存のデータはそのまま残っています。',
-    'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Driveの「イモギ」のデータが破損しているか、対応していない形式です。既存のデータはそのまま残っています。',
     'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.':
         'Google Driveのファイルの変更確認情報を取得できませんでした。既存のデータは上書きしていません。',
     'Google Drive에 연결됐어요. 이 창을 닫고 Daily로 돌아가 주세요.':
@@ -4251,10 +4243,6 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 연결이 너무 오래 걸렸어요. 브라우저 창을 닫고 다시 시도해 주세요.':
         '連結 Google Drive 花了太久時間。請關閉瀏覽器視窗後再試一次。',
     'Google Drive 일정 백업이 손상되었어요.': 'Google Drive 的行程備份已損毀。',
-    'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Drive 的行程範本資料已損毀，或格式不受支援。現有資料會保持原樣。',
-    'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Drive 的Imogi資料已損毀，或格式不受支援。現有資料會保持原樣。',
     'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.':
         '無法取得 Google Drive 檔案的變更確認資訊。現有資料未被覆寫。',
     'Google Drive에 연결됐어요. 이 창을 닫고 Daily로 돌아가 주세요.':
