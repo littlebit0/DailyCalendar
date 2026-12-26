@@ -461,16 +461,30 @@ class EventCommandService {
     required RecurringMoveScope scope,
     EventDraft? draft,
   }) async {
-    final now = _clock.now();
+    late DateTime now;
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
     CalendarEvent? savedSource;
     CalendarEvent? moved;
     bool available = false;
+    CalendarEvent leftOf(CalendarEvent series) {
+      if (scope == RecurringMoveScope.onlyThis) {
+        return excludingOccurrence(series, occurrence.startAt);
+      }
+      final ended = endingRecurringSeriesBefore(series, occurrence.startAt);
+      // The excluded day hides nothing after the end. It tells the sync that a
+      // new series went on from here; a deletion or an edit to a single event
+      // leaves no such day.
+      return draft?.recurrence.isRepeating ?? true
+          ? excludingOccurrence(ended, occurrence.startAt)
+          : ended;
+    }
+
     _requireWritable();
-    // Chosen and used in one transaction, and stable across retries: once the
-    // occurrence left the series, its last ID is the one already stored.
-    await _inTransaction(() async {
+    var staged = false;
+    // The ID is chosen and used in one transaction, and stable across retries:
+    // once the occurrence left the series, its last ID is the one already stored.
+    Future<void> commit() => _inTransaction(() async {
       final stored = await _repository.findById(occurrence.id);
       final movedId = await _detachedId(
         'move',
@@ -506,12 +520,15 @@ class EventCommandService {
               savedSource = latest;
               return latest; // A retry is resolved by the detached row.
             }
-            return savedSource = _keptOrDeleted(
-              latest,
-              scope == RecurringMoveScope.onlyThis
-                  ? recurringSeriesWithout(latest, occurrence.startAt)
-                  : recurringSeriesBefore(latest, occurrence.startAt),
-            );
+            final left = leftOf(latest);
+            if (!staged && !seriesHasOccurrence(left)) {
+              // Changed since it was read below; its cleanup is not journaled.
+              throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+            }
+            // One time for both events: the sync tells by it that this change made
+            // the detached one.
+            now = _nextChange(latest);
+            return savedSource = _leftOrDeleted(left, now);
           }
           if (latest != null) {
             if (available ||
@@ -564,6 +581,26 @@ class EventCommandService {
         },
       );
     });
+    final stored = await _repository.findById(occurrence.id);
+    if (stored != null &&
+        !stored.isDeleted &&
+        stored.recurrence.isRepeating &&
+        _isCurrentOwner(stored) &&
+        !seriesHasOccurrence(leftOf(stored))) {
+      // The series goes away. Journal its cleanup before the write, serialized
+      // with replay, as delete does.
+      await _serializeRecurringEffects(() async {
+        await _settingsRepository.stageEventFollowUp(
+          stored.id,
+          _uuid.v4(),
+          stored.reminderMinutesBeforeList,
+        );
+        staged = true;
+        await commit();
+      });
+    } else {
+      await commit();
+    }
     // All local writes have committed. Attempt independent effects even when one
     // fails; pending DB rows remain available to the normal sync/startup recovery.
     final sourceDeleted = savedSource?.isDeleted ?? false;
@@ -571,11 +608,6 @@ class EventCommandService {
     if (sourceDeleted) {
       // The same recoverable cleanup as delete: reminder, alarm, tombstone.
       try {
-        await _settingsRepository.stageEventFollowUp(
-          savedSource!.id,
-          _uuid.v4(),
-          source!.reminderMinutesBeforeList,
-        );
         cleaned = await retryPendingFollowUps();
       } on Object {
         cleaned = false;
@@ -813,9 +845,9 @@ class EventCommandService {
             latestSource = latest;
             available = _hasOccurrenceAt(latest, occurrence.startAt);
             return available
-                ? _keptOrDeleted(
-                    latest,
-                    recurringSeriesWithout(latest, occurrence.startAt),
+                ? _leftOrDeleted(
+                    excludingOccurrence(latest, occurrence.startAt),
+                    _nextChange(latest),
                   )
                 : latest;
           }
@@ -858,14 +890,17 @@ class EventCommandService {
     return detachedOccurrence!;
   }
 
-  /// What to store for [series] once some of its occurrences left it: [kept],
-  /// or its tombstone when none is left.
-  CalendarEvent _keptOrDeleted(CalendarEvent series, CalendarEvent? kept) =>
-      (kept ?? series).copyWith(
-        deletedAt: kept == null ? _clock.now() : null,
-        updatedAt: _nextChange(series),
-        syncStatus: kept == null ? 'pending_delete' : 'pending',
-      );
+  /// What to store for a series once some of its occurrences left it: [left], or
+  /// its tombstone when none is left. The tombstone has the same end and excluded
+  /// days: the sync tells by them that nobody deleted the series.
+  CalendarEvent _leftOrDeleted(CalendarEvent left, DateTime changedAt) {
+    final deleted = !seriesHasOccurrence(left);
+    return left.copyWith(
+      deletedAt: deleted ? changedAt : null,
+      updatedAt: changedAt,
+      syncStatus: deleted ? 'pending_delete' : 'pending',
+    );
+  }
 
   Future<T> _inTransaction<T>(Future<T> Function() action) {
     final repository = _repository;

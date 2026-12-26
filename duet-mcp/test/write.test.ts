@@ -78,23 +78,23 @@ describe('Drive 쓰기', () => {
 
   it('If-Match로 쓰고, 412면 다시 읽어 재시도한다', async () => {
     const writes = fakeDrive({ conflicts: 1 });
-    await changeEvent('t', 'e1', { kind: 'complete', completed: true });
+    await changeEvent(async () => 't', 'e1', { kind: 'complete', completed: true });
     expect(writes).toHaveLength(2);
     expect(writes[1]!.headers['if-match']).toBe('"v1"');
     expect(JSON.parse(writes[1]!.body).event.completed).toBe(true);
   });
   it('계속 충돌하면 실패한다', async () => {
     fakeDrive({ conflicts: 9 });
-    await expect(changeEvent('t', 'e1', { kind: 'delete' })).rejects.toThrow('동시에');
+    await expect(changeEvent(async () => 't', 'e1', { kind: 'delete' })).rejects.toThrow('동시에');
   });
   it('읽을 수 없는 파일은 덮어쓰지 않는다', async () => {
     const writes = fakeDrive({ content: '{"schemaVersion":3}' });
-    await expect(changeEvent('t', 'e1', { kind: 'delete' })).rejects.toThrow();
+    await expect(changeEvent(async () => 't', 'e1', { kind: 'delete' })).rejects.toThrow();
     expect(writes).toHaveLength(0);
   });
   it('생성은 appDataFolder에 POST 한 번', async () => {
     const writes = fakeDrive();
-    await createEvent('t', { title: '새 일정', start: '2026-12-25' });
+    await createEvent(async () => 't', { title: '새 일정', start: '2026-12-25' });
     expect(writes).toHaveLength(1);
     expect(writes[0]!.body).toContain('appDataFolder');
   });
@@ -117,12 +117,12 @@ describe('분류', () => {
   }
   it('설정의 이름과 색을 쓴다', async () => {
     fake();
-    const e = await createEvent('t', { title: 't', start: '2026-12-25', category: '개인' });
+    const e = await createEvent(async () => 't', { title: 't', start: '2026-12-25', category: '개인' });
     expect(e).toMatchObject({ category: 'basic', categoryLabel: '개인', colorValue: 123 });
   });
   it('없는 분류는 만들지 않는다', async () => {
     const writes = fake();
-    await expect(createEvent('t', { title: 't', start: '2026-12-25', category: '없음' })).rejects.toThrow('개인');
+    await expect(createEvent(async () => 't', { title: 't', start: '2026-12-25', category: '없음' })).rejects.toThrow('개인');
     expect(writes).toHaveLength(0);
   });
   it('잠긴 공휴일 분류는 이름과 id 모두 쓰지 못한다', async () => {
@@ -134,7 +134,7 @@ describe('분류', () => {
     }
     const writes = fake();
     settings.settings.categories.push(holiday);
-    await expect(createEvent('t', { title: 't', start: '2026-12-25', category: '쉬는 날' })).rejects.toThrow('개인');
+    await expect(createEvent(async () => 't', { title: 't', start: '2026-12-25', category: '쉬는 날' })).rejects.toThrow('개인');
     settings.settings.categories.pop();
     expect(writes).toHaveLength(0);
   });
