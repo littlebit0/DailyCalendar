@@ -226,6 +226,10 @@
 - 로그아웃·초기화·탈퇴 때는 `clearDeviceSecretsAndLogs`가 폴더째 지우고, 실패하면 기존 정리 표시로 다음 시작에 다시 지운다. 이 폴더에 새 종류의 파일을 두면 함께 지워진다.
 - 남은 확인: Windows·Linux·macOS·iOS·Android 실기의 폴더 위치.
 
+## #1434 PIN 자릿수 다시 읽기 — 2026-12-25
+
+- 잠금 화면은 잠길 때마다 PIN 자릿수를 비우고 다시 읽는다. 읽기 전이나 읽기 실패 때는 자릿수를 모를 때의 지연 확인을 쓴다. 잠기는 순간의 읽기 실패는 화면에 알리지 않는다.
+
 ## #791 자정 넘김 일정의 다음 날 표시를 일정마다 — 2026-11-08
 
 - Format change (user-approved): `CalendarEvent.showOvernightOnFollowingDays`
