@@ -1564,6 +1564,8 @@ const Map<String, Map<String, String>> _translations = {
         'Google Drive access wasn\'t finished. If you closed the approval window, please connect again.',
     'Google Drive 권한을 확인하지 못했어요. 다시 연결해 주세요.':
         'Couldn\'t check Google Drive access. Please connect again.',
+    'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.':
+        'Your Google Drive is out of storage. Free up some space, then sync again.',
     'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.':
         'Couldn\'t finish syncing with Google Drive. Please try again in a moment.',
     'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.':
@@ -2953,6 +2955,8 @@ const Map<String, Map<String, String>> _translations = {
         'Google Driveの権限の承認が完了していません。承認画面を閉じた場合は、もう一度連携してください。',
     'Google Drive 권한을 확인하지 못했어요. 다시 연결해 주세요.':
         'Google Driveの権限を確認できませんでした。もう一度連携してください。',
+    'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.':
+        'Google Driveの空き容量が不足しています。空き容量を増やしてから、もう一度同期してください。',
     'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.':
         'Google Driveとの同期を完了できませんでした。しばらくしてから、もう一度お試しください。',
     'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.':
@@ -4280,6 +4284,8 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 권한 승인이 끝나지 않았어요. 승인 창을 닫았다면 다시 연결해 주세요.':
         'Google Drive 權限尚未完成授權。如果已關閉授權視窗，請重新連結。',
     'Google Drive 권한을 확인하지 못했어요. 다시 연결해 주세요.': '無法確認 Google Drive 權限。請重新連結。',
+    'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.':
+        'Google Drive 儲存空間不足。請釋出空間後再同步一次。',
     'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.':
         '無法完成與 Google Drive 的同步。請稍後再試。',
     'Google Drive 백업이 바뀌었어요. 다시 동기화해 주세요.': 'Google Drive 備份已變更。請再同步一次。',
