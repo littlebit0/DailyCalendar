@@ -79,7 +79,7 @@ void main() {
               id: '${c.sourceId}/${mode.name}',
               mode: mode,
             );
-            expect(timetable.note, row['remarks']);
+            expect(timetable.note, c.displayRemarks);
             selected.add(timetable);
           }
         }
