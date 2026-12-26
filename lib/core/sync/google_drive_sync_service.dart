@@ -1434,7 +1434,6 @@ class GoogleDriveSyncService implements SyncService {
           mutation.previous == null ||
           !_sameEventSnapshot(mutation.previous!, mutation.current),
     );
-    _briefingOutdated = _briefingOutdated || eventsChanged;
     await _applyRestoredEventSideEffects(mutations);
     for (final deletion in deletions) {
       _validateSyncSession?.call();
@@ -2211,6 +2210,7 @@ class GoogleDriveSyncService implements SyncService {
       if (previous != null && _sameEventSnapshot(previous, current)) {
         continue;
       }
+      _briefingOutdated = true;
       try {
         await _notificationService.cancelEventReminder(
           current.id,
