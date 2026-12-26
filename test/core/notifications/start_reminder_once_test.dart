@@ -167,6 +167,18 @@ void main() {
       expect(phone.delivered, ['a:reminder:60']);
     });
 
+    test('$kind cancelled before its reminder is announced again', () async {
+      final phone = await _Phone.create();
+      final first = event([60]);
+      await phone.service.scheduleEventReminder(first);
+      phone.at(13, 30);
+      await phone.service.cancelEventReminder('a');
+      phone.at(14, 30);
+      expect(phone.delivered, isEmpty);
+      await phone.service.scheduleEventReminder(first);
+      expect(phone.atStart, hasLength(1));
+    });
+
     test('$kind shown right after an edit is not announced again', () async {
       final phone = await _Phone.create();
       phone.put(event([60, 30]));
@@ -195,6 +207,26 @@ void main() {
       expect(phone.atStart, ['a:reminder:60']);
     });
   }
+
+  test('an occurrence excluded and put back is announced again', () async {
+    final phone = await _Phone.create();
+    final series = harnessEvent(
+      'a',
+      start: _start,
+      reminders: [60],
+    ).copyWith(recurrence: _daily.copyWith(until: _start));
+    await phone.service.scheduleEventReminder(series);
+    phone.at(13, 30);
+    await phone.service.scheduleEventReminder(
+      series.copyWith(
+        recurrence: series.recurrence.copyWith(excludedDates: [_start]),
+      ),
+    );
+    expect(phone.pending, isEmpty);
+    phone.at(14, 30);
+    await phone.service.scheduleEventReminder(series);
+    expect(phone.atStart, hasLength(1));
+  });
 
   test(
     'a reminder the system still holds after its time did not fire',
