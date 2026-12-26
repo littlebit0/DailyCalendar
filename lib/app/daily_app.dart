@@ -1404,7 +1404,10 @@ class _AppHomeState extends ConsumerState<_AppHome>
     try {
       final rawChanges = await _siriEventChangesChannel
           .invokeListMethod<Object?>('pendingChanges');
-      if (rawChanges == null || rawChanges.isEmpty) return;
+      if (rawChanges == null || rawChanges.isEmpty) {
+        if (_siriBriefingPending) await _updateBriefingAfterSiri(showFailure);
+        return;
+      }
       final changes = rawChanges
           .whereType<Map<Object?, Object?>>()
           .map(_PendingSiriEventChange.fromMap)
@@ -1442,6 +1445,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
           }
         }
       }
+      await _updateBriefingAfterSiri(showFailure);
       await ref.read(calendarWidgetServiceProvider).refresh();
       await _siriEventChangesChannel.invokeMethod<void>('acknowledgeChanges', {
         'tokens': changes.map((change) => change.token).toList(),
@@ -1466,6 +1470,34 @@ class _AppHomeState extends ConsumerState<_AppHome>
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(context.tr('일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.')),
+          ),
+        );
+      }
+    }
+  }
+
+  /// A briefing that failed after a Siri change. It is retried on its own: the
+  /// change itself is done, and reading it again would show a due reminder
+  /// twice. A new start of the app rebuilds the briefing anyway.
+  var _siriBriefingPending = false;
+
+  /// The briefing's text is written when it is scheduled, so one pass over the
+  /// changes needs one new briefing.
+  Future<void> _updateBriefingAfterSiri(bool showFailure) async {
+    final settings = ref.read(appSettingsProvider);
+    _siriBriefingPending = settings.morningBriefingEnabled;
+    if (!_siriBriefingPending) return;
+    try {
+      await _applyBriefingSettings(settings);
+      _siriBriefingPending = false;
+    } on Object catch (error, stackTrace) {
+      debugPrint('Siri event briefing deferred: $error\n$stackTrace');
+      if (showFailure && mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
+            ),
           ),
         );
       }
