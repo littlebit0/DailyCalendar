@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import '../../features/events/application/event_command_service.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
+import '../../features/events/domain/event_deletion.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import '../settings/settings_repository.dart';
@@ -78,18 +79,52 @@ class CalendarImportService {
   ) async {
     _checkNotBlocked();
     final selected = calendars.toList(growable: false);
-    final categoriesByCalendar = await _ensureImportedCategories(selected);
     final nativeCalendars = selected
         .where((calendar) => calendar.provider != CalendarImportProvider.google)
         .toList(growable: false);
     final googleCalendars = selected
         .where((calendar) => calendar.provider == CalendarImportProvider.google)
         .toList(growable: false);
+    final failures = <(ImportableCalendar, Object, StackTrace)>[];
+    void failed(ImportableCalendar calendar, Object error) =>
+        failures.add((calendar, error, StackTrace.current));
+    // One unreadable calendar does not hold back the others.
+    Future<List<ExternalCalendarEvent>> read(
+      List<ImportableCalendar> calendars,
+      Future<List<ExternalCalendarEvent>> Function() load,
+    ) async {
+      try {
+        return await load();
+      } on Object catch (error, stackTrace) {
+        failures.addAll([
+          for (final calendar in calendars) (calendar, error, stackTrace),
+        ]);
+        return const [];
+      }
+    }
+
     final events = <ExternalCalendarEvent>[
-      ...await _nativeSource.loadEvents(nativeCalendars),
-      ...await _googleSource.loadEvents(googleCalendars),
+      ...await read(
+        nativeCalendars,
+        () => _nativeSource.loadEvents(nativeCalendars),
+      ),
+      ...await read(
+        googleCalendars,
+        () => _googleSource.loadEvents(googleCalendars, onFailed: failed),
+      ),
     ];
     _checkNotBlocked();
+    if (failures.isNotEmpty && failures.length == selected.length) {
+      final (_, error, stackTrace) = failures.first;
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    final failedKeys = {
+      for (final (calendar, _, _) in failures) calendar.selectionKey,
+    };
+    final categoriesByCalendar = await _ensureImportedCategories([
+      for (final calendar in selected)
+        if (!failedKeys.contains(calendar.selectionKey)) calendar,
+    ]);
 
     var skipped = 0;
     final now = DateTime.now();
@@ -99,7 +134,8 @@ class CalendarImportService {
     for (final external in events) {
       try {
         final id = externalEventId(external);
-        if (await _eventRepository.findById(id) != null) {
+        if (await _eventRepository.findById(id) != null ||
+            await _importedUnderPreviousId(external)) {
           skipped += 1;
           continue;
         }
@@ -133,12 +169,15 @@ class CalendarImportService {
                   minute: settings.allDayReminderMinute,
                 )
               : external.reminderMinutesBeforeList,
-          recurrence: importedRecurrence(
-            external.recurrenceRule,
-            startAt: external.startAt,
-            allDay: external.allDay,
-            timeZone: external.timeZone,
-          ).copyWith(excludedDates: external.excludedDates),
+          recurrence: keepingSourceOccurrences(
+            importedRecurrence(
+              external.recurrenceRule,
+              startAt: external.startAt,
+              allDay: external.allDay,
+              timeZone: external.timeZone,
+            ).copyWith(excludedDates: external.excludedDates),
+            external,
+          ),
           createdAt: now,
           updatedAt: now,
           deviceId: deviceId,
@@ -179,6 +218,9 @@ class CalendarImportService {
                 event.recurrence.rawRule != null,
           )
           .length,
+      failedCalendars: [
+        for (final (calendar, _, _) in failures) calendar.title,
+      ],
     );
   }
 
@@ -242,12 +284,30 @@ class CalendarImportService {
     String calendarId,
   ) => '${provider.name}:$calendarId';
 
-  static String externalEventId(ExternalCalendarEvent event) {
+  /// Whether an earlier version imported [event], also when it was deleted since.
+  Future<bool> _importedUnderPreviousId(ExternalCalendarEvent event) async {
+    final sourceId = event.previousSourceId;
+    if (sourceId == null) return false;
+    final id = externalEventId(event, sourceId: sourceId);
+    final stored = await _eventRepository.findById(id);
+    // A series under that id is the one the occurrence was moved out of.
+    if (stored != null) return !stored.recurrence.isRepeating;
+    return switch (_eventRepository) {
+      final EventSyncMaintenance maintenance =>
+        (await maintenance.deletionRecords()).any((record) => record.id == id),
+      _ => false,
+    };
+  }
+
+  static String externalEventId(
+    ExternalCalendarEvent event, {
+    String? sourceId,
+  }) {
     final value = [
       'daily-calendar-import-v1',
       event.provider.name,
       event.calendarId,
-      event.sourceId,
+      sourceId ?? event.sourceId,
     ].join('\u001f');
     final hex = sha256.convert(utf8.encode(value)).toString().substring(0, 32);
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'

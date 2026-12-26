@@ -6,37 +6,40 @@ import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Suwon keeps search off while published times remain unresolved', () {
-    final raw =
-        jsonDecode(
-              File(
-                'assets/timetable/suwon-unknown-2026-2.json',
-              ).readAsStringSync(),
-            )
-            as Map<String, dynamic>;
-    final courses = UniversityDataset.fromJson(raw).courses;
-    expect(courses.map((c) => c.sourceId).toSet(), hasLength(2334));
-    final status = <String, int>{};
-    for (final c in courses) {
-      status[c.scheduleStatus!] = (status[c.scheduleStatus!] ?? 0) + 1;
-      // A course without a published time is never hidden as a held one.
-      if (c.scheduleStatus == 'unscheduled') {
-        expect(c.sourceSchedule.trim(), isEmpty, reason: c.sourceId);
-        expect(c.meetings, isEmpty, reason: c.sourceId);
+  test(
+    'Suwon search stays on while unresolved times show only as source text',
+    () {
+      final raw =
+          jsonDecode(
+                File(
+                  'assets/timetable/suwon-unknown-2026-2.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final courses = UniversityDataset.fromJson(raw).courses;
+      expect(courses.map((c) => c.sourceId).toSet(), hasLength(2334));
+      final status = <String, int>{};
+      for (final c in courses) {
+        status[c.scheduleStatus!] = (status[c.scheduleStatus!] ?? 0) + 1;
+        // A course without a published time is never hidden as a held one.
+        if (c.scheduleStatus == 'unscheduled') {
+          expect(c.sourceSchedule.trim(), isEmpty, reason: c.sourceId);
+          expect(c.meetings, isEmpty, reason: c.sourceId);
+        }
       }
-    }
-    expect(status, {
-      'scheduled': 1873,
-      'unscheduled': 458,
-      // 자정을 넘는 15교시.
-      'unrecognized': 3,
-    });
-    expect(
-      UniversitySupportPolicy.timetableAvailable('suwon'),
-      isTrue,
-      reason: 'unrecognized rows stay searchable as source text only',
-    );
-  });
+      expect(status, {
+        'scheduled': 1873,
+        'unscheduled': 458,
+        // 자정을 넘는 15교시.
+        'unrecognized': 3,
+      });
+      expect(
+        UniversitySupportPolicy.timetableAvailable('suwon'),
+        isTrue,
+        reason: 'unrecognized rows stay searchable as source text only',
+      );
+    },
+  );
 
   // 1교시 09:30, 교시 50분+쉬는 시간 10분을 합친 60분 슬롯. 야간 교시(45분 수업)는
   // 2026-11-23 사용자 결정에 따라 쉬는 시간 15분을 더한 60분 슬롯으로 8교시 다음부터
