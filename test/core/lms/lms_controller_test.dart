@@ -22,11 +22,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Fails to write once the record is unpaused (the write a successful re-login makes).
 class _UnpauseFailingCredentials extends LmsCredentialsStore {
   @override
-  Future<void> save(String owner, String school, LmsLocalCredentials value) {
+  Future<void> save(
+    String owner,
+    String school,
+    LmsLocalCredentials value, {
+    bool clearUnreadable = false,
+  }) {
     if (!value.paused && value.username == 'test-user') {
       throw StateError('fixture Keychain write failure');
     }
-    return super.save(owner, school, value);
+    return super.save(owner, school, value, clearUnreadable: clearUnreadable);
   }
 }
 
