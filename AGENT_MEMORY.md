@@ -23,6 +23,11 @@
 - `list_events`는 `tzOffsetMinutes` 대신 시간대 이름 `timeZone`을 필수로 받는다. 시각 일정의 반복은 앱처럼 현지 시각을 지킨다(`duet-mcp/src/timezone.ts`).
 - 배포한 뒤 커넥터가 옛 도구 정의를 쓰면 시간대가 필요하다는 안내가 한 번 나올 수 있다. 실제 Claude·Duet 예약 작업에서 확인이 남았다.
 
+## #1329 Claude 연동 서버 CI — 2026-12-25
+
+- `platform-builds.yml`의 `duet-mcp-test`가 모든 PR에서 서버의 타입 검사·테스트·빌드를 돌린다(비밀값·배포 없음).
+- 앱이 쓰는 일정 파일 필드를 바꾸면 `test/fixtures/mcp_event_files.json`도 고친다. Dart와 서버 테스트가 이 파일을 함께 읽는다.
+
 ## #1294 Claude용 원격 MCP 서버 — 2026-12-22
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
