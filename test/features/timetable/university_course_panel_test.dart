@@ -362,6 +362,12 @@ void main() {
       );
       // No separate source dropdown: the label is a choice in the same list.
       expect(find.text('원자료 분류'), findsNothing);
+      // A label without a college waits in the shared bundle (#1395).
+      expect(find.byKey(const ValueKey('course-source-1학년 1분반')), findsNothing);
+      await _tapVisible(
+        tester,
+        find.byKey(const ValueKey('course-other-departments')),
+      );
       await _tapVisible(
         tester,
         find.byKey(const ValueKey('course-source-1학년 1분반')),
@@ -671,6 +677,10 @@ void main() {
       );
       expect(find.text('학과 선택'), findsOneWidget);
       expect(find.text('단과대 주관'), findsNothing);
+      await _tapVisible(
+        tester,
+        find.byKey(const ValueKey('course-other-departments')),
+      );
       expect(
         find.byKey(const ValueKey('course-department-\u0000독립 학과')),
         findsOneWidget,
@@ -807,6 +817,7 @@ void main() {
           UniversityCoursePanel(
             store: store,
             university: 'dku',
+            universityName: '단국대학교',
             initialCampus: 'cheonan',
             loadCatalog: () async => [..._catalog(), dankook],
             onAdd: (_, _) async {
@@ -1054,14 +1065,12 @@ void main() {
     'inline expanded result requires mode and keeps readable details after adding',
     (tester) async {
       final store = await _store();
-      final previews = <UniversityCourse?>[];
       final receivedModes = <LectureMode>[];
       await tester.pumpWidget(
         _app(
           UniversityCoursePanel(
             store: store,
             loadCatalog: () async => _catalog(),
-            onPreviewChanged: previews.add,
             onAdd: (course, mode) async {
               receivedModes.add(mode);
               await store.save(course.toTimetable(id: 'saved', mode: mode));
@@ -1073,7 +1082,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('alpha')));
       await tester.pumpAndSettle();
-      expect(previews.single?.sourceId, 'alpha');
       expect(store.classes, isEmpty);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byKey(const ValueKey('course-add-dialog')), findsNothing);
@@ -1101,7 +1109,6 @@ void main() {
       await _tapVisible(tester, find.byKey(const ValueKey('course-add-alpha')));
       expect(receivedModes, [LectureMode.liveOnline]);
       expect(store.classes.single.defaultMode, LectureMode.liveOnline);
-      expect(previews.last, isNull);
       expect(
         find.byKey(const ValueKey('course-details-alpha')),
         findsOneWidget,
@@ -1128,13 +1135,11 @@ void main() {
     (tester) async {
       final store = await _store();
       var attempts = 0;
-      final previews = <UniversityCourse?>[];
       await tester.pumpWidget(
         _app(
           UniversityCoursePanel(
             store: store,
             loadCatalog: () async => _catalog(),
-            onPreviewChanged: previews.add,
             onAdd: (course, mode) async {
               attempts++;
               if (attempts == 1) return false;
@@ -1156,12 +1161,10 @@ void main() {
       await _tapVisible(tester, find.byKey(const ValueKey('course-add-alpha')));
       expect(find.text('강의를 추가하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
       expect(store.classes, isEmpty);
-      expect(previews.length, 1);
       expect(find.text('대면 강의'), findsOneWidget);
       await _tapVisible(tester, find.byKey(const ValueKey('course-add-alpha')));
       expect(attempts, 2);
       expect(store.classes.single.sourceId, 'alpha');
-      expect(previews.last, isNull);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1170,13 +1173,11 @@ void main() {
     'same-row collapse and filtering clear selection without saving',
     (tester) async {
       final store = await _store();
-      final previews = <UniversityCourse?>[];
       await tester.pumpWidget(
         _app(
           UniversityCoursePanel(
             store: store,
             loadCatalog: () async => _catalog(),
-            onPreviewChanged: previews.add,
             onAdd: (_, _) async => false,
           ),
         ),
@@ -1189,7 +1190,6 @@ void main() {
       expect(store.classes, isEmpty);
       await tester.enterText(find.byKey(const ValueKey('course-search')), '자료');
       await tester.pumpAndSettle();
-      expect(previews.last, isNull);
       expect(find.byKey(const ValueKey('alpha')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('boundary')));
       await tester.pumpAndSettle();
@@ -1204,19 +1204,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('천안캠퍼스').last);
       await tester.pumpAndSettle();
-      expect(previews.last, isNull);
       await tester.enterText(find.byKey(const ValueKey('course-search')), '');
       await tester.pumpAndSettle();
       await _tapVisible(tester, find.byKey(const ValueKey('cheonan')));
-      expect(previews.last?.sourceId, 'cheonan');
+      expect(
+        find.byKey(const ValueKey('course-details-cheonan')),
+        findsOneWidget,
+      );
       await _tapVisible(tester, find.byKey(const ValueKey('cheonan')));
       await store.selectTerm(2026, '1');
       await tester.pumpAndSettle();
-      expect(previews.last, isNull);
-      expect(
-        find.text('이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.'),
-        findsOneWidget,
-      );
+      expect(find.text('이 학기의 학교 자료가 없어요. 수업은 직접 추가할 수 있어요.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1780,6 +1778,8 @@ class _CountingDataset implements UniversityDataset {
   String? get campusName => null;
   @override
   String get publishedDate => '2026-10-16';
+  @override
+  String? get collectedDate => null;
   @override
   List<String> get notices => const [];
   @override

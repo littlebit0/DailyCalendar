@@ -26,6 +26,9 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
+
 NOTICE = 'https://www.dju.ac.kr/dju/na/ntt/selectNttInfo.do?nttSn=553207&bbsId=1861&mi=1165'
 PERIOD = {'startDate': '2026-09-01', 'endDate': '2026-12-21'}
 PERIOD_EVIDENCE = (
@@ -176,7 +179,7 @@ def build(src, root):
         'courses': courses,
     }
     out = Path(root) / 'assets/timetable/dju-main-2026-2.json'
-    out.write_text(json.dumps(dataset, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    write_asset(out, dataset)
     spec = [
         {'label': d, 'campus': '*', 'college': college, 'url': NOTICE,
          'file': f'work/issue-598-dju-timetable/src/{f}',

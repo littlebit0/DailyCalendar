@@ -52,6 +52,10 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hwp_text  # noqa: E402
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 LIST_URL = 'https://www.konyang.ac.kr/prog/sueopgyehoek/kor/sub06_01_04_02/list.do'
 MEDICAL_URL = 'https://www.konyang.ac.kr/kor/sub03_01_01.do'
@@ -496,8 +500,7 @@ def main(work):
             'courses': courses,
         }
         out = os.path.join(root, 'assets', 'timetable', 'konyang-%s-2026-2.json' % campus)
-        with open(out, 'w', encoding='utf-8') as f:
-            f.write(json.dumps(data, ensure_ascii=False, separators=(',', ':')))  # compact, no trailing newline (minify_assets.py --check)
+        write_asset(out, data)
         summary[campus] = (len(courses), counts)
     print(json.dumps({'rows': len(rows), 'excluded': len(excluded), 'emptyFiles': len(empty_files), 'datasets': summary,
                       'unrecognizedReasons': reasons}, ensure_ascii=False, indent=1))
