@@ -358,5 +358,65 @@ void main() {
         );
       },
     );
+
+    // delete() stores only deletedAt, so updatedAt stays at the last edit.
+    // Nothing but deletedAt tells that the deletion came after another
+    // device's edit (#1528).
+    for (final compacted in [false, true]) {
+      group('a deletion${compacted ? ' kept as a compact record' : ''}', () {
+        late DateTime deletedAfter;
+        late DateTime deletedAt;
+
+        /// Merges the same event as edited on another device at [changed].
+        Future<CalendarEvent?> mergeRemoteEdit(DateTime changed) async {
+          await repository.mergeSyncRecords(
+            [event(changed: changed).copyWith(title: 'Edited elsewhere')],
+            [],
+            resolve: (local, remote) =>
+                local != null && compareEventVersions(local, remote) >= 0
+                ? local
+                : remote,
+          );
+          return repository.findById('e');
+        }
+
+        setUp(() async {
+          deletedAfter = DateTime.now().toUtc();
+          await repository.save(
+            event(changed: deletedAfter.subtract(const Duration(days: 3))),
+          );
+          await repository.delete('e');
+          deletedAt = (await repository.findById('e'))!.deletedAt!.toUtc();
+          expect(deletedAt.isBefore(deletedAfter), isFalse);
+          if (compacted) {
+            await repository.compactDeletedEvents(DateTime(2100));
+            expect(await repository.findById('e'), isNull);
+          }
+        });
+
+        test('survives an edit made before it', () async {
+          final merged = await mergeRemoteEdit(
+            deletedAt.subtract(const Duration(days: 1)),
+          );
+          if (compacted) {
+            expect(merged, isNull);
+            expect(
+              (await repository.deletionRecords()).single.deletedAt,
+              deletedAt,
+            );
+          } else {
+            expect(merged!.deletedAt!.toUtc(), deletedAt);
+          }
+        });
+
+        test('gives way to an edit made after it', () async {
+          final merged = await mergeRemoteEdit(
+            deletedAt.add(const Duration(days: 1)),
+          );
+          expect(merged!.isDeleted, isFalse);
+          expect(merged.title, 'Edited elsewhere');
+        });
+      });
+    }
   });
 }
