@@ -72,6 +72,17 @@ class LmsController extends ChangeNotifier {
   final LmsCredentialsStore _credentials;
   final List<Duration> _automaticLoginRetryDelays;
   final _automaticAttempts = <String>{};
+
+  /// Account/school keys whose automatic login ended without an answer from
+  /// the school once already, with the password sent and not sent. Each may be
+  /// repeated by one later refresh.
+  final _unansweredSubmissions = <String>{};
+  final _unansweredEntries = <String>{};
+  void _forgetUnanswered(String? key) {
+    _unansweredSubmissions.remove(key);
+    _unansweredEntries.remove(key);
+  }
+
   bool automaticLoginPaused = false;
   LmsLoginFailure? lastLoginFailure;
   String? _credentialKey;
@@ -309,6 +320,7 @@ class LmsController extends ChangeNotifier {
     _localLoginLoading = false;
     _localLoginReadFailed = false;
     _automaticAttempts.remove(_desiredKey);
+    _forgetUnanswered(_desiredKey);
     automaticLoginPaused = false;
     _notify();
     _configuringAutomaticLogin = true;
@@ -415,7 +427,9 @@ class LmsController extends ChangeNotifier {
   };
 
   /// Submits the saved login, then repeats it after each delay in
-  /// [_automaticLoginRetryDelays] only while the failure is transient.
+  /// [_automaticLoginRetryDelays] only while the failure is transient and the
+  /// password has not been sent: a slow school, or a rejection the app did not
+  /// recognize, must not get the same password again right away.
   Future<bool> _loginAutomaticallyWithRetries(
     LmsWebSession current,
     LmsLocalCredentials submitted,
@@ -439,6 +453,7 @@ class LmsController extends ChangeNotifier {
               ? LmsLoginFailure.authenticationUnconfirmed
               : LmsLoginFailure.fromError(failedWith));
       if (attempt >= _automaticLoginRetryDelays.length ||
+          current.automaticLoginSubmitted ||
           !_transientLoginFailures.contains(failure) ||
           !valid()) {
         if (failedWith != null) throw failedWith;
@@ -450,6 +465,23 @@ class LmsController extends ChangeNotifier {
         return false;
       }
     }
+  }
+
+  /// Whether an automatic login that ended with [failure] leaves the saved
+  /// login unpaused. The first transient failure also lets one later refresh
+  /// try again; a password sent twice without an answer pauses.
+  bool _keepsAutomaticLogin(
+    LmsWebSession current,
+    String key,
+    LmsLoginFailure failure,
+  ) {
+    if (!_transientLoginFailures.contains(failure)) return false;
+    final submitted = current.automaticLoginSubmitted;
+    if ((submitted ? _unansweredSubmissions : _unansweredEntries).add(key)) {
+      _automaticAttempts.remove(key);
+      return true;
+    }
+    return !submitted;
   }
 
   Future<bool> _tryAutomaticLogin(
@@ -512,6 +544,20 @@ class LmsController extends ChangeNotifier {
     _restoring = true;
     lastLoginFailure = null;
     _notify();
+    Future<void> pause() async {
+      if (replaced()) return;
+      await _credentials.save(
+        current.ownerId,
+        current.schoolId,
+        LmsLocalCredentials(
+          credentials!.username,
+          credentials.password,
+          paused: true,
+        ),
+      );
+      if (valid()) automaticLoginPaused = true;
+    }
+
     final bool success;
     try {
       success = await _loginAutomaticallyWithRetries(current, submitted, valid);
@@ -537,6 +583,13 @@ class LmsController extends ChangeNotifier {
         );
       }
       _reportedAutomaticError = error;
+      // A login saved meanwhile starts with its own count.
+      if (valid() &&
+          !replaced() &&
+          _transientLoginFailures.contains(failure) &&
+          !_keepsAutomaticLogin(current, key, failure)) {
+        await pause();
+      }
       rethrow;
     }
     if (!valid()) {
@@ -557,21 +610,15 @@ class LmsController extends ChangeNotifier {
         cause: lastLoginFailure,
       );
       if (replaced()) return false;
-      await _credentials.save(
-        current.ownerId,
-        current.schoolId,
-        LmsLocalCredentials(
-          credentials.username,
-          credentials.password,
-          paused: true,
-        ),
-      );
-      if (!valid()) return false;
-      automaticLoginPaused = true;
+      if (!_keepsAutomaticLogin(current, key, lastLoginFailure!)) {
+        await pause();
+        if (!valid()) return false;
+      }
       sync.markRestoreFailed(authenticationRequired: true);
       return false;
     }
     lastLoginFailure = null;
+    _forgetUnanswered(key);
     _stored = current.isAuthenticated;
     _restoredPrincipal = current.principalId;
     _reportAutomatic(AnalyticsLmsStage.session, AnalyticsLmsResult.succeeded);
