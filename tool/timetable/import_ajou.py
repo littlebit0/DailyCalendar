@@ -32,7 +32,7 @@ def meetings(text):
     cursor = 0
     for match in re.finditer(r'([월화수목금토일])(\d{2}:\d{2}~\d{2}:\d{2}|[A-H]|\d{1,2}(?:\.5)?)\s*(?:\(([^()]*)\))?', text):
         if text[cursor:match.start()].strip():
-            return [], 'unparsed'
+            return [], 'unrecognized'
         cursor = match.end()
         period = match[2].strip()
         clock = False
@@ -48,12 +48,12 @@ def meetings(text):
             end = int(times[3]) * 60 + int(times[4])
             clock = True
         else:
-            return [], 'unparsed'
+            return [], 'unrecognized'
         if not (0 <= start < end <= 1440):
             raise ValueError('Invalid Ajou meeting interval')
         result.append({'weekday': '월화수목금토일'.index(match[1]) + 1, 'startMinute': start, 'endMinute': end, 'classroom': match[3] or '', 'clock': clock})
     if cursor != len(text.rstrip()) or not result:
-        return [], 'unparsed'
+        return [], 'unrecognized'
     # Merge same-room periods of one day when the gap is under 60 minutes; clock-time ranges stay as published.
     merged = []
     for row in sorted(result, key=lambda r: (r['weekday'], r['startMinute'], r['classroom'])):
