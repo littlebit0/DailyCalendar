@@ -49,7 +49,7 @@ RECORD = re.compile('|'.join((
     r'(?:그대로 )?보존(?:합|했|하|되|됩|한 |;)', r'보수적', r'보류(?:합|했|하|한|로|기록|사유| 사유)', r'일정 보류', r'일정 미생성', r'수업 운영 미확인', r'운영 검토:',
     r'시간 미정(?:으로|을| 강좌|:|\()', r'시각으로 확정', r'기준 확정', r'(?:교시|시각|시간)(?:로|으로) (?:확정|정규|이어|읽|예약|계산)', r'공식 시각 확정', r'대면 시각 확정',
     r'재조회', r'별도 원문 큐', r'별도 큐', r'원문 (?:교시|괄호|날짜|주차|시각|시간표|강의실|분반|표 제목|수업시간|토|실습|일반운영|비지정|열|행|폐강|전체|캠퍼스|과목|교수|교과|예약|대면|수업번호|코드|혼합|운영|내|계획|특정|공시|분위|요일|비대면|literal|HH|clock|상|자체|병기|표기|인쇄|제목|실시간|최종|두|편성|은|에 [^필]|과 )',
-    r'원문(?:에 (?:요일|명시|남은|알려진|대면|적힌|없)|은 |이 (?:대면|실시간|아)|분|날짜|대면)', r'빈값|빈 값|빈칸으로', r'겨울방학 전날|동계방학 전날', r'학기 ?경계', r'unknown|native|metadata|physical|unresolved|unconfirmed|unverified|clock|current |Unconfirmed|Requires|Missing',
+    r'원문(?:에 (?:요일|명시|남은|알려진|대면|적힌|없)|은 |이 (?:대면|실시간|아)|분|날짜|대면)', r'빈값|빈 값|빈칸으로', r'겨울방학 전날|동계방학 전날', r'학기 ?경계', r'unknown|native|metadata|physical|unresolved|unconfirmed|unverified|clock|current (?:room|header|rule|in-person header|Tuesday/Thursday)|Unconfirmed|Requires|Missing',
     r'실제 ?출석', r'등교·집중이수', r'재확인:|재검토:', r'(?:공개|공식) (?:조회|방문자|요일|원문|교시표|종합강의시간표|수강편람|시간표|강의일람표|수업시간표|강의시간표)', r'교시 시각', r'강의실 코드와',
     r'시간표에 추가할 수 없', r'(?:휴일|시험|기간|주차|날짜|구간|예외|강의|일정|반복|\)|#|\d|[은는])[을를은는]? ?(?:\S+ )?제외(?:합니다|했습니다|하며|하고|;|한 범위|했으며)', r'기준에 따라 학교', r'학교 자료에 요일과', r'확정했습니다|확정합니다', r'빼(?:고|요)|뺐습니다|뺍니다',
     r'(?:캠퍼스|강의실|코드|학점|분반|방식|장소|시각|날짜|이수구분|구분|단위)[^.;]{0,30}(?:미공개|미게시|미확인|미지정|빈)', r'(?:미공개|미게시)(?:로|이며|입니다|이면|\.)', r'별도 (?:확인|기록|검토|검증)', r'최신 (?:폐강|변경|전체)', r'누적 ?폐강',
@@ -68,7 +68,7 @@ STRONG = re.compile(
 
 # 학교가 쓴 영어 문장에도 나오는 말. 변환 기록에만 나오는 말인지 볼 때는 빼고 본다.
 SCHOOL_ENGLISH = re.compile(
-    r'\b(?:be|is|are|was|were) held\b|alternative|\bnative (?:language|speaker|English)|\bcurrent (?:research|trends)'
+    r'\b(?:be|is|are|was|were) held\b|alternative|\bnative (?:language|speaker|English)'
     r'|\bphysical(?:ly present| Electronics| entity)|\bsemantic segmentation|\b(?:needs and progress|instructor needs|individual needs)\b|\bMissing \d/\d'
     r'|\bare unknown -', re.I)
 

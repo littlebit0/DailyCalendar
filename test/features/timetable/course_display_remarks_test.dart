@@ -104,6 +104,9 @@ void main() {
       ('gachon-global', 'gachon/20/2026/2/15292/005'): '노트북 지참',
       ('sogang-unknown', 'sogang/unknown/2026/2/PHIG085-01'):
           '전자기기 사용과 청강이 금지되어 있습니다.',
+      // English prose with a word that the conversion notes use too.
+      ('skku-humanities', 'skku-2026-2-GEDG038-01'):
+          'The main focus will be current world news',
     };
     for (final MapEntry(key: (file, id), value: notice) in notices.entries) {
       final dataset = UniversityDataset.fromJson(
