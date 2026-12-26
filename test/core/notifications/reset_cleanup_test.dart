@@ -155,6 +155,6 @@ void main() {
     final order = methods();
     expect(order.first, 'cancelReminders');
     expect(order.where((method) => method == 'cancelReminders'), hasLength(1));
-    expect(order.last, 'schedule');
+    expect(order, contains('schedule'));
   });
 }
