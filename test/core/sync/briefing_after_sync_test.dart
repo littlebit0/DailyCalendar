@@ -142,6 +142,7 @@ void main() {
     'schemaVersion': 2,
     'type': 'event',
     'sourceDeviceId': 'other',
+    'compacted': true,
     'deletion': {'id': id, 'deletedAt': '2026-06-01T00:00:00.000Z'},
   });
 

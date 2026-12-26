@@ -254,6 +254,10 @@
   full `flutter test` (see PR). Not verified on devices; test apps not updated
   (deferred).
 
+## #1431 받은 일정으로 브리핑 갱신 — 2026-12-26
+
+- 동기화가 끝날 때 `_updateBriefing()`이 `_briefingOutdated`를 보고 한 번만 브리핑을 다시 예약합니다. 저장된 일정을 바꾸는 새 동기화 경로는 이 값을 켜야 합니다. 실패해도 동기화는 성공이고, 이 표시는 메모리에만 있습니다.
+
 ## #91 Automatic error reports — 2026-11-05
 
 - Client: `lib/core/support/error_report_service.dart` (on by default, Settings >
