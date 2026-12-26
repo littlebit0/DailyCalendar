@@ -16,6 +16,7 @@ import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import 'analytics_consent_page.dart';
 import '../feature_announcements.dart';
+import '../../settings/application/account_removal_service.dart';
 import '../../settings/presentation/settings_page.dart';
 
 enum _WelcomeAction { apple, local, googleDrive, permissions, siri }
@@ -44,6 +45,22 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   bool get _busy => _busyAction != null;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showDeletedNotice());
+  }
+
+  void _showDeletedNotice() {
+    if (!mounted) return;
+    final notice = ref.read(accountDeletedNoticeProvider);
+    if (notice == null) return;
+    ref.read(accountDeletedNoticeProvider.notifier).state = null;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.tr(notice))));
+  }
+
   bool get _supportsAppleExperiences {
     return defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS;
@@ -69,6 +86,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   @override
   Widget build(BuildContext context) {
+    // A resumed withdrawal ends while this page is already open (#1427).
+    ref.listen(accountDeletedNoticeProvider, (_, _) => _showDeletedNotice());
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final showAppleSignIn = appleSignInService.isSupportedPlatform;
     final canCancelGoogleConnection =

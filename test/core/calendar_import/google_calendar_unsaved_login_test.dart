@@ -92,7 +92,12 @@ void main() {
         final token = request.headers['Authorization'];
         calendarTokens.add(token);
         // The linked Drive login has no calendar permission.
-        if (token != 'Bearer token-B') return http.Response('{}', 403);
+        if (token != 'Bearer token-B') {
+          return http.Response(
+            '{"error":{"errors":[{"reason":"insufficientPermissions"}]}}',
+            403,
+          );
+        }
         if (request.url.path.endsWith('/calendarList')) {
           return json({
             'items': [

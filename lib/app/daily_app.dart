@@ -242,15 +242,18 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
         );
         if (cleared) await removal.settle().catchError((_) {});
         if (cleared || !mounted) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              context.tr(
-                '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+        // It takes the place of "finished" on the start screen (#1427).
+        ScaffoldMessenger.maybeOf(context)
+          ?..removeCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+                ),
               ),
             ),
-          ),
-        );
+          );
       }),
     );
   }
@@ -1943,19 +1946,18 @@ class _AppHomeState extends ConsumerState<_AppHome>
     AppSettings settings,
   ) async {
     if (!change.eventReminders) return;
-    try {
-      if (change.language && settings.morningBriefingEnabled) {
-        await _applyBriefingSettings(settings);
-      }
+    // The new values stay when a step fails; the next start rebuilds the
+    // schedule again.
+    if (change.language && settings.morningBriefingEnabled) {
+      await _attempt(() => _applyBriefingSettings(settings));
+    }
+    await _attempt(() async {
       // The settings can arrive in the middle of a Drive restore, before its
       // events are merged. Reconcile from the merged events, not a snapshot.
       await ref.read(googleDriveSyncServiceProvider).whenIdle();
       if (!mounted) return;
       await _reconcileAllEventSchedules();
-    } catch (error, stackTrace) {
-      // The new values stay; the next start rebuilds the schedule again.
-      debugPrint('Notification settings follow-up failed: $error\n$stackTrace');
-    }
+    });
   }
 
   Future<void> _applyBriefingSettings(AppSettings settings) {
@@ -1968,27 +1970,28 @@ class _AppHomeState extends ConsumerState<_AppHome>
         : notificationService.cancelMorningBriefing();
   }
 
-  /// Every step runs even when an earlier one fails: a refused permission or a
-  /// failed briefing must not leave the events without reminders.
-  Future<void> _startLocalNotificationServices() async {
-    Future<void> attempt(Future<void> Function() step) async {
-      if (!mounted) return;
-      try {
-        await step();
-      } on Object catch (error, stackTrace) {
-        debugPrint('Local notification startup failed: $error\n$stackTrace');
-      }
+  /// Runs one step of rebuilding the notifications. The next one runs even when
+  /// this fails: a refused permission or a failed briefing must not leave the
+  /// events without reminders.
+  Future<void> _attempt(Future<void> Function() step) async {
+    if (!mounted) return;
+    try {
+      await step();
+    } on Object catch (error, stackTrace) {
+      debugPrint('Local notification update failed: $error\n$stackTrace');
     }
+  }
 
-    await attempt(() => ref.read(notificationServiceProvider).initialize());
-    await attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
-    await attempt(() async {
+  Future<void> _startLocalNotificationServices() async {
+    await _attempt(() => ref.read(notificationServiceProvider).initialize());
+    await _attempt(() => ref.read(alarmServiceProvider).requestAuthorization());
+    await _attempt(() async {
       final settings = ref.read(appSettingsProvider);
       if (settings.morningBriefingEnabled) {
         await _applyBriefingSettings(settings);
       }
     });
-    await attempt(_reconcileAllEventSchedules);
+    await _attempt(_reconcileAllEventSchedules);
     if (mounted) {
       await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
     }

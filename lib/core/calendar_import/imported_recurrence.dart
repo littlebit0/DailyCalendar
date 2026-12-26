@@ -1,8 +1,14 @@
+import 'dart:math';
+
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../features/events/data/recurrence_expander.dart';
+import '../../features/events/domain/calendar_event.dart';
+import '../../features/events/domain/event_category.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import '../calendar/calendar_event_movement.dart';
+import 'calendar_import_models.dart';
 import 'calendar_import_service.dart';
 
 /// Every zone name, the older ones calendars still use (`Asia/Calcutta`,
@@ -100,6 +106,87 @@ RecurrenceRule importedRecurrence(
         : shiftCalendarDateByDays(rule.until!, shift),
   );
 }
+
+/// [stored] without the occurrences that [external]'s calendar no longer has,
+/// because they were deleted or moved to another time (#1420).
+///
+/// The rule is expanded in the source zone, where its times do not drift over
+/// daylight saving, and each missing one is left out at the same position of
+/// the series Daily stores. When the source ends earlier than the rule, such as
+/// a counted series that lost its first occurrence, it ends at its last one.
+RecurrenceRule keepingSourceOccurrences(
+  RecurrenceRule stored,
+  ExternalCalendarEvent external,
+) {
+  final starts = external.occurrenceStarts;
+  if (starts == null || !stored.isRepeating) return stored;
+  final zone = external.allDay ? null : calendarImportZone(external.timeZone);
+  DateTime dayOf(DateTime at) => DateTime(at.year, at.month, at.day);
+  final present = {for (final at in starts) dayOf(wallClockIn(zone, at))};
+  if (present.isEmpty) return stored;
+  final last = present.reduce((a, b) => a.isAfter(b) ? a : b);
+
+  final wallStart = wallClockIn(zone, external.startAt);
+  final source = sourceRecurrence(
+    external.recurrenceRule,
+    wallStart: wallStart,
+    allDay: external.allDay,
+    zone: zone,
+  );
+  // iOS reads calendars up to the end of 2100.
+  final end = source.until == null && source.count == null
+      ? last
+      : DateTime(2100, 12, 31);
+  List<DateTime> days(DateTime start, RecurrenceRule rule) => [
+    for (final occurrence in RecurrenceExpander().expand(
+      _series(start, rule),
+      start,
+      shiftCalendarDateByDays(end, 3),
+    ))
+      dayOf(occurrence.startAt),
+  ];
+  final sourceDays = days(wallStart, source);
+  final storedDays = days(
+    external.startAt,
+    stored.copyWith(excludedDates: const []),
+  );
+  final length = min(sourceDays.length, storedDays.length);
+
+  final missing = <DateTime>[];
+  var kept = 0;
+  for (var index = 0; index < length; index++) {
+    if (sourceDays[index].isAfter(end)) break;
+    if (present.contains(sourceDays[index])) {
+      kept = index;
+    } else {
+      missing.add(storedDays[index]);
+    }
+  }
+  final lastKept = storedDays[kept];
+  final endsEarlier = missing.isNotEmpty && missing.last.isAfter(lastKept);
+  return stored.copyWith(
+    until: endsEarlier ? lastKept : null,
+    clearCount: endsEarlier,
+    excludedDates: {
+      ...stored.excludedDates,
+      for (final day in missing)
+        if (!day.isAfter(lastKept)) day,
+    }.toList()..sort(),
+  );
+}
+
+CalendarEvent _series(DateTime start, RecurrenceRule rule) => CalendarEvent(
+  id: '',
+  title: '',
+  startAt: start,
+  endAt: start.add(const Duration(minutes: 1)),
+  allDay: false,
+  category: EventCategory.basic,
+  colorValue: EventCategory.basic.colorValue,
+  recurrence: rule,
+  createdAt: start,
+  updatedAt: start,
+);
 
 RecurrenceRule? _moved(
   RecurrenceRule rule,
