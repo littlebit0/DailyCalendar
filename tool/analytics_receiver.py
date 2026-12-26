@@ -322,6 +322,10 @@ def _clean_report_text(value, maximum):
     cleaned = "".join(character for character in value.strip() if character >= " " or character in "\n\t")
     if not cleaned or len(cleaned) > maximum:
         return None
+    # Half an emoji cannot be stored. Refusing it makes the app drop that report
+    # and send the ones waiting behind it (#1473).
+    if any("\ud800" <= character <= "\udfff" for character in cleaned):
+        return None
     return cleaned
 
 
@@ -541,6 +545,16 @@ class Aggregator:
                     connection.close()
             except (sqlite3.Error, OSError):
                 pass
+
+    def expire(self):
+        """Deletes expired day files, counters and dedupe hashes without a new event."""
+        with self.lock:
+            self._make_private(self.directory, directory=True)
+            connection = self._connect()
+            try:
+                self._delete_expired(connection, self._now())
+            finally:
+                connection.close()
 
     def _accept(self, batch):
         with self.lock:
@@ -1462,7 +1476,7 @@ def expire_event_files(directory, now=None, retention_days=None):
 
 def expire_stored_reports():
     """Retention must hold even when no new report arrives."""
-    for store in (ReceiverHandler.bug_reports, ReceiverHandler.error_reports):
+    for store in (ReceiverHandler.aggregator, ReceiverHandler.bug_reports, ReceiverHandler.error_reports):
         try:
             store.expire()
         except (OSError, sqlite3.Error):

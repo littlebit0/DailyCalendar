@@ -22,6 +22,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingCalendarResult: MethodChannel.Result? = null
     private val calendarImportWorker = CalendarImportWorker()
     private val alarmBridge = DailyAlarmBridge(this)
+    private var widgetChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,7 +85,7 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
-        DailyAndroidWidgetBridge.register(
+        widgetChannel = DailyAndroidWidgetBridge.register(
             applicationContext,
             flutterEngine.dartExecutor.binaryMessenger,
         )
@@ -103,7 +104,8 @@ class MainActivity : FlutterFragmentActivity() {
         pendingCalendarResult = null
         calendarImportWorker.close()
         alarmBridge.dispose()
-        DailyAndroidWidgetBridge.unregister()
+        DailyAndroidWidgetBridge.unregister(widgetChannel)
+        widgetChannel = null
         super.onDestroy()
     }
 
@@ -243,8 +245,9 @@ class MainActivity : FlutterFragmentActivity() {
                         method != CalendarContract.Reminders.METHOD_ALARM
                     ) continue
                     val minutes = cursor.getInt(minutesIndex)
-                    if (minutes < 0) continue
-                    reminders.getOrPut(cursor.getLong(eventIndex).toString()) { mutableSetOf() }
+                    val eventId = cursor.getLong(eventIndex).toString()
+                    if (!CalendarImportRows.keepsReminder(minutes, events[eventId]?.get("allDay") == true)) continue
+                    reminders.getOrPut(eventId) { mutableSetOf() }
                         .add(minutes)
                 }
             }

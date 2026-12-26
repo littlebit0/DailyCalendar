@@ -23,11 +23,15 @@ class UniversityCoursePage extends StatelessWidget {
     this.loadCatalog = UniversityCatalog.load,
     this.initialCampus,
     this.university = 'smu',
+    this.universityName,
   });
   final Future<List<UniversityDataset>> Function() loadCatalog;
   final TimetableStore store;
   final String? initialCampus;
   final String university;
+
+  /// School name to show. The [university] code itself is never displayed.
+  final String? universityName;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -39,6 +43,7 @@ class UniversityCoursePage extends StatelessWidget {
         loadCatalog: loadCatalog,
         initialCampus: initialCampus,
         university: university,
+        universityName: universityName,
         onAdd: (course, mode) async {
           if (blockedByRequiredUpdateIn(context)) return false;
           await store.save(
@@ -65,6 +70,7 @@ class UniversityCoursePanel extends StatefulWidget {
     this.onPreviewChanged,
     this.initialCampus,
     this.university = 'smu',
+    this.universityName,
   });
   final TimetableStore store;
   final Future<List<UniversityDataset>> Function() loadCatalog;
@@ -72,6 +78,9 @@ class UniversityCoursePanel extends StatefulWidget {
   final ValueChanged<UniversityCourse?>? onPreviewChanged;
   final String? initialCampus;
   final String university;
+
+  /// School name to show. The [university] code itself is never displayed.
+  final String? universityName;
 
   @override
   State<UniversityCoursePanel> createState() => _UniversityCoursePanelState();
@@ -585,35 +594,12 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            context.tr(switch (widget.university) {
-                              'inje' => '인제대학교',
-                              'hongik' => '홍익대학교',
-                              'wsu' => '우송대학교',
-                              'sunmoon' => '선문대학교',
-                              'dju' => '대전대학교',
-                              'iccu' => '인천가톨릭대학교',
-                              'ewha' => '이화여자대학교',
-                              'eulji' => '을지대학교',
-                              'hansei' => '한세대학교',
-                              'hyupsung' => '협성대학교',
-                              'sungkyul' => '성결대학교',
-                              'sangji' => '상지대학교',
-                              'nambu' => '남부대학교',
-                              'kangnam' => '강남대학교',
-                              'pcu' => '배재대학교',
-                              'dku' => '단국대학교',
-                              'jnu' => '전남대학교',
-                              'smu' => '상명대학교',
-                              'snu' => '서울대학교',
-                              'ajou' => '아주대학교',
-                              'cau' => '중앙대학교',
-                              'sejong' => '세종대학교',
-                              'sku' => '서경대학교',
-                              _ => widget.university,
-                            }),
-                            style: theme.textTheme.labelMedium,
-                          ),
+                          if (widget.universityName case final String name)
+                            Text(
+                              context.tr(name),
+                              key: const ValueKey('course-university'),
+                              style: theme.textTheme.labelMedium,
+                            ),
                           DropdownButton<String>(
                             key: const ValueKey('course-campus'),
                             value: _campus,
