@@ -278,12 +278,6 @@
 ## #1347 회차가 남지 않은 반복 원본은 삭제 — 2026-12-25
 
 - '이후 일정' 이동·편집·삭제는 `recurringSeriesBefore`(`recurring_event_edit.dart`)로 앞쪽에 회차가 남는지 본다. 남지 않으면(첫 회차, 또는 앞쪽이 모두 제외) 원본을 같은 트랜잭션에서 삭제 표시하고, 알림·알람·Drive 삭제는 일정 삭제와 같은 후속 처리 기록으로 재시도한다.
-- 공통 Dart(전 플랫폼). Siri에는 '이후 일정'이 없어 바꾸지 않았다.
-- 전에 저장된 빈 원본은 자동으로 지우지 않는다(사용자 결정). 미확인: 실제 앱의 끌기, 실제 Drive.
-
-## #1347 회차가 남지 않은 반복 원본은 삭제 — 2026-12-25
-
-- '이후 일정' 이동·편집·삭제는 `recurringSeriesBefore`(`recurring_event_edit.dart`)로 앞쪽에 회차가 남는지 본다. 남지 않으면(첫 회차, 또는 앞쪽이 모두 제외) 원본을 같은 트랜잭션에서 삭제 표시하고, 알림·알람·Drive 삭제는 일정 삭제와 같은 후속 처리 기록으로 재시도한다.
 - 다른 기기가 그 삭제를 받기 전에 원본을 고쳤어도, 새 반복 일정이 있으면 원본은 되살아나지 않는다(`_ranEmpty`, `docs/SYNC_MERGE_RULES.md`). Drive 형식은 그대로다.
 - 공통 Dart(전 플랫폼). Siri에는 '이후 일정'이 없어 바꾸지 않았다.
 - 전에 저장된 빈 원본은 자동으로 지우지 않는다(사용자 결정). 미확인: 실제 앱의 끌기, 실제 Drive.
@@ -926,11 +920,6 @@
 - Mac/iOS Release archives/app-store-connect exports and production app/widget4.0.0 identity/team/distribution signatures verified. Files under dist/transporter-upload/4.0.0; no Apple upload/submission. Mac test4.0.0 build/install verified in place; same identity/team/secure entitlements, all academic/timetable/logo hashes and strict signatures preserved, generated duplicate removed. No launch. GitHub v4.0.0 PUBLISHED with six installers and SHA256SUMS; remote names/bytes/digests verified. Source commit9a2791d. User chose LinuxAMD64/APT3.6.0 retained; ARM64 manual4.0.0 offered. Release pipeline38222353676 and automatic APT38224703714 canceled to preserve this choice.
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
-
-## #1501 마지막 회차까지 따로 지우거나 완료하거나 옮기면 빈 반복 원본도 삭제 — 2026-12-25
-
-- '이 일정만' 삭제·완료·이동·수정은 `recurringSeriesWithout`를 써요(#1501). null이면 남은 회차가 없다는 뜻이고, 원본을 삭제해야 해요. '이후 일정'의 `recurringSeriesBefore`와 같은 판단을 써요.
-- 원본이 삭제됐거나 행이 정리된 뒤에도 따로 저장한 회차의 완료는 바꿀 수 있어요. Siri(Swift)도 같은 규칙이고, 예전에 생긴 빈 원본은 정리하지 않았어요.
 
 ## #1501 마지막 회차까지 따로 지우거나 완료하거나 옮기면 빈 반복 원본도 삭제 — 2026-12-25
 
