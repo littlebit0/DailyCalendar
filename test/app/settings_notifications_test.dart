@@ -88,6 +88,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(container.read(appSettingsProvider).use24HourTime, !before);
+    // Only the briefing text has times in it (#1371).
+    expect(app.calls, ['briefing 8:0']);
+    app.calls.clear();
+    final settings = container.read(appSettingsProvider);
+    container.read(appSettingsProvider.notifier).state = settings.copyWith(
+      weekStartsOnMonday: !settings.weekStartsOnMonday,
+    );
+    await tester.pumpAndSettle();
     expect(app.calls, isEmpty);
     await close(tester);
   });
