@@ -165,14 +165,16 @@ object DailyAndroidWidgetStore {
             }
         }
 
-        val monthDays = snapshot.optJSONArray("monthDays") ?: return
-        for (dayIndex in 0 until monthDays.length()) {
-            updateCompletionInEvents(
-                monthDays.optJSONObject(dayIndex)?.optJSONArray("events"),
-                eventId,
-                completed,
-                occurrenceId,
-            )
+        for (month in listOf(snapshot, snapshot.optJSONObject("nextMonth"))) {
+            val monthDays = month?.optJSONArray("monthDays") ?: continue
+            for (dayIndex in 0 until monthDays.length()) {
+                updateCompletionInEvents(
+                    monthDays.optJSONObject(dayIndex)?.optJSONArray("events"),
+                    eventId,
+                    completed,
+                    occurrenceId,
+                )
+            }
         }
     }
 

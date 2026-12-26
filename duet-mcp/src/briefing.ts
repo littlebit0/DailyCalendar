@@ -1,5 +1,5 @@
 // 서버는 Duet을 깨울 수 없다. 메시지는 Duet의 예약 작업이 보내고, 서버는 무엇을 예약할지만 알려준다.
-export const BRIEFING_PLAN = `Daily 알림 예약. 시간대는 사용자 현지(기본 Asia/Seoul). 같은 예약 작업이 이미 있으면 새로 만들지 않는다.
+export const BRIEFING_PLAN = `Daily 알림 예약. 시간대는 사용자 현지(기본 Asia/Seoul)이고, list_events를 부를 때마다 timeZone에 그 이름을 넘긴다. 같은 예약 작업이 이미 있으면 새로 만들지 않는다.
 1. 매일 08:00 — list_events로 오늘 일정과, 지난 7일 중 completed=false인 일정을 알린다. 그날 시각 일정마다 시작 1시간 전 1회 알림을 예약한다.
 2. 매일 22:00 — list_events로 내일 일정을 알린다. 내일 09:00 전에 시작하는 시각 일정은 이때 1시간 전 알림을 예약한다.
 메시지는 사용자 언어로 짧게 보내고 푸시 알림을 켠다. 이 예약 작업에서는 일정을 읽기만 한다.

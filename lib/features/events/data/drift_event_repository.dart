@@ -20,6 +20,7 @@ class DriftEventRepository
         SeriesBaseStore,
         EventSyncMaintenance,
         RemoteEventFileCache,
+        CategoryValueStore,
         CategoryEventStore {
   DriftEventRepository(this._database, {RecurrenceExpander? expander})
     : _expander = expander ?? RecurrenceExpander();
@@ -329,6 +330,16 @@ class DriftEventRepository
     category.id,
     if (matchLegacyLabel) category.label,
   }.where((value) => value.trim().isNotEmpty).toList();
+
+  @override
+  Stream<Set<String>> watchCategoryValues() {
+    final category = _database.eventRecords.category;
+    return (_database.selectOnly(_database.eventRecords, distinct: true)
+          ..addColumns([category])
+          ..where(_database.eventRecords.deletedAt.isNull()))
+        .watch()
+        .map((rows) => {for (final row in rows) ?row.read(category)});
+  }
 
   @override
   Future<List<CalendarEvent>> eventsInCategory(

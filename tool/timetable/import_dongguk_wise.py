@@ -53,6 +53,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
+
 SOURCE_URL = ('https://support.dongguk.ac.kr/unis/index.do?t='
               '654867724D6E564B57577777554374315558647861564273646A524251543039')
 CALENDAR_URL = 'https://wise.dongguk.ac.kr/schedule/detail?schedule_info_seq=22'
@@ -249,7 +252,7 @@ def main(argv):
         'completionClaim': False, 'wholeOperatingVerified': False,
         'courses': courses,
     }
-    Path(out).write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(out, data)
     print(json.dumps({'rows': len(rows), 'courses': len(courses), 'status': statuses, 'held': held,
                       'meetings': sum(len(c['schedules']) for c in courses)}, ensure_ascii=False))
 
