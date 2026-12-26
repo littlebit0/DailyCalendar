@@ -382,8 +382,8 @@ String _text(Element element) =>
     element.text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 Uri? _resolve(Uri base, String href) {
-  final resolved = base.resolve(href);
-  return resolved.scheme == 'https' ? resolved : null;
+  final resolved = resolveLmsLink(base, href);
+  return resolved?.scheme == 'https' ? resolved : null;
 }
 
 String _numericId(Uri url) {

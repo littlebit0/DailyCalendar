@@ -141,11 +141,7 @@ class KonkukAcademicSource implements AcademicSource {
   }
 
   static DateTime _date(int y, int m, int d) {
-    final v = DateTime(y, m, d);
-    if (v.year != y || v.month != m || v.day != d) {
-      throw const FormatException('Invalid Konkuk date');
-    }
-    return v;
+    return academicDate(y, m, d);
   }
 
   static String _clean(String value) =>
