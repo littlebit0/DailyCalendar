@@ -157,11 +157,16 @@ CalendarEvent? settleContestedSplit(
       !_days(current).contains(_day(next))) {
     return null;
   }
-  return series.copyWith(
+  final changedAt = eventChangedAt(series).add(const Duration(microseconds: 1));
+  final settled = series.copyWith(
     recurrence: _endingAs(current.recurrence, right.recurrence),
-    clearDeletedAt: true,
-    updatedAt: eventChangedAt(series).add(const Duration(microseconds: 1)),
-    syncStatus: 'pending',
+    updatedAt: changedAt,
+  );
+  final deleted = !seriesHasOccurrence(settled);
+  return settled.copyWith(
+    deletedAt: deleted ? changedAt : null,
+    clearDeletedAt: !deleted,
+    syncStatus: deleted ? 'pending_delete' : 'pending',
   );
 }
 
