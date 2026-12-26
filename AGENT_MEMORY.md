@@ -1,5 +1,9 @@
 # Daily Agent Memory — current handoff
 
+## 열린 PR 95개 인수인계 — 2026-12-26
+
+- medium·low 이슈 PR의 병합 순서, 사용자 규칙, 남은 결정은 `docs/HANDOFF_2026-12-26_OPEN_PRS.md`에 있다. 현재 상태는 `python3 tool/github/pr_queue.py`로 본다.
+
 ## #1514 탈퇴·로그아웃·연동 해지·Google 연결을 끝까지 처리 — 2026-12-24
 
 - 처리 순서는 `AccountRemovalService`에 있고 화면은 창과 안내만 맡는다. 화면이 닫혀도 끝까지 간다.
