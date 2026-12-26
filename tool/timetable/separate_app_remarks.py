@@ -64,6 +64,17 @@ STRONG = re.compile(
     r'|^교시 시각:|강의일람표 본책 과목번호|실제수업시간을 사용합니다|강의시간 안내에서 .*확인|예약 블록|기존 검증 기준|직접 공표 시각을 일반|기본 시간표를 변경하지|계획 ?반영[.]|예정일 반영[.]|(?:주차|계획|수업)만 반영|시각만 반영한|(?:원문|사실)보존|표시#?\d*분을 구분|\d분을 구분|게시판.*시간표가 없음|주를 대조한|강의실 대조[.]|예정시험만 반영|교육JSON|결합한 예약|시각을 직접 적어 정규|cannot be assumed|미확인 주차 제외|시험 \d회를 반영|주장은 ?하지|no date inferred|ungenerated|not proved|not the published two|exclude that date'
     r'|이어 계산|학생 선택을 존중|이전 8월 편람 값|^2026-1[0-2]-\d\d 확인: 같은|^내부 식별자는')
 
+# 학교가 쓴 영어 문장에도 나오는 말. 변환 기록에만 나오는 말인지 볼 때는 빼고 본다.
+SCHOOL_ENGLISH = re.compile(
+    r'\b(?:be|is|are|was|were) held\b|alternative|\bnative (?:language|speaker|English)|\bcurrent (?:research|trends)'
+    r'|\bphysical(?:ly present| Electronics| entity)|\bsemantic segmentation|\b(?:needs and progress|instructor needs|individual needs)\b|\bMissing \d/\d'
+    r'|\bare unknown -', re.I)
+
+
+def _is_record(piece):
+    piece = SCHOOL_ENGLISH.sub('', piece)
+    return bool(STRONG.search(piece) or RECORD.search(piece) and not KEEP.search(piece))
+
 
 JSON_LIMIT = re.compile(r'\{"[^{}]*\}')
 
@@ -128,7 +139,7 @@ def split(text):
     cut = False  # 바로 앞에서 변환 기록을 뗐으면 남은 구분 기호도 뗀다.
     for i in range(0, len(parts), 2):
         piece, gap = parts[i], parts[i + 1] if i + 1 < len(parts) else ''
-        if piece and (STRONG.search(piece) or RECORD.search(piece) and not KEEP.search(piece)):
+        if piece and _is_record(piece):
             removed.append(piece)
             if kept:
                 kept[-1] = re.sub(r'(?:[ \t]+[/·|])+[ \t]*$', '', kept[-1])
