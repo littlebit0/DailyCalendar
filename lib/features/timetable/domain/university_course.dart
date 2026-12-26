@@ -208,6 +208,12 @@ class UniversityCourse {
       sourceClassification = json['classification'] as String? ?? '',
       sourceClassificationGroup = json['classificationGroup'] as String? ?? '',
       sourceRemarks = json['remarks'] as String? ?? '',
+      _appRemarks = (json['appRemarks'] as Map?)?['remarks'] as String?,
+      _appDepartmentRemarks = switch (json['appRemarks']) {
+        {'departmentRemarks': final Map remarks} =>
+          Map<String, String>.unmodifiable(Map<String, String>.from(remarks)),
+        _ => null,
+      },
       period = json['period'] == null
           ? null
           : TimetablePeriod.fromJson(
@@ -279,6 +285,11 @@ class UniversityCourse {
 
   /// School-level source notes when no department was published.
   final String sourceRemarks;
+
+  /// Remarks without the notes written while converting the source data.
+  /// Present only when [sourceRemarks] or [departmentRemarks] hold such notes.
+  final String? _appRemarks;
+  final Map<String, String>? _appDepartmentRemarks;
   final String sourceSchedule;
   final String sourceClassroom;
   final String? scheduleStatus;
@@ -315,11 +326,20 @@ class UniversityCourse {
       ? (section.isEmpty ? '' : '분반 $section')
       : (section.isEmpty ? code : '$code-$section');
 
-  String get remarks {
-    if (departmentRemarks.isEmpty) return sourceRemarks;
-    final values = departmentRemarks.values.toSet();
+  /// Source remarks as kept in the dataset, including conversion notes.
+  String get remarks => _joinRemarks(sourceRemarks, departmentRemarks);
+
+  /// Remarks the school wrote, for the course details and the class memo.
+  String get displayRemarks => _joinRemarks(
+    _appRemarks ?? sourceRemarks,
+    _appDepartmentRemarks ?? departmentRemarks,
+  );
+
+  static String _joinRemarks(String common, Map<String, String> byDepartment) {
+    if (byDepartment.isEmpty) return common;
+    final values = byDepartment.values.toSet();
     if (values.length == 1) return values.single;
-    return departmentRemarks.entries
+    return byDepartment.entries
         .where((entry) => entry.value.trim().isNotEmpty)
         .map((entry) => '${entry.key}\n${entry.value}')
         .join('\n\n');
@@ -521,7 +541,7 @@ class UniversityCourse {
         academicYear: academicYear,
         semester: semester,
         professor: professor,
-        note: remarks,
+        note: displayRemarks,
         meetings: meetings,
         defaultMode: mode,
         sourceType: 'universityDataset',

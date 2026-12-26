@@ -178,9 +178,9 @@ void main() {
         final restoredWriting = restored.singleWhere(
           (c) => c.sourceId!.endsWith('/2150523201'),
         );
-        expect(restoredWriting.note, contains('10월 5일'));
-        expect(restoredWriting.note, contains('12월 7일'));
-        expect(restoredWriting.note, contains('12월 16일'));
+        expect(restoredWriting.note, isNot(contains('10월 5일')));
+        expect(restoredWriting.note, isNot(contains('12월 7일')));
+        expect(restoredWriting.note, isNot(contains('12월 16일')));
         expect(restoredWriting.note, contains('수강대상'));
       }
     },
