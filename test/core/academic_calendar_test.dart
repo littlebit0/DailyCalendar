@@ -284,6 +284,68 @@ void main() {
     );
   }
 
+  group('a school year imported ahead of time (#1469)', () {
+    Future<void> importYear(int year) async {
+      final preview = await service.preview(source, year);
+      await service.importSelection(
+        preview,
+        preview.events.map((e) => e.sourceId).toSet(),
+      );
+      source.years.clear();
+    }
+
+    Future<List<int>> refreshOn(List<DateTime> days) async {
+      for (final day in days) {
+        now = day;
+        await service.refreshIfDue();
+      }
+      return source.years;
+    }
+
+    test('keeps next year until it has passed, then follows', () async {
+      now = DateTime(2026, 12, 20);
+      await importYear(2027);
+      expect(
+        await refreshOn([
+          DateTime(2026, 12, 21),
+          DateTime(2027, 1, 2),
+          DateTime(2028, 1, 2),
+          DateTime(2029, 1, 2),
+        ]),
+        [2027, 2027, 2028, 2029],
+      );
+    });
+
+    test('pinned by an older version follows once that year passed', () async {
+      now = DateTime(2026, 12, 20);
+      await importYear(2027);
+      service.subscriptions['smu']!.followCurrentYear = false;
+      expect(await refreshOn([DateTime(2027, 12, 31), DateTime(2028, 1, 1)]), [
+        2027,
+        2028,
+      ]);
+      expect(settings.academicStore.load()['smu']!.followCurrentYear, isTrue);
+    });
+
+    test('a past year chosen on purpose stays', () async {
+      await importYear(2025);
+      expect(await refreshOn([DateTime(2026, 9, 17), DateTime(2027, 1, 2)]), [
+        2025,
+        2025,
+      ]);
+    });
+
+    test('a failed refresh in the new year keeps the events', () async {
+      now = DateTime(2026, 12, 20);
+      await importYear(2027);
+      final before = Map.of(repository.events);
+      source.answer = () async => throw const FormatException('unpublished');
+      expect(await refreshOn([DateTime(2028, 1, 2)]), [2028]);
+      expect(repository.events, before);
+      expect(service.subscriptions['smu']!.failed, isTrue);
+    });
+  });
+
   test('a required update found during an import writes no event', () async {
     var blocked = false;
     final local = AcademicCalendarService(
