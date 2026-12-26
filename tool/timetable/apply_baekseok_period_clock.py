@@ -17,6 +17,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
+
 ASSET = Path(__file__).resolve().parents[2] / 'assets/timetable/baekseok-unknown-2026-2.json'
 HOLD = '학교 전체 교시 시각과 개별 운영·변경 사항을 검증하기 전으로 시간표 자동 추가를 보류합니다.'
 SOURCE = 'https://www.bu.ac.kr/sites/web/files/sugang/2026_2/2026_2_juyo.pdf'
@@ -311,7 +314,7 @@ if __name__ == '__main__':
     self_check()
     data = json.loads(ASSET.read_text(encoding='utf-8'))
     apply(data)
-    ASSET.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(ASSET, data)
     counts = {}
     for c in data['courses']:
         counts[c['scheduleStatus']] = counts.get(c['scheduleStatus'], 0) + 1

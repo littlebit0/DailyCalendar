@@ -22,6 +22,10 @@ import re
 
 from import_knu import DAYS, clock
 from apply_knu_remark_periods import remark_meeting
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ROOT = Path(__file__).parents[2]
 OLD_NOTE = '실제 수업시간·적용일자 또는 진행 방식 미확인: 시간표 추가 불가'
@@ -91,9 +95,7 @@ def main():
                                                for k, v in course['departmentRemarks'].items()}
                 changed += 1
         if changed:
-            ending = raw[len(raw.rstrip('\n')):]
-            Path(path).write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ending,
-                                  encoding='utf-8')
+            write_asset(path, data)
         print(Path(path).name, 'confirmed', changed)
         total += changed
     print('total confirmed', total)

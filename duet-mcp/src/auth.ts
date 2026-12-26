@@ -9,7 +9,7 @@ import type { AuthorizationParams, OAuthServerProvider } from '@modelcontextprot
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { OAuthClientInformationFull, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { decrypt, encrypt, randomToken, sha256 } from './crypto.js';
-import type { Store } from './store.js';
+import type { Store, Write } from './store.js';
 
 export const DRIVE_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const ACCESS_TTL_S = 3600;
@@ -165,15 +165,18 @@ export class DailyOAuthProvider implements OAuthServerProvider {
   }
 
   async exchangeRefreshToken(client: OAuthClientInformationFull, refreshToken: string): Promise<OAuthTokens> {
-    // 회전: 원자적으로 소비해 같은 토큰으로 두 세션이 생기지 않는다.
+    // 회전: 기존 토큰 삭제와 새 토큰 저장이 한 묶음이라, 같은 토큰으로 두 세션이 생기지 않고
+    // 저장에 실패하면 기존 토큰이 남아 다시 시도할 수 있다.
+    const next = this.newTokens(client.client_id);
     const rec = await this.store.take<TokenRec>(
       'tokens',
       sha256(refreshToken),
       (r) => r.kind === 'refresh' && r.clientId === client.client_id,
+      (r) => (this.isAllowed(r.sub) ? next.writes(r.sub) : []),
     );
     if (!rec) throw new InvalidGrantError('잘못된 refresh token');
     if (!this.isAllowed(rec.sub)) throw new InvalidGrantError('허용되지 않은 계정');
-    return this.issue(rec.sub, client.client_id);
+    return next.tokens;
   }
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
@@ -199,12 +202,24 @@ export class DailyOAuthProvider implements OAuthServerProvider {
   }
 
   private async issue(sub: string, clientId: string): Promise<OAuthTokens> {
+    const { tokens, writes } = this.newTokens(clientId);
+    for (const w of writes(sub)) await this.store.set('tokens', w.key, w.value, w.expiresAtMs);
+    return tokens;
+  }
+
+  private newTokens(clientId: string): { tokens: OAuthTokens; writes: (sub: string) => Write[] } {
     const access = randomToken(32);
     const refresh = randomToken(32);
     const now = Date.now();
-    await this.store.set('tokens', sha256(access), { sub, clientId, kind: 'access', expiresAtMs: now + ACCESS_TTL_S * 1000 } satisfies TokenRec, now + ACCESS_TTL_S * 1000);
-    await this.store.set('tokens', sha256(refresh), { sub, clientId, kind: 'refresh', expiresAtMs: now + REFRESH_TTL_MS } satisfies TokenRec, now + REFRESH_TTL_MS);
-    return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_S, refresh_token: refresh };
+    const write = (sub: string, kind: TokenRec['kind'], token: string, ttlMs: number): Write => ({
+      key: sha256(token),
+      value: { sub, clientId, kind, expiresAtMs: now + ttlMs } satisfies TokenRec,
+      expiresAtMs: now + ttlMs,
+    });
+    return {
+      tokens: { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_S, refresh_token: refresh },
+      writes: (sub) => [write(sub, 'access', access, ACCESS_TTL_S * 1000), write(sub, 'refresh', refresh, REFRESH_TTL_MS)],
+    };
   }
 
   /** 사용자의 Drive 접근 토큰. 만료 1분 전이면 refresh token으로 갱신한다. */
@@ -213,23 +228,35 @@ export class DailyOAuthProvider implements OAuthServerProvider {
     if (cached && cached.expMs - 60_000 > Date.now()) return cached.token;
     const g = await this.store.get<GoogleRec>('google', sha256(sub));
     if (!g) throw new AuthError('Google 연결이 없습니다. 커넥터를 다시 연결하세요.');
-    const res = await this.f('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: this.cfg.googleClientId,
-        client_secret: this.cfg.googleClientSecret,
-        refresh_token: decrypt(g.refreshTokenEnc, this.cfg.tokenEncKey),
-        grant_type: 'refresh_token',
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) {
-      this.driveTokens.delete(sub);
-      throw new AuthError('Google 토큰 갱신 실패. 커넥터를 다시 연결하세요.');
-    }
-    const b = (await res.json()) as { access_token: string; expires_in: number };
+    const b = await this.refreshGoogleToken(decrypt(g.refreshTokenEnc, this.cfg.tokenEncKey));
     this.driveTokens.set(sub, { token: b.access_token, expMs: Date.now() + b.expires_in * 1000 });
     return b.access_token;
+  }
+
+  /** 연결이 끊긴 것(invalid_grant)과 일시 오류를 구분한다. Google 응답 원문은 안내와 로그에 넣지 않는다. */
+  private async refreshGoogleToken(refreshToken: string): Promise<{ access_token: string; expires_in: number }> {
+    let status = 0;
+    let body: { access_token?: string; expires_in?: number; error?: string } = {};
+    try {
+      const res = await this.f('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: this.cfg.googleClientId,
+          client_secret: this.cfg.googleClientSecret,
+          refresh_token: refreshToken,
+          grant_type: 'refresh_token',
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      status = res.status;
+      body = ((await res.json()) ?? {}) as typeof body;
+    } catch {
+      // 시간 초과, 연결 실패, JSON이 아닌 응답은 아래에서 일시 오류로 안내한다.
+    }
+    if (status === 200 && body.access_token && body.expires_in) return { access_token: body.access_token, expires_in: body.expires_in };
+    if (status === 400 && body.error === 'invalid_grant') throw new AuthError('Google 연결이 끊겼습니다. 커넥터를 다시 연결하세요.');
+    console.error(`google token refresh failed status=${status}`);
+    throw new AuthError('Google에 잠시 연결할 수 없습니다. 잠시 뒤 다시 시도하세요. 커넥터를 다시 연결할 필요는 없습니다.');
   }
 }
