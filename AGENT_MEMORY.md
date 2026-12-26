@@ -436,6 +436,11 @@
 - 보이지 않는 일정의 순서 키는 `calendarOrderKeepingHidden`으로 앞 일정 뒤에 다시 끼워 넣어요. 저장할 때 지우면 안 돼요.
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1367 검색 결과의 반복 일정을 다음 회차 날짜로 보여 줌 — 2026-12-25
+
+- 검색 결과의 반복 일정은 `RecurrenceExpander.atNextOccurrence`로 다음(없으면 마지막) 회차 날짜를 보여요. `occurrenceId`는 비워 둬요. 넣으면 두 번 눌러 완료하기가 한 회차를 완료해요(#880).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #679 Academic correction linking — 2026-10-25
 
 - Shared `AcademicCalendarService` now links a school-corrected record whose
