@@ -102,6 +102,62 @@ void main() {
     expect(course.overrides, {'meeting-1/2026-09-08': LectureMode.cancelled});
   });
 
+  test('a class day set back to normal later stays normal', () {
+    final course = _merged(
+      _course(
+        _dates,
+        period: _period,
+        overrides: {'meeting-1/2026-09-08': LectureMode.cancelled},
+      ),
+      _course([_tuesday('meeting-0')]),
+    );
+    expect(course.meetings.map((m) => m.date), ['2026-09-01', '2026-09-08']);
+    expect(course.overrides, isEmpty);
+  });
+
+  test(
+    'an exam that replaced a weekly class day replaces the published one',
+    () {
+      const exam = ClassExam(
+        date: '2026-09-09',
+        startMinute: 600,
+        endMinute: 660,
+      );
+      final weekly = _course([_tuesday('meeting-0')]);
+      for (final (publishedDay, weeklyDay) in [(1, 2), (2, 1)]) {
+        final a = _document(
+          _course(_dates, period: _period),
+          publishedDay,
+          'pc',
+        );
+        final phone = _document(weekly, weeklyDay, 'phone');
+        final b = TimetableSyncDocument.records(
+          courses: phone.courses,
+          courseExams: {
+            timetableExamSyncKey(
+              timetableCourseSyncKey(weekly),
+              'meeting-0/2026-09-08',
+            ): TimetableSyncValue(
+              exam.toJson(),
+              DateTime.utc(2026, 9, 3),
+              'phone',
+            ),
+          },
+        );
+        final merged = a.merge(b);
+        expect(merged.sameAs(b.merge(a)), isTrue, reason: 'commutative');
+        expect(merged.merge(a).sameAs(merged), isTrue);
+        expect(merged.merge(b).sameAs(merged), isTrue);
+        final course = merged.materializeClasses().single;
+        expect(course.exams.keys, ['meeting-1/2026-09-08']);
+        expect(
+          course.modeOn(course.meetings.last, DateTime(2026, 9, 8)),
+          LectureMode.exam,
+        );
+      }
+    },
+  );
+
   test('a later weekly course keeps a published period', () {
     final course = _merged(
       _course([_tuesday('meeting-0')], period: _period),

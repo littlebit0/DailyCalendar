@@ -86,6 +86,57 @@ bool _isDatasetCourse(TimetableSyncValue record) =>
     (record.value as Map)['sourceId'] != null &&
     (record.value as Map)['sourceType'] == 'universityDataset';
 
+(int, int, int) _slot(ClassMeeting meeting) =>
+    (meeting.weekday, meeting.originalStartMinute, meeting.originalEndMinute);
+
+/// Moves the exams that replace a class day of [weekly] to the block of
+/// [merged] taught on that date, when [merged] took published dates and so
+/// other block IDs. The moved record and the removal of the old one are just
+/// later than the exam, so both win on every device.
+void _moveReplacedDays(
+  Map<String, TimetableSyncValue> exams,
+  String courseKey, {
+  required TimetableSyncValue weekly,
+  required TimetableSyncValue merged,
+}) {
+  List<ClassMeeting> read(TimetableSyncValue record) => TimetableClass.fromJson(
+    Map<String, dynamic>.from(record.value as Map),
+  ).meetings;
+  final from = read(weekly), to = read(merged);
+  if (from.any((meeting) => meeting.date != null) ||
+      to.every((meeting) => meeting.date == null)) {
+    return;
+  }
+  for (final entry in exams.entries.toList()) {
+    final (course, exam) = _readExamKey(entry.key);
+    final changedAt = entry.value.changedAt;
+    if (course != courseKey || entry.value.value == null || changedAt == null) {
+      continue;
+    }
+    final slash = exam.lastIndexOf('/');
+    final id = exam.substring(0, slash);
+    final day = DateTime.parse(exam.substring(slash + 1));
+    final old = from.where((meeting) => meeting.id == id).firstOrNull;
+    final taught = to.where((meeting) => meeting.occursOn(day));
+    if (old == null || taught.any((meeting) => meeting.id == id)) continue;
+    final block = taught
+        .where((meeting) => _slot(meeting) == _slot(old))
+        .firstOrNull;
+    if (block == null) continue;
+    TimetableSyncValue later(Object? value) => TimetableSyncValue(
+      value,
+      changedAt.add(const Duration(microseconds: 1)),
+      entry.value.deviceId,
+    );
+    final key = timetableExamSyncKey(
+      courseKey,
+      '${block.id}/${exam.substring(slash + 1)}',
+    );
+    exams[key] = _winner(exams[key], later(entry.value.value))!;
+    exams[entry.key] = later(null);
+  }
+}
+
 /// [winner] with the times, dates and period it lacks taken from [other]'s
 /// data of the same school course. The editor can neither clear the times nor
 /// change the period, so a missing one was never the user's choice. Times that
@@ -97,8 +148,6 @@ TimetableSyncValue _withPublishedSchedule(
   TimetableClass read(TimetableSyncValue record) =>
       TimetableClass.fromJson(Map<String, dynamic>.from(record.value as Map));
   final course = read(winner), source = read(other);
-  (int, int, int) slot(ClassMeeting meeting) =>
-      (meeting.weekday, meeting.originalStartMinute, meeting.originalEndMinute);
   var meetings = course.meetings;
   var overrides = course.overrides;
   if (meetings.isEmpty) {
@@ -107,24 +156,24 @@ TimetableSyncValue _withPublishedSchedule(
   } else if (meetings.every((meeting) => meeting.date == null) &&
       source.meetings.any((meeting) => meeting.date != null) &&
       setEquals(
-        meetings.map(slot).toSet(),
-        source.meetings.map(slot).toSet(),
+        meetings.map(_slot).toSet(),
+        source.meetings.map(_slot).toSet(),
       )) {
-    final weekly = {for (final meeting in meetings) slot(meeting): meeting};
+    final weekly = {for (final meeting in meetings) _slot(meeting): meeting};
     meetings = [
       for (final meeting in source.meetings)
         ClassMeeting.fromJson({
           ...meeting.toJson(),
-          if (weekly[slot(meeting)]!.classroom.isNotEmpty)
-            'classroom': weekly[slot(meeting)]!.classroom,
+          if (weekly[_slot(meeting)]!.classroom.isNotEmpty)
+            'classroom': weekly[_slot(meeting)]!.classroom,
         }),
     ];
-    // A change of one class day moves to the block taught on that date.
+    // A change of one class day moves to the block taught on that date. The
+    // later course decides: a day it does not list was set back to normal.
     overrides = {
-      ...source.overrides,
       for (final meeting in meetings)
         for (final entry in course.overrides.entries)
-          if (entry.key.startsWith('${weekly[slot(meeting)]!.id}/') &&
+          if (entry.key.startsWith('${weekly[_slot(meeting)]!.id}/') &&
               meeting.occursOn(
                 DateTime.parse(
                   entry.key.substring(entry.key.lastIndexOf('/') + 1),
@@ -395,6 +444,7 @@ class TimetableSyncDocument {
 
   TimetableSyncDocument merge(TimetableSyncDocument other) {
     final mergedCourses = _mergeValues(courses, other.courses);
+    final mergedExams = _mergeValues(courseExams, other.courseExams);
     for (final key in mergedCourses.keys) {
       final ours = courses[key], theirs = other.courses[key];
       final winner = mergedCourses[key]!;
@@ -410,6 +460,14 @@ class TimetableSyncDocument {
           winner,
           identical(winner, ours) ? theirs : ours,
         );
+        for (final side in [ours, theirs]) {
+          _moveReplacedDays(
+            mergedExams,
+            key,
+            weekly: side,
+            merged: mergedCourses[key]!,
+          );
+        }
         continue;
       }
       bool dated(TimetableSyncValue record) =>
@@ -440,7 +498,7 @@ class TimetableSyncDocument {
       courses: mergedCourses,
       termNames: _mergeValues(termNames, other.termNames),
       termPeriods: _mergeValues(termPeriods, other.termPeriods),
-      courseExams: _mergeValues(courseExams, other.courseExams),
+      courseExams: mergedExams,
       examResets: _mergeValues(examResets, other.examResets),
       activeTerm: _winner(activeTerm, other.activeTerm),
     );
