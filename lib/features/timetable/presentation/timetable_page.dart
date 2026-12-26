@@ -49,7 +49,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   bool _showWeekChanges = false;
 
   /// The term and period [_date] was last aligned to.
-  (int, String, TimetablePeriod?)? _alignedTerm;
+  (int, String, DateTime?, DateTime?)? _alignedTerm;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +63,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         final term = (
           store.activeYear,
           store.activeSemester,
-          store.activePeriod,
+          store.activePeriod?.start,
+          store.activePeriod?.end,
         );
         if (_alignedTerm != term) {
           _alignedTerm = term;
@@ -205,6 +206,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                                       .academicProfile
                                                       ?.timetableUniversity ??
                                                   'smu',
+                                              universityName:
+                                                  settings
+                                                      .academicProfile
+                                                      ?.displayName ??
+                                                  '상명대학교',
                                               initialCampus: settings
                                                   .academicProfile
                                                   ?.timetableCampus,
@@ -228,7 +234,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                           IconButton(
                             key: const ValueKey('timetable-menu'),
                             tooltip: context.tr('시간표 설정'),
-                            onPressed: () => _openSettings(context, store),
+                            onPressed: () => _openSettings(context),
                             icon: const Icon(Icons.settings_outlined),
                           ),
                         ],
@@ -246,7 +252,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                               key: const ValueKey('timetable-period'),
                               onPressed: store.loadError != null
                                   ? null
-                                  : () => _openSettings(context, store),
+                                  : () => _openSettings(context),
                               icon: const Icon(Icons.date_range, size: 18),
                               label: Text(
                                 store.activePeriod != null
@@ -458,7 +464,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   /// Moves a week without classes to the closest term week: the first one
   /// before the term, the last one after it. Without a saved period the
-  /// published class dates decide.
+  /// published class dates and their exams decide.
   void _alignWeek(TimetableStore store) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -474,8 +480,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     }
     final dates = [
       for (final course in store.activeClasses)
-        for (final meeting in course.meetings)
-          ?meeting.teachingDate,
+        if (course.meetings.any((meeting) => meeting.date != null)) ...[
+          for (final meeting in course.meetings)
+            if (meeting.teachingDate case final date?)
+              // An exam replaces this class day and is shown on its own date.
+              if (course.dayExamKey(meeting, date) == null) date,
+          for (final exam in course.exams.values) ?exam.day,
+        ],
     ];
     final monday = _mondayOf(_date);
     if (dates.isEmpty || dates.any((date) => _mondayOf(date) == monday)) return;
@@ -483,7 +494,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     _date = dates.reduce((a, b) => distance(b) < distance(a) ? b : a);
   }
 
-  Future<void> _openSettings(BuildContext context, TimetableStore store) =>
+  Future<void> _openSettings(BuildContext context) =>
       Navigator.of(context, rootNavigator: true).push<void>(
         MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
       );
