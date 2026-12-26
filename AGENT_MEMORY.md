@@ -695,6 +695,11 @@
 - Live Console: uploaded codes350/331/301, local upload key matches current Console SHA256424c0bb7...947029. User-provided certificates.zip deployment certificate Play SHA1=2F:31:F0:38:6F:37:D6:93:4E:10:C2:A3:8D:73:8D:49:98:E1:62:5A; OAuth registration status unverified. Production access blocked:9opted-in vs12/14consecutive days. FGS declaration incomplete; existing data safety covers name/email/calendar but not new analytics/performance categories. Policy publicURL works but baseline3.5.0/LMS disclosure need update. See dist/google-play/4.0.0/submission-checklist.md for concrete draft/remaining acceptance.
 - No upload/declaration saving/submission/publication/OAuth changes/installation/launch/commit/push. University work remains STOPPED. Browser initial tab download wait stalled; fresh same-browser tab restored read access. SDK/JDK existing, no global settings or license acceptance changes.
 
+## #1336 릴리스 버전 확인과 커밋 고정 — 2026-12-25
+
+- 두 릴리스 워크플로는 `resolve-release.yml`(태그·버전 확인, 커밋 SHA)과 `build-apple.yml`(서명 없는 IPA·DMG)을 함께 쓴다. iOS·macOS 빌드 설정은 `build-apple.yml`에서만 고친다. 새 빌드 작업은 태그가 아니라 `needs.resolve.outputs.sha`를 받는다.
+- 다음 릴리스에서 첫 초안 실행 결과를 #1336에 기록할 것(아직 실행하지 않음).
+
 ## #1467 빠진 테스트 연결과 누락 검사 확대 — 2026-12-25
 
 - `tool/tests/*_test.swift` 같은 다른 언어 테스트는 CI가 돌리는 `test_*.py`나 워크플로에 파일 이름이 있어야 하고, `test/tool/*_test.py`는 워크플로 패턴에 맞아야 한다. 일부러 뺄 때는 `tool/run_tool_tests.py`의 `EXCLUDED`에 이유를 적는다.
