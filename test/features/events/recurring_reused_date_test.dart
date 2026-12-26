@@ -52,6 +52,44 @@ void main() {
     expect(await h.titlesOn(at(day)), ['병원']);
   }
 
+  for (final gone in ['deleted', 'moved']) {
+    test('a day $gone on its own stays away when a shortened end is set later '
+        'again', () async {
+      final h = await series(
+        const RecurrenceRule(frequency: RecurrenceFrequency.daily),
+      );
+      final day9 = await h.occurrence('series', at(9));
+      if (gone == 'deleted') {
+        await h.commands.deleteRecurringOccurrence(
+          day9,
+          scope: RecurringMoveScope.onlyThis,
+        );
+      } else {
+        await h.commands.moveRecurringOccurrence(
+          occurrence: day9,
+          targetStart: DateTime(2027, 2, 9, 9),
+          scope: RecurringMoveScope.onlyThis,
+        );
+      }
+      for (final end in [8, 20]) {
+        final shown = await h.occurrence('series', first);
+        await h.commands.editRecurringOccurrence(
+          occurrence: shown,
+          draft: _draft(
+            shown,
+            recurrence: shown.recurrence.copyWith(
+              until: DateTime(2027, 1, end),
+            ),
+          ),
+          scope: RecurringEditScope.all,
+        );
+      }
+      expect(await h.titlesOn(at(8)), ['운동']);
+      expect(await h.titlesOn(at(9)), isEmpty);
+      expect(await h.titlesOn(at(10)), ['운동']);
+    });
+  }
+
   for (final scope in [
     RecurringEditScope.onlyThis,
     RecurringEditScope.future,

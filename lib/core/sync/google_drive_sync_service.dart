@@ -2729,8 +2729,9 @@ class GoogleDriveSyncService implements SyncService {
 
   /// The event that the occurrence of [seriesId] starting at [next] was detached
   /// as, on this device and among [remoteById]: the last one, when a changed
-  /// series brought several there (#1355). Without one, the ID it would get here
-  /// now.
+  /// series brought several there (#1355). Every start time has its own numbers,
+  /// so the times the last ones were made tell which that is. Without one, the
+  /// ID it would get here now.
   Future<({String id, CalendarEvent? here, CalendarEvent? there})>
   _detachedFrom(
     String seriesId,
@@ -2748,21 +2749,38 @@ class GoogleDriveSyncService implements SyncService {
           in await _maintenance?.deletionRecords() ?? <EventDeletion>[])
         item.id,
     };
-    for (var number = 1, used = true; used; number++) {
-      used = false;
-      for (final id in recurrenceMoveEventIds(
-        seriesId,
-        next,
-        seriesStart: seriesStart,
-        number: number,
-      )) {
+    DateTime? lastMade;
+    var found = false;
+    List<String> ids(int number) => recurrenceMoveEventIds(
+      seriesId,
+      next,
+      seriesStart: seriesStart,
+      number: number,
+    ).toList();
+    final first = ids(1);
+    for (var start = 0; start < first.length; start++) {
+      var id = first[start];
+      ({String id, CalendarEvent? here, CalendarEvent? there})? used;
+      for (var number = 2; ; number++) {
         final here = await _eventRepository.findById(id);
         final there = remoteById[id];
-        used = here != null || there != null || purged.contains(id);
-        if (!used) continue;
-        last = (id: id, here: here, there: there);
-        break;
+        if (here == null && there == null && !purged.contains(id)) break;
+        used = (id: id, here: here, there: there);
+        id = ids(number)[start];
       }
+      if (used == null) continue;
+      final made = [?used.here?.createdAt, ?used.there?.createdAt]
+          .fold<DateTime?>(
+            null,
+            (last, time) => last == null || time.isAfter(last) ? time : last,
+          );
+      if (found &&
+          (made == null || lastMade != null && !made.isAfter(lastMade))) {
+        continue;
+      }
+      found = true;
+      lastMade = made;
+      last = used;
     }
     return last;
   }
