@@ -786,11 +786,37 @@ private final class DailyNativeNotifications {
       switch call.method {
       case "cancelPending":
         cancelPending(call, result)
+      case "cancelReminders":
+        cancelReminders(result)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
   }
+
+  /// Removes every event and briefing notification, delivered ones included.
+  private static func cancelReminders(_ result: @escaping FlutterResult) {
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { pending in
+      center.getDeliveredNotifications { delivered in
+        center.removePendingNotificationRequests(
+          withIdentifiers: reminderIdentifiers(pending.map(\.identifier))
+        )
+        center.removeDeliveredNotifications(
+          withIdentifiers: reminderIdentifiers(delivered.map(\.request.identifier))
+        )
+        DispatchQueue.main.async { result(nil) }
+      }
+    }
+  }
+
+  // BEGIN REMINDER IDENTIFIERS
+  /// Event and briefing requests are named by a whole number. Wallpaper results
+  /// and event alarms have names of their own and stay (#1573).
+  static func reminderIdentifiers(_ identifiers: [String]) -> [String] {
+    identifiers.filter { Int32($0) != nil }
+  }
+  // END REMINDER IDENTIFIERS
 
   private static func cancelPending(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],
