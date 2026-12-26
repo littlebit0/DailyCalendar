@@ -4,7 +4,7 @@ Daily 일정을 Claude(Duet 포함)에 연결하는 원격 MCP 서버. 설계: `
 도구: `list_events`, `get_event`, `search_events`, `create_event`, `update_event`, `delete_event`, `set_completed`, `list_categories`, `setup_briefing`.
 
 알림: Duet에 "Daily 알림 켜줘"라고 하면 `setup_briefing` 계획대로 예약 작업(08:00 오늘·미완료, 22:00 내일, 시작 1시간 전)을 만든다. 서버가 먼저 메시지를 보내지는 않는다.
-쓰기는 비반복 일정만 된다. 분류는 앱이 동기화한 설정에서 읽으며, 새 일정을 만들 때는 분류를 지정해야 한다(말하지 않았으면 Claude가 묻는다). 알림은 설정하지 않는다. claude.ai 커스텀 커넥터 연결·동작은 2026-12-22 사용자가 확인했다. Duet에서의 사용은 확인하지 않았다.
+반복 일정은 앱과 같은 규칙으로 펼쳐 조회한다(`src/recurrence.ts`, 앱과 같은 예시 JSON으로 시험). `list_events`는 `timeZone`(예: `Asia/Seoul`)이 꼭 필요하고, 빠지면 UTC로 계산하지 않고 필요한 값을 알려 준다. 쓰기는 비반복 일정만 된다. 분류는 앱이 동기화한 설정에서 읽으며, 새 일정을 만들 때는 분류를 지정해야 한다(말하지 않았으면 Claude가 묻는다). 알림은 설정하지 않는다. claude.ai 커스텀 커넥터 연결·동작은 2026-12-22 사용자가 확인했다. Duet에서의 사용은 확인하지 않았다.
 
 ## 환경 변수
 
@@ -28,10 +28,20 @@ npm ci && npm test && npm run build
 
 2026-12-22 `daily-496913`의 `daily-duet-mcp`(asia-northeast3)에 배포했다. 실행 계정 `duet-mcp-run`에는 `datastore.user`와 비밀값 2개의 `secretAccessor`, 소스 빌드용 기본 컴퓨트 계정에는 `run.builder`가 필요하다. Cloud Run은 `z`로 끝나는 일부 경로를 예약하므로 `/healthz`는 밖에서 닿지 않는다.
 
+처음 배포할 때:
+
 ```bash
 gcloud run deploy daily-duet-mcp --source . --region asia-northeast3 --allow-unauthenticated \
-  --set-env-vars PUBLIC_BASE_URL=...,ALLOWED_GOOGLE_SUBS=... \
+  --set-env-vars PUBLIC_BASE_URL=...,GOOGLE_CLIENT_ID=...,ALLOWED_GOOGLE_SUBS=... \
   --set-secrets GOOGLE_CLIENT_SECRET=...,TOKEN_ENC_KEY=...
 ```
+
+다시 배포할 때는 환경 변수 옵션을 넣지 않는다. 이미 넣어 둔 값이 그대로 남는다.
+
+```bash
+gcloud run deploy daily-duet-mcp --source . --region asia-northeast3
+```
+
+`--set-env-vars`는 기존 값을 모두 지우고 새로 넣으므로 다시 쓰지 않는다. 값 하나만 바꿀 때는 `gcloud run services update daily-duet-mcp --region asia-northeast3 --update-env-vars 이름=값`을 쓴다. 여러 계정처럼 값 안에 쉼표가 있으면 `^@^이름=값1,값2`처럼 구분자를 바꿔 적는다.
 
 `--allow-unauthenticated`는 Cloud Run 앞단 인증이 아니라 이 서버의 MCP OAuth가 인증을 맡기 때문이다. Firestore(기본 데이터베이스)가 필요하다.
