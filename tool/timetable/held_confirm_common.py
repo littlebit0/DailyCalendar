@@ -12,6 +12,10 @@ import datetime
 import hashlib
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
 
 DECISION = ('2026-11-23 사용자 결정: 공식 요일·교시(시각)를 대면 수업 시각으로 확정'
             '(운영 방식 불명확 여부와 무관)')
@@ -24,10 +28,10 @@ def load(path):
 
 def save(path, dataset, reason):
     path = Path(path)
-    text = json.dumps(dataset, ensure_ascii=False, separators=(',', ':'))
+    text = asset_text(dataset)
     if text == path.read_text(encoding='utf-8'):
         return False
-    path.write_text(text, encoding='utf-8')
+    write_asset(path, dataset)
     approved = json.loads(APPROVED_PATH.read_text(encoding='utf-8'))
     key = path.as_posix()
     previous = approved.get(key, {}).get('reason')
