@@ -1,4 +1,5 @@
 import 'package:daily/core/calendar/recurring_event_edit.dart';
+import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_draft.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
@@ -146,6 +147,29 @@ void main() {
     await settle([a, b]);
     await expectSettled([a, b], day, ['4 운동*', '11 운동', '18 운동']);
     expect((await a.occurrence('event', week(1))).startAt, week(1, 18));
+  });
+
+  test('an editor opened before the event repeated saves nothing', () async {
+    final harness = await stored();
+    final stale = (await harness.repository.findById('event'))!;
+    await edit(harness, rule: weekly);
+    final series = (await harness.repository.findById('event'))!;
+    for (final rule in [const RecurrenceRule(), weekly]) {
+      final draft = EventDraft(
+        title: '필라테스',
+        startAt: day,
+        endAt: day.add(const Duration(hours: 1)),
+        recurrence: rule,
+      );
+      await expectLater(
+        harness.commands.save(draft.applyTo(stale), editDraft: draft),
+        throwsA(isA<EventEditTargetGone>()),
+      );
+    }
+    expect(await harness.titlesOn(week(0)), ['운동*']);
+    expect(await harness.titlesOn(week(1)), ['운동']);
+    final kept = (await harness.repository.findById('event'))!;
+    expect(kept.recurrence.excludedDates, series.recurrence.excludedDates);
   });
 
   test('an open event repeats open, as one row', () async {
