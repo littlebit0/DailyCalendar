@@ -32,10 +32,14 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'holiday', label: '공휴일', colorValue: 0xffef4444, locked: true },
 ];
 
+/** 일정에 쓸 수 있는 분류. 잠긴 분류(공휴일)는 앱이 공휴일로만 다룬다. */
+export const usableCategories = (categories: Category[]): Category[] => categories.filter((c) => !c.locked && c.id !== 'holiday');
+
 export function resolveCategory(categories: Category[], name: string): Category {
   const n = name.trim();
-  const hit = categories.find((c) => c.label === n) ?? categories.find((c) => c.id === n);
-  if (!hit) throw new EditError(`없는 분류입니다. 가능한 분류: ${categories.map((c) => c.label).join(', ')}`);
+  const usable = usableCategories(categories);
+  const hit = usable.find((c) => c.label === n) ?? usable.find((c) => c.id === n);
+  if (!hit) throw new EditError(`없거나 쓸 수 없는 분류입니다. 가능한 분류: ${usable.map((c) => c.label).join(', ')}`);
   return hit;
 }
 

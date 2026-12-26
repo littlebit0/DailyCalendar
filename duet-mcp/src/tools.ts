@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { BRIEFING_PLAN } from './briefing.js';
 import { changeEvent, createEvent, loadCategories, loadEntries, type GetToken } from './drive.js';
-import { EditError } from './edit.js';
+import { EditError, usableCategories } from './edit.js';
 import { isDate, occurrencesInRange, type DailyEvent } from './events.js';
 import { isTimeZone } from './timezone.js';
 
@@ -118,7 +118,7 @@ export function registerTools(server: McpServer, getToken: GetToken): void {
   server.registerTool(
     'list_categories',
     { description: 'Daily 앱의 일정 분류 목록. 일정을 만들기 전에 사용자에게 분류를 물을 때 쓴다.', inputSchema: {}, annotations: { readOnlyHint: true } },
-    async () => text({ categories: (await loadCategories(getToken)).map((c) => c.label) }),
+    async () => text({ categories: usableCategories(await loadCategories(getToken)).map((c) => c.label) }),
   );
 
   server.registerTool(

@@ -455,7 +455,7 @@ void main() {
       expect(controller.requiredVersion.value, isNull);
     });
 
-    test('keeps a GitHub requirement on Windows and Linux builds', () async {
+    test('keeps a GitHub requirement on Windows builds', () async {
       final prefs = await _prefs({
         UpdateRequirementController.requiredVersionKey: '4.2.0',
       });

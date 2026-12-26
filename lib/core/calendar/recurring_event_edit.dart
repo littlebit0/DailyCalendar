@@ -13,9 +13,18 @@ CalendarEvent applyRecurringEventDraft({
   required EventDraft draft,
   required RecurringEditScope scope,
 }) {
+  final edited = draft.recurrence;
+  final original = occurrence.recurrence;
+  final frequency = edited.frequency == original.frequency
+      ? latest.recurrence.frequency
+      : edited.frequency;
   final delta = calendarDayDifference(draft.startAt, occurrence.startAt);
   var start = draft.startAt;
-  if (scope == RecurringEditScope.all) {
+  // A series that stops repeating becomes one event on the edited date: its
+  // first date may already be completed or deleted, and the exclusions that
+  // hide it end with the rule (#1582).
+  if (scope == RecurringEditScope.all &&
+      frequency != RecurrenceFrequency.none) {
     final day = shiftCalendarDateByDays(latest.startAt, delta);
     start = DateTime(
       day.year,
@@ -34,12 +43,7 @@ CalendarEvent applyRecurringEventDraft({
           occurrence: occurrence,
           targetDate: draft.startAt,
         )
-      : shiftRecurrenceRuleByDays(latest.recurrence, delta);
-  final edited = draft.recurrence;
-  final original = occurrence.recurrence;
-  final frequency = edited.frequency == original.frequency
-      ? latest.recurrence.frequency
-      : edited.frequency;
+      : recurrenceRuleForMovedSeries(latest, delta);
   final rule =
       scope == RecurringEditScope.onlyThis ||
           frequency == RecurrenceFrequency.none

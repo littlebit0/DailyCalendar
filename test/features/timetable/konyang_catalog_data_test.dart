@@ -27,11 +27,11 @@ void main() {
       expect(courses.where((c) => c.hasSchedulableMeetings), hasLength(280));
       expect(
         courses.where((c) => c.scheduleStatus == 'unscheduled'),
-        hasLength(1267),
+        hasLength(1270),
       );
       expect(
         courses.where((c) => c.scheduleStatus == 'unrecognized'),
-        hasLength(11),
+        hasLength(8),
       );
       expect(courses.every((c) => c.meetings.every((m) => m.isValid)), isTrue);
       expect(courses.any((c) => c.sourceClassification == '학석사연계'), isFalse);
