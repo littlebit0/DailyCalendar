@@ -3356,7 +3356,8 @@ private enum DailySiriDatabase {
     before rangeEnd: Date,
     calendar: Calendar
   ) -> [Date] {
-    let interval = max(event.recurrenceInterval, 1)
+    // Held to a size that can be multiplied below: ten thousand years of days.
+    let interval = min(max(event.recurrenceInterval, 1), 3_700_000)
     let start = event.startAt
     let startParts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .nanosecond], from: start)
     let startDay = calendar.startOfDay(for: start)

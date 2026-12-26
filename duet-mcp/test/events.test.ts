@@ -69,6 +69,21 @@ describe('occurrencesInRange', () => {
     expect(occurrencesInRange(ev({ excludedDates: ['2026-12-08'] }), '2026-12-01', '2026-12-16', 'UTC').map((x) => x.start))
       .toEqual(['2026-12-01', '2026-12-15']);
   });
+  it('9999년을 넘는 간격이면 첫 회차만 남기고 끝낸다(#1372)', () => {
+    for (const frequency of ['daily', 'weekly', 'monthly', 'yearly'] as const) {
+      for (const interval of [1_000_000, 100_000_000, 9e15]) {
+        for (const allDay of [true, false]) {
+          const e = ev({ frequency, interval }, allDay);
+          expect(occurrencesInRange(e, '2026-12-01', '2027-01-31', 'UTC')).toHaveLength(1);
+          expect(occurrencesInRange(e, '2027-01-01', '2027-01-31', 'UTC')).toHaveLength(0);
+        }
+      }
+    }
+  });
+  it('매월 31일은 없는 달을 건너뛴다', () => {
+    const e = { ...ev({ frequency: 'monthly' }), start: '2026-01-31', end: '2026-02-01' };
+    expect(occurrencesInRange(e, '2026-01-01', '2026-05-01', 'UTC').map((x) => x.start)).toEqual(['2026-01-31', '2026-03-31']);
+  });
   it('시각 일정은 시간대로 날짜를 판정한다', () => {
     // 2026-12-01T16:00Z = KST 12-02 01:00
     const e = { ...ev({ frequency: 'none' }, false), start: '2026-12-01T16:00:00.000Z', end: '2026-12-01T17:00:00.000Z' };
