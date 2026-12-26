@@ -39,6 +39,33 @@ class AppLocalizations {
     return translated;
   }
 
+  /// A message the sync and sign-in services wrote in Korean, with its values
+  /// already filled in: parts joined by ` · `, each a sentence that may end in
+  /// a technical `(detail)`. An unknown part stays as it is.
+  String notice(String korean) =>
+      korean.split(' · ').map(_noticePart).join(' · ');
+
+  String _noticePart(String part) {
+    final whole = text(part);
+    if (languageCode == 'ko' || whole != part) return whole;
+    for (final (pattern, key) in _noticeTemplates) {
+      final match = pattern.firstMatch(part);
+      if (match == null) continue;
+      return text(
+        key,
+        args: {
+          for (final name in match.groupNames)
+            name: match.namedGroup(name)!.split('·').map(text).join('·'),
+        },
+      );
+    }
+    final detail = RegExp(
+      r'^(.+?[.])( \(.*\))$',
+      dotAll: true,
+    ).firstMatch(part);
+    return detail == null ? part : '${_noticePart(detail[1]!)}${detail[2]}';
+  }
+
   String languageName(AppLanguage language) => switch (language) {
     AppLanguage.system => text('시스템 설정에 따름'),
     AppLanguage.korean => '한국어',
@@ -157,6 +184,27 @@ class _AppLocalizationsDelegate
 
 /// English wording for a count of exactly one; every other count uses the
 /// plural entry in [_translations].
+final _noticeTemplates = [
+  (
+    RegExp(r'^읽을 수 없는 일정 파일 (?<count>\d+)개는 건너뛰었어요$'),
+    '읽을 수 없는 일정 파일 {count}개는 건너뛰었어요',
+  ),
+  (
+    RegExp(r'^읽을 수 없는 (?<names>.+) 데이터는 건너뛰었어요$'),
+    '읽을 수 없는 {names} 데이터는 건너뛰었어요',
+  ),
+  (
+    RegExp(r'^Google Drive에서 읽을 수 없는 (?<names>.+) 데이터는 건너뛰었어요$'),
+    'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요',
+  ),
+  (
+    RegExp(
+      r'^(?<platform>\S+) Google Drive 연결 설정이 맞지 않아요\. 앱을 업데이트한 뒤 다시 시도해 주세요\.$',
+    ),
+    '{platform} Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.',
+  ),
+];
+
 const Map<String, String> _englishSingular = {
   '{count}분 전': '{count} minute before',
   '{count}시간 전': '{count} hour before',
@@ -169,6 +217,7 @@ const Map<String, String> _englishSingular = {
   '{count}개 캠퍼스': '{count} campus',
   '{count}개 캘린더 가져오기': 'Import {count} calendar',
   '{count}회': '{count} time',
+  '읽을 수 없는 일정 파일 {count}개는 건너뛰었어요': 'Skipped {count} unreadable event file',
   '종일 · {count}일': 'All day · {count} day',
   '{count}일간': '{count} day',
   '기한 없는 학습 {count}개': '{count} learning item without a period',
@@ -190,6 +239,56 @@ Map<String, Map<String, String>> get debugTranslations => _translations;
 
 const Map<String, Map<String, String>> _translations = {
   'en': {
+    '앱을 열 때 {method}으로 확인해요.': 'When you open the app: {method}',
+    '앱을 열 때 {method}로 확인해요.': 'When you open the app: {method}',
+    '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.':
+        'Turn on Daily app lock with your system lock.',
+    'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.':
+        'Use Touch ID or Apple Watch with the Daily PIN lock.',
+    'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.':
+        'Use biometric unlock with the Daily PIN lock.',
+    'Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.':
+        "Verify it's you to turn off Daily app lock.",
+    '확인 중': 'Checking',
+    '캘린더에 표시': 'Show in calendar',
+    '수정 불가': 'Cannot be edited',
+    '일정 검색': 'Search events',
+    '동기화 실패': 'Sync failed',
+    '다른 기기 변경 복원 완료': 'Restored changes from other devices',
+    '다른 기기 변경 복원': 'Restored changes from other devices',
+    '읽을 수 없는 {names} 데이터는 건너뛰었어요': 'Skipped unreadable data: {names}',
+    'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
+        'Skipped unreadable data in Google Drive: {names}',
+    '읽을 수 없는 일정 파일 {count}개는 건너뛰었어요': 'Skipped {count} unreadable event files',
+    'Google Drive 연결이 필요합니다.': 'Connect Google Drive to continue.',
+    'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.':
+        'The Google Drive connection is not set up correctly. Update the app and try again.',
+    '{platform} Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.':
+        'The Google Drive connection for {platform} is not set up correctly. Update the app and try again.',
+    'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.':
+        'Google Drive is temporarily unavailable. Try again in a moment.',
+    'Google Drive를 연결하는 중 문제가 생겼어요.':
+        'Something went wrong while connecting Google Drive.',
+    '데스크톱': 'desktop',
+    '서울': 'Seoul',
+    '인천': 'Incheon',
+    '경기북부': 'N. Gyeonggi',
+    '경기남부': 'S. Gyeonggi',
+    '강원': 'Gangwon',
+    '충북': 'Chungbuk',
+    '천안아산': 'Cheonan–Asan',
+    '충남': 'Chungnam',
+    '세종': 'Sejong',
+    '대전': 'Daejeon',
+    '경북': 'Gyeongbuk',
+    '대구': 'Daegu',
+    '전북': 'Jeonbuk',
+    '광주': 'Gwangju',
+    '전남': 'Jeonnam',
+    '경남': 'Gyeongnam',
+    '울산': 'Ulsan',
+    '부산': 'Busan',
+    '제주': 'Jeju',
     '탈퇴가 끝나지 않았어요': 'Account deletion is not finished',
     '연동 해지가 끝나지 않았어요': 'Disconnecting is not finished',
     'Drive 백업을 지우다가 멈췄어요. 이어서 탈퇴하면 남은 백업과 이 기기의 일정, 설정이 모두 지워져요.':
@@ -786,7 +885,6 @@ const Map<String, Map<String, String>> _translations = {
     '일정 정렬 우선순위': 'Event sorting priority',
     '분류 우선': 'Category first',
     '시간 우선': 'Time first',
-    '캘린더에 표시': 'Show in calendar',
     '길게 눌러 순서 변경': 'Touch and hold to reorder',
     '크게': 'Large',
     '더 크게': 'Larger',
@@ -1694,6 +1792,52 @@ const Map<String, Map<String, String>> _translations = {
     'PIN을 4자리 이상 입력해 주세요.': 'Enter a PIN with at least 4 digits.',
   },
   'ja': {
+    '앱을 열 때 {method}으로 확인해요.': 'アプリを開くときに{method}で確認します。',
+    '앱을 열 때 {method}로 확인해요.': 'アプリを開くときに{method}で確認します。',
+    '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.': 'システムのロックでDailyのアプリロックをオンにします。',
+    'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.':
+        'Touch IDまたはApple WatchをDailyのPINロックに使用します。',
+    'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.': 'DailyのPINロックに生体認証での解除を使用します。',
+    'Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.': 'Dailyのアプリロックを解除するには本人確認が必要です。',
+    '확인 중': '確認中',
+    '캘린더에 표시': 'カレンダーに表示',
+    '수정 불가': '編集できません',
+    '일정 검색': '予定を検索',
+    '동기화 실패': '同期に失敗しました',
+    '다른 기기 변경 복원 완료': 'ほかの端末の変更を復元しました',
+    '다른 기기 변경 복원': 'ほかの端末の変更を復元',
+    '읽을 수 없는 {names} 데이터는 건너뛰었어요': '読み取れない{names}のデータはスキップしました',
+    'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
+        'Google Driveで読み取れない{names}のデータはスキップしました',
+    '읽을 수 없는 일정 파일 {count}개는 건너뛰었어요': '読み取れない予定ファイル{count}件をスキップしました',
+    'Google Drive 연결이 필요합니다.': 'Google Driveへの接続が必要です。',
+    'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.':
+        'Google Driveの接続設定が正しくありません。アプリを更新してからもう一度お試しください。',
+    '{platform} Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.':
+        '{platform}のGoogle Drive接続設定が正しくありません。アプリを更新してからもう一度お試しください。',
+    'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.':
+        'Google Driveへの接続が一時的に不安定です。しばらくしてからもう一度お試しください。',
+    'Google Drive를 연결하는 중 문제가 생겼어요.': 'Google Driveへの接続中に問題が発生しました。',
+    '데스크톱': 'デスクトップ',
+    '서울': 'ソウル',
+    '인천': '仁川',
+    '경기북부': '京畿北部',
+    '경기남부': '京畿南部',
+    '강원': '江原',
+    '충북': '忠北',
+    '천안아산': '天安・牙山',
+    '충남': '忠南',
+    '세종': '世宗',
+    '대전': '大田',
+    '경북': '慶北',
+    '대구': '大邱',
+    '전북': '全北',
+    '광주': '光州',
+    '전남': '全南',
+    '경남': '慶南',
+    '울산': '蔚山',
+    '부산': '釜山',
+    '제주': '済州',
     '탈퇴가 끝나지 않았어요': '退会が完了していません',
     '연동 해지가 끝나지 않았어요': '連携の解除が完了していません',
     'Drive 백업을 지우다가 멈췄어요. 이어서 탈퇴하면 남은 백업과 이 기기의 일정, 설정이 모두 지워져요.':
@@ -2231,7 +2375,6 @@ const Map<String, Map<String, String>> _translations = {
     '일정 정렬 우선순위': '予定の並び順',
     '분류 우선': 'カテゴリ優先',
     '시간 우선': '時間優先',
-    '캘린더에 표시': 'カレンダーに表示',
     '길게 눌러 순서 변경': '長押しして並べ替え',
     '크게': '大',
     '더 크게': '特大',
@@ -3058,6 +3201,52 @@ const Map<String, Map<String, String>> _translations = {
     'PIN을 4자리 이상 입력해 주세요.': '4桁以上のPINを入力してください。',
   },
   'zh_Hant': {
+    '앱을 열 때 {method}으로 확인해요.': '開啟 App 時以{method}確認。',
+    '앱을 열 때 {method}로 확인해요.': '開啟 App 時以{method}確認。',
+    '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.': '使用系統鎖定開啟 Daily App 鎖定。',
+    'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.':
+        '將 Touch ID 或 Apple Watch 用於 Daily PIN 鎖定。',
+    'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.': '將生物辨識解鎖用於 Daily PIN 鎖定。',
+    'Daily 앱 잠금을 해제하려면 본인 확인이 필요해요.': '需要驗證身分才能解除 Daily App 鎖定。',
+    '확인 중': '確認中',
+    '캘린더에 표시': '在日曆中顯示',
+    '수정 불가': '無法編輯',
+    '일정 검색': '搜尋行程',
+    '동기화 실패': '同步失敗',
+    '다른 기기 변경 복원 완료': '已還原其他裝置的變更',
+    '다른 기기 변경 복원': '已還原其他裝置的變更',
+    '읽을 수 없는 {names} 데이터는 건너뛰었어요': '已略過無法讀取的{names}資料',
+    'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
+        '已略過 Google Drive 中無法讀取的{names}資料',
+    '읽을 수 없는 일정 파일 {count}개는 건너뛰었어요': '已略過 {count} 個無法讀取的行程檔案',
+    'Google Drive 연결이 필요합니다.': '需要連接 Google Drive。',
+    'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.':
+        'Google Drive 連線設定不正確。請更新 App 後再試一次。',
+    '{platform} Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.':
+        '{platform} 的 Google Drive 連線設定不正確。請更新 App 後再試一次。',
+    'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.':
+        'Google Drive 連線暫時不穩定。請稍後再試。',
+    'Google Drive를 연결하는 중 문제가 생겼어요.': '連接 Google Drive 時發生問題。',
+    '데스크톱': '桌面版',
+    '서울': '首爾',
+    '인천': '仁川',
+    '경기북부': '京畿北部',
+    '경기남부': '京畿南部',
+    '강원': '江原',
+    '충북': '忠北',
+    '천안아산': '天安·牙山',
+    '충남': '忠南',
+    '세종': '世宗',
+    '대전': '大田',
+    '경북': '慶北',
+    '대구': '大邱',
+    '전북': '全北',
+    '광주': '光州',
+    '전남': '全南',
+    '경남': '慶南',
+    '울산': '蔚山',
+    '부산': '釜山',
+    '제주': '濟州',
     '탈퇴가 끝나지 않았어요': '帳號退出尚未完成',
     '연동 해지가 끝나지 않았어요': '解除連結尚未完成',
     'Drive 백업을 지우다가 멈췄어요. 이어서 탈퇴하면 남은 백업과 이 기기의 일정, 설정이 모두 지워져요.':
@@ -3572,7 +3761,6 @@ const Map<String, Map<String, String>> _translations = {
     '일정 정렬 우선순위': '行程排序優先順序',
     '분류 우선': '分類優先',
     '시간 우선': '時間優先',
-    '캘린더에 표시': '在日曆中顯示',
     '길게 눌러 순서 변경': '長按以重新排序',
     '크게': '大',
     '더 크게': '特大',

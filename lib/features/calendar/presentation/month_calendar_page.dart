@@ -5859,7 +5859,7 @@ class _CalendarHeader extends ConsumerWidget {
                   : '학교 정보를 동기화했어요.');
     ScaffoldMessenger.maybeOf(
       context,
-    )?.showSnackBar(SnackBar(content: Text(context.tr(message))));
+    )?.showSnackBar(SnackBar(content: Text(context.l10n.notice(message))));
   }
 
   Future<void> _showMonthPicker(BuildContext context, WidgetRef ref) async {
@@ -7134,7 +7134,7 @@ class _YearCalendarPage extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Text(
-                      '$year년',
+                      context.tr('{year}년', args: {'year': year}),
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),

@@ -442,7 +442,10 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                     DropdownMenuItem(
                                       value: category.id,
                                       child: Text(
-                                        category.label,
+                                        context.l10n.categoryName(
+                                          id: category.id,
+                                          label: category.label,
+                                        ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
