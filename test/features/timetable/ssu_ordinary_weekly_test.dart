@@ -6,6 +6,8 @@ import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/filled_weekdays.dart';
+
 const directory =
     'work/university-research/catalog-f/ssu/weekly-reservations-v4-20261008';
 Map<String, dynamic> read(String path) =>
@@ -126,6 +128,7 @@ void main() {
       var existing = 0;
       var held = 0;
       var confirmed = 0;
+      var filled = 0;
       for (var i = 0; i < courses.length; i++) {
         final c = courses[i];
         final before = base['courses'][i];
@@ -186,7 +189,23 @@ void main() {
           expect(jsonEncode(restored), jsonEncode(before));
           held++;
         } else if (!added.contains(cid)) {
-          expect(jsonEncode(c), jsonEncode(before));
+          final restored = jsonDecode(jsonEncode(c)) as Map<String, dynamic>;
+          if (filledWeekdayCourses.contains(c['sourceId'])) {
+            // #1521에서 채운 수업은 학교 원문의 요일·시각에만 있어야 한다.
+            String slot(dynamic m) =>
+                '${m['weekday']} ${m['startMinute']}-${m['endMinute']}';
+            final row = source['recordsByCode'][cid][0];
+            expect(
+              (c['schedules'] as List).map(slot).toSet(),
+              sourceGeometry(
+                clean(row['강의시간(강의실)']),
+                row['교수명'],
+              ).map(slot).toSet(),
+            );
+            undoFilledWeekdays(restored, before);
+            filled++;
+          }
+          expect(jsonEncode(restored), jsonEncode(before));
           if ((c['schedules'] as List).isEmpty) {
             held++;
           } else {
@@ -207,6 +226,7 @@ void main() {
       }
       expect(rowCount, 5561);
       expect(existing, 17);
+      expect(filled, 13);
       expect(confirmed, 139);
       expect(held, 36);
     },
