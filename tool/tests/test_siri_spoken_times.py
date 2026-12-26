@@ -67,6 +67,12 @@ expect("오늘 오후 9시부터 밤 12시까지", at(2026, 12, 23, 21), at(2026
 expect("오늘 밤 12시부터 2시까지", at(2026, 12, 24), at(2026, 12, 24, 2))
 expect("오늘 밤 11시부터 새벽 1시까지", at(2026, 12, 23, 23), at(2026, 12, 24, 1))
 expect("오늘 밤 1시", at(2026, 12, 24, 1))
+// A word that starts like a date unit does not cut the minutes off.
+expect("내일 오전 9시부터 오후 6시 30분 일정 추가", at(2026, 12, 24, 9), at(2026, 12, 24, 18, 30))
+expect("내일 오전 9시부터 오후 6시 반 일정 추가", at(2026, 12, 24, 9), at(2026, 12, 24, 18, 30))
+expect("내일 오전 9시부터 10시 월례 회의", at(2026, 12, 24, 9), at(2026, 12, 24, 10))
+expect("내일 09:00~10:30 일정 추가", at(2026, 12, 24, 9), at(2026, 12, 24, 10, 30))
+expect("내일 오후 3~5시 일정", at(2026, 12, 24, 15), at(2026, 12, 24, 17))
 // The month of a second date is not an end hour: Siri asks for the end instead.
 expect("12월 30일 오후 3시부터 1월 2일까지", at(2026, 12, 30, 15))
 if !DailySpokenTemporalParser.containsInvalidExplicitDate("2월 30일 오후 3시", now: now) { fatalError("2월 30일") }
