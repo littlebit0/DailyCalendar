@@ -1,82 +1,22 @@
-import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
-import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/app_settings.dart';
-import 'package:daily/core/settings/settings_repository.dart';
-import 'package:daily/core/sync/google_drive_auth_service.dart';
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
-import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-class _SilentAuth extends GoogleDriveAuthService {
-  @override
-  Future<GoogleDriveAccount?> restorePreviousSignIn() async => null;
-}
+import '../../support/calendar_page_host.dart';
 
 // #963: month navigation clamps the selected day to shorter months but keeps
 // the day the user picked, so Jan 31 -> Feb 28 -> Jan 31.
 void main() {
-  setUp(() {
-    SharedPreferences.setMockInitialValues({'defaultCalendarView': 'month'});
-    FlutterSecureStorage.setMockInitialValues({});
-    PackageInfo.setMockInitialValues(
-      appName: 'Daily',
-      packageName: 'daily.test',
-      version: '4.1.1',
-      buildNumber: '411',
-      buildSignature: '',
-    );
-  });
-
-  Future<ProviderContainer> pumpCalendar(WidgetTester tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(400, 860);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    final settings = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
-    await settings.save(
-      settings.load().copyWith(
-        monthNavigationMode: MonthNavigationMode.horizontal,
-      ),
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(settings),
-          appSettingsProvider.overrideWith((_) => settings.load()),
-          timetableStoreProvider.overrideWithValue(settings.timetableStore),
-          eventsInRangeProvider.overrideWith(
-            (ref, _) => Stream.value(const <CalendarEvent>[]),
-          ),
-          googleDriveAuthServiceProvider.overrideWithValue(_SilentAuth()),
-        ],
-        child: MaterialApp(
-          locale: const Locale('ko'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          theme: DailyTheme.light(),
-          home: const MonthCalendarPage(),
+  Future<ProviderContainer> pumpCalendar(WidgetTester tester) async =>
+      (await pumpCalendarPage(
+        tester,
+        preferences: const {'defaultCalendarView': 'month'},
+        change: (settings) => settings.copyWith(
+          monthNavigationMode: MonthNavigationMode.horizontal,
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    return ProviderScope.containerOf(
-      tester.element(find.byType(MonthCalendarPage)),
-    );
-  }
+      )).container;
 
   Future<void> select(
     WidgetTester tester,

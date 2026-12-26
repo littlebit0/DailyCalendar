@@ -135,7 +135,12 @@ String sanitizeErrorText(String value, {int maxLength = 4000}) {
     result = result.replaceAllMapped(pattern, replace);
   }
   result = result.replaceAll(RegExp(r'[\u0000-\u0008\u000b-\u001f]'), '');
-  return result.length > maxLength ? result.substring(0, maxLength) : result;
+  if (result.length <= maxLength) return result;
+  // Never cut an emoji in half: the receiver refuses half a character (#1473).
+  final end = (result.codeUnitAt(maxLength - 1) & 0xFC00) == 0xD800
+      ? maxLength - 1
+      : maxLength;
+  return result.substring(0, end);
 }
 
 const _maxStackFrames = 15;
@@ -499,7 +504,10 @@ class ErrorReportService {
       final lastSent = DateTime.tryParse(
         sent['fingerprints']?[report.fingerprint]?.toString() ?? '',
       );
-      if (lastSent != null && now.difference(lastSent) < fingerprintInterval) {
+      // A send time in the future comes from a clock that ran ahead (#1508).
+      if (lastSent != null &&
+          now.difference(lastSent) < fingerprintInterval &&
+          !lastSent.isAfter(now)) {
         continue;
       }
       if (_recentDaily(sent, now).length >= maxReportsPerDay) return;
@@ -545,7 +553,11 @@ class ErrorReportService {
       (sent['daily'] as List? ?? const [])
           .map((value) => DateTime.tryParse(value.toString()))
           .whereType<DateTime>()
-          .where((time) => now.difference(time) < const Duration(days: 1))
+          .where(
+            (time) =>
+                now.difference(time) < const Duration(days: 1) &&
+                !time.isAfter(now),
+          )
           .toList();
 
   Future<_SendOutcome> _send(

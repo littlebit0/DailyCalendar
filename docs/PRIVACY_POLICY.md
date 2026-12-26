@@ -1,8 +1,8 @@
 # Daily Privacy Policy
 
-Effective date: 2026-09-16
+Effective date: 2026-12-25
 
-Current app release baseline: `3.5.0`.
+Current app release baseline: `4.3.1`.
 
 Daily is a personal calendar app. This policy explains what data the app uses
 and how it is handled.
@@ -66,13 +66,58 @@ data are never written to Drive.
 Disconnecting the school: deletes the saved login and school session on that
 device and stops new imports. Events already imported are not deleted and the
 school user number stays in settings until you connect again. "Delete saved
-login on this device" removes only the saved username and password. Daily
-does not currently let you delete an individual LMS event: events imported
-from the LMS can be removed only together with all other events on the device,
-through Settings > "Reset local data" (or "Delete Daily account", which also
-deletes the Daily AppData backup in Google Drive). You can also delete Drive
-data through your Google account's app data management. Existing Drive
-revision history and safety snapshots may retain older content.
+login on this device" removes only the saved username and password.
+
+Daily does not currently let you delete an individual LMS event. Events
+imported from the LMS are removed only together with all other events on the
+device, in Settings:
+
+- "Sign Out" deletes all events and settings on this device. The Daily AppData
+  backup in Google Drive stays, so the events return if you sign in again with
+  the same Google account.
+- "Delete Daily Account" deletes the events and settings on this device and also
+  the Daily AppData backup in Google Drive.
+- "Reset Local Data" replaces "Delete Daily Account" only while no Google or
+  Apple account is linked. It deletes the events and settings on this device.
+
+You can also delete Drive data through your Google account's app data
+management. Existing Drive revision history and safety snapshots may retain
+older content.
+
+## Optional Claude Connector
+
+Daily has a separate connector server that lets Claude, an AI assistant made by
+Anthropic, read and change your Daily events. It is used only if you add the
+connector in Claude and approve it on Google's sign-in page. The Daily app does
+not use this server, and the developer can limit which Google accounts may
+connect.
+
+What it accesses: with the Google Drive AppData permission you approve, the
+server reads your Daily event files and your category names, and creates,
+changes or marks events as deleted when Claude asks it to. It cannot read your
+regular Google Drive files. The event details that Claude requests (such as
+titles, notes, locations and times) and your category names are sent to Claude,
+where Anthropic's own terms and privacy policy apply.
+
+What it keeps, on Google Cloud:
+
+- Your Google refresh token, encrypted, so that Claude can stay connected. It is
+  replaced when you connect again. It has no automatic expiry, but it stops
+  working when you remove Daily's access in your Google Account.
+- Your Google account ID with the connection records that Claude uses. Access
+  records work for one hour and renewal records for 30 days. Expired records can
+  no longer be used but are not deleted on a schedule.
+- The connector registration that Claude creates, which has no personal data.
+
+Event contents are held only in the memory of the running server to answer
+faster and are not written to its database. The server's own log lines contain
+only the number of files and the time taken. Google Cloud may record ordinary
+network information, such as the requesting IP address, in its request logs.
+
+To stop the connector, remove it in Claude and remove Daily's access at
+https://myaccount.google.com/connections. Removing Daily's access there can also
+disconnect Google Drive sync in the Daily app until you connect again. To have
+the stored connection records deleted, contact the address below.
 
 ## Data Use
 
@@ -101,9 +146,18 @@ persistent device identifier in analytics.
 Analytics events use a random session identifier that exists only for the
 current app process. Offline events are kept on the device for no more than
 seven days and the queue is limited to 200 events. The receiver validates an
-allowlist again and stores only daily aggregate counts and performance totals
-for up to 90 days. It does not persist session identifiers, event identifiers,
-network addresses, or raw request bodies.
+allowlist again and stores two things for up to 90 days:
+
+- one record for each analytics event, with the time the server received it, the
+  app version, platform, operating-system major version, the event name and its
+  allowlisted values (for example which screen was opened, whether it succeeded,
+  and how long it took); and
+- daily totals calculated from those events.
+
+To avoid counting a repeated delivery twice, it also keeps a hash of each event
+identifier for seven days. It does not store session identifiers, the event
+identifiers themselves, network addresses, or raw request bodies, and the
+records contain no account or device identifier.
 
 ## User-Submitted Bug Reports
 
@@ -153,17 +207,19 @@ error at most once every 6 hours and at most 10 reports a day. The receiver
 verifies the Google access token the same way as for bug reports, keeps a hash
 of the account ID only for rate limiting, and does not store the token or the
 email address. Reports are not published: the receiver stores them privately
-on Daily's Ubuntu server, the same way as the anonymous analytics aggregates,
+on Daily's Ubuntu server, separately from the anonymous analytics records,
 grouped per day and per distinct error with occurrence counts and the app and
 OS environments seen. Stored reports are kept for no more than 90 days.
 
 ## Data Sharing
 
-Daily does not operate a separate backend server for your calendar data. When
-Google sync is enabled, data is transmitted to Google Drive AppData through
-Google APIs under your Google account. If you explicitly enable anonymous
+The Daily app does not send your calendar data to a Daily server. When Google
+sync is enabled, data is transmitted to Google Drive AppData through Google
+APIs under your Google account. Only if you connect the optional Claude
+connector described above does a Daily server read and change those events, and
+send the ones Claude requests to Claude. If you explicitly enable anonymous
 usage analytics, the allowlisted anonymous events described above are sent to
-Daily's aggregate analytics receiver. They are not combined with calendar,
+Daily's analytics receiver. They are not combined with calendar,
 account, advertising, or third-party data.
 
 When you explicitly submit a bug report, Google receives the one-time UserInfo
@@ -182,9 +238,9 @@ management options.
 
 Turning anonymous analytics off stops collection and removes analytics waiting
 on the device. Settings also provides a separate delete action for queued
-analytics. Data already received is aggregate-only and has no account or
-persistent device identifier, so it cannot be identified or deleted as one
-specific user's history.
+analytics. The event records and daily totals already received contain no
+account or persistent device identifier, so they cannot be found or deleted as
+one specific user's history. They are deleted after 90 days.
 
 To request deletion of a stored bug report and its contact email, contact the
 address below and include the report ID shown in the app. Issues created under
@@ -195,4 +251,4 @@ number.
 
 For privacy questions or support, contact:
 
-kimhee8953@naver.com
+littlebits12n@gmail.com

@@ -23,6 +23,7 @@ import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/security/app_lock_privacy_service.dart';
 import '../../../core/siri/siri_shortcut_installer.dart';
 import '../../../core/lms/lms_controller.dart';
+import '../../../core/migration/todo_database_migration_service.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_repository.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -88,12 +89,14 @@ bool supportsAdjacentMonthDateSetting(TargetPlatform platform) {
 }
 
 /// Deletes what [SettingsRepository.resetAll] cannot reach: saved school
-/// logins and web sessions in secure storage, and the Siri activity log file.
+/// logins and web sessions in secure storage, the Siri activity log file, and
+/// the copies that app updates made of [databaseFile].
 /// Returns false when something is left; the stored mark then makes the next
 /// app start without an account call this again.
 Future<bool> clearDeviceSecretsAndLogs(
   SettingsRepository settings,
   LmsController lms,
+  Future<File> Function() databaseFile,
 ) async {
   // Each store is tried on its own: one that fails must not keep the other
   // from being deleted.
@@ -105,6 +108,13 @@ Future<bool> clearDeviceSecretsAndLogs(
   }
   try {
     await lms.forgetLocalSecrets();
+  } on Object {
+    cleared = false;
+  }
+  try {
+    await deleteDatabaseCopies(await databaseFile());
+  } on MissingPluginException {
+    // Without a folder for app files there is no copy either.
   } on Object {
     cleared = false;
   }
@@ -592,17 +602,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   _SettingsSection(
                     title: context.tr('알림'),
                     children: [
-                      ListTile(
-                        key: const ValueKey('system-notification-settings'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const _SettingsLeadingIcon(
-                          Icons.settings_outlined,
+                      // Each Linux desktop opens its settings differently.
+                      if (defaultTargetPlatform != TargetPlatform.linux) ...[
+                        ListTile(
+                          key: const ValueKey('system-notification-settings'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const _SettingsLeadingIcon(
+                            Icons.settings_outlined,
+                          ),
+                          title: Text(context.tr('시스템 알림 설정 열기')),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: _openNotificationSettings,
                         ),
-                        title: Text(context.tr('시스템 알림 설정 열기')),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: _openNotificationSettings,
-                      ),
-                      const Divider(height: 1),
+                        const Divider(height: 1),
+                      ],
                       _DefaultRemindersTile(
                         title: context.tr('기본 일정 알림'),
                         values: settings.defaultReminderMinutesList,
@@ -2078,6 +2091,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
+  Future<bool> _openAndroidNotificationSettings() async {
+    try {
+      return await const MethodChannel(
+            'daily/android_alarms',
+          ).invokeMethod<bool>('openNotificationSettings') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<void> _openNotificationSettings() async {
     final urls = switch (defaultTargetPlatform) {
       TargetPlatform.iOS => [Uri.parse('app-settings:')],
@@ -2093,8 +2119,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _ => <Uri>[],
     };
 
-    if (urls.isEmpty) {
-      if (mounted) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      if (!await _openAndroidNotificationSettings() && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -4657,9 +4683,14 @@ class _CategoryTile extends StatelessWidget {
           ),
           const SizedBox(width: 2),
           Tooltip(
-            message: '캘린더에 표시',
+            message: context.tr('캘린더에 표시'),
+            // The checkbox names the category as well.
+            excludeFromSemantics: true,
             child: Checkbox(
               value: visible,
+              semanticLabel:
+                  '${context.tr('캘린더에 표시')}, '
+                  '${context.l10n.categoryName(id: category.id, label: category.label)}',
               visualDensity: VisualDensity.compact,
               onChanged: (value) => onVisibilityChanged(value ?? true),
             ),
