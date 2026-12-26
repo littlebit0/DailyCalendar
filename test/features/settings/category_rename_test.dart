@@ -50,6 +50,9 @@ class _Notifications implements NotificationService {
 class _Events extends DriftEventRepository {
   _Events(super.database);
   var failing = false;
+
+  /// Runs before the events move, like a sync that finishes meanwhile.
+  Future<void> Function()? beforeMove;
   @override
   Future<List<CalendarEvent>> updateCategoryReferences({
     required EventCategory previous,
@@ -57,8 +60,9 @@ class _Events extends DriftEventRepository {
     required DateTime updatedAt,
     void Function()? beforeWrite,
     bool matchLegacyLabel = true,
-  }) {
+  }) async {
     if (failing) throw StateError('no space');
+    await beforeMove?.call();
     return super.updateCategoryReferences(
       previous: previous,
       updated: updated,
@@ -183,7 +187,12 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> rename(WidgetTester tester, String id, String name) async {
+  Future<void> rename(
+    WidgetTester tester,
+    String id,
+    String name, {
+    Future<void> Function()? whileOpen,
+  }) async {
     await tester.tap(
       find.descendant(
         of: find.byKey(ValueKey('category-$id')),
@@ -192,6 +201,7 @@ void main() {
     );
     await settle(tester);
     await tester.enterText(find.byType(TextField).last, name);
+    if (whileOpen != null) await tester.runAsync(whileOpen);
     await tester.tap(find.text('저장'));
     await settle(tester);
   }
@@ -260,11 +270,44 @@ void main() {
       expect(categories(), {if (fails) homework.id: '과제', study.id: '공부'});
       expect(settings.load().academicProfile!.lmsCategoryId, expected);
       expect(templateCategory(), expected);
+      // Its events were hidden, so they do not appear by joining (#1516).
+      expect(settings.load().hiddenCategoryIds, [expected]);
       expect(await storedCategory(tester, 'homework'), expected);
       expect(await storedCategory(tester, 'study'), study.id);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  Future<void> removeStudy() => settings.updateLatest(
+    (latest) => latest.copyWith(
+      categories: [
+        for (final item in latest.categories)
+          if (item.id != study.id) item,
+      ],
+    ),
+  );
+
+  testWidgets('a name whose category a sync removed while the dialog was open '
+      'only renames', (tester) async {
+    await open(tester);
+    await rename(tester, homework.id, '공부', whileOpen: removeStudy);
+    expect(categories(), {homework.id: '공부'});
+    expect(settings.load().academicProfile!.lmsCategoryId, homework.id);
+    expect(templateCategory(), homework.id);
+    expect(await storedCategory(tester, 'homework'), homework.id);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a category a sync removes while events join it stays listed', (
+    tester,
+  ) async {
+    await open(tester);
+    events.beforeMove = removeStudy;
+    await rename(tester, homework.id, '공부');
+    expect(await storedCategory(tester, 'homework'), study.id);
+    expect(categories(), {study.id: '공부'});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   test('a name that a renamed category has now is found again', () {
     final renamed = homework.copyWith(label: '학교 과제');
