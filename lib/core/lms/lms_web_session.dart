@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:html/dom.dart' show Document;
 import 'package:html/parser.dart' as html;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
@@ -315,7 +316,9 @@ class LmsWebRequestPolicy {
         return uri.queryParameters.length == 1 &&
             RegExp(r'^[1-9][0-9]*$').hasMatch(uri.queryParameters['id'] ?? '');
       default:
-        // Detail/view, completion, media, grade and token routes are not reads.
+        // Only the quiz detail above is opened, to read its attempt state; the
+        // school may record that as a view (#1451). Other detail, completion,
+        // media, grade and token routes are never opened.
         return false;
     }
   }
@@ -331,15 +334,15 @@ class LmsWebRequestPolicy {
   }
 
   /// This link refers to the signed-in user's own preferences, not classmates.
-  String? principalFromHtml(String source) {
-    final document = html.parse(source);
+  String? principalFromHtml(String source) =>
+      principalFromDocument(html.parse(source));
+
+  String? principalFromDocument(Document document) {
     if (document.querySelector('input[type="password"]') != null) return null;
     final ids = <String>{};
     for (final anchor in document.querySelectorAll('a[href]')) {
       final uri = resolveLmsLink(baseUrl, anchor.attributes['href']!);
-      if (uri == null ||
-          !isSchoolOrigin(uri) ||
-          uri.path != '/user/edit.php') {
+      if (uri == null || !isSchoolOrigin(uri) || uri.path != '/user/edit.php') {
         continue;
       }
       final id = uri.queryParameters['id'];
@@ -398,6 +401,11 @@ class LmsWebSession extends ChangeNotifier {
   final _authenticationDiagnostics = <LmsAuthenticationDiagnostic>[];
   bool _loginVisible = false;
   LmsLoginFailure? _lastAutomaticLoginFailure;
+  bool _automaticLoginSubmitted = false;
+
+  /// Whether the last [loginAutomatically] sent the password to the school, or
+  /// may have done so before the page stopped answering.
+  bool get automaticLoginSubmitted => _automaticLoginSubmitted;
   LmsLoginFailure? get lastAutomaticLoginFailure => _lastAutomaticLoginFailure;
   bool get hasPrincipalMismatch =>
       _authenticationRejectedReason ==
@@ -1190,6 +1198,7 @@ class LmsWebSession extends ChangeNotifier {
   }) async {
     _checkNotRetired();
     _lastAutomaticLoginFailure = null;
+    _automaticLoginSubmitted = false;
     bool fail(LmsLoginFailure failure) {
       _lastAutomaticLoginFailure = failure;
       return false;
@@ -1244,6 +1253,8 @@ class LmsWebSession extends ChangeNotifier {
           return fail(LmsLoginFailure.additionalAuthentication);
         }
         _checkGeneration(started);
+        // Until the page answers, this call may have sent the login.
+        _automaticLoginSubmitted = true;
         final result = await _controller!
             .callAsyncJavaScript(
               functionBody: automaticLoginScript,
@@ -1261,6 +1272,8 @@ class LmsWebSession extends ChangeNotifier {
           return fail(LmsLoginFailure.scriptUnavailable);
         }
         if (data is! Map) return fail(LmsLoginFailure.invalidResponse);
+        _automaticLoginSubmitted =
+            stage == 'submitted' || data['state'] == 'credentialsSubmitted';
         if (data['state'] == 'blocked') {
           return fail(LmsLoginFailure.fromSchoolCode(data['failure']));
         }
@@ -1603,13 +1616,17 @@ class LmsWebSession extends ChangeNotifier {
         ? Uri.tryParse(verified['url'] as String)
         : null;
     final snapshot = verified is Map ? verified['dashboard'] : null;
-    if (snapshotUrl == baseUrl.resolve('/') &&
-        snapshot is String &&
-        snapshot.length <= 4000000 &&
-        (policy.principalFromHtml(snapshot) == id ||
+    final dashboard =
+        snapshotUrl == baseUrl.resolve('/') &&
+            snapshot is String &&
+            snapshot.length <= 4000000
+        ? LmsHtmlPage(url: snapshotUrl!, html: snapshot)
+        : null;
+    if (dashboard != null &&
+        (policy.principalFromDocument(dashboard.document) == id ||
             verified is Map && verified['identityVerified'] == true) &&
-        html.parse(snapshot).querySelector('input[type="password"]') == null) {
-      _verifiedDashboard = LmsHtmlPage(url: snapshotUrl!, html: snapshot);
+        dashboard.document.querySelector('input[type="password"]') == null) {
+      _verifiedDashboard = dashboard;
       // Verification alone does not make an old DOM a fresh server response.
       _verifiedDashboardAt = _lastPageLoadedAt;
       _verifiedDashboardGeneration = _generation;
@@ -1773,10 +1790,11 @@ class LmsWebSession extends ChangeNotifier {
           failure: LmsLoginFailure.readUrlInvalid,
         );
       }
+      final page = LmsHtmlPage(url: finalUrl, html: source);
+      final document = page.document;
       // A quiz access-password prompt is not a revoked school login. Leave
       // such a detail unresolved without discarding the authenticated session.
       if (finalUrl.path == '/mod/quiz/view.php') {
-        final document = html.parse(source);
         if (document.body?.id == 'page-mod-quiz-view' &&
             document.querySelector('input[type="password"]') != null) {
           throw const LmsWebSessionException(
@@ -1785,8 +1803,7 @@ class LmsWebSession extends ChangeNotifier {
           );
         }
       }
-      var pagePrincipal = policy.principalFromHtml(source);
-      final document = html.parse(source);
+      var pagePrincipal = policy.principalFromDocument(document);
       if (pagePrincipal == null &&
           document.querySelector('input[type="password"]') == null &&
           _isRecognizedMobilePage(document.body?.id, finalUrl)) {
@@ -1797,7 +1814,7 @@ class LmsWebSession extends ChangeNotifier {
         _checkGeneration(startedGeneration);
       }
       if (pagePrincipal == null &&
-          html.parse(source).querySelector('input[type="password"]') == null) {
+          document.querySelector('input[type="password"]') == null) {
         // A changed/error page is not proof that the school session expired.
         throw const LmsWebSessionException(
           LmsWebSessionError.invalidResponse,
@@ -1836,7 +1853,7 @@ class LmsWebSession extends ChangeNotifier {
       }
       await _persist();
       _checkGeneration(startedGeneration);
-      return LmsHtmlPage(url: finalUrl, html: source);
+      return page;
     } on LmsWebSessionException {
       rethrow;
     } catch (_) {

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -47,19 +48,29 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   DateTime _date = DateTime.now();
   bool _showWeekChanges = false;
 
+  /// The term and period [_date] was last aligned to.
+  (int, String, DateTime?, DateTime?)? _alignedTerm;
+
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(timetableStoreProvider);
     final settings = ref.watch(appSettingsProvider);
-    final monday = DateTime(
-      _date.year,
-      _date.month,
-      _date.day - _date.weekday + 1,
-    );
     final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
+        // Opening the page, changing the term, or a period that arrives later.
+        final term = (
+          store.activeYear,
+          store.activeSemester,
+          store.activePeriod?.start,
+          store.activePeriod?.end,
+        );
+        if (_alignedTerm != term) {
+          _alignedTerm = term;
+          _alignWeek(store);
+        }
+        final monday = _mondayOf(_date);
         final courses = store.activeClasses;
         final hasDatedMeetings = courses.any(
           (course) => course.meetings.any((meeting) => meeting.date != null),
@@ -100,12 +111,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           for (final course in courses)
             if (course.meetings.isEmpty) course,
         ];
-        Widget grid({bool compact = false}) => WeeklyTimetableGrid(
+        Widget grid() => WeeklyTimetableGrid(
           days: days,
           occurrences: occurrences,
           use24HourTime: settings.use24HourTime,
           showDates: showWeekChanges,
-          compact: compact,
           onOccurrenceTap: (occurrence) {
             if (showWeekChanges) {
               showClassOccurrence(context, store, occurrence);
@@ -113,11 +123,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               showTimetableClassDetails(context, store, occurrence.course);
             }
           },
-          onEmptySlotTap: (weekday, startMinute) => showClassEditor(
-            context,
+          onEmptySlotTap: (weekday, startMinute) => _add(
             store,
-            initialWeekday: weekday,
-            initialStartMinute: startMinute,
+            () => showClassEditor(
+              context,
+              store,
+              initialWeekday: weekday,
+              initialStartMinute: startMinute,
+            ),
           ),
         );
         return Center(
@@ -174,31 +187,34 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             tooltip: context.tr('강의 검색'),
                             onPressed: store.loadError != null
                                 ? null
-                                : () =>
-                                      Navigator.of(
-                                        context,
-                                        rootNavigator: true,
-                                      ).push<void>(
-                                        MaterialPageRoute(
-                                          builder: (_) => UniversityCoursePage(
-                                            store: store,
-                                            loadCatalog: widget.loadCatalog,
-                                            university:
-                                                settings
-                                                    .academicProfile
-                                                    ?.timetableUniversity ??
-                                                'smu',
-                                            universityName:
-                                                settings
-                                                    .academicProfile
-                                                    ?.displayName ??
-                                                '상명대학교',
-                                            initialCampus: settings
-                                                .academicProfile
-                                                ?.timetableCampus,
+                                : () => _add(
+                                    store,
+                                    () =>
+                                        Navigator.of(
+                                          context,
+                                          rootNavigator: true,
+                                        ).push<void>(
+                                          MaterialPageRoute(
+                                            builder: (_) => UniversityCoursePage(
+                                              store: store,
+                                              loadCatalog: widget.loadCatalog,
+                                              university:
+                                                  settings
+                                                      .academicProfile
+                                                      ?.timetableUniversity ??
+                                                  'smu',
+                                              universityName:
+                                                  settings
+                                                      .academicProfile
+                                                      ?.displayName ??
+                                                  '상명대학교',
+                                              initialCampus: settings
+                                                  .academicProfile
+                                                  ?.timetableCampus,
+                                            ),
                                           ),
                                         ),
-                                      ),
+                                  ),
                             icon: const Icon(Icons.search),
                           ),
                           IconButton(
@@ -206,13 +222,16 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             tooltip: context.tr('직접 추가'),
                             onPressed: store.loadError != null
                                 ? null
-                                : () => showClassEditor(context, store),
+                                : () => _add(
+                                    store,
+                                    () => showClassEditor(context, store),
+                                  ),
                             icon: const Icon(Icons.add),
                           ),
                           IconButton(
                             key: const ValueKey('timetable-menu'),
                             tooltip: context.tr('시간표 설정'),
-                            onPressed: () => _openSettings(context, store),
+                            onPressed: () => _openSettings(context),
                             icon: const Icon(Icons.settings_outlined),
                           ),
                         ],
@@ -230,7 +249,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                               key: const ValueKey('timetable-period'),
                               onPressed: store.loadError != null
                                   ? null
-                                  : () => _openSettings(context, store),
+                                  : () => _openSettings(context),
                               icon: const Icon(Icons.date_range, size: 18),
                               label: Text(
                                 store.activePeriod != null
@@ -423,45 +442,69 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     return defaults.periodFor(year, semester, university: university);
   }
 
-  void _alignWeek(TimetableStore store) {
-    final period = store.activePeriod;
-    if (period == null || period.contains(_date)) return;
-    final today = DateTime.now();
-    _date = period.contains(today) ? today : period.start;
-  }
-
-  Future<void> _openSettings(BuildContext context, TimetableStore store) async {
-    final previous = (
-      store.activeYear,
-      store.activeSemester,
-      store.activePeriod,
-    );
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
-    );
-    if (mounted &&
-        previous !=
-            (store.activeYear, store.activeSemester, store.activePeriod)) {
+  /// Runs an add flow and shows the added classes, which may not meet this week.
+  Future<void> _add(TimetableStore store, Future<void> Function() open) async {
+    final before = {for (final course in store.activeClasses) course.id};
+    await open();
+    if (!mounted) return;
+    if (store.activeClasses.any((course) => !before.contains(course.id))) {
       setState(() => _alignWeek(store));
     }
   }
 
-  Future<void> _term(BuildContext context, TimetableStore store) async {
-    final previous = (
-      store.activeYear,
-      store.activeSemester,
-      store.activePeriod,
-    );
-    await showTimetablePicker(context, store, suggestPeriod: _suggestPeriod);
-    if (mounted &&
-        previous !=
-            (store.activeYear, store.activeSemester, store.activePeriod)) {
-      setState(() {
-        _alignWeek(store);
-      });
+  /// Moves a week without classes to the closest term week: the first one
+  /// before the term, the last one after it. Without a saved period the
+  /// published class dates and their exams decide.
+  void _alignWeek(TimetableStore store) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final courses = store.activeClasses;
+    final monday = _mondayOf(_date);
+    final examDays = [
+      for (final course in courses)
+        for (final exam in course.exams.values) ?exam.day,
+    ];
+    // Exams keep their own date, even outside the term.
+    if (examDays.any((date) => _mondayOf(date) == monday)) return;
+    final period = store.activePeriod;
+    if (period != null) {
+      if (period.contains(_date)) return;
+      _date = today.isBefore(period.start)
+          ? period.start
+          : today.isAfter(period.end)
+          ? period.end
+          : today;
+      return;
     }
+    if (!courses.any(
+      (course) => course.meetings.any((meeting) => meeting.date != null),
+    )) {
+      return;
+    }
+    final dates = [
+      ...examDays,
+      for (final course in courses)
+        for (final meeting in course.meetings)
+          if (meeting.teachingDate case final date?)
+            // An exam replaces this class day and is shown on its own date.
+            if (course.dayExamKey(meeting, date) == null) date,
+    ];
+    if (dates.isEmpty || dates.any((date) => _mondayOf(date) == monday)) return;
+    int distance(DateTime date) => date.difference(today).abs().inHours;
+    _date = dates.reduce((a, b) => distance(b) < distance(a) ? b : a);
   }
+
+  Future<void> _openSettings(BuildContext context) =>
+      Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute(builder: (_) => const TimetableSettingsPage()),
+      );
+
+  Future<void> _term(BuildContext context, TimetableStore store) =>
+      showTimetablePicker(context, store, suggestPeriod: _suggestPeriod);
 }
+
+DateTime _mondayOf(DateTime date) =>
+    DateTime(date.year, date.month, date.day - date.weekday + 1);
 
 String _detailTime(BuildContext context, int minute) {
   final use24HourTime = ProviderScope.containerOf(
@@ -592,9 +635,9 @@ Future<void> showTimetableClassDetails(
                           Text(
                             '${_weekday(context, meeting.weekday)} ${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
                           ),
-                          if (meeting.classroom.isNotEmpty)
+                          if (meeting.roomLabel.isNotEmpty)
                             Text(
-                              meeting.classroom,
+                              meeting.roomLabel,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                         ],
@@ -656,13 +699,14 @@ Future<void> showTimetableClassDetails(
       blockedByRequiredUpdateIn(context)) {
     return;
   }
-  if (action == 'edit') {
-    await showClassEditor(context, store, course: course);
-    return;
-  }
   final key = action.startsWith('exam:') ? action.substring(5) : null;
   // The sheet may have stayed open while a sync merge changed the class.
   final latest = store.classes.where((c) => c.id == course.id).firstOrNull;
+  if (action == 'edit') {
+    // The editor itself says that a class deleted meanwhile cannot be saved.
+    await showClassEditor(context, store, course: latest ?? course);
+    return;
+  }
   if (latest == null || (key != null && !latest.exams.containsKey(key))) {
     return;
   }
@@ -712,7 +756,7 @@ Future<void> showClassOccurrence(
             Text(
               '${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
             ),
-            if (meeting.classroom.isNotEmpty) Text(meeting.classroom),
+            if (meeting.roomLabel.isNotEmpty) Text(meeting.roomLabel),
           ],
           if (occurrence.course.professor.isNotEmpty)
             Text(occurrence.course.professor),
@@ -740,7 +784,12 @@ Future<void> showClassOccurrence(
   // The occurrence dialog may have stayed open while a release was found.
   if (blockedByRequiredUpdateIn(context)) return;
   if (action == 'edit') {
-    await showClassEditor(context, store, course: occurrence.course);
+    // A sync merge may have changed the class meanwhile; for a deleted one the
+    // editor itself says that it cannot be saved.
+    final latest = store.classes
+        .where((c) => c.id == occurrence.course.id)
+        .firstOrNull;
+    await showClassEditor(context, store, course: latest ?? occurrence.course);
     return;
   }
   if (action != 'mode') return;
@@ -841,7 +890,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
   late var _start = _exam?.startMinute ?? widget.meeting?.startMinute ?? 9 * 60;
   late var _end = _exam?.endMinute ?? widget.meeting?.endMinute ?? 10 * 60;
   late final _room = TextEditingController(
-    text: _exam?.classroom ?? widget.meeting?.classroom ?? '',
+    text: _exam?.classroom ?? widget.meeting?.roomLabel ?? '',
   );
   var _busy = false;
 
@@ -1241,9 +1290,9 @@ class _ClassEditorState extends State<_ClassEditor> {
                       '${_meetings[i].date ?? _weekday(context, _meetings[i].weekday)} ${_time(_meetings[i].startMinute)} – ${_time(_meetings[i].endMinute)}',
                     ),
                     subtitle: Text(
-                      _meetings[i].classroom.isEmpty
+                      _meetings[i].roomLabel.isEmpty
                           ? context.tr('강의실 미지정')
-                          : _meetings[i].classroom,
+                          : _meetings[i].roomLabel,
                     ),
                     onTap: _busy ? null : () => _meeting(i),
                     trailing: _meetings.length > 1
@@ -1272,15 +1321,20 @@ class _ClassEditorState extends State<_ClassEditor> {
                 spacing: 8,
                 children: [
                   for (final c in {...timetableCourseColors, _color})
-                    IconButton(
-                      tooltip:
-                          '${context.tr('색상')} #${(c & 0xffffff).toRadixString(16).padLeft(6, '0')}',
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _color = c),
-                      icon: Icon(
-                        c == _color ? Icons.check_circle : Icons.circle,
-                        color: Color(c),
+                    MergeSemantics(
+                      child: Semantics(
+                        selected: c == _color,
+                        child: IconButton(
+                          tooltip:
+                              '${context.tr('색상')} #${(c & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _color = c),
+                          icon: Icon(
+                            c == _color ? Icons.check_circle : Icons.circle,
+                            color: Color(c),
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -1302,7 +1356,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     var day = previous?.weekday ?? 1;
     var start = previous?.startMinute ?? 540;
     var end = previous?.endMinute ?? 600;
-    var room = previous?.classroom ?? '';
+    var room = previous?.roomLabel ?? '';
     final key = GlobalKey<FormState>();
     final result = await showDialog<ClassMeeting>(
       context: context,
@@ -1415,14 +1469,33 @@ class _ClassEditorState extends State<_ClassEditor> {
     }
   }
 
+  /// [latest] with what the user did to each block since [opened]: a block
+  /// left alone keeps the change, or the removal, of the other device.
+  List<ClassMeeting> _mergedMeetings(
+    List<ClassMeeting> opened,
+    List<ClassMeeting> latest,
+  ) {
+    final before = {for (final m in opened) m.id: jsonEncode(m.toJson())};
+    final edited = {
+      for (final m in _meetings)
+        if (before[m.id] != jsonEncode(m.toJson())) m.id: m,
+    };
+    final removed = before.keys.toSet()..removeAll(_meetings.map((m) => m.id));
+    return [
+      for (final m in latest)
+        if (!removed.contains(m.id)) edited.remove(m.id) ?? m,
+      ...edited.values,
+    ];
+  }
+
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     final previous = widget.course;
     final editing = previous != null && !widget.isNew;
     // The editor copied the course when it opened. A sync merge may have
-    // changed or deleted it since, so occurrence changes are read from the
-    // store at save time and a deleted course is not written back.
+    // changed or deleted it since, so what the user did not touch is read from
+    // the store at save time and a deleted course is not written back.
     TimetableClass? stored() => editing
         ? widget.store.classes.where((c) => c.id == previous.id).firstOrNull
         : previous;
@@ -1435,10 +1508,13 @@ class _ClassEditorState extends State<_ClassEditor> {
       setState(() => _busy = false);
     }
 
-    final ids = _meetings.map((m) => m.id).toSet();
     final earlier = storedOverrides();
     if (earlier == null) return reportDeleted();
-    var kept = occurrenceOverridesForMeetings(_meetings, earlier);
+    var meetings = editing
+        ? _mergedMeetings(previous.meetings, stored()!.meetings)
+        : _meetings;
+    final ids = meetings.map((m) => m.id).toSet();
+    var kept = occurrenceOverridesForMeetings(meetings, earlier);
     // Changes of blocks that still exist but whose weekday moved can no longer
     // apply; ask before dropping them (removed blocks drop theirs as before).
     final lost = earlier.keys.where(
@@ -1474,25 +1550,36 @@ class _ClassEditorState extends State<_ClassEditor> {
       // The store may have merged again while the question was open.
       final latest = storedOverrides();
       if (latest == null) return reportDeleted();
-      kept = occurrenceOverridesForMeetings(_meetings, latest);
+      if (editing) {
+        meetings = _mergedMeetings(previous.meetings, stored()!.meetings);
+      }
+      kept = occurrenceOverridesForMeetings(meetings, latest);
     }
+    final base = stored();
+    // The other device's value stays unless the user changed that field here.
+    T changed<T>(T opened, T edited, T latest) =>
+        editing && edited == opened ? latest : edited;
     final course = TimetableClass(
       id: previous?.id ?? const Uuid().v4(),
-      title: _title.text.trim(),
-      meetings: _meetings,
-      academicYear: previous?.academicYear ?? widget.store.activeYear,
-      semester: previous?.semester ?? widget.store.activeSemester,
-      professor: _professor.text.trim(),
-      note: _note.text.trim(),
-      colorValue: _color,
-      defaultMode: _mode,
-      sourceType: previous?.sourceType ?? 'manual',
-      sourceId: previous?.sourceId,
-      period: previous?.period,
+      title: changed(previous?.title, _title.text, base?.title)!.trim(),
+      meetings: meetings,
+      academicYear: base?.academicYear ?? widget.store.activeYear,
+      semester: base?.semester ?? widget.store.activeSemester,
+      professor: changed(
+        previous?.professor,
+        _professor.text,
+        base?.professor,
+      )!.trim(),
+      note: changed(previous?.note, _note.text, base?.note)!.trim(),
+      colorValue: changed(previous?.colorValue, _color, base?.colorValue)!,
+      defaultMode: changed(previous?.defaultMode, _mode, base?.defaultMode)!,
+      sourceType: base?.sourceType ?? 'manual',
+      sourceId: base?.sourceId,
+      period: base?.period,
       overrides: kept,
       // Exams survive a moved or removed block as exams that replace nothing.
       // Exams of a moved or removed block then replace nothing; their keys stay.
-      exams: stored()?.exams ?? const {},
+      exams: base?.exams ?? const {},
     );
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;

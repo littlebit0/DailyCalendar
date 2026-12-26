@@ -25,6 +25,10 @@ class KoreaAcademicSource implements AcademicSource {
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
     final events = <String, AcademicEvent>{};
+    final published = <(int, int), Set<String>>{};
+    final outside = <((int, int), String)>[];
+    final empty = <int>{};
+    var lastStarted = 0;
     // Include the preceding December to retain any published cross-year period.
     for (var offset = 0; offset <= 12; offset++) {
       final y = offset == 0 ? year - 1 : year;
@@ -55,29 +59,51 @@ class KoreaAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
-      for (final event in parse(
+      final rows = parse(
         utf8.decode(response.bodyBytes),
         y,
         month,
         url: website.toString(),
-      )) {
+        published: published.putIfAbsent((y, month), () => {}),
+        outside: outside,
+      );
+      if (rows.isEmpty) {
+        if (y < year) throw const FormatException('Empty KU calendar month');
+        empty.add(month);
+      }
+      for (final event in rows) {
+        if (event.start.year == year && event.start.month == month) {
+          lastStarted = month;
+        }
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
           events[event.sourceId] = event;
         }
       }
     }
+    // A row listed under a month it does not touch is skipped only when its own
+    // month lists it too, so no published event is lost without an error.
+    if (outside.any((row) => published[row.$1]?.contains(row.$2) != true)) {
+      throw const FormatException('Unexpected KU period');
+    }
+    checkUnpublishedMonths(empty, lastStarted);
     if (events.isEmpty) {
       throw const FormatException('No published KU calendar');
     }
     return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }
 
+  /// Collects the rows of this month in [published], and those of another month
+  /// in [outside] with the year and month they start in, both as printed. The
+  /// year is not printed, so it is the one nearest to this month. Without
+  /// [outside] such a row is an error.
   static List<AcademicEvent> parse(
     String body,
     int year,
     int month, {
     String url = 'https://www.korea.ac.kr/ko/460/subview.do',
+    Set<String>? published,
+    List<((int, int), String)>? outside,
   }) {
     final d = html.parse(body);
     final tables = d.querySelectorAll('.sche-comt table');
@@ -109,7 +135,8 @@ class KoreaAcademicSource implements AcademicSource {
           .replaceAll(r'\,', ',')
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
-      final range = text.split('~');
+      final range = [for (final part in text.split('~')) part.trim()];
+      final printed = '${range.join('~')} $title';
       if (title.isEmpty || range.length > 2) {
         throw const FormatException('Invalid KU event');
       }
@@ -122,11 +149,24 @@ class KoreaAcademicSource implements AcademicSource {
         last = date(range.last, start.year + 1);
       }
       final end = DateTime(last.year, last.month, last.day + 1);
-      if (last.isBefore(start) ||
-          !start.isBefore(DateTime(year, month + 1)) ||
-          !end.isAfter(DateTime(year, month))) {
+      if (last.isBefore(start)) {
         throw const FormatException('Unexpected KU period');
       }
+      if (!start.isBefore(DateTime(year, month + 1)) ||
+          !end.isAfter(DateTime(year, month))) {
+        if (outside == null) {
+          throw const FormatException('Unexpected KU period');
+        }
+        final gap = start.month - month;
+        final nearest = gap > 6
+            ? year - 1
+            : gap < -6
+            ? year + 1
+            : year;
+        outside.add(((nearest, start.month), printed));
+        continue;
+      }
+      published?.add(printed);
       result.add(
         AcademicEvent(
           sourceId:
@@ -137,9 +177,6 @@ class KoreaAcademicSource implements AcademicSource {
           url: url,
         ),
       );
-    }
-    if (result.isEmpty) {
-      throw const FormatException('Empty KU calendar month');
     }
     return result;
   }

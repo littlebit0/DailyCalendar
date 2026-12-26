@@ -17,6 +17,30 @@ class GoogleDriveAccount {
   final String? displayName;
 }
 
+/// The browser login address, the same rule on iPhone and desktop. iPhone
+/// shares the browser's Google login, so a caller that lets the user choose
+/// an account must ask Google for the account list (#1432).
+@visibleForTesting
+Uri googleAuthorizationUri({
+  required String clientId,
+  required String redirectUri,
+  required List<String> scopes,
+  required String challenge,
+  required String state,
+  required bool forceAccountSelection,
+}) => Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
+  'client_id': clientId,
+  'redirect_uri': redirectUri,
+  'response_type': 'code',
+  'scope': scopes.join(' '),
+  'access_type': 'offline',
+  'include_granted_scopes': 'true',
+  'prompt': forceAccountSelection ? 'select_account consent' : 'consent',
+  'code_challenge': challenge,
+  'code_challenge_method': 'S256',
+  'state': state,
+});
+
 class GoogleDriveAuthService {
   GoogleDriveAuthService({
     FlutterSecureStorage? secureStorage,
@@ -1441,7 +1465,10 @@ class GoogleDriveAuthService {
       );
     }
     if (Platform.isIOS) {
-      return _requestIosAuthorizationCode(requestedScopes);
+      return _requestIosAuthorizationCode(
+        requestedScopes,
+        forceAccountSelection: forceAccountSelection,
+      );
     }
     final cancelCompleter = Completer<void>();
     _desktopSignInCancelCompleter = cancelCompleter;
@@ -1460,18 +1487,14 @@ class GoogleDriveAuthService {
     final verifier = _randomUrlSafeString(64);
     final challenge = _pkceChallenge(verifier);
     final state = _randomUrlSafeString(24);
-    final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-      'client_id': _configuredOAuthClientId,
-      'redirect_uri': redirectUri,
-      'response_type': 'code',
-      'scope': requestedScopes.join(' '),
-      'access_type': 'offline',
-      'include_granted_scopes': 'true',
-      'prompt': forceAccountSelection ? 'select_account consent' : 'consent',
-      'code_challenge': challenge,
-      'code_challenge_method': 'S256',
-      'state': state,
-    });
+    final authUri = googleAuthorizationUri(
+      clientId: _configuredOAuthClientId,
+      redirectUri: redirectUri,
+      scopes: requestedScopes,
+      challenge: challenge,
+      state: state,
+      forceAccountSelection: forceAccountSelection,
+    );
 
     try {
       await (_openBrowserOverride ?? _openSystemBrowser)(authUri);
@@ -1550,8 +1573,9 @@ class GoogleDriveAuthService {
   }
 
   Future<_DesktopCodeResponse> _requestIosAuthorizationCode(
-    List<String> requestedScopes,
-  ) async {
+    List<String> requestedScopes, {
+    required bool forceAccountSelection,
+  }) async {
     final redirectScheme = _configuredIosRedirectScheme;
     if (redirectScheme.isEmpty) {
       throw const GoogleDriveAuthException(
@@ -1562,18 +1586,14 @@ class GoogleDriveAuthService {
     final verifier = _randomUrlSafeString(64);
     final challenge = _pkceChallenge(verifier);
     final state = _randomUrlSafeString(24);
-    final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-      'client_id': _configuredOAuthClientId,
-      'redirect_uri': redirectUri,
-      'response_type': 'code',
-      'scope': requestedScopes.join(' '),
-      'access_type': 'offline',
-      'include_granted_scopes': 'true',
-      'prompt': 'consent',
-      'code_challenge': challenge,
-      'code_challenge_method': 'S256',
-      'state': state,
-    });
+    final authUri = googleAuthorizationUri(
+      clientId: _configuredOAuthClientId,
+      redirectUri: redirectUri,
+      scopes: requestedScopes,
+      challenge: challenge,
+      state: state,
+      forceAccountSelection: forceAccountSelection,
+    );
 
     final callbackUrl = await _iosOAuthChannel
         .invokeMethod<String>('authorize', {

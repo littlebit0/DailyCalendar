@@ -43,7 +43,7 @@ CalendarEvent applyRecurringEventDraft({
           occurrence: occurrence,
           targetDate: draft.startAt,
         )
-      : shiftRecurrenceRuleByDays(latest.recurrence, delta);
+      : recurrenceRuleForMovedSeries(latest, delta);
   final rule =
       scope == RecurringEditScope.onlyThis ||
           frequency == RecurrenceFrequency.none

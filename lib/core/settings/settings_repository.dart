@@ -1522,38 +1522,6 @@ class SettingsRepository {
     await _persist(_preferences.setBool(_settingsSyncPendingKey, true));
   });
 
-  Future<void> markSettingsSyncedIfRevision(int revision) {
-    return _enqueueSettingsMutation(() async {
-      if (settingsSyncRevision != revision) {
-        return;
-      }
-      await _preferences.setBool(_settingsSyncPendingKey, false);
-    });
-  }
-
-  /// Applies a downloaded settings snapshot only while the local settings
-  /// state observed before the download is still current.
-  ///
-  /// [buildRestoredSettings] runs inside the settings mutation queue so it can
-  /// preserve device-local fields from the latest persisted snapshot.
-  Future<bool> applyRestoredSettingsIfUnchanged({
-    required int expectedRevision,
-    required int expectedMutationGeneration,
-    required AppSettings Function(AppSettings current) buildRestoredSettings,
-  }) {
-    var applied = false;
-    return _enqueueSettingsMutation(() async {
-      if (hasPendingSettingsSync ||
-          settingsSyncRevision != expectedRevision ||
-          settingsMutationGeneration != expectedMutationGeneration) {
-        return;
-      }
-      final restored = buildRestoredSettings(load());
-      await _saveSettings(restored, markSyncPending: false, changedFrom: null);
-      applied = true;
-    }).then((_) => applied);
-  }
-
   String? driveChangePageToken(String accountEmail) {
     final storedAccount = _preferences.getString(_driveChangeAccountKey);
     if (storedAccount == null ||
@@ -1589,6 +1557,18 @@ class SettingsRepository {
     await _preferences.setStringList(_driveDocumentsBootstrappedKey, [
       ...accounts,
       email,
+    ]);
+  }
+
+  /// The next check then reads those documents again for [accountEmail].
+  Future<void> unmarkDriveDocumentsBootstrapped(String accountEmail) async {
+    final email = accountEmail.trim().toLowerCase();
+    final accounts =
+        _preferences.getStringList(_driveDocumentsBootstrappedKey) ?? const [];
+    if (!accounts.contains(email)) return;
+    await _preferences.setStringList(_driveDocumentsBootstrappedKey, [
+      for (final account in accounts)
+        if (account != email) account,
     ]);
   }
 
@@ -1812,6 +1792,24 @@ class SettingsRepository {
     }
   }
 
+  /// Whether the academic details of a Google account that is not linked now
+  /// are kept here; they return with that account.
+  bool get keepsAcademicProfileOfUnlinkedAccount {
+    final raw = _preferences.getString(_academicProfileAccountsKey);
+    if (raw == null) return false;
+    final linked = dailyAccount()?.googleAccount?.email.trim().toLowerCase();
+    try {
+      return (jsonDecode(raw) as Map).entries.any(
+        (entry) =>
+            entry.key != '_unassigned' &&
+            entry.key != linked &&
+            (entry.value as Map)['profile'] != null,
+      );
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> _writeAcademicAccountValue(String key, Object? value) async {
     final saved = switch (value) {
       null => await _preferences.remove(key),
@@ -1833,10 +1831,6 @@ class SettingsRepository {
 
   Future<String?> geminiApiKey() {
     return _secureStorage.read(key: _geminiKey);
-  }
-
-  Future<void> saveGeminiApiKey(String value) {
-    return _secureStorage.write(key: _geminiKey, value: value.trim());
   }
 
   Future<void> deleteGeminiApiKey() {
