@@ -33,6 +33,11 @@ Future<void> createEventFromTemplate(
       '템플릿의 분류가 삭제됐어요. 템플릿을 수정한 뒤 다시 시도해 주세요.',
     );
   }
+  if (category.locked) {
+    throw const EventTemplateUnavailable(
+      '공휴일 분류에는 일정을 추가할 수 없어요. 템플릿을 수정해서 분류를 다시 선택해 주세요.',
+    );
+  }
   if (template.alarmEnabled) {
     final alarms = ref.read(alarmServiceProvider);
     var state = await alarms.authorizationState();

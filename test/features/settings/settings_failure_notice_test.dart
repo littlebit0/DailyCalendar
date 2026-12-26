@@ -8,7 +8,9 @@ import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -18,8 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _email = 'student@example.com';
 const _saveFailure = '선택을 저장하지 못했어요. 다시 시도해 주세요.';
-const _briefingFailure =
-    '아침 브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.';
+const _briefingFailure = '아침 브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.';
 
 class _Settings extends SettingsRepository {
   _Settings({required super.preferences});
@@ -180,15 +181,53 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text(
-        'Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.',
-      ),
+      find.text('Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('버그 제보'));
     await tester.pumpAndSettle();
     expect(find.text('입력 title'), findsOneWidget);
+  });
+
+  testWidgets('the system notification item opens Android settings and is '
+      'absent on Linux (#1542)', (tester) async {
+    const guide = 'Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜 주세요.';
+    const channel = MethodChannel('daily/android_alarms');
+    final item = find.byKey(const ValueKey('system-notification-settings'));
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    Object? opened = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return opened;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await pump(tester);
+      await open(tester, 'notification');
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(calls, contains('openNotificationSettings'));
+      expect(find.text(guide), findsNothing);
+
+      opened = false;
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(find.text(guide), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await pump(tester);
+      await open(tester, 'notification');
+      expect(item, findsNothing);
+      expect(find.text('기본 일정 알림'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('a failed setting save shows a notice and the stored value', (
@@ -234,5 +273,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(_saveFailure), findsOneWidget);
     expect(notifications.scheduleBriefingCalls, calls);
+  });
+
+  testWidgets('a new time format rewrites the scheduled briefings', (
+    tester,
+  ) async {
+    final (settings, notifications) = await pump(tester);
+    await open(tester, 'notification');
+    final calls = notifications.scheduleBriefingCalls;
+    await tester.tap(find.text('12h'));
+    await tester.pumpAndSettle();
+    expect(settings.load().use24HourTime, isFalse);
+    expect(notifications.scheduleBriefingCalls, calls + 1);
   });
 }
