@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../../../core/sync/sync_version.dart';
@@ -80,6 +81,80 @@ Map<String, Object?> _courseValue(TimetableClass course) => {
   // record uses a stable ID, while each existing local editor ID is retained.
   if (course.sourceId != null) 'id': timetableCourseSyncKey(course),
 };
+
+bool _isDatasetCourse(TimetableSyncValue record) =>
+    (record.value as Map)['sourceId'] != null &&
+    (record.value as Map)['sourceType'] == 'universityDataset';
+
+/// [winner] with the times, dates and period it lacks taken from [other]'s
+/// data of the same school course. The editor can neither clear the times nor
+/// change the period, so a missing one was never the user's choice. Times that
+/// differ from [other]'s are kept: the user may have entered them.
+TimetableSyncValue _withPublishedSchedule(
+  TimetableSyncValue winner,
+  TimetableSyncValue other,
+) {
+  TimetableClass read(TimetableSyncValue record) =>
+      TimetableClass.fromJson(Map<String, dynamic>.from(record.value as Map));
+  final course = read(winner), source = read(other);
+  (int, int, int) slot(ClassMeeting meeting) =>
+      (meeting.weekday, meeting.originalStartMinute, meeting.originalEndMinute);
+  var meetings = course.meetings;
+  var overrides = course.overrides;
+  if (meetings.isEmpty) {
+    meetings = source.meetings;
+    overrides = source.overrides;
+  } else if (meetings.every((meeting) => meeting.date == null) &&
+      source.meetings.any((meeting) => meeting.date != null) &&
+      setEquals(
+        meetings.map(slot).toSet(),
+        source.meetings.map(slot).toSet(),
+      )) {
+    final weekly = {for (final meeting in meetings) slot(meeting): meeting};
+    meetings = [
+      for (final meeting in source.meetings)
+        ClassMeeting.fromJson({
+          ...meeting.toJson(),
+          if (weekly[slot(meeting)]!.classroom.isNotEmpty)
+            'classroom': weekly[slot(meeting)]!.classroom,
+        }),
+    ];
+    // A change of one class day moves to the block taught on that date.
+    overrides = {
+      ...source.overrides,
+      for (final meeting in meetings)
+        for (final entry in course.overrides.entries)
+          if (entry.key.startsWith('${weekly[slot(meeting)]!.id}/') &&
+              meeting.occursOn(
+                DateTime.parse(
+                  entry.key.substring(entry.key.lastIndexOf('/') + 1),
+                ),
+              ))
+            '${meeting.id}/${entry.key.substring(entry.key.lastIndexOf('/') + 1)}':
+                entry.value,
+    };
+  }
+  final period = course.period ?? source.period;
+  if (identical(meetings, course.meetings) && period == course.period) {
+    return winner;
+  }
+  Map<String, Object?> value(TimetablePeriod? period) => {
+    ...Map<String, Object?>.from(winner.value as Map),
+    'meetings': [for (final meeting in meetings) meeting.toJson()],
+    'overrides': overrides.map((key, mode) => MapEntry(key, mode.name)),
+    if (period != null) 'period': period.toJson(),
+  };
+  for (final filled in [
+    value(period),
+    // Dates outside the other data's period: keep the dates without it.
+    if (period != course.period) value(course.period),
+  ]) {
+    if (TimetableClass.fromJson(filled).isValid) {
+      return TimetableSyncValue(filled, winner.changedAt, winner.deviceId);
+    }
+  }
+  return winner;
+}
 
 /// A separate Drive document, never projected into ordinary event sync.
 class TimetableSyncDocument {
@@ -328,6 +403,15 @@ class TimetableSyncDocument {
           winner.value == null) {
         continue;
       }
+      // Two app versions may carry different data of one school course. The
+      // later edit wins, but what its data did not know yet is kept.
+      if (_isDatasetCourse(ours!) && _isDatasetCourse(theirs!)) {
+        mergedCourses[key] = _withPublishedSchedule(
+          winner,
+          identical(winner, ours) ? theirs : ours,
+        );
+        continue;
+      }
       bool dated(TimetableSyncValue record) =>
           ((record.value as Map)['meetings'] as List).any(
             (meeting) => (meeting as Map)['date'] != null,
@@ -343,7 +427,7 @@ class TimetableSyncDocument {
               losesPublishedSchedule(theirs!)) ||
           (other._minimumSchemaVersion == 1 &&
               identical(winner, theirs) &&
-              losesPublishedSchedule(ours!))) {
+              losesPublishedSchedule(ours))) {
         throw const FormatException(
           'An older timetable edit would remove published teaching dates or period',
         );
