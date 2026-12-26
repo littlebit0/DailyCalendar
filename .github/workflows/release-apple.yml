@@ -18,36 +18,9 @@ env:
 
 jobs:
   resolve:
-    name: Resolve release tag
-    runs-on: ubuntu-latest
-    outputs:
-      sha: ${{ steps.verify.outputs.sha }}
-      version: ${{ steps.verify.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-      - name: Verify tag, product version and release notes
-        id: verify
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Release tag must look like v1.2.3 (no build suffix): $RELEASE_TAG" >&2
-            exit 1
-          fi
-          version="${RELEASE_TAG#v}"
-          pubspec_version="$(sed -n 's/^version: *//p' pubspec.yaml | head -n 1 | tr -d '[:space:]')"
-          if [[ "$pubspec_version" != "$version" ]]; then
-            echo "pubspec.yaml version '$pubspec_version' does not match tag '$RELEASE_TAG'" >&2
-            exit 1
-          fi
-          if [[ ! -f "docs/RELEASE_NOTES_${version}.md" ]]; then
-            echo "docs/RELEASE_NOTES_${version}.md is missing at tag $RELEASE_TAG" >&2
-            exit 1
-          fi
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/resolve-release.yml
+    with:
+      tag: ${{ inputs.tag }}
 
   verify:
     needs: resolve
@@ -55,101 +28,22 @@ jobs:
     with:
       tag: ${{ inputs.tag }}
 
-  ios:
-    name: iOS unsigned IPA
+  apple:
     needs: [resolve, verify]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.resolve.outputs.sha }}
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: "3.44.0"
-          cache: true
-      - run: flutter pub get
-      - run: flutter build ios --release --no-codesign --no-pub
-      - name: Verify built app version
-        shell: bash
-        run: |
-          app=build/ios/iphoneos/Runner.app
-          built="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
-          test "$built" = "${{ needs.resolve.outputs.version }}" || { echo "Built iOS version $built != ${{ needs.resolve.outputs.version }}" >&2; exit 1; }
-          # The embedded widget must carry the app's version and build number.
-          for key in CFBundleShortVersionString CFBundleVersion; do
-            host="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist")"
-            widget="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/PlugIns/DailyWidgets.appex/Info.plist")"
-            test "$widget" = "$host" || { echo "iOS widget $key $widget != app $host" >&2; exit 1; }
-          done
-      - name: Stage IPA
-        shell: bash
-        run: |
-          version="${RELEASE_TAG#v}"
-          mkdir -p dist Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/
-          /usr/bin/zip -qry "dist/daily-ios-${version}-unsigned.ipa" Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-ios
-          path: dist/*.ipa
-          if-no-files-found: error
-
-  macos:
-    name: macOS unsigned DMG
-    needs: [resolve, verify]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.resolve.outputs.sha }}
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: "3.44.0"
-          cache: true
-      - run: flutter pub get
-      - name: Disable signing for the unsigned DMG
-        shell: bash
-        run: |
-          ruby -pi -e '
-            gsub(%q{CODE_SIGN_IDENTITY = "Apple Development";}, %q{CODE_SIGN_IDENTITY = "-";})
-            gsub(%q{CODE_SIGN_STYLE = Automatic;}, %q{CODE_SIGN_STYLE = Manual;})
-            gsub(%r{DEVELOPMENT_TEAM = [A-Z0-9]+;}, %q{DEVELOPMENT_TEAM = "";})
-          ' macos/Runner.xcodeproj/project.pbxproj
-      - name: Build macOS app
-        env:
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: flutter build macos --release --no-pub --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET="$GOOGLE_DESKTOP_CLIENT_SECRET"
-      - name: Verify built app version
-        shell: bash
-        run: |
-          app=build/macos/Build/Products/Release/Daily.app
-          built="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
-          test "$built" = "${{ needs.resolve.outputs.version }}" || { echo "Built macOS version $built != ${{ needs.resolve.outputs.version }}" >&2; exit 1; }
-          # The embedded widget must carry the app's version and build number.
-          for key in CFBundleShortVersionString CFBundleVersion; do
-            host="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist")"
-            widget="$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/PlugIns/DailyMacWidgets.appex/Contents/Info.plist")"
-            test "$widget" = "$host" || { echo "macOS widget $key $widget != app $host" >&2; exit 1; }
-          done
-      - name: Stage DMG
-        shell: bash
-        run: |
-          version="${RELEASE_TAG#v}"
-          mkdir -p dist dmg-root
-          cp -R build/macos/Build/Products/Release/Daily.app dmg-root/
-          hdiutil create -volname Daily -srcfolder dmg-root -ov -format UDZO "dist/daily-macos-${version}-unsigned.dmg"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-macos
-          path: dist/*.dmg
-          if-no-files-found: error
+    uses: ./.github/workflows/build-apple.yml
+    with:
+      sha: ${{ needs.resolve.outputs.sha }}
+      version: ${{ needs.resolve.outputs.version }}
+    secrets:
+      GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
 
   publish:
     name: Publish GitHub release
-    needs: [resolve, ios, macos]
+    needs: [resolve, apple]
     runs-on: ubuntu-latest
+    # Both release workflows replace files and SHA256SUMS of the same draft.
+    concurrency:
+      group: publish-release-${{ inputs.tag }}
     permissions:
       contents: write
     steps:
@@ -161,6 +55,36 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
+      # From the workflow's own ref: an older tag may not have the scripts.
+      - uses: actions/checkout@v4
+        with:
+          path: release-tools
+          sparse-checkout: |
+            tool/require_unpublished_release.sh
+            tool/refresh_draft_checksums.sh
+          sparse-checkout-cone-mode: false
+      # Checked again because the draft may have been published during the build.
+      - name: Check that the release is still not published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash release-tools/tool/require_unpublished_release.sh "$REPO" "$RELEASE_TAG"
+      - name: Refresh the checksums of an existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash release-tools/tool/refresh_draft_checksums.sh "$REPO" "$RELEASE_TAG" dist
+      - name: Check that the tag still points to the built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILT_SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          current="$(gh api "repos/$REPO/commits/tags/$RELEASE_TAG" --jq .sha)"
+          if [[ "$current" != "$BUILT_SHA" ]]; then
+            echo "$RELEASE_TAG moved from $BUILT_SHA to $current during this run. Start the release again." >&2
+            exit 1
+          fi
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}

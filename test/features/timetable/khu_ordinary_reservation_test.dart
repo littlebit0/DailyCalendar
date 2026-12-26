@@ -8,7 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 const folder =
     'work/university-research/catalog-c/ordinary-weekly-held-audit-20261008';
-// Historical v1 source proof; current assets are verified by packets/khu_current_ordinary.dart.
+// Historical v1 source proof. packets/khu_frozen_ordinary.dart covers the later v2 research data.
+// Neither reads the shipped assets; release_asset_integrity_test.dart pins those by hash.
 Map<String, dynamic> read(String path) =>
     jsonDecode(fixtureFile(path).readAsStringSync()) as Map<String, dynamic>;
 void main() {
