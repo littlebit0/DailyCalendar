@@ -687,14 +687,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           final notifications = ref.read(
                             notificationServiceProvider,
                           );
-                          await _applyMorningBriefing(
-                            () => value
-                                ? notifications.scheduleMorningBriefing(
-                                    hour: updated.morningBriefingHour,
-                                    minute: updated.morningBriefingMinute,
-                                  )
-                                : notifications.cancelMorningBriefing(),
+                          final askForPermission = ref.read(
+                            askForNotificationPermissionProvider,
                           );
+                          await _applyMorningBriefing(() async {
+                            if (!value) {
+                              return notifications.cancelMorningBriefing();
+                            }
+                            await askForPermission();
+                            await notifications.scheduleMorningBriefing(
+                              hour: updated.morningBriefingHour,
+                              minute: updated.morningBriefingMinute,
+                            );
+                          });
                         },
                       ),
                       if (settings.morningBriefingEnabled)

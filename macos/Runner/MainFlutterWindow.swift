@@ -709,6 +709,8 @@ private final class DailyNativeNotifications {
   static let channelName = "daily/native_notifications"
 
   static func register(with flutterViewController: FlutterViewController) {
+    // At launch, after the plugins: asking for the permission may come much later.
+    DailyNotificationCenterDelegate.install()
     let channel = FlutterMethodChannel(
       name: channelName,
       binaryMessenger: flutterViewController.engine.binaryMessenger

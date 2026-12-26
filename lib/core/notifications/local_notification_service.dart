@@ -78,7 +78,7 @@ Future<T> runNotificationReconciliation<T>(Future<T> Function() body) =>
     Zone.current[_reconciliationKey] != null
     ? body()
     : runZoned(
-        body,
+        () => runLinuxReminderBatch(body),
         zoneValues: {_reconciliationKey: <Object, _ReminderSnapshot>{}},
       );
 
@@ -117,15 +117,18 @@ class _PendingPlan {
   final Map<String, int> slots;
 }
 
-class LocalNotificationService implements NotificationService {
+class LocalNotificationService
+    implements NotificationService, NotificationPermissionRequester {
   LocalNotificationService({
     required SettingsRepository settingsRepository,
     required EventRepository eventRepository,
     FlutterLocalNotificationsPlugin? plugin,
+    @visibleForTesting LinuxNotificationScheduler? linuxScheduler,
     @visibleForTesting int? pendingRequestLimit,
     @visibleForTesting DateTime Function()? now,
   }) : _settingsRepository = settingsRepository,
        _eventRepository = eventRepository,
+       _linuxScheduler = linuxScheduler ?? LinuxNotificationScheduler(),
        _pendingRequestLimit = pendingRequestLimit,
        _now = now ?? DateTime.now,
        _plugin = plugin ?? FlutterLocalNotificationsPlugin();
@@ -165,7 +168,7 @@ class LocalNotificationService implements NotificationService {
   final SettingsRepository _settingsRepository;
   final EventRepository _eventRepository;
   final FlutterLocalNotificationsPlugin _plugin;
-  final _linuxScheduler = LinuxNotificationScheduler();
+  final LinuxNotificationScheduler _linuxScheduler;
   var _prepared = false;
   var _initialized = false;
 
@@ -253,26 +256,45 @@ class LocalNotificationService implements NotificationService {
       return;
     }
     await _prepare();
-    if (_usesNativeMacNotifications) {
-      await _nativeNotificationChannel.invokeMethod<bool>('initialize');
-      _initialized = true;
-      return;
-    }
     if (_usesLinuxNotifications) {
       await _linuxScheduler.initialize();
     }
-    final androidPlugin = _plugin
+    _initialized = true;
+  }
+
+  /// Android's exact alarm screen is not opened here: a reminder still comes
+  /// without it, and turning an event alarm on asks for it.
+  @override
+  Future<bool> requestPermission({
+    Duration checkTimeout = const Duration(seconds: 15),
+  }) async {
+    final android = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    await androidPlugin?.requestNotificationsPermission();
-    await androidPlugin?.requestExactAlarmsPermission();
-    await _plugin
+    final ios = _plugin
         .resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin
-        >()
-        ?.requestPermissions(alert: true, badge: true, sound: true);
-    _initialized = true;
+        >();
+    Future<bool?> allowed() async {
+      await _prepare();
+      if (_usesNativeMacNotifications) {
+        final permissions = await _nativeNotificationChannel
+            .invokeMapMethod<String, Object?>('checkPermissions');
+        return permissions?['isEnabled'] == true;
+      }
+      if (android != null) return android.areNotificationsEnabled();
+      return ios == null ? null : (await ios.checkPermissions())?.isEnabled;
+    }
+
+    // Windows and Linux have no permission to ask for.
+    if (await allowed().timeout(checkTimeout) != false) return false;
+    // No limit from here: the user may take as long as they like to answer.
+    final granted = _usesNativeMacNotifications
+        ? await _nativeNotificationChannel.invokeMethod<bool>('initialize')
+        : await (android?.requestNotificationsPermission() ??
+              ios?.requestPermissions(alert: true, badge: true, sound: true));
+    return granted ?? false;
   }
 
   @override
@@ -337,6 +359,8 @@ class LocalNotificationService implements NotificationService {
         fallbackAllowed: () =>
             _movesToStart(event, reminderMinutes, reminderMinutesList, base),
       );
+      // Nothing to send, so no id to cancel at every later start either.
+      if (plan.type == ReminderDeliveryType.none) continue;
       final key = '${event.id}:reminder:$reminderMinutes';
       if (plan.type == ReminderDeliveryType.immediate) {
         if (deliveredImmediateReminder) {
@@ -912,9 +936,15 @@ class LocalNotificationService implements NotificationService {
     await _prepare();
     final settings = _settingsRepository.load();
     if (!includeDelivered) await _forgetLateReminders(eventId);
-    final cancel = includeDelivered
-        ? _cancelNotification
-        : _cancelPendingNotification;
+    final cancelled = <int>{};
+    Future<void> cancel(int id) async {
+      // The lists below overlap.
+      if (!cancelled.add(id)) return;
+      await (includeDelivered
+          ? _cancelNotification(id)
+          : _cancelPendingNotification(id));
+    }
+
     for (final minutes in {
       ..._commonReminderMinutes,
       ...settings.defaultReminderMinutesList,
