@@ -8,6 +8,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS='월화수목금토일'
 CLOCK=re.compile(r'([월화수목금토일])(\d{2}):(\d{2})[-~](\d{2}):(\d{2})')
@@ -99,5 +103,5 @@ if __name__=='__main__':
     result={'schemaVersion':1,'universityId':'yongin','campus':'main','academicYear':args.year,'semester':args.semester,
             'publishedDate':args.published_date,'sourceUrl':args.source_url,'completionClaim':False,'audit':audit,
             'remainingVerification':['unpublished intensive and mixed-mode actual teaching dates','campus building mapping','all current notice changes reflected'], 'courses':courses}
-    args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+    write_asset(args.output, result)
     print(len(courses),audit)
