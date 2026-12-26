@@ -95,7 +95,7 @@ void main() {
             case final String header) {
           expect(c.departments, [header]);
           expect(c.departmentCredits[header], c.credits);
-          expect(c.remarkForDepartment(header), c.sourceRemarks);
+          expect(c.departmentRemarks[header] ?? '', c.sourceRemarks);
         } else {
           expect(c.departments, isEmpty);
         }

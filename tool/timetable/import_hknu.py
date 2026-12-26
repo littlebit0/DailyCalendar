@@ -6,10 +6,13 @@ code-section pairs for distinct departmental classes. No name-only update is
 applied and no attendance time is invented for counseling or field practice.
 """
 import argparse
-import json
 from pathlib import Path
 import re
 from urllib.parse import quote
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 RANGE = re.compile(r'\(([월화수목금토일])\)\s*(\d+(?:\.5)?)~(\d+(?:\.5)?)')
@@ -180,5 +183,5 @@ if __name__ == '__main__':
         'remainingVerification':['Current340 general course changes lack exact course codes',
             'Final34 closure list lacks exact course codes','All university changes since July14',
             'Night fractional periods and individual practice dates'], 'courses':courses}
-    args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+    write_asset(args.output, result)
     print(len(courses),audit['countsByStatus'])

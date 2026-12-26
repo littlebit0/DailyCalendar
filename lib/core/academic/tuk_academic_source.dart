@@ -39,9 +39,7 @@ class TukAcademicSource implements AcademicSource {
             },
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('TUK calendar unavailable');
-      }
+      checkAcademicResponse(response);
       // A malformed month response throws here.
       final rows = parse(utf8.decode(response.bodyBytes), selected, month);
       if (selected == year && rows.isEmpty) {
@@ -78,11 +76,7 @@ class TukAcademicSource implements AcademicSource {
         throw const FormatException('Invalid TUK date');
       }
       final p = raw.split('.').map(int.parse).toList();
-      final value = DateTime(p[0], p[1], p[2]);
-      if (value.year != p[0] || value.month != p[1] || value.day != p[2]) {
-        throw const FormatException('Invalid TUK date');
-      }
-      return value;
+      return academicDate(p[0], p[1], p[2]);
     }
 
     return data.map((row) {

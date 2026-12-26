@@ -67,6 +67,33 @@ Future<void> showTimetablePeriodEditor(
   );
 }
 
+/// Opens a term outside the picker. A new term without a published period asks
+/// for one first, because its classes stay off the calendar without it.
+Future<void> openTimetableTerm(
+  BuildContext context,
+  TimetableStore store,
+  int year,
+  String semester,
+) async {
+  if (blockedByRequiredUpdateIn(context)) return;
+  if (!store.hasDefaultPeriod(year, semester) &&
+      !store.terms.any((t) => t.year == year && t.semester == semester)) {
+    await _showTermForm(
+      context,
+      store,
+      year: year,
+      semester: semester,
+      creating: true,
+    );
+    return;
+  }
+  try {
+    await store.selectTerm(year, semester);
+  } catch (_) {
+    if (context.mounted) _showSaveError(context);
+  }
+}
+
 class _TimetablePicker extends StatefulWidget {
   const _TimetablePicker({required this.store, this.suggestPeriod});
   final TimetableStore store;
@@ -465,9 +492,7 @@ class _TermFormState extends State<_TermForm> {
                       ],
                       const SizedBox(height: 8),
                       Text(
-                        context.tr(
-                          '시작일과 종료일을 포함한 이 기간에만 수업이 주간·일간 캘린더에 보여요.',
-                        ),
+                        context.tr('시작일과 종료일을 포함한 이 기간에만 수업이 주간·일간 캘린더에 보여요.'),
                       ),
                       if (_saveError != null) ...[
                         const SizedBox(height: 12),

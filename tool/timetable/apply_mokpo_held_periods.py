@@ -21,6 +21,10 @@ import datetime
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PATHS = [ROOT / f'assets/timetable/mokpo-{c}-2026-2.json' for c in ('damyang', 'dorim', 'unknown')]
@@ -222,9 +226,9 @@ def main():
     restored = restore_source_rows(datasets)
     changed = [sid for d in datasets for sid in apply_supplement(d) + apply(d) + apply_untimed(d)]
     for path, raw, data in zip(PATHS, raws, datasets):
-        out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+        out = asset_text(data)
         if out != raw:
-            path.write_text(out, encoding='utf-8')
+            write_asset(path, data)
     print('existing rule checked', checked, 'restored', len(restored), 'confirmed', len(changed))
 
 
