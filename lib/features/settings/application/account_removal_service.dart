@@ -59,6 +59,7 @@ class AccountRemovalService {
        interrupted = ValueNotifier(_unfinished(settings));
 
   static const _notificationCleanupTimeout = Duration(seconds: 3);
+  static const _authorizationTimeout = Duration(seconds: 10);
 
   final SettingsRepository _settings;
   final EventRepository _events;
@@ -72,6 +73,11 @@ class AccountRemovalService {
   /// A removal that began deleting the Drive backup and is no longer running.
   /// The user must choose between [resume] and [keepUsing].
   final ValueNotifier<AccountRemoval?> interrupted;
+
+  /// The accounts that may still list Daily after a finished withdrawal, so
+  /// the app can show how to remove it there. Null when there is nothing to
+  /// show.
+  final accessLeft = ValueNotifier<({bool google, bool apple})?>(null);
 
   static AccountRemoval? _unfinished(SettingsRepository settings) {
     final removal = settings.accountRemoval;
@@ -112,15 +118,41 @@ class AccountRemovalService {
       } else {
         await _requestSecretCleanup();
       }
+      // The account may be gone already when this continues after a restart.
+      final googleUnknown = resuming && account == null;
+      final authorization = hasGoogle || googleUnknown
+          ? await _googleAuthorization()
+          : null;
       await _cancelReminders(onNotificationsLeft);
       await _events.clearAll();
       await _settings.resetAll();
+      // Last, because nothing in Drive can be read or deleted afterwards. A
+      // failure must not stop the withdrawal: the user can remove it there.
+      final revoked =
+          authorization != null &&
+          await _googleAuth.revokeAccess(authorization);
       if (hasGoogle || resuming) await _googleAuth.signOut();
       await _appleSignIn.signOut();
       await _settings.saveAccountRemoval(null);
+      // Apple needs a server to revoke, so the user always does it there.
+      final left = (
+        google: (hasGoogle || googleUnknown) && !revoked,
+        apple: account?.appleAccount != null,
+      );
+      if (left.google || left.apple) accessLeft.value = left;
       _onChanged();
     }),
   );
+
+  Future<Map<String, String>?> _googleAuthorization() async {
+    try {
+      return await _googleAuth.authorizationHeaders().timeout(
+        _authorizationTimeout,
+      );
+    } on Object {
+      return null;
+    }
+  }
 
   /// Deletes this device's data and accounts and keeps the Drive backup.
   Future<void> logout({VoidCallback? onNotificationsLeft}) => _run(() async {
@@ -255,5 +287,8 @@ class AccountRemovalService {
     await _alarms.cancelAllEventAlarms();
   }
 
-  void dispose() => interrupted.dispose();
+  void dispose() {
+    interrupted.dispose();
+    accessLeft.dispose();
+  }
 }

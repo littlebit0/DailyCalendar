@@ -1583,7 +1583,8 @@ class _AppHomeState extends ConsumerState<_AppHome>
   static bool _isTransientSyncError(Object error) {
     if (error is GoogleDriveAuthException) return error.timedOut;
     final code = categorizeAnalyticsError(error);
-    return code == AnalyticsErrorCode.timeout ||
+    return isNetworkError(error) ||
+        code == AnalyticsErrorCode.timeout ||
         code == AnalyticsErrorCode.network;
   }
 

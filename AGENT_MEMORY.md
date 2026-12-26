@@ -224,6 +224,12 @@
   Play-installed Android device, Android build, App Store button on a release
   build (debug builds skip the check), Windows/Linux.
 
+## #1317 동기화 종류별 자동 재시도 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 자동 재시도의 횟수(2초·10초·30초, 최대 3번)와 타이머를 동기화 종류별로 따로 둔다. 오프라인으로 켜서 변경 확인의 재시도를 다 써도 그 뒤 실패한 일정 업로드는 다시 시도한다.
+- 나중에 고친 일정만 올린 동기화가 성공해도, 먼저 실패한 일정의 기다리는 재시도는 남는다. 동기화는 전처럼 한 번에 하나만 돈다.
+- #1319 위에 쌓은 브랜치다. 미확인: 실제 네트워크 단절과 실제 기기.
+
 ## #1254 LMS 실패 사유 코드 — 2026-11-30
 
 - 서버로 가는 LMS 실패 사유 목록과 지점 표: `docs/LMS_FAILURE_CAUSES.md`
@@ -253,6 +259,12 @@
 - Live login was not run for any school in this change. The six new schools
   were checked against their public login pages only. Not built or run on
   Windows/Android.
+
+## #1321 끊긴 연결 재시도와 오류 문구 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 자동으로 다시 시도할지를 오류 문구가 아니라 종류로 정한다. `GoogleDriveSyncException.retryable`(서버 불안정·요청 과다·동시 변경), 로그인 오류의 `timedOut`, 연결 오류(`isNetworkError`: 응답 전 끊김·TLS·소켓·시간 초과)만 다시 시도한다. 새 동기화 오류를 추가할 때 다시 해 볼 만하면 `retryable: true`를 준다.
+- 상태 오류와 설정 화면은 모르는 오류의 원문(요청 주소·일정 ID·영문 예외 이름) 대신 정해진 문구를 보여 준다. 오류 보고에는 전처럼 원래 오류가 간다.
+- #1317 위에 쌓은 브랜치다. 미확인: 실제 연결을 끊은 확인과 실제 기기.
 
 ## #829 앱 시작 LMS 자동 재로그인 — 2026-11-10
 
@@ -719,6 +731,11 @@
 
 - 분석·오류 보고의 저장 항목이나 보관 기간, Claude 연동 서버(`duet-mcp`)가 저장하는 값을 바꾸면 `docs/PRIVACY_POLICY.md`도 함께 고친다.
 - 남은 일(사용자): 방침 문구 검토, 문의 주소 `littlebits12n@gmail.com`의 수신 확인, 웹에 올린 방침과 스토어 개인정보 신고 대조.
+## #1333 탈퇴할 때 Google 권한 회수 — 2026-12-25
+
+- 탈퇴(`AccountRemovalService.deleteAccount`)만 Google에 권한 회수를 요청한다. 회수는 같은 계정의 모든 기기와 Claude 연동까지 끊으므로 로그아웃·연동 해지에서는 부르지 않는다. 백업과 로컬 자료를 지운 다음 마지막에 한다.
+- 회수하지 못했거나 Apple 계정이 있었으면 `InterruptedRemovalGate`가 직접 해제하는 방법을 보여 준다.
+- 남은 일: 실제 계정으로 모바일(Android·iPhone)과 데스크톱(Mac·Windows)에서 탈퇴한 뒤 Google 계정의 연결된 앱 목록 확인.
 
 ## Google Play4.0.0 preparation — 2026-10-14
 

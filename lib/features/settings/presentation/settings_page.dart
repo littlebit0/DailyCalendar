@@ -2982,7 +2982,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     final text = error.toString();
     final lower = text.toLowerCase();
-    if (lower.contains('socketexception') ||
+    if (isNetworkError(error) ||
+        lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
         lower.contains('network') ||
         lower.contains('timeoutexception')) {
