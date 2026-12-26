@@ -81,7 +81,7 @@ print("Siri spoken time checks passed")
 '''
 
 REPLY_CHECKS = '''
-enum DailySiriPreferences { static var uses24HourTime = false; static let categories: [(id: String, label: String)] = [] }
+enum DailySiriPreferences { static var uses24HourTime = false; static let usableCategories: [(id: String, label: String)] = [] }
 var testLanguage = DailySiriLanguage.korean
 let calendar = Calendar.current
 let start = calendar.date(from: DateComponents(year: 2027, month: 1, day: 3, hour: 15))!

@@ -124,6 +124,7 @@ void main() {
     await tester.pumpAndSettle();
     final retry = find.byKey(const ValueKey('lms-local-login-retry'));
     await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
     await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(sessions.last.submittedCredentials?.username, 'fixture-student');

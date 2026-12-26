@@ -120,7 +120,6 @@ class CalendarEvent {
   List<DateTime> get alarmFireTimes => alarmFireTimesOf(_alarm, alarmBaseTime);
 
   /// The earliest fire time (the legacy single alarm).
-  DateTime get alarmFireAt => alarmFireTimes.first;
 
   bool get isDeleted => deletedAt != null;
 

@@ -130,8 +130,13 @@ List<Map<String, dynamic>> koreaSlotSchedules(
   return out;
 }
 
-String koreaFixRemark(String remarks) =>
-    remarks.replaceAll(koreaOldBreakRemark, koreaNewBreakRemark);
+String koreaFixRemark(String remarks) => koreaLineBreaks(
+  remarks.replaceAll(koreaOldBreakRemark, koreaNewBreakRemark),
+);
+
+/// The app's remarks show each published `<br>` as one line break (#1392).
+String koreaLineBreaks(String remarks) =>
+    remarks.replaceAll(RegExp(r'[\r\n]*<br>'), '\n');
 
 Map<String, dynamic> _applyKoreaSlots(Map<String, dynamic> course) {
   final copy = jsonDecode(jsonEncode(course)) as Map<String, dynamic>;

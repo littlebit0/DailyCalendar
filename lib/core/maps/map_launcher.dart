@@ -22,7 +22,13 @@ class MapLauncher {
 
   /// Opens [location] in a map. Returns `false` when no map app or web map
   /// could be opened; cancelling the native chooser counts as handled.
-  Future<bool> openLocation(String location) async {
+  ///
+  /// [labels] is the chooser's wording in the app language: `title`, `cancel`,
+  /// `description` and one entry per map app (`kakao`, `naver`, `apple`).
+  Future<bool> openLocation(
+    String location, {
+    Map<String, String> labels = const {},
+  }) async {
     final query = location.trim();
     if (query.isEmpty) {
       return true;
@@ -33,6 +39,7 @@ class MapLauncher {
       try {
         destination = await _channel.invokeMethod<String>('openLocation', {
           'location': query,
+          if (labels.isNotEmpty) 'labels': labels,
         });
       } on MissingPluginException {
         return await _openInDefaultBrowser(_fallbackDestination, query);

@@ -313,8 +313,14 @@ class RuleBasedScheduleParser implements ScheduleParser {
     final minute =
         int.tryParse(match.group(3) ?? '') ?? (match.group(4) == null ? 0 : 30);
 
+    // As in the Siri parser: "점심 11시 반" is before noon, and "밤 1시" is the
+    // early morning after that night.
+    final smallHours = marker == '밤' && hour < 6;
     final isPm =
-        marker == '오후' || marker == '저녁' || marker == '밤' || marker == '점심';
+        marker == '오후' ||
+        marker == '저녁' ||
+        (marker == '밤' && !smallHours) ||
+        (marker == '점심' && hour < 7);
     final isAm = marker == '오전' || marker == '아침';
 
     if (isPm && hour < 12) {
@@ -329,11 +335,9 @@ class RuleBasedScheduleParser implements ScheduleParser {
       hour = 0;
     }
     if (hour > 23 || minute > 59) {
-      throw _InvalidScheduleInput(
-        '입력한 시각이 맞지 않아요. 시각을 다시 확인해 주세요.',
-      );
+      throw _InvalidScheduleInput('입력한 시각이 맞지 않아요. 시각을 다시 확인해 주세요.');
     }
-    return _ParsedTime(hour, minute, dayOffset: endOfDay ? 1 : 0);
+    return _ParsedTime(hour, minute, dayOffset: endOfDay || smallHours ? 1 : 0);
   }
 
   /// The end for the typed range, always after [startAt]: a "밤 12시" start
@@ -484,7 +488,7 @@ class _ParsedTime {
   final int hour;
   final int minute;
 
-  /// Days after the typed date: 1 for "밤 12시".
+  /// Days after the typed date: 1 for "밤 12시" and "밤 1시".
   final int dayOffset;
 }
 

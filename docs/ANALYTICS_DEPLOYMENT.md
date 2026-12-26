@@ -34,7 +34,9 @@ per-address rate limit, revalidates the allowlist, and never logs request
 bodies. Counters and delivery dedupe hashes (SHA-256 of the event ID only) are
 kept in `analytics-state.sqlite` and updated in one transaction per request.
 The readable report `analytics-YYYY-MM-DD.json` is rebuilt from the day's
-counters. Counters expire after 90 days and dedupe hashes after seven days.
+counters. Counters and day files expire after 90 days and dedupe hashes after
+seven days: with every accepted batch, at start and every 6 hours, so they also
+expire when no event arrives.
 Earlier `analytics-*.json` / `dedupe-*.json` files are imported once on the
 first request after the upgrade.
 
@@ -50,8 +52,7 @@ Retried or duplicate deliveries create no second file. The day files and
 `*.sqlite` state stay as they were. Per-item files are kept 90 days: at start
 and every 6 hours the receiver deletes files whose name date (UTC) is more
 than 90 days old (`DAILY_ANALYTICS_EVENT_RETENTION_DAYS` changes the number).
-Names that are not a date are kept, and the day files and sqlite state are not
-touched. The log shows only the number deleted. **Deploy order: receiver first, then the app** (an older
+Names that are not a date are kept. The log shows only the number deleted. **Deploy order: receiver first, then the app** (an older
 receiver rejects batches with fields it does not know).
 
 ## Authenticated Bug Reports
@@ -131,7 +132,8 @@ until the user explicitly enables anonymous usage analytics in Daily.
 Automated coverage for these boundaries is in:
 
 - `test/core/analytics/privacy_analytics_service_test.dart`
-- `test/core/analytics/analytics_receiver_test.dart`
+- `test/core/analytics/app_events_example_test.dart`: writes down everything the
+  app can send; `test/tool/analytics_receiver_test.py` reads the same file
 - `test/core/support/bug_report_service_test.dart`
 - `test/tool/analytics_receiver_test.py`
 
@@ -139,7 +141,7 @@ Automated coverage for these boundaries is in:
 
 Packages ending in `.test` retain their actual installed version and report
 `appVersion` as `<version>-test` (for example, `4.0.0-test`). Production packages
-continue reporting the numeric version. Both Python and Dart receivers accept
+continue reporting the numeric version. The app and the receiver accept
 only this optional suffix and aggregate the two versions separately. The app's
 settings label identifies a test version without changing its bundle identity,
 version number, analytics consent, or user data.
@@ -341,7 +343,7 @@ Before publishing an app build that adds an analytics event or attribute:
 2. On the Ubuntu host, confirm the deployed copy matches the repository:
    `sha256sum ~/.local/lib/daily-analytics/analytics_receiver.py` against
    `shasum -a 256 tool/analytics_receiver.py` at the release commit.
-3. Run `python3 -m unittest test/tool/analytics_receiver_test.py`; it includes a
-   batch mixing the new attribute with older events.
+3. Run `python3 -m unittest discover -s test/tool -p "*receiver_test.py"` from
+   the repository root; it includes a batch mixing the new attribute with older events.
 4. After the release, check that the day's aggregate counts both the new event
    and ordinary events such as `screen_view`.

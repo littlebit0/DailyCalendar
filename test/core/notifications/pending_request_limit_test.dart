@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/notifications/event_schedule_reconciliation.dart';
 import 'package:daily/core/notifications/local_notification_service.dart';
 import 'package:daily/core/notifications/recoverable_notification_service.dart';
 import 'package:daily/core/settings/settings_repository.dart';
@@ -24,6 +26,9 @@ class _Repository implements EventRepository {
 
   @override
   Future<List<CalendarEvent>> eventsInRange(DateTime a, DateTime b) async => [];
+
+  @override
+  Future<CalendarEvent?> findById(String id) async => events[id];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -99,13 +104,13 @@ class _App {
   Future<void> briefing() =>
       service.scheduleMorningBriefing(hour: 8, minute: 0);
 
-  /// Same steps as the full reconciliation in daily_app.dart.
-  Future<void> reconcile() => runNotificationReconciliation(() async {
-    for (final event in [...repository.events.values]) {
-      await service.cancelEventReminder(event.id);
-      await service.scheduleEventReminder(event);
-    }
-  });
+  Future<void> reconcile() => reconcileEventSchedules(
+    repository: repository,
+    notificationService: service,
+    alarmService: const UnsupportedAlarmService(),
+    currentOwner: () => null,
+    onEventFailure: (event) async => fail('${event.id} was not scheduled'),
+  );
 
   Future<void> start() async {
     await briefing();

@@ -188,7 +188,7 @@ void main() {
     final (preferences, store) = await _store('a');
     await store.createTerm(2026, '2', period: _fall, name: '가을');
     await store.save(_course('a'));
-    await store.clearActive();
+    await store.clearTerm(store.activeYear, store.activeSemester);
     final restored = TimetableStore(preferences);
     expect(restored.terms.single.courseCount, 0);
     expect(restored.terms.single.name, '가을');

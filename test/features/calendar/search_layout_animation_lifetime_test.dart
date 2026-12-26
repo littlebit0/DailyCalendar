@@ -1,41 +1,65 @@
-import 'dart:io';
-
+import 'package:daily/core/di/app_providers.dart';
+import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/event_repository.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/calendar_page_host.dart';
+
+class _NoResults extends Fake implements EventRepository {
+  @override
+  Future<List<CalendarEvent>> search(String query) async => const [];
+}
 
 /// The search layout must own one CurvedAnimation for the State's lifetime:
 /// creating it in `build` registers a new status listener on the controller on
-/// every rebuild (#175). This runs with `flutter test`, so CI covers it.
+/// every rebuild (#175).
 void main() {
-  final source = File(
-    'lib/features/calendar/presentation/month_calendar_page.dart',
-  ).readAsStringSync();
-  final start = source.indexOf('class _PaintOnlySearchLayoutState');
-  final end = source.indexOf('\nclass ', start + 10);
-  final state = source.substring(start, end < 0 ? source.length : end);
+  CurvedAnimation animation(WidgetTester tester) =>
+      tester
+              .widget<AnimatedBuilder>(
+                find
+                    .ancestor(
+                      of: find.byKey(
+                        const ValueKey('search-calendar-translation'),
+                      ),
+                      matching: find.byType(AnimatedBuilder),
+                    )
+                    .first,
+              )
+              .animation
+          as CurvedAnimation;
 
-  test('the CurvedAnimation is created once, in initState', () {
-    expect('CurvedAnimation('.allMatches(state), hasLength(1));
-    final initState = state.substring(
-      state.indexOf('void initState'),
-      state.indexOf('void didUpdateWidget'),
+  testWidgets('rebuilding the search panel reuses one animation', (
+    tester,
+  ) async {
+    await pumpCalendarPage(
+      tester,
+      overrides: [
+        visibleEventRepositoryProvider.overrideWithValue(_NoResults()),
+      ],
     );
-    expect(initState, contains('CurvedAnimation('));
-  });
+    final first = animation(tester);
+    final parent = first.parent;
 
-  test('it is disposed before its parent controller', () {
-    final dispose = state.substring(
-      state.indexOf('void dispose'),
-      state.indexOf('void _handleAnimationStatus'),
-    );
-    expect(
-      dispose.indexOf('_animation.dispose()'),
-      lessThan(dispose.indexOf('_controller.dispose()')),
-    );
-  });
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('검색').first);
+      await tester.pumpAndSettle();
+      expect(first.value, 1);
+      // Typing rebuilds the layout while the panel stays open.
+      await tester.enterText(find.byType(TextField).first, '회의 $i');
+      await tester.pumpAndSettle();
+      expect(animation(tester), same(first));
 
-  test('build never creates animations', () {
-    final build = state.substring(state.indexOf('Widget build'));
-    expect(build, isNot(contains('CurvedAnimation(')));
-    expect(build, isNot(contains('AnimationController(')));
+      await tester.tap(find.byTooltip('검색 닫기').first);
+      await tester.pumpAndSettle();
+      expect(first.value, 0);
+      expect(animation(tester), same(first));
+      expect(first.parent, same(parent));
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(first.isDisposed, isTrue);
+    expect(tester.takeException(), isNull);
   });
 }

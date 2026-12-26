@@ -184,12 +184,10 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
     final (action, titleText, noteText) = result;
     switch (action) {
       case _EditAction.save:
-        if (titleText.isEmpty) return;
         await _run(() => store.edit(item.id, title: titleText, note: noteText));
       case _EditAction.delete:
         await _run(() => store.remove(item.id));
       case _EditAction.convert:
-        if (titleText.isEmpty) return;
         // Keep edits made in this dialog; the event is prefilled from them.
         if (!await _run(
           () => store.edit(item.id, title: titleText, note: noteText),
@@ -281,12 +279,24 @@ class _ImogiEditDialogState extends State<_ImogiEditDialog> {
   @override
   void dispose() {
     _title.dispose();
+    _titleFocus.dispose();
     _note.dispose();
     super.dispose();
   }
 
-  void _close(_EditAction action) =>
-      Navigator.pop(context, (action, _title.text.trim(), _note.text));
+  final _titleFocus = FocusNode();
+  bool _titleMissing = false;
+
+  void _close(_EditAction action) {
+    final title = _title.text.trim();
+    if (action != _EditAction.delete && title.isEmpty) {
+      setState(() => _titleMissing = true);
+      // Scrolls back to the message on a small screen.
+      _titleFocus.requestFocus();
+      return;
+    }
+    Navigator.pop(context, (action, title, _note.text));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -300,9 +310,16 @@ class _ImogiEditDialogState extends State<_ImogiEditDialog> {
           TextField(
             key: const ValueKey('imogi-edit-title'),
             controller: _title,
+            focusNode: _titleFocus,
             autofocus: true,
             maxLength: ImogiItem.maxTitleLength,
-            decoration: InputDecoration(labelText: context.tr('제목')),
+            decoration: InputDecoration(
+              labelText: context.tr('제목'),
+              errorText: _titleMissing ? context.tr('제목을 입력해 주세요.') : null,
+            ),
+            onChanged: (_) {
+              if (_titleMissing) setState(() => _titleMissing = false);
+            },
           ),
           TextField(
             key: const ValueKey('imogi-edit-note'),
