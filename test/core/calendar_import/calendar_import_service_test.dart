@@ -484,7 +484,7 @@ void main() {
     expect(await eventRepository.findById(id), isNull);
     expect((await eventRepository.allEventsForSync()).single.id, isNot(id));
   });
-  group('Google 종일 일정 알림 기준 변환 (#863)', () {
+  group('종일 일정 알림 기준 변환 (#863, #1550)', () {
     // Google이 정한 알림 시각: 시작일 00:00에서 분을 뺀 시각.
     DateTime googleAt(DateTime day, int minutes) => DateTime(
       day.year,
@@ -503,7 +503,7 @@ void main() {
 
     test('하루 전 오전 9시(900분)는 종일 알림 09:00 기준 1440분으로 바꾼다', () {
       expect(
-        CalendarImportService.googleAllDayReminderMinutes(
+        CalendarImportService.allDayReminderMinutes(
           const [900],
           hour: 9,
           minute: 0,
@@ -513,15 +513,26 @@ void main() {
     });
 
     test('당일 00:00(0분)은 종일 알림 시각만큼의 분으로 바꾼다', () {
-      // 문서상 분은 0~40320이라 00:00 이후인 "당일 오전 9시"는 표현되지 않는다.
       expect(
-        CalendarImportService.googleAllDayReminderMinutes(
+        CalendarImportService.allDayReminderMinutes(
           const [0],
           hour: 9,
           minute: 0,
         ),
         [540],
       );
+    });
+
+    test('당일 오전 9시(-540분)는 종일 알림 시각보다 늦지 않을 때만 남는다 (#1550)', () {
+      List<int> convert(int hour, int minute) =>
+          CalendarImportService.allDayReminderMinutes(
+            const [-540],
+            hour: hour,
+            minute: minute,
+          );
+      expect(convert(9, 0), [0]);
+      expect(convert(10, 30), [90]);
+      expect(convert(7, 30), isEmpty);
     });
 
     test('종일 알림 시각이 0시가 아니고 분이 있어도 같은 시각에 울린다', () {
@@ -533,7 +544,7 @@ void main() {
       ]) {
         for (final (hour, minute) in [(9, 0), (7, 30), (0, 0), (23, 45)]) {
           for (final google in [0, 900, 1440, 40320]) {
-            final stored = CalendarImportService.googleAllDayReminderMinutes(
+            final stored = CalendarImportService.allDayReminderMinutes(
               [google],
               hour: hour,
               minute: minute,
@@ -548,7 +559,7 @@ void main() {
       }
     });
 
-    test('가져오기는 Google 종일 일정만 바꾸고 시간 지정 일정과 기기 캘린더는 그대로 둔다', () async {
+    test('가져오기는 종일 일정만 바꾸고 시간 지정 일정은 그대로 둔다 (#863, #1550)', () async {
       SharedPreferences.setMockInitialValues({
         'onboardingCompleted': true,
         'allDayReminderHour': 7,
@@ -621,7 +632,7 @@ void main() {
           ))!.reminderMinutesBeforeList;
       expect(await stored(googleAllDay), [450, 1350]);
       expect(await stored(googleTimed), [0, 900]);
-      expect(await stored(nativeAllDay), [0, 900]);
+      expect(await stored(nativeAllDay), [450, 1350]);
     });
   });
 }
