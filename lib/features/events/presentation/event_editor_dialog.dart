@@ -10,6 +10,7 @@ import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/twelve_hour_material_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../../core/widgets/close_own_route.dart';
 import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
@@ -261,7 +262,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ),
     );
 
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
@@ -806,7 +807,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             ),
             const SizedBox(width: 8),
             OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: _quickAdding
+                  ? null
+                  : () => Navigator.of(context).pop(),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(64, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -835,6 +838,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
         ),
       ],
     );
+    // Closing while a template saves would look like a cancelled add.
+    return PopScope(canPop: !_quickAdding, child: dialog);
   }
 
   List<int> _reminderOptions() {
@@ -1077,7 +1082,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   }
 
   void _dismissInput() {
-    FocusManager.instance.primaryFocus?.unfocus();
+    final focus = FocusManager.instance.primaryFocus;
+    // Unfocusing the dialog's own scope would send Esc to the page below.
+    if (focus is! FocusScopeNode) focus?.unfocus();
   }
 
   bool get _showsQuickAdd =>
@@ -1115,7 +1122,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       '\'{name}\' 일정을 추가했어요.',
       args: {'name': template.title},
     );
-    Navigator.of(context).pop();
+    closeOwnRoute(context);
     messenger?.showSnackBar(SnackBar(content: Text(message)));
   }
 
