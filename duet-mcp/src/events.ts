@@ -17,6 +17,8 @@ export interface DailyEvent {
   category: string;
   completed: boolean;
   recurrence: Recurrence;
+  /** LMS에서 가져온 일정. 학교·계정 식별 값은 내보내지 않는다. */
+  isLms: boolean;
   updatedAt: string;
 }
 
@@ -57,6 +59,11 @@ function ms(v: unknown): number | null {
 function dateOnly(v: unknown): string | null {
   const d = str(v)?.slice(0, 10) ?? '';
   return isDate(d) ? d : null;
+}
+
+/** 옛 앱이 lms 정보를 빠뜨리고 저장해도 ID로 알 수 있다. */
+export function isLmsEvent(e: Json): boolean {
+  return asObj(e.lms) !== null || (str(e.id)?.startsWith('lms:') ?? false);
 }
 
 /** 파일 하나를 해석한다. 읽을 수 없는 형식이면 null(건너뜀, 덮어쓰지 않음). */
@@ -114,6 +121,7 @@ export function decodeEventFile(fileName: string, raw: unknown): EventEntry | nu
       excludedDates: excluded,
       details: parseDetails(e.recurrenceDetails),
     },
+    isLms: isLmsEvent(e),
     updatedAt: new Date(updatedAt).toISOString(),
   };
   return { id: eventId, deleted: deletedAt !== null, event: deletedAt !== null ? null : event, changedAtMs };
