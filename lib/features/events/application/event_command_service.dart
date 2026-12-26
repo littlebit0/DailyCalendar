@@ -1267,7 +1267,7 @@ class EventCommandService {
       rethrow;
     }
     _recordMutation(operation, stopwatch);
-    await retryPendingFollowUps(allowImmediate: true);
+    await retryPendingFollowUps();
   }
 
   Future<void> delete(String eventId, {bool Function()? isCurrent}) async {
