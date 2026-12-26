@@ -44,6 +44,10 @@ import datetime
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PATHS = [ROOT / f'assets/timetable/kunsan-{c}-2026-2.json' for c in ('unknown', 'saemangeum')]
@@ -374,9 +378,9 @@ def main():
             'Circled weekday practice periods use the same-number period clock and periods 11+ continue the '
             '60-minute slot (2026-11-23); Saturday or zero-hour circled placeholders remain blocked.')
     for path, raw, data in zip(PATHS, raws, datasets):
-        out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+        out = asset_text(data)
         if out != raw:
-            path.write_text(out, encoding='utf-8')
+            write_asset(path, data)
     print('confirmed', len(changed))
 
 

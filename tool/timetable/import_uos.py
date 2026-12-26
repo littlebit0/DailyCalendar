@@ -15,6 +15,10 @@ from datetime import date
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 DAYS = '월화수목금토일'
 
@@ -182,7 +186,7 @@ def main():
     dataset = {'schemaVersion':1,'universityId':'uos','campus':'main',
         'academicYear':args.year,'semester':args.semester,'publishedDate':args.published_date,
         'sourceUrl':args.source_url,'courses':courses}
-    args.output.write_text(json.dumps(dataset,ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+    write_asset(args.output, dataset)
     print(f'{len(courses)} unique courses; {sum(c["scheduleStatus"]=="scheduled" for c in courses)} scheduled')
 
 if __name__ == '__main__':

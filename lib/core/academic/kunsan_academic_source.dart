@@ -145,11 +145,7 @@ class KunsanAcademicSource implements AcademicSource {
       // Same identity as earlier releases, so imported events keep their IDs.
       final sourceId = '$title:$year-$startMonth-$startDay';
       DateTime date(int y, int m, int d) {
-        final result = DateTime(y, m, d);
-        if (result.year != y || result.month != m || result.day != d) {
-          throw const FormatException('Invalid calendar date');
-        }
-        return result;
+        return academicDate(y, m, d);
       }
 
       final start = date(year, startMonth, startDay);
@@ -175,10 +171,7 @@ class KunsanAcademicSource implements AcademicSource {
           'Invalid calendar period: month $month, $start to $last, $title',
         );
       }
-      if (events.containsKey(sourceId)) {
-        throw const FormatException('Duplicate calendar event identity');
-      }
-      events[sourceId] = AcademicEvent(
+      final event = AcademicEvent(
         sourceId: sourceId,
         title: title,
         start: start,
@@ -186,6 +179,7 @@ class KunsanAcademicSource implements AcademicSource {
         url:
             'https://www.kunsan.ac.kr/index.kunsan?menuCd=DOM_000000103001001000&sYear=$academicYear&sso=ok',
       );
+      if (!isRepeatedRow(events[sourceId], event)) events[sourceId] = event;
     }
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete annual undergraduate calendar');
