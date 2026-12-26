@@ -1001,6 +1001,8 @@ const Map<String, Map<String, String>> _translations = {
     '템플릿을 저장했어요.': 'Template saved.',
     '앱 업데이트가 필요해서 일정을 추가할 수 없어요.':
         'An app update is required before adding events.',
+    '공휴일 분류에는 일정을 추가할 수 없어요. 템플릿을 수정해서 분류를 다시 선택해 주세요.':
+        'You can\'t add events to the holiday category. Edit the template and choose another category.',
     '템플릿의 분류가 삭제됐어요. 템플릿을 수정한 뒤 다시 시도해 주세요.':
         'The template\'s category was deleted. Edit the template and try again.',
     '템플릿은 최대 367일 기간까지만 저장할 수 있어요. 기간을 줄여 주세요.':
@@ -1449,6 +1451,17 @@ const Map<String, Map<String, String>> _translations = {
         'Do not add reminders automatically to new events.',
     'Apple 캘린더': 'Apple Calendar',
     'Samsung 캘린더': 'Samsung Calendar',
+    '지도에서 열기': 'Open in Maps',
+    '선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열려요.':
+        'The website of the map you choose opens in your default browser.',
+    '카카오맵': 'KakaoMap',
+    '네이버지도': 'NAVER Map',
+    'Apple 지도': 'Apple Maps',
+    '내 캘린더': 'My Calendar',
+    '제목 없음': 'Untitled',
+    'Google 로그인이 이미 진행 중이에요.': 'Google sign-in is already in progress.',
+    'Google 로그인 창을 열지 못했어요. 다시 시도해 주세요.':
+        'Couldn’t open the Google sign-in window. Please try again.',
     'Google 캘린더': 'Google Calendar',
     '공휴일': 'Holidays',
     '신정': 'New Year\'s Day',
@@ -1643,7 +1656,10 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': 'Select region',
     '학과 선택': 'Department',
     '학과·전공 선택': 'Select department or major',
+    '기타·공통': 'Other / common',
     '단과대·학과 선택': 'Select college or department',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        'School LMS sign-in is not available on Linux. Connect on another device and the events will sync here.',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.':
         'LMS connection for this university is not supported yet.',
     'Daily 계정 탈퇴가 끝났어요.': 'Your Daily account has been deleted.',
@@ -2473,6 +2489,8 @@ const Map<String, Map<String, String>> _translations = {
     '템플릿을 저장하지 못했어요. 다시 시도해 주세요.': 'テンプレートを保存できませんでした。もう一度お試しください。',
     '템플릿을 저장했어요.': 'テンプレートを保存しました。',
     '앱 업데이트가 필요해서 일정을 추가할 수 없어요.': 'アプリのアップデートが必要なため予定を追加できません。',
+    '공휴일 분류에는 일정을 추가할 수 없어요. 템플릿을 수정해서 분류를 다시 선택해 주세요.':
+        '祝日カテゴリには予定を追加できません。テンプレートを編集してカテゴリを選び直してください。',
     '템플릿의 분류가 삭제됐어요. 템플릿을 수정한 뒤 다시 시도해 주세요.':
         'テンプレートのカテゴリが削除されました。テンプレートを編集してからもう一度お試しください。',
     '템플릿은 최대 367일 기간까지만 저장할 수 있어요. 기간을 줄여 주세요.':
@@ -2893,6 +2911,15 @@ const Map<String, Map<String, String>> _translations = {
     '새 일정에 알림을 자동으로 추가하지 않아요.': '新しい予定に通知を自動追加しません。',
     'Apple 캘린더': 'Appleカレンダー',
     'Samsung 캘린더': 'Samsungカレンダー',
+    '지도에서 열기': '地図で開く',
+    '선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열려요.': '選んだ地図サービスのウェブサイトが既定のブラウザーで開きます。',
+    '카카오맵': 'カカオマップ',
+    '네이버지도': 'NAVERマップ',
+    'Apple 지도': 'Appleマップ',
+    '내 캘린더': 'マイカレンダー',
+    '제목 없음': 'タイトルなし',
+    'Google 로그인이 이미 진행 중이에요.': 'Googleログインはすでに進行中です。',
+    'Google 로그인 창을 열지 못했어요. 다시 시도해 주세요.': 'Googleログイン画面を開けませんでした。もう一度お試しください。',
     'Google 캘린더': 'Googleカレンダー',
     '공휴일': '祝日',
     '신정': '元日',
@@ -3073,7 +3100,10 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': '地域を選択',
     '학과 선택': '学科を選択',
     '학과·전공 선택': '学科・専攻を選択',
+    '기타·공통': 'その他・共通',
     '단과대·학과 선택': '学部・学科を選択',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        'Linuxでは学校のLMSにログインできません。ほかの端末で接続すると、予定が同期されます。',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.': 'この大学のLMS接続はまだ対応していません。',
     'Daily 계정 탈퇴가 끝났어요.': 'Dailyアカウントの退会が完了しました。',
     'Google Drive 계정 정보를 확인하지 못했어요.': 'Google Driveのアカウント情報を確認できませんでした。',
@@ -3861,6 +3891,8 @@ const Map<String, Map<String, String>> _translations = {
     '템플릿을 저장하지 못했어요. 다시 시도해 주세요.': '無法儲存範本，請再試一次。',
     '템플릿을 저장했어요.': '已儲存範本。',
     '앱 업데이트가 필요해서 일정을 추가할 수 없어요.': '需要更新應用程式才能新增行程。',
+    '공휴일 분류에는 일정을 추가할 수 없어요. 템플릿을 수정해서 분류를 다시 선택해 주세요.':
+        '無法將行程加入假日分類。請編輯範本並重新選擇分類。',
     '템플릿의 분류가 삭제됐어요. 템플릿을 수정한 뒤 다시 시도해 주세요.': '範本的分類已被刪除。請編輯範本後再試一次。',
     '템플릿은 최대 367일 기간까지만 저장할 수 있어요. 기간을 줄여 주세요.': '範本最多只能儲存 367 天的期間。請縮短期間。',
     '이 날짜에는 템플릿 시간이 없어서 바로 추가하지 않았어요. 일정을 직접 추가해 주세요.':
@@ -4262,6 +4294,15 @@ const Map<String, Map<String, String>> _translations = {
     '새 일정에 알림을 자동으로 추가하지 않아요.': '不會自動為新行程加入提醒。',
     'Apple 캘린더': 'Apple 行事曆',
     'Samsung 캘린더': 'Samsung 行事曆',
+    '지도에서 열기': '在地圖中開啟',
+    '선택한 지도 서비스의 웹사이트가 기본 브라우저에서 열려요.': '所選地圖服務的網站會在預設瀏覽器中開啟。',
+    '카카오맵': 'KakaoMap',
+    '네이버지도': 'NAVER 地圖',
+    'Apple 지도': 'Apple 地圖',
+    '내 캘린더': '我的行事曆',
+    '제목 없음': '無標題',
+    'Google 로그인이 이미 진행 중이에요.': 'Google 登入已在進行中。',
+    'Google 로그인 창을 열지 못했어요. 다시 시도해 주세요.': '無法開啟 Google 登入視窗，請再試一次。',
     'Google 캘린더': 'Google 日曆',
     '공휴일': '國定假日',
     '신정': '元旦',
@@ -4441,7 +4482,10 @@ const Map<String, Map<String, String>> _translations = {
     '지역 선택': '選擇地區',
     '학과 선택': '選擇系所',
     '학과·전공 선택': '選擇系所／主修',
+    '기타·공통': '其他・共同',
     '단과대·학과 선택': '選擇學院／系所',
+    'Linux에서는 학교 LMS에 로그인할 수 없어요. 다른 기기에서 연결하면 일정이 동기화돼요.':
+        '在 Linux 上無法登入學校 LMS。在其他裝置上連線後，行程會同步到這裡。',
     '이 대학의 LMS 연결은 아직 지원하지 않아요.': '尚未支援此大學的 LMS 連線。',
     'Daily 계정 탈퇴가 끝났어요.': 'Daily 帳號已退出。',
     'Google Drive 계정 정보를 확인하지 못했어요.': '無法確認 Google Drive 帳號資訊。',

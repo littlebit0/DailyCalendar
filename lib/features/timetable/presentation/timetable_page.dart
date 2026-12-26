@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -138,6 +139,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             constraints: const BoxConstraints(maxWidth: 1440),
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
                 final content = Column(
                   key: const ValueKey('timetable-page'),
                   children: [
@@ -324,15 +327,21 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         ],
                       ),
                     Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: store.loadError != null
-                            ? Center(
-                                child: Text(
-                                  context.tr('시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.'),
-                                ),
-                              )
-                            : grid(),
+                      child: _MinGridHeight(
+                        // Day names above at least 200 of class cells.
+                        height: 200 + 48 * textScale,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: store.loadError != null
+                              ? Center(
+                                  child: Text(
+                                    context.tr(
+                                      '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.',
+                                    ),
+                                  ),
+                                )
+                              : grid(),
+                        ),
                       ),
                     ),
                     if (untimedCourses.isNotEmpty)
@@ -377,19 +386,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                     ),
                   ],
                 );
-                // A very short window must still allow reaching every control.
-                final textScale =
-                    MediaQuery.textScalerOf(context).scale(14) / 14;
+                // A very short window must still allow reaching every control,
+                // and the rows around the grid must not squeeze it away.
                 final minHeight =
                     320.0 + (textScale > 1 ? textScale - 1 : 0) * 240;
                 final short = constraints.maxHeight < minHeight;
                 return SingleChildScrollView(
                   primary: false,
-                  child: SizedBox(
-                    height: short
-                        ? minHeight.clamp(460.0, double.infinity)
-                        : constraints.maxHeight,
-                    child: content,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: short
+                          ? minHeight.clamp(460.0, double.infinity)
+                          : constraints.maxHeight,
+                    ),
+                    child: IntrinsicHeight(child: content),
                   ),
                 );
               },
@@ -516,6 +526,39 @@ String _detailTime(BuildContext context, int minute) {
     TimeOfDay(hour: (minute ~/ 60) % 24, minute: minute % 60),
     alwaysUse24HourFormat: use24HourTime,
   );
+}
+
+/// Asks for at least [height] when the page is measured. The grid itself lays
+/// out from the space it is given, so it has no height of its own to report.
+class _MinGridHeight extends SingleChildRenderObjectWidget {
+  const _MinGridHeight({required this.height, required Widget super.child});
+  final double height;
+
+  @override
+  _RenderMinGridHeight createRenderObject(BuildContext context) =>
+      _RenderMinGridHeight(height);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMinGridHeight renderObject,
+  ) => renderObject.height = height;
+}
+
+class _RenderMinGridHeight extends RenderProxyBox {
+  _RenderMinGridHeight(this._height);
+  double _height;
+  set height(double value) {
+    if (value == _height) return;
+    _height = value;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _height;
 }
 
 /// Courses the school publishes without weekday or time, shown under the grid.
@@ -1253,6 +1296,8 @@ class _ClassEditorState extends State<_ClassEditor> {
         child: Form(
           key: _form,
           child: ListView(
+            // Its controller is the route's, which [_submit] scrolls.
+            primary: true,
             padding: const EdgeInsets.all(20),
             children: [
               TextFormField(
@@ -1363,6 +1408,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           title: Text(context.tr('수업 시간')),
+          scrollable: true,
           content: Form(
             key: key,
             child: Column(
@@ -1489,6 +1535,14 @@ class _ClassEditorState extends State<_ClassEditor> {
   }
 
   Future<void> _submit() async {
+    if (_title.text.trim().isEmpty) {
+      // The list drops the title field when it is scrolled far away, so it is
+      // brought back first; its validator then shows the reason in view.
+      PrimaryScrollController.of(context).jumpTo(0);
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) _form.currentState!.validate();
+      return;
+    }
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     final previous = widget.course;

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/notifications/event_schedule_reconciliation.dart';
 import 'package:daily/core/notifications/local_notification_service.dart';
 import 'package:daily/core/notifications/reminder_delivery_plan.dart';
 import 'package:daily/core/settings/settings_repository.dart';
@@ -29,6 +31,10 @@ class _CountingRepository implements EventRepository {
     }
     return events;
   }
+
+  @override
+  Future<CalendarEvent?> findById(String id) async =>
+      events.where((event) => event.id == id).firstOrNull;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -140,16 +146,13 @@ Future<_Run> _reconcile(
   )..shareReconciliationSnapshot = shared;
   await service.initialize();
   debugRecurringReminderOccurrences = 0;
-  // Same steps as the app-start reconciliation in daily_app.dart.
-  await runNotificationReconciliation(() async {
-    for (final event in events) {
-      await service.cancelEventReminder(
-        event.id,
-        reminderMinutesBeforeList: event.reminderMinutesBeforeList,
-      );
-      await service.scheduleEventReminder(event);
-    }
-  });
+  await reconcileEventSchedules(
+    repository: repository,
+    notificationService: service,
+    alarmService: const UnsupportedAlarmService(),
+    currentOwner: () => null,
+    onEventFailure: (event) async => fail('${event.id} was not scheduled'),
+  );
   return _Run(
     pending,
     repository.reads,
@@ -220,8 +223,9 @@ void main() {
         expect(after.pending.length, lessThanOrEqualTo(64));
         expect(after.pending, isNotEmpty);
 
-        // One event list read and one allowance plan for the whole batch.
-        expect(after.reads, 1);
+        // One event list read for the loop and one, with one allowance plan, for
+        // every reminder in the batch.
+        expect(after.reads, 2);
         expect(before.reads, greaterThan(events.length));
         expect(after.occurrences, lessThan(before.occurrences ~/ n));
         expect(after.cancels, lessThanOrEqualTo(before.cancels));

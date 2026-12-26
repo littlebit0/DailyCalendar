@@ -470,6 +470,7 @@ class GoogleDriveAuthService {
           forceAccountSelection: forceAccountSelection,
         );
       } on PlatformException catch (error) {
+        if (error.code == 'canceled') return null;
         throw GoogleDriveAuthException(_platformAuthMessage(error));
       } on TimeoutException {
         throw const GoogleDriveAuthException(
@@ -548,6 +549,7 @@ class GoogleDriveAuthService {
       final tokens = await _exchangeAuthorizationCode(codeResponse);
       return await _fetchDesktopAccount(tokens.accessToken);
     } on PlatformException catch (error) {
+      if (error.code == 'canceled') return null;
       throw GoogleDriveAuthException(_platformAuthMessage(error));
     } on TimeoutException {
       throw const GoogleDriveAuthException(
@@ -2155,7 +2157,12 @@ class GoogleDriveAuthService {
       return '$_appleClientConfigurationMessage'
           '${detail.isEmpty ? '' : ' ($detail)'}';
     }
-    return 'Google Drive를 연결하는 중 문제가 생겼어요.${detail.isEmpty ? '' : ' ($detail)'}';
+    debugPrint('Google Drive sign-in failed: ${error.code}');
+    return switch (error.code) {
+      'busy' => 'Google 로그인이 이미 진행 중이에요.',
+      'presentation_failed' => 'Google 로그인 창을 열지 못했어요. 다시 시도해 주세요.',
+      _ => 'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.',
+    };
   }
 }
 

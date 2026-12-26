@@ -566,7 +566,16 @@ class LmsWebSession extends ChangeNotifier {
         );
       }
       _active = this;
-      await _clearSchoolCookies();
+      try {
+        await _clearSchoolCookies();
+      } catch (_) {
+        // Another try has to clear them again instead of taking this one as
+        // ready (#1540).
+        await _environment?.dispose();
+        _environment = null;
+        if (identical(_active, this)) _active = null;
+        rethrow;
+      }
       _checkGeneration(startingGeneration);
     } finally {
       done.complete();

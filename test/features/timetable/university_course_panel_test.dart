@@ -362,6 +362,12 @@ void main() {
       );
       // No separate source dropdown: the label is a choice in the same list.
       expect(find.text('원자료 분류'), findsNothing);
+      // A label without a college waits in the shared bundle (#1395).
+      expect(find.byKey(const ValueKey('course-source-1학년 1분반')), findsNothing);
+      await _tapVisible(
+        tester,
+        find.byKey(const ValueKey('course-other-departments')),
+      );
       await _tapVisible(
         tester,
         find.byKey(const ValueKey('course-source-1학년 1분반')),
@@ -671,6 +677,10 @@ void main() {
       );
       expect(find.text('학과 선택'), findsOneWidget);
       expect(find.text('단과대 주관'), findsNothing);
+      await _tapVisible(
+        tester,
+        find.byKey(const ValueKey('course-other-departments')),
+      );
       expect(
         find.byKey(const ValueKey('course-department-\u0000독립 학과')),
         findsOneWidget,

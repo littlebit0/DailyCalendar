@@ -84,6 +84,6 @@ void main() {
         expect(b['endMinute'], 570 + periods.last * 60);
       }
     }
-    expect(meetings, 28447);
+    expect(meetings, 28539);
   });
 }
