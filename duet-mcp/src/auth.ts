@@ -9,7 +9,7 @@ import type { AuthorizationParams, OAuthServerProvider } from '@modelcontextprot
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { OAuthClientInformationFull, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { decrypt, encrypt, randomToken, sha256 } from './crypto.js';
-import type { Store } from './store.js';
+import type { Store, Write } from './store.js';
 
 export const DRIVE_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const ACCESS_TTL_S = 3600;
@@ -165,15 +165,18 @@ export class DailyOAuthProvider implements OAuthServerProvider {
   }
 
   async exchangeRefreshToken(client: OAuthClientInformationFull, refreshToken: string): Promise<OAuthTokens> {
-    // 회전: 원자적으로 소비해 같은 토큰으로 두 세션이 생기지 않는다.
+    // 회전: 기존 토큰 삭제와 새 토큰 저장이 한 묶음이라, 같은 토큰으로 두 세션이 생기지 않고
+    // 저장에 실패하면 기존 토큰이 남아 다시 시도할 수 있다.
+    const next = this.newTokens(client.client_id);
     const rec = await this.store.take<TokenRec>(
       'tokens',
       sha256(refreshToken),
       (r) => r.kind === 'refresh' && r.clientId === client.client_id,
+      (r) => (this.isAllowed(r.sub) ? next.writes(r.sub) : []),
     );
     if (!rec) throw new InvalidGrantError('잘못된 refresh token');
     if (!this.isAllowed(rec.sub)) throw new InvalidGrantError('허용되지 않은 계정');
-    return this.issue(rec.sub, client.client_id);
+    return next.tokens;
   }
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
@@ -199,12 +202,24 @@ export class DailyOAuthProvider implements OAuthServerProvider {
   }
 
   private async issue(sub: string, clientId: string): Promise<OAuthTokens> {
+    const { tokens, writes } = this.newTokens(clientId);
+    for (const w of writes(sub)) await this.store.set('tokens', w.key, w.value, w.expiresAtMs);
+    return tokens;
+  }
+
+  private newTokens(clientId: string): { tokens: OAuthTokens; writes: (sub: string) => Write[] } {
     const access = randomToken(32);
     const refresh = randomToken(32);
     const now = Date.now();
-    await this.store.set('tokens', sha256(access), { sub, clientId, kind: 'access', expiresAtMs: now + ACCESS_TTL_S * 1000 } satisfies TokenRec, now + ACCESS_TTL_S * 1000);
-    await this.store.set('tokens', sha256(refresh), { sub, clientId, kind: 'refresh', expiresAtMs: now + REFRESH_TTL_MS } satisfies TokenRec, now + REFRESH_TTL_MS);
-    return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_S, refresh_token: refresh };
+    const write = (sub: string, kind: TokenRec['kind'], token: string, ttlMs: number): Write => ({
+      key: sha256(token),
+      value: { sub, clientId, kind, expiresAtMs: now + ttlMs } satisfies TokenRec,
+      expiresAtMs: now + ttlMs,
+    });
+    return {
+      tokens: { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_S, refresh_token: refresh },
+      writes: (sub) => [write(sub, 'access', access, ACCESS_TTL_S * 1000), write(sub, 'refresh', refresh, REFRESH_TTL_MS)],
+    };
   }
 
   /** 사용자의 Drive 접근 토큰. 만료 1분 전이면 refresh token으로 갱신한다. */

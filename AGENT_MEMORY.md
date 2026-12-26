@@ -28,6 +28,11 @@
 - `platform-builds.yml`의 `duet-mcp-test`가 모든 PR에서 서버의 타입 검사·테스트·빌드를 돌린다(비밀값·배포 없음).
 - 앱이 쓰는 일정 파일 필드를 바꾸면 `test/fixtures/mcp_event_files.json`도 고친다. Dart와 서버 테스트가 이 파일을 함께 읽는다.
 
+## #1327 Claude 연동 토큰 갱신 — 2026-12-25
+
+- 갱신 토큰 회전은 `Store.take(…, replace)`로 기존 토큰 삭제와 새 토큰 저장을 한 묶음으로 한다. 두 단계로 나누지 않는다.
+- 응답이 클라이언트에 닿지 않은 경우의 재사용 허용은 넣지 않았다(같은 토큰으로 연결이 둘 생길 수 있다).
+
 ## #1294 Claude용 원격 MCP 서버 — 2026-12-22
 
 - `duet-mcp/`(TypeScript, Cloud Run `daily-duet-mcp`, 프로젝트 `daily-496913`). Flutter 앱 코드는 바꾸지 않았다. 환경 변수·배포는 `duet-mcp/README.md`.
