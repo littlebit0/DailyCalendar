@@ -4938,14 +4938,18 @@ Future<List<CalendarEvent>?> _calendarDropRangeEvents(
   if (!context.mounted) {
     return null;
   }
-  // Lists show lecture-mode rows; include them so the drop index matches.
+  // Lists show lecture-mode rows and only the searched events; match both so
+  // the drop index counts the rows the user saw.
+  final searchQuery = ref.read(calendarSearchQueryProvider);
   return withLectureModeChanges(
     context,
     ref.read(timetableStoreProvider),
-    lectureModeChangesShown(settings, ref.read(calendarSearchQueryProvider))
-        ? [targetDate]
-        : const [],
-    _filterVisibleEvents([...storedEvents, ...holidayEvents], settings, ''),
+    lectureModeChangesShown(settings, searchQuery) ? [targetDate] : const [],
+    _filterVisibleEvents(
+      [...storedEvents, ...holidayEvents],
+      settings,
+      searchQuery,
+    ),
   );
 }
 
