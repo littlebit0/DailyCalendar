@@ -31,9 +31,7 @@ class KwangwoonAcademicSource implements AcademicSource {
             body: {'sy': '$selectedYear', 'sm': ''},
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.bodyBytes.length > 8000000) {
-        throw const FormatException('Kwangwoon calendar unavailable');
-      }
+      checkAcademicResponse(response);
       for (final event in parse(
         utf8.decode(response.bodyBytes),
         selectedYear,
@@ -91,13 +89,7 @@ class KwangwoonAcademicSource implements AcademicSource {
           }
           final mm = int.parse(match[1]!);
           final dd = int.parse(match[2]!);
-          final result = DateTime(dateYear, mm, dd);
-          if (result.year != dateYear ||
-              result.month != mm ||
-              result.day != dd) {
-            throw const FormatException('Invalid Kwangwoon date');
-          }
-          return result;
+          return academicDate(dateYear, mm, dd);
         }
 
         final start = date(range.first, year);
@@ -107,16 +99,14 @@ class KwangwoonAcademicSource implements AcademicSource {
           throw const FormatException('Invalid Kwangwoon calendar period');
         }
         final identity = '${start.toIso8601String()}:$title';
-        if (events.containsKey(identity)) {
-          throw const FormatException('Duplicate Kwangwoon calendar event');
-        }
-        events[identity] = AcademicEvent(
+        final event = AcademicEvent(
           sourceId: identity,
           title: title,
           start: start,
           end: DateTime(last.year, last.month, last.day + 1),
           url: 'https://www.kw.ac.kr/ko/life/bachelor_calendar.jsp',
         );
+        if (!isRepeatedRow(events[identity], event)) events[identity] = event;
       }
     }
     if (months.isEmpty || events.isEmpty) {

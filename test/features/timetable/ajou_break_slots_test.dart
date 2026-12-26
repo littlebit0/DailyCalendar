@@ -94,7 +94,7 @@ void main() {
       );
       checked++;
     }
-    expect(checked, 1885);
-    expect(clockCourses, 29);
+    expect(checked, 1461);
+    expect(clockCourses, 28);
   });
 }

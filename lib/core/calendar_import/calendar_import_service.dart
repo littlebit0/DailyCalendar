@@ -10,6 +10,7 @@ import '../../features/events/domain/recurrence_rule.dart';
 import '../settings/settings_repository.dart';
 import 'calendar_import_models.dart';
 import 'google_calendar_source.dart';
+import 'imported_recurrence.dart';
 import 'native_calendar_source.dart';
 
 /// A required update was detected before the import committed anything further.
@@ -55,18 +56,21 @@ class CalendarImportService {
 
   void endGoogleImportSession() => _googleSource.endImportSession();
 
-  /// Google counts an all-day event's reminder in minutes before 00:00 of its
-  /// start date (`reminders.overrides[].minutes` is "minutes before the start
-  /// of the event", and an all-day event starts at midnight), while Daily
-  /// counts it back from the all-day reminder time. Timed events need no change.
+  /// Google, Apple and Android calendars count an all-day event's reminder in
+  /// minutes before 00:00 of its start date, while Daily counts it back from
+  /// the all-day reminder time. Timed events need no change. A reminder later
+  /// than the all-day reminder time has no representation and is left out.
   // shortcut: stored relative to the all-day reminder time at import, so changing that setting later shifts these reminders too; keeping them exact needs a 00:00-based reminder field in the event schema.
-  static List<int> googleAllDayReminderMinutes(
+  static List<int> allDayReminderMinutes(
     List<int> minutes, {
     required int hour,
     required int minute,
   }) {
     final offset = hour * 60 + minute;
-    return [for (final value in minutes) value + offset];
+    return [
+      for (final value in minutes)
+        if (value + offset >= 0) value + offset,
+    ];
   }
 
   Future<CalendarImportResult> importCalendars(
@@ -122,18 +126,18 @@ class CalendarImportService {
                   ?.colorValue ??
               external.colorValue ??
               EventCategory.basic.colorValue,
-          reminderMinutesBeforeList:
-              external.provider == CalendarImportProvider.google &&
-                  external.allDay
-              ? googleAllDayReminderMinutes(
+          reminderMinutesBeforeList: external.allDay
+              ? allDayReminderMinutes(
                   external.reminderMinutesBeforeList,
                   hour: settings.allDayReminderHour,
                   minute: settings.allDayReminderMinute,
                 )
               : external.reminderMinutesBeforeList,
-          recurrence: recurrenceFromRrule(
+          recurrence: importedRecurrence(
             external.recurrenceRule,
             startAt: external.startAt,
+            allDay: external.allDay,
+            timeZone: external.timeZone,
           ).copyWith(excludedDates: external.excludedDates),
           createdAt: now,
           updatedAt: now,
@@ -251,6 +255,9 @@ class CalendarImportService {
         '${hex.substring(20)}';
   }
 
+  /// Reads the rule's own words, in the source calendar's dates. To store a
+  /// series on this device use [importedRecurrence].
+  ///
   /// [startAt] is the series start; a non-Monday WKST is only representable
   /// when it matches the start weekday, which is where the app's weeks begin.
   static RecurrenceRule recurrenceFromRrule(String? raw, {DateTime? startAt}) {
@@ -395,14 +402,14 @@ class CalendarImportService {
     final values = [
       for (var index = 1; index <= 6; index++) int.parse(match[index]!),
     ];
-    final date = DateTime.utc(
+    final construct = value.endsWith('Z') ? DateTime.utc : DateTime.new;
+    return construct(
       values[0],
       values[1],
       values[2],
       values[3],
       values[4],
       values[5],
-    );
-    return value.endsWith('Z') ? date.toLocal() : date;
+    ).toLocal();
   }
 }
