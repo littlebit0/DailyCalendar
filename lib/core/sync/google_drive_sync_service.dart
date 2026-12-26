@@ -413,6 +413,9 @@ class GoogleDriveSyncService implements SyncService {
         includeSettings: includeSettings,
         includeTimetable: includeTimetable,
       );
+    } else {
+      // Everything a failed backup left behind has been sent since.
+      _resetAutomaticRetry(_SyncRequestKind.backupOnly);
     }
   }
 

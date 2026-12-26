@@ -171,4 +171,27 @@ void main() {
     expect(onDrive('A'), isFalse);
     await until(() => onDrive('A'), 'A retried');
   });
+
+  test('a retry that finds everything uploaded already gives the next '
+      'failure its retries back', () async {
+    await start(const [Duration(milliseconds: 100)]);
+    failUploads = true;
+    await save('A');
+    await until(() => uploads == 1, 'A refused');
+    await service.whenIdle();
+    failUploads = false;
+    await save('A');
+    await until(() => onDrive('A'), 'A uploaded before its retry');
+    // The retry runs and has nothing to send.
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    await service.whenIdle();
+    expect(await service.hasPendingChanges(), isFalse);
+
+    failUploads = true;
+    final before = uploads;
+    await save('B');
+    await until(() => uploads == before + 1, 'B refused');
+    failUploads = false;
+    await until(() => onDrive('B'), 'B retried');
+  });
 }
