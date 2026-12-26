@@ -697,6 +697,7 @@ class SettingsRepository {
   static const _appLockEnabledKey = 'appLockEnabled';
   static const _appLockBiometricsEnabledKey = 'appLockBiometricsEnabled';
   static const _appLockMethodKey = 'appLockMethod';
+  static const _widgetHideTitlesKey = 'widgetHideTitles';
   static const _use24HourTimeKey = 'use24HourTime';
   static const _themeModeKey = 'themeMode';
   static const _monthNavigationModeKey = 'monthNavigationMode';
@@ -772,6 +773,7 @@ class SettingsRepository {
       appLockEnabled: lock.enabled,
       appLockBiometricsEnabled: lock.biometrics,
       appLockMethod: lock.method,
+      widgetHideTitles: _preferences.getBool(_widgetHideTitlesKey) ?? false,
       use24HourTime: _preferences.getBool(_use24HourTimeKey) ?? true,
       themeMode: AppThemeMode.fromName(_preferences.getString(_themeModeKey)),
       monthNavigationMode: MonthNavigationMode.fromName(
@@ -1455,6 +1457,12 @@ class SettingsRepository {
         _preferences.setBool(_calendarDdayOnlyKey, settings.calendarDdayOnly),
       );
     }
+    if (baseline.widgetHideTitles != settings.widgetHideTitles &&
+        previous.widgetHideTitles != settings.widgetHideTitles) {
+      await _persist(
+        _preferences.setBool(_widgetHideTitlesKey, settings.widgetHideTitles),
+      );
+    }
     for (final legacyKey in const [
       'hideSensitiveEvents',
       'hideSensitiveNotifications',
@@ -1871,7 +1879,20 @@ class SettingsRepository {
   }
 
   Future<void> saveGoogleAccount(GoogleAccount account) =>
-      _enqueueSettingsMutation(() => _switchGoogleAccount(account));
+      _enqueueSettingsMutation(() async {
+        await _switchGoogleAccount(account);
+        await adoptSignedOutTemplates();
+      });
+
+  /// Also run on app start, for an app that was already linked and for a
+  /// failure here: the templates then stay in the signed-out bucket.
+  Future<void> adoptSignedOutTemplates() async {
+    try {
+      await eventTemplates.adoptSignedOut();
+    } on Object {
+      // Neither linking nor the start may fail over this.
+    }
+  }
 
   Future<void> deleteGoogleAccount() =>
       _enqueueSettingsMutation(() => _switchGoogleAccount(null));
@@ -2139,6 +2160,7 @@ class SettingsRepository {
     await _preferences.remove(_appLockBiometricsEnabledKey);
     await _preferences.remove(_appLockMethodKey);
     await _preferences.remove(_appLockConfigurationKey);
+    await _preferences.remove(_widgetHideTitlesKey);
     await _preferences.remove(_use24HourTimeKey);
     await _preferences.remove(_themeModeKey);
     await _preferences.remove(_monthNavigationModeKey);

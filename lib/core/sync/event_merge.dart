@@ -2,6 +2,7 @@ import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_schedule.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import '../calendar/calendar_event_movement.dart';
+import '../calendar/recurring_event_edit.dart';
 import 'sync_version.dart';
 
 /// What two stored versions of one event become.
@@ -22,6 +23,11 @@ import 'sync_version.dart';
 /// [singleDetachedAt] tells when the single event was made that the occurrence
 /// starting at that time now exists as, if it does; see [_end].
 ///
+/// A deletion wins or loses as a whole. The exception is a series that
+/// '이후 일정' ended with no occurrence left before it: a new event took its place
+/// (see [_ranEmpty]). It is merged like a series that still exists, and stays
+/// deleted unless it gets its later occurrences back.
+///
 /// Returns [a] or [b] itself when nothing had to be combined.
 CalendarEvent mergeEventVersions(
   CalendarEvent a,
@@ -32,9 +38,21 @@ CalendarEvent mergeEventVersions(
   final aWins = compareEventVersions(a, b) >= 0;
   final winner = aWins ? a : b;
   final loser = aWins ? b : a;
-  if (winner.isDeleted || loser.isDeleted) return winner;
   final w = EventSchedule.of(winner);
   final l = EventSchedule.of(loser);
+  final gone = winner.isDeleted
+      ? winner
+      : loser.isDeleted
+      ? loser
+      : null;
+  if (gone != null &&
+      (winner.isDeleted == loser.isDeleted ||
+          _pattern(w) != _pattern(l) ||
+          base == null ||
+          !_comeFrom(base, a, b) ||
+          !_ranEmpty(base.schedule, gone))) {
+    return winner;
+  }
   final merged = base != null && _comeFrom(base, a, b)
       ? _threeWay(base.schedule, w, l, (next, {required endedByWinner}) {
           final madeAt = singleDetachedAt?.call(next);
@@ -51,16 +69,27 @@ CalendarEvent mergeEventVersions(
       : _sameSeries(w, l)
       ? _with(w, excluded: _days(w).union(_days(l)))
       : w;
-  if (_same(merged, w)) return winner;
+  final deleted =
+      gone != null && _endOf(merged) == _endOf(EventSchedule.of(gone));
+  if (_same(merged, w) && deleted == winner.isDeleted) return winner;
+  final changedAt = eventChangedAt(winner).add(const Duration(microseconds: 1));
   return winner.copyWith(
     startAt: merged.startAt,
     endAt: merged.endAt,
     allDay: merged.allDay,
     recurrence: merged.recurrence,
-    updatedAt: eventChangedAt(winner).add(const Duration(microseconds: 1)),
-    syncStatus: 'pending',
+    deletedAt: deleted ? changedAt : null,
+    clearDeletedAt: !deleted,
+    updatedAt: changedAt,
+    syncStatus: deleted ? 'pending_delete' : 'pending',
   );
 }
+
+/// Whether [series] is deleted because '이후 일정' ended it since [base] and left
+/// no occurrence, not because someone deleted the series (#1347).
+bool _ranEmpty(EventSchedule base, CalendarEvent series) =>
+    occurrenceAfterEnd(base, EventSchedule.of(series)) != null &&
+    !seriesHasOccurrence(series);
 
 /// A version older than the base does not come from it: Drive was emptied and
 /// filled again by a device that had been away.
@@ -76,15 +105,18 @@ bool _comeFrom(SeriesBase base, CalendarEvent a, CalendarEvent b) =>
   CalendarEvent b,
   SeriesBase? base,
 ) {
-  if (base == null || a.isDeleted || b.isDeleted || !_comeFrom(base, a, b)) {
-    return null;
-  }
+  if (base == null || !_comeFrom(base, a, b)) return null;
   final (x, y) = (EventSchedule.of(a), EventSchedule.of(b));
   if (_pattern(x) != _pattern(y)) return null;
   final xEnded = _endOf(x) != _endOf(base.schedule);
   if (xEnded == (_endOf(y) != _endOf(base.schedule))) return null;
   final (ended, open) = xEnded ? (x, y) : (y, x);
   if (!_detachedByBoth(base.schedule, ended, open)) return null;
+  final (endedEvent, openEvent) = xEnded ? (a, b) : (b, a);
+  if (openEvent.isDeleted ||
+      endedEvent.isDeleted && !_ranEmpty(base.schedule, endedEvent)) {
+    return null;
+  }
   return xEnded ? (ended: a, open: b) : (ended: b, open: a);
 }
 
@@ -118,17 +150,23 @@ CalendarEvent? settleContestedSplit(
       );
   final (right, wrong) = replaced ? (open, ended) : (ended, open);
   final next = occurrenceAfterEnd(open, ended);
-  if (series.isDeleted ||
+  if (series.isDeleted && (!replaced || seriesHasOccurrence(series)) ||
       !current.recurrence.isRepeating ||
       next == null ||
       _endOf(current) != _endOf(wrong) ||
       !_days(current).contains(_day(next))) {
     return null;
   }
-  return series.copyWith(
+  final changedAt = eventChangedAt(series).add(const Duration(microseconds: 1));
+  final settled = series.copyWith(
     recurrence: _endingAs(current.recurrence, right.recurrence),
-    updatedAt: eventChangedAt(series).add(const Duration(microseconds: 1)),
-    syncStatus: 'pending',
+    updatedAt: changedAt,
+  );
+  final deleted = !seriesHasOccurrence(settled);
+  return settled.copyWith(
+    deletedAt: deleted ? changedAt : null,
+    clearDeletedAt: !deleted,
+    syncStatus: deleted ? 'pending_delete' : 'pending',
   );
 }
 
