@@ -589,7 +589,13 @@ class DriftEventRepository
         )..where((table) => table.deletedAt.isNotNull())).get();
         for (final row in rows) {
           final event = row.toDomain();
-          if (!canCompactDeletedEvent(event, now)) continue;
+          try {
+            if (!canCompactDeletedEvent(event, now)) continue;
+          } on Object {
+            // Cleanup only: an end that cannot be worked out keeps the full
+            // tombstone and must not stop the uploads that follow.
+            continue;
+          }
           await mergeDeletionRecords([
             EventDeletion(
               id: event.id,
