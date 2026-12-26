@@ -36,6 +36,9 @@ class NotificationAppHarness {
   late final SettingsRepository settings;
   final calls = <String>[];
 
+  /// Added to the device clock the calendar date is read from.
+  var clockOffset = Duration.zero;
+
   Future<ProviderContainer> pump(
     WidgetTester tester, {
     Map<String, Object> preferences = const {},
@@ -63,6 +66,9 @@ class NotificationAppHarness {
           alarmServiceProvider.overrideWithValue(alarms),
           syncServiceProvider.overrideWithValue(_Sync()),
           eventRepositoryProvider.overrideWithValue(repository),
+          calendarNowProvider.overrideWithValue(
+            () => DateTime.now().add(clockOffset),
+          ),
           googleDriveAuthServiceProvider.overrideWithValue(_Auth(signedIn)),
         ],
         child: const DailyApp(),
