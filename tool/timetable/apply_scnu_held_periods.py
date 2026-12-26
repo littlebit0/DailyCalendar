@@ -39,6 +39,10 @@ import datetime
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSET = ROOT / 'assets/timetable/scnu-unknown-2026-2.json'
@@ -332,8 +336,7 @@ def main():
     added += split_shared(data)
     changed = apply(data)
     if changed or added:
-        ASSET.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')),
-                         encoding='utf-8')
+        write_asset(ASSET, data)
     print('confirmed', len(changed))
 
 

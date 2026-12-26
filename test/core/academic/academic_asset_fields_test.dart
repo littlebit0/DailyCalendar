@@ -25,9 +25,7 @@ void main() {
   });
 
   test('logo source URLs have well-formed hosts (#975)', () {
-    final text = File(
-      'assets/academic/university_logo_sources.json',
-    ).readAsStringSync();
+    final text = File('docs/university_logo_sources.json').readAsStringSync();
     final hosts = RegExp(
       r'https?://([^/"]+)',
     ).allMatches(text).map((m) => m.group(1)!);

@@ -321,11 +321,15 @@ void main() {
     await rangeDrag.down(
       tester.getCenter(find.byKey(const ValueKey('day-cell-2026-5-1'))),
     );
+    await rangeDrag.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('day-cell-2026-5-2'))),
+    );
     await rangeDrag.moveTo(blankCenter);
     await rangeDrag.up();
     await tester.pump();
-    expect(selectedRange?.$1, DateTime(2026, 4, 30));
-    expect(selectedRange?.$2, DateTime(2026, 5, 1));
+    // #1449: the range stops at the last date that is shown.
+    expect(selectedRange?.$1, DateTime(2026, 5, 1));
+    expect(selectedRange?.$2, DateTime(2026, 5, 2));
 
     final flag = find.byKey(
       const ValueKey('event-span-month-boundary-2026-4-27'),

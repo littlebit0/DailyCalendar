@@ -43,6 +43,27 @@ struct WidgetDateRolloverTest {
     let ddays = rolled["ddays"] as! [[String: Any]]
     precondition(ddays.count == 2 && (ddays[0]["daysRemaining"] as? Int) == 9 && (ddays[1]["id"] as? String) == "fresh")
 
+    // The month calendar follows into the new month (#1422).
+    precondition((rolled["monthNeedsRefresh"] as? Bool) == true)  // older snapshots have no nextMonth
+    var december = stored
+    december["snapshotDate"] = "2026-12-31"
+    december["monthTitle"] = "December 2026"
+    december["monthDays"] = [["date": "2026-12-31", "inMonth": true, "isToday": true],
+                             ["date": "2027-01-02", "inMonth": false, "isToday": false]]
+    december["dailyViews"] = [view("2026-12-31", "Dec 31"), view("2027-01-02", "Jan 2")]
+    december["nextMonth"] = ["month": "2027-01", "monthTitle": "January 2027",
+                             "monthDays": [["date": "2027-01-01", "inMonth": true, "isToday": false],
+                                           ["date": "2027-01-02", "inMonth": true, "isToday": false]]]
+    let january = DailyWidgetDateRollover.rollForward(december, today: "2027-01-02", timeZone: seoul)!
+    precondition((january["monthTitle"] as? String) == "January 2027")
+    precondition(january["monthNeedsRefresh"] == nil)
+    let cells = january["monthDays"] as! [[String: Any]]
+    precondition(cells.map { $0["isToday"] as? Bool } == [false, true] && cells.allSatisfy { ($0["inMonth"] as? Bool) == true })
+    precondition((DailyWidgetDateRollover.rollForward(december, today: "2026-12-31", timeZone: seoul)?["monthTitle"] as? String) == "December 2026")
+    var november = december
+    november["snapshotDate"] = "2026-12-30"
+    precondition((DailyWidgetDateRollover.rollForward(november, today: "2026-12-31", timeZone: seoul)?["monthTitle"] as? String) == "December 2026")
+
     // A date outside the cached grid cannot be shown as current.
     precondition(DailyWidgetDateRollover.rollForward(stored, today: "2026-12-25", timeZone: seoul) == nil)
 

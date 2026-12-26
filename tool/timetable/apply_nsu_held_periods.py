@@ -13,6 +13,10 @@ weekday. Already scheduled courses are left alone. Idempotent.
 """
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 PATH = Path('assets/timetable/nsu-unknown-2026-2.json')
 
@@ -100,7 +104,7 @@ def main():
     data = json.loads(PATH.read_text(encoding='utf-8'))
     n = apply(data, scheduled_pdf_remarks(data))
     if n:
-        PATH.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        write_asset(PATH, data)
     print(PATH, 'scheduled', n)
 
 

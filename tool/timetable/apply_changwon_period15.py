@@ -16,6 +16,10 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 PATH = Path('assets/timetable/changwon-unknown-2026-2.json')
 CLOCK_URL = ('https://www.changwon.ac.kr/haksa/cm/cntnts/cntntsView.do'
@@ -146,8 +150,7 @@ def main():
         c['remarks'] = note
         c['departmentRemarks'] = {k: note for k in c['departmentRemarks']}
         changed += 1
-    PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n',
-                    encoding='utf-8')
+    write_asset(PATH, data)
     print(f'rule reproduced {checked} weekly reservations; applied 15AB to {changed}')
 
 
