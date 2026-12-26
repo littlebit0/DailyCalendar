@@ -52,7 +52,7 @@ void main() {
     expect(await h.titlesOn(at(day)), ['병원']);
   }
 
-  for (final gone in ['deleted', 'moved']) {
+  for (final gone in ['deleted', 'moved', 'moved, deleted and purged']) {
     test('a day $gone on its own stays away when a shortened end is set later '
         'again', () async {
       final h = await series(
@@ -65,11 +65,16 @@ void main() {
           scope: RecurringMoveScope.onlyThis,
         );
       } else {
-        await h.commands.moveRecurringOccurrence(
+        final moved = await h.commands.moveRecurringOccurrence(
           occurrence: day9,
           targetStart: DateTime(2027, 2, 9, 9),
           scope: RecurringMoveScope.onlyThis,
         );
+        if (gone != 'moved') {
+          await h.commands.delete(moved.event.id);
+          await h.repository.compactDeletedEvents(DateTime(2027, 3));
+          expect(await h.repository.findById(moved.event.id), isNull);
+        }
       }
       for (final end in [8, 20]) {
         final shown = await h.occurrence('series', first);
@@ -119,6 +124,16 @@ void main() {
           ),
           scope: RecurringEditScope.all,
         );
+        if (compacted) {
+          // Nothing tells any more that the day was split off.
+          expect(await h.titlesOn(at(9)), isEmpty);
+          final base = (await h.repository.findById('series'))!;
+          await h.commands.save(
+            base.copyWith(
+              recurrence: base.recurrence.copyWith(excludedDates: const []),
+            ),
+          );
+        }
 
         await expectEditable(h, 9, scope);
         // The deleted series stays deleted.
