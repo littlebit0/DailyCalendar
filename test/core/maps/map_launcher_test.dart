@@ -26,6 +26,22 @@ void main() {
     expect(call?.arguments, {'location': '서울특별시 중구 세종대로 110'});
   });
 
+  test('sends the chooser wording in the app language (#1419)', () async {
+    MethodCall? call;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (methodCall) async {
+          call = methodCall;
+          return 'handled';
+        });
+    await MapLauncher(
+      channel: channel,
+    ).openLocation('Seoul', labels: {'title': 'Open in Maps'});
+    expect(call?.arguments, {
+      'location': 'Seoul',
+      'labels': {'title': 'Open in Maps'},
+    });
+  });
+
   test('does not call the native launcher for a blank location', () async {
     var called = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
