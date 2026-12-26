@@ -215,15 +215,20 @@ void main() {
       expect(find.widgetWithText(TextFormField, '이교수'), findsOneWidget);
     });
 
-    testWidgets('the $name window does not open the editor for a deleted '
-        'class', (tester) async {
+    testWidgets('the $name window says that a deleted class cannot be '
+        'edited and does not bring it back', (tester) async {
       await start();
       await store.save(course());
       await open(tester, show);
       await store.remove('course');
       await tester.tap(find.text('수업 수정'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('class-editor-popup')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('class-save')));
+      await tester.pumpAndSettle();
+      // The editor stays open, so what was typed is not lost.
+      expect(find.byKey(const ValueKey('class-editor-popup')), findsOneWidget);
+      expect(find.text('다른 기기에서 지운 수업이라 저장하지 않았어요.'), findsWidgets);
+      expect(store.classes, isEmpty);
     });
   }
 }
