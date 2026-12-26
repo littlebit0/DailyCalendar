@@ -1100,6 +1100,11 @@
 - Mac test updated in place at canonical path with same identity/team/keychain entitlements; source/built/installed148 timetable JSON hashes and deep strict signatures verified. Existing build state removed native-asset binaries on first build; retry regenerated them and build passed. Archive backup retained, generated duplicate app unregistered/removed, Spotlight resolves only canonical app. No launch or data/account/production change. See `install-receipt.json`.
 - Shared catalog changes apply on all platforms; only Mac native build/install verified. Full university completeness, live source refresh, UI/device and cross-device acceptance remain unverified. Broader source acquisition and LMS remain paused; there are no outstanding failures from this recorded22 scope. Do not rerun frozen152 projection helpers.
 
+## #1483 macOS 메뉴 막대 — 2026-12-25
+
+- 메뉴 제목은 `MainFlutterWindow.swift`의 `DailyMacMenu.titles`에 네 언어로 있고, 앱 언어를 `daily/mac_menu` 채널로 받는다. `MainMenu.xib`에 항목을 더하면 이 표에도 넣는다(`macos_menu_titles_test.dart`가 검사).
+- 실제 Mac에서 메뉴 문구, ⌘, 와 잠금 중 동작을 확인해야 한다.
+
 ## Mac test installation — Spotlight cleanup 2026-10-10
 
 - Canonical installation: `~/Applications/Daily Test.app`. Removed generated launchable build copy and unregistered its path plus the stale Trash registration. LaunchServices and Spotlight each resolve exactly one test app; production app, user data and accounts untouched. Physical Trash contents were not accessible and were not deleted.

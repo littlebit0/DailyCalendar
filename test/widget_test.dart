@@ -5352,6 +5352,93 @@ void main() {
     });
   }
 
+  // #1483
+  testWidgets(
+    'the macOS menu follows the app language and opens settings once unlocked',
+    (tester) async {
+      const channel = MethodChannel('daily/mac_menu');
+      final languages = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'setLanguage') languages.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      Future<Object?> chooseSettings() async {
+        final reply = await tester.binding.defaultBinaryMessenger
+            .handlePlatformMessage(
+              channel.name,
+              channel.codec.encodeMethodCall(const MethodCall('openSettings')),
+              (_) {},
+            );
+        await tester.pumpAndSettle();
+        return reply == null ? null : channel.codec.decodeEnvelope(reply);
+      }
+
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+        'appLockMethod': AppLockMethod.appPin.name,
+        'language': AppLanguage.korean.name,
+      });
+      final repository = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+        secureStorage: _MemorySecureStorage(),
+      );
+      await repository.saveAppLockPin('1357');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(repository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(languages.last, 'ko');
+
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+      expect(await chooseSettings(), false);
+      expect(find.byType(SettingsPage, skipOffstage: false), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pump();
+      for (final digit in ['1', '3', '5', '7']) {
+        await tester.tap(find.widgetWithText(TextButton, digit));
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
+      expect(await chooseSettings(), true);
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(await chooseSettings(), true);
+      expect(find.byType(SettingsPage, skipOffstage: false), findsOneWidget);
+
+      final context = tester.element(find.byType(SettingsPage));
+      ProviderScope.containerOf(context)
+          .read(appSettingsProvider.notifier)
+          .update((state) => state.copyWith(language: AppLanguage.japanese));
+      await tester.pumpAndSettle();
+      expect(languages.last, 'ja');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
   testWidgets('PIN late verification does not unlock a new lifecycle lock', (
     tester,
   ) async {

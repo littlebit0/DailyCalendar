@@ -5630,9 +5630,7 @@ class _CalendarHeader extends ConsumerWidget {
       ),
       DailyIconAction(
         tooltip: context.tr('설정'),
-        onPressed: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+        onPressed: () => openSettingsPage(context),
         icon: Icons.settings_rounded,
         size: actionSize,
         borderless: true,
