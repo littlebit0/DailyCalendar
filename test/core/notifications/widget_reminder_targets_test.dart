@@ -1,3 +1,4 @@
+import 'package:daily/core/alarms/alarm_service.dart';
 import 'package:daily/core/notifications/local_notification_service.dart';
 import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/widgets/calendar_widget_service.dart';
@@ -185,11 +186,23 @@ class _RecordingNotifications implements NotificationService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _RecordingAlarms extends UnsupportedAlarmService {
+  final scheduled = <String>[];
+
+  @override
+  Future<void> scheduleEventAlarm(CalendarEvent event) async =>
+      scheduled.add(event.id);
+}
+
 void restoreTests() {
   test('reminders come back for widget completions that left the event '
       'incomplete, and only for applied actions', () async {
     final start = DateTime.now().add(const Duration(days: 1));
-    CalendarEvent row(String id, {bool completed = false}) => CalendarEvent(
+    CalendarEvent row(
+      String id, {
+      bool completed = false,
+      bool alarm = false,
+    }) => CalendarEvent(
       id: id,
       title: id,
       startAt: start,
@@ -200,14 +213,17 @@ void restoreTests() {
       createdAt: start,
       updatedAt: start,
       completed: completed,
+      alarmEnabled: alarm,
     );
     final events = {
       'done': row('done', completed: true),
       'series': row('series'),
       'queued': row('queued'),
       'undone': row('undone'),
+      'alarm': row('alarm', alarm: true),
     };
     final notifications = _RecordingNotifications();
+    final alarms = _RecordingAlarms();
     await restoreRemindersAfterWidgetCompletions(
       actions: const [
         CalendarWidgetTodoAction(token: 'a', eventId: 'done', completed: true),
@@ -229,11 +245,14 @@ void restoreTests() {
           eventId: 'undone',
           completed: false,
         ),
+        CalendarWidgetTodoAction(token: 'f', eventId: 'alarm', completed: true),
       ],
-      acknowledged: const ['a', 'b', 'd', 'e'],
+      acknowledged: const ['a', 'b', 'd', 'e', 'f'],
       findEvent: (id) async => events[id],
       notificationService: notifications,
+      alarmService: alarms,
     );
-    expect(notifications.scheduled, ['series']);
+    expect(notifications.scheduled, ['series', 'alarm']);
+    expect(alarms.scheduled, ['alarm']);
   });
 }

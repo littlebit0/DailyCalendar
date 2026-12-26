@@ -205,8 +205,11 @@ class GoogleDriveSyncService implements SyncService {
   var _pauses = 0;
   var _started = false;
   var _manualRestoreDepth = 0;
-  // Unreadable Drive event files skipped by the running sync.
-  var _skippedCorruptEventFiles = 0;
+  // Drive IDs of the unreadable event files the running sync skipped.
+  final _skippedCorruptEventFiles = <String>{};
+  // Events the running sync could not back up because of such a file. They
+  // stay pending; overwriting could lose a newer change of another device.
+  final _corruptBackupEventIds = <String>{};
 
   /// Called for every failed sync run (startup, uploads after edits, automatic
   /// retries), except sign-in problems and cancellations. Used for automatic
@@ -414,6 +417,9 @@ class GoogleDriveSyncService implements SyncService {
         includeSettings: includeSettings,
         includeTimetable: includeTimetable,
       );
+    } else {
+      // Everything a failed backup left behind has been sent since.
+      _resetAutomaticRetry(_SyncRequestKind.backupOnly);
     }
   }
 
@@ -499,12 +505,17 @@ class GoogleDriveSyncService implements SyncService {
     );
   }
 
-  Future<bool> _eventsOrSettingsPending() async =>
+  /// [except] holds event IDs that do not count.
+  Future<bool> _eventsOrSettingsPending({
+    Set<String> except = const {},
+  }) async =>
       _settingsRepository.hasPendingSettingsSync ||
-      (await _eventRepository.pendingSyncEvents()).any(_canSyncEvent) ||
+      (await _eventRepository.pendingSyncEvents()).any(
+        (event) => _canSyncEvent(event) && !except.contains(event.id),
+      ) ||
       (await _maintenance?.deletionRecords(pendingOnly: true) ??
               const <EventDeletion>[])
-          .any(_canSyncDeletion);
+          .any((item) => _canSyncDeletion(item) && !except.contains(item.id));
 
   /// Runs [action], which deletes the Drive backup, with no sync running and
   /// none allowed to start: an upload that Drive has not received yet would put
@@ -759,7 +770,8 @@ class GoogleDriveSyncService implements SyncService {
     _skippedUnreadableDocuments.clear();
     _syncStageDurationsMs.clear();
     _syncStage = null;
-    _skippedCorruptEventFiles = 0;
+    _skippedCorruptEventFiles.clear();
+    _corruptBackupEventIds.clear();
     final analyticsOperation = _analyticsOperation(request.kind);
     final analyticsTrigger = _analyticsTrigger(request);
     // Only a request created by the automatic retry timer is numbered (from 2);
@@ -952,7 +964,7 @@ class GoogleDriveSyncService implements SyncService {
         );
         if (conflicts > 0 ||
             _uploadableDocumentsPending ||
-            await _eventsOrSettingsPending()) {
+            await _eventsOrSettingsPending(except: _corruptBackupEventIds)) {
           throw const GoogleDriveSyncException(
             '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.',
             retryable: true,
@@ -964,9 +976,9 @@ class GoogleDriveSyncService implements SyncService {
             '$completionMessage · 읽을 수 없는 ${_skippedUnreadableDocuments.join('·')} 데이터는 건너뛰었어요';
       }
       _resetAutomaticRetry(request.kind);
-      if (_skippedCorruptEventFiles > 0) {
+      if (_skippedCorruptEventFiles.isNotEmpty) {
         completionMessage =
-            '$completionMessage · 읽을 수 없는 일정 파일 $_skippedCorruptEventFiles개는 건너뛰었어요';
+            '$completionMessage · 읽을 수 없는 일정 파일 ${_skippedCorruptEventFiles.length}개는 건너뛰었어요';
       }
       statusNotifier.value = statusNotifier.value.copyWith(
         syncing: false,
@@ -1416,27 +1428,37 @@ class GoogleDriveSyncService implements SyncService {
 
     _remoteMergeSkipped = false;
     final savedToken = _settingsRepository.driveChangePageToken(accountEmail);
-    if (savedToken == null) {
-      if (!initializeIfNeeded) {
-        return false;
-      }
-      _enterSyncStage(AnalyticsSyncStage.changes);
+    if (savedToken == null && !initializeIfNeeded) {
+      return false;
+    }
+    _enterSyncStage(AnalyticsSyncStage.changes);
+    // Null when there is no saved cursor or Drive no longer takes it. A full
+    // restore then replaces it once; until that succeeds the old one stays.
+    final batch = savedToken == null
+        ? null
+        : await _listDriveChanges(authHeaders, savedToken);
+    if (batch == null) {
       final startToken = await _getDriveStartPageToken(authHeaders);
       await _restore(authHeaders);
       _validateSyncSession?.call();
+      // Unmarked, the next check reads the unmerged document again. An account
+      // with a rejected cursor may be marked already, so the mark goes first:
+      // the new cursor no longer lists that document.
+      if (_remoteMergeSkipped) {
+        await _settingsRepository.unmarkDriveDocumentsBootstrapped(
+          accountEmail,
+        );
+      }
       await _settingsRepository.saveDriveChangePageToken(
         accountEmail: accountEmail,
         pageToken: startToken,
       );
-      // Left unmarked, the next check reads the unmerged document again.
       if (!_remoteMergeSkipped) {
         await _settingsRepository.markDriveDocumentsBootstrapped(accountEmail);
       }
       return true;
     }
 
-    _enterSyncStage(AnalyticsSyncStage.changes);
-    final batch = await _listDriveChanges(authHeaders, savedToken);
     _enterSyncStage(AnalyticsSyncStage.download);
     _validateSyncSession?.call();
     final dailyChanges = <String, _DriveChange>{};
@@ -1579,7 +1601,8 @@ class GoogleDriveSyncService implements SyncService {
     return token;
   }
 
-  Future<_DriveChangeBatch> _listDriveChanges(
+  /// Null when Drive rejected [startPageToken] itself.
+  Future<_DriveChangeBatch?> _listDriveChanges(
     Map<String, String> authHeaders,
     String startPageToken,
   ) async {
@@ -1598,6 +1621,7 @@ class GoogleDriveSyncService implements SyncService {
         }),
         headers: authHeaders,
       );
+      if (_isPageTokenRejected(response)) return null;
       _throwIfFailed(response);
       final decoded = jsonDecode(response.body) as Map<String, Object?>;
       final rawChanges = decoded['changes'];
@@ -2046,6 +2070,7 @@ class GoogleDriveSyncService implements SyncService {
       _validateSyncSession?.call();
       await _settingsRepository.acknowledgeSettingsSyncDocument(
         merged,
+        decode: _decodeSettings,
         validateSession: _validateSyncSession,
       );
       return;
@@ -2073,16 +2098,23 @@ class GoogleDriveSyncService implements SyncService {
     return _DownloadedSettings(document: merged);
   }
 
+  /// The settings a document stands for on this device, whose own choices
+  /// that are never synced come from [current].
+  AppSettings _decodeSettings(
+    Map<String, Object?> values,
+    AppSettings current,
+  ) => _settingsFromJson(values).copyWith(
+    onboardingCompleted: current.onboardingCompleted,
+    appLockEnabled: current.appLockEnabled,
+    appLockBiometricsEnabled: current.appLockBiometricsEnabled,
+    appLockMethod: current.appLockMethod,
+    language: current.language,
+  );
+
   Future<bool> _applyDownloadedSettings(_DownloadedSettings remote) async {
     final changed = await _settingsRepository.mergeSettingsSyncDocument(
       remote.document,
-      (values, current) => _settingsFromJson(values).copyWith(
-        onboardingCompleted: current.onboardingCompleted,
-        appLockEnabled: current.appLockEnabled,
-        appLockBiometricsEnabled: current.appLockBiometricsEnabled,
-        appLockMethod: current.appLockMethod,
-        language: current.language,
-      ),
+      _decodeSettings,
       validateSession: _validateSyncSession,
     );
     if (changed) settingsRevisionNotifier.value += 1;
@@ -2107,7 +2139,7 @@ class GoogleDriveSyncService implements SyncService {
             useCache: useCache,
           );
         } on _CorruptEventFile {
-          _skippedCorruptEventFiles++;
+          _skippedCorruptEventFiles.add(file.id);
           return null;
         }
       },
@@ -2223,15 +2255,23 @@ class GoogleDriveSyncService implements SyncService {
         }
         // Compare a 4.1.0-or-older file as restore applies it, with this
         // device's following-day value and alarm lists, so it can upload.
-        final remote = (await _mapSequentially(
-          files,
-          (file) => _downloadEventFile(
-            authHeaders,
-            file.id,
-            requireVersion: true,
-            md5Checksum: file.md5Checksum,
-          ),
-        )).map((item) => item.withLocalLegacyFields(local)).toList();
+        final remote = <_DownloadedEvent>[];
+        for (final file in files) {
+          try {
+            final item = await _downloadEventFile(
+              authHeaders,
+              file.id,
+              requireVersion: true,
+              md5Checksum: file.md5Checksum,
+            );
+            remote.add(item.withLocalLegacyFields(local));
+          } on _CorruptEventFile {
+            // As in a restore, one unreadable file must not stop the others.
+            _skippedCorruptEventFiles.add(file.id);
+            _corruptBackupEventIds.add(eventId);
+            return 0;
+          }
+        }
         for (final item in remote) {
           if (item.event?.lms != null && !_canSyncEvent(item.event!) ||
               item.deletion?.lmsOwnerId != null &&
@@ -2747,6 +2787,18 @@ class GoogleDriveSyncService implements SyncService {
       // The write succeeded; without its checksum the file is simply not
       // cached and is downloaded next time.
       return const {};
+    }
+  }
+
+  bool _isPageTokenRejected(http.Response response) {
+    if (response.statusCode != 400) return false;
+    try {
+      final error = (jsonDecode(response.body) as Map)['error'] as Map;
+      return (error['errors'] as List).any(
+        (item) => (item as Map)['location'] == 'pageToken',
+      );
+    } on Object {
+      return false; // Not a Drive error document.
     }
   }
 

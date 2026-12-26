@@ -1,4 +1,6 @@
 // 일정 생성·수정·삭제 규칙. 기존 일정은 원본 JSON에 바꾼 필드만 덮어써, 모르는 필드를 잃지 않는다.
+import { isDate } from './events.js';
+
 export const DEVICE_ID = 'mcp-duet';
 
 export class EditError extends Error {}
@@ -30,10 +32,14 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'holiday', label: '공휴일', colorValue: 0xffef4444, locked: true },
 ];
 
+/** 일정에 쓸 수 있는 분류. 잠긴 분류(공휴일)는 앱이 공휴일로만 다룬다. */
+export const usableCategories = (categories: Category[]): Category[] => categories.filter((c) => !c.locked && c.id !== 'holiday');
+
 export function resolveCategory(categories: Category[], name: string): Category {
   const n = name.trim();
-  const hit = categories.find((c) => c.label === n) ?? categories.find((c) => c.id === n);
-  if (!hit) throw new EditError(`없는 분류입니다. 가능한 분류: ${categories.map((c) => c.label).join(', ')}`);
+  const usable = usableCategories(categories);
+  const hit = usable.find((c) => c.label === n) ?? usable.find((c) => c.id === n);
+  if (!hit) throw new EditError(`없거나 쓸 수 없는 분류입니다. 가능한 분류: ${usable.map((c) => c.label).join(', ')}`);
   return hit;
 }
 
@@ -46,9 +52,6 @@ const categoryFields = (c: Category): Json => ({
 
 const DAY_MS = 86_400_000;
 
-function isDate(v: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
-}
 const addDays = (d: string, n: number): string => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
 function instant(v: string): string {
