@@ -331,6 +331,10 @@ enum _StartupFailure {
   malformedData('malformed_data', '동기화 데이터의 형식을 확인하지 못했어요. 다시 시도해 주세요.'),
   rateLimited('rate_limited', 'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.'),
   server('server', 'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.'),
+  storageFull(
+    'storage_full',
+    'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.',
+  ),
   unknown('unknown', '처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
 
   const _StartupFailure(this.code, this.message);
@@ -356,6 +360,7 @@ enum _StartupFailure {
       'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' => rateLimited,
       'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.' ||
       'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.' => server,
+      'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.' => storageFull,
       'Google Drive 연결이 너무 오래 걸렸어요. 네트워크를 확인한 뒤 다시 시도해 주세요.' => network,
       'Google Drive 일정 백업이 손상되었어요.' ||
       'Google Drive 설정 백업이 손상되었어요.' ||
