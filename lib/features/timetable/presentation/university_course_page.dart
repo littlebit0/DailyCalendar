@@ -67,7 +67,6 @@ class UniversityCoursePanel extends StatefulWidget {
     required this.store,
     this.loadCatalog = UniversityCatalog.load,
     required this.onAdd,
-    this.onPreviewChanged,
     this.initialCampus,
     this.university = 'smu',
     this.universityName,
@@ -75,7 +74,6 @@ class UniversityCoursePanel extends StatefulWidget {
   final TimetableStore store;
   final Future<List<UniversityDataset>> Function() loadCatalog;
   final Future<bool> Function(UniversityCourse, LectureMode) onAdd;
-  final ValueChanged<UniversityCourse?>? onPreviewChanged;
   final String? initialCampus;
   final String university;
 
@@ -194,12 +192,6 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     final termChanged =
         _year != widget.store.activeYear ||
         _semester != widget.store.activeSemester;
-    final selectedWasSaved =
-        _selected != null &&
-        widget.store.activeClasses.any(
-          (course) => course.sourceId == _selected!.sourceId,
-        );
-    final clearPreview = _selected != null && (termChanged || selectedWasSaved);
     setState(() {
       if (termChanged) {
         _year = widget.store.activeYear;
@@ -210,7 +202,6 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       }
       if (termChanged) _resetSelection();
     });
-    if (clearPreview) widget.onPreviewChanged?.call(null);
   }
 
   void _resetSelection() {
@@ -219,12 +210,10 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
 
   void _changeFilter(VoidCallback update) {
     if (_adding) return;
-    final hadPreview = _selected != null;
     setState(() {
       update();
       _resetSelection();
     });
-    if (hadPreview) widget.onPreviewChanged?.call(null);
   }
 
   void _select(UniversityCourse course) {
@@ -234,19 +223,13 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       _selected = _selected?.sourceId == course.sourceId ? null : course;
       _filtersVisible = false;
     });
-    final alreadyAdded = widget.store.activeClasses.any(
-      (saved) => saved.sourceId == _selected?.sourceId,
-    );
-    widget.onPreviewChanged?.call(alreadyAdded ? null : _selected);
   }
 
   Future<bool> _add(UniversityCourse course, LectureMode mode) async {
     if (_adding) return false;
     setState(() => _adding = true);
     try {
-      final success = await widget.onAdd(course, mode);
-      if (success && mounted) widget.onPreviewChanged?.call(null);
-      return success;
+      return await widget.onAdd(course, mode);
     } finally {
       if (mounted) setState(() => _adding = false);
     }
@@ -434,6 +417,13 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     }
     final prepared = _prepared!;
     final datasets = prepared.datasets;
+    final sourceDates = {
+      for (final dataset in datasets)
+        if (dataset.publishedDate.isNotEmpty)
+          dataset.publishedDate
+        else if (dataset.collectedDate case final date?)
+          context.tr('게시일 없음(수집일 {date})', args: {'date': date}),
+    };
     final all = prepared.all;
     final organizationGroups = prepared.organizationGroups;
     final sourceDepartments = prepared.sourceDepartments;
@@ -681,13 +671,13 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                               color: theme.colorScheme.primary,
                             ),
                           ),
-                          if (datasets.isNotEmpty)
+                          if (sourceDates.isNotEmpty)
                             Tooltip(
                               message: datasets
                                   .map((d) => d.sourceUrl)
                                   .join('\n'),
                               child: Text(
-                                '${context.tr('자료 기준일')}: ${datasets.map((d) => d.publishedDate).toSet().join(', ')}',
+                                '${context.tr('자료 기준일')}: ${sourceDates.join(', ')}',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
@@ -990,10 +980,18 @@ class _CourseDetailsState extends State<_CourseDetails>
               style: theme.textTheme.bodySmall,
             )
           else ...[
-            Text(
-              context.tr('학과마다 학점이 달라요. 학교 원문을 확인해 주세요.'),
-              style: theme.textTheme.bodySmall,
-            ),
+            if (course.departmentCredits.values.toSet().length > 1)
+              Text(
+                context.tr('학과마다 학점이 달라요. 학교 원문을 확인해 주세요.'),
+                style: theme.textTheme.bodySmall,
+              )
+            else if (course.departmentCredits.isEmpty)
+              Text(
+                context.tr('학점 정보가 없어요. 학교 원문을 확인해 주세요.'),
+                style: theme.textTheme.bodySmall,
+              )
+            else
+              Text(context.tr('학점'), style: theme.textTheme.bodySmall),
             for (final entry in course.departmentCredits.entries)
               Text(
                 '${entry.key}: ${_creditText(entry.value)}',

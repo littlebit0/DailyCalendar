@@ -38,9 +38,9 @@ class InjeAcademicSource implements AcademicSource {
     if (doc.querySelector('.yearPart h4')?.text.trim() != '$year년') {
       throw const FormatException('Unexpected INJE calendar year');
     }
-    // Observed 2019-2027: the server always sends twelve month cards, and a
-    // month without events is an empty card, so a missing, repeated or
-    // misnumbered card means a damaged response.
+    // Observed 2019-2028: the server always sends twelve month cards. A month
+    // without events is a card with no rows or with only a `noEvent` notice, so
+    // a missing, repeated or misnumbered card means a damaged response.
     requireTwelveMonths(
       doc.querySelectorAll('.monthCard .monthNum').map((node) => node.text),
       'INJE',
@@ -51,6 +51,11 @@ class InjeAcademicSource implements AcademicSource {
         RegExp(r'\d+').firstMatch(card.querySelector('.monthNum')!.text)![0]!,
       );
       for (final row in card.querySelectorAll('.eventList li')) {
+        // `<li class="noEvent">등록된 일정이 없습니다.</li>` is not an event.
+        if (row.classes.contains('noEvent') &&
+            row.querySelector('.titleTxt, .dateTxt') == null) {
+          continue;
+        }
         final title = row.querySelector('.titleTxt')?.text;
         final dates = RegExp(
           r'(\d{2})\.\s*(\d{2})\.',
