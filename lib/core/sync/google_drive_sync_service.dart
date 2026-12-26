@@ -17,6 +17,7 @@ import '../../features/imogi/data/imogi_store.dart';
 import '../../features/events/data/event_template_store.dart';
 import '../../features/timetable/data/timetable_store.dart';
 import '../../features/timetable/data/timetable_sync_document.dart';
+import 'event_merge.dart';
 import 'sync_version.dart';
 import 'settings_sync_document.dart';
 import '../analytics/product_analytics.dart';
@@ -1329,6 +1330,13 @@ class GoogleDriveSyncService implements SyncService {
     final repairedMetadataIds = <String>{};
     CalendarEvent resolve(CalendarEvent? local, CalendarEvent remote) {
       _validateSyncSession?.call();
+      if (local != null) {
+        final merged = mergeEventVersions(local, remote);
+        if (!identical(merged, local) && !identical(merged, remote)) {
+          keptLocalEventIds.add(local.id);
+          return merged;
+        }
+      }
       if (local != null && _shouldKeepLocalEvent(local, remote)) {
         keptLocalEventIds.add(local.id);
         return local.copyWith(syncStatus: 'pending');
@@ -2233,10 +2241,11 @@ class GoogleDriveSyncService implements SyncService {
       final id = _eventIdFromFileName(file.name);
       if (id != null) (remoteFilesById[id] ??= []).add(file);
     }
+    var mergedLocally = false;
     // `ids` is a set, so each event's read-compare-upload runs in exactly one
     // task and never overlaps itself.
     // `ids` is a set, so one event's read-compare-upload never overlaps itself.
-    final List<int> conflictCounts = await _mapConcurrently<String, int>(ids, (
+    final Future<List<int>> uploads = _mapConcurrently<String, int>(ids, (
       eventId,
     ) async {
       var files = List.of(remoteFilesById[eventId] ?? const <_DriveFile>[]);
@@ -2289,6 +2298,24 @@ class GoogleDriveSyncService implements SyncService {
           if (item.compareTo(candidate) > 0) {
             conflicts?.add(eventId);
             return 1;
+          }
+        }
+        // The older Drive file can hold days this device never received.
+        final uploading = candidate.event;
+        if (uploading != null) {
+          final additions = [
+            for (final item in remote)
+              if (item.event != null &&
+                  !identical(
+                    mergeEventVersions(uploading, item.event!),
+                    uploading,
+                  ))
+                item.event!,
+          ];
+          if (additions.isNotEmpty) {
+            await _mergeIntoLocalEvents(additions);
+            mergedLocally = true;
+            continue;
           }
         }
         final json = candidate.deletion != null
@@ -2346,6 +2373,13 @@ class GoogleDriveSyncService implements SyncService {
       }
       throw const GoogleDriveSyncException('동시에 변경된 일정이 있어요. 다시 동기화해 주세요.');
     }, progressMessage: '백업 중');
+    final List<int> conflictCounts;
+    try {
+      conflictCounts = await uploads;
+    } finally {
+      // Days merged before another upload failed are already in the calendar.
+      if (mergedLocally) await _refreshWidgets();
+    }
     var conflictCount = 0;
     for (final count in conflictCounts) {
       conflictCount += count;
@@ -2467,6 +2501,26 @@ class GoogleDriveSyncService implements SyncService {
         event,
       ], resolve: resolve);
     }
+  }
+
+  /// Adds what [remote] versions have to this device's newer events before
+  /// those replace them on Drive.
+  Future<void> _mergeIntoLocalEvents(List<CalendarEvent> remote) async {
+    final mutations = await _eventRepository.mergeRestoredEventsAtomically(
+      remote,
+      resolve: (local, remote) {
+        _validateSyncSession?.call();
+        // Deleted since it was read; the next backup handles the deletion.
+        if (local == null) {
+          throw const GoogleDriveSyncException(
+            '동시에 변경된 일정이 있어요. 다시 동기화해 주세요.',
+          );
+        }
+        final merged = mergeEventVersions(local, remote);
+        return identical(merged, remote) ? local : merged;
+      },
+    );
+    await _applyRestoredEventSideEffects(mutations);
   }
 
   bool _shouldKeepLocalEvent(
