@@ -123,7 +123,7 @@ class AjouAcademicSource implements AcademicSource {
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete Ajou annual calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   static DateTime _date(String text, int year, int month) {

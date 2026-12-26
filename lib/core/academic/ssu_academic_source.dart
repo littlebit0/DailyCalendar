@@ -114,7 +114,7 @@ class SsuAcademicSource implements AcademicSource {
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete SSU calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override

@@ -113,7 +113,7 @@ class SnuAcademicSource implements AcademicSource {
     if (result.isEmpty) {
       throw const FormatException('Empty SNU academic calendar');
     }
-    return result;
+    return withoutRepeatedRows(result);
   }
 
   static DateTime _date(String value, int year, int month) {

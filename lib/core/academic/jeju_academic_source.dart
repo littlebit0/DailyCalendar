@@ -119,7 +119,7 @@ class JejuAcademicSource implements AcademicSource {
       throw const FormatException('Incomplete Jeju calendar');
     }
     events.addAll(_makeupDays(document, year));
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   /// The separate closure and make-up day table, when the year publishes one.

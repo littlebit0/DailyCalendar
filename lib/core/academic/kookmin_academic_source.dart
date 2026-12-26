@@ -138,7 +138,7 @@ class KookminAcademicSource implements AcademicSource {
     if (months.length != 12 || events.isEmpty) {
       throw const FormatException('Incomplete Kookmin annual calendar');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override

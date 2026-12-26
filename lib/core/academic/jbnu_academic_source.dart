@@ -174,7 +174,7 @@ class JbnuAcademicSource implements AcademicSource {
     if (months.length != 6 || events.isEmpty || unpublished != 0) {
       throw const FormatException('Incomplete JBNU semester');
     }
-    return events;
+    return withoutRepeatedRows(events);
   }
 
   @override
