@@ -314,16 +314,19 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
     _refreshDragPreview = null;
   }
 
-  void _setDraggingEvent(CalendarEvent? event) {
-    if (event == null) {
-      _stopDragAutoScroll();
-    }
-    if (!mounted || _draggingEvent == event) return;
-    final wasDragging = _draggingEvent != null;
-    final isDragging = event != null;
+  void _setDraggingEvent(CalendarEvent event, bool isDragging) {
+    if (!mounted) return;
+    final current = _draggingEvent;
+    final same =
+        current != null &&
+        calendarEventOrderKey(current) == calendarEventOrderKey(event);
+    // A slow save can end while the next event is being dragged.
+    if (isDragging == same) return;
+    if (!isDragging) _stopDragAutoScroll();
+    final wasDragging = current != null;
     setState(() {
-      _draggingEvent = event;
-      _dragPreviewStart = event?.allDay == false ? event?.startAt : null;
+      _draggingEvent = isDragging ? event : null;
+      _dragPreviewStart = isDragging && !event.allDay ? event.startAt : null;
       _acceptedDropDate = null;
       _eventDropAccepted = false;
     });
@@ -512,7 +515,7 @@ class _AllDayEventStrip extends StatelessWidget {
   final DateTime? acceptedDropDate;
   final CalendarEventDropCallback? onEventDropped;
   final void Function(CalendarEvent event, DateTime target) onEventDropAccepted;
-  final ValueChanged<CalendarEvent?> onEventDragStateChanged;
+  final void Function(CalendarEvent, bool) onEventDragStateChanged;
   final ValueChanged<bool> onEventDragInteractionStateChanged;
   final ValueChanged<DateTime> onDateSelected;
 
@@ -653,7 +656,8 @@ class _AllDayEventStrip extends StatelessWidget {
                                       calendarEventCanMove(segment.event),
                                   onDragStateChanged: (dragging) =>
                                       onEventDragStateChanged(
-                                        dragging ? segment.event : null,
+                                        segment.event,
+                                        dragging,
                                       ),
                                   onDragInteractionStateChanged:
                                       onEventDragInteractionStateChanged,
@@ -895,7 +899,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
   final _TimeDragMoveCallback onTimeDragMove;
   final VoidCallback onTimeDragStop;
   final void Function(CalendarEvent event, DateTime target) onEventDropAccepted;
-  final ValueChanged<CalendarEvent?> onEventDragStateChanged;
+  final void Function(CalendarEvent, bool) onEventDragStateChanged;
   final ValueChanged<bool> onEventDragInteractionStateChanged;
   final bool dragInteractionActive;
   final ValueChanged<DateTime> onDateSelected;
@@ -1092,7 +1096,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
           calendarEventCanMove(layout.event) &&
           (onEventTimeDropped != null || onEventDropped != null),
       onDragStateChanged: (dragging) =>
-          onEventDragStateChanged(dragging ? layout.event : null),
+          onEventDragStateChanged(layout.event, dragging),
       onDragInteractionStateChanged: onEventDragInteractionStateChanged,
       child: EventCompletionAction(
         event: layout.event,

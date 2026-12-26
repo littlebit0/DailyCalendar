@@ -97,7 +97,10 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
   late List<List<DateTime>> _weeks;
   late Set<DateTime> _holidayDays;
   RenderBox? _reportedRangeHitTestBox;
-  bool _eventDragActive = false;
+
+  /// The event whose drag this grid started, until its drop finished saving.
+  CalendarEvent? _activeDragEvent;
+  bool get _eventDragActive => _activeDragEvent != null;
   bool _eventDragInteractionActive = false;
   CalendarEvent? _draggingEvent;
   DateTime? _dragHoverDate;
@@ -402,20 +405,18 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
   void _setEventDragging(CalendarEvent event, bool active) {
     // The drop's save can finish after this grid has been removed.
     if (!mounted) return;
-    if (_eventDragActive == active) {
-      if (active && !_sameDraggedEvent(_draggingEvent, event)) {
-        setState(() => _draggingEvent = event);
-      }
-      return;
-    }
+    // A slow save can end while the next event is being dragged.
+    if (_sameDraggedEvent(_activeDragEvent, event) == active) return;
+    final wasActive = _eventDragActive;
     setState(() {
-      _eventDragActive = active;
+      _activeDragEvent = active ? event : null;
+      if (!active && !_sameDraggedEvent(_draggingEvent, event)) return;
       _draggingEvent = active ? event : null;
       _dragHoverDate = null;
       _dragHoverIndex = null;
       _eventDropAccepted = false;
     });
-    widget.onEventDragStateChanged?.call(active);
+    if (wasActive != active) widget.onEventDragStateChanged?.call(active);
     if (active) {
       _mouseDownPosition = null;
       _mouseRangeActive = false;
