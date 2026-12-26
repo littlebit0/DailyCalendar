@@ -4,7 +4,7 @@ import '../domain/event_repository.dart';
 
 /// Personal calendars retain their existing shared local behavior. LMS rows are
 /// always scoped to their Google owner, including search, widgets and reminders.
-class OwnerScopedEventRepository implements EventRepository {
+class OwnerScopedEventRepository implements EventRepository, WidgetEventSource {
   OwnerScopedEventRepository(this.delegate, this.readOwner);
   final EventRepository delegate;
   final String? Function() readOwner;
@@ -36,6 +36,16 @@ class OwnerScopedEventRepository implements EventRepository {
   @override
   Future<List<CalendarEvent>> allEventsForSync() async =>
       _visible(await delegate.allEventsForSync());
+  @override
+  Future<List<CalendarEvent>> widgetEvents() async {
+    final source = delegate;
+    return _visible(
+      source is WidgetEventSource
+          ? await (source as WidgetEventSource).widgetEvents()
+          : await source.allEventsForSync(),
+    );
+  }
+
   @override
   Future<List<CalendarEvent>> updateCategoryReferences({
     required EventCategory previous,
