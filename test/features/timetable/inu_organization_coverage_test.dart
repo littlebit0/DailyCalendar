@@ -1,6 +1,8 @@
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/organization_gaps.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -8,32 +10,16 @@ void main() {
     'INU leaves only user-held labels without an official affiliation',
     () async {
       final catalog = await UniversityCatalog.load(university: 'inu');
-      final raw = <String>{};
-      final orphans = <String>{};
+      final gaps = OrganizationGaps();
       for (final dataset in catalog.where((d) => d.universityId == 'inu')) {
         for (final course in dataset.courses) {
-          for (final label in course.departments) {
-            if (course.isMajorForSourceDepartment(label) &&
-                !course.offeringOrganizations.any(
-                  (o) => o.sourceLabel == label,
-                )) {
-              raw.add('${dataset.campus} $label');
-            }
-          }
-          for (final o in course.offeringOrganizations) {
-            if (o.department != null &&
-                o.college == null &&
-                o.group == null &&
-                course.isMajorForOrganization(o)) {
-              orphans.add('${dataset.campus} ${o.department}');
-            }
-          }
+          gaps.add(course, campus: dataset.campus);
         }
       }
       // Other-university HUSS consortium courses: whether they belong under
       // the HUSS virtual faculty is a user decision, not a published fact.
-      expect(raw, {'unknown HUSS(타대학)'});
-      expect(orphans, isEmpty);
+      expect(gaps.raw, {'unknown HUSS(타대학)'});
+      expect(gaps.orphans, isEmpty);
     },
   );
 }

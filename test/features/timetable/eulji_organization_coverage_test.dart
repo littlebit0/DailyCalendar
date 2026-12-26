@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/organization_gaps.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -17,8 +19,7 @@ void main() {
         {'seongnam': 397, 'uijeongbu': 39, 'daejeon': 2},
       );
 
-      final raw = <String>{};
-      final orphans = <String>{};
+      final gaps = OrganizationGaps();
       for (final dataset in datasets) {
         for (final course in dataset.courses) {
           // Daejeon's two official online electives publish no period.
@@ -30,26 +31,11 @@ void main() {
             isTrue,
             reason: course.sourceId,
           );
-          for (final label in course.departments) {
-            if (course.isMajorForSourceDepartment(label) &&
-                !course.offeringOrganizations.any(
-                  (o) => o.sourceLabel == label,
-                )) {
-              raw.add('${dataset.campus} $label');
-            }
-          }
-          for (final o in course.offeringOrganizations) {
-            if (o.department != null &&
-                o.college == null &&
-                o.group == null &&
-                course.isMajorForOrganization(o)) {
-              orphans.add('${dataset.campus} ${o.department}');
-            }
-          }
+          gaps.add(course, campus: dataset.campus);
         }
       }
-      expect(raw, isEmpty);
-      expect(orphans, isEmpty);
+      expect(gaps.raw, isEmpty);
+      expect(gaps.orphans, isEmpty);
     },
   );
 
