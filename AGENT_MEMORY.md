@@ -484,6 +484,12 @@
 - iOS의 64개 한도는 기기에 예약된 ID를 한 번 받아 그 안에 있는 것만 취소한다. ID 목록을 못 받으면 예전처럼 모두 취소한다.
 - 지운 일정의 번호와 폐기 기록은 아직 지우지 않는다. 번호를 다시 쓰면 다른 일정의 알림을 지울 수 있어 따로 설계해야 한다.
 
+## #1412 알림·알람 권한은 필요할 때만 요청 — 2026-12-25
+
+- `NotificationService.initialize()`는 준비만 하고 권한을 묻지 않습니다. 묻는 곳은 온보딩의 허용 버튼, 설정의 아침 브리핑 켜기, LMS 설정의 과제 마감 알림 켜기, 알림·알람이 있는 일정 저장(`EventCommandService._askForPermissions`)이며 모두 `askForNotificationPermissionProvider`를 씁니다. 시작·동기화·가져오기에서는 부르지 마세요.
+- 새로 허용되면 `notificationPermissionGrantsProvider`가 바뀌고 홈 화면이 전체를 다시 예약합니다. 권한 창에 머문 시간은 15초 제한 밖입니다.
+- Android의 정확한 알람·전체 화면 설정 화면은 `openSettings: true`일 때만 엽니다. macOS 네이티브의 `initialize`는 권한 요청입니다.
+
 ## #1351 위젯에서 완료하면 시스템 알람도 취소 — 2026-12-25
 
 - Android 위젯은 `DailyAlarmScheduler.cancel`, macOS 위젯은 `alarmIdentifiers`로 그 일정의 알람 요청을 지웁니다. macOS 알람 식별자(`daily-event-alarm-`, `dailyAlarmEventId`)는 `MainFlutterWindow.swift`와 `DailyWidgets.swift`가 같아야 합니다.
@@ -674,6 +680,11 @@
 - 목록에 놓은 위치(index)는 검색으로 걸러진 줄을 세요. `_calendarDropRangeEvents`가 현재 검색어로 같은 목록을 만들어야 맞아요. 숨은 일정은 전에 저장된 순서에 있을 때만 자리를 지키고, 새로 순서를 만들지는 않아요(#860).
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1368 날짜 칸과 하단 메뉴를 화면 읽기에 알림 — 2026-12-25
+
+- 월간·주간 날짜 칸과 하단 메뉴는 `Semantics`로 이름·버튼·선택 상태를 직접 넣어요. 칸에 보이는 정보를 늘리면 읽는 이름에도 넣어 주세요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #1457 방학·개강 전에도 수업이 있는 주 열기 — 2026-12-25
 
 - 시간표는 처음 열 때, 학기·기간이 바뀔 때, 강좌를 추가한 뒤에 `_alignWeek`로 학기 안의 가까운 주를 열어요. 기간이 없으면 오늘과 가장 가까운 날짜별 수업의 주예요. 사용자가 옮긴 주는 그대로 둬요.
@@ -692,6 +703,11 @@
   are recorded in README `대학 지원 계획`. 1st-tier calendar/timetable work starts from
   this state; the 2026-10-12 suspension handoff numbers no longer describe the app.
 - Shared Flutter change: Mac/iPhone test apps need the same update; no native code changed.
+
+## #1443 편집하던 내용을 닫기 전에 확인하기 — 2026-12-25
+
+- 내용을 잃을 수 있는 편집 창은 `UnsavedChangesScope`로 감싸고, 창 안의 취소·닫기 버튼은 `closeEditor`를 써요(`lib/core/widgets/unsaved_changes_scope.dart`). 새 입력 항목을 만들면 그 창의 `_input()`에도 넣어야 버리기 확인이 떠요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #1454 옆 목록에서 머물러도 달력이 넘어가지 않게 함 — 2026-12-25
 
@@ -736,6 +752,12 @@
 - Changed (shared Dart, all platforms): the LMS login field is labelled `ID`, the username/password fields sit in an `AutofillGroup` (hints username/password, `onDisposeAction` cancel), so the saved login can be reused through the system password manager. Existing stored accounts, pause/retry rules and the Keychain/secure-storage code paths are unchanged.
 - NOT verified: real iPhone and Mac Password AutoFill selection (suggestion shown, saved account filled, "save password" prompt behaviour) — needs a device run on iOS and macOS before release. Android/Windows/Linux autofill behaviour also unverified. Unit/widget tests only check hints and the group.
 - Remaining Apple acceptance checks: (1) iPhone and Mac show a saved ID/password suggestion on the LMS settings form; (2) accepting it fills both fields without exposing them in logs; (3) cancelling the form does not save credentials; (4) the stored-account auto-login and its pause state still work afterwards.
+
+## #1495 Siri의 날짜 계산은 서력 — 2026-12-25
+
+- `DailySiriIntents.swift`에서 저장·비교·날짜 계산·말한 연도 해석은 `DailySiriCalendar.gregorian`만 쓴다. `Calendar.current`는 보여 주거나 읽어 주는 날짜에만 쓴다.
+- 이미 다른 연도로 저장된 제외 날짜는 고치지 않는다. 그 회차는 Siri에도 다시 나오므로 한 번 더 지우면 된다.
+- Siri 테스트는 추출한 코드의 `Calendar.current`를 `deviceCalendar`로 바꿔 불기·일본력·민국력·이슬람력을 흉내 낸다. 남은 실기 확인: 기기 달력을 불기로 바꾼 iPhone.
 
 ## #1455 위젯의 공휴일 — 2026-12-25
 
