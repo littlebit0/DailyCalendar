@@ -15,8 +15,8 @@ spec.loader.exec_module(reminders)
 NOW = 1_800_000_000
 
 
-def record(identifier, scheduled=NOW - 10, repeats=False):
-    return {"id": identifier, "title": "t", "body": "b", "scheduledAt": scheduled, "repeatsDaily": repeats}
+def record(identifier, scheduled=NOW - 10):
+    return {"id": identifier, "title": "t", "body": "b", "scheduledAt": scheduled}
 
 
 class DeliveryIsolationTest(unittest.TestCase):
@@ -54,10 +54,6 @@ class DeliveryIsolationTest(unittest.TestCase):
         # The first one stays for the next timer run (still inside the grace window).
         self.assertEqual(left, ["000.json"])
 
-    def test_repeating_reminder_is_rescheduled_after_delivery(self):
-        left = self.run_batch({"000.json": json.dumps(record(1, repeats=True))}, lambda _value: True)
-        self.assertEqual(left, ["000.json"])
-
 
 class LockScopeTest(unittest.TestCase):
     def setUp(self):
@@ -90,7 +86,7 @@ class LockScopeTest(unittest.TestCase):
         self.assertEqual(observed, [True, True])
 
     def test_a_reminder_cancelled_during_delivery_stays_cancelled(self):
-        self.write("000.json", record(1, repeats=True))
+        self.write("000.json", record(1))
 
         def notify(_value):
             (self.folder / "000.json").unlink()

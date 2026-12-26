@@ -310,7 +310,7 @@ void main() {
       for (final c in courses.where((c) => c.meetings.isNotEmpty)) {
         final saved = c.toTimetable(id: c.sourceId, mode: mode);
         expect(saved.isValid, true);
-        expect(saved.note, c.remarks);
+        expect(saved.note, c.displayRemarks);
         expect(saved.period!.start, DateTime(2026, 9, 1));
         expect(saved.period!.end, DateTime(2026, 12, 18));
         for (final m in saved.meetings) {
