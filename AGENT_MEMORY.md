@@ -1040,6 +1040,12 @@
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
 
+## #1501 마지막 회차까지 따로 지우거나 완료하거나 옮기면 빈 반복 원본도 삭제 — 2026-12-25
+
+- '이 일정만' 삭제·완료·이동·수정은 `excludingOccurrence`로 그 날짜를 빼고, `seriesHasOccurrence`가 false면 같은 저장에서 원본까지 삭제해요(#1501). 화면의 회차 삭제는 `deleteRecurringOccurrence` 한 번으로 처리해요.
+- 회차가 없어 삭제된 원본은 다른 기기가 반복 전체를 다른 날로 옮겼거나 규칙을 바꿨어도 날짜별 병합을 거쳐요. 병합 결과에 회차가 남아 있을 때만 되살아나요.
+- 원본이 삭제됐거나 행이 정리된 뒤에도 따로 저장한 회차의 완료는 바꿀 수 있어요. Siri(Swift)도 같은 규칙이고, 예전에 생긴 빈 원본은 정리하지 않았어요.
+
 ## #1340 Google Drive 저장 공간이 부족하면 공간을 비우라고 안내 — 2026-12-25
 
 - 공통 Dart(전 플랫폼). 용량 부족 문구는 서비스와 시작 화면(`_StartupFailure.storageFull`)이 같은 원문으로 짝을 맞추므로 함께 바꾼다. 미확인: 용량이 가득 찬 실제 Drive 계정.
