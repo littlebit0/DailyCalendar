@@ -2680,10 +2680,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('Google 연동 해지')),
+        scrollable: true,
         content: Text(
-          context.tr(
-            'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요. 이 기기의 일정과 설정은 그대로예요.',
-          ),
+          [
+            context.tr(
+              'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.',
+            ),
+            context.tr(
+              '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.',
+            ),
+          ].join('\n\n'),
         ),
         actions: [
           TextButton(
@@ -2718,9 +2724,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         setState(() {
           _googleDriveAccount = null;
           _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-          _syncMessage = deleteBackup
-              ? 'Google 연동과 Drive 백업을 삭제했어요.'
-              : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.';
+          _syncMessage = [
+            context.tr(
+              deleteBackup
+                  ? 'Google 연동과 Drive 백업을 삭제했어요.'
+                  : 'Google 연동을 해지했어요. Drive 백업은 그대로 있어요.',
+            ),
+            context.tr(
+              '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.',
+            ),
+          ].join(' ');
         });
       }
     } on Object catch (error) {
