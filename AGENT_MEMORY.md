@@ -378,6 +378,10 @@
   full `flutter test` (see PR). Not verified on devices; test apps not updated
   (deferred).
 
+## #1431 받은 일정으로 브리핑 갱신 — 2026-12-26
+
+- 동기화가 끝날 때 `_updateBriefing()`이 `_briefingOutdated`를 보고 한 번만 브리핑을 다시 예약합니다. 이 값은 받은 변경의 뒤처리인 `_applyRestoredEventSideEffects`가 켭니다(업로드하면서 합친 변경 포함). 그 함수를 거치지 않고 저장된 일정을 바꾸는 새 동기화 경로는 직접 켜야 합니다. 실패해도 동기화는 성공이고, 이 표시는 메모리에만 있습니다.
+
 ## #1417 전체 재예약은 한 함수로 — 2026-12-25
 
 - 전체 재예약은 `reconcileEventSchedules`(`lib/core/notifications/event_schedule_reconciliation.dart`)만 쓴다. 일정마다 예약한 뒤 저장소를 다시 읽어, 그사이 지우거나 고친 일정은 지금 값으로 다시 맞춘다. 반복문을 따로 만들지 않는다.
