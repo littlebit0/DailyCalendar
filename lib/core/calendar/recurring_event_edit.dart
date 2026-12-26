@@ -87,13 +87,7 @@ bool seriesHasOccurrence(CalendarEvent series) {
       ),
     );
   }
-  final rule = series.recurrence;
-  if ((rule.count != null || rule.until != null) &&
-      expander
-          .expand(series, series.startAt, expander.lastPlannedEnd(series))
-          .isEmpty) {
-    return null;
-  }
+  if (!seriesHasOccurrence(series)) return null;
   final sameDay = calendarDayDifference(edited.startAt, latest.startAt) == 0;
   return (
     series: series,
