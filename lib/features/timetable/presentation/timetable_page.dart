@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -62,20 +63,18 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        // The term can change here, in course search, or by a sync.
+        // Opening the page, changing the term, or a period that arrives later.
         final term = (
           store.activeYear,
           store.activeSemester,
           store.activePeriod?.start,
           store.activePeriod?.end,
         );
-        if (_alignedTerm != null && _alignedTerm != term) _alignWeek(store);
-        _alignedTerm = term;
-        final monday = DateTime(
-          _date.year,
-          _date.month,
-          _date.day - _date.weekday + 1,
-        );
+        if (_alignedTerm != term) {
+          _alignedTerm = term;
+          _alignWeek(store);
+        }
+        final monday = _mondayOf(_date);
         final courses = store.activeClasses;
         final hasDatedMeetings = courses.any(
           (course) => course.meetings.any((meeting) => meeting.date != null),
@@ -128,11 +127,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               showTimetableClassDetails(context, store, occurrence.course);
             }
           },
-          onEmptySlotTap: (weekday, startMinute) => showClassEditor(
-            context,
+          onEmptySlotTap: (weekday, startMinute) => _add(
             store,
-            initialWeekday: weekday,
-            initialStartMinute: startMinute,
+            () => showClassEditor(
+              context,
+              store,
+              initialWeekday: weekday,
+              initialStartMinute: startMinute,
+            ),
           ),
         );
         return Center(
@@ -140,6 +142,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             constraints: const BoxConstraints(maxWidth: 1440),
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
                 final content = Column(
                   key: const ValueKey('timetable-page'),
                   children: [
@@ -189,31 +193,34 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             tooltip: context.tr('강의 검색'),
                             onPressed: store.loadError != null
                                 ? null
-                                : () =>
-                                      Navigator.of(
-                                        context,
-                                        rootNavigator: true,
-                                      ).push<void>(
-                                        MaterialPageRoute(
-                                          builder: (_) => UniversityCoursePage(
-                                            store: store,
-                                            loadCatalog: widget.loadCatalog,
-                                            university:
-                                                settings
-                                                    .academicProfile
-                                                    ?.timetableUniversity ??
-                                                'smu',
-                                            universityName:
-                                                settings
-                                                    .academicProfile
-                                                    ?.displayName ??
-                                                '상명대학교',
-                                            initialCampus: settings
-                                                .academicProfile
-                                                ?.timetableCampus,
+                                : () => _add(
+                                    store,
+                                    () =>
+                                        Navigator.of(
+                                          context,
+                                          rootNavigator: true,
+                                        ).push<void>(
+                                          MaterialPageRoute(
+                                            builder: (_) => UniversityCoursePage(
+                                              store: store,
+                                              loadCatalog: widget.loadCatalog,
+                                              university:
+                                                  settings
+                                                      .academicProfile
+                                                      ?.timetableUniversity ??
+                                                  'smu',
+                                              universityName:
+                                                  settings
+                                                      .academicProfile
+                                                      ?.displayName ??
+                                                  '상명대학교',
+                                              initialCampus: settings
+                                                  .academicProfile
+                                                  ?.timetableCampus,
+                                            ),
                                           ),
                                         ),
-                                      ),
+                                  ),
                             icon: const Icon(Icons.search),
                           ),
                           IconButton(
@@ -221,7 +228,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             tooltip: context.tr('직접 추가'),
                             onPressed: store.loadError != null
                                 ? null
-                                : () => showClassEditor(context, store),
+                                : () => _add(
+                                    store,
+                                    () => showClassEditor(context, store),
+                                  ),
                             icon: const Icon(Icons.add),
                           ),
                           IconButton(
@@ -320,15 +330,21 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         ],
                       ),
                     Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: store.loadError != null
-                            ? Center(
-                                child: Text(
-                                  context.tr('시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.'),
-                                ),
-                              )
-                            : grid(),
+                      child: _MinGridHeight(
+                        // Day names above at least 200 of class cells.
+                        height: 200 + 48 * textScale,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: store.loadError != null
+                              ? Center(
+                                  child: Text(
+                                    context.tr(
+                                      '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.',
+                                    ),
+                                  ),
+                                )
+                              : grid(),
+                        ),
                       ),
                     ),
                     if (untimedCourses.isNotEmpty)
@@ -373,19 +389,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                     ),
                   ],
                 );
-                // A very short window must still allow reaching every control.
-                final textScale =
-                    MediaQuery.textScalerOf(context).scale(14) / 14;
+                // A very short window must still allow reaching every control,
+                // and the rows around the grid must not squeeze it away.
                 final minHeight =
                     320.0 + (textScale > 1 ? textScale - 1 : 0) * 240;
                 final short = constraints.maxHeight < minHeight;
                 return SingleChildScrollView(
                   primary: false,
-                  child: SizedBox(
-                    height: short
-                        ? minHeight.clamp(460.0, double.infinity)
-                        : constraints.maxHeight,
-                    child: content,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: short
+                          ? minHeight.clamp(460.0, double.infinity)
+                          : constraints.maxHeight,
+                    ),
+                    child: IntrinsicHeight(child: content),
                   ),
                 );
               },
@@ -438,11 +455,40 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     return defaults.periodFor(year, semester, university: university);
   }
 
+  /// Runs an add flow and shows the added classes, which may not meet this week.
+  Future<void> _add(TimetableStore store, Future<void> Function() open) async {
+    final before = {for (final course in store.activeClasses) course.id};
+    await open();
+    if (!mounted) return;
+    if (store.activeClasses.any((course) => !before.contains(course.id))) {
+      setState(() => _alignWeek(store));
+    }
+  }
+
+  /// Moves a week without classes to the closest term week: the first one
+  /// before the term, the last one after it. Without a saved period the
+  /// published class dates decide.
   void _alignWeek(TimetableStore store) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     final period = store.activePeriod;
-    if (period == null || period.contains(_date)) return;
-    final today = DateTime.now();
-    _date = period.contains(today) ? today : period.start;
+    if (period != null) {
+      if (period.contains(_date)) return;
+      _date = today.isBefore(period.start)
+          ? period.start
+          : today.isAfter(period.end)
+          ? period.end
+          : today;
+      return;
+    }
+    final dates = [
+      for (final course in store.activeClasses)
+        for (final meeting in course.meetings) ?meeting.teachingDate,
+    ];
+    final monday = _mondayOf(_date);
+    if (dates.isEmpty || dates.any((date) => _mondayOf(date) == monday)) return;
+    int distance(DateTime date) => date.difference(today).abs().inHours;
+    _date = dates.reduce((a, b) => distance(b) < distance(a) ? b : a);
   }
 
   Future<void> _openSettings(BuildContext context) =>
@@ -454,6 +500,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       showTimetablePicker(context, store, suggestPeriod: _suggestPeriod);
 }
 
+DateTime _mondayOf(DateTime date) =>
+    DateTime(date.year, date.month, date.day - date.weekday + 1);
+
 String _detailTime(BuildContext context, int minute) {
   final use24HourTime = ProviderScope.containerOf(
     context,
@@ -464,6 +513,39 @@ String _detailTime(BuildContext context, int minute) {
     TimeOfDay(hour: (minute ~/ 60) % 24, minute: minute % 60),
     alwaysUse24HourFormat: use24HourTime,
   );
+}
+
+/// Asks for at least [height] when the page is measured. The grid itself lays
+/// out from the space it is given, so it has no height of its own to report.
+class _MinGridHeight extends SingleChildRenderObjectWidget {
+  const _MinGridHeight({required this.height, required Widget super.child});
+  final double height;
+
+  @override
+  _RenderMinGridHeight createRenderObject(BuildContext context) =>
+      _RenderMinGridHeight(height);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMinGridHeight renderObject,
+  ) => renderObject.height = height;
+}
+
+class _RenderMinGridHeight extends RenderProxyBox {
+  _RenderMinGridHeight(this._height);
+  double _height;
+  set height(double value) {
+    if (value == _height) return;
+    _height = value;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _height;
 }
 
 /// Courses the school publishes without weekday or time, shown under the grid.
