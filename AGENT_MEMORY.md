@@ -875,6 +875,10 @@
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
 
+## #1340 Google Drive 저장 공간이 부족하면 공간을 비우라고 안내 — 2026-12-25
+
+- 공통 Dart(전 플랫폼). 용량 부족 문구는 서비스와 시작 화면(`_StartupFailure.storageFull`)이 같은 원문으로 짝을 맞추므로 함께 바꾼다. 미확인: 용량이 가득 찬 실제 Drive 계정.
+
 ## #1579 목록에 없는 분류에 남은 일정을 숨기거나 옮길 수 있게 함 — 2026-12-25
 
 - 목록에 없지만 일정이 남은 분류는 `unlistedCategoriesProvider`로 찾아 필터와 분류 설정에 보여 줘요(#1579). 일정의 분류를 자동으로 바꾸지 않고, 다른 계정만 쓰는 분류는 보여 주지 않아요. 옮기거나 지우는 처리는 분류 삭제와 같은 코드예요.
