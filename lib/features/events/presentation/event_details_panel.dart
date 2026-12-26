@@ -636,6 +636,12 @@ class EventDetailsPanel extends ConsumerWidget {
                 ? recurringSeriesWithout(base, event.startAt)
                 : recurringSeriesBefore(base, event.startAt);
             if (kept == null) {
+              // The tombstone lists this day as well; see [EventCommandService].
+              if (scope == _RecurringChangeScope.onlyThis) {
+                await commandService.save(
+                  excludingOccurrence(base, event.startAt),
+                );
+              }
               await commandService.delete(event.id);
             } else {
               await commandService.save(kept);

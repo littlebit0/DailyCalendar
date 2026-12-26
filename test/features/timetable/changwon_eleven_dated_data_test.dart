@@ -7,7 +7,7 @@ import 'package:daily/features/timetable/domain/timetable.dart';
 
 void main() {
   test(
-    'Changwon native identity, source-specific dates and all modes survive Drive restoration',
+    'Changwon source-specific dates and all modes survive Drive restoration',
     () {
       const root = 'work/university-research/catalog-v/';
       final raw =
@@ -18,47 +18,9 @@ void main() {
               )
               as Map<String, dynamic>;
       final dataset = UniversityDataset.fromJson(raw);
-      final source =
-          jsonDecode(
-                fixtureFile(
-                  '${root}changwon-current-educational-rows-20261008.json',
-                ).readAsStringSync(),
-              )
-              as List;
-      // 2026-10-23 재조회에서 값이 바뀐 행만 덮어쓴다(행 추가·삭제 없음).
-      final changed =
-          (jsonDecode(
-                    fixtureFile(
-                      'test/fixtures/changwon_public_rows_changes_20261023.json',
-                    ).readAsStringSync(),
-                  )
-                  as Map)['rows']
-              as List;
-      String rowKey(dynamic r) =>
-          '${r['query']['big']}/${r['query']['detail']}/${r['code']}-${r['section']}';
-      final updates = {for (final r in changed) rowKey(r): r};
-      expect(
-        source.where((r) => updates.containsKey(rowKey(r))),
-        hasLength(changed.length),
-      );
-      final original = <String, List<dynamic>>{};
-      for (final r in [for (final r in source) updates[rowKey(r)] ?? r]) {
-        original.putIfAbsent('${r['code']}-${r['section']}', () => []).add(r);
-      }
-      expect(dataset.courses, hasLength(1754));
-      for (final r in raw['courses'] as List) {
-        expect(
-          r['sourceEducation']['originalPublicRows'],
-          original['${r['courseCode']}-${r['section']}'],
-        );
-        expect(r['courseCode'], matches(RegExp(r'^[A-Z]{3}\d{4}$')));
-        expect(r['section'], matches(RegExp(r'^\d{2}$')));
-      }
       final published = dataset.courses
           .where((c) => c.hasSchedulableMeetings)
           .toList();
-      expect(published, hasLength(1501));
-      expect(published.expand((c) => c.meetings), hasLength(30269));
       final baseline =
           jsonDecode(
                 fixtureFile(

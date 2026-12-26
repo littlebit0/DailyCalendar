@@ -22,6 +22,14 @@ void main() {
         for (final row in originals)
           '${row['nativeCourseCode']}-${row['nativeSection']}': row,
       };
+      final nativeClocks =
+          (jsonDecode(
+                    fixtureFile(
+                      '${root}bulk-current-native-clock-v5-20261010/proof.json',
+                    ).readAsStringSync(),
+                  )
+                  as Map)['proofs']
+              as List;
       final scheduled = <dynamic>[];
       var total = 0;
       var appointments = 0;
@@ -66,14 +74,7 @@ void main() {
               '2026-11-02',
             ], isNot(contains(m.date)));
             expect(m.originalStartMinute, greaterThanOrEqualTo(540));
-            final nativeClock =
-                jsonDecode(
-                      fixtureFile(
-                        '${root}bulk-current-native-clock-v5-20261010/proof.json',
-                      ).readAsStringSync(),
-                    )
-                    as Map;
-            final proofs = (nativeClock['proofs'] as List)
+            final proofs = nativeClocks
                 .where((p) => p['sourceId'] == c.sourceId)
                 .toList();
             if (proofs.isNotEmpty) {
