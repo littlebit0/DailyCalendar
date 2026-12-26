@@ -63,6 +63,8 @@ jobs:
         run: python3 -m unittest discover -s tool/tests -p test_linux_reminders_notify.py -v
       - name: Test release gate on Platform Builds
         run: python3 -m unittest discover -s tool/tests -p test_require_platform_builds.py -v
+      - name: Test release publish guard
+        run: python3 -m unittest discover -s tool/tests -p test_release_publish_guard.py -v
 
       - name: Cache source fixtures
         uses: actions/cache@v4
@@ -85,6 +87,7 @@ jobs:
           test/core/calendar_event_movement_test.dart
           test/core/calendar_event_span_test.dart
           test/core/calendar_import/google_calendar_source_test.dart
+          test/features/calendar/calendar_dday_dst_test.dart
           test/core/calendar_import/import_time_zone_test.dart
           test/features/calendar/calendar_day_range_dst_test.dart
           test/features/calendar/schedule_timeline_view_test.dart
@@ -96,6 +99,12 @@ jobs:
           test/features/events/event_template_quick_add_test.dart
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
+
+      # Daylight saving starts there around the Korean October holidays.
+      - name: Test Korean holidays where daylight saving starts in October
+        env:
+          TZ: Australia/Sydney
+        run: flutter test --no-pub test/core/korean_holiday_dst_test.dart test/core/korean_holiday_service_test.dart
 
       - name: Test Windows widget date rollover helpers
         run: python3 -m unittest discover -s tool/tests -p test_widget_date_rollover_cpp.py -v
@@ -190,10 +199,10 @@ jobs:
           from pathlib import Path
           events = [json.loads(line) for line in Path('apple-lms-results.json').read_text().splitlines() if line.startswith('{')]
           completed = [event for event in events if event.get('type') == 'testDone' and not event.get('hidden', False)]
-          assert len(completed) == 50, f'Expected all 50 LMS tests, got {len(completed)}'
+          assert len(completed) == 51, f'Expected all 51 LMS tests, got {len(completed)}'
           assert all(not event.get('skipped', False) and event.get('result') == 'success' for event in completed), 'Apple LMS tests must all execute and pass'
           assert any(event.get('type') == 'done' and event.get('success') is True for event in events), 'Missing successful suite completion'
-          print('Apple LMS: all 50 tests executed and passed, including the 42 skipped on Linux')
+          print('Apple LMS: all 51 tests executed and passed, including the 43 skipped on Linux')
           PYTHON
 
       - name: Upload Apple LMS test results
@@ -224,6 +233,28 @@ jobs:
           flutter-version: "3.44.0"
           cache: true
 
+      # The newest cache from main is the starting point even when the key
+      # differs (a versionCode bump, a plugin update); Gradle downloads only what
+      # is missing. Only downloads are kept: unpacked copies are rebuilt.
+      - name: Restore Gradle downloads
+        id: gradle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'third_party/**/*.gradle', 'third_party/**/*.gradle.kts') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Robolectric fetches its Android jars here while the tests run.
+      - name: Restore Robolectric Android jars
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/app/build.gradle.kts', 'android/app/src/test/**') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -246,6 +277,29 @@ jobs:
       - name: Test Android location cancellation patch
         working-directory: .
         run: python3 -m unittest discover -s tool/tests -p test_geolocator_android_cancel.py -v
+
+      # Pull requests only read main's caches. A cache saved by a pull request is
+      # usable by that pull request alone and fills the repository's 10 GB.
+      - name: Stop Gradle before saving its downloads
+        if: github.ref == 'refs/heads/main'
+        working-directory: android
+        run: ./gradlew --stop
+
+      - name: Save Gradle downloads
+        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+      - name: Save Robolectric Android jars
+        if: github.ref == 'refs/heads/main' && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -280,6 +334,9 @@ jobs:
 
       - name: Build Windows app
         run: flutter build windows --debug --no-pub
+      - name: Check the bundled Visual C++ runtime
+        shell: pwsh
+        run: tool/windows/check_vc_runtime.ps1 build/windows/x64/runner/Debug
       - name: Windows Hello native regression tests
         shell: pwsh
         run: |
