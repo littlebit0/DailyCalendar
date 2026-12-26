@@ -661,6 +661,10 @@
 - `DailySiriIntents.swift`에서 저장·비교·날짜 계산·말한 연도 해석은 `DailySiriCalendar.gregorian`만 쓴다. `Calendar.current`는 보여 주거나 읽어 주는 날짜에만 쓴다.
 - 이미 다른 연도로 저장된 제외 날짜는 고치지 않는다. 그 회차는 Siri에도 다시 나오므로 한 번 더 지우면 된다.
 - Siri 테스트는 추출한 코드의 `Calendar.current`를 `deviceCalendar`로 바꿔 불기·일본력·민국력·이슬람력을 흉내 낸다. 남은 실기 확인: 기기 달력을 불기로 바꾼 iPhone.
+## #1539 Android 지도 앱 고르는 창 — 2026-12-25
+
+- 카카오맵과 네이버지도가 모두 있으면 메시지(주소)가 앱 목록을 가려 고를 수 없었다. 주소를 창 제목으로 옮겨 목록이 나온다. 닫았을 때와 앱이 하나이거나 없을 때는 그대로다.
+- `MapChooserTest`(Robolectric)는 CI에서 돈다. 실제 기기(삼성 포함)는 확인하지 못했다. 문구 번역은 #1419.
 
 ## Workspace paths - 2026-10-15
 
@@ -846,6 +850,11 @@
 - Related Dart analytics14,settings widget2,Python receiver5 passed; affected analysis clean. Mac optimized profile/AOT build succeeded with explicit existing analytics endpoint; consent unchanged. Canonical ~/Applications/Daily Test.app updated in place, same4.0.0/com.littlebit0.daily.test/signing team/secure entitlements, strict signature and source-built-installed academic/timetable/logo hashes verified. Backup and receipt: work/test-version-analytics-20261013/install-receipt.json. Generated build app removed; no launch/account/data/production change. Other platform builds and live app transmission not verified.
 - User executed the deployed Ubuntu receiver validator on 2026-10-13 and supplied output: 테스트 버전 허용: True for appVersion 4.0.0-test. Deployed valid_batch acceptance is confirmed by user-provided execution output. Actual installed-app transmission and HTTP ingestion remain unverified; validator execution did not upload events. SSH authentication denied; Terminal computer-control explicitly disallowed. Do not bypass.
 
+
+## #1419 #1359 네이티브 문구의 앱 언어 — 2026-12-25
+
+- 네이티브가 직접 그리는 문구도 앱 언어를 따른다. 지도 창 문구는 Dart가 `labels`로 넘기고, macOS 잠금 가림막·알람 버튼은 `daily/app_language`로 받은 언어를, Windows 트레이는 위젯 스냅샷의 `localeTag`를 쓴다.
+- 가져온 일정·캘린더의 빈 제목은 네이티브가 빈 값으로 보내고 Dart 두 가져오기 코드가 채운다. macOS 알람 본문은 메모만 쓰며, 옛 문구로 예약된 아직 안 울린 알람만 다시 예약한다.
 
 ## UI skip removal and Apple CI — 2026-10-13
 

@@ -340,13 +340,13 @@ private enum DailyWidgetTodoActionStore {
 
 @available(iOS 17.0, macOS 14.0, *)
 struct DailyToggleTodoIntent: AppIntent {
-  static var title: LocalizedStringResource = "일정 완료 상태 변경"
-  static var description = IntentDescription("Daily 일정의 완료 상태를 변경합니다.")
+  static var title: LocalizedStringResource = "Change Daily Event Completion"
+  static var description = IntentDescription("Changes the completion status of a Daily event.")
   static var openAppWhenRun = false
 
-  @Parameter(title: "일정 ID") var eventId: String
-  @Parameter(title: "완료") var targetCompleted: Bool
-  @Parameter(title: "반복 회차 ID") var occurrenceId: String?
+  @Parameter(title: "Event ID") var eventId: String
+  @Parameter(title: "Completed") var targetCompleted: Bool
+  @Parameter(title: "Recurring Occurrence ID") var occurrenceId: String?
 
   init() {}
 

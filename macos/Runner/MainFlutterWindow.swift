@@ -263,6 +263,56 @@ private final class DailySiriEventChangesBridge {
   }
 }
 
+/// The text macOS draws itself, in the app language Dart last sent.
+private enum DailyMacText {
+  private static let localeTagKey = "dailyAppLocaleTag"
+
+  private static var language: DailySiriLanguage {
+    DailySiriLanguage.resolve(
+      UserDefaults.standard.string(forKey: localeTagKey) ?? Locale.preferredLanguages.first)
+  }
+
+  private static func localized(_ ko: String, _ en: String, _ ja: String, _ zh: String) -> String {
+    switch language {
+    case .korean: return ko
+    case .english: return en
+    case .japanese: return ja
+    case .traditionalChinese: return zh
+    }
+  }
+
+  static var stop: String { localized("중지", "Stop", "停止", "停止") }
+  static var snooze: String {
+    localized("10분 후 다시 알림", "Snooze for 10 min", "10分後に再通知", "10 分鐘後再次提醒")
+  }
+  static var locked: String { localized("잠겨 있어요.", "Daily is locked.", "ロックされています。", "目前已鎖定。") }
+  static var lockedWithoutPin: String {
+    localized(
+      "잠금 상태에서는 화면을 볼 수 없어요.", "You can't see the screen while Daily is locked.",
+      "ロック中は画面を表示できません。", "鎖定時無法查看畫面。")
+  }
+
+  static func register(with flutterViewController: FlutterViewController) {
+    let channel = FlutterMethodChannel(
+      name: "daily/app_language",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "setLanguage",
+            let localeTag = (call.arguments as? [String: Any])?["localeTag"] as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      if UserDefaults.standard.string(forKey: localeTagKey) != localeTag {
+        UserDefaults.standard.set(localeTag, forKey: localeTagKey)
+        DailyMacAlarms.registerCategory()
+        DailyAppLockPrivacy.languageChanged()
+      }
+      result(nil)
+    }
+  }
+}
+
 /// Replacement of one event's alarm requests. The previous requests are
 /// removed only after every new one is added, so a failed add keeps them (#924).
 enum DailyMacAlarmReplacement {
@@ -297,6 +347,23 @@ enum DailyMacAlarmReplacement {
       }
       completion(failure)
     }
+  }
+}
+
+/// An alarm shows the memo, or only the title when there is none: it may ring
+/// long before the event starts (#1419).
+enum DailyMacAlarmBody {
+  /// What versions up to 4.3.1 showed instead of an empty memo.
+  static let previousDefault = "일정이 시작됐어요."
+
+  static func text(memo: String?) -> String {
+    String((memo ?? "").prefix(160))
+  }
+
+  /// A pending alarm made with the old text is scheduled again. One whose time
+  /// has passed is ringing or snoozed and must stay.
+  static func isOutdated(_ body: String, memo: String?, fireAt: Date, now: Date) -> Bool {
+    (memo ?? "").isEmpty && body == previousDefault && fireAt > now
   }
 }
 
@@ -339,12 +406,12 @@ private final class DailyMacAlarms {
     center.getNotificationCategories { categories in
       let snooze = UNNotificationAction(
         identifier: snoozeActionIdentifier,
-        title: "10분 후 다시 알림",
+        title: DailyMacText.snooze,
         options: []
       )
       let stop = UNNotificationAction(
         identifier: stopActionIdentifier,
-        title: "중지",
+        title: DailyMacText.stop,
         options: [.destructive]
       )
       let alarmCategory = UNNotificationCategory(
@@ -452,14 +519,15 @@ private final class DailyMacAlarms {
           return previous == sourceFingerprint ||
             (previous == nil && request.identifier == legacyIdentifier && fireAt <= now)
         }) {
-          keep.insert(match.identifier)
-          continue
+          if !DailyMacAlarmBody.isOutdated(match.content.body, memo: memo, fireAt: fireAt, now: now) {
+            keep.insert(match.identifier)
+            continue
+          }
         }
         guard fireAt > now else { continue }
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = memo.flatMap { $0.isEmpty ? nil : String($0.prefix(160)) }
-          ?? "일정이 시작됐어요."
+        content.body = DailyMacAlarmBody.text(memo: memo)
         content.sound = .default
         content.categoryIdentifier = categoryIdentifier
         content.threadIdentifier = "daily-event-alarms"
@@ -883,14 +951,16 @@ private final class DailyMapLauncher {
         result(FlutterMethodNotImplemented)
         return
       }
+      // The wording in the app language, sent by Dart.
+      let labels = arguments["labels"] as? [String: String] ?? [:]
       DispatchQueue.main.async {
         let alert = NSAlert()
-        alert.messageText = "지도에서 열기"
+        alert.messageText = labels["title"] ?? ""
         alert.informativeText = location
-        alert.addButton(withTitle: "카카오맵")
-        alert.addButton(withTitle: "네이버지도")
-        alert.addButton(withTitle: "Apple 지도")
-        alert.addButton(withTitle: "취소")
+        alert.addButton(withTitle: labels["kakao"] ?? "KakaoMap")
+        alert.addButton(withTitle: labels["naver"] ?? "NAVER Map")
+        alert.addButton(withTitle: labels["apple"] ?? "Apple Maps")
+        alert.addButton(withTitle: labels["cancel"] ?? "Cancel")
         switch alert.runModal() {
         case .alertFirstButtonReturn:
           result("kakao")
@@ -1056,7 +1126,7 @@ private final class DailyAppLockPrivacy {
     let imageView = NSImageView()
     imageView.translatesAutoresizingMaskIntoConstraints = false
     if #available(macOS 11.0, *) {
-      imageView.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "잠금")
+      imageView.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: DailyMacText.locked)
       imageView.contentTintColor = .secondaryLabelColor
     }
 
@@ -1092,6 +1162,10 @@ private final class DailyAppLockPrivacy {
     overlay = nil
   }
 
+  static func languageChanged() {
+    retainedInstance?.updateOverlayText()
+  }
+
   private func updateOverlayText() {
     guard let label = overlay?.subviews.compactMap({ $0 as? NSTextField }).first else {
       return
@@ -1100,9 +1174,7 @@ private final class DailyAppLockPrivacy {
   }
 
   private var overlayText: String {
-    method == "noPin"
-      ? "잠금 상태에서는 화면을 볼 수 없습니다."
-      : "잠금 상태입니다."
+    method == "noPin" ? DailyMacText.lockedWithoutPin : DailyMacText.locked
   }
 }
 
@@ -1125,6 +1197,7 @@ class MainFlutterWindow: NSWindow {
     DailyNativeNotifications.register(with: flutterViewController)
     DailyMacAlarms.register(with: flutterViewController)
     DailyMapLauncher.register(with: flutterViewController)
+    DailyMacText.register(with: flutterViewController)
     DailyAppleWidgets.register(with: flutterViewController)
     DailyLmsCookieStore.register(with: flutterViewController.engine.binaryMessenger)
     DailySiriLogsBridge.register(with: flutterViewController)
