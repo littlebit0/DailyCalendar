@@ -59,6 +59,16 @@ int main() {
   // ... while a snapshot without a recorded offset is not judged by it.
   assert(DecideRollover("2026-10-31", "2026-10-31", false, 0, 0, views).action == RolloverAction::kKeep);
 
+  // A new month takes the cached next month, or asks for a refresh (#1422).
+  using daily_widgets::DecideMonthRollover;
+  using daily_widgets::MonthRollover;
+  assert(DecideMonthRollover("2026-12-30", "2026-12-31", "2027-01", true) == MonthRollover::kKeep);
+  assert(DecideMonthRollover("2026-12-31", "2027-01-02", "2027-01", true) == MonthRollover::kUseNext);
+  assert(DecideMonthRollover("2026-12-31", "2027-01-02", "", true) == MonthRollover::kNeedsRefresh);
+  assert(DecideMonthRollover("2026-12-31", "2027-02-02", "2027-01", false) == MonthRollover::kNeedsRefresh);
+  assert(DecideMonthRollover("2026-12-31", "2027-01-02", "2027-01", false) == MonthRollover::kNeedsRefresh);
+  assert(DecideMonthRollover("", "2027-01-02", "", true) == MonthRollover::kKeep);
+
   std::cout << "widget date rollover (C++) checks passed\n";
   return 0;
 }
