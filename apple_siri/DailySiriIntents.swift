@@ -685,7 +685,10 @@ enum DailySpokenTemporalParser {
     // An end without a year or month that would come before the start is in the
     // next month ("1월 30일부터 2일") or year ("12월 30일부터 1월 2일").
     if spokenEndMonth == nil, endDay < startDay { endMonth += 1 }
-    if endMonth == 13, spokenEndMonth == nil { endMonth = 1; endYear += 1 }
+    if endMonth == 13, spokenEndMonth == nil {
+      endMonth = 1
+      if spokenEndYear == nil { endYear += 1 }
+    }
     if spokenEndYear == nil, let month = spokenEndMonth, (month, endDay) < (startMonth, startDay) {
       endYear += 1
     }
