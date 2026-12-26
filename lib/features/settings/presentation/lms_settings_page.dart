@@ -107,6 +107,12 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
           .queueSettingsBackup()
           .catchError((_) {}),
     );
+    if (!value.enabled || current.lmsDueReminder.enabled) return;
+    try {
+      await ref.read(askForNotificationPermissionProvider)();
+    } on Object {
+      // The choice is kept; the reminders wait for the permission.
+    }
   }
 
   Future<void> _configureAutomaticLogin() async {

@@ -51,8 +51,8 @@ bool canCompactDeletedEvent(CalendarEvent event, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   var end = event.endAt;
   if (event.recurrence.isRepeating) {
-    // '이후 일정' ended it before its first occurrence. The sync still needs that
-    // schedule when another device changed the series (#1347).
+    // Its occurrences left it, nobody deleted it. The sync still needs that
+    // schedule when another device changed the series (#1347, #1501).
     if (!seriesHasOccurrence(event)) return false;
     final until = event.recurrence.until;
     final count = event.recurrence.count;
