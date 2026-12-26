@@ -8,15 +8,19 @@ final _period = TimetablePeriod.fromJson({
   'endDate': '2026-10-20',
 });
 
-ClassMeeting _tuesday(String id, {String? date, int start = 540}) =>
-    ClassMeeting(
-      id: id,
-      weekday: DateTime.tuesday,
-      startMinute: start,
-      endMinute: 600,
-      classroom: date == null ? '' : '101',
-      date: date,
-    );
+ClassMeeting _tuesday(
+  String id, {
+  String? date,
+  int start = 540,
+  String? room,
+}) => ClassMeeting(
+  id: id,
+  weekday: DateTime.tuesday,
+  startMinute: start,
+  endMinute: 600,
+  classroom: room ?? (date == null ? '102' : '101'),
+  date: date,
+);
 
 final _dates = [
   _tuesday('meeting-0', date: '2026-09-01'),
@@ -96,10 +100,19 @@ void main() {
       ),
     );
     expect(course.meetings.map((m) => m.date), ['2026-09-01', '2026-09-08']);
-    expect(course.meetings.first.classroom, '101');
+    expect(course.meetings.map((m) => m.classroom), ['102', '102']);
     expect(course.period!.toJson(), _period.toJson());
     expect(course.note, '메모');
     expect(course.overrides, {'meeting-1/2026-09-08': LectureMode.cancelled});
+  });
+
+  test('a classroom the user cleared later stays cleared', () {
+    final course = _merged(
+      _course(_dates, period: _period),
+      _course([_tuesday('meeting-0', room: '')]),
+    );
+    expect(course.meetings.map((m) => m.date), ['2026-09-01', '2026-09-08']);
+    expect(course.meetings.map((m) => m.classroom), ['', '']);
   });
 
   test('a class day set back to normal later stays normal', () {
@@ -188,6 +201,33 @@ void main() {
       final merged = pc.merge(standalone);
       expect(merged.sameAs(standalone.merge(pc)), isTrue);
       expect(examsOf(merged).keys, ['/3f2b']);
+    });
+
+    test('an exam from before sync kept revisions is moved too', () {
+      final legacy = TimetableSyncDocument.records(
+        courses: _document(weekly, 1, 'phone').courses,
+        courseExams: {
+          key('meeting-0/2026-09-08'): TimetableSyncValue(
+            exam.toJson(),
+            null,
+            '',
+          ),
+        },
+      );
+      final moved = pc.merge(legacy);
+      expect(moved.sameAs(legacy.merge(pc)), isTrue);
+      expect(moved.merge(legacy).sameAs(moved), isTrue);
+      expect(moved.merge(pc).sameAs(moved), isTrue);
+      expect(
+        TimetableSyncDocument.fromJson(moved.toJson()).sameAs(moved),
+        isTrue,
+      );
+      expect(examsOf(moved).keys, ['meeting-1/2026-09-08']);
+      // No edit time is made up, so any real edit is later.
+      expect(moved.courseExams.values.map((e) => e.changedAt), [null, null]);
+      final removed = phone({'meeting-0/2026-09-08': (null, 4)});
+      expect(examsOf(moved.merge(removed)), isEmpty);
+      expect(examsOf(removed.merge(moved)), isEmpty);
     });
 
     test('an exam removed there after it was moved stays removed', () {

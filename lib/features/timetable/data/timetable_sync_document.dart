@@ -95,6 +95,8 @@ bool _isDatasetCourse(TimetableSyncValue record) =>
 /// later than the exam, so both win on every device. A device that still has
 /// the weekly days removes the exam under its old key; that removal is later
 /// than the moved record, which tells it from the one written by the move.
+/// An exam from before sync kept revisions has no time and gets none: among
+/// records without one a removal wins, and every real edit is later.
 void _moveReplacedDays(
   Map<String, TimetableSyncValue> exams,
   String courseKey, {
@@ -113,9 +115,7 @@ void _moveReplacedDays(
     final (course, exam) = _readExamKey(entry.key);
     final changedAt = entry.value.changedAt;
     // An exam that replaces no class day has no block to move with.
-    if (course != courseKey || changedAt == null || exam.startsWith('/')) {
-      continue;
-    }
+    if (course != courseKey || exam.startsWith('/')) continue;
     final slash = exam.lastIndexOf('/');
     final id = exam.substring(0, slash);
     final day = DateTime.parse(exam.substring(slash + 1));
@@ -132,6 +132,8 @@ void _moveReplacedDays(
     );
     final moved = exams[key];
     if (entry.value.value == null) {
+      // Only a move writes a removal without a time.
+      if (changedAt == null) continue;
       if (moved?.changedAt == null || changedAt.isAfter(moved!.changedAt!)) {
         exams[key] = _winner(moved, entry.value)!;
       }
@@ -139,7 +141,7 @@ void _moveReplacedDays(
     }
     TimetableSyncValue later(Object? value) => TimetableSyncValue(
       value,
-      changedAt.add(const Duration(microseconds: 1)),
+      changedAt?.add(const Duration(microseconds: 1)),
       entry.value.deviceId,
     );
     exams[key] = _winner(moved, later(entry.value.value))!;
@@ -174,8 +176,8 @@ TimetableSyncValue _withPublishedSchedule(
       for (final meeting in source.meetings)
         ClassMeeting.fromJson({
           ...meeting.toJson(),
-          if (weekly[_slot(meeting)]!.classroom.isNotEmpty)
-            'classroom': weekly[_slot(meeting)]!.classroom,
+          // The editor can clear the classroom, so an empty one is kept too.
+          'classroom': weekly[_slot(meeting)]!.classroom,
         }),
     ];
     // A change of one class day moves to the block taught on that date. The

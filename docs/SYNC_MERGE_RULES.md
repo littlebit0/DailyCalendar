@@ -128,7 +128,8 @@ and [conditional update endpoint](https://developers.google.com/workspace/drive/
 - Exception for imported school courses (#1520): when the later snapshot has no
   meetings, no `period`, or only weekly meetings where the other has published
   dates for the same weekday and times, those are taken from the other snapshot.
-  Edited times are never replaced. Classes made by hand keep the rule above.
+  Edited times are never replaced, and the classroom stays the later snapshot's,
+  also when it is empty. Classes made by hand keep the rule above.
   Changes of single class days come from the later snapshot alone, and an exam
   that replaced a weekly class day moves to the published block of that date.
   Removing it on a device that still has the weekly days removes the moved exam.
