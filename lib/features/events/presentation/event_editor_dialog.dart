@@ -387,9 +387,12 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             onTapOutside: (_) => _dismissInput(),
                             textInputAction: TextInputAction.next,
                             onChanged: (_) {
-                              if (_validationTarget ==
-                                      _ValidationTarget.title &&
-                                  _titleController.text.trim().isNotEmpty) {
+                              if (_validationTarget == null ||
+                                  _validationTarget ==
+                                          _ValidationTarget.title &&
+                                      _titleController.text
+                                          .trim()
+                                          .isNotEmpty) {
                                 _clearValidation();
                               }
                             },
@@ -1148,7 +1151,6 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
         error is EventTemplateUnavailable
             ? context.tr(error.message)
             : context.tr('템플릿으로 일정을 추가하지 못했어요. 다시 시도해 주세요.'),
-        target: _ValidationTarget.title,
       );
       return;
     }
@@ -1174,7 +1176,6 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
           error is EventTemplateUnavailable
               ? context.tr(error.message)
               : context.tr('템플릿을 저장하지 못했어요. 다시 시도해 주세요.'),
-          target: _ValidationTarget.title,
         );
       }
     } finally {
@@ -1316,7 +1317,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       _frequency != RecurrenceFrequency.none &&
       _frequency == widget.event!.recurrence.frequency;
 
-  void _showValidation(String message, {required _ValidationTarget target}) {
+  /// [target] is the field to fix; a failure no field caused has none.
+  void _showValidation(String message, {_ValidationTarget? target}) {
     setState(() {
       _validationMessage = message;
       _validationTarget = target;
