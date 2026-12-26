@@ -285,6 +285,11 @@ class CalendarWidgetSnapshotBuilder {
     );
     final localeName = locale.toLanguageTag();
     final l10n = AppLocalizations(locale);
+    // Holiday names are public, so they stay (#1363).
+    String titleOf(CalendarEvent event) =>
+        settings.widgetHideTitles && !event.holiday
+        ? l10n.text('일정')
+        : l10n.eventTitle(event.title, holiday: event.holiday);
     String weekTitleFor(DateTime day) {
       final offset = settings.weekStartsOnMonday
           ? day.weekday - DateTime.monday
@@ -390,7 +395,7 @@ class CalendarWidgetSnapshotBuilder {
               'id': event.occurrenceId ?? event.id,
               'eventId': event.id,
               'startAt': event.startAt.millisecondsSinceEpoch,
-              'title': l10n.eventTitle(event.title, holiday: event.holiday),
+              'title': titleOf(event),
               'dateLabel':
                   '${target.year}.${_two(target.month)}.${_two(target.day)}',
               'daysRemaining': calendarDayDifference(target, day),
@@ -425,7 +430,7 @@ class CalendarWidgetSnapshotBuilder {
           'weekTitle': weekTitleFor(day),
           'todayEvents': dayEvents
               .take(8)
-              .map((event) => _eventJson(event, l10n))
+              .map((event) => _eventJson(event, l10n, titleOf(event)))
               .toList(growable: false),
           'todayRemainingCount': dayEvents.length > 8
               ? dayEvents.length - 8
@@ -449,7 +454,7 @@ class CalendarWidgetSnapshotBuilder {
                 (event) => {
                   'id': event.occurrenceId ?? event.id,
                   'eventId': event.id,
-                  'title': l10n.eventTitle(event.title, holiday: event.holiday),
+                  'title': titleOf(event),
                   'color': event.colorValue,
                   'completed': event.completed,
                 },
@@ -460,7 +465,7 @@ class CalendarWidgetSnapshotBuilder {
       'todayTitle': DateFormat.MMMd(localeName).format(now),
       'todayEvents': todayEvents
           .take(8)
-          .map((event) => _eventJson(event, l10n))
+          .map((event) => _eventJson(event, l10n, titleOf(event)))
           .toList(growable: false),
       'todayRemainingCount': todayEvents.length > 8
           ? todayEvents.length - 8
@@ -475,7 +480,7 @@ class CalendarWidgetSnapshotBuilder {
                   }
                   return left.startAt.compareTo(right.startAt);
                 }))
-              .map((event) => _eventJson(event, l10n))
+              .map((event) => _eventJson(event, l10n, titleOf(event)))
               .toList(growable: false),
       'ddays': ddaysFor(today),
     };
@@ -537,11 +542,12 @@ class CalendarWidgetSnapshotBuilder {
   static Map<String, Object?> _eventJson(
     CalendarEvent event,
     AppLocalizations localizations,
+    String title,
   ) {
     return {
       'id': event.occurrenceId ?? event.id,
       'eventId': event.id,
-      'title': localizations.eventTitle(event.title, holiday: event.holiday),
+      'title': title,
       'timeLabel': event.allDay
           ? localizations.text('종일')
           : '${_two(event.startAt.hour)}:${_two(event.startAt.minute)}',

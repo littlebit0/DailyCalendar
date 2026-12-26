@@ -5380,7 +5380,10 @@ void _latestMergeTests() {
       'settings merge different fields on restore instead of skipping pending data',
       () async {
         await settings.save(
-          settings.load().copyWith(themeMode: AppThemeMode.dark),
+          settings.load().copyWith(
+            themeMode: AppThemeMode.dark,
+            widgetHideTitles: true,
+          ),
         );
         final remoteDoc = const SettingsSyncDocument().recordChanges(
           before: {'weekStartsOnMonday': false},
@@ -5396,6 +5399,12 @@ void _latestMergeTests() {
         expect(settings.load().themeMode, AppThemeMode.dark);
         expect(settings.load().weekStartsOnMonday, isTrue);
         expect(settings.hasPendingSettingsSync, isFalse);
+        // A choice of this device: neither replaced nor uploaded (#1363).
+        expect(settings.load().widgetHideTitles, isTrue);
+        expect(
+          drive.payload('settings')['settings'] as Map,
+          isNot(contains('widgetHideTitles')),
+        );
         expect(
           (drive.payload('settings')['settings'] as Map)['themeMode'],
           'dark',
