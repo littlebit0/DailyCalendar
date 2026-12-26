@@ -106,6 +106,13 @@ class WeatherSettingsPage extends ConsumerWidget {
                   weatherText(context, WeatherText.privacy),
                   style: TextStyle(color: DailyUi.secondaryText(context)),
                 ),
+                // Turning weather on, or choosing a region while it is off, can
+                // also fail to save (#1462).
+                if (!settings.enabled &&
+                    controller.status == WeatherStatus.storageError) ...[
+                  const SizedBox(height: 16),
+                  Text(weatherText(context, WeatherText.storageError)),
+                ],
                 if (settings.enabled) ...[
                   const SizedBox(height: 16),
                   if (controller.status == WeatherStatus.loading)

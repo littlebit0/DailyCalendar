@@ -1,7 +1,9 @@
+import 'package:daily/core/calendar/calendar_period_label.dart';
 import 'package:daily/core/notifications/morning_briefing_body.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 CalendarEvent _event(
   String id,
@@ -24,7 +26,12 @@ CalendarEvent _event(
   deletedAt: deletedAt,
 );
 
+String _clock24(DateTime value) =>
+    calendarTimeLabel(value, locale: 'ko', use24HourTime: true);
+
 void main() {
+  setUpAll(() => initializeDateFormatting('ko'));
+
   final day = DateTime(2026, 12, 16);
   final briefingAt = DateTime(2026, 12, 16, 8);
   DateTime at(int hour, [int minute = 0, int dayOffset = 0]) =>
@@ -81,15 +88,41 @@ void main() {
     final intoTomorrow = _event('b', at(23), at(1, 0, 1));
     final endedOvernight = _event('c', at(23, 0, -1), at(7));
     expect(ids([fromYesterday, intoTomorrow, endedOvernight]), ['a', 'b']);
-    expect(briefingTimeRange(fromYesterday, day), '12/15 23:00~09:00');
-    expect(briefingTimeRange(intoTomorrow, day), '23:00~12/17 01:00');
+    expect(
+      briefingTimeRange(fromYesterday, day, clock: _clock24),
+      '12/15 23:00~09:00',
+    );
+    expect(
+      briefingTimeRange(intoTomorrow, day, clock: _clock24),
+      '23:00~12/17 01:00',
+    );
   });
 
   test('time label shows start and end, or one time when equal', () {
-    expect(briefingTimeRange(_event('x', at(7), at(9)), day), '07:00~09:00');
     expect(
-      briefingTimeRange(_event('x', at(23, 59), at(23, 59)), day),
+      briefingTimeRange(_event('x', at(7), at(9)), day, clock: _clock24),
+      '07:00~09:00',
+    );
+    expect(
+      briefingTimeRange(
+        _event('x', at(23, 59), at(23, 59)),
+        day,
+        clock: _clock24,
+      ),
       '23:59',
+    );
+  });
+
+  test('times follow the 12-hour setting', () {
+    String clock12(DateTime value) =>
+        calendarTimeLabel(value, locale: 'ko', use24HourTime: false);
+    expect(
+      briefingTimeRange(_event('x', at(9), at(15)), day, clock: clock12),
+      '오전 9:00~오후 3:00',
+    );
+    expect(
+      briefingTimeRange(_event('x', at(23), at(1, 0, 1)), day, clock: clock12),
+      '오후 11:00~12/17 오전 1:00',
     );
   });
 }

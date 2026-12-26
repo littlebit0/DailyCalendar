@@ -73,15 +73,10 @@ class NamhaeAcademicSource implements AcademicSource {
       value.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   static DateTime _date(int year, int month, int day) {
-    final date = DateTime(year, month, day);
-    if (year < 1900 ||
-        year > 9999 ||
-        date.year != year ||
-        date.month != month ||
-        date.day != day) {
+    if (year < 1900 || year > 9999) {
       throw const FormatException('Invalid Namhae calendar date');
     }
-    return date;
+    return academicDate(year, month, day);
   }
 
   static DateTime _endpoint(String value, int rowYear) {
@@ -179,10 +174,7 @@ class NamhaeAcademicSource implements AcademicSource {
           end: DateTime(last.year, last.month, last.day + 1),
           url: url,
         );
-        if (result.containsKey(id)) {
-          throw const FormatException('Duplicate Namhae calendar row');
-        }
-        result[id] = event;
+        if (!isRepeatedRow(result[id], event)) result[id] = event;
       }
       remaining--;
     }

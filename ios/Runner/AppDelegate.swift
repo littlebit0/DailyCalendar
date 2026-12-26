@@ -396,7 +396,7 @@ private final class DailyCalendarImport {
       var value: [String: Any] = [
         "sourceId": sourceId,
         "calendarId": event.calendar.calendarIdentifier,
-        "title": event.title ?? "제목 없음",
+        "title": event.title ?? "",
         "startMilliseconds": Int64(event.startDate.timeIntervalSince1970 * 1000),
         "endMilliseconds": Int64(event.endDate.timeIntervalSince1970 * 1000),
         "allDay": event.isAllDay,
@@ -633,7 +633,7 @@ private final class DailyGoogleOAuthSession: NSObject, ASWebAuthenticationPresen
 
   private func authorize(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard flutterResult == nil else {
-      result(FlutterError(code: "busy", message: "Google 로그인이 이미 진행 중이에요.", details: nil))
+      result(FlutterError(code: "busy", message: nil, details: nil))
       return
     }
     guard let arguments = call.arguments as? [String: Any],
@@ -690,14 +690,11 @@ private final class DailyGoogleOAuthSession: NSObject, ASWebAuthenticationPresen
       }
       if let authError = error as? ASWebAuthenticationSessionError,
          authError.code == .canceledLogin {
-        pendingResult?(FlutterError(code: "canceled", message: "Google Drive 연결이 취소되었습니다.", details: nil))
+        pendingResult?(FlutterError(code: "canceled", message: nil, details: nil))
         return
       }
-      pendingResult?(FlutterError(
-        code: "failed",
-        message: error?.localizedDescription ?? "Google 로그인 창을 마치지 못했어요.",
-        details: nil
-      ))
+      // Dart words the notice from the code, in the app language.
+      pendingResult?(FlutterError(code: "failed", message: nil, details: nil))
     }
     authSession.presentationContextProvider = self
     authSession.prefersEphemeralWebBrowserSession = false
@@ -714,7 +711,7 @@ private final class DailyGoogleOAuthSession: NSObject, ASWebAuthenticationPresen
       self.fallbackPresentationWindow?.isHidden = true
       self.fallbackPresentationWindow = nil
       pendingResult?(
-        FlutterError(code: "failed", message: "Google 로그인 창을 열지 못했어요.", details: nil)
+        FlutterError(code: "presentation_failed", message: nil, details: nil)
       )
     }
   }
@@ -1187,14 +1184,18 @@ private final class DailyMapLauncher {
         result(FlutterMethodNotImplemented)
         return
       }
+      let labels = arguments["labels"] as? [String: String] ?? [:]
       DispatchQueue.main.async {
-        open(location: location, result: result)
+        open(location: location, labels: labels, result: result)
       }
     }
   }
 
-  private static func open(location: String, result: @escaping FlutterResult) {
-    let candidates = installedCandidates(for: location)
+  /// [labels] is the wording in the app language, sent by Dart.
+  private static func open(
+    location: String, labels: [String: String], result: @escaping FlutterResult
+  ) {
+    let candidates = installedCandidates(for: location, labels: labels)
     if candidates.count == 1, let candidate = candidates.first {
       open(candidate.url, fallbackLocation: location, result: result)
       return
@@ -1206,13 +1207,13 @@ private final class DailyMapLauncher {
       return
     }
 
-    let alert = UIAlertController(title: "지도에서 열기", message: location, preferredStyle: .actionSheet)
+    let alert = UIAlertController(title: labels["title"], message: location, preferredStyle: .actionSheet)
     for candidate in candidates {
       alert.addAction(UIAlertAction(title: candidate.title, style: .default) { _ in
         open(candidate.url, fallbackLocation: location, result: result)
       })
     }
-    alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in result("handled") })
+    alert.addAction(UIAlertAction(title: labels["cancel"] ?? "OK", style: .cancel) { _ in result("handled") })
     if let popover = alert.popoverPresentationController {
       popover.sourceView = presenter.view
       popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
@@ -1233,11 +1234,13 @@ private final class DailyMapLauncher {
     }
   }
 
-  private static func installedCandidates(for location: String) -> [(title: String, url: URL)] {
+  private static func installedCandidates(
+    for location: String, labels: [String: String]
+  ) -> [(title: String, url: URL)] {
     [
-      ("카카오맵", url("kakaomap", host: "search", queryName: "q", location: location)),
-      ("네이버지도", naverURL(for: location)),
-      ("Apple 지도", url("maps", host: "", queryName: "q", location: location)),
+      (labels["kakao"] ?? "KakaoMap", url("kakaomap", host: "search", queryName: "q", location: location)),
+      (labels["naver"] ?? "NAVER Map", naverURL(for: location)),
+      (labels["apple"] ?? "Apple Maps", url("maps", host: "", queryName: "q", location: location)),
     ].compactMap { title, url in
       guard let url = url, UIApplication.shared.canOpenURL(url) else { return nil }
       return (title, url)

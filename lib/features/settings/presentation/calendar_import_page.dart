@@ -11,6 +11,7 @@ import '../../../core/calendar_import/calendar_import_service.dart';
 import '../../../core/calendar_import/google_calendar_source.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/support/unexpected_failure.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
 
@@ -165,8 +166,8 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
     try {
       final values = await _importService.listNativeCalendars();
       _replaceProvider(_nativeProvider, values);
-    } on Object catch (error) {
-      _showError(error);
+    } on Object catch (error, stack) {
+      _showError(error, stack);
     } finally {
       if (mounted) {
         setState(() => _nativeBusy = false);
@@ -182,8 +183,8 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
     try {
       final values = await _importService.listGoogleCalendars();
       _replaceProvider(CalendarImportProvider.google, values);
-    } on Object catch (error) {
-      _showError(error);
+    } on Object catch (error, stack) {
+      _showError(error, stack);
     } finally {
       if (mounted) {
         setState(() => _googleBusy = false);
@@ -275,13 +276,10 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
     } on CalendarImportCancelled {
       _recordImportUsage(analytics, AnalyticsOutcome.canceled);
       if (mounted) showUpdateRequiredNotice(context, ref);
-    } on CalendarImportException catch (error) {
-      if (!importFinished) _recordImportUsage(analytics, AnalyticsOutcome.failed);
-      _showError(error);
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       // An error after the import itself finished is not an import failure.
       if (!importFinished) _recordImportUsage(analytics, AnalyticsOutcome.failed);
-      _showError(error);
+      _showError(error, stack);
     } finally {
       if (mounted) {
         setState(() => _importBusy = false);
@@ -306,29 +304,32 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
     );
   }
 
-  void _showError(Object error) {
+  void _showError(Object error, StackTrace stack) {
     if (!mounted) {
       return;
     }
-    final message = switch (error) {
-      CalendarImportException(:final message) => context.tr(message),
-      PlatformException(:final code, :final message) => switch (code) {
-        'bad_arguments' => context.tr('가져올 캘린더를 선택해 주세요.'),
-        'calendar_permission_denied' => context.tr(
-          '설정에서 Daily의 캘린더 전체 접근을 허용해 주세요.',
-        ),
-        _ =>
-          message == null
-              ? context.tr('캘린더 권한이나 연결 상태를 확인해 주세요.')
-              : context.tr(message),
+    final known = switch (error) {
+      CalendarImportException(:final message) => message,
+      PlatformException(:final code) => switch (code) {
+        'bad_arguments' => '가져올 캘린더를 선택해 주세요.',
+        'calendar_permission_denied' => '설정에서 Daily의 캘린더 전체 접근을 허용해 주세요.',
+        'calendar_permission_busy' => '캘린더 권한 요청이 진행 중이에요.',
+        'calendar_permission_failed' => '캘린더 권한이나 연결 상태를 확인해 주세요.',
+        'calendar_import_busy' => '캘린더 가져오기를 시작하지 못했어요.',
+        'calendar_import_cancelled' => '캘린더 가져오기가 취소됐어요.',
+        _ => null,
       },
-      _ =>
-        error
-            .toString()
-            .replaceFirst('PlatformException(', '')
-            .split(',')
-            .first,
+      _ => null,
     };
+    final message = known != null
+        ? context.tr(known)
+        : unexpectedFailureNotice(
+            context,
+            ref,
+            error,
+            stack,
+            feature: 'calendar_import',
+          );
     setState(() => _message = message);
   }
 }
