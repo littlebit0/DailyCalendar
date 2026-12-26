@@ -79,7 +79,7 @@ class EventSchedule {
       '${date.day.toString().padLeft(2, '0')}';
 }
 
-/// [EventSchedule] of a Drive version, and when that version was made.
+/// [EventSchedule] of one version of an event, and when that version was made.
 typedef SeriesBase = ({EventSchedule schedule, DateTime changedAt});
 
 /// One occurrence that one device moved with '이후 일정', which [ended] the series
@@ -90,8 +90,8 @@ typedef ContestedSplit = ({
   String seriesId,
   String detachedId,
   DateTime? createdAt,
-  EventSchedule ended,
-  EventSchedule open,
+  SeriesBase ended,
+  SeriesBase open,
 });
 
 /// Device-local store of the last version of each repeating event that this
@@ -112,10 +112,7 @@ abstract interface class SeriesBaseStore {
   /// app update.
   Future<void> addMissingSeriesBases(String account);
 
-  Future<List<ContestedSplit>> contestedSplits(
-    Iterable<String> detachedIds,
-    String account,
-  );
+  Future<List<ContestedSplit>> contestedSplits(String account);
 
   Future<void> saveContestedSplit(ContestedSplit split, String account);
 
