@@ -4,8 +4,11 @@ import { BRIEFING_PLAN } from './briefing.js';
 import { changeEvent, createEvent, loadCategories, loadEntries } from './drive.js';
 import { EditError, usableCategories } from './edit.js';
 import { isDate, occurrencesInRange, type DailyEvent } from './events.js';
+import { isTimeZone } from './timezone.js';
 
 const ymd = z.string().refine(isDate, { error: '실제로 있는 날짜를 YYYY-MM-DD로 줘야 합니다.' });
+const TIME_ZONE_HELP = 'timeZone에 사용자가 있는 곳의 시간대 이름을 넣는다. 예: Asia/Seoul, America/New_York';
+const timeZone = z.string({ error: TIME_ZONE_HELP }).refine(isTimeZone, { error: TIME_ZONE_HELP }).describe('사용자가 있는 곳의 시간대 이름(IANA). 예: Asia/Seoul');
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
@@ -57,17 +60,17 @@ export function registerTools(server: McpServer, getToken: () => Promise<string>
     'list_events',
     {
       description:
-        'Daily 일정 조회. from 이상 to 미만(YYYY-MM-DD, 사용자 현지 날짜) 구간에 걸치는 일정과 반복 발생분. 종일 일정은 날짜(end는 다음 날, 배타적), 시각 일정은 UTC.',
-      inputSchema: { from: ymd, to: ymd, tzOffsetMinutes: z.number().int().min(-720).max(840).optional() },
+        'Daily 일정 조회. from 이상 to 미만(YYYY-MM-DD, timeZone의 날짜) 구간에 걸치는 일정과 반복 발생분. 종일 일정은 날짜(end는 다음 날, 배타적), 시각 일정은 UTC.',
+      inputSchema: { from: ymd, to: ymd, timeZone },
       annotations: { readOnlyHint: true },
     },
-    async ({ from, to, tzOffsetMinutes }) => {
+    async ({ from, to, timeZone }) => {
       const { entries, skipped } = await loadEntries(await getToken());
       const items = entries
-        .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, tzOffsetMinutes ?? 0) : []))
+        .flatMap((en) => (en.event ? occurrencesInRange(en.event, from, to, timeZone) : []))
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((o) => ({ ...describe(o.event), start: o.start, end: o.end }));
-      return text({ count: items.length, skippedUnreadableFiles: skipped, events: items });
+      return text({ timeZone, count: items.length, skippedUnreadableFiles: skipped, events: items });
     },
   );
 
