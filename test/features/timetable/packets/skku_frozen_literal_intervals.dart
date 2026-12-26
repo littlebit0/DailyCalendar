@@ -20,6 +20,12 @@ dynamic read(String n) {
   return data;
 }
 
+final reviewedIds = {
+  for (final r
+      in read('independent-literal-date-validation.json')['byCourse'] as List)
+    r['sourceId'],
+};
+
 void main() {
   final bases = {
     for (final campus in ['humanities', 'naturalScience', 'icampus'])
@@ -99,11 +105,7 @@ void main() {
     for (final dataset in bases.values) {
       for (final b in dataset['courses']) {
         final c = all.singleWhere((c) => c['sourceId'] == b['sourceId']);
-        if ((read('independent-literal-date-validation.json')['byCourse']
-                as List)
-            .map((r) => r['sourceId'])
-            .toList()
-            .contains(b['sourceId'])) {
+        if (reviewedIds.contains(b['sourceId'])) {
           expect(b['schedules'], isEmpty);
           for (final k in (b as Map).keys) {
             if (![
@@ -154,9 +156,7 @@ void main() {
           expect(saved.defaultMode, mode);
           expect(saved.isValid, true);
 
-          if ((read('independent-literal-date-validation.json')['byCourse']
-                  as List)
-              .any((r) => r['sourceId'] == c.sourceId)) {
+          if (reviewedIds.contains(c.sourceId)) {
             expect(saved.note, contains('원문'));
           }
           expect(saved.meetings, hasLength(plans.length));
