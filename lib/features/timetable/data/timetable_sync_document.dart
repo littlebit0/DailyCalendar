@@ -92,7 +92,9 @@ bool _isDatasetCourse(TimetableSyncValue record) =>
 /// Moves the exams that replace a class day of [weekly] to the block of
 /// [merged] taught on that date, when [merged] took published dates and so
 /// other block IDs. The moved record and the removal of the old one are just
-/// later than the exam, so both win on every device.
+/// later than the exam, so both win on every device. A device that still has
+/// the weekly days removes the exam under its old key; that removal is later
+/// than the moved record, which tells it from the one written by the move.
 void _moveReplacedDays(
   Map<String, TimetableSyncValue> exams,
   String courseKey, {
@@ -110,7 +112,8 @@ void _moveReplacedDays(
   for (final entry in exams.entries.toList()) {
     final (course, exam) = _readExamKey(entry.key);
     final changedAt = entry.value.changedAt;
-    if (course != courseKey || entry.value.value == null || changedAt == null) {
+    // An exam that replaces no class day has no block to move with.
+    if (course != courseKey || changedAt == null || exam.startsWith('/')) {
       continue;
     }
     final slash = exam.lastIndexOf('/');
@@ -123,16 +126,23 @@ void _moveReplacedDays(
         .where((meeting) => _slot(meeting) == _slot(old))
         .firstOrNull;
     if (block == null) continue;
+    final key = timetableExamSyncKey(
+      courseKey,
+      '${block.id}/${exam.substring(slash + 1)}',
+    );
+    final moved = exams[key];
+    if (entry.value.value == null) {
+      if (moved?.changedAt == null || changedAt.isAfter(moved!.changedAt!)) {
+        exams[key] = _winner(moved, entry.value)!;
+      }
+      continue;
+    }
     TimetableSyncValue later(Object? value) => TimetableSyncValue(
       value,
       changedAt.add(const Duration(microseconds: 1)),
       entry.value.deviceId,
     );
-    final key = timetableExamSyncKey(
-      courseKey,
-      '${block.id}/${exam.substring(slash + 1)}',
-    );
-    exams[key] = _winner(exams[key], later(entry.value.value))!;
+    exams[key] = _winner(moved, later(entry.value.value))!;
     exams[entry.key] = later(null);
   }
 }

@@ -158,6 +158,69 @@ void main() {
     },
   );
 
+  group('exams kept by a device with the weekly schedule', () {
+    const exam = ClassExam(
+      date: '2026-09-09',
+      startMinute: 600,
+      endMinute: 660,
+    );
+    final weekly = _course([_tuesday('meeting-0')]);
+    String key(String examKey) =>
+        timetableExamSyncKey(timetableCourseSyncKey(weekly), examKey);
+    TimetableSyncDocument phone(Map<String, (ClassExam?, int)> exams) =>
+        TimetableSyncDocument.records(
+          courses: _document(weekly, 1, 'phone').courses,
+          courseExams: {
+            for (final MapEntry(key: id, value: (value, day)) in exams.entries)
+              key(id): TimetableSyncValue(
+                value?.toJson(),
+                DateTime.utc(2026, 9, day),
+                'phone',
+              ),
+          },
+        );
+    final pc = _document(_course(_dates, period: _period), 2, 'pc');
+    Map<String, ClassExam> examsOf(TimetableSyncDocument document) =>
+        document.materializeClasses().single.exams;
+
+    test('an exam that replaces no class day stays as it is', () {
+      final standalone = phone({'/3f2b': (exam, 3)});
+      final merged = pc.merge(standalone);
+      expect(merged.sameAs(standalone.merge(pc)), isTrue);
+      expect(examsOf(merged).keys, ['/3f2b']);
+    });
+
+    test('an exam removed there after it was moved stays removed', () {
+      final moved = pc.merge(phone({'meeting-0/2026-09-08': (exam, 3)}));
+      expect(examsOf(moved).keys, ['meeting-1/2026-09-08']);
+      final removed = phone({'meeting-0/2026-09-08': (null, 4)});
+      final merged = moved.merge(removed);
+      expect(merged.sameAs(removed.merge(moved)), isTrue);
+      expect(merged.merge(removed).sameAs(merged), isTrue);
+      expect(examsOf(merged), isEmpty);
+      // Also when the removal reaches the published schedule first.
+      expect(examsOf(pc.merge(removed).merge(moved)), isEmpty);
+    });
+
+    test('an exam changed on the published day after the removal stays', () {
+      final moved = pc.merge(phone({'meeting-0/2026-09-08': (exam, 3)}));
+      final changed = TimetableSyncDocument.records(
+        courses: moved.courses,
+        courseExams: {
+          ...moved.courseExams,
+          key('meeting-1/2026-09-08'): TimetableSyncValue(
+            exam.toJson(),
+            DateTime.utc(2026, 9, 5),
+            'pc',
+          ),
+        },
+      );
+      final removed = phone({'meeting-0/2026-09-08': (null, 4)});
+      expect(examsOf(changed.merge(removed)).keys, ['meeting-1/2026-09-08']);
+      expect(examsOf(removed.merge(changed)).keys, ['meeting-1/2026-09-08']);
+    });
+  });
+
   test('a later weekly course keeps a published period', () {
     final course = _merged(
       _course([_tuesday('meeting-0')], period: _period),

@@ -130,6 +130,7 @@ and [conditional update endpoint](https://developers.google.com/workspace/drive/
   Edited times are never replaced. Classes made by hand keep the rule above.
   Changes of single class days come from the later snapshot alone, and an exam
   that replaced a weekly class day moves to the published block of that date.
+  Removing it on a device that still has the weekly days removes the moved exam.
   Limit: the document keeps one snapshot per course. If a later one with edited
   times is merged before a still later one with the published times, the dates
   dropped in between do not come back.
