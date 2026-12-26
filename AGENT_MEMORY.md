@@ -13,6 +13,11 @@
 - 다른 계정으로 바꿔 연결하면 일정처럼 시간표·잊모기·설정도 새 계정에 올라간다(사용자 결정). 템플릿·학적 정보·LMS 일정은 계정별 그대로.
 - 남은 일: 실제 Drive 계정과 실기기 확인.
 
+## #1345 문서 정리 — 2026-12-25
+
+- 버전, DB 스키마 번호처럼 코드에 있는 값은 문서에 숫자로 옮기지 않고 위치를 적는다. 끝난 기록은 날짜를 붙여 `docs/archive/`로 옮긴다.
+- `test/tool/doc_links_test.dart`가 추적되는 마크다운의 상대 링크를 검사한다(`third_party` 제외). 저장소에 없는 파일은 링크로 걸지 않는다.
+
 ## #1323 Claude 연동의 반복 계산 — 2026-12-25
 
 - 반복 회차 계산은 앱 `recurrence_expander.dart`, Siri, `duet-mcp/src/recurrence.ts` 세 곳에 있다. 앱 규칙을 바꾸면 모두 바꾸고, 예시는 `test/fixtures/recurrence_anchor_cases.json`·`recurrence_detail_cases.json`에 더한다(세 곳의 테스트가 같은 파일을 읽는다).
@@ -108,7 +113,7 @@
 
 - `tool/analytics_receiver.py`: 새로 센 분석 이벤트는 `analytics-events/`, 오류 리포트(늘어난 건수가 있을 때)는 `error-report-events/`에 `YYYY-MM-DD_HHMMSS[_N].json`(UTC)으로 추가 저장한다. 하루 합본·sqlite·정리 로직은 그대로. 건별 파일은 파일 이름 날짜(UTC) 기준 90일(`DAILY_ANALYTICS_EVENT_RETENTION_DAYS`) 뒤 자동 삭제.
 - 앱·요청 형식은 바뀌지 않았다. 앱 전송 제한(25건 묶음, 6시간 fingerprint, 하루 10건, nonFatal 3회, 최근 중복 제거)은 미변경, 후속 결정.
-- 배포: 서버(수신기) 먼저. 운영 서버에는 배포하지 않았다. 미결: 시간대 표기(UTC 권장안), 합본 유지/대체, 건당 파일 보관 기간, 시각 정밀도 정책.
+- 배포: 서버(수신기) 먼저. 운영 서버의 배포 여부는 확인하지 않았다(2026-12-25). 미결: 시간대 표기(UTC 권장안), 합본 유지/대체, 시각 정밀도 정책.
 
 ## #968 Android 보안 저장소 키 유실과 PIN 재설정 — 2026-11-19
 
@@ -334,8 +339,9 @@
   the app shows a report ID. Legacy `bug-report-contacts/`/`bug-report-requests/`
   are only expired (365 days). `DAILY_GITHUB_TOKEN` is no longer used anywhere;
   the host's `~/.config/daily/bug-report.env` can be removed and the token revoked.
-  NOT deployed to the Ubuntu host yet; copy the file and restart
-  `daily-analytics.service` (docs/ANALYTICS_DEPLOYMENT.md).
+  Whether the Ubuntu host already runs this version was not checked (as of
+  2026-12-25); the user can compare it with `tool/analytics_receiver.py` and
+  redeploy as in docs/ANALYTICS_DEPLOYMENT.md.
 - Shared Dart code: Mac/iPhone/Windows/Android behavior identical; no device
   verification done.
 
@@ -454,9 +460,7 @@
   academic / LMS screens show the update notice, event editing is refused and
   viewing still works; (4) a widget completion tapped meanwhile stays pending and
   applies after the update.
-- Release: not released. It must ship with the #692 release-note text (old clients
-  stop timetable and event / settings restore) and all-platform artifacts (#676).
-  PR #699 stays open for the user to merge.
+- PR #699 was merged on 2026-11-01, so releases after that date contain it.
 
 ## #679 Academic correction linking — 2026-10-25
 
@@ -467,6 +471,7 @@
   bracketed notes). Adapter source-ID formats, storage and Drive sync are
   unchanged. Decided 2026-10-25 instead of changing 1st-tier adapter IDs.
 - Dart-only; no native counterpart. Mac/iPhone: not device-verified.
+
 
 ## #1457 방학·개강 전에도 수업이 있는 주 열기 — 2026-12-25
 
@@ -501,7 +506,7 @@
 
 ## Priority 11 through #97 — implementation and local verification, 2026-10-16
 
-- Latest user decision: finish #97, fix encountered failures, verify, then commit/push; NO test-app update/install/launch and NO CI result review. Earlier request to file problems as new issues was revoked: no new issues created. Normal push CI remains enabled. University expansion remains STOPPED.
+- Latest user decision: finish #97, fix encountered failures, verify, then commit/push; NO test-app update/install/launch and NO CI result review. Earlier request to file problems as new issues was revoked: no new issues created. Normal push CI remains enabled.
 - Implemented: #116/#164/#125/#166/#167/#168/#102/#145/#93/#94/#155/#118/#104/#96/#97. #117 explicitly deferred for scheduling-policy discussion. Next priority is #101; do not continue it without a new request.
 - #97: original-start/index recurrence calculation shared by Dart and Swift; nullable recurrenceAnchorDay with schema10 preserves month-end anchor on future-series splitting. Explicit date changes reset it. Additive schema8/9 migration does not reimport cloud data or mark all rows pending; malformed old schemas still rebuild constraints. Database and Drive preserve the field; old missing values preserve original start semantics. Existing exclusions/detached records are not mass rewritten.
 - Local validation: initial whole Flutter run2122 passed/37 failed; corrected those failures and reran affected files only. Results: migration/events134 passed with2 chat tests still failing, corrected chat2 passed; follow-up/Drive/fixtures/accessibility130 passed with same2 chat failures, subsequently cleared; timetable UI22 passed; provider/widget retry217 passed; recurrence/updater final25 passed. Counts overlap and are NOT a distinct-test total. All observed initial failures were covered by passing targeted reruns. Full analyzer clean, final edited-test analyzer recorded separately.
@@ -544,7 +549,7 @@
 - Notification reset writes minimal cleanup journal before data deletion, retries individual failures after restart, preserves custom reminder offsets, serializes OS mutations through timeout, blocks new schedules until old cleanup completes and removes delivered notifications only on reset. Journal save failure aborts destructive reset.
 - Validation: combined131 app tests; consent-boundary10 (7 overlap +3 new); logout1/reset+privacy3 widgets; upstream Dart93; Android native161/no skips plus Flutter compilation; Swift policy8; final unsigned iOS simulator build passed. Initial Android getter replacement and iOS manual-pod cwd mistakes corrected. No tests skipped; upstream tests retained after automatic approval rejected their removal.
 - Static checks corrected and affected reruns clean. Mac baseline minimum10.15 rejected by current SDK; host-only14 arm64 unsigned build passed, not evidence of10.15 compatibility. Project targets unchanged. No Windows native/physical-device storage fault/live notification/remote-CI acceptance.
-- Detail: docs/reviews/ISSUES_207_208_201_205_140_142_2026-10-16.md; work/issues-207-208-201-205-140-142-20261016/. University expansion remains STOPPED.
+- Detail: docs/reviews/ISSUES_207_208_201_205_140_142_2026-10-16.md; work/issues-207-208-201-205-140-142-20261016/.
 
 ## #1484 충남대·경북대 빠진 주별 수업 — 2026-12-25
 
@@ -553,7 +558,7 @@
 
 ## Issues 113 / 131 / 132 / 172 — 2026-10-16
 
-- User requested implementation + verification ONLY. No install/update/launch, commit/push or issue closure. University expansion remains STOPPED; preserve prior dirty work.
+- User requested implementation + verification ONLY. No install/update/launch, commit/push or issue closure. Preserve prior dirty work.
 - #113 generation-bound desktop OAuth login/refresh/restore/cancel/logout, same-session refresh coalescing, serialized atomic secure session envelope with readback/rollback and logout tombstone; legacy keys remain readable. Android SDK behavior retained.
 - #131/#132 replace file-swap publication with original-file SQLite transaction; acquire writer reservation after network, reread local versions under lock, keep lock through snapshot/validation/publication. Legacy interrupted files recover only when valid/unambiguous; orphan/corrupt/conflicting candidates fail closed without empty DB creation. Existing writers keep same inode and receive busy or committed changes.
 - #172 atomic lock configuration + checked persistence/reload, error UI, PIN retention on failure, no optimistic Windows lock state; iOS native wallpaper reader follows new key with legacy fallback. Existing resolved preferences platform interface declared dev-only for failure injection.
@@ -575,25 +580,25 @@
 - 사용자 요청으로 #200/#217/#218/#202/#236 completed 처리. 뒤 두 건은 미커밋·미배포. 원격 상태 확인.
 - 전체 오픈142건 순위·제목·이유: [순위표](docs/reviews/OPEN_ISSUE_PRIORITIES_2026-10-16.md). 구조화 자료: work/issue-priorities-20261016/priorities.json. 다음 후보 #113/#131/#132/#172.
 - #95/#99/#134/#191은 성능 실측이 남아 오픈 유지. #158 수용 확인도 남음. 이슈 본문·기록 기반 순위로 착수 때 현행 코드 재대조.
-- 대학 관련 작업 중단 유지. 이번 요청은 이슈·문서·메모리 정리이며 제품 수정·설치·실행·커밋·푸시 없음.
+- 이번 요청은 이슈·문서·메모리 정리이며 제품 수정·설치·실행·커밋·푸시 없음.
 
 ## Issues 134 / 99 / 191 — 2026-10-16
 
-- User requested changes and verification only: NO app update/install/launch, commit/push. University expansion remains STOPPED; no university data edits.
+- User requested changes and verification only: NO app update/install/launch, commit/push. No university data edits.
 - #134 caches selected catalog/filter/search inputs, conflict results and query ranks with relevant invalidation; #99 uses one background Android CalendarContract worker, cancellable queries and main-thread exactly-once completion; #191 moves selected JSON decoding/model construction to compute workers. Original classification, course results, import fields and validation retained.
 - 78 distinct related Dart/widget tests passed after fixing a new-test enum typo; Android Kotlin build and Robolectric worker3 passed/0skip. Initial Android SDK-env build failure corrected using existing local SDK/JDK. Broad static analysis found only the corrected test typo; affected analysis and whitespace checks clean. No repeated whole suite after the narrow correction.
 - No remaining failure in this verification scope. Real-device provider/frame-time acceptance, Mac/iOS builds and full remote CI unperformed; no measured speedup claim. Details: docs/reviews/ISSUES_134_99_191_2026-10-16.md; logs work/issues-134-99-191-20261016/. Preserve unrelated dirty work and previous uncommitted #202/#236/#95.
 
 ## Issues 202 / 236 / 95 — 2026-10-16
 
-- User approved all three fixes and Mac test update, explicitly NO commit/push. #202 bounded transient Windows writes, #236 correct per-instance Windows WebView environment channel, #95 transaction-local target-ID queries in chunks500. Windows packages pinned to local third_party copies, licenses retained; no cache patch. Broader failed-disposal cleanup was removed to preserve ownership/retry. University expansion remains STOPPED.
+- User approved all three fixes and Mac test update, explicitly NO commit/push. #202 bounded transient Windows writes, #236 correct per-instance Windows WebView environment channel, #95 transaction-local target-ID queries in chunks500. Windows packages pinned to local third_party copies, licenses retained; no cache patch. Broader failed-disposal cleanup was removed to preserve ownership/retry.
 - Combined401 regression tests passed; narrow rechecks76 and1 overlap prior cases. Product/test/tool/vendor analysis clean. Real Drift single-target merge reads1of1201rows; duplicate order, chunking, empty input and rollback covered. Native Windows DPAPI/filesystem/WebView2 acceptance unperformed; no full remote CI because no push. Mac optimized profile build succeeded after deployment-only Pods manifest repair; Apple locks unchanged. Canonical Mac test app updated in place; identity/signature/secure entitlements/AOT and academic assets verified. Receipt: work/issues-202-236-95-20261016/install-receipt.json. No launch/new login/account/data reset.
 - #260 closed completed at user's explicit request; original unchecked acceptance requirements retained and measured simulator result/limits appended. Do not claim physical-device, native-notification or two-device conflict tests passed.
 - Details: docs/reviews/ISSUES_202_236_95_2026-10-16.md. Preserve pre-existing unrelated dirty analytics/settings/instruction/source-fixture work. No commit/push performed.
 
 ## Issues 200 / 218 / 217 — 2026-10-16 (commit/push authorized)
 
-- User approved all three fixes, combined checks and canonical Mac test update; implementation commit1fbe4343 and CMake-test compatibility correctionb93942f9 pushed; full normal-push CI complete. University expansion remains STOPPED; unrelated analytics/test-label/path/policy changes preserved.
+- User approved all three fixes, combined checks and canonical Mac test update; implementation commit1fbe4343 and CMake-test compatibility correctionb93942f9 pushed; full normal-push CI complete. Unrelated analytics/test-label/path/policy changes preserved.
 - #200 settings-independent startup error/retry gate; original failed settings retained, no reset/default fallback or lock bypass. No confirmed local settings backup; automatic file reconstruction is not implemented.
 - #218 vendored local_auth_windows2.0.1 with native catches around both availability awaits, fail-closed authentication and exactly-one reply; native sync/async failure+retry tests wired into normal Windows CI. #217 macOS sticky auth disabled only on macOS so system cancellation completes; other platforms/companion channel retained.
 - 52 distinct affected Dart/widget tests passed; lib/test/tool/vendor runtime static analysis clean; YAML and whitespace checks clean. Mac optimized profile build succeeded after pod install --deployment restored missing Manifest.lock; Apple locks unchanged.
@@ -623,7 +628,7 @@
 - Google welcome authentication saves the same account and starts listening, then hands off backup-before-restore to the calendar startup flow using an in-memory owner-scoped provider. Calendar opens without awaiting remote data, no duplicate initial restore. Existing academic-profile offer deferred until successful restore and same-account check. Apple-linked Google restore uses same handoff; Apple-only/local paths retained. Failure/retry stays on calendar, pending edits preserved by existing sync order.
 - LMS errors use fixed nonsecret categories in manual parent/popup and saved automatic flows: network/timeout/certificate/server failure, additional verification, explicit credential rejection/account lock/password expiry, unsupported form/path, wrong principal, WebView/script/host/busy and secure storage. Unknown errors say cause unknown; never show raw native/server exception text or credentials. School DOM inspection uses the existing automatic script's non-submitting inspect stage. User ID/password remain device-local; no new login or bad-password experiment.
 - Combined requested-scope tests332passed/2failed; failures were new slow-restore test's missing region fixture and narrow UI test click before settled layout. Corrected onboarding2pass/layout1pass; corrected analysis clean. Added native iOS/Android certificate/timeout classification unit2pass; narrow analyzer clean. Actual JS22checks pass including no-submit inspect and safe school-error classification. Existing completion/cache/account-switch/restore protections retained. Not full remoteCI or live fresh-sign-in acceptance.
-- Signed iOS final build succeeded; same-identity simulator app updated and relaunched (PID79334), accounts/data retained. Mac optimized profile build succeeded after regenerating plugin metadata and CocoaPods paths for relocated SDK/cache; dependency lock versions unchanged. Canonical Mac ~/Applications/Daily Test.app updated in place; strict signature, same identity/secure entitlements/AOT framework and unchanged academic assets verified. Compressed backup retained, generated duplicate removed, Mac not launched. Receipt: work/login-background-errors-20261015/install-receipt.json. No reset/uninstall/fresh login/account change or deliberately wrong school credentials. University work remains STOPPED; unrelated diff preserved. No commit/push/release. Evidence work/login-background-errors-20261015/.
+- Signed iOS final build succeeded; same-identity simulator app updated and relaunched (PID79334), accounts/data retained. Mac optimized profile build succeeded after regenerating plugin metadata and CocoaPods paths for relocated SDK/cache; dependency lock versions unchanged. Canonical Mac ~/Applications/Daily Test.app updated in place; strict signature, same identity/secure entitlements/AOT framework and unchanged academic assets verified. Compressed backup retained, generated duplicate removed, Mac not launched. Receipt: work/login-background-errors-20261015/install-receipt.json. No reset/uninstall/fresh login/account change or deliberately wrong school credentials. Unrelated diff preserved. No commit/push/release. Evidence work/login-background-errors-20261015/.
 
 ## #1485 경희대 빠진 수업 주 — 2026-12-25
 
@@ -639,7 +644,7 @@
 - Checks: automatic recovery controller+sync72pass; combined LMS164pass with one new test-file compile failure corrected; new5report-client cases pass including cookie rotation expiry, final affected analyzer clean. Earlier JS16checks/native cookie2tests/Apple46pass retained. No remote/full-project CI claim. Signed simulator updated/relaunched. Canonical Mac optimized profile build succeeded; final in-place install result recorded in mobile-report-mac-install-receipt.json if present; Mac never launched. Academic assets, identity and secure entitlements preserved. No Android/physical-iOS update.
 -260 live trial-account measurement completed2026-10-15 on iPhone18Pro/iOS27 simulator. Same real Drive data, fresh in-memory SQLite/preferences,250/1/1/250ms,142GETs and131events per run; maximum concurrency1 and exact restored DB content equal in all4.250ms150.947/142.000s(avg146.473),1ms110.094/114.038s(avg112.066):34.407s/23.49% shorter. Network averages110.783s vs111.855s; most remaining time is real network transfer, not SQLite merge(~28–40ms). Notifications are stubs, so not total production startup/native-notification timing; no large-dataset or two-device conflict acceptance. See work/issues-158-260-20261014/drive-live-benchmark.json.
 - Probe used existing confirmed trial Google connection without account chooser; all cloud writes/deletes and redirects blocked. Safety2tests and analysis passed, signed probe built/launched. Original app DB and Flutter preferences hashes unchanged; normal verified simulator app restored in place and relaunched, kernel matches original normal build. No duplicate installation, no account/data deletion, no Mac launch. Evidence probe-data-preservation.json and probe-restoration-receipt.json. Actual two-device edit/delete conflict test remains unperformed; do not mark260 fully accepted or cloud mutation authorized by read-only benchmark.
-- No commit/push/issue close/release/Play artifact update. University work remains STOPPED; unrelated dirty diff preserved. Current evidence/remaining work: work/issues-158-260-20261014/STOPPED_HANDOFF.md (historical filename, current resumed content).
+- No commit/push/issue close/release/Play artifact update. Unrelated dirty diff preserved. Current evidence/remaining work: work/issues-158-260-20261014/STOPPED_HANDOFF.md (historical filename, current resumed content).
 
 ## #1331 개인정보 처리방침을 실제 동작에 맞춤 — 2026-12-25
 
@@ -654,7 +659,7 @@
 
 - User chose CI-passing e20494b8, excluding unrelated dirty changes. Signed Release AAB at dist/google-play/4.0.0/Daily-4.0.0-code-400.aab; isolated source changes only versionCode360→400, lock unchanged, workflow endpoints preserved. Bundle validation/993payload signatures/API36/min24/nondebug/10ELF64 libraries16KB alignment and bundle alignment pass. No real device/runtime16KB claim.
 - Live Console: uploaded codes350/331/301, local upload key matches current Console SHA256424c0bb7...947029. User-provided certificates.zip deployment certificate Play SHA1=2F:31:F0:38:6F:37:D6:93:4E:10:C2:A3:8D:73:8D:49:98:E1:62:5A; OAuth registration status unverified. Production access blocked:9opted-in vs12/14consecutive days. FGS declaration incomplete; existing data safety covers name/email/calendar but not new analytics/performance categories. Policy publicURL works but baseline3.5.0/LMS disclosure need update. See dist/google-play/4.0.0/submission-checklist.md for concrete draft/remaining acceptance.
-- No upload/declaration saving/submission/publication/OAuth changes/installation/launch/commit/push. University work remains STOPPED. Browser initial tab download wait stalled; fresh same-browser tab restored read access. SDK/JDK existing, no global settings or license acceptance changes.
+- No upload/declaration saving/submission/publication/OAuth changes/installation/launch/commit/push. Browser initial tab download wait stalled; fresh same-browser tab restored read access. SDK/JDK existing, no global settings or license acceptance changes.
 
 ## #1467 빠진 테스트 연결과 누락 검사 확대 — 2026-12-25
 
@@ -677,7 +682,7 @@
 - Verification: migration/Drift46pass; stricter historical-constraint28pass overlaps46; PIN widgets11pass plus existing background-lock1pass; existing settings core checks passed. Initial new historical category assertion confused SQL preservation with category resolution without configured custom categories; corrected raw-value assertion and all historical cases pass. Whole analysis found four new test-style lints only; fixed and affected analysis clean. Explicit reconstructed CREATE TABLE fixtures1–8/incomplete9 cover offline/empty/winner, normal Drift upgrades, repository read/save, defaults/constraints/deletions, repair-failure original preservation. Not actual past-release exports or real Keychain/Keystore fault injection; no production DB migration/account actions.
 - Mac optimized profile/AOT build and canonical ~/Applications/Daily Test.app in-place update succeeded; same4.0.0/com.littlebit0.daily.test/signature/team/secure entitlements and all academic/timetable/logo hashes preserved. Compressed backup, generated duplicate removed; no launch/restart. Other-platform live device acceptance unperformed. Fix commit0a7cf882 pushed through mergee20494b830642cdf3ced29b96af11aaf028d95eb; normal push CI38409055543 COMPLETED/SUCCESS, all four jobs passed. Linux2028pass/0fail/32skip; Mac40pass/0fail/0skip, all32 skipped Linux names matched to actual successful Mac cases. Android/Windows Debug build+upload passed. No known CI failure for that code. Subsequent remote commits through77f6124d change only audit documents, not app/test/workflow code. Existing nonblocking Action deprecation/runner notices remain. Final evidence work/issues-130-143-20261013/{final-ci-receipt.json,remote-ci-result.json,remote-ci.log,remote-apple/apple-lms-results.json}. Preserve unrelated analytics/settings changes. See docs/ISSUES_130_143_VERIFICATION_2026-10-13.md. Evidence work/issues-130-143-20261013/{REPORT.md,verification-receipt.json,install-receipt.json,migration-final-tests.log,constraint-final-tests.log,pin-final-tests.log,background-lock-test.log,correction-analysis.log,mac-build.log}.
 - Final CI source/event/completed job conclusions rechecked2026-10-14. Nonblocking Node20→Node24/setup-java v4 deprecation and runner notices remain; actual exported legacy DB/native secure-store fault/device acceptance remain unverified. This memory-only recording does not repeat CI/build/install or include unrelated working-tree changes.
-- University expansion remains STOPPED; no source research/processing/support/classification changes. Deferred #92 is not completed by these fixes.
+- No university source research/processing/support/classification changes. Deferred #92 is not completed by these fixes.
 
 ## #1330 분석 집계 정리 — 2026-12-25
 
@@ -703,11 +708,11 @@
 
 ## UI skip removal and Apple CI — 2026-10-13
 
-- User requests preserving existing weekly-shell behavior checks while updating UI expectations and removing its unconditional skip; Apple32 cases must actually execute on Mac CI. University work remains STOPPED.
+- User requests preserving existing weekly-shell behavior checks while updating UI expectations and removing its unconditional skip; Apple32 cases must actually execute on Mac CI.
 - Updated only former weekly test for current integrated six-segment UI, preserving startup/header/selection/animation/quick-view/swipe/AI-space checks; skip removed. Added macos-latest LMS suite40 tests with JSON guard forbidding skips/missing cases/failures and uploaded results. No product/native/assets/install/launch changes.
 - Isolated HEAD checks:updated weekly1pass, existing six-segment1pass, Mac LMS40pass/0skip plus exact CI JSON guard; test analysis clean. Final normal push CI38392901737 on2f74c04173a3cb7cdbf14857ea0d6214f0b2bd9c is COMPLETED/SUCCESS, live rechecked when recording this handoff. All four jobs passed: full Linux analysis/tests, Android Debug build, Apple LMS session tests, Windows Debug build. Linux1986pass/0fail/32skip; reactivated weekly test executed/passed. Mac40pass/0fail/0skip, all32 Linux-skipped names individually matched to successful Mac results. No remaining known CI failures for this source commit. See docs/CI_TEST_COVERAGE_2026-10-13.md and work/ci-skip-reactivation-20261013/{verification-receipt.json,FINAL_RESULT.md,remote-ci-result.json,remote-ci.log,remote-apple/apple-lms-results.json}.
 
-- Remaining scope boundaries: these are mocked LMS policy tests, not live login/native WebView/multi-device acceptance. Unrelated current analytics/settings/instruction changes remain uncommitted and are not covered by this commit's CI claim. Deferred university completeness/affiliation/source work remains issue92 and STOPPED; green fixture CI does not establish complete university support. Memory/documentation-only recording does not authorize app update/launch or university resumption.
+- Remaining scope boundaries: these are mocked LMS policy tests, not live login/native WebView/multi-device acceptance. Unrelated current analytics/settings/instruction changes remain uncommitted and are not covered by this commit's CI claim. Deferred university completeness/affiliation/source work remains issue92; green fixture CI does not establish complete university support. Memory/documentation-only recording does not authorize app update/launch or university resumption.
 
 ## #1360 Android 알람 자동 종료 — 2026-12-25
 
@@ -718,7 +723,7 @@
 
 - Actual errors: announced continued work after ending the turn without an active continuation mechanism; gave an insufficiently grounded 20–40 minute estimate; initial CI fixture repair missed macOS-only output paths and transitive absolute input references, resulting in 11 further remote failures.
 - Prevention: report execution state accurately; never promise post-turn work without a verified mechanism; base estimates on observed runtime and remaining work with uncertainty; inspect input/output portability together. Preserve the agreed whole-scope-then-verify workflow and narrowly recheck corrections. These are confirmed criticisms to act on, not emotional appeasement.
-- CI correction state at feedback time was uncommitted on a087c949. Corrections are now committed/pushed as9b5b9070 and revalidated by targeted Linux run38325589130; see CI section for exact scope. Preserve the distinction from the preceding full run38250817824 (1973pass/11fail/33skip). University support work remains STOPPED.
+- CI correction state at feedback time was uncommitted on a087c949. Corrections are now committed/pushed as9b5b9070 and revalidated by targeted Linux run38325589130; see CI section for exact scope. Preserve the distinction from the preceding full run38250817824 (1973pass/11fail/33skip).
 
 ## #1466 PR에서 iOS·macOS·Linux 빌드 — 2026-12-25
 
@@ -728,14 +733,14 @@
 ## CI skip and overstatement feedback — 2026-10-13
 
 - User explicitly requests recording this confirmed mistake: correction commits9b5b9070/272d7705 used [skip ci]; selected run38325589130 exercised only45 tests and skipped builds; agent nevertheless reported all CI failures resolved. That completion claim is RETRACTED. Prior targeted success is evidence only for that scope.
-- Prevention: compare requested acceptance scope with actual commit/run/event/jobs/test selection and final results before reporting completion. Do not add skip/scope-reduction mechanisms to an all-CI task. The earlier full run38326169222 on272d7705 subsequently completed SUCCESS (1985pass/0fail/33skip); the formerly unconditional UI skip and Apple execution gap were then resolved by the final normal push run recorded above. Historical selected-test success never substitutes for that full acceptance. University work remains STOPPED.
+- Prevention: compare requested acceptance scope with actual commit/run/event/jobs/test selection and final results before reporting completion. Do not add skip/scope-reduction mechanisms to an all-CI task. The earlier full run38326169222 on272d7705 subsequently completed SUCCESS (1985pass/0fail/33skip); the formerly unconditional UI skip and Apple execution gap were then resolved by the final normal push run recorded above. Historical selected-test success never substitutes for that full acceptance.
 
 ## #1569 CI의 Android 의존성 캐시 — 2026-12-25
 
 - Gradle 내려받기(`modules-2`, wrapper)와 Robolectric용 `~/.m2`는 `main`의 Platform Builds에서만 저장하고, PR과 Release Installers는 되살리기만 한다. 캐시 이름·경로를 바꾸면 두 워크플로를 함께 바꾼다.
 - PR 캐시는 `clean-pr-caches.yml`이 PR이 닫힐 때 지운다. 첫 저장은 병합 뒤 `main` 실행에서 생기므로, 되살림과 전체 용량(10GB 아래)은 그 다음 실행에서 확인한다.
 
-## CI portability repair — 2026-10-12; university expansion remains STOPPED
+## CI portability repair — 2026-10-12
 
 - User explicitly authorized fixing all CI failures, then verification and commit/push, without resuming university support. Only tests, source-fixture tooling, analyzer scope and the CI safety step changed. Product code, support flags, release version/installers and every timetable/organization asset remain unchanged; no build/install/launch or new source collection.
 - Existing public research inputs required by tests are now frozen under test/fixtures/source_audits: hash-indexed, deduplicated XZ tar parts, strict archive/source-byte checks and safe-path checks. Shared manifest-addressed OS-temp cache with file locking; no fallback to local work, including recorded absolute source paths. Unknown inputs stay missing. UI captures use OS-temp directories. No tests skipped to conceal missing files. Python3 standard-library fixture preparation;5 archive tamper/traversal checks added to CI.
@@ -744,11 +749,13 @@
 
 ## 4.0.0 release — authorized, PUBLISHED / verified exports and Mac test update 2026-10-12
 
-- User authorized issue92 requirement update, README/version4.0.0, commit/push/GitHub release and signed Mac/iOS Transporter exports. University source expansion remains stopped; no app launch or Apple upload/submission authorized.
+- User authorized issue92 requirement update, README/version4.0.0, commit/push/GitHub release and signed Mac/iOS Transporter exports. No app launch or Apple upload/submission authorized.
 - Issue92 now contains the confirmed single college parent with direct-college and department choices inside it, preserving direct-college-only and major-only filtering. This future UI is not implemented by this release task.
 - Product lib/test analysis clean. Combined Dart1982pass/1skip/29fail;11 outdated strike/UI/provider fixture failures corrected with targeted passing checks;18 deferred raw/snapshot discrepancies remain issue92. Native cookie/password/Siri policy checks pass. No all-suite-green or live account/device acceptance claim.
 - Mac/iOS Release archives/app-store-connect exports and production app/widget4.0.0 identity/team/distribution signatures verified. Files under dist/transporter-upload/4.0.0; no Apple upload/submission. Mac test4.0.0 build/install verified in place; same identity/team/secure entitlements, all academic/timetable/logo hashes and strict signatures preserved, generated duplicate removed. No launch. GitHub v4.0.0 PUBLISHED with six installers and SHA256SUMS; remote names/bytes/digests verified. Source commit9a2791d. User chose LinuxAMD64/APT3.6.0 retained; ARM64 manual4.0.0 offered. Release pipeline38222353676 and automatic APT38224703714 canceled to preserve this choice.
 - Remote Platform Builds38222806188: Android/Windows Debug pass; whole tests1508pass/247fail/33skip.243 file errors reference ignored work source/snapshot/capture paths;4 remaining are DJU/SKKU/KHU expectations. Did not check fixture portability before commit; issue92 now records that follow-up. No all-CI-green claim; no new source research.
+- Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit.
+
 - Unrelated outputs/daily-study and private archived full agent history are deliberately not included in the release commit. Prior source expansion remains stopped.
 
 ## #1579 목록에 없는 분류에 남은 일정을 숨기거나 옮길 수 있게 함 — 2026-12-25
@@ -779,7 +786,7 @@
 - User resumed after explicit pause. Remaining unverified source groups now use the existing literal original department/group filtering rather than guessed academic organizations. Separate 원자료 분류 dropdown appears only for unrepresented source labels; exact membership and per-source classifications preserved. Confirmed college/department hierarchy and strict direct-college selection remain. Both selections mutually exclusive and cleared on university/campus/term/reset. Label-free GIST retains whole search; no invented group.
 - Daejeon timetableUniversity/campus support disabled and dju-main-2026-summer removed from active catalog. Daejeon academic provider remains enabled; original planned summer asset/evidence and previously saved classes/data preserved. All165 source-course hashes match prior baseline; active catalog164 datasets/96 schools. This supersedes earlier Daejeon planned-material support and prior all-search-only fallback for unknown groups.
 -67 unique affected tests passed after narrow corrections (combined64pass/3fail; capability mapping restored correctly and test fixture reopened filter after card expansion; affected31pass/1fixturefail then final1pass). Initial6-file and corrected2-file analysis clean. No unrelated global suite rerun/clean claim. Optimized Mac profile/AOT build succeeded; canonical ~/Applications/Daily Test.app updated in place,3.6.0/com.littlebit0.daily.test/team and Keychain entitlements preserved. Strict signatures/AOT/hash source-built-installed checks passed for all timetable/organization/academic/logo assets. Backup /private/tmp/daily-test-before-raw-filter-dju-disabled-20261012.tar.gz; generated build app unregistered/removed. No launch/restart/login/live sync, production/data/accounts/keychain preserved; other platforms not built/updated. Running process requires user restart to load changes. No commit/push/release.
-- Evidence work/raw-filter-dju-disabled-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,analyze.log,correction-analyze.log,tests.log,corrections.log,fallback-correction.log,mac-final-build.log}. Remaining unknown college affiliations remain as original-source groups, not verified departments. University expansion outside approved scope remains paused.
+- Evidence work/raw-filter-dju-disabled-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,analyze.log,correction-analyze.log,tests.log,corrections.log,fallback-correction.log,mac-final-build.log}. Remaining unknown college affiliations remain as original-source groups, not verified departments.
 
 ## #1322 Google이 거절한 Drive 변경 기준점을 한 번의 전체 복원으로 바꾸기 — 2026-12-25
 
@@ -807,7 +814,7 @@
 
 - Reduce redundant work without caching completed quiz status: force calls during restore upgrade one upcoming collection (fixture8→4 reads); force after collection starts retains trailing pass so intervening submissions are read. Verified root dashboard consumed once<2s from actual load, identical origin/principal/generation only; old DOM reverification cannot renew freshness. All required indexes and quiz details remain fresh, no long-lived quiz TTL. Sequential400ms request-start pacing lets slow responses count toward delay; no parallel bursts. Live-cookie checks retained, identical successful secure writes skipped using memory-only fingerprint; rotations save and failures retry. Safe fixed read-kind/apply duration logs added. Schema9/Drivev2/manual completion/owner/pruning unchanged.
 - Full requested scope implemented then combined check:238 Dart passes and one new web fixture compile failure, corrected only fixture and narrow web tests40pass;278 unique Dart tests and Apple cookie policies2pass. Initial product analyzer errors confined to new fixture; affected6-file and final web-only analyzer clean. Snapshot principal/expiry/single-use, force-during-collection, new quiz discovery and completion reversal/manual override covered. No repeat of unrelated global university/auth baseline failures; no all-repository clean claim.
-- Mac profile/AOT build succeeded and ~/Applications/Daily Test.app updated in place, same3.6.0/test identity/team/secure entitlements/strict signatures, all academic/timetable/logo source-built-installed hashes. New AOT diagnostic marker checked; generated duplicate removed/unregistered. Backup /private/tmp/daily-test-before-lms-sync-speed-20261012.tar.gz. Production/data/accounts/keychain untouched. Initial implementation task did not launch; subsequent authorized restart/live verification is recorded above. No new login or other-platform update. Real-account speedup remains unmeasured without a pre-change baseline. Evidence work/lms-sync-speed-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,tests.log,web-final.log,native-policy.log,mac-build.log}. Shared Dart changes need other-platform/live acceptance before release. University expansion remains paused.
+- Mac profile/AOT build succeeded and ~/Applications/Daily Test.app updated in place, same3.6.0/test identity/team/secure entitlements/strict signatures, all academic/timetable/logo source-built-installed hashes. New AOT diagnostic marker checked; generated duplicate removed/unregistered. Backup /private/tmp/daily-test-before-lms-sync-speed-20261012.tar.gz. Production/data/accounts/keychain untouched. Initial implementation task did not launch; subsequent authorized restart/live verification is recorded above. No new login or other-platform update. Real-account speedup remains unmeasured without a pre-change baseline. Evidence work/lms-sync-speed-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,tests.log,web-final.log,native-policy.log,mac-build.log}. Shared Dart changes need other-platform/live acceptance before release.
 
 ## Issues 89/90 — implemented, verified scope and Mac updated 2026-10-12
 
@@ -925,6 +932,7 @@
 - Existing Daily Test process11931 remains running older loaded code. Installed bundle is updated; user restart is needed to load new code. Do not launch/restart without a current explicit request.
 - integrate.py and profile_integration.py already executed ONCE: do not rerun or overwrite before/baseline snapshots. Next work requires new actualoffering/nativeclock evidence or authorized authenticated access for held universities, plus per-school partialcoverage expansion. Do not replay frozen149/152 projection or already-passed fullchecks.
 
+
 ## University expansion — resumed 2026-10-11
 
 - User explicitly resumed remaining academic calendar/timetable work. The historical October10 pause below is superseded for this scope. LMS/release/unrelated changes remain outside scope. Current reasoning strength is sufficient; tell the user before any needed increase.
@@ -1007,19 +1015,6 @@
 - Verification after implementation: 5 new baseline/display tests passed (all six SMU/DKU/JNU campus assets, light/dark dated search, explicit-mode addition/date preservation, saved details, dated serialization/occurrences). Existing panel/UI34 and dated/store/sync47 passed. Initial new-test setup failures (wrong schema, missing ProviderScope/mode selection) corrected and only new test file rerun. Changed-scope analyzer clean. Evidence: `work/timetable-baseline-20261011/`.
 - Mac Debug build succeeded using existing workspace and test-only deployment14.0. Canonical `~/Applications/Daily Test.app` updated in place; identity/team/secure-storage entitlements, signatures, changed compiled kernel and all148 timetable JSON source/built/installed hashes verified. Backup archive retained; generated build app unregistered and removed, Spotlight resolves only canonical app. No launch or production/data/account/keychain change. Receipt: `work/timetable-baseline-20261011/install-receipt.json`. Broader university expansion remains outstanding; its22 source/data failures were subsequently resolved in the section above; this repair does not establish complete university support. Shared Flutter repair applies to all platforms; only Mac build/install checked, other native platforms and live device UI acceptance unverified.
 
-## Historical university expansion pause — 2026-10-10 (superseded by current resume)
-
-User resumed October10 and explicitly requested saving a resumable handoff before quota exhaustion. At that historical pause the account tool reported95% used/5% remaining. Data processing/projection and targeted failure corrections completed to a saved boundary; work paused then. The new October11 resume above supersedes that execution pause. Historical collectors had completed; consult the current section for current work.
-
-Read the [single canonical handoff](docs/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.md), `work/university-research/resume-batch-20261010/current-batch-progress.json` and **`verification-handoff.json`** first. The canonical filename is retained for existing links.
-
-- Scope85 requested universities + preserved SMU. Academic calendars/timetable only; no LMS/release/version/commit/push/unrelated design. Source integration85/85, timetable81/85 PARTIAL; DEU/SNUE/CUE/CNUE unconnected; no university proven impossible; completionClaim=false.
-- Mac-only update requested after pause: current installed app152 at `~/Applications/Daily Test.app`, `com.littlebit0.daily.test`. Production app/data/accounts/keychain untouched; no launch. Previous verified149 full1832PASS/1skip/analyzer/build/installed hash/signature proof retained. User explicitly deferred22 failures and requested update only: Mac152 Debug build, same identity/secure-storage entitlements/team, signatures and149 timetable+academic JSON source/built/installed hashes passed. Successful tar backup retained. See `mac-update-only-receipt.json`; functional acceptance remains incomplete.
-- Finished existing acquired-source all85 processing. Latest119 campus datasets/65 schools: +3180 timed offerings/+64126 dated reservations/+2 weekly slots vs149. Projected152 ONCE; before-projection preserves149 bytes. **Do not rerun prepare_batch/project_batch against projected152.** Exact frozen source hashes/paths in source-inputs/staging-ledger;152 manifest/audit recorded. Unknown own clocks/operating constraints remain held.
-- Initial staged119 model1PASS; result-count comparison caught prior-file registration error (7 files), corrected explicit filenames and Gachon/KNU narrow1PASS. Correction receipt retained. KHU Nov30 wrong old fixture separately adjudicated from own whole current source.
-- Full suite ran once: **1743PASS/90FAIL/1skip**. Latest correction rechecks:57-file scope99PASS/21FAIL, additional3 files4PASS/1FAIL. **October10 historical22 failures in17 files were resolved October11**, see current source-validation section; original logs retained. Historical whole-object assertions retain immutable sources; current packaged tests remain current. Do not claim full support/validation complete.
-- Analyzer initial1 interpolation info fixed; narrowed file and changed timetable-test scope clean. Mac152 build/install complete at explicit user update-only request; no launch, production or other-platform update. October11 source-validation22 corrections and Mac update are completed above; broader source queues remain unresolved; no repeated whole suite absent concrete global impact.
-
 ## #1567 Linux 업데이트 잠금 범위 — 2026-12-25
 
 - `packaging/linux/update`는 파일을 바꾸는 설치 단계에서만 실행 잠금을 쥔다. 저장소 확인·내려받기 앞뒤로 앱 실행 여부를 두 번 본다. 실제 Linux 데스크톱에서 내려받는 동안 앱이 바로 켜지는지는 아직 확인하지 않았다.
@@ -1033,7 +1028,7 @@ Read the [single canonical handoff](docs/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.
 
 - Coursemos authentication: independent mobile token/session behavior is not established. Authentication research is deferred; do not restart experiments or login listeners without a separate request. See [session evidence](docs/ISSUE_88_SESSION_EVIDENCE.md) and [SSO research](docs/ISSUE_88_SSO_EXPIRATION_RESEARCH.md).
 - University Coursemos discovery is a separate [research list](docs/COURSEMOS_UNIVERSITY_DISCOVERY_2026-10-07.md), not additional LMS support.
-- Daily Study website is separate: [README](outputs/daily-study/README.md), [verification](outputs/daily-study/VERIFICATION.md). Personal use now embeds the dashboard in the Chrome/Edge extension (no server required). 2026-10-13: 16 Node and 28 anonymous browser checks passed; Chrome 1.1.1 installed (kjfbfkihcfelngdmkkcacekipafbhaad). Live collection reached connected state and displayed 13 pending assignments, 2 pending lectures, 21 notices; coverage warnings remain. Added collection progress and automatic recovery after direct school-tab login; 29 browser and 4 focused recovery checks passed.
+- Daily Study website is separate: `outputs/daily-study/`, not in this repository. Personal use now embeds the dashboard in the Chrome/Edge extension (no server required). 2026-10-13: 16 Node and 28 anonymous browser checks passed; Chrome 1.1.1 installed (kjfbfkihcfelngdmkkcacekipafbhaad). Live collection reached connected state and displayed 13 pending assignments, 2 pending lectures, 21 notices; coverage warnings remain. Added collection progress and automatic recovery after direct school-tab login; 29 browser and 4 focused recovery checks passed.
 - Release 3.6.0 and earlier platform/auth/design decisions are historical entries; verify current source/artifacts before reuse.
 
 ## #1570 작업 폴더별 빌드 폴더 — 2026-12-25
@@ -1047,6 +1042,6 @@ Read the [single canonical handoff](docs/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.
 
 ## Historical lookup
 
-[Full original agent history through October 9](docs/archive/AGENT_MEMORY_THROUGH_2026-10-09.md) preserves all 11,984 original lines byte-for-byte. Search only relevant dates/modules when needed. Old entries saying “continues”, “running”, “next” or granting execution are historical; the current active or paused state above takes precedence. Relative paths in the original history are interpreted from the repository root.
+The full original agent history through October 9 (`docs/archive/AGENT_MEMORY_THROUGH_2026-10-09.md`) is not in this repository. University work from October is in [the archived notes](docs/archive/AGENT_MEMORY_UNIVERSITY_2026-10.md); supported universities are listed in [README](README.md). Old entries saying “continues”, “running”, “next” or granting execution are historical; the current state above takes precedence. Relative paths in the original history are interpreted from the repository root.
 
 [Codex setup and skill routing](docs/CODEX_SETUP.md) describes project guidance. It contains dated inspection/test results that are not current validation claims.

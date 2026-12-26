@@ -5,9 +5,8 @@ The existing Google Drive AppData
 per-event v2 layout remains in use; no new sync server or periodic full polling
 was added.
 
-The timetable extension below describes unreleased #74/#75 working-tree code.
-It is not part of the published 3.5.0 or 3.5.2 assets; the verification counts
-later in this document remain the historical 3.5.0 results.
+The timetable extension below (#74/#75) was added after 3.5.2. The verification
+counts later in this document remain the historical 3.5.0 results.
 
 ## Latest Mutation Wins
 
@@ -92,12 +91,12 @@ later in this document remain the historical 3.5.0 results.
   the existing v3 multipart creation path. Concurrent first creation can produce
   duplicate filenames; reads compare all copies and writes reconcile them.
 - Signing out must not clear unsent local changes after a partial backup.
-- Unreleased request pacing serializes event and duplicate-file loops, with a
+- Request pacing serializes event and duplicate-file loops, with a
   shared HTTP queue covering metadata/media/upload/deletion and migration reads.
-  Each complete response is followed by a minimum 250 ms quiet interval. The
+  Each complete response is followed by a quiet interval
+  (`PacedHttpClient.defaultDelay`). The
   10-second network budget excludes queue time and aborts the request on timeout.
-  The backup-to-change-check interval is 3 seconds only when local changes
-  were queued. Manual sync initializes/reuses the Drive change cursor instead of
+  There is no fixed wait between backup and the change check (#787). Manual sync initializes/reuses the Drive change cursor instead of
   restoring the complete snapshot every time. Initial restoration retains the
   cursor-before-snapshot ordering. Remote winners already covered by the cursor
   are recovered by exact conflicting event IDs or the settings file, and refresh
