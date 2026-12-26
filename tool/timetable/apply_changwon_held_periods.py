@@ -16,6 +16,10 @@ apply_changwon_period15.py와 같은 함수를 쓴다(기존 정규 예약 재�
 import importlib.util
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import asset_text, write_asset  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location(
@@ -71,9 +75,9 @@ def main():
     raw = PATH.read_text(encoding='utf-8')
     data = json.loads(raw)
     changed = apply(data)
-    out = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    out = asset_text(data)
     if out != raw:
-        PATH.write_text(out, encoding='utf-8')
+        write_asset(PATH, data)
     print('confirmed', len(changed))
 
 

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "completed in Claude, school says not submitted",
+    "completed": true,
+    "before": {"completed": false, "lms": {"provider": "coursemos", "schoolId": "smu", "ownerId": "student@example.com", "lmsUserId": "42", "courseId": "123", "courseTitle": "수업", "activityType": "assignment", "activityId": "456", "sourceUrl": "https://ecampus.smu.ac.kr/mod/assign/view.php?id=456", "openAt": null, "dueAt": "2026-12-30T14:59:00.000Z", "submissionStatus": "미제출", "progressPercent": null, "sourceCompleted": false}},
+    "after": {"completed": true, "lms": {"provider": "coursemos", "schoolId": "smu", "ownerId": "student@example.com", "lmsUserId": "42", "courseId": "123", "courseTitle": "수업", "activityType": "assignment", "activityId": "456", "sourceUrl": "https://ecampus.smu.ac.kr/mod/assign/view.php?id=456", "openAt": null, "dueAt": "2026-12-30T14:59:00.000Z", "submissionStatus": "미제출", "progressPercent": null, "sourceCompleted": false, "manuallyCompleted": true}}
+  },
+  {
+    "name": "completed in the app, unchecked in Claude",
+    "completed": false,
+    "before": {"completed": true, "lms": {"provider": "coursemos", "schoolId": "smu", "ownerId": "student@example.com", "lmsUserId": "42", "courseId": "123", "courseTitle": "수업", "activityType": "assignment", "activityId": "456", "sourceUrl": "https://ecampus.smu.ac.kr/mod/assign/view.php?id=456", "openAt": null, "dueAt": "2026-12-30T14:59:00.000Z", "submissionStatus": "미제출", "progressPercent": null, "sourceCompleted": false, "manuallyCompleted": true}},
+    "after": {"completed": false, "lms": {"provider": "coursemos", "schoolId": "smu", "ownerId": "student@example.com", "lmsUserId": "42", "courseId": "123", "courseTitle": "수업", "activityType": "assignment", "activityId": "456", "sourceUrl": "https://ecampus.smu.ac.kr/mod/assign/view.php?id=456", "openAt": null, "dueAt": "2026-12-30T14:59:00.000Z", "submissionStatus": "미제출", "progressPercent": null, "sourceCompleted": false}}
+  }
+]
