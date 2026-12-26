@@ -19,15 +19,15 @@ import 'sync_version.dart';
 /// A combined result is a new version, just after the winner, so that it also
 /// wins on every other device whatever order they sync in.
 ///
-/// [detachedAsSingle] tells whether the occurrence starting at that time now
-/// exists as a single event of its own; see [_end].
+/// [singleDetachedAt] tells when the single event was made that the occurrence
+/// starting at that time now exists as, if it does; see [_end].
 ///
 /// Returns [a] or [b] itself when nothing had to be combined.
 CalendarEvent mergeEventVersions(
   CalendarEvent a,
   CalendarEvent b, {
   SeriesBase? base,
-  bool Function(DateTime occurrenceStart)? detachedAsSingle,
+  DateTime? Function(DateTime occurrenceStart)? singleDetachedAt,
 }) {
   final aWins = compareEventVersions(a, b) >= 0;
   final winner = aWins ? a : b;
@@ -36,7 +36,18 @@ CalendarEvent mergeEventVersions(
   final w = EventSchedule.of(winner);
   final l = EventSchedule.of(loser);
   final merged = base != null && _comeFrom(base, a, b)
-      ? _threeWay(base.schedule, w, l, detachedAsSingle ?? (_) => false)
+      ? _threeWay(base.schedule, w, l, (next, {required endedByWinner}) {
+          final madeAt = singleDetachedAt?.call(next);
+          final (ended, open) = endedByWinner
+              ? (winner, loser)
+              : (loser, winner);
+          return madeAt != null &&
+              _madeByOpenSide(
+                madeAt,
+                endedAt: eventChangedAt(ended),
+                openAt: eventChangedAt(open),
+              );
+        })
       : _sameSeries(w, l)
       ? _with(w, excluded: _days(w).union(_days(l)))
       : w;
@@ -60,7 +71,7 @@ bool _comeFrom(SeriesBase base, CalendarEvent a, CalendarEvent b) =>
 
 /// The occurrence that [a] and [b] both detached since [base] while only one of
 /// them ended the series there, as [_end] sees it; null when there is none.
-({EventSchedule ended, EventSchedule open})? contestedEnds(
+({CalendarEvent ended, CalendarEvent open})? contestedEnds(
   CalendarEvent a,
   CalendarEvent b,
   SeriesBase? base,
@@ -73,24 +84,40 @@ bool _comeFrom(SeriesBase base, CalendarEvent a, CalendarEvent b) =>
   final xEnded = _endOf(x) != _endOf(base.schedule);
   if (xEnded == (_endOf(y) != _endOf(base.schedule))) return null;
   final (ended, open) = xEnded ? (x, y) : (y, x);
-  return _detachedByBoth(base.schedule, ended, open)
-      ? (ended: ended, open: open)
-      : null;
+  if (!_detachedByBoth(base.schedule, ended, open)) return null;
+  return xEnded ? (ended: a, open: b) : (ended: b, open: a);
 }
+
+/// Whether a single event made at [madeAt] comes from the side that left the
+/// series open. The side that ended it can have turned its own new series into
+/// a single event later; then nothing was replaced. Detaching writes both
+/// events with the same time, and a series only gets later after that. When
+/// both series were changed again, the open side is assumed.
+bool _madeByOpenSide(
+  DateTime madeAt, {
+  required DateTime endedAt,
+  required DateTime openAt,
+}) => !madeAt.isAtSameMomentAs(endedAt) && !madeAt.isAfter(openAt);
 
 /// [series] with the end that fits [split] now that the later of the two
 /// detached events is known, as a new version. Null when it has that end
 /// already, or was changed in another way since.
 CalendarEvent? settleContestedSplit(
   CalendarEvent series,
-  ContestedSplit split, {
-  required bool detachedAsSingle,
-}) {
+  ContestedSplit split,
+  CalendarEvent detached,
+) {
   final current = EventSchedule.of(series);
-  final (right, wrong) = detachedAsSingle
-      ? (split.open, split.ended)
-      : (split.ended, split.open);
-  final next = occurrenceAfterEnd(split.open, split.ended);
+  final (ended, open) = (split.ended.schedule, split.open.schedule);
+  final replaced =
+      !detached.recurrence.isRepeating &&
+      _madeByOpenSide(
+        detached.createdAt,
+        endedAt: split.ended.changedAt,
+        openAt: split.open.changedAt,
+      );
+  final (right, wrong) = replaced ? (open, ended) : (ended, open);
+  final next = occurrenceAfterEnd(open, ended);
   if (series.isDeleted ||
       !current.recurrence.isRepeating ||
       next == null ||
@@ -113,11 +140,15 @@ RecurrenceRule _endingAs(RecurrenceRule rule, RecurrenceRule end) =>
       clearCount: end.count == null,
     );
 
+/// Whether a single event from the other side replaced the new series that
+/// starts at [next], where the winner or else the loser ended the old one.
+typedef _Replaced = bool Function(DateTime next, {required bool endedByWinner});
+
 EventSchedule _threeWay(
   EventSchedule base,
   EventSchedule winner,
   EventSchedule loser,
-  bool Function(DateTime occurrenceStart) detachedAsSingle,
+  _Replaced replaced,
 ) {
   if (_same(loser, base)) return winner;
   if (_same(winner, base)) return loser;
@@ -134,7 +165,7 @@ EventSchedule _threeWay(
   if (_pattern(winner) != _pattern(loser)) return winner;
   if (!winner.recurrence.isRepeating) return winner;
   final time = _time(winner) == _time(base) ? loser : winner;
-  final end = _end(base, winner, loser, detachedAsSingle).recurrence;
+  final end = _end(base, winner, loser, replaced).recurrence;
   return _with(
     EventSchedule(
       startAt: time.startAt,
@@ -182,22 +213,26 @@ EventSchedule? _onePatternChanged(
 /// occurrence and lets a new series with a fixed ID go on from it. '이 일정만'
 /// on that same occurrence uses the same ID for a single event. When the single
 /// event replaced the new series, nothing goes on after the early end, so that
-/// end must not be kept. Deleting '이후 일정' ends the series without excluding
-/// the occurrence: nothing was to go on there, and the end stays.
+/// end must not be kept. Deleting '이후 일정', or making it a single event, ends
+/// the series without excluding the occurrence: nothing was to go on there, and
+/// the end stays.
 EventSchedule _end(
   EventSchedule base,
   EventSchedule winner,
   EventSchedule loser,
-  bool Function(DateTime occurrenceStart) detachedAsSingle,
+  _Replaced replaced,
 ) {
   final winnerChanged = _endOf(winner) != _endOf(base);
   if (winnerChanged && _endOf(loser) != _endOf(base)) return winner;
   final changed = winnerChanged ? winner : loser;
   final other = winnerChanged ? loser : winner;
-  final replaced =
-      _detachedByBoth(base, changed, other) &&
-      detachedAsSingle(occurrenceAfterEnd(base, changed)!);
-  return replaced ? other : changed;
+  return _detachedByBoth(base, changed, other) &&
+          replaced(
+            occurrenceAfterEnd(base, changed)!,
+            endedByWinner: winnerChanged,
+          )
+      ? other
+      : changed;
 }
 
 /// Whether [ended] and [open] both excluded the first occurrence after the new

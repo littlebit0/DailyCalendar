@@ -59,7 +59,11 @@ void main() {
     (await device.event('series')).copyWith(memo: '자료 챙기기'),
   );
 
-  Future<void> editFuture(SyncDevice device, int from) async {
+  Future<void> editFuture(
+    SyncDevice device,
+    int from, {
+    bool repeats = true,
+  }) async {
     final occurrence = await device.occurrence('series', day(from));
     await device.commands.editRecurringOccurrence(
       occurrence: occurrence,
@@ -67,7 +71,7 @@ void main() {
         title: '새 회의',
         startAt: day(from).add(const Duration(hours: 5)),
         endAt: day(from).add(const Duration(hours: 6)),
-        recurrence: occurrence.recurrence,
+        recurrence: repeats ? occurrence.recurrence : const RecurrenceRule(),
       ),
       scope: RecurringEditScope.future,
     );
@@ -246,6 +250,126 @@ void main() {
       },
       ['7 회의*', '16 회의', '21 회의', '28 회의'],
     );
+  });
+
+  group("'이후 일정' that no longer repeats", () {
+    final detached = recurrenceMoveEventId('series', day(14));
+
+    /// Turns the new series of A into a single event.
+    Future<void> stopRepeating() async => a.commands.save(
+      (await a.event(detached)).copyWith(recurrence: const RecurrenceRule()),
+    );
+
+    scenario('A edits it so, then B deletes the same day', () async {
+      await editFuture(a, 14, repeats: false);
+      await b.deleteOnly('series', day(14));
+    }, ['7 회의', '14 새 회의']);
+    scenario('B deletes the same day, then A edits it so', () async {
+      await b.deleteOnly('series', day(14));
+      await editFuture(a, 14, repeats: false);
+    }, ['7 회의', '14 새 회의']);
+    scenario("A edits it so, then B '이 일정만'", () async {
+      await editFuture(a, 14, repeats: false);
+      await move(b, 14, 16, scope: RecurringMoveScope.onlyThis);
+    }, ['7 회의', '16 회의']);
+    scenario('A moves and then edits it so, B deletes the same day', () async {
+      await move(a, 14, 15);
+      await stopRepeating();
+      await b.deleteOnly('series', day(14));
+    }, ['7 회의', '15 회의']);
+    scenario('B deletes the same day, A moves and then edits it so', () async {
+      await b.deleteOnly('series', day(14));
+      await move(a, 14, 15);
+      await stopRepeating();
+    }, ['7 회의', '15 회의']);
+
+    test('and arrives after its series', () async {
+      await b.deleteOnly('series', day(14));
+      await move(a, 14, 15);
+      await stopRepeating();
+      drive.intercept = (request) =>
+          request.method == 'POST' &&
+              request.body.contains(eventDriveFile(detached))
+          ? http.Response('', 400)
+          : null;
+      await expectLater(a.upload(), throwsA(anything));
+      drive.intercept = null;
+      await b.sync();
+      expect(await b.shown(month), ['7 회의']);
+      await settle([a, b]);
+      await expectSettled([a, b], month, ['7 회의', '15 회의']);
+    });
+  });
+
+  group('detached before the time zone of the device changed', () {
+    final here = recurrenceMoveEventId('series', day(14));
+    // Where the same start was 5 hours and 45 minutes later.
+    final there = recurrenceMoveEventId(
+      'series',
+      day(14).add(const Duration(hours: 5, minutes: 45)),
+    );
+
+    /// Gives the event [device] detached the ID it had in that zone.
+    Future<void> elsewhere(SyncDevice device) async {
+      final event = await device.event(here);
+      await device.database.customStatement(
+        'DELETE FROM event_records WHERE id = ?',
+        [here],
+      );
+      await device.repository.save(event.copyWith(id: there));
+    }
+
+    test('every zone and any time of day is looked for', () {
+      for (final start in [day(14), DateTime(2026, 12, 14)]) {
+        final ids = recurrenceMoveEventIds(
+          'series',
+          start,
+          seriesStart: start.subtract(const Duration(days: 7)),
+        ).toSet();
+        for (var quarter = 0; quarter < 96; quarter++) {
+          final other = DateTime(2026, 12, 14, 0, start.minute + quarter * 15);
+          expect(ids, contains(recurrenceMoveEventId('series', other)));
+        }
+        expect(
+          ids,
+          isNot(contains(recurrenceMoveEventId('series', day(15)))),
+        );
+      }
+    });
+
+    scenario("B '이후 일정', then A '이 일정만'", () async {
+      await move(b, 14, 15);
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      await elsewhere(a);
+      await elsewhere(b);
+    }, ['7 회의', '16 회의', '21 회의', '28 회의']);
+    scenario("A '이 일정만', then B '이후 일정'", () async {
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      await move(b, 14, 15);
+      await elsewhere(a);
+      await elsewhere(b);
+    }, ['7 회의', '15 회의', '22 회의', '29 회의']);
+
+    test('also when it arrives after its series', () async {
+      await move(b, 14, 15);
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      await elsewhere(a);
+      await elsewhere(b);
+      drive.intercept = (request) =>
+          request.method == 'POST' &&
+              request.body.contains(eventDriveFile(there))
+          ? http.Response('', 400)
+          : null;
+      await expectLater(a.upload(), throwsA(anything));
+      drive.intercept = null;
+      // Neither detached event is here yet.
+      final c = await SyncDevice.create('C', drive);
+      await c.sync();
+      await b.sync();
+      expect(await b.shown(month), ['7 회의', '15 회의', '22 회의', '29 회의']);
+      await settle([a, b, c]);
+      await expectSettled([a, b, c], month, ['7 회의', '16 회의', '21 회의', '28 회의']);
+    });
   });
 
   group("the same occurrence moved with '이 일정만' and '이후 일정' deleted", () {

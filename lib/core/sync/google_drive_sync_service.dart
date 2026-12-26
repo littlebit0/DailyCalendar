@@ -2654,12 +2654,10 @@ class GoogleDriveSyncService implements SyncService {
       if (local == null) continue;
       final ends = contestedEnds(local, event, base);
       if (ends == null) continue;
-      final detachedId = recurrenceMoveEventId(
-        event.id,
-        occurrenceAfterEnd(base.schedule, ends.ended)!,
-      );
-      final detached = await _eventRepository.findById(detachedId);
-      final arriving = remoteById[detachedId];
+      final ended = EventSchedule.of(ends.ended);
+      final next = occurrenceAfterEnd(base.schedule, ended)!;
+      final (id: detachedId, here: detached, there: arriving) =
+          await _detachedFrom(event.id, next, ended.startAt, remoteById);
       // Drive also returns what this device uploaded itself.
       if (arriving != null &&
           (detached == null ||
@@ -2678,10 +2676,37 @@ class GoogleDriveSyncService implements SyncService {
         seriesId: event.id,
         detachedId: detachedId,
         createdAt: detached?.createdAt,
-        ended: ends.ended,
-        open: ends.open,
+        ended: (schedule: ended, changedAt: eventChangedAt(ends.ended)),
+        open: (
+          schedule: EventSchedule.of(ends.open),
+          changedAt: eventChangedAt(ends.open),
+        ),
       ), account);
     }
+  }
+
+  /// The event that the occurrence of [seriesId] starting at [next] was detached
+  /// as, on this device and among [remoteById]. Without one, the ID it would get
+  /// here now.
+  Future<({String id, CalendarEvent? here, CalendarEvent? there})>
+  _detachedFrom(
+    String seriesId,
+    DateTime next,
+    DateTime seriesStart,
+    Map<String, CalendarEvent> remoteById,
+  ) async {
+    for (final id in recurrenceMoveEventIds(
+      seriesId,
+      next,
+      seriesStart: seriesStart,
+    )) {
+      final here = await _eventRepository.findById(id);
+      final there = remoteById[id];
+      if (here != null || there != null) {
+        return (id: id, here: here, there: there);
+      }
+    }
+    return (id: recurrenceMoveEventId(seriesId, next), here: null, there: null);
   }
 
   /// Chooses the end of a series again when the event the other device detached
@@ -2693,11 +2718,16 @@ class GoogleDriveSyncService implements SyncService {
     final account = _syncAccount;
     if (store == null || account == null) return const [];
     final mutations = <EventRestoreMutation>[];
-    for (final split in await store.contestedSplits(
-      arrived.map((event) => event.id),
-      account,
-    )) {
-      final detached = await _eventRepository.findById(split.detachedId);
+    final arrivedIds = {for (final event in arrived) event.id};
+    for (final split in await store.contestedSplits(account)) {
+      final ended = split.ended.schedule;
+      final detachedId = recurrenceMoveEventIds(
+        split.seriesId,
+        occurrenceAfterEnd(split.open.schedule, ended)!,
+        seriesStart: ended.startAt,
+      ).where(arrivedIds.contains).firstOrNull;
+      if (detachedId == null) continue;
+      final detached = await _eventRepository.findById(detachedId);
       // Still the one the end was chosen for, whatever was changed in it.
       if (detached == null ||
           split.createdAt != null &&
@@ -2708,11 +2738,7 @@ class GoogleDriveSyncService implements SyncService {
       final series = await _eventRepository.findById(split.seriesId);
       final settled = series == null
           ? null
-          : settleContestedSplit(
-              series,
-              split,
-              detachedAsSingle: !detached.recurrence.isRepeating,
-            );
+          : settleContestedSplit(series, split, detached);
       if (settled == null) continue;
       mutations.addAll(
         await _eventRepository.mergeRestoredEventsAtomically([
@@ -2735,28 +2761,38 @@ class GoogleDriveSyncService implements SyncService {
     );
     if (bases.isEmpty) return mergeEventVersions;
     final remoteById = {for (final event in remote) event.id: event};
-    final singles = <String>{};
+    final singles = <(String, DateTime), DateTime>{};
     for (final MapEntry(key: id, value: base) in bases.entries) {
       for (final version in [
         remoteById[id],
         await _eventRepository.findById(id),
       ]) {
         if (version == null) continue;
-        final next = occurrenceAfterEnd(
-          base.schedule,
-          EventSchedule.of(version),
+        final schedule = EventSchedule.of(version);
+        final next = occurrenceAfterEnd(base.schedule, schedule);
+        // Without that excluded day nothing was detached there.
+        if (next == null ||
+            !schedule.recurrence.excludedDates.any(
+              (day) =>
+                  day.year == next.year &&
+                  day.month == next.month &&
+                  day.day == next.day,
+            )) {
+          continue;
+        }
+        final (id: _, :here, :there) = await _detachedFrom(
+          id,
+          next,
+          schedule.startAt,
+          remoteById,
         );
-        if (next == null) continue;
-        final detachedId = recurrenceMoveEventId(id, next);
-        final here = await _eventRepository.findById(detachedId);
-        final there = remoteById[detachedId];
         final latest = here == null || there == null
             ? here ?? there
             : compareEventVersions(here, there) >= 0
             ? here
             : there;
         if (latest != null && !latest.recurrence.isRepeating) {
-          singles.add(detachedId);
+          singles[(id, next)] = latest.createdAt;
         }
       }
     }
@@ -2764,8 +2800,7 @@ class GoogleDriveSyncService implements SyncService {
       a,
       b,
       base: bases[a.id],
-      detachedAsSingle: (start) =>
-          singles.contains(recurrenceMoveEventId(a.id, start)),
+      singleDetachedAt: (start) => singles[(a.id, start)],
     );
   }
 
