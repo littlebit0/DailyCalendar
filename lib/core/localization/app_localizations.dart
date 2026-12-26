@@ -929,6 +929,11 @@ const Map<String, Map<String, String>> _translations = {
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없어요.':
         'Delete anonymous analytics waiting on this device? Data already sent is aggregated without an account or device link, so it cannot identify or be restored for a specific user.',
     '전송 대기 분석 데이터를 삭제했어요.': 'Analytics data waiting to be sent was deleted.',
+    '위젯에서 제목 숨기기': 'Hide titles in widgets',
+    '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
+        'Shows “Event” instead of event titles in widgets. Applies only to this device.',
+    '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
+        'Shows “Event” instead of event titles in the taskbar calendar. Applies only to this device.',
     '앱 잠금': 'App Lock',
     '앱을 다시 열 때 본인인지 확인해요.': 'Confirm it’s you when the app is reopened.',
     'PIN 없이 잠금': 'Lock without PIN',
@@ -2446,6 +2451,11 @@ const Map<String, Map<String, String>> _translations = {
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없어요.':
         'この端末で送信待ちの匿名分析データを削除しますか？送信済みデータはアカウントや端末に結び付けず集計されるため、特定ユーザーの識別や復元はできません。',
     '전송 대기 분석 데이터를 삭제했어요.': '送信待ちの分析データを削除しました。',
+    '위젯에서 제목 숨기기': 'ウィジェットでタイトルを隠す',
+    '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
+        'ウィジェットに予定のタイトルの代わりに「予定」と表示します。この端末にのみ適用されます。',
+    '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
+        'タスクバーのカレンダーに予定のタイトルの代わりに「予定」と表示します。この端末にのみ適用されます。',
     '앱 잠금': 'アプリロック',
     'PIN 없이 잠금': 'PINなしロック',
     'PIN 잠금': 'PINロック',
@@ -3858,6 +3868,11 @@ const Map<String, Map<String, String>> _translations = {
     '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없어요.':
         '要刪除此裝置上等待傳送的匿名分析資料嗎？已傳送的資料不會連結帳號或裝置，且只會彙總，因此無法識別或還原特定使用者的資料。',
     '전송 대기 분석 데이터를 삭제했어요.': '已刪除等待傳送的分析資料。',
+    '위젯에서 제목 숨기기': '在小工具中隱藏標題',
+    '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
+        '小工具會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
+    '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
+        '工作列日曆會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
     '앱 잠금': 'App 鎖定',
     'PIN 없이 잠금': '無 PIN 鎖定',
     'PIN 잠금': 'PIN 鎖定',
