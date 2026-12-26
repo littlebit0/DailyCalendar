@@ -1862,7 +1862,7 @@ class _EventSpanFlag extends StatelessWidget {
         event.startAt.month == segmentStart.month &&
         event.startAt.day == segmentStart.day;
     final prefix = event.showDday && !compact
-        ? '${_formatDday(event, CalendarClock.todayOf(context))}  '
+        ? '${calendarDdayLabel(event.startAt, CalendarClock.todayOf(context))}  '
         : '';
     final suffix = showStartTime
         ? '  ${calendarTimeLabel(event.startAt, locale: Localizations.localeOf(context).toLanguageTag(), use24HourTime: use24HourTime)}'
@@ -1965,19 +1965,6 @@ class _EventSpanFlag extends StatelessWidget {
     final dayWidth = (width + inset * 2) / dayCount;
     final dayIndex = ((dx + inset) / dayWidth).floor().clamp(0, dayCount - 1);
     return shiftCalendarDateByDays(segmentStart, dayIndex);
-  }
-
-  String _formatDday(CalendarEvent event, DateTime today) {
-    final target = DateTime(
-      event.startAt.year,
-      event.startAt.month,
-      event.startAt.day,
-    );
-    final diff = calendarDayDifference(target, today);
-    if (diff == 0) {
-      return 'D-day';
-    }
-    return diff > 0 ? 'D-$diff' : 'D+${diff.abs()}';
   }
 }
 
