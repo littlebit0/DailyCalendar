@@ -177,6 +177,15 @@ void main() {
     },
   );
 
+  testWidgets('issue1340 a full Drive is named as the cause', (tester) async {
+    const message = 'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.';
+    await tester.pumpWidget(
+      localApp(() async => throw const GoogleDriveSyncException(message)),
+    );
+    await tester.pump();
+    expect(find.text(message), findsOneWidget);
+  });
+
   testWidgets('issue90 automatic Drive recovery clears stale error', (
     tester,
   ) async {

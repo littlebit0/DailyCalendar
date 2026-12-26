@@ -41,6 +41,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Only for runs that publish. release-installers.yml checks before it calls
+  # this workflow with stage_only.
+  verify:
+    if: ${{ !inputs.stage_only && (inputs.tag != '' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))) }}
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/require-platform-builds.yml
+    with:
+      tag: ${{ inputs.tag || github.event.release.tag_name }}
+      allow_published: true
+
   build:
     if: inputs.tag != '' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))
     strategy:
@@ -119,7 +131,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [verify, build]
     if: ${{ !inputs.stage_only }}
     runs-on: ubuntu-22.04
     permissions:
