@@ -16,7 +16,6 @@ import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
 import '../core/security/app_lock_text.dart';
-import '../core/notifications/local_notification_service.dart';
 import '../core/notifications/event_schedule_reconciliation.dart';
 import '../core/notifications/notification_settings_change.dart';
 import '../core/notifications/recoverable_notification_service.dart';

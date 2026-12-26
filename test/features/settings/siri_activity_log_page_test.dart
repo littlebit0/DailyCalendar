@@ -135,7 +135,7 @@ void main() {
           if (failing) throw PlatformException(code: 'siri_log_read_failed');
           return <Object?>[];
         });
-    await tester.pumpWidget(_testApp());
+    await tester.pumpWidget(await _testApp());
     await tester.pumpAndSettle();
     expect(find.text('Couldn’t load Siri activity.'), findsOneWidget);
     expect(find.text('No Siri activity yet.'), findsNothing);
@@ -165,7 +165,7 @@ void main() {
             },
           ];
         });
-    await tester.pumpWidget(_testApp());
+    await tester.pumpWidget(await _testApp());
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Clear all activity'));
     await tester.pumpAndSettle();
