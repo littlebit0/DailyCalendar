@@ -168,6 +168,12 @@
 - 앱·요청 형식은 바뀌지 않았다. 앱 전송 제한(25건 묶음, 6시간 fingerprint, 하루 10건, nonFatal 3회, 최근 중복 제거)은 미변경, 후속 결정.
 - 배포: 서버(수신기) 먼저. 운영 서버에는 배포하지 않았다. 미결: 시간대 표기(UTC 권장안), 합본 유지/대체, 건당 파일 보관 기간, 시각 정밀도 정책.
 
+## #1320 읽을 수 없는 일정 템플릿이 있어도 나머지 동기화 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): 이 기기에 저장된 일정 템플릿을 읽지 못하면 시간표·잊모기(#867)처럼 템플릿만 건너뛴다. 저장값은 그대로 두고, 완료 문구에 알리며, 다시 읽히면 다음 확인에서 합친다.
+- 읽지 못하는 템플릿은 '올리지 못함'으로 본다. 그래서 로그아웃 때 백업되지 않았다는 경고가 나온다.
+- #1578 위에 쌓은 브랜치다. 미확인: 실제 기기와 실제 Drive.
+
 ## #968 Android 보안 저장소 키 유실과 PIN 재설정 — 2026-11-19
 
 - Android 플러그인: Keystore 키가 사라지면 새 키를 만들지 않고 `DailySecureStorageKeyLost` 오류를 낸다. 그 상태에서도 `delete`는 해당 값만, `deleteAll`은 데이터와 감싼 키를 함께 지운다(`third_party/flutter_secure_storage/DAILY_PATCH.md`).
@@ -198,6 +204,12 @@
 
 - 제한이 걸린 동안에도 `UpdateRequirementController`가 기준 버전을 다시 묻는다: 앱 시작·복귀 때는 6시간 간격을 건너뛰고(같은 실행에서 5분에 한 번까지), 켜 둔 동안은 6시간마다. 기준 버전이 실행 버전 이하이면 제한을 풀고, 더 높은 버전이면 그 버전으로 바꾼다. 응답 없음·실패는 제한 유지.
 - Play는 `updateNotAvailable`일 때 설치된 versionCode를 돌려줘 해제 신호로 쓴다(이전에는 실패와 같은 null). 확인: 단위 테스트만. 실기기에서 철회 릴리스 해제는 미확인.
+
+## #1316 읽을 수 없는 Drive 문서만 건너뛰기 — 2026-12-25
+
+- 공통 Dart(전 플랫폼): Drive의 설정·시간표·잊모기·일정 템플릿 파일 하나가 손상됐거나 이 버전이 모르는 값(새 학교 종류 등)이 있어도 일정과 나머지 문서는 복원·변경 확인·백업한다. 건너뛴 문서는 기기와 Drive 양쪽을 바꾸지 않고, 완료 문구에 이름을 알린다.
+- 이 기기에서 바꾼 같은 문서는 '올리지 못함'으로 남는다. 변경 기준점을 옮기지 않으므로 파일이 고쳐지면 다음 확인에서 받는다. 네트워크·권한 오류는 전처럼 동기화 실패다.
+- 손상된 파일을 앱이 스스로 고치거나 지우지는 않는다. #1320 위에 쌓은 브랜치다. 미확인: 실제 기기와 실제 Drive.
 
 ## #986 업데이트 제한을 스토어 배포 기준으로 — 2026-11-17
 
@@ -275,6 +287,13 @@
 - Shared Dart only. Not verified on iPhone/Mac devices or the real school SSO;
   confirm desktop/Android still deliver `resumed` at launch.
 
+## #1347 회차가 남지 않은 반복 원본은 삭제 — 2026-12-25
+
+- '이후 일정' 이동·편집·삭제는 `recurringSeriesBefore`(`recurring_event_edit.dart`)로 앞쪽에 회차가 남는지 본다. 남지 않으면(첫 회차, 또는 앞쪽이 모두 제외) 원본을 같은 트랜잭션에서 삭제 표시하고, 알림·알람·Drive 삭제는 일정 삭제와 같은 후속 처리 기록으로 재시도한다.
+- 다른 기기가 그 삭제를 받기 전에 원본을 고쳤어도, 새 반복 일정이 있으면 원본은 되살아나지 않는다(`_ranEmpty`, `docs/SYNC_MERGE_RULES.md`). Drive 형식은 그대로다.
+- 공통 Dart(전 플랫폼). Siri에는 '이후 일정'이 없어 바꾸지 않았다.
+- 전에 저장된 빈 원본은 자동으로 지우지 않는다(사용자 결정). 미확인: 실제 앱의 끌기, 실제 Drive.
+
 ## #819 구버전 편집 뒤 여러 알람 보존 — 2026-11-09
 
 - User decision: narrows the #798 rule "a 4.1.0 edit overwrites with its
@@ -342,6 +361,11 @@
   `CalendarWidgetService._eventsByDay`; iOS wallpaper via
   `DailyWallpaperEvent.displayEnd`. Siri answers by real interval (unchanged).
 - Not verified on devices; test apps not updated (main session).
+
+## #1538 로그아웃 상태에서 만든 템플릿 합치기 — 2026-12-25
+
+- 계정 없이 저장한 일정 템플릿은 빈 이메일 칸에 있다. 계정을 연결할 때(`saveGoogleAccount`)와 앱을 켤 때 `adoptSignedOutTemplates()`가 그 계정으로 합치고 올릴 것으로 표시한다. 합치기와 빈 칸 비우기는 한 번의 저장으로 끝난다.
+- 다른 계정의 칸은 합치지 않는다. 로그아웃 전 확인은 지금 계정이 아닌 칸에 아직 올리지 못한 템플릿이 있어도 백업되지 않았다고 알린다.
 
 ## #1537 손상되거나 없어진 저장 파일 — 2026-12-25
 
@@ -438,6 +462,11 @@
   `daily-analytics.service` (docs/ANALYTICS_DEPLOYMENT.md).
 - Shared Dart code: Mac/iPhone/Windows/Android behavior identical; no device
   verification done.
+
+## #1572 받은 일정의 알림은 한 묶음으로 — 2026-12-25
+
+- `importBatch`(가져오기·LMS)는 모두 저장한 뒤, Drive 복원은 병합 뒤에 `runNotificationReconciliation` 하나로 알림을 예약한다. 일정마다 예약하면 전체 목록을 매번 다시 읽는다.
+- 예약 직전에 `findById`로 다시 읽어 그 사이의 삭제·이동·완료를 지킨다. 테스트: `test/core/notifications/batch_follow_up_test.dart`.
 
 ## #1410 알림 번호표는 풀어 둔 값을 함께 쓴다 — 2026-12-25
 
@@ -656,6 +685,11 @@
 
 - D-day 항목의 `id`는 오늘 일정과 같이 회차 ID(`일정ID@시작`)이고 `eventId`는 원본, `startAt`은 그 회차의 시작이다. Android D-day 위젯의 완료와 열기가 보인 회차에 적용된다.
 - Kotlin과 Swift는 이미 `id`로 회차를 찾아 완료 표시를 바꾸므로 고치지 않았다. Windows는 D-day의 `id`를 읽지 않는다. 실제 Android 위젯은 확인하지 못했다.
+
+## #1363 위젯에서 제목 숨기기 — 2026-12-25
+
+- `AppSettings.widgetHideTitles`(기본 꺼짐)는 앱 잠금처럼 이 기기에만 저장하고 동기화 문서에 넣지 않는다. `CalendarWidgetSnapshotBuilder`가 제목을 '일정'으로 바꾸므로 네이티브 코드는 바꾸지 않는다. 위젯 자료에 제목을 새로 넣을 때는 `titleOf`를 쓴다.
+- 공휴일 이름은 계속 보여 준다. 알림과 알람의 제목은 다루지 않았다. 실제 위젯 화면은 확인하지 못했다.
 
 ## Priority 5–10: #207 / #208 / #201 / #205 / #140 / #142 — 2026-10-16
 
@@ -951,6 +985,11 @@
 - Daejeon timetableUniversity/campus support disabled and dju-main-2026-summer removed from active catalog. Daejeon academic provider remains enabled; original planned summer asset/evidence and previously saved classes/data preserved. All165 source-course hashes match prior baseline; active catalog164 datasets/96 schools. This supersedes earlier Daejeon planned-material support and prior all-search-only fallback for unknown groups.
 -67 unique affected tests passed after narrow corrections (combined64pass/3fail; capability mapping restored correctly and test fixture reopened filter after card expansion; affected31pass/1fixturefail then final1pass). Initial6-file and corrected2-file analysis clean. No unrelated global suite rerun/clean claim. Optimized Mac profile/AOT build succeeded; canonical ~/Applications/Daily Test.app updated in place,3.6.0/com.littlebit0.daily.test/team and Keychain entitlements preserved. Strict signatures/AOT/hash source-built-installed checks passed for all timetable/organization/academic/logo assets. Backup /private/tmp/daily-test-before-raw-filter-dju-disabled-20261012.tar.gz; generated build app unregistered/removed. No launch/restart/login/live sync, production/data/accounts/keychain preserved; other platforms not built/updated. Running process requires user restart to load changes. No commit/push/release.
 - Evidence work/raw-filter-dju-disabled-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,analyze.log,correction-analyze.log,tests.log,corrections.log,fallback-correction.log,mac-final-build.log}. Remaining unknown college affiliations remain as original-source groups, not verified departments. University expansion outside approved scope remains paused.
+
+## #1577 옛 버전이 제목만 고친 일정에서 모르는 값이 사라지지 않게 함 — 2026-12-25
+
+- 받은 일정 파일에 `_laterEventFields`(요일 조건·기준일·알람 시각·완료) 키가 아예 없으면 쓴 앱이 그 값을 모르는 것으로 보고 이 기기의 값을 지켜요(#1577). `null`이면 일부러 지운 값이에요. 반복 종류·간격·시작이나 알람 켜짐이 바뀌었으면 받은 값을 써요.
+- 지킨 일정은 받은 시각의 1µs 뒤로 적어 한 번만 다시 올려요. 형식은 바꾸지 않았고, 새 필드를 추가할 때는 이 목록도 확인해 주세요. 공통 Dart라 모든 플랫폼에 적용돼요.
 
 ## #1322 Google이 거절한 Drive 변경 기준점을 한 번의 전체 복원으로 바꾸기 — 2026-12-25
 

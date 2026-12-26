@@ -190,20 +190,166 @@ void main() {
     }, ['7 회의', '15 회의', '22 회의', '29 회의']);
   });
 
+  group("'이후 일정' from the first occurrence deletes the old series (#1347)", () {
+    final moved = ['8 회의', '15 회의', '22 회의', '29 회의'];
+    Future<void> deleted() async {
+      for (final device in [a, b]) {
+        final series = await device.repository.findById('series');
+        expect(series?.isDeleted ?? true, isTrue, reason: device.name);
+      }
+    }
+
+    for (final MapEntry(key: order, value: sync) in orders.entries) {
+      test('A moves it, then B edits the memo, $order', () async {
+        await move(a, 7, 8);
+        await memo(b);
+        await sync();
+        await expectSettled([a, b], month, moved);
+        await deleted();
+      });
+      test('B edits the memo, then A moves it, $order', () async {
+        await memo(b);
+        await move(a, 7, 8);
+        await sync();
+        await expectSettled([a, b], month, moved);
+        await deleted();
+      });
+      test("A moves it, then B moves a later '이 일정만', $order", () async {
+        await move(a, 7, 8);
+        await move(b, 21, 23, scope: RecurringMoveScope.onlyThis);
+        await sync();
+        await expectSettled(
+          [a, b],
+          month,
+          [...moved, '23 회의']..sort(
+            (x, y) =>
+                int.parse(x.split(' ').first) - int.parse(y.split(' ').first),
+          ),
+        );
+        await deleted();
+      });
+      test("A moves it, then B moves the first '이 일정만', $order", () async {
+        await move(a, 7, 8);
+        await move(b, 7, 9, scope: RecurringMoveScope.onlyThis);
+        await sync();
+        // B's single event took the place of A's series: the rest stays.
+        await expectSettled([a, b], month, ['9 회의', '14 회의', '21 회의', '28 회의']);
+      });
+      test("B moves the first '이 일정만', then A moves it, $order", () async {
+        await move(b, 7, 9, scope: RecurringMoveScope.onlyThis);
+        await move(a, 7, 8);
+        await sync();
+        await expectSettled([a, b], month, moved);
+        await deleted();
+      });
+    }
+
+    for (final MapEntry(key: order, value: sync) in orders.entries) {
+      test(
+        "A makes it a single event, then B edits the memo, $order",
+        () async {
+          await editFuture(a, 7, repeats: false);
+          await memo(b);
+          await sync();
+          await expectSettled([a, b], month, ['7 새 회의']);
+          await deleted();
+        },
+      );
+      test("A moves the first '이 일정만' and deletes the rest, then B edits the "
+          'memo, $order', () async {
+        await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
+        await a.commands.delete('series');
+        await memo(b);
+        await sync();
+        // An ordinary deletion: the later change of B brings the series back.
+        await expectSettled(
+          [a, b],
+          month,
+          ['7 회의', '9 회의', '14 회의', '21 회의', '28 회의'],
+        );
+      });
+    }
+
+    for (final MapEntry(key: order, value: sync) in orders.entries) {
+      test("A deletes two days and moves the third '이후 일정', then B edits the "
+          'memo, $order', () async {
+        await a.deleteOnly('series', day(7));
+        await a.deleteOnly('series', day(14));
+        await move(a, 21, 22);
+        await memo(b);
+        await sync();
+        await expectSettled([a, b], month, ['22 회의', '29 회의']);
+        await deleted();
+      });
+    }
+
+    test('nor in a series whose days have all passed', () async {
+      final past = harnessEvent(
+        'past',
+        DateTime(2026, 1, 5, 10),
+        title: '지난 회의',
+        recurrence: RecurrenceRule(
+          frequency: RecurrenceFrequency.weekly,
+          until: DateTime(2026, 1, 19),
+        ),
+      );
+      final c = await SyncDevice.create('C', drive);
+      await a.commands.save(past);
+      await settle([a, b, c]);
+      final first = await a.occurrence('past', DateTime(2026, 1, 5));
+      await a.commands.editRecurringOccurrence(
+        occurrence: first,
+        draft: EventDraft(
+          title: '새 회의',
+          startAt: first.startAt,
+          endAt: first.endAt,
+          recurrence: const RecurrenceRule(),
+        ),
+        scope: RecurringEditScope.future,
+      );
+      for (final device in [b, c]) {
+        await device.commands.save(
+          (await device.event('past')).copyWith(memo: '자료 챙기기'),
+        );
+      }
+      await settle([a, b]);
+      await settle([a, b, c]);
+      await expectSettled([a, b, c], DateTime(2026), ['5 새 회의']);
+    });
+
+    test('a later change on a third device does not bring it back', () async {
+      final c = await SyncDevice.create('C', drive);
+      await c.sync();
+      await editFuture(a, 7, repeats: false);
+      await memo(b);
+      await settle([a, b]);
+      await memo(c);
+      await settle([a, b, c]);
+      await expectSettled([a, b, c], month, ['7 새 회의']);
+    });
+
+    test('a series deleted without a new one still comes back', () async {
+      await a.commands.delete('series');
+      await memo(b);
+      await settle([a, b]);
+      await expectSettled([a, b], month, ['7 회의', '14 회의', '21 회의', '28 회의']);
+    });
+  });
+
   group('the detached event arrives after its series', () {
     final detached = recurrenceMoveEventId('series', day(14));
 
-    /// [device] uploads its series, but not the event detached from it.
-    Future<void> uploadSeriesOnly(SyncDevice device) async {
+    /// [device] uploads its series, but not the [detached] event.
+    Future<void> uploadSeriesOnly(SyncDevice device, [String? id]) async {
+      final file = eventDriveFile(id ?? detached);
       drive.intercept = (request) =>
-          request.method == 'POST' &&
-              request.body.contains(eventDriveFile(detached))
+          request.method == 'POST' && request.body.contains(file)
           ? http.Response('', 400)
           : null;
       await expectLater(device.upload(), throwsA(anything));
       drive.intercept = null;
       expect(drive.names, contains(eventDriveFile('series')));
-      expect(drive.names, isNot(contains(eventDriveFile(detached))));
+      expect(drive.names, isNot(contains(file)));
     }
 
     test("B '이후 일정', then A '이 일정만'", () async {
@@ -225,6 +371,20 @@ void main() {
       expect(await a.shown(month), ['7 회의', '16 회의', '21 회의', '28 회의']);
       await settle([b, a]);
       await expectSettled([a, b], month, ['7 회의', '15 회의', '22 회의', '29 회의']);
+    });
+
+    test("A '이 일정만' on the first occurrence, then B '이후 일정'", () async {
+      await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
+      await move(b, 7, 8);
+      await uploadSeriesOnly(b, recurrenceMoveEventId('series', day(7)));
+      await a.sync();
+      expect(await a.shown(month), ['9 회의', '14 회의', '21 회의', '28 회의']);
+      await settle([b, a]);
+      await expectSettled([a, b], month, ['8 회의', '15 회의', '22 회의', '29 회의']);
+      for (final device in [a, b]) {
+        final series = await device.repository.findById('series');
+        expect(series?.isDeleted ?? true, isTrue, reason: device.name);
+      }
     });
 
     test('a later change of the kept event is not taken for it', () async {
@@ -330,10 +490,7 @@ void main() {
           final other = DateTime(2026, 12, 14, 0, start.minute + quarter * 15);
           expect(ids, contains(recurrenceMoveEventId('series', other)));
         }
-        expect(
-          ids,
-          isNot(contains(recurrenceMoveEventId('series', day(15)))),
-        );
+        expect(ids, isNot(contains(recurrenceMoveEventId('series', day(15)))));
       }
     });
 
@@ -368,7 +525,11 @@ void main() {
       await b.sync();
       expect(await b.shown(month), ['7 회의', '15 회의', '22 회의', '29 회의']);
       await settle([a, b, c]);
-      await expectSettled([a, b, c], month, ['7 회의', '16 회의', '21 회의', '28 회의']);
+      await expectSettled(
+        [a, b, c],
+        month,
+        ['7 회의', '16 회의', '21 회의', '28 회의'],
+      );
     });
   });
 
