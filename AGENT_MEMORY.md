@@ -621,6 +621,10 @@
 - Live Console: uploaded codes350/331/301, local upload key matches current Console SHA256424c0bb7...947029. User-provided certificates.zip deployment certificate Play SHA1=2F:31:F0:38:6F:37:D6:93:4E:10:C2:A3:8D:73:8D:49:98:E1:62:5A; OAuth registration status unverified. Production access blocked:9opted-in vs12/14consecutive days. FGS declaration incomplete; existing data safety covers name/email/calendar but not new analytics/performance categories. Policy publicURL works but baseline3.5.0/LMS disclosure need update. See dist/google-play/4.0.0/submission-checklist.md for concrete draft/remaining acceptance.
 - No upload/declaration saving/submission/publication/OAuth changes/installation/launch/commit/push. University work remains STOPPED. Browser initial tab download wait stalled; fresh same-browser tab restored read access. SDK/JDK existing, no global settings or license acceptance changes.
 
+## #1571 전북대 빈 강의실 ':' — 2026-12-25
+
+- 전북대 자료의 빈 강의실 `:` 237건을 빈 값으로, 끝에 남은 `:` 2건을 지웠다. 이미 저장된 시간표의 `:`는 바꾸지 않고 화면에서만 숨긴다(`ClassMeeting.roomLabel`). 새 강의실 표시는 `classroom`이 아니라 `roomLabel`을 쓸 것.
+
 ## Issues130/143 — implemented 2026-10-13; final CI recorded 2026-10-14
 
 - #130: snapshot bootstrap reuses Drift generated-column schema repair instead of adding only three recent columns. Historical defaults/constraints and single→list reminders handled; stored category/color/recurrence/completion/alarms/deletions preserved. Already-mislabeled v9 structures detected and repaired on snapshot copy; final SQLite integrity/structure/IDs checked before replacement. Schema8→9/current9 repair remain local with no remote full migration or pending-state reset. Schema helper connections do not emit actual DB startup timings.
@@ -957,6 +961,11 @@ Read the [single canonical handoff](docs/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.
 ## #1567 Linux 업데이트 잠금 범위 — 2026-12-25
 
 - `packaging/linux/update`는 파일을 바꾸는 설치 단계에서만 실행 잠금을 쥔다. 저장소 확인·내려받기 앞뒤로 앱 실행 여부를 두 번 본다. 실제 Linux 데스크톱에서 내려받는 동안 앱이 바로 켜지는지는 아직 확인하지 않았다.
+
+## #1401 시간표 도구 정리 — 2026-12-25
+
+시간표 도구는 `tool/timetable/asset_json.py`의 `write_asset`으로만 자료를 저장하고, 불러오기만으로 실행되지 않습니다.
+`import_*`를 다시 실행하면 뒤 단계 결과가 사라지므로 `docs/TIMETABLE.md`의 실행 순서를 따릅니다. 배포 자료는 바뀌지 않았습니다.
 
 ## Other historical/deferred work
 

@@ -21,9 +21,6 @@ DIR must contain ua.txt (the User-Agent line).
 import json, re, subprocess, sys, time, os
 from urllib.parse import quote, urlencode
 
-D = sys.argv[1]  # data dir
-UA = open(os.path.join(D, 'ua.txt'), encoding='utf-8').read().strip()
-JAR = os.path.join(D, 'jar.txt')
 NF = 'https://nfn.sungshin.ac.kr/ts.wseq'
 BASE = 'https://sugang.sungshin.ac.kr'
 _last = [0.0]
@@ -125,4 +122,7 @@ def main():
 
 
 if __name__ == '__main__':
+    D = sys.argv[1]  # data dir
+    UA = open(os.path.join(D, 'ua.txt'), encoding='utf-8').read().strip()
+    JAR = os.path.join(D, 'jar.txt')
     main()
