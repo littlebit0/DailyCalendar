@@ -47,11 +47,17 @@ later in this document remain the historical 3.5.0 results.
     event was there remembers it (local table `sync_contested_splits`, schema 16,
     never uploaded) and chooses again when that event arrives;
   - title, memo, colour and the like still come from the later version.
+- '이후 일정' from the first remaining occurrence deletes the old series, because
+  the new one replaces all of it (#1347). A later change of the old series on
+  another device does not bring it back while the new series exists: its fixed ID
+  tells it apart from an ordinary deletion, which a later change still undoes.
 - The later version wins as a whole when no agreed schedule is known (before the
   first sync after the update, or after switching accounts), when both sides
   moved the series to different days or rules, and when a monthly or yearly
   series moved while the other side excluded a day.
 - Known limits:
+  - when that other device uploads its change before it receives the deletion,
+    both series show until the device that made the new one syncs again;
   - removing the repeat clears the excluded days. When the same repeat is set
     again before upload and another device excluded a day meanwhile, the old
     excluded days come back;

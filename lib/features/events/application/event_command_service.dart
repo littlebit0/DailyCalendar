@@ -435,7 +435,8 @@ class EventCommandService {
       clearOccurrenceId: true,
     );
     _requireWritable();
-    await _repository.mergeRestoredEventsAtomically(
+    var staged = false;
+    Future<void> commit() => _repository.mergeRestoredEventsAtomically(
       [occurrence, placeholder],
       resolve: (latest, incoming) {
         _requireWritable();
@@ -479,6 +480,10 @@ class EventCommandService {
           final kept = scope == RecurringMoveScope.onlyThis
               ? marked
               : recurringSeriesBefore(marked, occurrence.startAt);
+          if (kept == null && !staged) {
+            // Changed since it was read below; its cleanup is not journaled.
+            throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+          }
           return savedSource = kept == null
               ? latest.copyWith(
                   deletedAt: now,
@@ -537,6 +542,28 @@ class EventCommandService {
         return moved!;
       },
     );
+    final stored = scope == RecurringMoveScope.future
+        ? await _repository.findById(occurrence.id)
+        : null;
+    if (stored != null &&
+        !stored.isDeleted &&
+        stored.recurrence.isRepeating &&
+        _isCurrentOwner(stored) &&
+        recurringSeriesBefore(stored, occurrence.startAt) == null) {
+      // The series goes away. Journal its cleanup before the write, serialized
+      // with replay, as delete does.
+      await _serializeRecurringEffects(() async {
+        await _settingsRepository.stageEventFollowUp(
+          stored.id,
+          _uuid.v4(),
+          stored.reminderMinutesBeforeList,
+        );
+        staged = true;
+        await commit();
+      });
+    } else {
+      await commit();
+    }
     // All local writes have committed. Attempt independent effects even when one
     // fails; pending DB rows remain available to the normal sync/startup recovery.
     final sourceDeleted = savedSource!.isDeleted;
@@ -544,11 +571,6 @@ class EventCommandService {
     if (sourceDeleted) {
       // The same recoverable cleanup as delete: reminder, alarm, tombstone.
       try {
-        await _settingsRepository.stageEventFollowUp(
-          savedSource!.id,
-          _uuid.v4(),
-          source!.reminderMinutesBeforeList,
-        );
         cleaned = await retryPendingFollowUps();
       } on Object {
         cleaned = false;

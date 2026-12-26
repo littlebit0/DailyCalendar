@@ -13,6 +13,7 @@ import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../../features/events/domain/event_schedule.dart';
+import '../../features/events/data/recurrence_expander.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import '../../features/events/domain/event_deletion.dart';
 import '../../features/imogi/data/imogi_store.dart';
@@ -1374,6 +1375,7 @@ class GoogleDriveSyncService implements SyncService {
     final events = <CalendarEvent>[];
     final deletions = <EventDeletion>[];
     final liveBefore = <String>{};
+    final deletedAt = <String, DateTime>{};
     final markers = {
       for (final item
           in await _maintenance?.deletionRecords() ?? <EventDeletion>[])
@@ -1384,6 +1386,13 @@ class GoogleDriveSyncService implements SyncService {
       _validateSyncSession?.call();
       if (local != null && !_canSyncEvent(local)) continue;
       if (local != null && !local.isDeleted) liveBefore.add(local.id);
+      if (record.isDeleted) {
+        deletedAt[record.id] = record.changedAt;
+      } else if (local?.isDeleted ?? false) {
+        deletedAt[record.id] = eventChangedAt(local!);
+      } else if (markers[record.id] case final known?) {
+        deletedAt[record.id] = known.deletedAt;
+      }
       final marker = markers[record.id];
       if (marker?.lmsOwnerId != null && !_canSyncDeletion(marker!)) continue;
       var event = record.event;
@@ -1438,7 +1447,10 @@ class GoogleDriveSyncService implements SyncService {
               deletions,
               resolve: resolve,
             );
-      final settled = await _settleContestedSplits(events);
+      final settled = [
+        ...await _settleContestedSplits(events),
+        ...await _deleteReplacedSeries(deletedAt),
+      ];
       keptLocalEventIds.addAll(settled.map((item) => item.current.id));
       return [...merged, ...settled];
     });
@@ -2704,6 +2716,90 @@ class GoogleDriveSyncService implements SyncService {
       );
     }
     return mutations;
+  }
+
+  /// '이후 일정' from the first remaining occurrence deletes the series, because
+  /// a new one with a fixed ID replaces all of it (#1347). A later change of the
+  /// old series on another device must not bring it back next to the new one.
+  /// [deletedAt] tells when the merged events were deleted on either side.
+  Future<List<EventRestoreMutation>> _deleteReplacedSeries(
+    Map<String, DateTime> deletedAt,
+  ) async {
+    final mutations = <EventRestoreMutation>[];
+    for (final MapEntry(key: id, value: deletion) in deletedAt.entries) {
+      final series = await _eventRepository.findById(id);
+      if (series == null ||
+          series.isDeleted ||
+          !series.recurrence.isRepeating ||
+          !_canSyncEvent(series) ||
+          !await _isReplaced(series, deletion)) {
+        continue;
+      }
+      final now = eventChangedAt(series).add(const Duration(microseconds: 1));
+      mutations.addAll(
+        await _eventRepository.mergeRestoredEventsAtomically([
+          series.copyWith(
+            deletedAt: now,
+            updatedAt: now,
+            syncStatus: 'pending_delete',
+          ),
+        ], resolve: (_, deleted) => deleted),
+      );
+    }
+    return mutations;
+  }
+
+  Future<bool> _isReplaced(CalendarEvent series, DateTime deletion) async {
+    Future<CalendarEvent?> detachedOn(DateTime start) async {
+      final (id: _, here: detached, there: _) = await _detachedFrom(
+        series.id,
+        start,
+        series.startAt,
+        const {},
+      );
+      return detached == null || detached.isDeleted ? null : detached;
+    }
+
+    final from = series.startAt;
+    DateTime? first;
+    for (final days in const [40, 400, 4000, 40000]) {
+      first = RecurrenceExpander()
+          .expand(
+            series,
+            from,
+            DateTime(from.year, from.month, from.day + days),
+          )
+          .firstOrNull
+          ?.startAt;
+      if (first != null) break;
+    }
+    // '이 일정만' has the same ID but always excludes its day.
+    if (first != null && await detachedOn(first) != null) return true;
+    // On an excluded day only a new series made by the deletion itself counts.
+    for (final day in series.recurrence.excludedDates) {
+      if (day.isBefore(DateTime(from.year, from.month, from.day)) ||
+          first != null && !day.isBefore(first)) {
+        continue;
+      }
+      final detached = await detachedOn(
+        DateTime(
+          day.year,
+          day.month,
+          day.day,
+          from.hour,
+          from.minute,
+          from.second,
+          from.millisecond,
+          from.microsecond,
+        ),
+      );
+      if (detached != null &&
+          detached.recurrence.isRepeating &&
+          detached.createdAt.isAtSameMomentAs(deletion)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// [mergeEventVersions] for the [remote] versions about to be merged, with

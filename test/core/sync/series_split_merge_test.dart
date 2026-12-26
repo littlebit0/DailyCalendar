@@ -190,6 +190,68 @@ void main() {
     }, ['7 회의', '15 회의', '22 회의', '29 회의']);
   });
 
+  group("'이후 일정' from the first occurrence deletes the old series (#1347)", () {
+    final moved = ['8 회의', '15 회의', '22 회의', '29 회의'];
+    Future<void> deleted() async {
+      for (final device in [a, b]) {
+        final series = await device.repository.findById('series');
+        expect(series?.isDeleted ?? true, isTrue, reason: device.name);
+      }
+    }
+
+    for (final MapEntry(key: order, value: sync) in orders.entries) {
+      test('A moves it, then B edits the memo, $order', () async {
+        await move(a, 7, 8);
+        await memo(b);
+        await sync();
+        await expectSettled([a, b], month, moved);
+        await deleted();
+      });
+      test('B edits the memo, then A moves it, $order', () async {
+        await memo(b);
+        await move(a, 7, 8);
+        await sync();
+        await expectSettled([a, b], month, moved);
+        await deleted();
+      });
+      test("A moves it, then B moves a later '이 일정만', $order", () async {
+        await move(a, 7, 8);
+        await move(b, 21, 23, scope: RecurringMoveScope.onlyThis);
+        await sync();
+        await expectSettled(
+          [a, b],
+          month,
+          [...moved, '23 회의']..sort(
+            (x, y) =>
+                int.parse(x.split(' ').first) - int.parse(y.split(' ').first),
+          ),
+        );
+        await deleted();
+      });
+      test("A moves it, then B moves the first '이 일정만', $order", () async {
+        await move(a, 7, 8);
+        await move(b, 7, 9, scope: RecurringMoveScope.onlyThis);
+        await sync();
+        // B's single event took the place of A's series: the rest stays.
+        await expectSettled([a, b], month, ['9 회의', '14 회의', '21 회의', '28 회의']);
+      });
+      test("B moves the first '이 일정만', then A moves it, $order", () async {
+        await move(b, 7, 9, scope: RecurringMoveScope.onlyThis);
+        await move(a, 7, 8);
+        await sync();
+        await expectSettled([a, b], month, moved);
+        await deleted();
+      });
+    }
+
+    test('a series deleted without a new one still comes back', () async {
+      await a.commands.delete('series');
+      await memo(b);
+      await settle([a, b]);
+      await expectSettled([a, b], month, ['7 회의', '14 회의', '21 회의', '28 회의']);
+    });
+  });
+
   group('the detached event arrives after its series', () {
     final detached = recurrenceMoveEventId('series', day(14));
 
@@ -330,10 +392,7 @@ void main() {
           final other = DateTime(2026, 12, 14, 0, start.minute + quarter * 15);
           expect(ids, contains(recurrenceMoveEventId('series', other)));
         }
-        expect(
-          ids,
-          isNot(contains(recurrenceMoveEventId('series', day(15)))),
-        );
+        expect(ids, isNot(contains(recurrenceMoveEventId('series', day(15)))));
       }
     });
 
@@ -368,7 +427,11 @@ void main() {
       await b.sync();
       expect(await b.shown(month), ['7 회의', '15 회의', '22 회의', '29 회의']);
       await settle([a, b, c]);
-      await expectSettled([a, b, c], month, ['7 회의', '16 회의', '21 회의', '28 회의']);
+      await expectSettled(
+        [a, b, c],
+        month,
+        ['7 회의', '16 회의', '21 회의', '28 회의'],
+      );
     });
   });
 
