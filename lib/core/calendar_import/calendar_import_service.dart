@@ -78,18 +78,52 @@ class CalendarImportService {
   ) async {
     _checkNotBlocked();
     final selected = calendars.toList(growable: false);
-    final categoriesByCalendar = await _ensureImportedCategories(selected);
     final nativeCalendars = selected
         .where((calendar) => calendar.provider != CalendarImportProvider.google)
         .toList(growable: false);
     final googleCalendars = selected
         .where((calendar) => calendar.provider == CalendarImportProvider.google)
         .toList(growable: false);
+    final failures = <(ImportableCalendar, Object, StackTrace)>[];
+    void failed(ImportableCalendar calendar, Object error) =>
+        failures.add((calendar, error, StackTrace.current));
+    // One unreadable calendar does not hold back the others.
+    Future<List<ExternalCalendarEvent>> read(
+      List<ImportableCalendar> calendars,
+      Future<List<ExternalCalendarEvent>> Function() load,
+    ) async {
+      try {
+        return await load();
+      } on Object catch (error, stackTrace) {
+        failures.addAll([
+          for (final calendar in calendars) (calendar, error, stackTrace),
+        ]);
+        return const [];
+      }
+    }
+
     final events = <ExternalCalendarEvent>[
-      ...await _nativeSource.loadEvents(nativeCalendars),
-      ...await _googleSource.loadEvents(googleCalendars),
+      ...await read(
+        nativeCalendars,
+        () => _nativeSource.loadEvents(nativeCalendars),
+      ),
+      ...await read(
+        googleCalendars,
+        () => _googleSource.loadEvents(googleCalendars, onFailed: failed),
+      ),
     ];
     _checkNotBlocked();
+    if (failures.isNotEmpty && failures.length == selected.length) {
+      final (_, error, stackTrace) = failures.first;
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    final failedKeys = {
+      for (final (calendar, _, _) in failures) calendar.selectionKey,
+    };
+    final categoriesByCalendar = await _ensureImportedCategories([
+      for (final calendar in selected)
+        if (!failedKeys.contains(calendar.selectionKey)) calendar,
+    ]);
 
     var skipped = 0;
     final now = DateTime.now();
@@ -179,6 +213,9 @@ class CalendarImportService {
                 event.recurrence.rawRule != null,
           )
           .length,
+      failedCalendars: [
+        for (final (calendar, _, _) in failures) calendar.title,
+      ],
     );
   }
 

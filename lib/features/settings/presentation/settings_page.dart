@@ -3102,9 +3102,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _appleAccount = null;
           _googleDriveAccount = null;
           _dailyAccount = null;
-          _syncMessage = hasDailyAccount
-              ? 'Daily 계정 탈퇴가 끝났어요.'
-              : '로컬 데이터 초기화가 끝났어요.';
         });
         Navigator.of(context).popUntil((route) => route.isFirst);
       }

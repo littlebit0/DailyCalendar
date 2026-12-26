@@ -1,8 +1,8 @@
 import 'dart:convert';
+import '../../support/drive_round_trip.dart';
 import '../../support/source_fixture.dart';
 import 'package:crypto/crypto.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
-import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -488,33 +488,9 @@ void main() {
             .map((c) => c.toTimetable(id: c.sourceId, mode: mode))
             .toList();
         expect(before, hasLength(369));
-        final document = TimetableSyncDocument.legacy(
-          courses: before,
-          termNames: {},
-          activeYear: 2026,
-          activeSemester: '2',
-        );
-        final data = document.toJson();
-        final after = TimetableSyncDocument.fromJson(
-          jsonDecode(jsonEncode(data)) as Map<String, dynamic>,
-        ).materializeClasses();
-        expect(after, hasLength(369));
-        final original = {for (final c in before) c.sourceId: c};
-        var count = 0;
-        for (final c in after) {
-          final old = original[c.sourceId]!;
-          expect(c.isValid, true);
-          expect(c.defaultMode, mode);
-          expect(c.title, old.title);
-          expect(c.professor, old.professor);
-          expect(c.note, old.note);
-          expect(
-            c.meetings.map((m) => m.toJson()).toList(),
-            old.meetings.map((m) => m.toJson()).toList(),
-          );
-          count += c.meetings.length;
-        }
-        expect(count, 10163);
+        final after = expectLegacyDrivePreserved(before);
+        expect(after.every((c) => c.defaultMode == mode), true);
+        expect(after.fold<int>(0, (n, c) => n + c.meetings.length), 10163);
       }
     },
   );
