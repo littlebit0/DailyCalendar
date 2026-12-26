@@ -80,9 +80,9 @@ describe('occurrencesInRange', () => {
       }
     }
   });
-  it('매월 31일은 없는 달을 건너뛴다', () => {
+  it('매월 31일은 없는 달이면 말일로 옮긴다', () => {
     const e = { ...ev({ frequency: 'monthly' }), start: '2026-01-31', end: '2026-02-01' };
-    expect(occurrencesInRange(e, '2026-01-01', '2026-05-01', 'UTC').map((x) => x.start)).toEqual(['2026-01-31', '2026-03-31']);
+    expect(occurrencesInRange(e, '2026-01-01', '2026-05-01', 'UTC').map((x) => x.start)).toEqual(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
   });
   it('시각 일정은 시간대로 날짜를 판정한다', () => {
     // 2026-12-01T16:00Z = KST 12-02 01:00
