@@ -2,6 +2,7 @@ import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/features/settings/presentation/siri_activity_log_page.dart';
+import 'package:daily/core/theme/daily_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,6 +70,20 @@ void main() {
     expect(find.textContaining('Success'), findsOneWidget);
     expect(find.textContaining('Failed'), findsOneWidget);
     expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    void expectUnder(String date, String shown, String hidden) {
+      final section = find.ancestor(
+        of: find.text(date),
+        matching: find.byType(DailyGroupedSection),
+      );
+      expect(section, findsOneWidget);
+      Finder record(String title) =>
+          find.descendant(of: section, matching: find.text(title));
+      expect(record(shown), findsOneWidget);
+      expect(record(hidden), findsNothing);
+    }
+
+    expectUnder('August 13, 2026', '회의', '병원');
+    expectUnder('August 12, 2026', '병원', '회의');
 
     await tester.tap(find.text('회의'));
     await tester.pumpAndSettle();

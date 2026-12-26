@@ -8,7 +8,9 @@ import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -186,6 +188,46 @@ void main() {
     await tester.tap(find.text('버그 제보'));
     await tester.pumpAndSettle();
     expect(find.text('입력 title'), findsOneWidget);
+  });
+
+  testWidgets('the system notification item opens Android settings and is '
+      'absent on Linux (#1542)', (tester) async {
+    const guide = 'Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜 주세요.';
+    const channel = MethodChannel('daily/android_alarms');
+    final item = find.byKey(const ValueKey('system-notification-settings'));
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    Object? opened = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return opened;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await pump(tester);
+      await open(tester, 'notification');
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(calls, contains('openNotificationSettings'));
+      expect(find.text(guide), findsNothing);
+
+      opened = false;
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(find.text(guide), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await pump(tester);
+      await open(tester, 'notification');
+      expect(item, findsNothing);
+      expect(find.text('기본 일정 알림'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('a failed setting save shows a notice and the stored value', (

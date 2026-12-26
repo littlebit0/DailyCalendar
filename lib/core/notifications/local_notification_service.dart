@@ -343,18 +343,30 @@ class LocalNotificationService implements NotificationService {
 
     for (final offset
         in event.showDday ? settings.dDayReminderOffsets.toSet() : <int>{}) {
-      final scheduled = _ddayReminderTime(event, settings, offset);
       final key = '${event.id}:dday:$offset';
+      final reminder = _nextDdayReminder(
+        event,
+        settings,
+        offset,
+        now: DateTime.now(),
+      );
+      if (reminder == null) {
+        // Nothing takes the place of a request for an occurrence that was
+        // deleted, completed or moved.
+        final id = event.recurrence.isRepeating
+            ? _settingsRepository.existingNotificationId(key)
+            : null;
+        if (id != null) await _cancelPendingNotification(id);
+        continue;
+      }
       if (pendingPlan?.scheduled.contains(key) == false) continue;
       await _deliverPlan(
         id: await _settingsRepository.notificationId(key),
         title: '${_ddayLabel(offset)} $title',
         body: l10n.text('D-day 일정 알림이에요.'),
-        plan: scheduled.isAfter(DateTime.now())
-            ? ReminderDeliveryPlan.scheduled(scheduled)
-            : const ReminderDeliveryPlan.none(),
+        plan: ReminderDeliveryPlan.scheduled(reminder.at),
         payload: key,
-        target: event.id,
+        target: reminder.occurrence.occurrenceId ?? event.id,
       );
     }
     if (retireLegacy) {
@@ -375,6 +387,28 @@ class LocalNotificationService implements NotificationService {
     settings.allDayReminderHour,
     settings.allDayReminderMinute,
   );
+
+  /// The D-day reminder [event] gets for [offset]: of its next occurrence when
+  /// it repeats. Null when it has no reminder left in the future.
+  ({CalendarEvent occurrence, DateTime at})? _nextDdayReminder(
+    CalendarEvent event,
+    AppSettings settings,
+    int offset, {
+    required DateTime now,
+  }) {
+    DateTime at(CalendarEvent occurrence) =>
+        _ddayReminderTime(occurrence, settings, offset);
+    if (event.recurrence.isRepeating) {
+      return nextRecurringDdayReminder(
+        event: event,
+        offset: offset,
+        at: at,
+        now: now,
+      );
+    }
+    final time = at(event);
+    return time.isAfter(now) ? (occurrence: event, at: time) : null;
+  }
 
   /// Cancels every pending request outside the plan, so adding the planned ones
   /// never exceeds the limit: other events, D-day reminders and briefings that
@@ -477,12 +511,12 @@ class LocalNotificationService implements NotificationService {
       if (other.showDday) {
         // Only D-day reminders that are still in the future are pending.
         for (final offset in settings.dDayReminderOffsets.toSet()) {
-          final at = _ddayReminderTime(other, settings, offset);
-          if (!at.isAfter(now)) continue;
+          final reminder = _nextDdayReminder(other, settings, offset, now: now);
+          if (reminder == null) continue;
           candidates.add((
             key: '${other.id}:dday:$offset',
             slotOf: null,
-            at: at,
+            at: reminder.at,
           ));
         }
       }

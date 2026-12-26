@@ -17,6 +17,10 @@
 import datetime as dt
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ASSET = Path('assets/timetable/daegu-main-2026-2.json')
 # candidate-audit.json excludedHolidays (기존 확정 강좌와 같은 제외일)
@@ -147,7 +151,7 @@ def main():
             if '2951' not in changed:
                 changed.append('2951')
 
-    ASSET.write_text(json.dumps(asset, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    write_asset(ASSET, asset)
     print(json.dumps({'changed': len(changed), 'huss': len(huss), 'codes': changed}, ensure_ascii=False))
 
 

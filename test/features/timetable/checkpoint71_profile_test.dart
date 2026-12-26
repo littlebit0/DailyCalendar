@@ -100,11 +100,11 @@ void main() {
               'suwon' ||
               'sku' ||
               'mmu' ||
-              'jbnu' ||
               'jnue' ||
               'gjue' ||
               'gnue' => 'unknown',
-              'korea' => 'sejong',
+              'korea' => raw == '0000070' ? 'sejong' : 'seoul',
+              'jbnu' => 'jeonju',
               'ginue' => raw == '0000257' ? 'gyeonggi' : 'incheon',
               'sungshin' => 'sujeong',
               'dongguk' => raw == '0000101' ? 'wise' : 'seoul',

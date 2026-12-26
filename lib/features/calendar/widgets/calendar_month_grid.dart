@@ -112,11 +112,19 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
 
   @override
   void dispose() {
-    if (_eventDragActive) {
-      widget.onEventDragStateChanged?.call(false);
-    }
-    if (_eventDragInteractionActive) {
-      widget.onEventDragInteractionStateChanged?.call(false);
+    if (_eventDragActive || _eventDragInteractionActive) {
+      final dragStateChanged = _eventDragActive
+          ? widget.onEventDragStateChanged
+          : null;
+      final interactionStateChanged = _eventDragInteractionActive
+          ? widget.onEventDragInteractionStateChanged
+          : null;
+      // The page rebuilds itself in these, which the framework forbids while
+      // it is removing this grid.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        dragStateChanged?.call(false);
+        interactionStateChanged?.call(false);
+      });
     }
     widget.onRangeHitTestBoxChanged?.call(null);
     super.dispose();
@@ -561,7 +569,13 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     final row = (position.dy / (constraints.maxHeight / weekCount))
         .floor()
         .clamp(0, weekCount - 1);
-    return days[row * 7 + col];
+    final day = days[row * 7 + col];
+    // A hidden adjacent-month cell is blank, so a range never reaches into it.
+    if (!widget.showAdjacentMonthDates &&
+        (day.year != widget.month.year || day.month != widget.month.month)) {
+      return null;
+    }
+    return day;
   }
 
   List<DateTime> _visibleDays(DateTime month, bool weekStartsOnMonday) {
@@ -569,7 +583,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     final leadingDays = weekStartsOnMonday
         ? first.weekday - 1
         : first.weekday % 7;
-    final start = shiftCalendarDateByDays(first, -leadingDays);
+    final start = calendarDayAfter(first, -leadingDays);
     final daysInMonth = DateUtils.getDaysInMonth(month.year, month.month);
     final requiredWeeks = ((leadingDays + daysInMonth) / 7).ceil();
     final weekCount = widget.continuous
@@ -577,7 +591,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
         : math.max(5, requiredWeeks);
     return List.generate(
       weekCount * 7,
-      (index) => shiftCalendarDateByDays(start, index),
+      (index) => calendarDayAfter(start, index),
     );
   }
 
@@ -596,7 +610,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
       );
       while (cursor.isBefore(end)) {
         days.add(cursor);
-        cursor = shiftCalendarDateByDays(cursor, 1);
+        cursor = calendarDayAfter(cursor, 1);
       }
     }
     return days;
@@ -812,10 +826,7 @@ class _WeekRowState extends State<_WeekRow> {
 
   void _rebuildSegments() {
     final weekStart = widget.weekDays.first;
-    _segments = _layoutSegments(
-      weekStart,
-      shiftCalendarDateByDays(weekStart, 7),
-    );
+    _segments = _layoutSegments(weekStart, calendarDayAfter(weekStart, 7));
   }
 
   bool _sameEventInstances(
@@ -1063,14 +1074,11 @@ class _WeekRowState extends State<_WeekRow> {
                       height: metrics.height,
                       child: _EventSpanFlag(
                         event: segment.event,
-                        segmentStart: shiftCalendarDateByDays(
+                        segmentStart: calendarDayAfter(
                           weekStart,
                           segment.startCol,
                         ),
-                        segmentEnd: shiftCalendarDateByDays(
-                          weekStart,
-                          segment.endCol,
-                        ),
+                        segmentEnd: calendarDayAfter(weekStart, segment.endCol),
                         inset: flagInset,
                         showTime: widget.showEventTimes,
                         use24HourTime: widget.use24HourTime,
@@ -1113,14 +1121,11 @@ class _WeekRowState extends State<_WeekRow> {
                       height: metrics.height,
                       child: _EventSpanFlag(
                         event: segment.event,
-                        segmentStart: shiftCalendarDateByDays(
+                        segmentStart: calendarDayAfter(
                           weekStart,
                           segment.startCol,
                         ),
-                        segmentEnd: shiftCalendarDateByDays(
-                          weekStart,
-                          segment.endCol,
-                        ),
+                        segmentEnd: calendarDayAfter(weekStart, segment.endCol),
                         inset: flagInset,
                         showTime: widget.showEventTimes,
                         use24HourTime: widget.use24HourTime,
@@ -1220,7 +1225,7 @@ class _WeekRowState extends State<_WeekRow> {
     final weekStart = widget.weekDays.first;
     return _layoutSegments(
       weekStart,
-      shiftCalendarDateByDays(weekStart, 7),
+      calendarDayAfter(weekStart, 7),
       events: projectedEvents,
       previewEvent: previewEvent,
       previewDate: hoverDate,
@@ -1237,7 +1242,7 @@ class _WeekRowState extends State<_WeekRow> {
 
     final normalizedStart = _dayStart(start.isAfter(end) ? end : start);
     final normalizedEnd = _dayStart(start.isAfter(end) ? start : end);
-    final weekLast = shiftCalendarDateByDays(weekStart, 6);
+    final weekLast = calendarDayAfter(weekStart, 6);
     if (normalizedEnd.isBefore(weekStart) ||
         normalizedStart.isAfter(weekLast)) {
       return null;
@@ -1280,7 +1285,7 @@ class _WeekRowState extends State<_WeekRow> {
     List<String>? previewManualOrder;
     if (previewEvent != null && previewDate != null) {
       final dayStart = _dayStart(previewDate);
-      final dayEnd = shiftCalendarDateByDays(dayStart, 1);
+      final dayEnd = calendarDayAfter(dayStart, 1);
       final targetEvents = sortedCalendarEvents(
         sourceEvents.where(
           (event) =>
@@ -1306,7 +1311,7 @@ class _WeekRowState extends State<_WeekRow> {
     final columnComparators = <int, Comparator<CalendarEvent>>{};
     Comparator<CalendarEvent> comparatorForColumn(int column) =>
         columnComparators.putIfAbsent(column, () {
-          final comparisonDate = shiftCalendarDateByDays(weekStart, column);
+          final comparisonDate = calendarDayAfter(weekStart, column);
           return calendarEventComparator(
             priority: widget.eventSortPriority,
             categoryOrder: widget.categoryOrder,
@@ -1378,7 +1383,7 @@ class _WeekRowState extends State<_WeekRow> {
 
   List<CalendarEvent> _eventsForDay(DateTime day) {
     final dayStart = _dayStart(day);
-    final dayEnd = shiftCalendarDateByDays(dayStart, 1);
+    final dayEnd = calendarDayAfter(dayStart, 1);
     return sortedCalendarEvents(
       widget.events.where((event) => _listedOnDay(event, dayStart, dayEnd)),
       priority: widget.eventSortPriority,
@@ -1591,11 +1596,12 @@ class _DayCellBackground extends StatelessWidget {
                         today: today,
                         holiday: holiday,
                       ),
-                      if (lunar != null) ...[
-                        const SizedBox(width: 3),
+                      if (lunar != null)
+                        // The gap gives way first in a cell narrower than it.
                         Flexible(
-                          child: SizedBox(
+                          child: Container(
                             height: 21,
+                            padding: const EdgeInsets.only(left: 3),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: FittedBox(
@@ -1617,7 +1623,6 @@ class _DayCellBackground extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                 ],
@@ -1644,10 +1649,11 @@ class _DayNumber extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final color = !inMonth
-        ? colorScheme.outline
-        : today
+    // Today sits on the blue circle even in an adjacent month's cell.
+    final color = today
         ? Colors.white
+        : !inMonth
+        ? colorScheme.outline
         : holiday || day.weekday == DateTime.sunday
         ? calendarSundayAccent(colorScheme.brightness)
         : day.weekday == DateTime.saturday
@@ -1957,7 +1963,7 @@ class _EventSpanFlag extends StatelessWidget {
     // Measured on the day cells, which are also the drop targets.
     final dayWidth = (width + inset * 2) / dayCount;
     final dayIndex = ((dx + inset) / dayWidth).floor().clamp(0, dayCount - 1);
-    return shiftCalendarDateByDays(segmentStart, dayIndex);
+    return calendarDayAfter(segmentStart, dayIndex);
   }
 }
 

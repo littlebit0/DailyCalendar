@@ -16,6 +16,10 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 FILES = [Path(f'assets/timetable/donga-{c}-2026-2.json') for c in ('seunghak', 'unknown')]
 MARK = '공식 시각 확정(2026-11-23 사용자 결정)'
@@ -113,7 +117,7 @@ def main():
                 c['schedules'] = new
                 changed.append(c['courseCode'])
             c['departmentRemarks'] = {k: fix_remarks(v) for k, v in c['departmentRemarks'].items()}
-        path.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        write_asset(path, d)
     print(json.dumps({'rescheduled': changed}, ensure_ascii=False))
 
 
