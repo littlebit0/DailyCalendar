@@ -5,6 +5,7 @@ import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/onboarding/feature_announcements.dart';
 import 'package:daily/features/onboarding/presentation/welcome_page.dart';
 import 'package:flutter/foundation.dart';
+import 'package:daily/features/settings/application/account_removal_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -118,21 +119,67 @@ void main() {
     variant: android,
   );
 
-  testWidgets('the Google notice names every use of the account (#1555)', (
-    tester,
-  ) async {
-    await openAccountStep(tester);
-    final phone =
-        defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS;
-    final notice = find.textContaining('Google 연결은');
-    expect(notice, findsOneWidget);
-    final text = tester.widget<Text>(notice).data!;
-    for (final use in ['백업과 동기화', '버그 제보의 연락처', '오류 보고의 계정 확인']) {
-      expect(text, contains(use));
-    }
-    expect(text.contains('Google 캘린더 가져오기'), phone);
-  }, variant: TargetPlatformVariant.all(excluding: {TargetPlatform.fuchsia}));
+  testWidgets(
+    'the Google notice names every use of the account (#1555)',
+    (tester) async {
+      await openAccountStep(tester);
+      final phone =
+          defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS;
+      final notice = find.textContaining('Google 연결은');
+      expect(notice, findsOneWidget);
+      final text = tester.widget<Text>(notice).data!;
+      for (final use in ['백업과 동기화', '버그 제보의 연락처', '오류 보고의 계정 확인']) {
+        expect(text, contains(use));
+      }
+      expect(text.contains('Google 캘린더 가져오기'), phone);
+    },
+    variant: TargetPlatformVariant.all(excluding: {TargetPlatform.fuchsia}),
+  );
+
+  testWidgets('says once that the account was deleted (#1427)', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(settings),
+        googleDriveAuthServiceProvider.overrideWithValue(auth),
+        googleDriveSyncServiceProvider.overrideWithValue(_Drive()),
+      ],
+    );
+    addTearDown(container.dispose);
+    const notice = 'Daily 계정 탈퇴가 끝났어요.';
+    container.read(accountDeletedNoticeProvider.notifier).state = notice;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: WelcomePage()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(notice), findsOneWidget);
+    expect(container.read(accountDeletedNoticeProvider), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: android);
+
+  testWidgets(
+    'says that a withdrawal finished while the page was already open (#1427)',
+    (tester) async {
+      await openAccountStep(tester);
+      const notice = 'Daily 계정 탈퇴가 끝났어요.';
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(WelcomePage)),
+      );
+      expect(find.text(notice), findsNothing);
+
+      container.read(accountDeletedNoticeProvider.notifier).state = notice;
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text(notice), findsOneWidget);
+      expect(container.read(accountDeletedNoticeProvider), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: android,
+  );
 
   testWidgets('a Google sign-in failure does not show the exception text', (
     tester,
