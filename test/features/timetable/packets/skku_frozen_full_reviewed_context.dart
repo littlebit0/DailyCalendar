@@ -20,6 +20,12 @@ dynamic read(String name) {
   return data;
 }
 
+final reviewedIds = {
+  for (final r
+      in read('independent-literal-date-validation.json')['byCourse'] as List)
+    r['sourceId'],
+};
+
 void main() {
   final bases = {
     for (final campus in ['humanities', 'naturalScience', 'icampus'])
@@ -32,80 +38,73 @@ void main() {
             as Map<String, dynamic>,
   };
   final all = datasets.values.expand((d) => d['courses'] as List).toList();
-  test(
-    'One exact frozen full16 inline identities and independent literal16',
-    () {
-      final source = read('source-one-full-inline.json')['records'] as List;
-      final receipt =
-          read('independent-literal-date-validation.json')['byCourse'] as List;
-      var count = 0;
-      for (final r in source) {
-        final key = r['offeringCode'];
-        final c = all.singleWhere(
-          (c) => '${c['courseCode']}-${c['section']}' == key,
-        );
-        final d = r['detail'][0];
-        expect(d['privacySuppressedLineCount'], 0);
-        expect(d['GAESUL_YEAR'], '2026');
-        expect(d['GAESUL_TERM'], '20');
-        expect(d['PER_NAME'], c['professor']);
-        expect(d['HAKSU_NO'], c['courseCode']);
-        expect(d['BUNBAN'], c['section']);
-        expect(r['sourceRow']['GYOSI_NAME'], c['sourceSchedule']);
-        expect(r['weekly'], hasLength(16));
-        expect(r['attachments'], isEmpty);
-        expect(c['partialCoverage'], true);
-        for (var i = 0; i < 16; i++) {
-          final w = r['weekly'][i];
-          expect(w['PLAN_WEEK_CNT'], '${i + 1}');
-          expect(w['HAKSU_NO'], c['courseCode']);
-          expect(w['BUNBAN'], c['section']);
-          expect(w['GAESUL_YEAR'], '2026');
-          expect(w['GAESUL_TERM'], '20');
-          expect(w['privacySuppressedLineCount'], 0);
-        }
-        final expected =
-            receipt.singleWhere(
-                  (x) => x['offeringCode'] == key,
-                )['expectedSchedulesLiteral']
-                as List;
-        expect(c['schedules'], expected);
-        for (final m in expected) {
-          expect(DateTime.parse(m['date']).weekday, m['weekday']);
-        }
-        count += expected.length;
-        expect(
-          c['reservationEvidenceV13']['ordinalIsDerivedExclusionNotConfirmedExamDate'],
-          true,
-        );
-        expect(d['CLASS_INFO'], contains('9-10월 오프라인, 11-12월 온라인'));
-        expect(c['schedules'], hasLength(16));
-        expect(
-          (c['schedules'] as List).every(
-            (m) =>
-                DateTime.parse(m['date']).month == 9 ||
-                DateTime.parse(m['date']).month == 10,
-          ),
-          true,
-        );
-        expect(
-          (c['schedules'] as List).any((m) => m['date'] == '2026-10-21'),
-          false,
-        );
+  test('One exact frozen full16 inline identities and independent literal16', () {
+    final source = read('source-one-full-inline.json')['records'] as List;
+    final receipt =
+        read('independent-literal-date-validation.json')['byCourse'] as List;
+    var count = 0;
+    for (final r in source) {
+      final key = r['offeringCode'];
+      final c = all.singleWhere(
+        (c) => '${c['courseCode']}-${c['section']}' == key,
+      );
+      final d = r['detail'][0];
+      expect(d['privacySuppressedLineCount'], 0);
+      expect(d['GAESUL_YEAR'], '2026');
+      expect(d['GAESUL_TERM'], '20');
+      expect(d['PER_NAME'], c['professor']);
+      expect(d['HAKSU_NO'], c['courseCode']);
+      expect(d['BUNBAN'], c['section']);
+      expect(r['sourceRow']['GYOSI_NAME'], c['sourceSchedule']);
+      expect(r['weekly'], hasLength(16));
+      expect(r['attachments'], isEmpty);
+      expect(c['partialCoverage'], true);
+      for (var i = 0; i < 16; i++) {
+        final w = r['weekly'][i];
+        expect(w['PLAN_WEEK_CNT'], '${i + 1}');
+        expect(w['HAKSU_NO'], c['courseCode']);
+        expect(w['BUNBAN'], c['section']);
+        expect(w['GAESUL_YEAR'], '2026');
+        expect(w['GAESUL_TERM'], '20');
+        expect(w['privacySuppressedLineCount'], 0);
       }
-      expect(count, 16);
-    },
-  );
+      final expected =
+          receipt.singleWhere(
+                (x) => x['offeringCode'] == key,
+              )['expectedSchedulesLiteral']
+              as List;
+      expect(c['schedules'], expected);
+      for (final m in expected) {
+        expect(DateTime.parse(m['date']).weekday, m['weekday']);
+      }
+      count += expected.length;
+      expect(
+        c['reservationEvidenceV13']['ordinalIsDerivedExclusionNotConfirmedExamDate'],
+        true,
+      );
+      expect(d['CLASS_INFO'], contains('9-10월 오프라인, 11-12월 온라인'));
+      expect(c['schedules'], hasLength(16));
+      expect(
+        (c['schedules'] as List).every(
+          (m) =>
+              DateTime.parse(m['date']).month == 9 ||
+              DateTime.parse(m['date']).month == 10,
+        ),
+        true,
+      );
+      expect(
+        (c['schedules'] as List).any((m) => m['date'] == '2026-10-21'),
+        false,
+      );
+    }
+    expect(count, 16);
+  });
   test('2781 otherwhole and1755 priorwhole48540 plans preserved', () {
     var unchanged = 0, oldscheduled = 0, oldplans = 0;
     for (final dataset in bases.values) {
       for (final b in dataset['courses']) {
         final c = all.singleWhere((c) => c['sourceId'] == b['sourceId']);
-        if ((read('independent-literal-date-validation.json')['byCourse']
-                as List)
-            .map((r) => r['sourceId'])
-            .toList()
-            .contains(b['sourceId'])) {
+        if (reviewedIds.contains(b['sourceId'])) {
           expect(b['schedules'], isEmpty);
           for (final k in (b as Map).keys) {
             if (![
@@ -156,9 +155,7 @@ void main() {
           expect(saved.defaultMode, mode);
           expect(saved.isValid, true);
 
-          if ((read('independent-literal-date-validation.json')['byCourse']
-                  as List)
-              .any((r) => r['sourceId'] == c.sourceId)) {
+          if (reviewedIds.contains(c.sourceId)) {
             expect(saved.note, contains('원문'));
           }
           expect(saved.meetings, hasLength(plans.length));

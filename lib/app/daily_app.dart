@@ -242,15 +242,18 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
         );
         if (cleared) await removal.settle().catchError((_) {});
         if (cleared || !mounted) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              context.tr(
-                '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+        // It takes the place of "finished" on the start screen (#1427).
+        ScaffoldMessenger.maybeOf(context)
+          ?..removeCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+                ),
               ),
             ),
-          ),
-        );
+          );
       }),
     );
   }
