@@ -223,7 +223,10 @@ void main() {
           return fails ? http.Response('', 503) : null;
         };
 
-        await expectLater(connect(_a), throwsA(isA<Exception>()));
+        // A damaged document is left out of the run; Drive errors end it.
+        failure == 'damaged'
+            ? await connect(_a)
+            : await expectLater(connect(_a), throwsA(isA<Exception>()));
 
         expect(drive.files[id], before);
         expect(drive.writes, isEmpty);
