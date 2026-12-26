@@ -68,7 +68,7 @@ void main() {
     expect(course.displayRemarks, '  1학년만\n수강 ');
   });
 
-  test('English notices written by the school stay', () {
+  test('notices written by the school stay', () {
     const notices = {
       ('skku-humanities', 'skku-2026-2-BUS2003-07'):
           'Exam will be held in the classroom.',
@@ -86,6 +86,17 @@ void main() {
           'being physically present to participate in this class',
       ('cnu-unknown', 'cnu/unknown/2026-2/1102-7011-00'):
           'a native speaker of English',
+      ('cnu-unknown', 'cnu/unknown/2026-2/1133-7002-02'):
+          '성격강점과 덕성에 대해 탐색하고, 정신건강과 관련짓는 장애 등에 대하여 알아봅니다.',
+      ('cnu-unknown', 'cnu/unknown/2026-2/1213-2006-00'):
+          '선수 학습: 수학 1, 2, 공학수학1',
+      ('khu-seoul', 'khu/2026/2/seoul/TRADE305700'):
+          '이론 보다는 케이스 기반의 데이터 분석의 활용에 중점을 둡니다.',
+      ('korea-seoul', 'korea/seoul/2026-2/SEDU101-01'):
+          'Course not open for foreign exchange students',
+      ('koreatech-unknown', 'koreatech/unknown/2026-2/CON321-01'):
+          '4학년 우선 수강신청(쿼터제) 적용',
+      ('koreatech-unknown', 'koreatech/unknown/2026-2/MEG876-01'): '수강학점 미반영',
     };
     for (final MapEntry(key: (file, id), value: notice) in notices.entries) {
       final dataset = UniversityDataset.fromJson(
