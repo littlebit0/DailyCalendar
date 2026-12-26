@@ -224,14 +224,29 @@ int debugRecurringReminderOccurrences = 0;
   final rule = event.recurrence;
   final distance = offset.abs();
   final interval = rule.interval < 1 ? 1 : rule.interval;
-  // Weekly repeats are never further apart than this, with weekdays or not.
+  // Weekly repeats are never further apart than this, with weekdays or not;
+  // a rule limited to some months or dates can skip weeks.
   if (rule.frequency == RecurrenceFrequency.weekly &&
+          rule.byMonth.isEmpty &&
+          rule.byMonthDay.isEmpty &&
+          rule.bySetPos.isEmpty &&
           distance >= 7 * interval ||
       rule.frequency == RecurrenceFrequency.daily &&
           !rule.hasDetails &&
           distance >= interval) {
     return null;
   }
+  // Days after which the distances of a rule with conditions start over. Two of
+  // them do not fit in 800 days for January and February of every third year.
+  final cycleDays =
+      interval *
+      switch (rule.frequency) {
+        _ when rule.byMonth.isNotEmpty => 366,
+        RecurrenceFrequency.yearly => 366,
+        RecurrenceFrequency.monthly => 31,
+        _ => 7,
+      };
+  final longCycle = rule.hasDetails && cycleDays * 2 > 800;
   final repeats = event.copyWith(
     recurrence: rule.copyWith(
       excludedDates: const [],
@@ -274,8 +289,9 @@ int debugRecurringReminderOccurrences = 0;
         return (occurrence: occurrence, at: time);
       }
     }
-    // Repeats that exist but are all too close stay too close.
-    if (upcoming && days >= 800) return null;
+    // Repeats that exist but are all too close stay too close, once the window
+    // shows every distance of the series.
+    if (upcoming && days >= 800 && !longCycle) return null;
   }
   return null;
 }
