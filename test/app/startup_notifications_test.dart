@@ -33,4 +33,18 @@ void main() {
     expect(app.settings.pendingEventFollowUps(), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('the retry keeps a ringing or snoozed alarm of an unchanged '
+      'event (#1417)', (tester) async {
+    final app = NotificationAppHarness([harnessEvent('a', alarm: true)]);
+    var failures = 0;
+    app.notifications.fails = (call) => call == 'schedule a' && failures++ == 0;
+    await app.pump(tester);
+
+    expect(app.calls.where((call) => call == 'schedule a'), hasLength(2));
+    expect(app.calls, contains('reconcile alarm a'));
+    expect(app.calls, isNot(contains('alarm a')));
+    expect(app.settings.pendingEventFollowUps(), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

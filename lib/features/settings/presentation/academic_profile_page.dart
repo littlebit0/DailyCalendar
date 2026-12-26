@@ -896,6 +896,12 @@ class AcademicFeatureGate extends ConsumerWidget {
                       .contains(profile!.timetableUniversity))) {
       return child;
     }
+    final settings = ref.watch(settingsRepositoryProvider);
+    final keepsTimetable =
+        !calendar &&
+        profile == null &&
+        settings.timetableStore.classes.isNotEmpty &&
+        settings.keepsAcademicProfileOfUnlinkedAccount;
     return Center(
       child: SingleChildScrollView(
         child: Padding(
@@ -910,6 +916,15 @@ class AcademicFeatureGate extends ConsumerWidget {
                   profile.displayName,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
+              if (keepsTimetable) ...[
+                Text(
+                  context.tr(
+                    '이 기기에 보관 중인 시간표가 있어요. 전에 연결한 Google 계정을 다시 연결하면 보여요.',
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+              ],
               Text(
                 context.tr(
                   profile == null
