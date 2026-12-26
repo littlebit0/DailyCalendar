@@ -629,6 +629,12 @@
   stop timetable and event / settings restore) and all-platform artifacts (#676).
   PR #699 stays open for the user to merge.
 
+## #1364 일정을 옮겨도 직접 정한 순서를 지킴 — 2026-12-25
+
+- 일정을 옮긴 뒤 순서 저장(`_saveCalendarManualOrderAfterDrop`)은 정한 순서가 있는 날짜만 고쳐요. 시간표의 시각 끌기는 `createsTargetOrder: false`로 순서를 새로 만들지 않아요.
+- 보이지 않는 일정의 순서 키는 `calendarOrderKeepingHidden`으로 앞 일정 뒤에 다시 끼워 넣어요. 저장할 때 지우면 안 돼요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #679 Academic correction linking — 2026-10-25
 
 - Shared `AcademicCalendarService` now links a school-corrected record whose
@@ -638,6 +644,11 @@
   bracketed notes). Adapter source-ID formats, storage and Drive sync are
   unchanged. Decided 2026-10-25 instead of changing 1st-tier adapter IDs.
 - Dart-only; no native counterpart. Mac/iPhone: not device-verified.
+
+## #1453 검색 중 순서를 바꾸면 놓은 자리에 저장 — 2026-12-25
+
+- 목록에 놓은 위치(index)는 검색으로 걸러진 줄을 세요. `_calendarDropRangeEvents`가 현재 검색어로 같은 목록을 만들어야 맞아요. 숨은 일정은 전에 저장된 순서에 있을 때만 자리를 지키고, 새로 순서를 만들지는 않아요(#860).
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## #1457 방학·개강 전에도 수업이 있는 주 열기 — 2026-12-25
 
@@ -657,6 +668,11 @@
   are recorded in README `대학 지원 계획`. 1st-tier calendar/timetable work starts from
   this state; the 2026-10-12 suspension handoff numbers no longer describe the app.
 - Shared Flutter change: Mac/iPhone test apps need the same update; no native code changed.
+
+## #1454 옆 목록에서 머물러도 달력이 넘어가지 않게 함 — 2026-12-25
+
+- 끌기 중 달력 넘기기의 좌우 끝은 페이지가 아니라 달력 영역(`_calendarDragSurfaceKey`) 기준이고, 옆 목록 안에서는 넘기기를 취소해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
 ## High-effort issues #98 / #173 / #174 / #176 / #177 / #188 / #111 — 2026-10-17
 
