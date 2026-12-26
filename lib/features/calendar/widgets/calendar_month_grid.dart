@@ -1644,10 +1644,11 @@ class _DayNumber extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final color = !inMonth
-        ? colorScheme.outline
-        : today
+    // Today sits on the blue circle even in an adjacent month's cell.
+    final color = today
         ? Colors.white
+        : !inMonth
+        ? colorScheme.outline
         : holiday || day.weekday == DateTime.sunday
         ? calendarSundayAccent(colorScheme.brightness)
         : day.weekday == DateTime.saturday
