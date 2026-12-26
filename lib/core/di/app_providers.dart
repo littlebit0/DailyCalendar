@@ -71,6 +71,12 @@ final requiredUpdateVersionProvider = Provider<ValueListenable<String?>>(
   (ref) => ValueNotifier<String?>(null),
 );
 
+/// The newer version that installs itself once the app exits, or null. Only an
+/// installed Windows build ever sets it.
+final preparedUpdateVersionProvider = Provider<ValueListenable<String?>>(
+  (ref) => ValueNotifier<String?>(null),
+);
+
 /// Drives the periodic release check; null when update enforcement is off.
 final updateRequirementControllerProvider =
     Provider<UpdateRequirementController?>((ref) => null);

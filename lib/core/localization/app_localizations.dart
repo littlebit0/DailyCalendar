@@ -429,6 +429,12 @@ const Map<String, Map<String, String>> _translations = {
     '새 버전이 나왔어요. 업데이트하기 전에는 일정 보기만 할 수 있어요. 학사일정·LMS·시간표 사용과 일정 추가·수정은 업데이트 뒤에 할 수 있어요.':
         'A new version is out. Until you update, you can only view events. Academic calendar, LMS, timetable, and adding or editing events work after you update.',
     '업데이트 받기': 'Get the update',
+    '새 버전({version})을 받아 뒀어요. 앱을 종료하면 설치돼요. 창만 닫으면 앱이 계속 켜져 있어 설치되지 않아요. 업데이트하기 전에는 일정 보기만 할 수 있어요.':
+        'The new version ({version}) is downloaded and installs when you quit the app. Closing the window keeps the app running, so nothing installs. Until you update, you can only view events.',
+    '종료하고 업데이트': 'Quit and update',
+    '종료하고 업데이트할까요?': 'Quit and update?',
+    '저장하지 않은 내용은 사라져요. 설치가 끝나면 앱을 다시 열어 주세요.':
+        'Anything you have not saved will be lost. Open the app again when the installation finishes.',
     '저장 중': 'Saving',
     'Google 계정을 연결하면 학사 정보를 저장하고 다른 기기에서도 쓸 수 있어요.':
         'Connect Google to save your academic profile and use it on other devices.',
@@ -1869,6 +1875,12 @@ const Map<String, Map<String, String>> _translations = {
     '새 버전이 나왔어요. 업데이트하기 전에는 일정 보기만 할 수 있어요. 학사일정·LMS·시간표 사용과 일정 추가·수정은 업데이트 뒤에 할 수 있어요.':
         '新しいバージョンが出ました。アップデートするまでは予定を見ることだけができます。学事日程・LMS・時間割の利用と、予定の追加・編集はアップデート後にできます。',
     '업데이트 받기': 'アップデートを入手',
+    '새 버전({version})을 받아 뒀어요. 앱을 종료하면 설치돼요. 창만 닫으면 앱이 계속 켜져 있어 설치되지 않아요. 업데이트하기 전에는 일정 보기만 할 수 있어요.':
+        '新しいバージョン（{version}）をダウンロードしました。アプリを終了するとインストールされます。ウィンドウを閉じるだけではアプリが動き続けるため、インストールされません。アップデートするまでは予定の表示のみ利用できます。',
+    '종료하고 업데이트': '終了してアップデート',
+    '종료하고 업데이트할까요?': '終了してアップデートしますか？',
+    '저장하지 않은 내용은 사라져요. 설치가 끝나면 앱을 다시 열어 주세요.':
+        '保存していない内容は失われます。インストールが終わったら、アプリをもう一度開いてください。',
     '저장 중': '保存中',
     'Google 계정을 연결하면 학사 정보를 저장하고 다른 기기에서도 쓸 수 있어요.':
         'Googleを連携すると学籍情報を保存して他の端末でも利用できます。',
@@ -3179,6 +3191,11 @@ const Map<String, Map<String, String>> _translations = {
     '새 버전이 나왔어요. 업데이트하기 전에는 일정 보기만 할 수 있어요. 학사일정·LMS·시간표 사용과 일정 추가·수정은 업데이트 뒤에 할 수 있어요.':
         '新版本已推出。更新之前只能查看行程。更新後才能使用學校行事曆、LMS、課表，以及新增或編輯行程。',
     '업데이트 받기': '取得更新',
+    '새 버전({version})을 받아 뒀어요. 앱을 종료하면 설치돼요. 창만 닫으면 앱이 계속 켜져 있어 설치되지 않아요. 업데이트하기 전에는 일정 보기만 할 수 있어요.':
+        '新版本（{version}）已下載完成，結束應用程式後就會安裝。只關閉視窗時應用程式仍在執行，不會安裝。更新前只能檢視行程。',
+    '종료하고 업데이트': '結束並更新',
+    '종료하고 업데이트할까요?': '要結束並更新嗎？',
+    '저장하지 않은 내용은 사라져요. 설치가 끝나면 앱을 다시 열어 주세요.': '尚未儲存的內容將會遺失。安裝完成後，請重新開啟應用程式。',
     '저장 중': '儲存中',
     'Google 계정을 연결하면 학사 정보를 저장하고 다른 기기에서도 쓸 수 있어요.':
         '連結 Google 即可儲存學籍資訊，並在其他裝置使用。',
