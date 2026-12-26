@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,10 +31,13 @@ void main() {
 
   /// Siri tells the app that is in front of the user.
   Future<void> notifyInFront(WidgetTester tester) async {
-    await messenger.handlePlatformMessage(
-      _siri.name,
-      _siri.codec.encodeMethodCall(const MethodCall('eventsChanged')),
-      (_) {},
+    // It answers only after the follow-up, which needs the pumps below.
+    unawaited(
+      messenger.handlePlatformMessage(
+        _siri.name,
+        _siri.codec.encodeMethodCall(const MethodCall('eventsChanged')),
+        (_) {},
+      ),
     );
     await tester.pumpAndSettle();
   }
