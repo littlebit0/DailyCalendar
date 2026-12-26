@@ -183,6 +183,18 @@ void main() {
     }, ['7 회의', '15 회의', '22 회의', '29 회의']);
   });
 
+  group("the same occurrence moved with '이 일정만' and '이후 일정' deleted", () {
+    // The single event replaced no new series, so the deletion stays.
+    scenario("A '이 일정만', then B deletes '이후 일정'", () async {
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      await b.deleteFrom('series', day(14));
+    }, ['7 회의', '16 회의']);
+    scenario("B deletes '이후 일정', then A '이 일정만'", () async {
+      await b.deleteFrom('series', day(14));
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+    }, ['7 회의', '16 회의']);
+  });
+
   test('an extended end is not cut back by an old end', () async {
     await a.endAfter('series', DateTime(2026, 12, 15));
     await settle([a, b]);
@@ -214,7 +226,8 @@ void main() {
         await move(b, 14, 16);
         await move(a, 21, 22);
       },
-      ['7 회의', '14 회의', '16 회의', '22 회의', '23 회의', '29 회의', '30 회의'],
+      // The 14th went to the 16th, so it is not shown twice.
+      ['7 회의', '16 회의', '22 회의', '23 회의', '29 회의', '30 회의'],
     );
     scenario('B completes a day after the split', () async {
       await move(a, 21, 22);
