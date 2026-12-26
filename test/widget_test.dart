@@ -39,6 +39,8 @@ import 'package:daily/features/events/presentation/event_completion_action.dart'
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
+import 'package:daily/features/calendar/presentation/calendar_page_navigation.dart';
+import 'package:daily/features/calendar/presentation/calendar_quick_view.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/settings/application/account_removal_service.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';

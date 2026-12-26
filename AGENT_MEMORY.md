@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1379 달력 화면 파일 나누기 — 2026-12-26
+
+- `month_calendar_page.dart`에서 월간·주간/일간·빠른 보기를 `calendar_month_view.dart`·`calendar_week_day_view.dart`·`calendar_quick_view.dart`로, 같이 쓰는 쪽 넘김을 `calendar_page_navigation.dart`로 옮겼다. 상단 도구 모음·필터·연간 보기·하루 시트는 화면 파일에 남아 있다.
+- 끌어 옮기기는 두 곳이다. 확인 창과 안내는 `calendar_drop_handler.dart`, 반복 이동과 순서 저장은 `lib/features/calendar/application/calendar_drop_service.dart`가 맡고 화면 없이 테스트한다.
+- D-day 글자는 `ddayOffsetLabel`, 일정 목록과 상세의 시각 글자는 `_eventPeriodLabel` 하나로 만든다. 동작 변경은 없고 실제 기기에서는 확인하지 않았다.
+
 ## #1514 탈퇴·로그아웃·연동 해지·Google 연결을 끝까지 처리 — 2026-12-24
 
 - 처리 순서는 `AccountRemovalService`에 있고 화면은 창과 안내만 맡는다. 화면이 닫혀도 끝까지 간다.

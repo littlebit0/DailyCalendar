@@ -1359,34 +1359,13 @@ class _EventTile extends StatelessWidget {
     );
   }
 
-  String _formatTimeLabel(BuildContext context, CalendarEvent event) {
-    final locale = context.l10n.locale.toLanguageTag();
-    final dateFormatter = DateFormat.yMMMd(locale);
-    if (event.lms?.dueAt != null) {
-      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)}';
-    }
-    if (event.allDay) {
-      // Calendar-day step, not 24 hours, so DST days keep their date.
-      final inclusiveEnd = DateTime(
-        event.endAt.year,
-        event.endAt.month,
-        event.endAt.day - 1,
+  String _formatTimeLabel(BuildContext context, CalendarEvent event) =>
+      _eventPeriodLabel(
+        context,
+        event,
+        DateFormat.yMMMd(context.l10n.locale.toLanguageTag()),
+        showsSingleDate: false,
       );
-      if (_sameDay(event.startAt, inclusiveEnd)) {
-        return context.tr('종일');
-      }
-      return '${dateFormatter.format(event.startAt)} - '
-          '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
-    }
-    if (_sameDay(event.startAt, event.endAt)) {
-      return '${eventTimeLabel(context, event.startAt)} - ${eventTimeLabel(context, event.endAt)}';
-    }
-    return '${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)} - ${dateFormatter.format(event.endAt)} ${eventTimeLabel(context, event.endAt)}';
-  }
-
-  bool _sameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
 }
 
 class _EventDetailSheet extends ConsumerStatefulWidget {
@@ -1712,28 +1691,13 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     }
   }
 
-  String _formatTimeLabel(BuildContext context, CalendarEvent event) {
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final dateFormatter = DateFormat.yMMMMd(locale);
-    if (event.lms?.dueAt != null) {
-      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)}';
-    }
-    if (event.allDay) {
-      // Calendar-day step, not 24 hours, so DST days keep their date.
-      final inclusiveEnd = DateTime(
-        event.endAt.year,
-        event.endAt.month,
-        event.endAt.day - 1,
+  String _formatTimeLabel(BuildContext context, CalendarEvent event) =>
+      _eventPeriodLabel(
+        context,
+        event,
+        DateFormat.yMMMMd(Localizations.localeOf(context).toLanguageTag()),
+        showsSingleDate: true,
       );
-      if (_sameDay(event.startAt, inclusiveEnd)) {
-        return '${dateFormatter.format(event.startAt)} ${context.tr('종일')}';
-      }
-      return '${dateFormatter.format(event.startAt)} - '
-          '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
-    }
-    return '${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)} - '
-        '${dateFormatter.format(event.endAt)} ${eventTimeLabel(context, event.endAt)}';
-  }
 
   String _formatAlarmLabel(BuildContext context, CalendarEvent event) {
     final fireTimes = event.alarmFireTimes;
@@ -1755,10 +1719,42 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       args: {'time': fireTimes.map(label).join(', ')},
     );
   }
+}
 
-  bool _sameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
+/// When [event] takes place. Without [showsSingleDate] an event within one day
+/// leaves its date out.
+String _eventPeriodLabel(
+  BuildContext context,
+  CalendarEvent event,
+  DateFormat dateFormatter, {
+  required bool showsSingleDate,
+}) {
+  final startDate = dateFormatter.format(event.startAt);
+  final startTime = eventTimeLabel(context, event.startAt);
+  if (event.lms?.dueAt != null) {
+    return '${context.tr('마감')} $startDate $startTime';
   }
+  if (event.allDay) {
+    // Calendar-day step, not 24 hours, so DST days keep their date.
+    final inclusiveEnd = DateTime(
+      event.endAt.year,
+      event.endAt.month,
+      event.endAt.day - 1,
+    );
+    if (DateUtils.isSameDay(event.startAt, inclusiveEnd)) {
+      return showsSingleDate
+          ? '$startDate ${context.tr('종일')}'
+          : context.tr('종일');
+    }
+    return '$startDate - '
+        '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
+  }
+  final endTime = eventTimeLabel(context, event.endAt);
+  if (!showsSingleDate && DateUtils.isSameDay(event.startAt, event.endAt)) {
+    return '$startTime - $endTime';
+  }
+  return '$startDate $startTime - '
+      '${dateFormatter.format(event.endAt)} $endTime';
 }
 
 /// Schemes an event link may hand to the system. Other links are refused, so an

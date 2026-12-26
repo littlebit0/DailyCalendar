@@ -28,6 +28,7 @@ import '../../../core/lms/lms_controller.dart';
 import '../../../core/migration/todo_database_migration_service.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_repository.dart';
+import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/support/bug_report_service.dart';
 import '../../../core/support/unexpected_failure.dart';
@@ -4578,7 +4579,7 @@ class _DdayOffsetsTile extends StatelessWidget {
                   children: [
                     for (final offset in options)
                       FilterChip(
-                        label: Text(_ddayLabel(offset)),
+                        label: Text(ddayOffsetLabel(offset)),
                         selected: selected.contains(offset),
                         onSelected: (checked) {
                           final next = {...selected};
@@ -5887,13 +5888,6 @@ String _minutesLabel(BuildContext context, int minutes) {
     return context.tr('{count}시간 전', args: {'count': minutes ~/ 60});
   }
   return context.tr('{count}분 전', args: {'count': minutes});
-}
-
-String _ddayLabel(int offset) {
-  if (offset == 0) {
-    return 'D-day';
-  }
-  return offset < 0 ? 'D$offset' : 'D+$offset';
 }
 
 String _timeLabel(int hour, int minute, {required bool use24HourTime}) {

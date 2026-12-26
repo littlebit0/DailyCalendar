@@ -71,8 +71,11 @@ String calendarTimeLabel(
 
 /// D-day label counted in calendar days: a 23-hour daylight-saving day still
 /// counts as one, which dividing a [Duration] by 24 hours would drop.
-String calendarDdayLabel(DateTime startAt, DateTime today) {
-  final days = calendarDayDifference(startAt, today);
-  if (days == 0) return 'D-day';
-  return days > 0 ? 'D-$days' : 'D+${-days}';
+String calendarDdayLabel(DateTime startAt, DateTime today) =>
+    ddayOffsetLabel(-calendarDayDifference(startAt, today));
+
+/// D-day label [offset] days after the day itself (negative: before it).
+String ddayOffsetLabel(int offset) {
+  if (offset == 0) return 'D-day';
+  return offset < 0 ? 'D$offset' : 'D+$offset';
 }

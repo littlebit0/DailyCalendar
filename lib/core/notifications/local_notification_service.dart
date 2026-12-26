@@ -414,7 +414,7 @@ class LocalNotificationService
       if (pendingPlan?.scheduled.contains(key) == false) continue;
       await _deliverPlan(
         id: await _settingsRepository.notificationId(key),
-        title: '${_ddayLabel(offset)} $title',
+        title: '${ddayOffsetLabel(offset)} $title',
         body: l10n.text('D-day 일정 알림이에요.'),
         plan: ReminderDeliveryPlan.scheduled(reminder.at),
         payload: key,
@@ -1504,13 +1504,6 @@ class LocalNotificationService
       PlatformDispatcher.instance.locale,
     ),
   );
-
-  String _ddayLabel(int offset) {
-    if (offset == 0) {
-      return 'D-day';
-    }
-    return offset < 0 ? 'D$offset' : 'D+$offset';
-  }
 
   String _macAlertStyleLabel(Object? rawValue) {
     return switch (rawValue) {

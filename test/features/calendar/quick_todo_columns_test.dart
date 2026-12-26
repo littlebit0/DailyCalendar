@@ -1,4 +1,4 @@
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/presentation/calendar_quick_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

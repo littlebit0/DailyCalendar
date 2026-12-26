@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:daily/core/calendar/calendar_event_movement.dart';
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/application/calendar_day_events.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
@@ -56,13 +56,13 @@ void main() {
   test('every day, week and month ends where the next one starts', () {
     for (final day in days) {
       final date = DateTime(day.year, day.month, day.day);
-      final range = calendarDayRangeForTesting(date);
+      final range = calendarDayRange(date);
       expect(range.start, date);
       expect(range.end, DateTime(day.year, day.month, day.day + 1));
 
       for (final monday in [true, false]) {
         final leading = monday ? day.weekday - 1 : day.weekday % 7;
-        final week = calendarWeekRangeForTesting(date, monday);
+        final week = calendarWeekRange(date, monday);
         final first = day.day - leading;
         expect(week.start, DateTime(day.year, day.month, first));
         expect(week.end, DateTime(day.year, day.month, first + 7));
@@ -81,10 +81,10 @@ void main() {
 
   test('the day with no midnight does not show the next day', () {
     final events = [allDay, early];
-    expect(calendarEventsForDayForTesting(events, sunday), isEmpty);
+    expect(calendarEventsForDay(events, sunday), isEmpty);
     expect(timelineSegmentMinutesForDate(events, sunday), isEmpty);
 
-    expect(calendarEventsForDayForTesting(events, monday), events);
+    expect(calendarEventsForDay(events, monday), events);
     final segment = timelineSegmentMinutesForDate(events, monday).single;
     expect((segment.startMinute, segment.endMinute), (30, 120));
   });
@@ -95,7 +95,7 @@ void main() {
       DateTime(2026, 8, 31, 0, 10),
       DateTime(2026, 8, 31, 0, 50),
     );
-    final week = calendarWeekRangeForTesting(sunday, true);
+    final week = calendarWeekRange(sunday, true);
     expect(event.overlaps(week.start, week.end), isTrue);
   });
 

@@ -1,4 +1,4 @@
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/application/calendar_day_events.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,9 +32,7 @@ void main() {
 
   test('day range ends at next local midnight on DST days', () {
     for (final day in [dstEnd, dstStart, DateTime(2026, 11, 3)]) {
-      final range = calendarDayRangeForTesting(
-        day.add(const Duration(hours: 15)),
-      );
+      final range = calendarDayRange(day.add(const Duration(hours: 15)));
       expectMidnight(range.start, day);
       expectMidnight(range.end, DateTime(day.year, day.month, day.day + 1));
     }
@@ -53,14 +51,9 @@ void main() {
     );
     final events = [late, control];
 
-    expect(calendarEventsForDayForTesting(events, dstEnd), [late]);
-    expect(
-      calendarEventsForDayForTesting(events, DateTime(2026, 11, 2)),
-      isEmpty,
-    );
-    expect(calendarEventsForDayForTesting(events, DateTime(2026, 11, 3)), [
-      control,
-    ]);
+    expect(calendarEventsForDay(events, dstEnd), [late]);
+    expect(calendarEventsForDay(events, DateTime(2026, 11, 2)), isEmpty);
+    expect(calendarEventsForDay(events, DateTime(2026, 11, 3)), [control]);
   });
 
   test('next-day midnight event does not leak into the 23h DST-start day', () {
@@ -76,16 +69,14 @@ void main() {
     );
     final events = [midnight, late];
 
-    expect(calendarEventsForDayForTesting(events, dstStart), [late]);
-    expect(calendarEventsForDayForTesting(events, DateTime(2026, 3, 9)), [
-      midnight,
-    ]);
+    expect(calendarEventsForDay(events, dstStart), [late]);
+    expect(calendarEventsForDay(events, DateTime(2026, 3, 9)), [midnight]);
   });
 
   test('week and month ranges keep local midnight bounds across DST', () {
     for (final monday in [true, false]) {
       for (final day in [dstEnd, dstStart]) {
-        final week = calendarWeekRangeForTesting(day, monday);
+        final week = calendarWeekRange(day, monday);
         final leading = monday ? day.weekday - 1 : day.weekday % 7;
         final weekStart = DateTime(day.year, day.month, day.day - leading);
         expectMidnight(week.start, weekStart);
@@ -94,7 +85,7 @@ void main() {
           DateTime(weekStart.year, weekStart.month, weekStart.day + 7),
         );
 
-        final month = calendarMonthRangeForTesting(day, monday);
+        final month = calendarMonthRange(day, monday);
         final first = DateTime(day.year, day.month);
         final monthLeading = monday ? first.weekday - 1 : first.weekday % 7;
         final gridStart = DateTime(first.year, first.month, 1 - monthLeading);

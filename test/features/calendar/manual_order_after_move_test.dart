@@ -1,5 +1,6 @@
 import 'package:daily/core/calendar/calendar_event_ordering.dart';
 import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/features/calendar/presentation/calendar_drop_handler.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
