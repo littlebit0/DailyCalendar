@@ -694,7 +694,6 @@ class EventCommandService {
     final stored = await _repository.findById(occurrence.id);
     final endedBySplit = stored != null && await _endedBySplit(stored);
     _requireWritable();
-    final stored = await _repository.findById(occurrence.id);
     await _settingsRepository.stageEventFollowUp(
       occurrence.id,
       _uuid.v4(),
