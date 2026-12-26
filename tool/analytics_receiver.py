@@ -322,6 +322,10 @@ def _clean_report_text(value, maximum):
     cleaned = "".join(character for character in value.strip() if character >= " " or character in "\n\t")
     if not cleaned or len(cleaned) > maximum:
         return None
+    # Half an emoji cannot be stored. Refusing it makes the app drop that report
+    # and send the ones waiting behind it (#1473).
+    if any("\ud800" <= character <= "\udfff" for character in cleaned):
+        return None
     return cleaned
 
 

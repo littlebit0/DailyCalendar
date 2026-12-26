@@ -812,6 +812,13 @@ class BugReportBackendTest(unittest.TestCase):
         invalid["report"]["title"] = " "
         self.assertIsNone(normalize_bug_report(invalid))
 
+    def test_half_an_emoji_is_refused(self):
+        value = _payload()
+        value["report"]["description"] = "달력 \ud83d"
+        self.assertIsNone(normalize_bug_report(value))
+        value["report"]["description"] = "달력 \U0001f600"
+        self.assertEqual(normalize_bug_report(value), value)
+
     def test_stores_the_report_privately_with_masked_text_and_contact(self):
         with tempfile.TemporaryDirectory() as directory:
             store = _store(directory)
