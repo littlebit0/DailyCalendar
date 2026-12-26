@@ -1,4 +1,12 @@
 {
+  "assets/timetable/catalog.json": {
+    "sha256": "046799be42881365b93ddeb09cc320a59e1e798f28908279ab666f0bb3816b77",
+    "reason": "4.0.0 뒤 남긴 145개 강좌 자료 목록(#1560)"
+  },
+  "assets/timetable/term-periods.json": {
+    "sha256": "f165f0ffccfbdbd4cee045e9726c6c2379a79f0f55ef48ffdfa20d2d0cf59dde",
+    "reason": "대학별 학기 기간. 날짜 근거는 docs/TIMETABLE_PERIOD_SOURCES.md(#1560)"
+  },
   "assets/timetable/organizations/ajou.json": {
     "sha256": "b2a49d62c0423f1ba84e0de96ce422ecca92b5544d60aa5dda2ef3fe56233187",
     "reason": "#92 아주대 원자료 분류를 공식 학과 목록·학사안내 기준 소속(공과대학·경영대학·연계전공·마이크로전공)으로 배정; 공백만 제거(내용 동일): 파싱 비용과 앱 용량 절감"
