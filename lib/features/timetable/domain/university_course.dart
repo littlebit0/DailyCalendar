@@ -410,12 +410,22 @@ class UniversityCourse {
 
   /// Department lookup lists the courses a department opens for its students.
   /// General education and teaching courses remain in whole search even if the
-  /// department directly opens them.
+  /// department directly opens them. A course without any published
+  /// classification is listed too, but never called a major.
   bool isListedForOrganization(CourseOrganization unit) =>
-      _organizationClassifications(unit).any(_isListedClassification);
+      unit.isDepartment &&
+      (_hasNoClassification ||
+          _organizationClassifications(unit).any(_isListedClassification));
 
   bool isListedForSourceDepartment(String department) =>
+      _hasNoClassification ||
       _classificationsFor(department).any(_isListedClassification);
+
+  /// Another department's classification still counts as published, so it is
+  /// neither borrowed nor treated as missing.
+  bool get _hasNoClassification =>
+      sourceClassification.trim().isEmpty &&
+      departmentClassifications.values.every((value) => value.trim().isEmpty);
 
   bool isMajorForOrganization(CourseOrganization unit) =>
       _organizationClassifications(unit).any(_isMajorClassification);
