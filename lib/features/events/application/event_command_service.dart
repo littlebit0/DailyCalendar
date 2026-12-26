@@ -322,7 +322,11 @@ class EventCommandService {
           await stage('alarm', () async {
             if (event != null && !_isCurrentOwner(event)) return;
             if (event != null && !event.isDeleted && !event.completed) {
-              await _alarmService.scheduleEventAlarm(event);
+              if (record['reconcileAlarm'] == true) {
+                await reconcileEventAlarm(_alarmService, event);
+              } else {
+                await _alarmService.scheduleEventAlarm(event);
+              }
             } else {
               await _alarmService.cancelEventAlarm(entry.key);
             }
@@ -564,16 +568,22 @@ class EventCommandService {
     return _finishRecurringChange([saved!], saved!, previous: previous);
   }
 
-  Future<void> setCompleted(CalendarEvent event, bool completed) async {
+  /// Returns the event that now carries the completion. For one occurrence of
+  /// a series that is its own stored event, no longer the occurrence.
+  Future<CalendarEvent> setCompleted(
+    CalendarEvent event,
+    bool completed,
+  ) async {
     if (event.readOnly || event.systemEvent || event.holiday) {
-      return;
+      return event;
     }
+    final CalendarEvent saved;
     final stopwatch = Stopwatch()..start();
     try {
       final source = await _repository.findById(event.id) ?? event;
-      if (!_isCurrentOwner(source)) return;
+      if (!_isCurrentOwner(source)) return event;
       if (event.occurrenceId != null && source.recurrence.isRepeating) {
-        await _setRecurringOccurrenceCompleted(
+        final detached = await _setRecurringOccurrenceCompleted(
           source: source,
           occurrence: event,
           completed: completed,
@@ -584,11 +594,11 @@ class EventCommandService {
               : AnalyticsOperation.uncomplete,
           stopwatch,
         );
-        return;
+        return detached;
       }
       if (source.completed == completed &&
           (source.lms == null || source.lms!.manuallyCompleted == completed)) {
-        return;
+        return source;
       }
       var updated = source.copyWith(
         completed: completed,
@@ -621,9 +631,10 @@ class EventCommandService {
             );
           },
         );
-        if (mutations.isEmpty) return;
+        if (mutations.isEmpty) return source;
         updated = mutations.single.current;
       }
+      saved = updated;
       await retryPendingFollowUps();
     } on Object catch (error) {
       _recordMutation(
@@ -637,9 +648,10 @@ class EventCommandService {
       completed ? AnalyticsOperation.complete : AnalyticsOperation.uncomplete,
       stopwatch,
     );
+    return saved;
   }
 
-  Future<void> _setRecurringOccurrenceCompleted({
+  Future<CalendarEvent> _setRecurringOccurrenceCompleted({
     required CalendarEvent source,
     required CalendarEvent occurrence,
     required bool completed,
@@ -738,6 +750,7 @@ class EventCommandService {
     );
 
     await retryPendingFollowUps();
+    return detachedOccurrence!;
   }
 
   Future<Set<String>> importBatch(

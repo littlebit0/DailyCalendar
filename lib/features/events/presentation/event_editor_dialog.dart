@@ -895,11 +895,12 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
 
   Future<void> _pickRecurrenceUntil() async {
     _dismissInput();
+    final initial = _recurrenceUntil ?? _endDate;
     final picked = await showDatePicker(
       context: context,
       firstDate: _startDate,
-      lastDate: DateTime(2100),
-      initialDate: _recurrenceUntil ?? _endDate,
+      lastDate: _lastPickerDate(initial),
+      initialDate: initial,
     );
     if (picked != null) {
       _clearValidation();
@@ -987,8 +988,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _dismissInput();
     final picked = await showDatePicker(
       context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: _firstPickerDate(_startDate),
+      lastDate: _lastPickerDate(_startDate),
       initialDate: _startDate,
     );
     if (picked != null) {
@@ -1008,11 +1009,12 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
 
   Future<void> _pickEndDate() async {
     _dismissInput();
+    final initial = _endDate.isBefore(_startDate) ? _startDate : _endDate;
     final picked = await showDatePicker(
       context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      initialDate: _endDate.isBefore(_startDate) ? _startDate : _endDate,
+      firstDate: _firstPickerDate(initial),
+      lastDate: _lastPickerDate(initial),
+      initialDate: initial,
     );
     if (picked != null) {
       _clearValidation();
@@ -1486,13 +1488,24 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     }
   }
 
+  /// The timetable's range, widened so a stored date outside it still opens.
+  DateTime _firstPickerDate(DateTime initial) {
+    final first = DateTime(1900);
+    return initial.isBefore(first) ? initial : first;
+  }
+
+  DateTime _lastPickerDate(DateTime initial) {
+    final last = DateTime(2100);
+    return initial.isAfter(last) ? initial : last;
+  }
+
   Future<void> _pickAlarmCustomAt() async {
     _dismissInput();
     final initial = _alarmFireTimes.first;
     final date = await showDatePicker(
       context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: _firstPickerDate(initial),
+      lastDate: _lastPickerDate(initial),
       initialDate: initial,
     );
     if (date == null || !mounted) return;
@@ -1569,8 +1582,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   EventCategory? get _selectedCategory =>
       _category == null ? null : _resolveCategory(_category!);
 
+  /// The holiday category is locked to holidays, so no event is put into it.
   List<EventCategory> get _usableCategories {
     final categories = (widget.loadCategories?.call() ?? widget.categories)
+        .where((category) => !category.locked)
         .toList();
     return categories.isEmpty ? const [EventCategory.basic] : categories;
   }

@@ -789,14 +789,18 @@ private enum DailySiriPreferences {
     return decoded.isEmpty ? fallback : decoded
   }
 
+  /// The holiday category is locked to holidays, so no event is put into it.
+  static var usableCategories: [DailySiriCategory] {
+    categories.filter { $0.id != "holiday" }
+  }
+
   static func category(matching value: String) -> DailySiriCategory? {
     let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
       .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     let aliases: [String: Set<String>] = [
       "basic": ["basic", "기본", "default", "標準", "基本"],
-      "holiday": ["holiday", "holidays", "공휴일", "祝日", "國定假日"],
     ]
-    return categories.first { category in
+    return usableCategories.first { category in
       let candidates = [category.id, category.label] + Array(aliases[category.id] ?? [])
       return candidates.contains {
         $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == normalized
@@ -1020,7 +1024,7 @@ private enum DailySiriText {
   }
 
   static var categoryRequest: String {
-    let labels = DailySiriPreferences.categories.map(\.label).joined(separator: listSeparator)
+    let labels = DailySiriPreferences.usableCategories.map(\.label).joined(separator: listSeparator)
     return switch language {
     case .korean: "일정 분류를 말해 주세요. 사용할 수 있는 분류는 \(labels)입니다."
     case .english: "Tell me the event category. Available categories are \(labels)."
@@ -3811,7 +3815,12 @@ enum DailySiriCommandClassifier {
     if requests(["추가", "등록", "만들", "생성", "잡아", "add", "create"]) || schedulesSomething(command) {
       return .add
     }
-    if containsAny(command, ["검색", "찾아", "찾기", "search", "find"]) {
+    // Japanese and Traditional Chinese are only read here. A request to change
+    // something must not be answered with a list of events (#1498).
+    if asksForUnsupportedChange(command) { return nil }
+    if containsAny(command, [
+      "검색", "찾아", "찾기", "search", "find", "検索", "探し", "探す", "搜尋", "搜索", "查找", "尋找",
+    ]) {
       return .search
     }
     // "내일 일정 삭제하지 마" must not turn into reading tomorrow's events.
@@ -3819,22 +3828,90 @@ enum DailySiriCommandClassifier {
     if containsAny(command, ["d-day", "d day", "dday", "디데이"]) {
       return .dday
     }
-    if containsAny(command, ["다음 일정", "가장 가까운", "다가오는", "예정된 다음", "next event", "what's next"]) {
+    if containsAny(command, ["다음 일정", "가장 가까운", "다가오는", "예정된 다음", "next event", "what's next",
+                             "次の予定", "次の用事", "次の日程", "次のスケジュール", "次のイベント", "直近の予定",
+                             "下一個行程", "下個行程", "下一項行程", "下一個日程", "下一個活動", "接下來的行程"]) {
       return .next
     }
-    if containsAny(command, ["어제", "yesterday", "昨日", "昨天"]) {
+    if containsAny(command, ["어제", "yesterday", "昨日", "きのう", "昨天"]) {
       return .yesterday
     }
-    if containsAny(command, ["내일", "tomorrow"]) {
+    if containsAny(command, ["내일", "tomorrow", "明日", "あした", "明天"]) {
       return .tomorrow
     }
-    if containsAny(command, ["오늘", "today"]) {
+    if containsAny(command, ["오늘", "today", "今日", "本日", "きょう", "今天"]) {
       return .today
     }
     if containsAny(command, ["지정 날짜", "특정 날짜", "날짜별", "그날", "on a date", "specific date"]) {
       return .date
     }
     return nil
+  }
+
+  private static let mutationWordsNotSupported = [
+    "削除", "消して", "消す", "取り消", "取消", "キャンセル", "追加", "登録", "作成", "作って", "入れて",
+    "変更", "修正", "編集", "更新", "移動", "ずらし",
+    "刪除", "刪掉", "移除", "新增", "加入", "增加", "添加", "建立", "修改", "更改", "變更", "編輯",
+    "改到", "改成", "移到", "調整",
+  ]
+
+  /// Whether a Japanese or Chinese sentence asks for a change. A word that is
+  /// part of a name does not: 昨日の登録説明会, キャンセル料の予定を検索,
+  /// 搜尋取消費的行程. In doubt it does, so that no list answers a request.
+  private static func asksForUnsupportedChange(_ command: String) -> Bool {
+    func matches(_ text: String, _ pattern: String) -> Bool {
+      text.range(of: pattern, options: .regularExpression) != nil
+    }
+    let isJapanese = matches(command, #"[ぁ-ゖァ-ヺ]|検索"#)
+    let namedByWhatFollows = isJapanese
+      ? #"^(?:[\p{Han}ァ-ヺー]|の(?!お願|依頼|希望))(?<!^[今明昨来午])(?<!^[一二三四五六七八九十月火水木金土日])"#
+      : #"^\p{Han}(?<!^[掉吧了到成為给給])"#
+    for word in mutationWordsNotSupported {
+      var searchRange = command.startIndex..<command.endIndex
+      while let found = command.range(of: word, range: searchRange) {
+        searchRange = found.upperBound..<command.endIndex
+        let before = String(command[..<found.lowerBound])
+        let after = String(command[found.upperBound...])
+        let isName: Bool
+        if !matches(after, namedByWhatFollows) {
+          isName = false
+        } else if isJapanese {
+          isName = !matches(before, #"[をにへ]\s*$"#) && !matches(after, #"^(?:希望|依頼|可能|必要)"#)
+        } else {
+          // 刪除今天的行程 has the same shape as a name, so it needs a word
+          // before it that takes a name.
+          isName = !matches(before, "[把將]") && !matches(after, "^一下") &&
+            matches(before, #"(?:的|(?:搜尋|搜索|查找|尋找)(?:[^並并再後后和,，、]*))$"#)
+        }
+        if !isName { return true }
+      }
+    }
+    return false
+  }
+
+  /// What to look for, without the words that ask for a search.
+  static func searchQuery(from value: String?) -> String? {
+    guard var command = value else { return nil }
+    let removable = [
+      "시그널", "데일리", "daily", "일정", "스케줄", "검색해줘", "검색", "찾아줘", "찾아", "찾기",
+      "search", "find", "please", "해줘", "해주세요",
+    ]
+    for token in removable {
+      command = command.replacingOccurrences(of: token, with: "", options: [.caseInsensitive])
+    }
+    for pattern in [
+      // 歯医者の予定を検索して, 予定から歯医者を探してください
+      #"(?:の)?(?:(?:予定|スケジュール|イベント|日程)(?:を|の|で)?|を)?\s*(?:検索|探し|探す)(?:を)?(?:して|て)?(?:ください|下さい|ほしい|欲しい)?[。！!？?]*\s*$"#,
+      #"^\s*(?:予定|スケジュール|イベント|日程)(?:の中)?(?:から|で)\s*"#,
+      // 請幫我搜尋牙醫的行程, 在行程中尋找牙醫
+      #"^\s*(?:請)?(?:幫我)?(?:在)?(?:行程|日程|活動)?(?:中|裡)?\s*(?:搜尋|搜索|查找|尋找)(?:一下)?"#,
+      #"[。！!？?]+\s*$"#,
+      #"(?:的)?(?:行程|日程|活動)\s*$"#,
+    ] {
+      command = command.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+    }
+    command = command.trimmingCharacters(in: .whitespacesAndNewlines)
+    return command.isEmpty ? nil : command
   }
 
   /// "schedule" is a verb in "schedule a meeting" but a noun in "show today's
@@ -4346,7 +4423,7 @@ struct DailySignalCommandIntent: AppIntent {
       guard let query = normalized(query) ??
           generatedUnderstanding?.searchText ??
           generatedUnderstanding?.eventReference ??
-          searchQuery(from: spokenCommand) else {
+          DailySiriCommandClassifier.searchQuery(from: spokenCommand) else {
         throw $query.requestValue(IntentDialog(stringLiteral: DailySiriText.searchRequest))
       }
       let events = try loggedOperation(action: "signal-search", summary: query) {
@@ -4598,18 +4675,6 @@ struct DailySignalCommandIntent: AppIntent {
       .deviceOwnerAuthentication,
       localizedReason: reason
     )
-  }
-
-  private func searchQuery(from value: String?) -> String? {
-    guard var command = normalized(value) else { return nil }
-    let removable = [
-      "시그널", "데일리", "daily", "일정", "스케줄", "검색해줘", "검색", "찾아줘", "찾아", "찾기",
-      "search", "find", "please", "해줘", "해주세요",
-    ]
-    for token in removable {
-      command = command.replacingOccurrences(of: token, with: "", options: [.caseInsensitive])
-    }
-    return normalized(command)
   }
 }
 
