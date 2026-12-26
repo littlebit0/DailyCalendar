@@ -223,6 +223,28 @@ jobs:
           flutter-version: "3.44.0"
           cache: true
 
+      # The newest cache from main is the starting point even when the key
+      # differs (a versionCode bump, a plugin update); Gradle downloads only what
+      # is missing. Only downloads are kept: unpacked copies are rebuilt.
+      - name: Restore Gradle downloads
+        id: gradle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'third_party/**/*.gradle', 'third_party/**/*.gradle.kts') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Robolectric fetches its Android jars here while the tests run.
+      - name: Restore Robolectric Android jars
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/app/build.gradle.kts', 'android/app/src/test/**') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -245,6 +267,29 @@ jobs:
       - name: Test Android location cancellation patch
         working-directory: .
         run: python3 -m unittest discover -s tool/tests -p test_geolocator_android_cancel.py -v
+
+      # Pull requests only read main's caches. A cache saved by a pull request is
+      # usable by that pull request alone and fills the repository's 10 GB.
+      - name: Stop Gradle before saving its downloads
+        if: github.ref == 'refs/heads/main'
+        working-directory: android
+        run: ./gradlew --stop
+
+      - name: Save Gradle downloads
+        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+      - name: Save Robolectric Android jars
+        if: github.ref == 'refs/heads/main' && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

@@ -123,6 +123,15 @@ jobs:
           channel: stable
           flutter-version: "3.44.0"
           cache: true
+      # Saved by platform-builds.yml on main; keep both keys and paths the same.
+      - name: Restore Gradle downloads
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'third_party/**/*.gradle', 'third_party/**/*.gradle.kts') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Restore Android signing key
         shell: bash
         env:
