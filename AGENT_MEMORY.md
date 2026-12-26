@@ -757,6 +757,11 @@
 - Mac optimized profile/AOT build and canonical `~/Applications/Daily Test.app` in-place update passed. Used `FLUTTER_BUILD_MODE=profile` with native Debug configuration to preserve test bundle/version3.6.0/team/keychain entitlements; native Swift/C optimization enabled. No debug kernel remains; AOT snapshot symbols verified. All timetable/academic/logo source-built-installed hashes and strict signatures match. Backup `/private/tmp/daily-test-before-animation-performance-20261012.tar.gz`; generated duplicate unregistered/removed. NO app launch/restart, actual hardware FPS measurement or other-platform build/device acceptance. Running old app needs user restart. Prefer optimized profile test builds for subsequent Mac performance work; do not inadvertently use Debug/JIT as performance evidence.
 - External requested policy note `20261012-120hz-animation-policy.md` written in memories/extensions/ad_hoc/notes. Report, test/analyzer/build logs, verification/install receipts retained in current pass folder. No commit/push/release or university-source changes.
 
+## #1377 달력·위젯 테스트 정리 — 2026-12-25
+
+- 달력 화면을 띄우는 테스트는 `test/support/calendar_page_host.dart`의 `pumpCalendarPage`를 씁니다. 준비 코드를 새로 복사하지 않습니다.
+- 실행할 수 있는 Dart 코드는 소스 문자열이 아니라 실행 결과로 확인합니다.
+
 ## DJU preliminary source approved — verified Mac update 2026-10-12
 
 - Latest user decision supersedes public8 holds: **apply Daejeon University preliminary offerings**, leave remaining6 timetable integrations unapplied and stop research until explicitly resumed. These6 are KENTECH/KONYANG/DEU/SNUE/CUE/CNUE; no impossible claim. Existing academic calendars and Sunmoon partial10 remain enabled.
