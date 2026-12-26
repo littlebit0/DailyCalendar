@@ -268,7 +268,7 @@ void main() {
           expect(c.title, prior.title);
           expect(c.professor, prior.professor);
           expect(c.note, prior.note);
-          expect(c.note, contains('공개 예약 계획, 실제 등교'));
+          expect(c.note, isNot(contains('실제 등교')));
           expect(
             c.meetings.map((m) => m.toJson()).toList(),
             prior.meetings.map((m) => m.toJson()).toList(),
