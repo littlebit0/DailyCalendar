@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_details_panel.dart';
+import '../widgets/edge_pull.dart';
+import '../widgets/page_turn.dart';
 import 'calendar_page_navigation.dart';
 
 Future<void> showQuickEventDetails(BuildContext context, CalendarEvent event) {
@@ -24,11 +26,15 @@ class QuickMonthPageView extends StatefulWidget {
   const QuickMonthPageView({
     super.key,
     required this.month,
+    required this.turnAxis,
     required this.onMonthChanged,
     required this.pageBuilder,
   });
 
   final DateTime month;
+
+  /// The way months change when no finger moves them.
+  final Axis turnAxis;
   final ValueChanged<DateTime> onMonthChanged;
   final Widget Function(BuildContext, DateTime) pageBuilder;
 
@@ -40,7 +46,18 @@ class _QuickMonthPageViewState extends State<QuickMonthPageView> {
   static const _initialPage = 12000;
   late final DateTime _anchorMonth;
   late final PageController _controller;
-  final _wheelNavigation = MouseWheelPageNavigation();
+  final _turn = GlobalKey<PageTurnState>();
+  late final _wheelNavigation = MouseWheelPageNavigation(_showPage);
+  late final _edgePull = EdgePullController(
+    currentPage: () => _currentPage,
+    turnAxis: () => widget.turnAxis,
+    jump: (direction) {
+      _wheelNavigation.reset();
+      _currentPage += direction;
+      _controller.jumpToPage(_currentPage);
+      widget.onMonthChanged(_monthForPage(_currentPage));
+    },
+  );
   int _currentPage = _initialPage;
   bool _applyingExternalMonth = false;
   int _externalRevision = 0;
@@ -52,6 +69,9 @@ class _QuickMonthPageViewState extends State<QuickMonthPageView> {
     _anchorMonth = DateTime(widget.month.year, widget.month.month);
     _controller = PageController(initialPage: _initialPage);
   }
+
+  Future<void> _showPage(int page, Duration duration) => _turn.currentState!
+      .show(_controller, page, axis: widget.turnAxis, duration: duration);
 
   DateTime _monthForPage(int page) =>
       DateTime(_anchorMonth.year, _anchorMonth.month + page - _initialPage);
@@ -69,29 +89,32 @@ class _QuickMonthPageViewState extends State<QuickMonthPageView> {
     _currentPage = target;
     _applyingExternalMonth = true;
     final revision = ++_externalRevision;
+    final shown = _showPage(target, const Duration(milliseconds: 220));
+    if (widget.turnAxis == Axis.vertical) {
+      // The pager is there already, only its picture still moves: whatever
+      // changes the page from now on is to be reported.
+      _applyingExternalMonth = false;
+      return;
+    }
     unawaited(
-      _controller
-          .animateToPage(
-            target,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-          )
-          .whenComplete(() {
-            if (mounted && revision == _externalRevision) {
-              _applyingExternalMonth = false;
-            }
-          }),
+      shown.whenComplete(() {
+        if (mounted && revision == _externalRevision) {
+          _applyingExternalMonth = false;
+        }
+      }),
     );
   }
 
   @override
   void dispose() {
+    _edgePull.dispose();
     _wheelNavigation.reset();
     _controller.dispose();
     super.dispose();
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
+    if (_edgePull.handleWheel(event)) return;
     final delta = primaryPointerPageNavigationDelta(context, event);
     if (delta == null || !_controller.hasClients) return;
     final scroll = event as PointerScrollEvent;
@@ -130,20 +153,30 @@ class _QuickMonthPageViewState extends State<QuickMonthPageView> {
     behavior: HitTestBehavior.opaque,
     onPointerSignal: _handlePointerSignal,
     onPointerPanZoomStart: (_) => _wheelNavigation.reset(),
-    child: PageView.builder(
-      key: const ValueKey('quick-view-month-pages'),
-      controller: _controller,
-      scrollDirection: Axis.horizontal,
-      physics: calendarPagePhysics(context),
-      onPageChanged: (index) {
-        if (_applyingExternalMonth || index == _currentPage) return;
-        _currentPage = index;
-        widget.onMonthChanged(_monthForPage(index));
-      },
-      itemBuilder: (context, index) => Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerSignal: _handlePointerSignal,
-        child: widget.pageBuilder(context, _monthForPage(index)),
+    child: PageTurn(
+      key: _turn,
+      child: PageView.builder(
+        key: const ValueKey('quick-view-month-pages'),
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        physics: calendarPagePhysics(context),
+        onPageChanged: (index) {
+          if (_applyingExternalMonth || index == _currentPage) return;
+          _currentPage = index;
+          widget.onMonthChanged(_monthForPage(index));
+        },
+        itemBuilder: (context, index) => Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerSignal: _handlePointerSignal,
+          child: EdgePullPage(
+            controller: _edgePull,
+            page: index,
+            child: Builder(
+              builder: (context) =>
+                  widget.pageBuilder(context, _monthForPage(index)),
+            ),
+          ),
+        ),
       ),
     ),
   );

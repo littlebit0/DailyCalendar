@@ -24,6 +24,7 @@ import '../../events/presentation/event_completion_action.dart';
 import 'calendar_event_drag_layer.dart';
 import 'calendar_month_grid.dart';
 import 'calendar_week_strip.dart';
+import 'edge_pull.dart';
 
 class ScheduleTimelineView extends StatefulWidget {
   const ScheduleTimelineView({
@@ -106,11 +107,15 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
     if (_scrollController != null) {
       return;
     }
-    final initialScrollOffset = scheduleInitialScrollOffset(
+    var initialScrollOffset = scheduleInitialScrollOffset(
       widget.days,
       widget.events,
       DateTime.now(),
     );
+    // The hours come after the line at the start.
+    if (initialScrollOffset > 0 && EdgePullPage.maybeOf(context) != null) {
+      initialScrollOffset += edgeLineHeight;
+    }
     _scrollController = Theme.of(context).platform == TargetPlatform.windows
         ? SmoothMouseWheelScrollController(
             initialScrollOffset: initialScrollOffset,
@@ -246,36 +251,50 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
         Expanded(
           child: Stack(
             children: [
-              Scrollbar(
+              EdgePull(
+                period: EdgePullPeriod.days(widget.days),
                 controller: scrollController,
-                child: SingleChildScrollView(
-                  key: const ValueKey('schedule-time-scroll'),
+                builder: (context, pull) => Scrollbar(
                   controller: scrollController,
-                  physics: const ClampingScrollPhysics(),
-                  child: _ScheduleTimeGrid(
-                    eventActions: widget.eventActions,
-                    days: widget.days,
-                    events: widget.events
-                        .where((event) => !event.allDay)
-                        .toList(),
-                    use24HourTime: widget.use24HourTime,
-                    centerEventTitles: widget.centerEventTitles,
-                    eventSortPriority: widget.eventSortPriority,
-                    categoryOrder: widget.categoryOrder,
-                    draggingEvent: draggingEvent,
-                    dragPreviewStart: _dragPreviewStart,
-                    eventDropAccepted: _eventDropAccepted,
-                    onEventDropped: widget.onEventDropped,
-                    onEventTimeDropped: widget.onEventTimeDropped,
-                    onDragPreviewStartChanged: _setDragPreviewStart,
-                    onTimeDragMove: _handleTimeDragMove,
-                    onTimeDragStop: _stopDragAutoScroll,
-                    onEventDropAccepted: _setEventTimeDropAccepted,
-                    onEventDragStateChanged: _setDraggingEvent,
-                    onEventDragInteractionStateChanged: _setDragInteraction,
-                    dragInteractionActive: dragInteractionActive,
-                    onEventSelected: widget.onEventSelected,
-                    onDateSelected: widget.onDateSelected,
+                  child: SingleChildScrollView(
+                    key: const ValueKey('schedule-time-scroll'),
+                    controller: scrollController,
+                    physics:
+                        pull?.physics(const ClampingScrollPhysics()) ??
+                        const ClampingScrollPhysics(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ?pull?.start,
+                        _ScheduleTimeGrid(
+                          eventActions: widget.eventActions,
+                          days: widget.days,
+                          events: widget.events
+                              .where((event) => !event.allDay)
+                              .toList(),
+                          use24HourTime: widget.use24HourTime,
+                          centerEventTitles: widget.centerEventTitles,
+                          eventSortPriority: widget.eventSortPriority,
+                          categoryOrder: widget.categoryOrder,
+                          draggingEvent: draggingEvent,
+                          dragPreviewStart: _dragPreviewStart,
+                          eventDropAccepted: _eventDropAccepted,
+                          onEventDropped: widget.onEventDropped,
+                          onEventTimeDropped: widget.onEventTimeDropped,
+                          onDragPreviewStartChanged: _setDragPreviewStart,
+                          onTimeDragMove: _handleTimeDragMove,
+                          onTimeDragStop: _stopDragAutoScroll,
+                          onEventDropAccepted: _setEventTimeDropAccepted,
+                          onEventDragStateChanged: _setDraggingEvent,
+                          onEventDragInteractionStateChanged:
+                              _setDragInteraction,
+                          dragInteractionActive: dragInteractionActive,
+                          onEventSelected: widget.onEventSelected,
+                          onDateSelected: widget.onDateSelected,
+                        ),
+                        ?pull?.end,
+                      ],
+                    ),
                   ),
                 ),
               ),

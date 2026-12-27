@@ -1,5 +1,6 @@
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
+import 'package:daily/features/calendar/widgets/edge_pull.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
 import 'package:flutter/material.dart';
@@ -33,12 +34,17 @@ void main() {
       configure: (settings) =>
           settings.copyWith(weekDayLayoutMode: WeekDayLayoutMode.schedule),
     );
-    await tester.drag(grid, const Offset(0, -3000));
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(of: grid, matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
     return page;
   }
 
-  // The bottom of the day, 24 hours below its top.
+  // The end of the day, above the line that closes it.
   double midnight(WidgetTester tester) {
     final scroll = tester.state<ScrollableState>(
       find.descendant(of: grid, matching: find.byType(Scrollable)).first,
@@ -47,7 +53,7 @@ void main() {
       scroll.position.pixels,
       closeTo(scroll.position.maxScrollExtent, 0.01),
     );
-    return tester.getRect(grid).bottom;
+    return tester.getRect(grid).bottom - edgeLineHeight;
   }
 
   for (final view in [CalendarViewMode.day, CalendarViewMode.week]) {

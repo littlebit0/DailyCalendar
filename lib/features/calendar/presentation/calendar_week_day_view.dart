@@ -27,6 +27,7 @@ import '../../timetable/presentation/timetable_schedule.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_event_drag_layer.dart';
 import '../widgets/calendar_week_strip.dart';
+import '../widgets/edge_pull.dart';
 import '../widgets/schedule_timeline_view.dart';
 import '../widgets/semester_rail.dart';
 import 'calendar_drop_handler.dart';
@@ -69,6 +70,7 @@ class WeekPageView extends StatelessWidget {
       pointerNavigationKey: const ValueKey('week-pointer-navigation'),
       selectedDate: selectedDate,
       daysPerPage: 7,
+      turnAxis: pageTurnAxis(settings),
       allowVerticalMouseWheel:
           settings.weekDayLayoutMode == WeekDayLayoutMode.list,
       pageDelta: (from, to) {
@@ -136,6 +138,7 @@ class _DatePageView extends StatefulWidget {
     required this.pointerNavigationKey,
     required this.selectedDate,
     required this.daysPerPage,
+    required this.turnAxis,
     required this.allowVerticalMouseWheel,
     required this.pageDelta,
     required this.onPageDelta,
@@ -145,6 +148,7 @@ class _DatePageView extends StatefulWidget {
   final Key pointerNavigationKey;
   final DateTime selectedDate;
   final int daysPerPage;
+  final Axis turnAxis;
   final bool allowVerticalMouseWheel;
   final int Function(DateTime from, DateTime to) pageDelta;
   final ValueChanged<int> onPageDelta;
@@ -157,11 +161,22 @@ class _DatePageView extends StatefulWidget {
 class _DatePageViewState extends State<_DatePageView>
     with CalendarPageNavigation<_DatePageView> {
   late final DateTime _anchorDate;
+  late final _edgePull = EdgePullController(
+    currentPage: () => currentPage,
+    turnAxis: () => turnAxis,
+    jump: jumpByPage,
+  );
 
   @override
   void initState() {
     super.initState();
     _anchorDate = calendarDateOnly(widget.selectedDate);
+  }
+
+  @override
+  void dispose() {
+    _edgePull.dispose();
+    super.dispose();
   }
 
   @override
@@ -200,16 +215,26 @@ class _DatePageViewState extends State<_DatePageView>
                 _anchorDate,
                 pageOffset * widget.daysPerPage,
               );
-        return widget.pageBuilder(context, pageDate);
+        return EdgePullPage(
+          controller: _edgePull,
+          page: index,
+          child: Builder(
+            builder: (context) => widget.pageBuilder(context, pageDate),
+          ),
+        );
       },
     );
   }
+
+  @override
+  Axis get turnAxis => widget.turnAxis;
 
   @override
   void reportPageDelta(int delta) => widget.onPageDelta(delta);
 
   @override
   void handlePointerSignal(PointerSignalEvent event) {
+    if (_edgePull.handleWheel(event)) return;
     navigateFromPointerDelta(
       event,
       pointerPageNavigationDelta(
@@ -419,6 +444,7 @@ class DayPageView extends StatelessWidget {
       pointerNavigationKey: const ValueKey('day-pointer-navigation'),
       selectedDate: selectedDate,
       daysPerPage: 1,
+      turnAxis: pageTurnAxis(settings),
       allowVerticalMouseWheel:
           settings.weekDayLayoutMode == WeekDayLayoutMode.list,
       pageDelta: (from, to) => calendarDayDifference(to, from),

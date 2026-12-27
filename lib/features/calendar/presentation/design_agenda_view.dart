@@ -23,6 +23,7 @@ import '../application/calendar_day_events.dart';
 import '../widgets/calendar_month_grid.dart' show CalendarWeekdayHeader;
 import '../widgets/calendar_top_screen.dart' show todayCardSummary;
 import '../widgets/calendar_week_strip.dart';
+import 'calendar_page_navigation.dart' show pageTurnAxis;
 import 'calendar_drop_handler.dart';
 import 'calendar_load_error.dart';
 import 'calendar_quick_view.dart';
@@ -483,6 +484,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
 
   Widget _months(DateTime shown, double rowHeight) => QuickMonthPageView(
     month: DateTime(shown.year, shown.month),
+    turnAxis: pageTurnAxis(widget.settings),
     onMonthChanged: (month) => widget.onMonthChanged(month),
     pageBuilder: (_, month) => Align(
       alignment: Alignment.topCenter,
