@@ -114,6 +114,22 @@ class _Sync extends Fake implements SyncService {
   Future<void> queueSettingsBackup() async {}
 }
 
+/// The follow-up of a change is journaled before its write.
+class _Settings extends SettingsRepository {
+  _Settings({required super.preferences, required this.journalFails});
+
+  final bool journalFails;
+
+  @override
+  Future<void> stageEventFollowUp(
+    String id,
+    String token,
+    List<int> reminders,
+  ) => journalFails
+      ? Future.error(StateError('journal not saved'))
+      : super.stageEventFollowUp(id, token, reminders);
+}
+
 final _day = DateTime(2026, 7, 6, 9);
 
 CalendarEvent _event({RecurrenceRule recurrence = const RecurrenceRule()}) =>
@@ -134,6 +150,7 @@ Future<({_Events events, _Notifications notifications})> _pump(
   WidgetTester tester, {
   CalendarEvent? event,
   Widget? page,
+  bool journalFails = false,
 }) async {
   final events = _Events([?event]);
   final notifications = _Notifications();
@@ -141,8 +158,10 @@ Future<({_Events events, _Notifications notifications})> _pump(
   await pumpCalendarPage(
     tester,
     size: const Size(500, 1000),
-    settingsRepository: (preferences) =>
-        settings = SettingsRepository(preferences: preferences),
+    settingsRepository: (preferences) => settings = _Settings(
+      preferences: preferences,
+      journalFails: journalFails,
+    ),
     repository: events,
     overrides: [
       syncServiceProvider.overrideWithValue(_Sync()),
@@ -224,6 +243,54 @@ void main() {
     expect(find.byType(EventEditorDialog), findsNothing);
     expect(events.stored.values.map((event) => event.title), ['회의실 변경']);
   });
+
+  testWidgets('closing the editor after a failed save asks first', (
+    tester,
+  ) async {
+    await _pump(tester, event: _event());
+    await _openDetails(tester);
+    await tester.tap(find.text('수정'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_titleField('회의'), '회의실 변경');
+    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.pumpAndSettle();
+    expect(find.text(_saveFailure), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('입력한 내용을 버릴까요?'), findsOneWidget);
+    await tester.tap(find.text('계속 편집'));
+    await tester.pumpAndSettle();
+    expect(_titleField('회의실 변경'), findsOneWidget);
+  });
+
+  for (final scope in ['이 일정만', '이후 일정', '전체 반복']) {
+    testWidgets('a repeating edit that could not be journaled keeps what was '
+        'entered: $scope', (tester) async {
+      final series = _event(
+        recurrence: const RecurrenceRule(frequency: RecurrenceFrequency.weekly),
+      );
+      final (:events, notifications: _) = await _pump(
+        tester,
+        event: series,
+        journalFails: true,
+      );
+      events.failing = false;
+      await _openDetails(tester);
+      await tester.tap(find.text('수정'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_titleField('회의'), '회의실 변경');
+      await tester.tap(find.widgetWithText(FilledButton, '저장'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(scope));
+      await tester.pumpAndSettle();
+
+      expect(find.text(_saveFailure), findsOneWidget);
+      expect(_titleField('회의실 변경'), findsOneWidget);
+      expect(events.stored['meeting']!.title, '회의');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a failed delete says so and keeps the event', (tester) async {
     final (:events, notifications: _) = await _pump(tester, event: _event());

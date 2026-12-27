@@ -1,5 +1,8 @@
 import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/calendar/recurring_event_edit.dart';
 import 'package:daily/core/di/app_providers.dart';
+import 'package:daily/features/events/domain/event_draft.dart';
+import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,6 +42,35 @@ void main() {
     expect(app.calls.where((call) => call == 'permission'), hasLength(1));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final scope in RecurringEditScope.values) {
+    testWidgets('changing a repeating event ($scope) asks before scheduling', (
+      tester,
+    ) async {
+      final series = harnessEvent('r').copyWith(
+        recurrence: const RecurrenceRule(frequency: RecurrenceFrequency.weekly),
+      );
+      final app = NotificationAppHarness([series]);
+      final container = await app.pump(tester);
+      app.calls.clear();
+      await container
+          .read(eventCommandServiceProvider)
+          .editRecurringOccurrence(
+            occurrence: series.copyWith(occurrenceId: 'r-1'),
+            draft: EventDraft(
+              title: '바꿈',
+              startAt: series.startAt,
+              endAt: series.endAt,
+              reminderMinutesBeforeList: series.reminderMinutesBeforeList,
+              recurrence: series.recurrence,
+            ),
+            scope: scope,
+          );
+      expect(app.calls.first, 'permission');
+      expect(app.calls.where((call) => call == 'permission'), hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('a refused or failed request still stores and schedules', (
     tester,
