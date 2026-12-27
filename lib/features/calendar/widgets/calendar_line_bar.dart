@@ -36,19 +36,40 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
   static const _viewWidth = 44.0;
   static const _viewCount = 3;
 
+  bool get _twoPane =>
+      DailyDesignTokens.of(context)!.design == DailyDesign.twoPane;
+
+  int get _pagesBeforeViews => _twoPane ? 1 : 0;
+
+  List<(CalendarLineBarItem, CalendarViewMode)> get _views {
+    const month = (CalendarLineBarItem.month, CalendarViewMode.month);
+    const week = (CalendarLineBarItem.week, CalendarViewMode.week);
+    const day = (CalendarLineBarItem.day, CalendarViewMode.day);
+    return _twoPane ? const [week, month, day] : const [month, week, day];
+  }
+
+  static const _pages = [
+    (CalendarLineBarItem.quickView, Icons.view_agenda_outlined, '빠른 보기'),
+    (CalendarLineBarItem.timetable, Icons.school_outlined, '시간표'),
+    (CalendarLineBarItem.imogi, imogiIcon, '잊모기'),
+  ];
+
   /// Item under a finger that slides along the bar.
   CalendarLineBarItem? _dragItem;
 
   void _drag(double dx, double width) {
-    final views = 6 + _viewWidth * _viewCount;
-    final index = dx < views
-        ? ((dx - 6) / _viewWidth).floor().clamp(0, _viewCount - 1)
-        : _viewCount +
-              ((dx - views) / ((width - views - 6) / _viewCount)).floor().clamp(
+    const views = _viewWidth * _viewCount;
+    final page = (width - views - 12) / _pages.length;
+    // The views follow this many pages.
+    final before = page * _pagesBeforeViews;
+    final x = dx - 6;
+    final item = x >= before && x < before + views
+        ? _views[((x - before) / _viewWidth).floor()].$1
+        : _pages[((x < before ? x : x - views) / page).floor().clamp(
                 0,
-                _viewCount - 1,
-              );
-    final item = CalendarLineBarItem.values[index];
+                _pages.length - 1,
+              )]
+              .$1;
     if (item != _dragItem) setState(() => _dragItem = item);
   }
 
@@ -160,6 +181,8 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
   ) => Row(
     children: [
       const SizedBox(width: 5),
+      for (final page in _pages.take(_pagesBeforeViews))
+        _page(context, tokens, shown, page),
       DecoratedBox(
         decoration: BoxDecoration(
           color: tokens.field,
@@ -167,11 +190,7 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
         ),
         child: Row(
           children: [
-            for (final (item, mode) in const [
-              (CalendarLineBarItem.month, CalendarViewMode.month),
-              (CalendarLineBarItem.week, CalendarViewMode.week),
-              (CalendarLineBarItem.day, CalendarViewMode.day),
-            ])
+            for (final (item, mode) in _views)
               _button(
                 item: item,
                 shown: shown,
@@ -207,55 +226,61 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
           ],
         ),
       ),
-      for (final (item, icon, label) in const [
-        (CalendarLineBarItem.quickView, Icons.view_agenda_outlined, '빠른 보기'),
-        (CalendarLineBarItem.timetable, Icons.school_outlined, '시간표'),
-        (CalendarLineBarItem.imogi, imogiIcon, '잊모기'),
-      ])
-        Expanded(
-          child: _button(
-            item: item,
-            shown: shown,
-            label: context.tr(label),
-            child: Container(
-              height: 54,
-              margin: const EdgeInsets.symmetric(horizontal: 1),
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              decoration: BoxDecoration(
-                color: item == shown ? tokens.soft : null,
-                borderRadius: BorderRadius.circular(27),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ImogiTabIcon(
-                    enabled: item == CalendarLineBarItem.imogi,
-                    child: Icon(icon, size: 24, color: tokens.ink),
-                  ),
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        context.tr(label),
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: tokens.ink,
-                          fontSize: 11,
-                          height: 1.3,
-                          letterSpacing: -0.3,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      for (final page in _pages.skip(_pagesBeforeViews))
+        _page(context, tokens, shown, page),
       const SizedBox(width: 5),
     ],
   );
+
+  Widget _page(
+    BuildContext context,
+    DailyDesignTokens tokens,
+    CalendarLineBarItem shown,
+    (CalendarLineBarItem, IconData, String) page,
+  ) {
+    final (item, icon, label) = page;
+    return Expanded(
+      child: _button(
+        item: item,
+        shown: shown,
+        label: context.tr(label),
+        child: Container(
+          height: 54,
+          margin: const EdgeInsets.symmetric(horizontal: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: BoxDecoration(
+            color: item == shown ? tokens.soft : null,
+            borderRadius: BorderRadius.circular(27),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ImogiTabIcon(
+                enabled: item == CalendarLineBarItem.imogi,
+                child: Icon(icon, size: 24, color: tokens.ink),
+              ),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    context.tr(label),
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: tokens.ink,
+                      fontSize: 11,
+                      height: 1.3,
+                      letterSpacing: -0.3,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _button({
     required CalendarLineBarItem item,

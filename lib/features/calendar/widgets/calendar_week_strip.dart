@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/calendar/calendar_event_span.dart';
+import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/korean_lunar_calendar.dart';
 import '../../../core/di/app_providers.dart';
@@ -15,6 +16,8 @@ import '../../../core/weather/weather_widgets.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../application/calendar_day_events.dart';
+import 'calendar_event_drag_layer.dart';
+import 'calendar_month_grid.dart' show CalendarWeekdayHeader;
 
 /// Whether the redesigned phone layout of the week, day and quick views is on.
 bool usesDesignedDayLists(BuildContext context) =>
@@ -47,6 +50,13 @@ class CalendarWeekStrip extends ConsumerWidget {
     required this.searchQuery,
     required this.onDateSelected,
     this.markSelected = false,
+    this.markedDate,
+    this.showWeekdays = true,
+    this.bordered = true,
+    this.events,
+    this.month,
+    this.height,
+    this.onEventDropped,
   });
 
   static const _maxLines = 3;
@@ -59,35 +69,63 @@ class CalendarWeekStrip extends ConsumerWidget {
   /// The day view rings the day it shows; the week view shows them all.
   final bool markSelected;
 
+  /// The selected day when [selectedDate] only names the week.
+  final DateTime? markedDate;
+  final bool showWeekdays;
+  final bool bordered;
+
+  /// Visible events that cover the week; null reads them here.
+  final List<CalendarEvent>? events;
+
+  /// Days of other months are faint, or left out as the settings say.
+  final DateTime? month;
+
+  /// Null fits what the week shows.
+  final double? height;
+
+  /// Lets an event of the day list be dropped on a date.
+  final CalendarEventDropCallback? onEventDropped;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = DailyDesignTokens.of(context)!;
     final range = calendarWeekRange(selectedDate, settings.weekStartsOnMonday);
     final days = calendarDaysIn(range);
-    final events = filterVisibleCalendarEvents(
-      ref.watch(eventsInRangeProvider(range)).value ?? const [],
-      settings,
-      searchQuery,
-    );
+    final events =
+        this.events ??
+        filterVisibleCalendarEvents(
+          ref.watch(eventsInRangeProvider(range)).value ?? const [],
+          settings,
+          searchQuery,
+        );
+    final height = this.height;
+    // The date, the gaps and the dots take 51.
+    final maxLines = height == null
+        ? _maxLines
+        : ((height - 51) ~/ 4).clamp(0, _maxLines);
     final lines = layoutCalendarEventLanes(
       (events.where(isLastingEvent).toList()
             ..sort((a, b) => a.startAt.compareTo(b.startAt)))
           .map((event) => CalendarEventSpan.fromEvent(event, range.start))
           .whereType<CalendarEventSpan>(),
-    ).where((span) => span.lane < _maxLines).toList();
+    ).where((span) => span.lane < maxLines).toList();
     final lanes = lines.fold(0, (m, s) => s.lane + 1 > m ? s.lane + 1 : m);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: DecoratedBox(
         key: const ValueKey('calendar-week-strip'),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: tokens.line)),
+          border: bordered
+              ? Border(bottom: BorderSide(color: tokens.line))
+              : null,
         ),
         child: LayoutBuilder(
           builder: (context, box) {
             final width = box.maxWidth / 7;
             // The circle keeps its size; only the weekday follows the text size.
-            final head = 30 + 1.35 * MediaQuery.textScalerOf(context).scale(12);
+            final head = showWeekdays
+                ? 30 + 1.35 * MediaQuery.textScalerOf(context).scale(12)
+                : 29.0;
             return Stack(
               children: [
                 Row(
@@ -96,15 +134,22 @@ class CalendarWeekStrip extends ConsumerWidget {
                     for (final day in days)
                       SizedBox(
                         width: width,
-                        child: _day(
-                          context,
-                          ref,
-                          tokens,
-                          day,
-                          calendarEventsForDay(events, day),
-                          head: head,
-                          linesHeight: lanes * 4.0 + 4,
-                        ),
+                        height: height,
+                        child: _outside(day) && !settings.showAdjacentMonthDates
+                            ? null
+                            : CalendarEventDateDropTarget(
+                                date: day,
+                                onEventDropped: onEventDropped,
+                                child: _day(
+                                  context,
+                                  ref,
+                                  tokens,
+                                  day,
+                                  calendarEventsForDay(events, day),
+                                  head: head,
+                                  linesHeight: lanes * 4.0 + 4,
+                                ),
+                              ),
                       ),
                   ],
                 ),
@@ -136,6 +181,9 @@ class CalendarWeekStrip extends ConsumerWidget {
     );
   }
 
+  bool _outside(DateTime day) =>
+      month != null && (day.month != month!.month || day.year != month!.year);
+
   bool _startsAt(CalendarEvent event, DateTime day) =>
       isSameCalendarDay(event.startAt, day);
 
@@ -150,8 +198,11 @@ class CalendarWeekStrip extends ConsumerWidget {
   }) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final today = isSameCalendarDay(day, CalendarClock.todayOf(context));
-    final selected = markSelected && isSameCalendarDay(day, selectedDate);
-    final color = designDayColor(context, ref, settings, day);
+    final selected =
+        markSelected && isSameCalendarDay(day, markedDate ?? selectedDate);
+    final color = _outside(day)
+        ? Theme.of(context).colorScheme.outline
+        : designDayColor(context, ref, settings, day);
     final lunar = settings.showLunarDates
         ? const KoreanLunarCalendar().fromSolar(day)
         : null;
@@ -189,17 +240,18 @@ class CalendarWeekStrip extends ConsumerWidget {
                 height: head,
                 child: Column(
                   children: [
-                    Text(
-                      DateFormat.E(locale).format(day),
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.3,
-                        color: day.weekday >= DateTime.saturday
-                            ? color
-                            : tokens.sub,
+                    if (showWeekdays)
+                      Text(
+                        DateFormat.E(locale).format(day),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.3,
+                          color: day.weekday >= DateTime.saturday
+                              ? color
+                              : tokens.sub,
+                        ),
                       ),
-                    ),
                     const Spacer(),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -209,7 +261,9 @@ class CalendarWeekStrip extends ConsumerWidget {
                           height: 27,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(
+                              tokens.markRadius,
+                            ),
                             color: today
                                 ? tokens.accent
                                 : selected
@@ -287,6 +341,88 @@ class CalendarWeekStrip extends ConsumerWidget {
   }
 }
 
+/// The calendar above a day list: a month, or the week of the selected date,
+/// with dots for the events. Its height is fixed so a list can keep its place.
+class CalendarCompactMonth extends ConsumerWidget {
+  const CalendarCompactMonth({
+    super.key,
+    required this.month,
+    required this.selectedDate,
+    required this.settings,
+    required this.searchQuery,
+    required this.onDateSelected,
+    this.onEventDropped,
+    this.onlySelectedWeek = false,
+  });
+
+  static const _headerHeight = 24.0;
+  static const _rowsHeight = 330.0;
+  static const _weekRowHeight = 58.0;
+  static const monthHeight = _headerHeight + _rowsHeight;
+  static const weekHeight = _headerHeight + _weekRowHeight;
+
+  final DateTime month;
+  final DateTime selectedDate;
+  final AppSettings settings;
+  final String searchQuery;
+  final ValueChanged<DateTime> onDateSelected;
+  final CalendarEventDropCallback? onEventDropped;
+  final bool onlySelectedWeek;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final range = onlySelectedWeek
+        ? calendarWeekRange(selectedDate, settings.weekStartsOnMonday)
+        : calendarMonthRange(month, settings.weekStartsOnMonday);
+    final events = filterVisibleCalendarEvents(
+      ref.watch(eventsInRangeProvider(range)).value ?? const [],
+      settings,
+      searchQuery,
+    );
+    final days = calendarDaysIn(range);
+    // The range has six weeks; the last ones can belong to the next month.
+    final weeks = onlySelectedWeek
+        ? 1
+        : [
+            for (var start = 0; start < days.length; start += 7)
+              if (days
+                  .skip(start)
+                  .take(7)
+                  .any((day) => day.month == month.month))
+                start,
+          ].length;
+    return Column(
+      children: [
+        SizedBox(
+          height: _headerHeight,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.15,
+            child: CalendarWeekdayHeader(
+              weekStartsOnMonday: settings.weekStartsOnMonday,
+            ),
+          ),
+        ),
+        for (var week = 0; week < weeks; week++)
+          CalendarWeekStrip(
+            key: ValueKey('compact-week-$week'),
+            selectedDate: days[week * 7],
+            markedDate: selectedDate,
+            settings: settings,
+            searchQuery: searchQuery,
+            events: events,
+            month: onlySelectedWeek ? null : month,
+            height: onlySelectedWeek ? _weekRowHeight : _rowsHeight / weeks,
+            markSelected: true,
+            showWeekdays: false,
+            bordered: false,
+            onEventDropped: onEventDropped,
+            onDateSelected: onDateSelected,
+          ),
+      ],
+    );
+  }
+}
+
 /// A day of the week list, quick view or search results: a large date on the
 /// left and its events on the right.
 class DesignDayBlock extends ConsumerWidget {
@@ -355,7 +491,9 @@ class DesignDayBlock extends ConsumerWidget {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: today ? tokens.accent : null,
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(
+                              tokens.markRadius,
+                            ),
                           ),
                           child: Padding(
                             padding: EdgeInsets.symmetric(

@@ -62,6 +62,7 @@ class EventDetailsPanel extends ConsumerWidget {
     this.colorWeekdayOnly = false,
     this.prefetchAdjacentDays = false,
     this.split = false,
+    this.onHandleTap,
   });
 
   final DateTime date;
@@ -85,6 +86,9 @@ class EventDetailsPanel extends ConsumerWidget {
 
   /// Shows the date and the lasting events beside the list, below a calendar.
   final bool split;
+
+  /// Opens or closes the list where a mouse cannot drag it.
+  final VoidCallback? onHandleTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -398,7 +402,9 @@ class EventDetailsPanel extends ConsumerWidget {
         ? const KoreanLunarCalendar().fromSolar(date)
         : null;
     final summary = [
-      if (DateUtils.isSameDay(date, CalendarClock.todayOf(context)))
+      // The two-pane title says it itself.
+      if (tokens.design != DailyDesign.twoPane &&
+          DateUtils.isSameDay(date, CalendarClock.todayOf(context)))
         context.tr('오늘'),
       if (lunar != null)
         context.tr('음력 {date}', args: {'date': lunar.shortLabel}),
@@ -407,64 +413,101 @@ class EventDetailsPanel extends ConsumerWidget {
     ].join(' · ');
     // The day view already names the day in its header and has the add button.
     final titled = sheet || !colorWeekdayOnly;
+    final twoPane = tokens.design == DailyDesign.twoPane;
+    Widget lastingEvent(CalendarEvent event) => CalendarEventDraggable(
+      key: ValueKey('event-drag-${event.occurrenceId ?? event.id}'),
+      event: event,
+      grabbedDateAt: (_) => date,
+      enabled: dropped != null,
+      onDragStateChanged: onEventDragStateChanged,
+      onDragInteractionStateChanged: onEventDragInteractionStateChanged,
+      onDragGlobalPositionChanged: onEventDragGlobalPositionChanged,
+      compactFeedbackListenable: compactDragFeedbackListenable,
+      feedbackSpecListenable: dragFeedbackSpecListenable,
+      origin: dragOrigin,
+      child: DesignLastingProgress(
+        event: event,
+        day: date,
+        onTap: () => open(event),
+      ),
+    );
     final header = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (sheet)
-            Center(
-              child: Container(
-                key: const ValueKey('day-sheet-drag-handle'),
-                width: 36,
-                height: 5,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: tokens.dim.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(3),
+            Semantics(
+              button: onHandleTap != null,
+              label: onHandleTap == null ? null : context.tr('목록 높이 바꾸기'),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onHandleTap,
+                child: Center(
+                  child: Container(
+                    key: const ValueKey('day-sheet-drag-handle'),
+                    width: 36,
+                    height: 5,
+                    margin: twoPane
+                        ? const EdgeInsets.symmetric(vertical: 8)
+                        : const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: tokens.dim.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
                 ),
               ),
             ),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (titled)
-                      Text(
-                        '${designDateLabel(context, date)} '
-                        '${DateFormat.EEEE(locale).format(date)}',
-                        key: const ValueKey('event-details-date-label'),
-                        style: TextStyle(
-                          fontSize: 24,
-                          height: 1.25,
-                          letterSpacing: -0.7,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.ink,
+          if (twoPane)
+            _TwoPaneDayTitle(date: date, summary: summary, onAdd: add)
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (titled)
+                        Text(
+                          '${designDateLabel(context, date)} '
+                          '${DateFormat.EEEE(locale).format(date)}',
+                          key: const ValueKey('event-details-date-label'),
+                          style: TextStyle(
+                            fontSize: 24,
+                            height: 1.25,
+                            letterSpacing: -0.7,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.ink,
+                          ),
                         ),
-                      ),
-                    if (summary.isNotEmpty)
-                      Text(summary, style: designMetaStyle(context)),
-                  ],
-                ),
-              ),
-              if (titled && !split)
-                IconButton(
-                  key: const ValueKey('day-add-event'),
-                  tooltip: context.tr('일정 추가'),
-                  onPressed: add,
-                  style: IconButton.styleFrom(
-                    backgroundColor: tokens.soft,
-                    foregroundColor: tokens.ink,
-                    fixedSize: const Size.square(44),
-                    shape: const CircleBorder(),
+                      if (summary.isNotEmpty)
+                        Text(summary, style: designMetaStyle(context)),
+                    ],
                   ),
-                  icon: const Icon(Icons.add),
                 ),
-            ],
-          ),
-          if (lasting.isNotEmpty) ...[
+                if (titled && !split)
+                  IconButton(
+                    key: const ValueKey('day-add-event'),
+                    tooltip: context.tr('일정 추가'),
+                    onPressed: add,
+                    style: IconButton.styleFrom(
+                      backgroundColor: tokens.soft,
+                      foregroundColor: tokens.ink,
+                      fixedSize: const Size.square(44),
+                      shape: const CircleBorder(),
+                    ),
+                    icon: const Icon(Icons.add),
+                  ),
+              ],
+            ),
+          if (lasting.isNotEmpty && twoPane)
+            _LastingCard(
+              tokens: tokens,
+              events: lasting,
+              children: [for (final event in lasting) lastingEvent(event)],
+            )
+          else if (lasting.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.only(top: 10, bottom: 2),
               child: Semantics(
@@ -479,25 +522,7 @@ class EventDetailsPanel extends ConsumerWidget {
                 ),
               ),
             ),
-            for (final event in lasting)
-              CalendarEventDraggable(
-                key: ValueKey('event-drag-${event.occurrenceId ?? event.id}'),
-                event: event,
-                grabbedDateAt: (_) => date,
-                enabled: dropped != null,
-                onDragStateChanged: onEventDragStateChanged,
-                onDragInteractionStateChanged:
-                    onEventDragInteractionStateChanged,
-                onDragGlobalPositionChanged: onEventDragGlobalPositionChanged,
-                compactFeedbackListenable: compactDragFeedbackListenable,
-                feedbackSpecListenable: dragFeedbackSpecListenable,
-                origin: dragOrigin,
-                child: DesignLastingProgress(
-                  event: event,
-                  day: date,
-                  onTap: () => open(event),
-                ),
-              ),
+            for (final event in lasting) lastingEvent(event),
           ],
           const SizedBox(height: 8),
         ],
@@ -509,7 +534,16 @@ class EventDetailsPanel extends ConsumerWidget {
         .toList();
     final bottom = MediaQuery.paddingOf(context).bottom;
     // The circles of the rows are 8 wider than what they draw.
-    final padding = EdgeInsets.fromLTRB(8, sheet ? 16 : 8, 8, 16 + bottom);
+    final padding = EdgeInsets.fromLTRB(
+      8,
+      twoPane
+          ? 0
+          : sheet
+          ? 16
+          : 8,
+      8,
+      16 + bottom,
+    );
     final list = own.isEmpty
         ? ListView(
             controller: scrollController,
@@ -639,7 +673,11 @@ class EventDetailsPanel extends ConsumerWidget {
             ),
           )
         : Material(
-            color: sheet ? tokens.surface : tokens.background,
+            color: twoPane
+                ? tokens.group
+                : sheet
+                ? tokens.surface
+                : tokens.background,
             child: list,
           );
     if (dropped == null) return panel;
@@ -2748,4 +2786,189 @@ List<CalendarEvent> _eventsForDay(
         settings.calendarManualEventOrders[calendarDateKey(date)]?.eventKeys ??
         const <String>[],
   );
+}
+
+/// "오늘 24일 (목) · 음력 11.16" and the add button in one line.
+class _TwoPaneDayTitle extends StatelessWidget {
+  const _TwoPaneDayTitle({
+    required this.date,
+    required this.summary,
+    required this.onAdd,
+  });
+
+  final DateTime date;
+  final String summary;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context)!;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final today = DateUtils.isSameDay(date, CalendarClock.todayOf(context));
+    final day =
+        '${designDateLabel(context, date)} ${DateFormat.EEEE(locale).format(date)}';
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: today ? context.tr('오늘') : day,
+                children: [
+                  TextSpan(
+                    text: [
+                      '  ',
+                      if (today) day,
+                      if (today && summary.isNotEmpty) ' · ',
+                      summary,
+                    ].join(),
+                    style: designMetaStyle(context).copyWith(
+                      fontSize: 15,
+                      letterSpacing: -0.3,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+              key: const ValueKey('event-details-date-label'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 22,
+                height: 1.2,
+                letterSpacing: -0.7,
+                fontWeight: FontWeight.w700,
+                color: tokens.ink,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            key: const ValueKey('day-add-event'),
+            tooltip: context.tr('일정 추가'),
+            onPressed: onAdd,
+            style: IconButton.styleFrom(
+              backgroundColor: tokens.accent,
+              foregroundColor: tokens.onAccent,
+              fixedSize: const Size.square(44),
+              shape: const CircleBorder(),
+            ),
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lasting events of a two-pane day: one line that opens into their progress.
+class _LastingCard extends StatefulWidget {
+  const _LastingCard({
+    required this.tokens,
+    required this.events,
+    required this.children,
+  });
+
+  final DailyDesignTokens tokens;
+  final List<CalendarEvent> events;
+  final List<Widget> children;
+
+  @override
+  State<_LastingCard> createState() => _LastingCardState();
+}
+
+class _LastingCardState extends State<_LastingCard> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    // Large text leaves no room for the names.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Material(
+        color: widget.tokens.surface,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: _open,
+              child: InkWell(
+                key: const ValueKey('day-lasting-events'),
+                onTap: () => setState(() => _open = !_open),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 3,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: Color(widget.events.first.colorValue),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Flexible(
+                          flex: large || _open ? 1 : 0,
+                          fit: large || _open ? FlexFit.tight : FlexFit.loose,
+                          child: Text(
+                            '${context.tr('이어지는 일정')} ${widget.events.length}',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                        ),
+                        if (!large && !_open) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              widget.events
+                                  .map(
+                                    (event) => context.l10n.eventTitle(
+                                      event.title,
+                                      holiday: event.holiday,
+                                    ),
+                                  )
+                                  .join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: designMetaStyle(context),
+                            ),
+                          ),
+                        ],
+                        Icon(
+                          _open
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down,
+                          color: widget.tokens.sub,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (_open)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.children,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
