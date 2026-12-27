@@ -11,6 +11,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../calendar/widgets/calendar_side_bar.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/widgets/close_own_route.dart';
 import '../../../core/widgets/unsaved_changes_scope.dart';
@@ -63,7 +64,7 @@ class TimetablePageState extends ConsumerState<TimetablePage> {
     final store = ref.watch(timetableStoreProvider);
     final settings = ref.watch(appSettingsProvider);
     final theme = Theme.of(context);
-    final tokens = DailyUi.isDesktop ? null : DailyDesignTokens.of(context);
+    final tokens = DailyDesignTokens.of(context);
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
@@ -457,57 +458,133 @@ class TimetablePageState extends ConsumerState<TimetablePage> {
         context,
       ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
     );
+    final term = Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Semantics(
+        header: true,
+        child: TextButton.icon(
+          key: const ValueKey('timetable-term-picker'),
+          onPressed: () => _term(context, store),
+          style: TextButton.styleFrom(
+            foregroundColor: tokens.ink,
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          iconAlignment: IconAlignment.end,
+          icon: const Icon(Icons.expand_more_rounded, size: 24),
+          label: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              timetableTermLabel(
+                context,
+                store.activeYear,
+                store.activeSemester,
+              ),
+              style: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.8,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tools = [
+      IconButton(
+        key: const ValueKey('timetable-search'),
+        tooltip: context.tr('강의 검색'),
+        onPressed: failed ? null : onSearch,
+        icon: const Icon(Icons.search_rounded),
+      ),
+      IconButton(
+        key: const ValueKey('timetable-menu'),
+        tooltip: context.tr('시간표 설정'),
+        onPressed: () => _openSettings(context),
+        icon: const Icon(Icons.settings_outlined),
+      ),
+    ];
+    final week = [
+      IconButton(
+        tooltip: context.tr('이전 주'),
+        onPressed: () => _moveWeek(-7),
+        icon: const Icon(Icons.chevron_left_rounded),
+      ),
+      Flexible(
+        child: TextButton(
+          onPressed: _pickWeek,
+          style: weekStyle,
+          child: Text(
+            [
+              ?_weekText(context, store, monday),
+              '${day(monday)} – ${day(lastDay)}',
+            ].join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      IconButton(
+        tooltip: context.tr('다음 주'),
+        onPressed: () => _moveWeek(7),
+        icon: const Icon(Icons.chevron_right_rounded),
+      ),
+    ];
+    final thisWeek = FilledButton(
+      onPressed: () => setState(() => _date = DateTime.now()),
+      style: FilledButton.styleFrom(
+        backgroundColor: tokens.soft,
+        foregroundColor: tokens.ink,
+        minimumSize: const Size(0, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        shape: const StadiumBorder(),
+      ),
+      child: Text(context.tr('이번 주')),
+    );
+    final period = TextButton.icon(
+      key: const ValueKey('timetable-period'),
+      onPressed: failed ? null : () => _openSettings(context),
+      style: weekStyle,
+      icon: const Icon(Icons.date_range_outlined, size: 20),
+      label: Text(
+        context.tr('학기 기간 설정'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+    // One row beside the side bar, two rows on a phone.
+    if (calendarSideBarWidth(context) > 0) {
+      return [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+          child: Row(
+            children: [
+              Expanded(child: term),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (showWeek) ...[
+                      ...week,
+                      thisWeek,
+                    ] else
+                      Flexible(child: period),
+                    ...tools,
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
         child: Row(
           children: [
-            Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Semantics(
-                  header: true,
-                  child: TextButton.icon(
-                    key: const ValueKey('timetable-term-picker'),
-                    onPressed: () => _term(context, store),
-                    style: TextButton.styleFrom(
-                      foregroundColor: tokens.ink,
-                      minimumSize: const Size(0, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    iconAlignment: IconAlignment.end,
-                    icon: const Icon(Icons.expand_more_rounded, size: 24),
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        timetableTermLabel(
-                          context,
-                          store.activeYear,
-                          store.activeSemester,
-                        ),
-                        style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              key: const ValueKey('timetable-search'),
-              tooltip: context.tr('강의 검색'),
-              onPressed: failed ? null : onSearch,
-              icon: const Icon(Icons.search_rounded),
-            ),
-            IconButton(
-              key: const ValueKey('timetable-menu'),
-              tooltip: context.tr('시간표 설정'),
-              onPressed: () => _openSettings(context),
-              icon: const Icon(Icons.settings_outlined),
-            ),
+            Expanded(child: term),
+            ...tools,
           ],
         ),
       ),
@@ -515,65 +592,8 @@ class TimetablePageState extends ConsumerState<TimetablePage> {
         padding: const EdgeInsets.fromLTRB(4, 0, 16, 4),
         child: Row(
           children: showWeek
-              ? [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: context.tr('이전 주'),
-                          onPressed: () => _moveWeek(-7),
-                          icon: const Icon(Icons.chevron_left_rounded),
-                        ),
-                        Flexible(
-                          child: TextButton(
-                            onPressed: _pickWeek,
-                            style: weekStyle,
-                            child: Text(
-                              [
-                                ?_weekText(context, store, monday),
-                                '${day(monday)} – ${day(lastDay)}',
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: context.tr('다음 주'),
-                          onPressed: () => _moveWeek(7),
-                          icon: const Icon(Icons.chevron_right_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                  FilledButton(
-                    onPressed: () => setState(() => _date = DateTime.now()),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: tokens.soft,
-                      foregroundColor: tokens.ink,
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: const StadiumBorder(),
-                    ),
-                    child: Text(context.tr('이번 주')),
-                  ),
-                ]
-              : [
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: TextButton.icon(
-                      key: const ValueKey('timetable-period'),
-                      onPressed: failed ? null : () => _openSettings(context),
-                      style: weekStyle,
-                      icon: const Icon(Icons.date_range_outlined, size: 20),
-                      label: Text(
-                        context.tr('학기 기간 설정'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
+              ? [Expanded(child: Row(children: week)), thisWeek]
+              : [const SizedBox(width: 8), Flexible(child: period)],
         ),
       ),
     ];

@@ -542,11 +542,13 @@ class DailyPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = busy
-        ? const SizedBox.square(
+        ? SizedBox.square(
             dimension: 21,
             child: CircularProgressIndicator(
               strokeWidth: 2.2,
-              color: Colors.white,
+              color: backgroundColor == null
+                  ? DailyUi.onAccent(context)
+                  : Colors.white,
             ),
           )
         : Row(
@@ -728,12 +730,20 @@ class DailyInfoCallout extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final color = DailyUi.resolveAccent(context, this.color);
+    final tokens = DailyDesignTokens.of(context);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: dark ? 0.18 : 0.09),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: dark ? 0.3 : 0.16)),
-      ),
+      decoration: tokens != null
+          ? BoxDecoration(
+              color: tokens.field,
+              borderRadius: BorderRadius.circular(18),
+            )
+          : BoxDecoration(
+              color: color.withValues(alpha: dark ? 0.18 : 0.09),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: color.withValues(alpha: dark ? 0.3 : 0.16),
+              ),
+            ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
@@ -822,8 +832,11 @@ class DailyOnboardingFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final designed = DailyDesignTokens.of(context) != null;
     return ColoredBox(
-      color: DailyUi.pageBackground(context),
+      color: designed
+          ? Theme.of(context).scaffoldBackgroundColor
+          : DailyUi.pageBackground(context),
       child: SafeArea(
         child: DailyAdaptiveBody(
           maxWidth: 560,
@@ -849,24 +862,30 @@ class DailyOnboardingFrame extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            kicker,
-                            style: TextStyle(
-                              color: DailyUi.primaryForeground(context),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0,
+                          if (!designed) ...[
+                            Text(
+                              kicker,
+                              style: TextStyle(
+                                color: DailyUi.primaryForeground(context),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 11),
+                            const SizedBox(height: 11),
+                          ],
                           Text(
                             title,
                             style: TextStyle(
                               color: Theme.of(context).colorScheme.onSurface,
-                              fontSize: DailyUi.isDesktop ? 36 : 32,
-                              height: 1.14,
+                              fontSize: DailyUi.isDesktop
+                                  ? 36
+                                  : designed
+                                  ? 30
+                                  : 32,
+                              height: designed ? 1.3 : 1.14,
                               fontWeight: FontWeight.w800,
-                              letterSpacing: 0,
+                              letterSpacing: designed ? -1 : 0,
                             ),
                           ),
                           const SizedBox(height: 13),
@@ -926,7 +945,7 @@ class DailyOnboardingProgress extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            height: 5,
+            height: DailyDesignTokens.of(context) == null ? 5 : 3,
             margin: EdgeInsets.only(right: index == total - 1 ? 0 : 7),
             decoration: BoxDecoration(
               color: active
@@ -957,6 +976,12 @@ class DailyFeatureCardPair extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (DailyDesignTokens.of(context) != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [first, const SizedBox(height: 16), second],
+      );
+    }
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
       child: IntrinsicHeight(
@@ -989,6 +1014,41 @@ class DailyFeatureCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (DailyDesignTokens.of(context) case final tokens?) {
+      return Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: tokens.soft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 24, color: tokens.ink),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (description != null)
+                  Text(
+                    description!,
+                    style: TextStyle(fontSize: 14, color: tokens.sub),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: DailyUi.groupedSurface(context),

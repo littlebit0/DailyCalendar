@@ -6,17 +6,23 @@ import '../../../core/theme/daily_design.dart';
 import '../../../core/time/calendar_clock.dart';
 
 /// The redesigned month picker: one year of months below the calendar title.
-Future<DateTime?> showDesignMonthPicker(BuildContext context, DateTime month) =>
-    showDialog<DateTime>(
-      // The seasonal picture turns the colors around the title white.
-      context: Navigator.of(context, rootNavigator: true).context,
-      builder: (_) => _DesignMonthPicker(month: month),
-    );
+Future<DateTime?> showDesignMonthPicker(
+  BuildContext context,
+  DateTime month, {
+  double left = 0,
+}) => showDialog<DateTime>(
+  // The seasonal picture turns the colors around the title white.
+  context: Navigator.of(context, rootNavigator: true).context,
+  builder: (_) => _DesignMonthPicker(month: month, left: left),
+);
 
 class _DesignMonthPicker extends StatefulWidget {
-  const _DesignMonthPicker({required this.month});
+  const _DesignMonthPicker({required this.month, required this.left});
 
   final DateTime month;
+
+  /// Width of the side bar beside the calendar title.
+  final double left;
 
   @override
   State<_DesignMonthPicker> createState() => _DesignMonthPickerState();
@@ -32,7 +38,7 @@ class _DesignMonthPickerState extends State<_DesignMonthPicker> {
     final today = CalendarClock.todayOf(context);
     return Dialog(
       alignment: AlignmentDirectional.topStart,
-      insetPadding: const EdgeInsets.fromLTRB(12, 48, 12, 12),
+      insetPadding: EdgeInsets.fromLTRB(12 + widget.left, 48, 12, 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 320),

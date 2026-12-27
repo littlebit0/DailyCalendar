@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'coalescing_runner.dart';
+import '../core/theme/daily_design.dart';
 import '../core/di/app_providers.dart';
 import '../core/lms/lms_controller.dart';
 import '../core/analytics/product_analytics.dart';
@@ -479,7 +481,10 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                               ),
                             ],
                           ] else ...[
-                            _PinDots(filledCount: _pin.length),
+                            _PinDots(
+                              filledCount: _pin.length,
+                              total: _pinLength,
+                            ),
                             const SizedBox(height: 14),
                             SizedBox(
                               height: 24,
@@ -1055,30 +1060,48 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
 enum _PinRecoveryMethod { device, google, apple }
 
 class _PinDots extends StatelessWidget {
-  const _PinDots({required this.filledCount});
+  const _PinDots({required this.filledCount, this.total});
 
   final int filledCount;
 
+  /// The saved length; the redesigned dots show how many are left.
+  final int? total;
+
   @override
   Widget build(BuildContext context) {
+    final empty = DailyDesignTokens.of(context) == null
+        ? 0
+        : math.max(0, (total ?? 0) - filledCount);
     return SizedBox(
       height: 13,
       child: Wrap(
         key: const ValueKey('pin-entry-dots'),
         alignment: WrapAlignment.center,
         spacing: 14,
-        children: List.generate(
-          filledCount,
-          (index) => Container(
-            key: ValueKey('pin-unlock-dot-$index'),
-            width: 13,
-            height: 13,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary,
-              shape: BoxShape.circle,
+        children: [
+          for (var index = 0; index < filledCount; index++)
+            Container(
+              key: ValueKey('pin-unlock-dot-$index'),
+              width: 13,
+              height: 13,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                shape: BoxShape.circle,
+              ),
             ),
-          ),
-        ),
+          for (var index = 0; index < empty; index++)
+            Container(
+              width: 13,
+              height: 13,
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outline,
+                  width: 1.5,
+                ),
+                shape: BoxShape.circle,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1098,16 +1121,31 @@ class _PinKeypad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
+    final tokens = DailyDesignTokens.of(context);
+    // The larger keys of the redesign need a window tall enough for them.
+    final roomy =
+        tokens != null &&
+        MediaQuery.sizeOf(context).height -
+                MediaQuery.paddingOf(context).vertical >=
+            740;
     return GridView.count(
       crossAxisCount: 3,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.55,
+      childAspectRatio: roomy ? 1.25 : 1.55,
+      mainAxisSpacing: roomy ? 10 : 0,
       children: [
         for (final digit in digits)
           digit.isEmpty
               ? const SizedBox.shrink()
               : TextButton(
+                  style: tokens == null
+                      ? null
+                      : TextButton.styleFrom(
+                          backgroundColor: tokens.field,
+                          foregroundColor: tokens.ink,
+                          shape: const CircleBorder(),
+                        ),
                   onPressed: enabled ? () => onDigit(digit) : null,
                   child: Text(
                     digit,

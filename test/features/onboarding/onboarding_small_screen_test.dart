@@ -1,6 +1,8 @@
+import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/analytics/product_analytics.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
+import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/theme/daily_ui.dart';
 import 'package:daily/features/onboarding/presentation/analytics_consent_page.dart';
@@ -35,6 +37,7 @@ void main() {
     required FakeViewPadding padding,
     required Locale locale,
     required double scale,
+    DailyDesign design = DailyDesign.classic,
   }) async {
     tester.view
       ..devicePixelRatio = 1
@@ -64,6 +67,9 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
+          theme: design == DailyDesign.classic
+              ? null
+              : DailyTheme.light(design),
           home: page,
         ),
       ),
@@ -71,9 +77,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  for (final (size, padding) in _screens) {
+  for (final (design, (size, padding)) in [
+    for (final design in DailyDesign.values)
+      for (final screen in _screens) (design, screen),
+  ]) {
     testWidgets('the analytics notice can be read and answered at '
-        '${size.width}x${size.height}', (tester) async {
+        '${size.width}x${size.height} in ${design.name}', (tester) async {
       for (final locale in _locales) {
         for (final scale in [0.8, 1.3]) {
           final reason = '$locale $scale';
@@ -88,6 +97,7 @@ void main() {
             padding: padding,
             locale: locale,
             scale: scale,
+            design: design,
           );
           expect(tester.takeException(), isNull, reason: reason);
           final frame = tester.widget<DailyOnboardingFrame>(
@@ -122,30 +132,36 @@ void main() {
     });
   }
 
-  testWidgets('every welcome step fits a phone in landscape', (tester) async {
-    final (size, padding) = _screens.first;
-    await pump(
-      tester,
-      page: const WelcomePage(),
-      size: size,
-      padding: padding,
-      locale: const Locale('ko'),
-      scale: 1.3,
+  for (final design in DailyDesign.values) {
+    testWidgets(
+      'every welcome step fits a phone in landscape in ${design.name}',
+      (tester) async {
+        final (size, padding) = _screens.first;
+        await pump(
+          tester,
+          page: const WelcomePage(),
+          size: size,
+          padding: padding,
+          locale: const Locale('ko'),
+          scale: 1.3,
+          design: design,
+        );
+        for (var step = 0; step < 8; step += 1) {
+          expect(tester.takeException(), isNull, reason: 'step $step');
+          final frame = tester.widget<DailyOnboardingFrame>(
+            find.byType(DailyOnboardingFrame),
+          );
+          expect(find.text(frame.primaryLabel).hitTestable(), findsOneWidget);
+          final next = frame.secondaryLabel ?? frame.primaryLabel;
+          expect(find.text(next).hitTestable(), findsOneWidget);
+          if (frame.primaryLabel == '계정 없이 시작') return;
+          await tester.tap(find.text(next));
+          await tester.pumpAndSettle();
+        }
+        fail('The account step was not reached');
+      },
     );
-    for (var step = 0; step < 8; step += 1) {
-      expect(tester.takeException(), isNull, reason: 'step $step');
-      final frame = tester.widget<DailyOnboardingFrame>(
-        find.byType(DailyOnboardingFrame),
-      );
-      expect(find.text(frame.primaryLabel).hitTestable(), findsOneWidget);
-      final next = frame.secondaryLabel ?? frame.primaryLabel;
-      expect(find.text(next).hitTestable(), findsOneWidget);
-      if (frame.primaryLabel == '계정 없이 시작') return;
-      await tester.tap(find.text(next));
-      await tester.pumpAndSettle();
-    }
-    fail('The account step was not reached');
-  });
+  }
 
   testWidgets('a normal portrait screen keeps the consent layout', (
     tester,

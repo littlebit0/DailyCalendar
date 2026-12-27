@@ -61,6 +61,7 @@ class EventDetailsPanel extends ConsumerWidget {
     this.dragOrigin = CalendarEventDragOrigin.calendar,
     this.colorWeekdayOnly = false,
     this.prefetchAdjacentDays = false,
+    this.split = false,
   });
 
   final DateTime date;
@@ -81,6 +82,9 @@ class EventDetailsPanel extends ConsumerWidget {
   /// Keeps the previous and next day's queries loaded so a day swipe shows
   /// the new day's events at once instead of a loading indicator.
   final bool prefetchAdjacentDays;
+
+  /// Shows the date and the lasting events beside the list, below a calendar.
+  final bool split;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -445,7 +449,7 @@ class EventDetailsPanel extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (titled)
+              if (titled && !split)
                 IconButton(
                   key: const ValueKey('day-add-event'),
                   tooltip: context.tr('일정 추가'),
@@ -512,7 +516,7 @@ class EventDetailsPanel extends ConsumerWidget {
             physics: scrollPhysics ?? const AlwaysScrollableScrollPhysics(),
             padding: padding,
             children: [
-              header,
+              if (!split) header,
               if (loading)
                 const Center(
                   key: ValueKey('event-details-loading'),
@@ -523,7 +527,7 @@ class EventDetailsPanel extends ConsumerWidget {
             ],
           )
         : _DraggableEventList(
-            header: header,
+            header: split ? null : header,
             padding: padding,
             date: date,
             events: own,
@@ -606,10 +610,38 @@ class EventDetailsPanel extends ConsumerWidget {
                     ),
             ),
           );
-    final panel = Material(
-      color: sheet ? tokens.surface : tokens.background,
-      child: list,
-    );
+    final panel = split
+        ? Material(
+            color: tokens.group,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: 9,
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(16, 16, 8, 16 + bottom),
+                    child: header,
+                  ),
+                ),
+                Expanded(
+                  flex: 11,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 16, 24, 16),
+                    child: Material(
+                      color: tokens.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      clipBehavior: Clip.antiAlias,
+                      child: list,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : Material(
+            color: sheet ? tokens.surface : tokens.background,
+            child: list,
+          );
     if (dropped == null) return panel;
     return CalendarEventDateDropTarget(
       key: const ValueKey('event-details-date-drop-target'),
