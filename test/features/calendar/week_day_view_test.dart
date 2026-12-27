@@ -528,7 +528,14 @@ void main() {
     expect(
       tester
           .getSize(
-            find.byKey(const ValueKey('calendar-event-sidebar-transition')),
+            find
+                .descendant(
+                  of: find.byKey(
+                    const ValueKey('calendar-event-sidebar-transition'),
+                  ),
+                  matching: find.byType(ClipRect),
+                )
+                .first,
           )
           .width,
       inExclusiveRange(0, 360),

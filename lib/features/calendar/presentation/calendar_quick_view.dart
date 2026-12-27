@@ -158,106 +158,42 @@ class CalendarQuickView extends ConsumerWidget {
                 final monthLabel = DateFormat.yMMMM(
                   Localizations.localeOf(context).toLanguageTag(),
                 ).format(currentMonth);
-                return ListView(
-                  key: const ValueKey('quick-view-list'),
-                  primary: false,
-                  children: [
-                    DailyPageTitle(
-                      title: context.tr('빠른 보기'),
-                      subtitle: context.tr(
-                        '{month} · 일정 {count}개',
-                        args: {
-                          'month': monthLabel,
-                          'count': groups.fold<int>(
-                            0,
-                            (count, group) => count + group.events.length,
+                final title = DailyPageTitle(
+                  title: context.tr('빠른 보기'),
+                  subtitle: context.tr(
+                    '{month} · 일정 {count}개',
+                    args: {
+                      'month': monthLabel,
+                      'count': groups.fold<int>(
+                        0,
+                        (count, group) => count + group.events.length,
+                      ),
+                    },
+                  ),
+                );
+                final inset = MediaQuery.paddingOf(context);
+                return LayoutBuilder(
+                  builder: (context, constraints) => CustomScrollView(
+                    key: const ValueKey('quick-view-list'),
+                    primary: false,
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.only(top: inset.top, bottom: 18),
+                        sliver: SliverToBoxAdapter(child: title),
+                      ),
+                      if (groups.isEmpty)
+                        SliverToBoxAdapter(
+                          child: _QuickTodoEmptyState(
+                            message: context.tr('일정이 없어요.'),
                           ),
-                        },
+                        )
+                      else
+                        _cards(context, ref, groups, constraints.maxWidth),
+                      SliverPadding(
+                        padding: EdgeInsets.only(bottom: inset.bottom),
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    if (groups.isEmpty)
-                      _QuickTodoEmptyState(message: context.tr('일정이 없어요.'))
-                    else
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          const spacing = 12.0;
-                          final columns = _quickTodoColumnCount(
-                            constraints.maxWidth,
-                          );
-                          final cardWidth =
-                              (constraints.maxWidth - spacing * (columns - 1)) /
-                              columns;
-                          // Cards keep their own height: each goes under the
-                          // shortest column instead of waiting for the tallest
-                          // card of a row. Heights account for titles that
-                          // wrap to a second line at this card width.
-                          final placement = assignQuickTodoColumns([
-                            for (final group in groups)
-                              quickTodoCardHeight([
-                                for (final event in group.events)
-                                  _quickTodoTitleLines(
-                                    context,
-                                    event,
-                                    cardWidth - _quickTodoRowChromeWidth,
-                                  ),
-                              ]),
-                          ], columns);
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (var c = 0; c < columns; c++) ...[
-                                if (c > 0) const SizedBox(width: spacing),
-                                SizedBox(
-                                  width: cardWidth,
-                                  child: Column(
-                                    children: [
-                                      for (final index in placement[c]) ...[
-                                        if (index != placement[c].first)
-                                          const SizedBox(height: spacing),
-                                        // Columns hold cards out of category
-                                        // order; the sort key restores it for
-                                        // screen readers.
-                                        Semantics(
-                                          sortKey: OrdinalSortKey(
-                                            index.toDouble(),
-                                          ),
-                                          child: _QuickTodoCategoryCard(
-                                            group: groups[index],
-                                            onCompletedChanged:
-                                                (event, completed) async {
-                                                  if (blockedByRequiredUpdate(
-                                                    context,
-                                                    ref,
-                                                  )) {
-                                                    return;
-                                                  }
-                                                  await ref
-                                                      .read(
-                                                        eventCommandServiceProvider,
-                                                      )
-                                                      .setCompleted(
-                                                        event,
-                                                        completed,
-                                                      );
-                                                },
-                                            onOpen: (event) =>
-                                                showQuickEventDetails(
-                                                  context,
-                                                  event,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      ),
-                  ],
+                    ],
+                  ),
                 );
               },
               error: (error, stackTrace) => CalendarLoadError(range: range),
@@ -269,6 +205,70 @@ class CalendarQuickView extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// The cards side by side in columns. Only the rows on screen are built, so
+  /// opening a month with many events does not hold up the slide (#1867).
+  Widget _cards(
+    BuildContext context,
+    WidgetRef ref,
+    List<_QuickTodoGroup> groups,
+    double width,
+  ) {
+    const spacing = 12.0;
+    final columns = _quickTodoColumnCount(width);
+    final cardWidth = (width - spacing * (columns - 1)) / columns;
+    // Cards keep their own height: each goes under the shortest column instead
+    // of waiting for the tallest card of a row. Heights account for titles that
+    // wrap to a second line at this card width.
+    final placement = assignQuickTodoColumns([
+      for (final group in groups)
+        quickTodoCardHeight([
+          for (final event in group.events)
+            _quickTodoTitleLines(
+              context,
+              event,
+              cardWidth - _quickTodoRowChromeWidth,
+            ),
+        ]),
+    ], columns);
+    return SliverCrossAxisGroup(
+      slivers: [
+        for (var c = 0; c < columns; c++) ...[
+          if (c > 0)
+            const SliverConstrainedCrossAxis(
+              maxExtent: spacing,
+              sliver: SliverToBoxAdapter(),
+            ),
+          SliverCrossAxisExpanded(
+            flex: 1,
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                for (final index in placement[c]) ...[
+                  if (index != placement[c].first)
+                    const SliverPadding(padding: EdgeInsets.only(top: spacing)),
+                  // Columns hold cards out of category order; the sort key
+                  // restores it for screen readers.
+                  SliverSemantics(
+                    sortKey: OrdinalSortKey(index.toDouble()),
+                    sliver: _QuickTodoCategoryCard(
+                      group: groups[index],
+                      onCompletedChanged: (event, completed) async {
+                        if (blockedByRequiredUpdate(context, ref)) return;
+                        await ref
+                            .read(eventCommandServiceProvider)
+                            .setCompleted(event, completed);
+                      },
+                      onOpen: (event) => showQuickEventDetails(context, event),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -505,6 +505,7 @@ class _QuickTodoEmptyState extends StatelessWidget {
   }
 }
 
+/// A sliver: the header and the rows of one category.
 class _QuickTodoCategoryCard extends StatelessWidget {
   const _QuickTodoCategoryCard({
     required this.group,
@@ -523,89 +524,123 @@ class _QuickTodoCategoryCard extends StatelessWidget {
     final completedSignature = Object.hashAll(
       group.events.where((event) => event.completed).map(calendarEventOrderKey),
     );
-    return Material(
+    final surface = DailyUi.groupedSurface(context);
+    const inner = Radius.circular(13);
+    final header = Container(
       key: ValueKey('quick-todo-category-${group.category.id}'),
-      color: DailyUi.groupedSurface(context),
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: DailyUi.separator(context).withValues(alpha: 0.78),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      color: categoryColor.withValues(
+        alpha: Theme.of(context).brightness == Brightness.dark ? 0.16 : 0.09,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: categoryColor,
+              shape: BoxShape.circle,
+            ),
           ),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-              color: categoryColor.withValues(
-                alpha: Theme.of(context).brightness == Brightness.dark
-                    ? 0.16
-                    : 0.09,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              context.l10n.categoryName(
+                id: group.category.id,
+                label: group.category.label,
               ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: categoryColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      context.l10n.categoryName(
-                        id: group.category.id,
-                        label: group.category.label,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${group.events.where((event) => event.completed).length}/${group.events.length}',
-                    style: TextStyle(
-                      color: DailyUi.secondaryText(context),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                ],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0,
               ),
             ),
-            for (var index = 0; index < group.events.length; index++) ...[
-              // A completed row moves to the end of its card (#1270).
-              ReorderSlide(
-                key: ValueKey(
-                  'quick-todo-slide-${calendarEventOrderKey(group.events[index])}',
-                ),
-                index: index,
-                trigger: completedSignature,
-                child: _QuickTodoRow(
-                  event: group.events[index],
-                  onCompletedChanged: onCompletedChanged,
-                  onOpen: onOpen,
-                ),
+          ),
+          Text(
+            '${group.events.where((event) => event.completed).length}/${group.events.length}',
+            style: TextStyle(
+              color: DailyUi.secondaryText(context),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0,
+            ),
+          ),
+        ],
+      ),
+    );
+    final keys = [
+      for (final event in group.events)
+        ValueKey('quick-todo-slide-${calendarEventOrderKey(event)}'),
+    ];
+    return DecoratedSliver(
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border.all(
+          color: DailyUi.separator(context).withValues(alpha: 0.78),
+        ),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      sliver: SliverPadding(
+        // The border's own width.
+        padding: const EdgeInsets.all(1),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: inner),
+                child: header,
               ),
-              if (index != group.events.length - 1)
-                Divider(
-                  height: 1,
-                  indent: 46,
-                  color: DailyUi.separator(context),
-                ),
-            ],
+            ),
+            SliverList.builder(
+              itemCount: group.events.length,
+              // A moved row keeps its state, which its slide starts from.
+              findChildIndexCallback: (key) {
+                final index = keys.indexOf(key as ValueKey<String>);
+                return index < 0 ? null : index;
+              },
+              // ReorderSlide reads where a row is each time it is painted.
+              addRepaintBoundaries: false,
+              itemBuilder: (context, index) {
+                final last = index == group.events.length - 1;
+                return CalendarEventSurface(
+                  key: keys[index],
+                  color: surface,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // A completed row moves to the end of its card (#1270).
+                      ReorderSlide(
+                        index: index,
+                        trigger: completedSignature,
+                        // Moves with the row, and has no color of its own: a
+                        // row slides over the others.
+                        child: Material(
+                          type: MaterialType.transparency,
+                          borderRadius: last
+                              ? const BorderRadius.vertical(bottom: inner)
+                              : null,
+                          clipBehavior: last ? Clip.antiAlias : Clip.none,
+                          child: _QuickTodoRow(
+                            event: group.events[index],
+                            onCompletedChanged: onCompletedChanged,
+                            onOpen: onOpen,
+                          ),
+                        ),
+                      ),
+                      if (!last)
+                        Divider(
+                          height: 1,
+                          indent: 46,
+                          color: DailyUi.separator(context),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ],
         ),
       ),
