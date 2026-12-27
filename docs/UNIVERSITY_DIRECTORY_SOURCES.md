@@ -245,8 +245,8 @@ Integrated schools are registered at institution level, without a required home
 campus. Selecting Sangmyung, Chonnam, or Dankook therefore stores the institution
 ID and leaves campus/campusId unset. Their names are primary; official campus
 names appear as secondary text (서울 / 천안, 광주 / 여수, 죽전 / 천안).
-The five explicitly reviewed branch groups — Korea, Yonsei, Konkuk, Dongguk,
-and Hanyang — retain campus selection and a saved campus ID. This is the product's
+The six explicitly reviewed branch groups — Korea, Yonsei, Konkuk, Dongguk,
+Hanyang, and Changwon National — retain campus selection and a saved campus ID. This is the product's
 reviewed selection policy, not a legal reclassification of other universities.
 Sources include [Yonsei's current main/branch structure](https://www.yonsei.ac.kr/wj/1483/subview.do),
 [Konkuk's regulations](https://rule.konkuk.ac.kr/lmxsrv/law/lawFullContent.do?SEQ=401&SEQ_HISTORY=3403),

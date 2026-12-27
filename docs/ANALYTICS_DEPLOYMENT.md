@@ -125,9 +125,10 @@ until the user explicitly enables anonymous usage analytics in Daily.
 6. Turn analytics off or use `분석 데이터 삭제` and verify the local queue is
    removed.
 7. With a Google-signed-in test account, submit a bug report and verify that the
-   GitHub issue contains the report but not the email address.
-8. Confirm the matching private contact file is mode `0600`, contains the issue
-   number and verified email, and never contains the bearer token.
+   app shows a report ID and that no GitHub issue is created.
+8. Confirm that `bug-reports-YYYY-MM-DD.json` is mode `0600`, contains that report
+   ID, the masked text and the verified email, and never contains the bearer
+   token.
 
 Automated coverage for these boundaries is in:
 

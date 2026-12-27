@@ -1,16 +1,19 @@
 # University expansion handoff — updated 2026-10-12
 
+> 지난 기록이다. 지금 지원하는 대학은 [README](../README.md)의 지원 표를 본다. `work/`의 파일은
+> 저장소에 없다.
+
 ## Current DJU approval and other6 unapplied — 2026-10-12
 
-User approved applying DJU preliminary46 summer offerings:17 timed/29 kept without invented meetings, visible May26 preliminary notice and saved notes. Actual June23–July13 bounds, school summer clock and standard 여름 term selection connected. Remaining6 KENTECH/KONYANG/DEU/SNUE/CUE/CNUE timetable integrations are **unapplied by user decision**, not an active research queue; academic-calendar support retained. Sunmoon partial10 retained.36 relevant checks/analyzer/Mac build/in-place install pass. No launch or other-platform/device acceptance. Read [current approval report](../work/university-research/dju-planned-20261012/REPORT.md) and receipts. Earlier held7/8 counts below are historical.
+User approved applying DJU preliminary46 summer offerings:17 timed/29 kept without invented meetings, visible May26 preliminary notice and saved notes. Actual June23–July13 bounds, school summer clock and standard 여름 term selection connected. Remaining6 KENTECH/KONYANG/DEU/SNUE/CUE/CNUE timetable integrations are **unapplied by user decision**, not an active research queue; academic-calendar support retained. Sunmoon partial10 retained.36 relevant checks/analyzer/Mac build/in-place install pass. No launch or other-platform/device acceptance. Read current approval report (`work/university-research/dju-planned-20261012/REPORT.md`) and receipts. Earlier held7/8 counts below are historical.
 
 ## Previous native-classification and public8 pass — 2026-10-12
 
-Actual school categories only, empty classification row hidden, required/elective general education split. Sunmoon partial10 offerings integrated (7 timed,3 prerecorded/untimed,3 closed excluded), current clock/date evidence retained. Other7 integrations held: KENTECH/KONYANG/DJU/DEU/SNUE/CUE/CNUE. DJU new summer46 preliminary rows and DEU23 numbered-period rows retained as source-only evidence. None proven impossible; whole support remains incomplete. See [current per-school URLs and reasons](../work/university-research/public8-20261012/REPORT.md), route ledger, integration/verification/install receipts.58 unique selected checks pass after narrow corrections; changed analyzers and Mac build/install pass. Canonical test app updated in place, no launch; current process11931 requires user restart. Existing dataset bytes preserved. Do not rerun one-shot integrators. Previous eight-unconnected count below is historical.
+Actual school categories only, empty classification row hidden, required/elective general education split. Sunmoon partial10 offerings integrated (7 timed,3 prerecorded/untimed,3 closed excluded), current clock/date evidence retained. Other7 integrations held: KENTECH/KONYANG/DJU/DEU/SNUE/CUE/CNUE. DJU new summer46 preliminary rows and DEU23 numbered-period rows retained as source-only evidence. None proven impossible; whole support remains incomplete. See current per-school URLs and reasons (`work/university-research/public8-20261012/REPORT.md`), route ledger, integration/verification/install receipts.58 unique selected checks pass after narrow corrections; changed analyzers and Mac build/install pass. Canonical test app updated in place, no launch; current process11931 requires user restart. Existing dataset bytes preserved. Do not rerun one-shot integrators. Previous eight-unconnected count below is historical.
 
 ## Previous additional17 pass and Mac update — 2026-10-12
 
-17 academic calendar sources passed actual2026 fetch;13 new timetable integrations contain17 campus-semester datasets/16,052 courses, with explicit partial coverage. Canonical test app updated in place, no launch. Remaining timetable integrations: KENTECH/SUNMOON/KONYANG/DJU and DEU/SNUE/CUE/CNUE; none proven impossible. Read [the current per-school report](../work/university-research/expansion17-20261011/REPORT.md) and verification/install receipts. Shared code applies to all affected platforms; only Mac build/install verified. Do not rerun one-shot integration scripts. The earlier pass below remains historical evidence.
+17 academic calendar sources passed actual2026 fetch;13 new timetable integrations contain17 campus-semester datasets/16,052 courses, with explicit partial coverage. Canonical test app updated in place, no launch. Remaining timetable integrations: KENTECH/SUNMOON/KONYANG/DJU and DEU/SNUE/CUE/CNUE; none proven impossible. Read the current per-school report (`work/university-research/expansion17-20261011/REPORT.md`) and verification/install receipts. Shared code applies to all affected platforms; only Mac build/install verified. Do not rerun one-shot integration scripts. The earlier pass below remains historical evidence.
 
 ## Previous remaining-source processing and Mac update
 
@@ -89,6 +92,8 @@ Pending test files:
 
 ## Resume sequence
 
+> 이 순서는 더 이상 쓰지 않는다. 가리키는 `work/` 파일이 저장소에 없다.
+
 1. Read AGENT_MEMORY, this handoff, current-batch-progress and verification-handoff. Existing assets and installed Mac app already152;22 functional failures deferred; no active work remains.
 2. Resolve22 failed cases from latest two narrow logs. Known categories: native-clock/geometry and scope assertions, legitimately blank rooms, own nullable/date-bounded periods, new explicit/unknown delivery modes and remaining stale serialized-meeting counts. Some failures may expose real data problems; assess sources before deciding test vs product correction. Do not blanket-route current catalog tests to historical149.
 3. Run only newly changed/directly affected tests. The prior whole suite and unrelated passed scope should not be repeated without concrete global-impact evidence. Analyze changed files/scope; source current hashes must still match152 manifest, or update receipt/manifest if product corrections are required.
@@ -99,4 +104,4 @@ SDK `~/Documents/Codex/2026-05-26/flutter-sdk`; wrapper `tool/flutter.sh --no-ve
 
 ## Historical evidence
 
-[Original October9](archive/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.md), [October7](archive/UNIVERSITY_EXPANSION_PAUSED_2026-10-07.md), [October6](archive/UNIVERSITY_EXPANSION_PAUSED_2026-10-06.md), [original full agent history](archive/AGENT_MEMORY_THROUGH_2026-10-09.md). Their old running/pause/next statuses are historical. Coursemos discovery/authentication are separately deferred.
+[Original October9](archive/UNIVERSITY_EXPANSION_PAUSED_2026-10-09.md), [October7](archive/UNIVERSITY_EXPANSION_PAUSED_2026-10-07.md), [October6](archive/UNIVERSITY_EXPANSION_PAUSED_2026-10-06.md), original full agent history (not in the repository). Their old running/pause/next statuses are historical. Coursemos discovery/authentication are separately deferred.

@@ -13,7 +13,7 @@ For cloud changes also read `lib/core/sync/google_drive_sync_service.dart`, `syn
 
 ## Integrity constraints
 
-- `AppDatabase.currentSchemaVersion` is currently 9, with LMS metadata and owner-scoped deletion markers added after schema 8. Re-check source before migration work. Test upgrades with in-memory historical schemas; do not delete a user's database or reset secure storage to make an upgrade pass.
+- The current schema is `AppDatabase.currentSchemaVersion` in `lib/features/events/data/app_database.dart`; read it and the migration steps there before migration work. Test upgrades with in-memory historical schemas; do not delete a user's database or reset secure storage to make an upgrade pass.
 - Preserve `normalizeAllDayBounds` and date-only all-day serialization. Timed events and mutation comparisons use UTC instants. Check boundaries in `lib/core/time/korea_time.dart` and `lib/core/calendar/` rather than substituting the host timezone.
 - `compareEventVersions` uses persisted change time, deterministic tie handling and deletion precedence; pending/synced status or upload time must not decide newer content. Equal-time LMS metadata must survive older-client input. `syncTimestampDetails` preserves timestamp precision but must reject stale fingerprints after native writes.
 - Keep deletion tombstones/compact deletion ledger effective so an older remote event cannot resurrect a deletion. Compaction must respect the existing retention policy, owner filtering, recurrence until/count, and pending state.

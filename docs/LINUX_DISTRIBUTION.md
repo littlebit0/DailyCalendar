@@ -9,14 +9,15 @@ arm64 is built on Ubuntu 24.04 (intended for Ubuntu 24.04+/Debian 13+).
 Other distributions and headless/WSL installations are not verified targets.
 
 Download the matching architecture from the
-[3.5.0 release](https://github.com/littlebit0/DailyCalendar/releases/tag/v3.5.0),
-then install with APT so dependencies are resolved:
+[latest release](https://github.com/littlebit0/DailyCalendar/releases/latest),
+then install with APT so dependencies are resolved. Replace `VERSION` with the
+version in the file name:
 
 ```sh
 dpkg --print-architecture
-sudo apt install ./daily-linux-3.5.0-1-amd64.deb
+sudo apt install ./daily-linux-VERSION-1-amd64.deb
 # ARM64 instead:
-sudo apt install ./daily-linux-3.5.0-1-arm64.deb
+sudo apt install ./daily-linux-VERSION-1-arm64.deb
 ```
 
 Only install the file matching the computer's architecture. App files reside
