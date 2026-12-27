@@ -251,8 +251,8 @@ class _RgbColorDialogState extends State<_RgbColorDialog> {
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_colorValue),
           style: FilledButton.styleFrom(
-            backgroundColor: DailyUi.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: DailyUi.accent(context),
+            foregroundColor: DailyUi.onAccent(context),
           ),
           child: Text(context.tr('적용')),
         ),

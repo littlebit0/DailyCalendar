@@ -144,8 +144,8 @@ class _DailyBootstrapState extends ConsumerState<DailyBootstrap> {
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      theme: DailyTheme.light(),
-      darkTheme: DailyTheme.dark(),
+      theme: DailyTheme.light(settings.design),
+      darkTheme: DailyTheme.dark(settings.design),
       themeMode: switch (settings.themeMode) {
         AppThemeMode.system => ThemeMode.system,
         AppThemeMode.light => ThemeMode.light,

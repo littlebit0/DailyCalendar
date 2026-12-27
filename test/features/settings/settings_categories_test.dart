@@ -81,9 +81,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('category-settings-navigation')),
+      final categoryRow = find.byKey(
+        const ValueKey('category-settings-navigation'),
       );
+      await tester.ensureVisible(categoryRow);
+      await tester.pump();
+      await tester.tap(categoryRow);
       await tester.pumpAndSettle();
       final container = ProviderScope.containerOf(
         tester.element(find.byType(SettingsPage).last),
@@ -149,9 +152,9 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('category-settings-navigation')),
-      );
+      await tester.ensureVisible(categoryRow);
+      await tester.pump();
+      await tester.tap(categoryRow);
       await tester.pumpAndSettle();
       expectOrder(categories);
 
@@ -609,9 +612,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('category-settings-navigation')),
+      final categoryRow = find.byKey(
+        const ValueKey('category-settings-navigation'),
       );
+      await tester.ensureVisible(categoryRow);
+      await tester.pump();
+      await tester.tap(categoryRow);
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(

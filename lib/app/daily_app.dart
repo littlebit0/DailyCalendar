@@ -99,8 +99,8 @@ class DailyApp extends ConsumerWidget {
             orElse: () => const Locale('en'),
           );
         },
-        theme: DailyTheme.light(),
-        darkTheme: DailyTheme.dark(),
+        theme: DailyTheme.light(settings.design),
+        darkTheme: DailyTheme.dark(settings.design),
         themeMode: switch (settings.themeMode) {
           AppThemeMode.system => ThemeMode.system,
           AppThemeMode.light => ThemeMode.light,
