@@ -29,6 +29,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
+
 SWIFT = Path(__file__).with_name('daegu_pdf_columns.swift')
 SOURCE_URL = 'https://www.deu.ac.kr/www/gra-notice.do?mode=view&articleNo=88345'
 CLOSURE_URL = 'https://www.deu.ac.kr/www/gra-notice.do?mode=view&articleNo=90692'
@@ -291,6 +294,7 @@ def main(argv):
         'schemaVersion': 2, 'universityId': 'deu', 'campus': 'main', 'campusName': '본교',
         'academicYear': 2026, 'semester': '2', 'publishedDate': '2026-08-13',
         'sourceUrl': SOURCE_URL,
+        'notices': ['일부 강좌만 있어요.'],
         'sourceNotice': (
             f'동의대학교 학부 공지(2026-08-13) 2026학년도 2학기 1학년 수강과목 PDF 3개(계열·균형교양, 전공, 공통교양) '
             f'{len(rows)}행, 고유 강좌번호 {len(courses)}개. 개강 전 폐강강좌현황({CLOSURE_DATE}, '
@@ -309,7 +313,7 @@ def main(argv):
         'completionClaim': False, 'wholeOperatingVerified': False,
         'courses': courses,
     }
-    Path(out).write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(out, data)
     print(json.dumps({'rows': len(rows), 'courses': len(courses), 'closureListed': excluded,
                       'status': statuses}, ensure_ascii=False))
 

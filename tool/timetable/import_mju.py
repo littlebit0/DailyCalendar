@@ -48,6 +48,9 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
+
 NOTICE = ('https://iphak.mju.ac.kr/pages/?p=1&b=B_1_1&bn=30276&m=read&nPage=1'
           '&cate=%EC%8B%9C%EA%B0%84%EC%A0%9C')
 FILE_URL = 'https://iphak.mju.ac.kr/_common/new_download_file.php?menu=boardfile&file_no=10702'
@@ -273,6 +276,7 @@ def build(src, root, closures_path):
             'schemaVersion': 2, 'universityId': 'mju', 'campus': campus, 'campusName': name,
             'academicYear': 2026, 'semester': '2', 'publishedDate': '2026-08-12',
             'sourceUrl': NOTICE,
+            'notices': ['학생 참고용 자료예요.'],
             'sourceNotice': f'입학처 게시 「{FILE_NAME}」({FILE_URL}) 캠퍼스 열 "{code_name}" 행. '
                             '학생 참고용 자료이며 분반·이수구분은 공개되지 않았습니다.',
             'sourceHashes': {FILE_NAME: sha}, 'sourceRowCount': len(courses),
@@ -311,7 +315,7 @@ def build(src, root, closures_path):
 
 
 def write(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    write_asset(path, value)
 
 
 if __name__ == '__main__':

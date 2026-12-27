@@ -42,6 +42,10 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from asset_json import write_asset  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'assets/timetable/kyonggi-seoul-2026-2.json')
@@ -249,6 +253,7 @@ def main(src):
         'schemaVersion': 2, 'universityId': 'kyonggi', 'campus': 'seoul', 'campusName': '서울캠퍼스',
         'academicYear': 2026, 'semester': '2', 'publishedDate': '2026-09-10',
         'sourceUrl': BOARD + '625361',
+        'notices': ['일부 강좌만 있어요.'],
         'sourceNotice': '서울캠 학부 전체 시간표 비공개(KUTIS·수강신청 로그인). 통합공지 공식 공지(폐강·변동·이러닝 합반·교양 그룹번호)의 서울 강좌만 담은 부분 자료',
         'sourceNotices': [BOARD + n for n in ['625361', '625587', '625261', '625952', '625108', '625109']],
         'periodSourceUrl': PERIOD_URL,
@@ -258,8 +263,7 @@ def main(src):
         'sourceRowCount': len(rows), 'courseScheduleStatusCounts': counts, 'sourceHashes': hashes,
         'courses': courses,
     }
-    with open(OUT, 'w', encoding='utf-8') as f:
-        f.write(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n')
+    write_asset(OUT, data)
     print(len(courses), counts, 'skipped groups:', skipped_groups)
 
 

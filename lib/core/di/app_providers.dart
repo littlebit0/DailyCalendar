@@ -2,8 +2,8 @@ import '../localization/app_localizations.dart';
 import '../notifications/recoverable_notification_service.dart';
 import 'provider_retention.dart';
 import 'dart:async';
+import 'dart:ui' show Locale;
 
-import 'package:flutter/material.dart';
 import '../../features/imogi/data/imogi_store.dart';
 import '../../features/timetable/data/timetable_store.dart';
 import '../../features/timetable/data/timetable_period_defaults.dart';
@@ -40,6 +40,7 @@ import '../settings/settings_repository.dart';
 import '../sync/google_drive_auth_service.dart';
 import '../sync/google_drive_sync_service.dart';
 import '../sync/sync_service.dart';
+import '../time/calendar_clock.dart';
 import '../widgets/calendar_widget_service.dart';
 import '../weather/weather_controller.dart';
 import '../weather/kma_weather_service.dart';
@@ -67,9 +68,18 @@ final requiredUpdateVersionProvider = Provider<ValueListenable<String?>>(
   (ref) => ValueNotifier<String?>(null),
 );
 
+/// The newer version that installs itself once the app exits, or null. Only an
+/// installed Windows build ever sets it.
+final preparedUpdateVersionProvider = Provider<ValueListenable<String?>>(
+  (ref) => ValueNotifier<String?>(null),
+);
+
 /// Drives the periodic release check; null when update enforcement is off.
 final updateRequirementControllerProvider =
     Provider<UpdateRequirementController?>((ref) => null);
+
+/// The clock behind the calendar's "today"; tests replace it.
+final calendarNowProvider = Provider<CalendarNow>((ref) => DateTime.now);
 
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   throw UnimplementedError('settingsRepositoryProvider must be overridden');
@@ -104,7 +114,11 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 });
 
 final eventRepositoryProvider = Provider<EventRepository>((ref) {
-  return DriftEventRepository(ref.watch(databaseProvider));
+  return DriftEventRepository(
+    ref.watch(databaseProvider),
+    savedCategories: () =>
+        ref.read(settingsRepositoryProvider).load().categories,
+  );
 });
 
 final visibleEventRepositoryProvider = Provider<EventRepository>((ref) {
@@ -114,6 +128,20 @@ final visibleEventRepositoryProvider = Provider<EventRepository>((ref) {
     () => settings.dailyAccount()?.googleAccount?.email,
   );
 });
+
+/// Categories that events still use but the category list no longer has.
+final unlistedCategoriesProvider =
+    StreamProvider.autoDispose<List<EventCategory>>((ref) {
+      final listed = ref.watch(
+        appSettingsProvider.select((settings) => settings.categories),
+      );
+      final repository = ref.watch(eventRepositoryProvider);
+      if (repository is! CategoryValueStore) return Stream.value(const []);
+      final commands = ref.watch(eventCommandServiceProvider);
+      return (repository as CategoryValueStore).watchCategoryValues().asyncMap(
+        (stored) => commands.unlistedCategories(stored, listed),
+      );
+    });
 
 final lmsPresentationStateProvider = Provider<LmsPresentationState>((ref) {
   final repository = ref.watch(settingsRepositoryProvider);
@@ -139,6 +167,7 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
         settingsRepository: ref.watch(settingsRepositoryProvider),
         isEventVisible: presentation.isEventVisible,
         lmsVerifiedAt: () => presentation.verifiedAt,
+        holidayService: ref.watch(koreanHolidayServiceProvider),
       );
       ref.onDispose(service.dispose);
       return service;
@@ -146,7 +175,6 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
 
 /// Temporary source-compatibility alias for extensions that still reference
 /// the pre-parity provider name.
-final appleWidgetServiceProvider = calendarWidgetServiceProvider;
 
 final notificationServiceProvider = Provider<NotificationService>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);
@@ -159,12 +187,31 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
   );
 });
 
+/// Grows when the user allows notifications, so that the reminders the system
+/// refused until then are scheduled.
+final notificationPermissionGrantsProvider = StateProvider<int>((ref) => 0);
+
+/// Asks for the notification permission unless it is already on.
+final askForNotificationPermissionProvider = Provider<Future<void> Function()>(
+  (ref) => () async {
+    final service = ref.read(notificationServiceProvider);
+    if (service case final NotificationPermissionRequester requester) {
+      if (await requester.requestPermission()) {
+        ref.read(notificationPermissionGrantsProvider.notifier).state++;
+      }
+    }
+  },
+);
+
+/// The app language now, for text made outside a widget.
+Locale _appLocale(Ref ref) => resolvedLocaleForLanguage(
+  ref.read(settingsRepositoryProvider).load().language,
+  PlatformDispatcher.instance.locale,
+);
+
 final alarmServiceProvider = Provider<AlarmService>((ref) {
   return NativeAlarmService(
-    localeTag: () => resolvedLocaleForLanguage(
-      ref.read(settingsRepositoryProvider).load().language,
-      PlatformDispatcher.instance.locale,
-    ).toLanguageTag(),
+    localeTag: () => _appLocale(ref).toLanguageTag(),
     onAlarmScheduled: (event) async {
       final service = ref.read(notificationServiceProvider);
       if (service is RecoverableNotificationService) {
@@ -232,6 +279,7 @@ final todoDatabaseMigrationServiceProvider =
         backupMigratedEvents: syncService.syncPendingChangesNow,
         legacyShowOvernightOnFollowingDays:
             settingsRepository.legacyShowOvernightOnFollowingDays,
+        onNoEvents: settingsRepository.clearDriveChangePageToken,
       );
       ref.onDispose(service.dispose);
       return service;
@@ -258,14 +306,19 @@ final eventCommandServiceProvider = Provider<EventCommandService>((ref) {
     onFollowUpFailure: () =>
         ref.read(eventFollowUpFailureProvider.notifier).state++,
     onEventsChanged: ref.watch(calendarWidgetServiceProvider).refresh,
+    askForNotificationPermission: ref.watch(
+      askForNotificationPermissionProvider,
+    ),
     blocked: () => ref.read(requiredUpdateVersionProvider).value != null,
   );
 });
 
 final calendarImportServiceProvider = Provider<CalendarImportService>((ref) {
+  String tr(String korean) => AppLocalizations(_appLocale(ref)).text(korean);
   return CalendarImportService(
-    nativeSource: NativeCalendarSource(),
+    nativeSource: NativeCalendarSource(tr: tr),
     googleSource: GoogleCalendarSource(
+      tr: tr,
       authService: ref.watch(googleDriveAuthServiceProvider),
     ),
     eventRepository: ref.watch(eventRepositoryProvider),
@@ -401,21 +454,16 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             final lms = ref.read(lmsControllerProvider);
             return [...events.where(lms.isEventVisible), ...holidays]
               ..sort((a, b) => a.startAt.compareTo(b.startAt));
+          })
+          .handleError((Object error, StackTrace stackTrace) {
+            // The kind only: the text may quote event contents.
+            debugPrint(
+              'Calendar events could not be read: ${error.runtimeType} '
+              '(${categorizeAnalyticsError(error).name})',
+            );
+            Error.throwWithStackTrace(error, stackTrace);
           });
     });
-
-final eventsForSelectedDateProvider = Provider<AsyncValue<List<CalendarEvent>>>(
-  (ref) {
-    final selected = ref.watch(selectedDateProvider);
-    final start = DateTime(selected.year, selected.month, selected.day);
-    final end = start.add(const Duration(days: 1));
-    return ref.watch(eventsInRangeProvider(CalendarRange(start, end)));
-  },
-);
-
-extension DateTimeRangeX on DateTimeRange {
-  CalendarRange toCalendarRange() => CalendarRange(start, end);
-}
 
 final timetablePeriodDefaultsProvider = FutureProvider<TimetablePeriodDefaults>(
   (ref) => TimetablePeriodDefaults.load(),

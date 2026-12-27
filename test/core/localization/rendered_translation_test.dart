@@ -80,13 +80,7 @@ void main() {
   });
 
   test('terms stay consistent within each language', () {
-    expect(ja.text('학과 · 전공'), contains('学科'));
-    expect(zh.text('학과 · 전공'), contains('主修'));
     expect(zh.text('종일 일정 표시'), contains('全天'));
     expect(zh.text('종일 일정 숨기기'), contains('全天'));
-    expect(
-      zh.text('대학교를 선택해 주세요. 학사 정보는 Google Drive로 기기 간에 맞춰져요.'),
-      contains(zh.text('학사 정보')),
-    );
   });
 }

@@ -8,7 +8,8 @@ import 'notification_service.dart';
 
 /// Keeps reset cleanup independent of the event DB, which is about to be erased.
 /// All OS mutations share one queue. A timeout never releases that queue early.
-class RecoverableNotificationService implements NotificationService {
+class RecoverableNotificationService
+    implements NotificationService, NotificationPermissionRequester {
   RecoverableNotificationService(
     this._delegate,
     this._settings, {
@@ -78,15 +79,38 @@ class RecoverableNotificationService implements NotificationService {
     }
   }
 
+  /// Finishes a cleanup the app was closed in, from any screen and without
+  /// asking for the notification permission. What fails stays for the next try.
+  Future<void> resumeCleanup() async {
+    try {
+      if (_journal() != null) await _serialize(_recover);
+    } on Object {
+      // The journal is kept.
+    }
+  }
+
   Future<bool> _recover() async {
     final journal = _journal();
     if (journal == null) return true;
     final generation = _generation;
-    await _delegate.initialize();
+    final delegate = _delegate;
+    if (delegate is LocalNotificationService) {
+      try {
+        // The journal covers everything the app had scheduled by then, and
+        // nothing newer exists: every schedule waits for this recovery.
+        await delegate.cancelAllReminders();
+        if (generation != _generation) return false;
+        await _settings.saveNotificationCleanupJournal(null);
+        return true;
+      } on Object {
+        // Cancel the events one by one, keeping those that are left.
+      }
+    } else {
+      await delegate.initialize();
+    }
     final events = Map<String, dynamic>.from(journal['events'] as Map);
     for (final entry in events.entries.toList()) {
       try {
-        final delegate = _delegate;
         if (delegate is LocalNotificationService) {
           await delegate.cancelEventReminder(
             entry.key,
@@ -110,7 +134,6 @@ class RecoverableNotificationService implements NotificationService {
     }
     if (journal['briefing'] == true) {
       try {
-        final delegate = _delegate;
         if (delegate is LocalNotificationService) {
           await delegate.cancelMorningBriefing(includeDelivered: true);
         } else {
@@ -151,6 +174,19 @@ class RecoverableNotificationService implements NotificationService {
           await delegate.confirmAlarmScheduled(event);
         }
       });
+
+  Future<bool>? _permissionRequest;
+
+  /// Outside the queue and its time limit: the user decides how long the system
+  /// dialog stays open. Android refuses a second request while one is open.
+  @override
+  Future<bool> requestPermission() {
+    final delegate = _delegate;
+    if (delegate is! LocalNotificationService) return Future.value(false);
+    return _permissionRequest ??= delegate
+        .requestPermission(checkTimeout: operationTimeout)
+        .whenComplete(() => _permissionRequest = null);
+  }
 
   @override
   Future<void> initialize() => _mutation(_delegate.initialize);

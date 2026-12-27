@@ -484,7 +484,132 @@ void main() {
     expect(await eventRepository.findById(id), isNull);
     expect((await eventRepository.allEventsForSync()).single.id, isNot(id));
   });
-  group('Google 종일 일정 알림 기준 변환 (#863)', () {
+
+  test('옮긴 회차는 예전 ID로 저장된 것을 찾고 다시 가져와도 하나다 (#1420)', () async {
+    SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
+    final settingsRepository = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    final eventRepository = DriftEventRepository(database);
+    final commands = EventCommandService(
+      repository: eventRepository,
+      settingsRepository: settingsRepository,
+      notificationService: _SilentNotificationService(),
+      syncService: _SilentSyncService(),
+    );
+    final source = _ListNativeCalendarSource([]);
+    final service = CalendarImportService(
+      nativeSource: source,
+      googleSource: _ListGoogleCalendarSource([]),
+      eventRepository: eventRepository,
+      eventCommandService: commands,
+      settingsRepository: settingsRepository,
+    );
+    ExternalCalendarEvent event(String sourceId, {String? before, String? rule}) =>
+        ExternalCalendarEvent(
+          sourceId: sourceId,
+          previousSourceId: before,
+          calendarId: 'c',
+          provider: CalendarImportProvider.apple,
+          title: sourceId,
+          startAt: DateTime(2020, 11, 3, 1),
+          endAt: DateTime(2020, 11, 3, 2),
+          allDay: false,
+          recurrenceRule: rule,
+        );
+    Future<(int, int)> import(List<ExternalCalendarEvent> events) async {
+      source.events
+        ..clear()
+        ..addAll(events);
+      final result = await service.importCalendars(const [
+        ImportableCalendar(
+          id: 'c',
+          title: 'c',
+          provider: CalendarImportProvider.apple,
+        ),
+      ]);
+      expect(result.failed, 0);
+      return (result.imported, result.skipped);
+    }
+
+    // 예전 버전: 옮긴 회차 하나와 반복 일정이 원본 ID로 저장돼 있다.
+    expect(
+      await import([event('own'), event('series', rule: 'RRULE:FREQ=DAILY')]),
+      (2, 0),
+    );
+    expect(await import([event('own#1', before: 'own')]), (0, 1));
+    // 원본 ID에 있는 것이 반복 일정이면 옮긴 회차는 아직 없는 것이다.
+    final moved = event('series#1', before: 'series');
+    expect(await import([moved]), (1, 0));
+    expect(await import([moved]), (0, 1));
+
+    // 원본보다 앞으로 옮긴 회차가 예전에 원본 ID를 차지했으면 그것을 찾는다.
+    expect(await import([event('early')]), (1, 0));
+    expect(
+      await import([
+        event('early#1', before: 'early'),
+        event('early', rule: 'RRULE:FREQ=DAILY'),
+      ]),
+      (0, 2),
+    );
+
+    // 예전 ID로 가져온 회차를 지웠으면 기록을 정리한 뒤에도 되살리지 않는다.
+    await commands.delete(CalendarImportService.externalEventId(event('own')));
+    expect(await import([event('own#1', before: 'own')]), (0, 1));
+    await eventRepository.compactDeletedEvents(DateTime(2100));
+    expect(await import([event('own#1', before: 'own')]), (0, 1));
+  });
+  test('가져오기는 원본 시간대의 요일을 기기 날짜로 옮겨 저장한다 (#1346)', () async {
+    SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
+    final settingsRepository = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    final eventRepository = DriftEventRepository(database);
+    // 로스앤젤레스의 월요일이다.
+    final weekly = ExternalCalendarEvent(
+      sourceId: 'weekly',
+      calendarId: 'c',
+      provider: CalendarImportProvider.google,
+      title: 'weekly',
+      startAt: DateTime(2020, 11, 3, 1),
+      endAt: DateTime(2020, 11, 3, 2),
+      allDay: false,
+      recurrenceRule: 'RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20201116T235959',
+      timeZone: 'America/Los_Angeles',
+    );
+    final service = CalendarImportService(
+      nativeSource: _EmptyNativeCalendarSource(),
+      googleSource: _ListGoogleCalendarSource([weekly]),
+      eventRepository: eventRepository,
+      eventCommandService: EventCommandService(
+        repository: eventRepository,
+        settingsRepository: settingsRepository,
+        notificationService: _SilentNotificationService(),
+        syncService: _SilentSyncService(),
+      ),
+      settingsRepository: settingsRepository,
+    );
+
+    await service.importCalendars(const [
+      ImportableCalendar(
+        id: 'c',
+        title: 'c',
+        provider: CalendarImportProvider.google,
+      ),
+    ]);
+
+    final stored = (await eventRepository.findById(
+      CalendarImportService.externalEventId(weekly),
+    ))!;
+    expect(stored.recurrence.byDay, ['TU']);
+    expect(stored.recurrence.until, DateTime(2020, 11, 17));
+  });
+
+  group('종일 일정 알림 기준 변환 (#863, #1550)', () {
     // Google이 정한 알림 시각: 시작일 00:00에서 분을 뺀 시각.
     DateTime googleAt(DateTime day, int minutes) => DateTime(
       day.year,
@@ -503,7 +628,7 @@ void main() {
 
     test('하루 전 오전 9시(900분)는 종일 알림 09:00 기준 1440분으로 바꾼다', () {
       expect(
-        CalendarImportService.googleAllDayReminderMinutes(
+        CalendarImportService.allDayReminderMinutes(
           const [900],
           hour: 9,
           minute: 0,
@@ -513,15 +638,26 @@ void main() {
     });
 
     test('당일 00:00(0분)은 종일 알림 시각만큼의 분으로 바꾼다', () {
-      // 문서상 분은 0~40320이라 00:00 이후인 "당일 오전 9시"는 표현되지 않는다.
       expect(
-        CalendarImportService.googleAllDayReminderMinutes(
+        CalendarImportService.allDayReminderMinutes(
           const [0],
           hour: 9,
           minute: 0,
         ),
         [540],
       );
+    });
+
+    test('당일 오전 9시(-540분)는 종일 알림 시각보다 늦지 않을 때만 남는다 (#1550)', () {
+      List<int> convert(int hour, int minute) =>
+          CalendarImportService.allDayReminderMinutes(
+            const [-540],
+            hour: hour,
+            minute: minute,
+          );
+      expect(convert(9, 0), [0]);
+      expect(convert(10, 30), [90]);
+      expect(convert(7, 30), isEmpty);
     });
 
     test('종일 알림 시각이 0시가 아니고 분이 있어도 같은 시각에 울린다', () {
@@ -533,7 +669,7 @@ void main() {
       ]) {
         for (final (hour, minute) in [(9, 0), (7, 30), (0, 0), (23, 45)]) {
           for (final google in [0, 900, 1440, 40320]) {
-            final stored = CalendarImportService.googleAllDayReminderMinutes(
+            final stored = CalendarImportService.allDayReminderMinutes(
               [google],
               hour: hour,
               minute: minute,
@@ -548,7 +684,7 @@ void main() {
       }
     });
 
-    test('가져오기는 Google 종일 일정만 바꾸고 시간 지정 일정과 기기 캘린더는 그대로 둔다', () async {
+    test('가져오기는 종일 일정만 바꾸고 시간 지정 일정은 그대로 둔다 (#863, #1550)', () async {
       SharedPreferences.setMockInitialValues({
         'onboardingCompleted': true,
         'allDayReminderHour': 7,
@@ -621,7 +757,7 @@ void main() {
           ))!.reminderMinutesBeforeList;
       expect(await stored(googleAllDay), [450, 1350]);
       expect(await stored(googleTimed), [0, 900]);
-      expect(await stored(nativeAllDay), [0, 900]);
+      expect(await stored(nativeAllDay), [450, 1350]);
     });
   });
 }
@@ -651,8 +787,9 @@ class _ListGoogleCalendarSource extends GoogleCalendarSource {
   final List<ExternalCalendarEvent> events;
   @override
   Future<List<ExternalCalendarEvent>> loadEvents(
-    Iterable<ImportableCalendar> calendars,
-  ) async => List.of(events);
+    Iterable<ImportableCalendar> calendars, {
+    void Function(ImportableCalendar calendar, Object error)? onFailed,
+  }) async => List.of(events);
 }
 
 class _SilentNotificationService implements NotificationService {

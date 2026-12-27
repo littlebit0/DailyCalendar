@@ -9,8 +9,30 @@ import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
 import '../domain/recurrence_rule.dart';
 
+/// Null for a damaged value too: one such row must not fail the whole query.
+/// An `lms:` event without it is hidden, never uploaded, and filled again by
+/// the next LMS sync.
+LmsEventMetadata? _lmsMetadataFromJson(String? raw) {
+  if (raw == null) return null;
+  try {
+    return LmsEventMetadata.fromJson(
+      Map<String, Object?>.from(jsonDecode(raw) as Map),
+    );
+  } on Object {
+    return null;
+  }
+}
+
 extension EventRecordMapper on EventRecord {
-  CalendarEvent toDomain({DateTime? occurrenceStart}) {
+  /// With [savedCategories], a category stored as a bare id takes its name from
+  /// the settings. [repairMisread] also puts an event back in the imported
+  /// category it was saved out of (#1534); sync reads leave that out, because
+  /// a changed category without a newer change time would not settle.
+  CalendarEvent toDomain({
+    DateTime? occurrenceStart,
+    List<EventCategory> Function()? savedCategories,
+    bool repairMisread = false,
+  }) {
     final baseStart = occurrenceStart ?? startAt;
     final duration = endAt.difference(startAt);
     final mappedCategory = EventCategory.fromStored(
@@ -32,11 +54,7 @@ extension EventRecordMapper on EventRecord {
       location: location,
       url: url,
       weather: weather,
-      lms: lmsMetadata == null
-          ? null
-          : LmsEventMetadata.fromJson(
-              Map<String, Object?>.from(jsonDecode(lmsMetadata!) as Map),
-            ),
+      lms: _lmsMetadataFromJson(lmsMetadata),
       startAt: baseStart,
       endAt: baseStart.add(duration),
       allDay: allDay,
@@ -73,11 +91,32 @@ extension EventRecordMapper on EventRecord {
       showOvernightOnFollowingDays: showOvernightOnFollowingDays,
       holiday: mappedCategory.id == EventCategory.holiday.id,
     ).normalizeAllDayBounds();
-    return restoreSyncTimestamps(
+    final restored = restoreSyncTimestamps(
       event,
       syncTimestampDetails,
       storedCategory: category,
     );
+    if (savedCategories == null || restored.holiday) return restored;
+    final read = restored.category;
+    final wasMisread =
+        repairMisread &&
+        EventCategory.isImportedId(read.label) &&
+        read.id == EventCategory.misreadId(read.label);
+    final nameMissing =
+        // The row had no category identity of its own.
+        identical(read, mappedCategory) ||
+        (repairMisread &&
+            (read.label == '분류' || read.label == EventCategory.basic.label));
+    if (!wasMisread && !nameMissing) return restored;
+    final categoryId = wasMisread ? read.label : read.id;
+    for (final saved in savedCategories()) {
+      if (saved.id != categoryId) continue;
+      if (saved.label == read.label && saved.locked == read.locked) break;
+      return restored.copyWith(
+        category: saved.copyWith(colorValue: read.colorValue),
+      );
+    }
+    return restored;
   }
 
   List<DateTime> _excludedDatesFromJson(String raw) {

@@ -88,13 +88,7 @@ class HanyangAcademicSource implements AcademicSource {
         throw const FormatException('Invalid Hanyang date');
       }
       final parts = raw.substring(0, 10).split('-').map(int.parse).toList();
-      final value = DateTime(parts[0], parts[1], parts[2]);
-      if (value.year != parts[0] ||
-          value.month != parts[1] ||
-          value.day != parts[2]) {
-        throw const FormatException('Invalid Hanyang date');
-      }
-      return value;
+      return academicDate(parts[0], parts[1], parts[2]);
     }
 
     for (final section in data) {

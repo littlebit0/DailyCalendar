@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'coalescing_runner.dart';
 import '../core/di/app_providers.dart';
-import '../core/alarms/alarm_service.dart';
 import '../core/lms/lms_controller.dart';
 import '../core/analytics/product_analytics.dart';
 import '../core/analytics/startup_milestones.dart';
@@ -16,11 +15,14 @@ import '../core/auth/account_removal.dart';
 import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
-import '../core/notifications/local_notification_service.dart';
+import '../core/notifications/event_schedule_reconciliation.dart';
+import '../core/security/app_lock_text.dart';
 import '../core/notifications/notification_settings_change.dart';
+import '../core/notifications/recoverable_notification_service.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/settings_repository.dart';
 import '../core/localization/app_localizations.dart';
+import '../core/localization/native_language.dart';
 import '../core/platform/windows_build_identity.dart';
 import '../features/calendar/presentation/month_calendar_page.dart';
 import '../features/onboarding/presentation/analytics_consent_page.dart';
@@ -39,6 +41,7 @@ import '../core/sync/google_drive_auth_service.dart';
 import '../core/support/error_report_service.dart';
 import '../core/sync/google_drive_sync_service.dart';
 import 'daily_theme.dart';
+import 'mac_menu.dart';
 
 class DailyApp extends ConsumerWidget {
   const DailyApp({super.key});
@@ -51,6 +54,14 @@ class DailyApp extends ConsumerWidget {
       AppLockPrivacyService().setEnabled(
         settings.appLockEnabled,
         method: settings.appLockMethod,
+      ),
+    );
+    unawaited(
+      NativeLanguage.apply(
+        resolvedLocaleForLanguage(
+          settings.language,
+          PlatformDispatcher.instance.locale,
+        ),
       ),
     );
 
@@ -128,7 +139,10 @@ class DailyApp extends ConsumerWidget {
                 ),
               ),
               child: CalendarClockScope(
-                child: _DeviceCleanupRetry(child: content),
+                now: ref.watch(calendarNowProvider),
+                child: _DeviceCleanupRetry(
+                  child: MacMenuLanguage(child: content),
+                ),
               ),
             ),
           );
@@ -136,7 +150,7 @@ class DailyApp extends ConsumerWidget {
         home: !settings.onboardingCompleted
             ? const WelcomePage()
             : consentPromptCompleted
-            ? const _AppHome()
+            ? const MacSettingsMenu(locked: _isLocked, child: _AppHome())
             : AnalyticsConsentPage(onCompleted: () {}),
       ),
     );
@@ -170,7 +184,9 @@ double appTextScaleForPlatform(AppTextSize size, TargetPlatform platform) {
 }
 
 bool _usesDesktopAppExperience(TargetPlatform platform) {
-  return platform == TargetPlatform.macOS || platform == TargetPlatform.windows;
+  return platform == TargetPlatform.macOS ||
+      platform == TargetPlatform.windows ||
+      platform == TargetPlatform.linux;
 }
 
 bool shouldAutomaticallyRequestBiometrics(
@@ -183,7 +199,8 @@ bool shouldAutomaticallyRequestBiometrics(
 /// Finishes a logout or reset that left school logins or the Siri log behind.
 /// It sits above every screen, so it also runs on the welcome screen a reset
 /// leads to. With an account it runs only for a removal that was cut off: a
-/// login saved after signing in again is kept.
+/// login saved after signing in again is kept, so signing in tries it before
+/// ([clearLeftoverDeviceSecrets]).
 class _DeviceCleanupRetry extends ConsumerStatefulWidget {
   const _DeviceCleanupRetry({required this.child});
 
@@ -195,6 +212,14 @@ class _DeviceCleanupRetry extends ConsumerStatefulWidget {
 }
 
 class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
+  /// Reminders of a signed-out account must not wait for the calendar screen.
+  void _finishNotificationCleanup() {
+    final notifications = ref.read(notificationServiceProvider);
+    if (notifications is RecoverableNotificationService) {
+      unawaited(notifications.resumeCleanup());
+    }
+  }
+
   /// Logout and reset only set the mark; the deletion runs here, outside the
   /// settings screen they close, so a failure can still be shown. They end on
   /// the welcome screen, whose `MaterialApp` key differs from the home one, so
@@ -202,6 +227,15 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
   @override
   void initState() {
     super.initState();
+    _finishNotificationCleanup();
+    ref.listenManual(leftoverDeviceSecretsProvider, (_, left) {
+      if (!left) return;
+      // A login can finish before the welcome screen's root is replaced; its
+      // messenger would take the notice with it, so wait for the next frame.
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _showLeftover())
+        ..ensureVisualUpdate();
+    }, fireImmediately: true);
     final settings = ref.read(settingsRepositoryProvider);
     final removal = ref.read(accountRemovalServiceProvider);
     if (!removal.secretCleanupDue) {
@@ -209,26 +243,58 @@ class _DeviceCleanupRetryState extends ConsumerState<_DeviceCleanupRetry> {
       return;
     }
     final lms = ref.read(lmsControllerProvider);
+    final databaseFile = ref.read(databaseProvider).databaseFile;
     unawaited(
       Future(() async {
-        final cleared = await clearDeviceSecretsAndLogs(settings, lms);
+        final cleared = await clearDeviceSecretsAndLogs(
+          settings,
+          lms,
+          databaseFile,
+        );
         if (cleared) await removal.settle().catchError((_) {});
         if (cleared || !mounted) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              context.tr(
-                '저장된 학교 로그인 정보나 Siri 작업 기록을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+        // It takes the place of "finished" on the start screen (#1427).
+        ScaffoldMessenger.maybeOf(context)
+          ?..removeCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  '저장된 학교 로그인 정보, Siri 작업 기록, 일정 사본을 모두 지우지 못했어요. 다음에 앱을 열 때 다시 시도해요.',
+                ),
               ),
             ),
-          ),
-        );
+          );
       }),
+    );
+  }
+
+  /// Waits for the home screen: the welcome screen is replaced after a login.
+  void _showLeftover() {
+    if (!mounted ||
+        !ref.read(leftoverDeviceSecretsProvider) ||
+        !ref.read(appSettingsProvider).onboardingCompleted) {
+      return;
+    }
+    ref.read(leftoverDeviceSecretsProvider.notifier).state = false;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr(
+            '이전에 저장한 학교 로그인 정보, Siri 작업 기록, 일정 사본이 이 기기에 남아 있어요. 다음에 로그아웃할 때 다시 지워요.',
+          ),
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+bool _isLocked(BuildContext context) {
+  final gate = context.findAncestorStateOfType<_AppLockGateState>();
+  return gate != null && gate.widget.enabled && !gate._unlocked;
 }
 
 class _AppLockGate extends ConsumerStatefulWidget {
@@ -354,7 +420,8 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(offstage: true, child: widget.child),
+        // Offstage alone keeps keyboard focus and the text input connection.
+        ExcludeFocus(child: Offstage(offstage: true, child: widget.child)),
         Scaffold(
           key: const ValueKey('app-lock-screen'),
           body: KeyboardListener(
@@ -436,7 +503,9 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                         ] else if (lockMethod == AppLockMethod.system) ...[
                           Text(
                             context.tr(
-                              '기기의 Face ID, Touch ID, 암호로 확인해요.',
+                              systemLockScreenDescription(
+                                defaultTargetPlatform,
+                              ),
                             ),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
@@ -500,7 +569,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     }
   }
 
-  Future<void> _loadPinLength() async {
+  Future<void> _loadPinLength({bool reportFailure = true}) async {
     final repository = ref.read(settingsRepositoryProvider);
     try {
       final pinLength = await repository.appLockPinLength();
@@ -516,7 +585,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       setState(() {
         if (SettingsRepository.isSecureStorageKeyLost(error)) {
           _pinRecoveryRequired = true;
-        } else {
+        } else if (reportFailure) {
           _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
         }
       });
@@ -539,8 +608,23 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
         _recoveryFirstPin = null;
         _unlocked = false;
       });
-      // A PIN set since (in Settings) ends the recovery state.
-      if (_pinRecoveryRequired) unawaited(_loadPinLength());
+      // Whatever is typed on the lock screen must not reach a field behind it.
+      // Again once ExcludeFocus is in place, so no scope in there keeps focus.
+      FocusManager.instance.primaryFocus?.unfocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_unlocked && !_pinEntryVisible) {
+          FocusManager.instance.primaryFocus?.unfocus();
+        }
+      });
+      // A PIN set since (in Settings) can have another length (#1434), and it
+      // ends the recovery state. Until its length is known, input is checked
+      // after a pause. The phone may be locking right now, when its secure
+      // storage cannot be read; entering the PIN then reports a real problem.
+      if (_pinRecoveryRequired ||
+          ref.read(appSettingsProvider).appLockMethod == AppLockMethod.appPin) {
+        _pinLength = null;
+        unawaited(_loadPinLength(reportFailure: _pinRecoveryRequired));
+      }
     }
   }
 
@@ -1071,6 +1155,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
   String? _scheduledLmsOwner;
   late final bool _requiresStartupSync;
   bool _startupGateOpen = false;
+  DateTime? _schedulesFilledOn;
   Future<void>? _startupOperation;
   // Set when the startup sync ran while Daily was not in the foreground.
   bool _startupInterrupted = false;
@@ -1136,6 +1221,22 @@ class _AppHomeState extends ConsumerState<_AppHome>
     _connectErrorReports();
     _interruptedRemoval = ref.read(accountRemovalServiceProvider).interrupted
       ..addListener(_rebuildSchedulesAfterRemoval);
+  }
+
+  /// Repeating reminders and briefings are scheduled a limited number ahead, so
+  /// an app that keeps running needs them topped up. The date from
+  /// [CalendarClockScope] changes at midnight and on returning to the app, at
+  /// most once a day.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final today = CalendarClock.todayOf(context);
+    final previous = _schedulesFilledOn;
+    _schedulesFilledOn = today;
+    // The first one is the startup itself.
+    if (previous == null || previous == today) return;
+    if (_interruptedRemoval.value != null) return;
+    unawaited(_refillLocalNotifications());
   }
 
   /// A withdrawal cancels every reminder and alarm before it deletes the events.
@@ -1273,6 +1374,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       acknowledged: acknowledged,
       findEvent: repository.findById,
       notificationService: ref.read(notificationServiceProvider),
+      alarmService: ref.read(alarmServiceProvider),
     );
     if (appliedNow.isNotEmpty) {
       try {
@@ -1312,7 +1414,10 @@ class _AppHomeState extends ConsumerState<_AppHome>
     try {
       final rawChanges = await _siriEventChangesChannel
           .invokeListMethod<Object?>('pendingChanges');
-      if (rawChanges == null || rawChanges.isEmpty) return;
+      if (rawChanges == null || rawChanges.isEmpty) {
+        if (_siriBriefingPending) await _updateBriefingAfterSiri(showFailure);
+        return;
+      }
       final changes = rawChanges
           .whereType<Map<Object?, Object?>>()
           .map(_PendingSiriEventChange.fromMap)
@@ -1350,6 +1455,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
           }
         }
       }
+      await _updateBriefingAfterSiri(showFailure);
       await ref.read(calendarWidgetServiceProvider).refresh();
       await _siriEventChangesChannel.invokeMethod<void>('acknowledgeChanges', {
         'tokens': changes.map((change) => change.token).toList(),
@@ -1380,42 +1486,53 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
   }
 
-  // One reconciliation shares the app-wide reminder snapshot across events.
-  Future<void> _reconcileAllEventSchedules() async {
-    await runNotificationReconciliation(_reconcileEachEventSchedule);
-    // Widgets cancel reminders by the ids and times just recorded (#1266).
-    if (mounted) _refreshCalendarWidgets();
-  }
+  /// A briefing that failed after a Siri change. It is retried on its own: the
+  /// change itself is done, and reading it again would show a due reminder
+  /// twice. A new start of the app rebuilds the briefing anyway.
+  var _siriBriefingPending = false;
 
-  Future<void> _reconcileEachEventSchedule() async {
-    final events = await ref.read(eventRepositoryProvider).allEventsForSync();
-    final notificationService = ref.read(notificationServiceProvider);
-    final alarmService = ref.read(alarmServiceProvider);
-    for (final event in events) {
-      // App Intents writes outside EventCommandService, so first remove every
-      // previous reservation for the event before applying its current state.
-      await notificationService.cancelEventReminder(
-        event.id,
-        reminderMinutesBeforeList: event.reminderMinutesBeforeList,
-      );
-      if (event.isDeleted ||
-          !event.isVisibleToOwner(
-            ref
-                .read(settingsRepositoryProvider)
-                .dailyAccount()
-                ?.googleAccount
-                ?.email,
-          )) {
-        await alarmService.cancelEventAlarm(event.id);
-        continue;
+  /// The briefing's text is written when it is scheduled, so one pass over the
+  /// changes needs one new briefing.
+  Future<void> _updateBriefingAfterSiri(bool showFailure) async {
+    final settings = ref.read(appSettingsProvider);
+    _siriBriefingPending = settings.morningBriefingEnabled;
+    if (!_siriBriefingPending) return;
+    try {
+      await _applyBriefingSettings(settings);
+      _siriBriefingPending = false;
+    } on Object catch (error, stackTrace) {
+      debugPrint('Siri event briefing deferred: $error\n$stackTrace');
+      if (showFailure && mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
+            ),
+          ),
+        );
       }
-      await notificationService.scheduleEventReminder(
-        event,
-        allowImmediate: false,
-      );
-      await reconcileEventAlarm(alarmService, event);
     }
   }
+
+  /// One pass at a time; requests made during a pass share one more.
+  Future<void> _reconcileAllEventSchedules() => _reconcileRunner.request();
+
+  late final _reconcileRunner = CoalescingRunner(() async {
+    if (!mounted) return;
+    final settings = ref.read(settingsRepositoryProvider);
+    await reconcileEventSchedules(
+      repository: ref.read(eventRepositoryProvider),
+      notificationService: ref.read(notificationServiceProvider),
+      alarmService: ref.read(alarmServiceProvider),
+      currentOwner: () => settings.dailyAccount()?.googleAccount?.email,
+      onEventFailure: (event) => settings.stageEventScheduleRetry(
+        event.id,
+        event.reminderMinutesBeforeList,
+      ),
+    );
+    // Widgets cancel reminders by the ids and times just recorded (#1266).
+    if (mounted) _refreshCalendarWidgets();
+  });
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -1456,12 +1573,13 @@ class _AppHomeState extends ConsumerState<_AppHome>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(notificationPermissionGrantsProvider, (_, _) {
+      unawaited(_refillLocalNotifications());
+    });
     ref.listen(eventFollowUpFailureProvider, (_, _) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
-          content: Text(
-            context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
-          ),
+          content: Text(context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.')),
           action: SnackBarAction(
             label: context.tr('다시 시도'),
             onPressed: () {
@@ -1476,7 +1594,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     ref.listen<AppSettings>(appSettingsProvider, (previous, next) {
       if (previous != next) {
         ref.read(lmsControllerProvider).settingsChanged();
-        if (previous != null && previous.lmsDueReminder != next.lmsDueReminder) {
+        if (previous != null) {
           unawaited(
             _applyNotificationSettingsChange(
               NotificationSettingsChange.between(previous, next),
@@ -1557,7 +1675,8 @@ class _AppHomeState extends ConsumerState<_AppHome>
   static bool _isTransientSyncError(Object error) {
     if (error is GoogleDriveAuthException) return error.timedOut;
     final code = categorizeAnalyticsError(error);
-    return code == AnalyticsErrorCode.timeout ||
+    return isNetworkError(error) ||
+        code == AnalyticsErrorCode.timeout ||
         code == AnalyticsErrorCode.network;
   }
 
@@ -1863,76 +1982,87 @@ class _AppHomeState extends ConsumerState<_AppHome>
         .dailyAccount()
         ?.googleAccount
         ?.email;
-    if (_scheduledLmsOwner != owner) {
-      _scheduledLmsOwner = owner;
-      unawaited(_reconcileAllEventSchedules().catchError((_) {}));
-    }
     final previousSettings = ref.read(appSettingsProvider);
     final nextSettings = ref.read(settingsRepositoryProvider).load();
+    // The settings listener in [build] rebuilds the event reminders.
     ref.read(appSettingsProvider.notifier).state = nextSettings;
     final change = NotificationSettingsChange.between(
       previousSettings,
       nextSettings,
     );
-    if (!change.isEmpty) {
-      unawaited(_applyNotificationSettingsChange(change, nextSettings));
+    if (_scheduledLmsOwner != owner) {
+      _scheduledLmsOwner = owner;
+      if (!change.eventReminders) {
+        unawaited(_reconcileAllEventSchedules().catchError((_) {}));
+      }
+    }
+    if (change.briefing) {
+      unawaited(_applyBriefingSettings(nextSettings).catchError((_) {}));
     }
   }
 
-  /// A restore changes the stored values only; scheduled OS notifications
-  /// still follow the old ones until they are rebuilt here.
+  /// Rebuilds what [change] made stale, wherever the settings were changed: a
+  /// settings screen or a Drive restore. Whoever moves or switches the morning
+  /// briefing reschedules it there; only its language is handled here.
   Future<void> _applyNotificationSettingsChange(
     NotificationSettingsChange change,
     AppSettings settings,
   ) async {
-    try {
-      final notificationService = ref.read(notificationServiceProvider);
-      if (change.briefing) {
-        if (settings.morningBriefingEnabled) {
-          await notificationService.scheduleMorningBriefing(
+    if (!change.eventReminders) return;
+    // The new values stay when a step fails; the next start rebuilds the
+    // schedule again.
+    if (change.language && settings.morningBriefingEnabled) {
+      await _attempt(() => _applyBriefingSettings(settings));
+    }
+    await _attempt(() async {
+      // The settings can arrive in the middle of a Drive restore, before its
+      // events are merged. Reconcile from the merged events, not a snapshot.
+      await ref.read(googleDriveSyncServiceProvider).whenIdle();
+      if (!mounted) return;
+      await _reconcileAllEventSchedules();
+    });
+  }
+
+  Future<void> _applyBriefingSettings(AppSettings settings) {
+    final notificationService = ref.read(notificationServiceProvider);
+    return settings.morningBriefingEnabled
+        ? notificationService.scheduleMorningBriefing(
             hour: settings.morningBriefingHour,
             minute: settings.morningBriefingMinute,
-          );
-        } else {
-          await notificationService.cancelMorningBriefing();
-        }
-      }
-      if (change.eventReminders) {
-        // The settings can arrive in the middle of a Drive restore, before its
-        // events are merged. Reconcile from the merged events, not a snapshot.
-        await ref.read(googleDriveSyncServiceProvider).whenIdle();
-        if (!mounted) return;
-        await _reconcileAllEventSchedules();
-      }
-    } catch (error, stackTrace) {
-      // The restored values stay; the next start rebuilds the schedule again.
-      debugPrint('Notification settings follow-up failed: $error\n$stackTrace');
+          )
+        : notificationService.cancelMorningBriefing();
+  }
+
+  /// Runs one step of rebuilding the notifications. The next one runs even when
+  /// this fails: a refused permission or a failed briefing must not leave the
+  /// events without reminders.
+  Future<void> _attempt(Future<void> Function() step) async {
+    if (!mounted) return;
+    try {
+      await step();
+    } on Object catch (error, stackTrace) {
+      debugPrint('Local notification update failed: $error\n$stackTrace');
     }
   }
 
+  /// Nothing here asks for a permission. Without one the reminders are
+  /// scheduled as soon as the user allows it (#1412).
   Future<void> _startLocalNotificationServices() async {
-    try {
-      final notificationService = ref.read(notificationServiceProvider);
-      await notificationService.initialize();
-      final alarmService = ref.read(alarmServiceProvider);
-      await alarmService.requestAuthorization();
+    await _attempt(() => ref.read(notificationServiceProvider).initialize());
+    await _refillLocalNotifications();
+    if (mounted) {
+      await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
+    }
+  }
 
+  Future<void> _refillLocalNotifications() async {
+    await _attempt(() async {
       final settings = ref.read(appSettingsProvider);
       if (settings.morningBriefingEnabled) {
-        await notificationService.scheduleMorningBriefing(
-          hour: settings.morningBriefingHour,
-          minute: settings.morningBriefingMinute,
-        );
+        await _applyBriefingSettings(settings);
       }
-
-      await _reconcileAllEventSchedules();
-    } catch (error, stackTrace) {
-      debugPrint('Local notification startup failed: $error\n$stackTrace');
-    } finally {
-      if (mounted) {
-        await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
-      }
-    }
+    });
+    await _attempt(_reconcileAllEventSchedules);
   }
 }
 

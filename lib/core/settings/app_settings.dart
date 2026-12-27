@@ -246,31 +246,6 @@ class CalendarManualEventOrder {
   }
 }
 
-Map<String, CalendarManualEventOrder> mergeCalendarManualEventOrders(
-  Map<String, CalendarManualEventOrder> local,
-  Map<String, CalendarManualEventOrder> remote,
-) {
-  final merged = <String, CalendarManualEventOrder>{...local};
-  for (final entry in remote.entries) {
-    final current = merged[entry.key];
-    if (current == null || _isNewerManualEventOrder(entry.value, current)) {
-      merged[entry.key] = entry.value;
-    }
-  }
-  return merged;
-}
-
-bool _isNewerManualEventOrder(
-  CalendarManualEventOrder candidate,
-  CalendarManualEventOrder current,
-) {
-  final timeComparison = candidate.updatedAt.compareTo(current.updatedAt);
-  if (timeComparison != 0) {
-    return timeComparison > 0;
-  }
-  return candidate.deviceId.compareTo(current.deviceId) > 0;
-}
-
 enum AppLockMethod {
   noPin('PIN 없이 잠금'),
   appPin('PIN 잠금'),
@@ -325,6 +300,7 @@ class AppSettings {
     this.appLockEnabled = false,
     this.appLockBiometricsEnabled = false,
     this.appLockMethod = AppLockMethod.noPin,
+    this.widgetHideTitles = false,
     this.use24HourTime = true,
     this.themeMode = AppThemeMode.system,
     this.monthNavigationMode = MonthNavigationMode.horizontal,
@@ -376,6 +352,10 @@ class AppSettings {
   final bool appLockEnabled;
   final bool appLockBiometricsEnabled;
   final AppLockMethod appLockMethod;
+
+  /// Home screen widgets and the Windows tray calendar show a substitute for
+  /// event titles (#1363). Kept on this device, like the app lock.
+  final bool widgetHideTitles;
   final bool use24HourTime;
   final AppThemeMode themeMode;
   final MonthNavigationMode monthNavigationMode;
@@ -414,6 +394,7 @@ class AppSettings {
     bool? appLockEnabled,
     bool? appLockBiometricsEnabled,
     AppLockMethod? appLockMethod,
+    bool? widgetHideTitles,
     bool? use24HourTime,
     AppThemeMode? themeMode,
     MonthNavigationMode? monthNavigationMode,
@@ -466,6 +447,7 @@ class AppSettings {
       appLockBiometricsEnabled:
           appLockBiometricsEnabled ?? this.appLockBiometricsEnabled,
       appLockMethod: appLockMethod ?? this.appLockMethod,
+      widgetHideTitles: widgetHideTitles ?? this.widgetHideTitles,
       use24HourTime: use24HourTime ?? this.use24HourTime,
       themeMode: themeMode ?? this.themeMode,
       monthNavigationMode: monthNavigationMode ?? this.monthNavigationMode,
@@ -475,6 +457,12 @@ class AppSettings {
           : academicProfile ?? this.academicProfile,
     );
   }
+
+  /// [category] with the name it has now: an event another device changed
+  /// before a rename arrived keeps the old name under the same id (#1579).
+  EventCategory currentCategory(EventCategory category) =>
+      categories.where((item) => item.id == category.id).firstOrNull ??
+      category;
 
   EventCategory get holidayCategory => categories.firstWhere(
     (category) => category.id == EventCategory.holiday.id,

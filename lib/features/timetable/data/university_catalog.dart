@@ -12,16 +12,20 @@ class UniversityDataset {
        campus = json['campus'] as String,
        campusName = json['campusName'] as String?,
        publishedDate = json['publishedDate'] as String,
-       sourceNotice = json['sourceNotice'] as String? ?? '',
+       collectedDate = json['collectedDate'] as String?,
+       notices = List<String>.unmodifiable(
+         json['notices'] as List? ?? const [],
+       ),
        sourceUrl = json['sourceUrl'] as String,
        courses = List.unmodifiable(
          (json['courses'] as List).map(
-           (c) => UniversityCourse.fromJson(
-             organizationDirectory?.apply(
+           (c) => UniversityCourse.fromJson({
+             ...organizationDirectory?.apply(
                    Map<String, dynamic>.from(c as Map),
                  ) ??
                  Map<String, dynamic>.from(c as Map),
-           ),
+             'appRemarks': (json['appRemarks'] as Map?)?[c['sourceId']],
+           }),
          ),
        ) {
     if ((json['schemaVersion'] != 1 && json['schemaVersion'] != 2) ||
@@ -35,12 +39,26 @@ class UniversityDataset {
               c.academicYear != json['academicYear'] ||
               c.semester != json['semester'],
         ) ||
-        courses.map((c) => c.sourceId).toSet().length != courses.length) {
+        courses
+                .expand((c) => [c.sourceId, ...c.sourceIdAliases])
+                .toSet()
+                .length !=
+            courses.fold<int>(
+              courses.length,
+              (count, c) => count + c.sourceIdAliases.length,
+            )) {
       throw const FormatException('Invalid university dataset');
     }
   }
+
+  /// [publishedDate] is empty when the school gives none; [collectedDate] is
+  /// then the day the data was read, when recorded.
   final String universityId, campus, publishedDate, sourceUrl;
-  final String sourceNotice;
+  final String? collectedDate;
+
+  /// Short app wording about the dataset. How it was collected stays in the
+  /// dataset's `sourceNotice`, which the app does not read.
+  final List<String> notices;
   final String? campusName;
   String get university => universityId;
   final List<UniversityCourse> courses;

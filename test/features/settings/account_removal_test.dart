@@ -59,6 +59,20 @@ class _Auth extends FakeGoogleAuth {
   }
 }
 
+class _Apple extends AppleSignInService {
+  _Apple(this.hook, SettingsRepository settings)
+    : super(
+        settingsRepository: settings,
+        targetPlatform: TargetPlatform.android,
+      );
+  final _Hook hook;
+  @override
+  Future<void> signOut() async {
+    await hook('apple sign-out');
+    await super.signOut();
+  }
+}
+
 class _Alarms extends UnsupportedAlarmService {
   _Alarms(this.hook);
   final _Hook hook;
@@ -140,6 +154,9 @@ void main() {
   late GoogleDriveSyncService sync;
   late AccountRemovalService removal;
   late int cancelledReminders;
+  late int changes;
+  late List<Duration> retryDelays;
+  late List<bool> deleted;
   late NotificationService notifications;
   late AlarmService alarms;
   late AppleSignInService apple;
@@ -153,10 +170,7 @@ void main() {
     events = _Events(database, run);
     notifications = _Notifications(() => cancelledReminders++);
     alarms = _Alarms(run);
-    apple = AppleSignInService(
-      settingsRepository: settings,
-      targetPlatform: TargetPlatform.android,
-    );
+    apple = _Apple(run, settings);
     sync = GoogleDriveSyncService(
       driveRequestDelay: Duration.zero,
       authService: auth,
@@ -168,7 +182,7 @@ void main() {
         return drive.handle(request);
       }),
       changeSyncDelay: const Duration(days: 1),
-      automaticRetryDelays: const [],
+      automaticRetryDelays: retryDelays,
     );
     removal = AccountRemovalService(
       settings: settings,
@@ -178,7 +192,8 @@ void main() {
       appleSignIn: apple,
       notifications: notifications,
       alarms: alarms,
-      onChanged: () {},
+      onChanged: () => changes++,
+      onDeleted: ({required hadAccount}) => deleted.add(hadAccount),
     );
   }
 
@@ -211,6 +226,9 @@ void main() {
     drive = FakeAppDataDrive();
     hook = (_) async {};
     cancelledReminders = 0;
+    changes = 0;
+    retryDelays = const [];
+    deleted = [];
     start();
   });
 
@@ -341,7 +359,6 @@ void main() {
     'wallpaper',
     'cursor in reset',
     'account in reset',
-    'google sign-out',
     'forget record',
   ];
 
@@ -351,6 +368,7 @@ void main() {
       await seedAndSync();
       await cutOff(step);
       await expectLater(removal.deleteAccount(), throwsA(anything));
+      expect(deleted, isEmpty);
       // The app may also stay open, so it must ask right away.
       expect(removal.interrupted.value?.kind, AccountRemovalKind.delete);
 
@@ -373,6 +391,7 @@ void main() {
       expect(await sync.hasPendingChanges(), isTrue);
 
       await removal.resume();
+      expect(deleted, [true]);
       expect(drive.names, isEmpty);
       await expectDevice(data: false);
       expect(settings.dailyAccount(), isNull);
@@ -487,6 +506,36 @@ void main() {
     await expectDevice(data: true);
   });
 
+  for (final step in ['google sign-out', 'apple sign-out']) {
+    test('a withdrawal finishes when the $step fails (#1413)', () async {
+      await seedAndSync();
+      await settings.saveAppleAccount(
+        const AppleAccount(userIdentifier: 'apple-user'),
+      );
+      var failed = false;
+      hook = (current) async {
+        if (current != step) return;
+        failed = true;
+        throw PlatformException(code: 'sign-out');
+      };
+      await removal.deleteAccount();
+      expect(failed, isTrue);
+      expect(drive.names, isEmpty);
+      await expectDevice(data: false);
+      expect(settings.dailyAccount(), isNull);
+      // The app shows the state after a reset and has nothing to ask.
+      expect(changes, 1);
+      expect(settings.accountRemoval, isNull);
+      expect(removal.interrupted.value, isNull);
+      // The app root deletes the school logins now, or on the next start.
+      expect(removal.secretCleanupDue, isTrue);
+      repair();
+      await restart();
+      expect(removal.interrupted.value, isNull);
+      expect(removal.secretCleanupDue, isTrue);
+    });
+  }
+
   test('a failed Drive deletion keeps the events and their reminders '
       '(#847, #1514)', () async {
     await seedAndSync();
@@ -494,6 +543,98 @@ void main() {
     await expectLater(removal.deleteAccount(), throwsA(anything));
     expect(cancelledReminders, 0);
     await expectDevice(data: true);
+  });
+
+  group('while the Drive backup is deleted (#1319)', () {
+    const retry = Duration(milliseconds: 20);
+    const wait = Duration(milliseconds: 100);
+    final removals = {
+      'withdrawal': () => removal.deleteAccount(),
+      'unlinking': () => removal.disconnectGoogle(deleteBackup: true),
+    };
+
+    bool isBackupListing(http.Request request) =>
+        request.method == 'GET' &&
+        (request.url.queryParameters['q'] ?? '').contains(
+          "name contains 'daily-sync-v2-'",
+        );
+
+    /// An event whose upload failed, with its retry timer running.
+    Future<void> failOneUpload() async {
+      retryDelays = const [retry];
+      await restart();
+      await seedAndSync();
+      await events.save(event('three'));
+      drive.intercept = (_) => http.Response('', 503);
+      await expectLater(sync.syncPendingChangesNow(), throwsA(anything));
+      drive.intercept = null;
+    }
+
+    for (final MapEntry(key: name, value: remove) in removals.entries) {
+      test('$name: neither a waiting retry nor going to the background '
+          'uploads', () async {
+        await failOneUpload();
+        final uploads = drive.writes.length;
+        Future<void> leaveApp() async {
+          unawaited(sync.syncPendingChangesNow().catchError((_) {}));
+          await Future<void>.delayed(wait);
+        }
+
+        // The listing is answered late: a file uploaded meanwhile would not be
+        // in it, and would stay on Drive.
+        drive.intercept = (request) async {
+          if (!isBackupListing(request)) return null;
+          drive.intercept = null;
+          final listed = await drive.handle(request);
+          await leaveApp();
+          return listed;
+        };
+        hook = (step) async {
+          if (step == 'drive' || step == 'google sign-out') await leaveApp();
+        };
+        await remove();
+        await Future<void>.delayed(wait);
+        expect(drive.names, isEmpty);
+        expect(drive.writes, hasLength(uploads));
+      });
+
+      test('$name waits for the upload that is already running', () async {
+        await seedAndSync();
+        await events.save(event('three'));
+        final uploading = Completer<void>();
+        final answer = Completer<void>();
+        final afterwards = <String>[];
+        drive.intercept = (request) async {
+          if (request.method == 'POST') {
+            uploading.complete();
+            await answer.future;
+          } else if (uploading.isCompleted && !answer.isCompleted) {
+            afterwards.add('${request.method} ${request.url.path}');
+          }
+          return null;
+        };
+        final upload = sync.syncPendingChangesNow();
+        await uploading.future;
+        final removed = remove();
+        await Future<void>.delayed(wait);
+        expect(afterwards, isEmpty);
+        answer.complete();
+        await upload;
+        await removed;
+        expect(drive.names, isEmpty);
+      });
+
+      test('$name that fails lets the pending change upload', () async {
+        await failOneUpload();
+        drive.intercept = (request) =>
+            isBackupListing(request) ? http.Response('', 503) : null;
+        await expectLater(remove(), throwsA(anything));
+        await Future<void>.delayed(wait);
+        await sync.whenIdle();
+        expect(drive.names, contains(eventDriveFile('three')));
+        expect(await sync.hasPendingChanges(), isFalse);
+      });
+    }
   });
 
   test('nothing is deleted when the record cannot be stored (#1514)', () async {

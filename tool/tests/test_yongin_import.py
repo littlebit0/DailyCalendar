@@ -41,6 +41,7 @@ class YonginImportTest(unittest.TestCase):
         self.assertIn('시험 일시는 별도',next(iter(c['departmentRemarks'].values())))
         self.assertEqual(sum(c['courseCode'].startswith(('W','K')) for c in self.c),22)
 
+    @unittest.skipUnless(importlib.util.find_spec('pdfplumber'),'pdfplumber is required')
     def test_actual_pdf_room_text_survives_missing_grid_segments(self):
         import pdfplumber
         spec=importlib.util.spec_from_file_location('extract',Path(__file__).parents[1]/'timetable'/'extract_yongin.py')
@@ -52,7 +53,9 @@ class YonginImportTest(unittest.TestCase):
             self.assertEqual(row[-1],'용오름-7217(WEB실습실)')
 
     def test_exact_closure_and_incomplete_scope(self):
-        self.assertFalse(any(c['courseCode']=='250051' for c in self.c));self.assertIn(('250051','28'),self.audit['closedKeysExcluded'])
+        self.assertIn(('250051','28'),self.audit['closedKeysKept'])
+        self.assertIn('폐강',next(iter(self.course('250051','28')['departmentRemarks'].values())))
+        self.assertEqual(sum('폐강 목록' in ' '.join(c['departmentRemarks'].values()) for c in self.c),len(self.audit['closedKeysKept']))
         bad=copy.deepcopy(self.f['payload']);bad['remote'].pop()
         with self.assertRaises(ValueError):yongin.parse_records(bad,self.f['closures'],2026,'2',8)
         with self.assertRaises(ValueError):yongin.parse_clock('월09:80-10:00','')

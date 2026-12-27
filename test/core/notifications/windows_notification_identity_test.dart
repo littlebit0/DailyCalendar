@@ -1,5 +1,6 @@
 import 'package:daily/core/notifications/local_notification_service.dart';
 import 'package:daily/core/platform/windows_build_identity.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -25,17 +26,7 @@ void main() {
   });
 
   test('Debug and Profile are test editions while Release is production', () {
-    expect(
-      isWindowsTestEditionForMode(isDebugMode: true, isProfileMode: false),
-      isTrue,
-    );
-    expect(
-      isWindowsTestEditionForMode(isDebugMode: false, isProfileMode: true),
-      isTrue,
-    );
-    expect(
-      isWindowsTestEditionForMode(isDebugMode: false, isProfileMode: false),
-      isFalse,
-    );
+    expect(isWindowsTestEdition, kDebugMode || kProfileMode);
+    expect(isWindowsTestEdition, !kReleaseMode);
   });
 }

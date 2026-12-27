@@ -5,6 +5,7 @@ import 'package:daily/features/timetable/presentation/university_course_page.dar
 
 import 'package:daily/app/daily_app.dart';
 import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/calendar/calendar_event_movement.dart';
 import 'package:daily/core/calendar/calendar_event_ordering.dart';
 import 'package:daily/core/academic/academic_profile.dart';
 import 'package:daily/core/academic/university_directory.dart';
@@ -35,7 +36,6 @@ import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:daily/features/events/presentation/event_completion_action.dart';
-import 'package:daily/features/search/presentation/search_page.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
@@ -51,9 +51,12 @@ import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:local_auth/local_auth.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+// ignore: depend_on_referenced_packages
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/university_regions_override.dart';
 
@@ -91,6 +94,8 @@ void main() {
     universityDirectory = await UniversityDirectory.load();
   });
   setUp(() {
+    // The fake clock never finishes real file access in the app folder.
+    PathProviderPlatform.instance = _NoAppFolder();
     // Calendar tests are independent of the separately tested update catalog.
     PackageInfo.setMockInitialValues(
       appName: 'Daily',
@@ -164,32 +169,21 @@ void main() {
   );
 
   test(
-    'macOS and Windows use desktop text scales instead of iPhone scales',
+    'every desktop uses desktop text scales instead of phone scales (#1541)',
     () {
-      expect(
-        appTextScaleForPlatform(AppTextSize.basic, TargetPlatform.macOS),
-        1.0,
-      );
-      expect(
-        appTextScaleForPlatform(AppTextSize.large, TargetPlatform.macOS),
-        1.15,
-      );
-      expect(
-        appTextScaleForPlatform(AppTextSize.extraLarge, TargetPlatform.macOS),
-        1.3,
-      );
-      expect(
-        appTextScaleForPlatform(AppTextSize.basic, TargetPlatform.windows),
-        1.0,
-      );
-      expect(
-        appTextScaleForPlatform(AppTextSize.large, TargetPlatform.windows),
-        1.15,
-      );
-      expect(
-        appTextScaleForPlatform(AppTextSize.extraLarge, TargetPlatform.windows),
-        1.3,
-      );
+      for (final platform in [
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      ]) {
+        expect(
+          [
+            for (final size in AppTextSize.values)
+              appTextScaleForPlatform(size, platform),
+          ],
+          [1.0, 1.15, 1.3],
+        );
+      }
       expect(
         appTextScaleForPlatform(AppTextSize.basic, TargetPlatform.iOS),
         0.8,
@@ -512,7 +506,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.textContaining('긴결과일정0'), findsOneWidget);
+    // The latest date comes first.
+    expect(find.textContaining('긴결과일정11'), findsOneWidget);
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1034,6 +1029,8 @@ void main() {
           overrides: [
             universityRegionsFromAsset(),
             settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            // The week before a daylight-saving change, whatever today is.
+            selectedDateProvider.overrideWith((ref) => DateTime(2026, 3, 4)),
             notificationServiceProvider.overrideWithValue(_FakeNotification()),
             syncServiceProvider.overrideWithValue(_FakeSync()),
             eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
@@ -1084,7 +1081,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        container.read(selectedDateProvider).difference(initialDate).inDays,
+        calendarDayDifference(
+          container.read(selectedDateProvider),
+          initialDate,
+        ),
         7,
       );
 
@@ -1109,8 +1109,8 @@ void main() {
       });
       final preferences = await SharedPreferences.getInstance();
       final settingsRepository = SettingsRepository(preferences: preferences);
-      final now = DateTime.now();
-      final startAt = DateTime(now.year, now.month, now.day, 9);
+      final now = DateTime(2026, 3, 4);
+      final startAt = DateTime(2026, 3, 4, 9);
       final event = CalendarEvent(
         id: 'edge-drag-event',
         title: '가장자리 이동 일정',
@@ -1129,6 +1129,8 @@ void main() {
           overrides: [
             universityRegionsFromAsset(),
             settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            // The week before a daylight-saving change, whatever today is.
+            selectedDateProvider.overrideWith((ref) => DateTime(2026, 3, 4)),
             notificationServiceProvider.overrideWithValue(_FakeNotification()),
             syncServiceProvider.overrideWithValue(_FakeSync()),
             eventRepositoryProvider.overrideWithValue(eventRepository),
@@ -1155,18 +1157,24 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 710));
       expect(
-        container.read(selectedDateProvider).difference(initialDate).inDays,
+        calendarDayDifference(
+          container.read(selectedDateProvider),
+          initialDate,
+        ),
         7,
       );
 
       await tester.pump(const Duration(milliseconds: 700));
       expect(
-        container.read(selectedDateProvider).difference(initialDate).inDays,
+        calendarDayDifference(
+          container.read(selectedDateProvider),
+          initialDate,
+        ),
         14,
       );
 
       await tester.pump(const Duration(milliseconds: 250));
-      final targetDate = initialDate.add(const Duration(days: 14));
+      final targetDate = DateTime(2026, 3, 18);
       final targetPanel = find.byKey(
         ValueKey(
           'week-day-panel-${targetDate.year}-${targetDate.month}-${targetDate.day}',
@@ -1189,7 +1197,10 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 800));
       expect(
-        container.read(selectedDateProvider).difference(initialDate).inDays,
+        calendarDayDifference(
+          container.read(selectedDateProvider),
+          initialDate,
+        ),
         14,
       );
 
@@ -3603,28 +3614,6 @@ void main() {
         expect(find.byType(TextField), findsWidgets);
         await tester.tap(find.byTooltip('검색 닫기').first);
         await tester.pumpAndSettle();
-        unawaited(
-          Navigator.of(
-            tester.element(find.byType(MonthCalendarPage)),
-          ).push(MaterialPageRoute<void>(builder: (_) => const SearchPage())),
-        );
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), '동일 제목');
-        await tester.testTextInput.receiveAction(TextInputAction.search);
-        await tester.pumpAndSettle();
-        await toggle(
-          action('double-first', within: find.byType(SearchPage)),
-          'double-first',
-          true,
-        );
-        await toggle(
-          action('double-first', within: find.byType(SearchPage)),
-          'double-first',
-          false,
-        );
-        expect(find.byType(SearchPage), findsOneWidget);
-        Navigator.of(tester.element(find.byType(SearchPage))).pop();
-        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('빠른 보기').first);
         await tester.pumpAndSettle();
         await toggle(
@@ -5278,6 +5267,157 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final (oldPin, newPin) in [('1357', '246810'), ('246810', '1357')]) {
+    testWidgets('a PIN changed from ${oldPin.length} to ${newPin.length} digits '
+        'unlocks without a restart (#1434)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(
+        preferences: preferences,
+        secureStorage: _FailingPinStorage(),
+      );
+      await settingsRepository.saveAppLockPin(oldPin);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
+
+      Future<void> enter(String pin) async {
+        for (final digit in pin.split('')) {
+          await tester.tap(find.widgetWithText(TextButton, digit));
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pumpAndSettle();
+      await enter(oldPin);
+      expect(lockScreen, findsNothing);
+
+      // What the settings screen does after asking for the new PIN.
+      await settingsRepository.saveAppLockPin(newPin);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(lockScreen, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pumpAndSettle();
+      // As many digits as the new PIN has, starting with the old one.
+      await enter('${oldPin}00'.substring(0, newPin.length));
+      expect(lockScreen, findsOneWidget);
+      expect(find.text('PIN이 일치하지 않아요.'), findsOneWidget);
+      await enter(newPin);
+      expect(lockScreen, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  // #1483
+  testWidgets(
+    'the macOS menu follows the app language and opens settings once unlocked',
+    (tester) async {
+      const channel = MethodChannel('daily/mac_menu');
+      final languages = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'setLanguage') languages.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      Future<Object?> chooseSettings() async {
+        final reply = await tester.binding.defaultBinaryMessenger
+            .handlePlatformMessage(
+              channel.name,
+              channel.codec.encodeMethodCall(const MethodCall('openSettings')),
+              (_) {},
+            );
+        await tester.pumpAndSettle();
+        return reply == null ? null : channel.codec.decodeEnvelope(reply);
+      }
+
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+        'appLockMethod': AppLockMethod.appPin.name,
+        'language': AppLanguage.korean.name,
+      });
+      final repository = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+        secureStorage: _MemorySecureStorage(),
+      );
+      await repository.saveAppLockPin('1357');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(repository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(languages.last, 'ko');
+
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+      expect(await chooseSettings(), false);
+      expect(find.byType(SettingsPage, skipOffstage: false), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pump();
+      for (final digit in ['1', '3', '5', '7']) {
+        await tester.tap(find.widgetWithText(TextButton, digit));
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
+      expect(await chooseSettings(), true);
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(await chooseSettings(), true);
+      expect(find.byType(SettingsPage, skipOffstage: false), findsOneWidget);
+
+      final context = tester.element(find.byType(SettingsPage));
+      ProviderScope.containerOf(context)
+          .read(appSettingsProvider.notifier)
+          .update((state) => state.copyWith(language: AppLanguage.japanese));
+      await tester.pumpAndSettle();
+      expect(languages.last, 'ja');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
   testWidgets('PIN late verification does not unlock a new lifecycle lock', (
     tester,
   ) async {
@@ -5428,6 +5568,83 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+    testWidgets('typing on the lock screen never reaches the page, $platform', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+      });
+      final settingsRepository = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+        secureStorage: _MemorySecureStorage(),
+      );
+      await settingsRepository.saveAppLockPin('13579');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> unlock() async {
+        await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+        await tester.pumpAndSettle();
+        for (final digit in ['1', '3', '5', '7', '9']) {
+          if (platform == TargetPlatform.macOS) {
+            await tester.sendKeyEvent(
+              LogicalKeyboardKey(digit.codeUnitAt(0)),
+              character: digit,
+            );
+          } else {
+            await tester.tap(find.widgetWithText(TextButton, digit));
+          }
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
+      }
+
+      await unlock();
+      await tester.tap(find.byTooltip('검색').first);
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextField, '제목, 메모, 장소 검색');
+      await tester.enterText(field, '회의');
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+      tester.testTextInput.enterText('13579');
+      await tester.pumpAndSettle();
+
+      await unlock();
+      expect(tester.widget<TextField>(field).controller!.text, '회의');
+      await tester.pumpWidget(const SizedBox.shrink());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   group('PIN recovery when the stored PIN cannot be read (#968)', () {
     Future<SettingsRepository> pumpLockedApp(
       WidgetTester tester, {
@@ -5472,17 +5689,20 @@ void main() {
       return repository;
     }
 
-    Future<void> enterNewPin(WidgetTester tester, String pin) async {
-      for (var round = 0; round < 2; round++) {
-        for (final digit in pin.split('')) {
-          await tester.tap(find.widgetWithText(TextButton, digit));
-          await tester.pump();
-        }
-        await tester.tap(
-          find.byKey(const ValueKey('pin-recovery-continue-button')),
-        );
-        await tester.pumpAndSettle();
+    Future<void> enterPinOnce(WidgetTester tester, String pin) async {
+      for (final digit in pin.split('')) {
+        await tester.tap(find.widgetWithText(TextButton, digit));
+        await tester.pump();
       }
+      await tester.tap(
+        find.byKey(const ValueKey('pin-recovery-continue-button')),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> enterNewPin(WidgetTester tester, String pin) async {
+      await enterPinOnce(tester, pin);
+      await enterPinOnce(tester, pin);
     }
 
     final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
@@ -5540,9 +5760,13 @@ void main() {
       expect(find.text('PIN은 4자리 이상이어야 해요.'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.backspace_outlined));
       await tester.pump();
+      await enterPinOnce(tester, '2468');
+      await enterPinOnce(tester, '2469');
+      expect(find.text('PIN이 일치하지 않아요. 다시 입력해 주세요.'), findsOneWidget);
+      expect(lockScreen, findsOneWidget);
       expect(storage.deleteAllCalls, 0);
 
-      await enterNewPin(tester, '2468');
+      await enterPinOnce(tester, '2468');
       expect(lockScreen, findsNothing);
       expect(storage.deleteAllCalls, 1);
       expect(await repository.verifyAppLockPin('2468'), isTrue);
@@ -5685,6 +5909,75 @@ void main() {
     });
   });
 
+  testWidgets('a wrong PIN is cleared and the lock starts only after the app '
+      'is left (#1545)', (tester) async {
+    SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
+    final settingsRepository = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+      secureStorage: _MemorySecureStorage(),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          universityRegionsFromAsset(),
+          settingsRepositoryProvider.overrideWithValue(settingsRepository),
+          notificationServiceProvider.overrideWithValue(_FakeNotification()),
+          syncServiceProvider.overrideWithValue(_FakeSync()),
+          eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+          googleDriveAuthServiceProvider.overrideWithValue(
+            _FakeGoogleDriveAuthService(account: null),
+          ),
+        ],
+        child: const DailyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> enterPin(String pin) async {
+      for (final digit in pin.split('')) {
+        await tester.tap(find.widgetWithText(TextButton, digit));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byTooltip('설정'));
+    await tester.pumpAndSettle();
+    final privacy = find.byKey(const ValueKey('privacy-settings-navigation'));
+    await tester.ensureVisible(privacy);
+    await tester.tap(privacy);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('앱 잠금'));
+    await tester.tap(find.text('앱 잠금'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PIN 잠금').last);
+    await tester.pumpAndSettle();
+    for (final step in ['다음', '설정']) {
+      await enterPin('2468');
+      await tester.tap(find.widgetWithText(FilledButton, step));
+      await tester.pumpAndSettle();
+    }
+
+    final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
+    expect(settingsRepository.load().appLockEnabled, isTrue);
+    expect(lockScreen, findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(lockScreen, findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+    await tester.pump();
+    await enterPin('1357');
+    expect(find.text('PIN이 일치하지 않아요.'), findsOneWidget);
+    expect(lockScreen, findsOneWidget);
+    // No backspace in between: the wrong digits are gone.
+    await enterPin('2468');
+    expect(lockScreen, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('app lock covers Settings immediately after backgrounding', (
     tester,
   ) async {
@@ -5796,69 +6089,79 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('macOS PIN lock accepts keyboard digits after unlock button', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    SharedPreferences.setMockInitialValues({
-      'onboardingCompleted': true,
-      'appLockEnabled': true,
-      'appLockMethod': AppLockMethod.appPin.name,
-    });
-    final preferences = await SharedPreferences.getInstance();
-    final settingsRepository = SettingsRepository(
-      preferences: preferences,
-      secureStorage: _MemorySecureStorage(),
-    );
-    await settingsRepository.saveAppLockPin('13579');
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          universityRegionsFromAsset(),
-          settingsRepositoryProvider.overrideWithValue(settingsRepository),
-          notificationServiceProvider.overrideWithValue(_FakeNotification()),
-          syncServiceProvider.overrideWithValue(_FakeSync()),
-          eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
-          googleDriveAuthServiceProvider.overrideWithValue(
-            _FakeGoogleDriveAuthService(account: null),
-          ),
-        ],
-        child: const DailyApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('잠겨 있어요.'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
-    await tester.pump();
-    for (final key in [
-      LogicalKeyboardKey.digit1,
-      LogicalKeyboardKey.digit3,
-      LogicalKeyboardKey.digit5,
-      LogicalKeyboardKey.digit7,
-      LogicalKeyboardKey.digit9,
-    ]) {
-      await tester.sendKeyEvent(key);
-      await tester.pump();
-      if (key != LogicalKeyboardKey.digit9) {
-        final index = switch (key) {
-          LogicalKeyboardKey.digit1 => 0,
-          LogicalKeyboardKey.digit3 => 1,
-          LogicalKeyboardKey.digit5 => 2,
-          _ => 3,
-        };
-        expect(find.byKey(ValueKey('pin-unlock-dot-$index')), findsOneWidget);
-      }
-    }
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
-    expect(find.byTooltip('설정'), findsOneWidget);
-    debugDefaultTargetPlatformOverride = null;
-    await tester.pumpWidget(const SizedBox.shrink());
+  final desktopPlatforms = ValueVariant(const {
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+    TargetPlatform.linux,
   });
+  testWidgets(
+    'desktop PIN lock accepts keyboard digits after unlock button',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = desktopPlatforms.currentValue;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({
+        'onboardingCompleted': true,
+        'appLockEnabled': true,
+        'appLockMethod': AppLockMethod.appPin.name,
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(
+        preferences: preferences,
+        secureStorage: _MemorySecureStorage(),
+      );
+      await settingsRepository.saveAppLockPin('13579');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+            googleDriveAuthServiceProvider.overrideWithValue(
+              _FakeGoogleDriveAuthService(account: null),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('잠겨 있어요.'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pump();
+      for (final key in [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit5,
+        LogicalKeyboardKey.digit7,
+        LogicalKeyboardKey.digit9,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+        if (key != LogicalKeyboardKey.digit9) {
+          final index = switch (key) {
+            LogicalKeyboardKey.digit1 => 0,
+            LogicalKeyboardKey.digit3 => 1,
+            LogicalKeyboardKey.digit5 => 2,
+            _ => 3,
+          };
+          expect(find.byKey(ValueKey('pin-unlock-dot-$index')), findsOneWidget);
+        }
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
+      expect(find.byTooltip('설정'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: desktopPlatforms,
+  );
 
   testWidgets(
     'macOS biometric cancellation returns to PIN without requesting again',
@@ -7069,25 +7372,32 @@ void main() {
       findsNothing,
     );
 
-    var rect = tester.getRect(startControl);
-    await tester.tapAt(Offset(rect.left + rect.width * 0.625, rect.center.dy));
-    await tester.pumpAndSettle();
-
-    var stored = settingsRepository.load();
-    expect(stored.appStartView, AppStartView.calendar);
-    expect(stored.defaultCalendarView, CalendarViewMode.month);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(SettingsPage).last),
     );
-    expect(container.read(calendarViewModeProvider), CalendarViewMode.month);
+    // Quick view, week, month and day, left to right.
+    for (final (index, view) in const [
+      (1, CalendarViewMode.week),
+      (3, CalendarViewMode.day),
+      (2, CalendarViewMode.month),
+      (0, null),
+    ]) {
+      final rect = tester.getRect(startControl);
+      await tester.tapAt(
+        Offset(rect.left + rect.width * (index * 2 + 1) / 8, rect.center.dy),
+      );
+      await tester.pumpAndSettle();
 
-    rect = tester.getRect(startControl);
-    await tester.tapAt(Offset(rect.left + rect.width * 0.125, rect.center.dy));
-    await tester.pumpAndSettle();
-
-    stored = settingsRepository.load();
-    expect(stored.appStartView, AppStartView.quickView);
-    expect(stored.defaultCalendarView, CalendarViewMode.month);
+      final stored = settingsRepository.load();
+      expect(
+        stored.appStartView,
+        view == null ? AppStartView.quickView : AppStartView.calendar,
+      );
+      // Quick view keeps the calendar view chosen before it.
+      final calendarView = view ?? CalendarViewMode.month;
+      expect(stored.defaultCalendarView, calendarView);
+      expect(container.read(calendarViewModeProvider), calendarView);
+    }
 
     await tester.pumpWidget(const SizedBox.shrink());
     debugDefaultTargetPlatformOverride = null;
@@ -9834,6 +10144,225 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final (provider, fails) in [
+    ('Google', false),
+    ('Google', true),
+    ('Apple', false),
+  ]) {
+    testWidgets('signing in with $provider first finishes a failed secret '
+        'cleanup, still failing: $fails (#1554)', (tester) async {
+      if (provider == 'Apple') {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      }
+      SharedPreferences.setMockInitialValues({
+        'deviceSecretCleanupPending.v1': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        'daily.lms.credentials.v1.old-account': '{}',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+      final credentials = _FlakyLmsCredentials();
+      const privacyChannel = MethodChannel('daily/app_lock_privacy');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(privacyChannel, (_) async => null);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(privacyChannel, null),
+      );
+      final authService = _FakeGoogleDriveAuthService(
+        account: null,
+        signInAccount: const GoogleDriveAccount(email: 'new@example.com'),
+      );
+      final eventRepository = _FakeEventRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            universityDirectoryProvider.overrideWith(
+              (_) async => universityDirectory,
+            ),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(_FakeNotification()),
+            alarmServiceProvider.overrideWithValue(
+              const UnsupportedAlarmService(),
+            ),
+            eventRepositoryProvider.overrideWithValue(eventRepository),
+            googleDriveAuthServiceProvider.overrideWithValue(authService),
+            googleDriveSyncServiceProvider.overrideWithValue(
+              _FakeGoogleDriveSyncService(
+                authService: authService,
+                eventRepository: eventRepository,
+                notificationService: _FakeNotification(),
+                settingsRepository: settingsRepository,
+              ),
+            ),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            appleSignInServiceProvider.overrideWithValue(
+              AppleSignInService(
+                settingsRepository: settingsRepository,
+                targetPlatform: TargetPlatform.iOS,
+                availabilityChecker: () async => true,
+                credentialRequester: ({required scopes}) async =>
+                    const AuthorizationCredentialAppleID(
+                      userIdentifier: 'new-apple-user',
+                      givenName: null,
+                      familyName: null,
+                      authorizationCode: 'code',
+                      email: null,
+                      identityToken: null,
+                      state: null,
+                    ),
+              ),
+            ),
+            lmsControllerProvider.overrideWith(
+              (ref) => LmsController(
+                settings: settingsRepository,
+                repository: eventRepository,
+                commands: ref.watch(eventCommandServiceProvider),
+                credentialsStore: credentials,
+              ),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(settingsRepository.deviceSecretCleanupPending, isTrue);
+      // The failure notice covers the button at the bottom until it goes away.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await _openWelcomeStartPage(tester);
+      expect(settingsRepository.dailyAccount(), isNull);
+
+      credentials.fails = fails;
+      final attempts = credentials.attempts;
+      await tester.ensureVisible(find.text('$provider로 계속'));
+      await tester.tap(find.text('$provider로 계속'));
+      // The cleanup also looks for database copies on the real file system.
+      for (
+        var i = 0;
+        i < 50 && settingsRepository.dailyAccount() == null;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(credentials.attempts, attempts + 1);
+      expect(settingsRepository.dailyAccount(), isNotNull);
+      expect(settingsRepository.deviceSecretCleanupPending, fails);
+      expect(
+        await const FlutterSecureStorage().readAll(),
+        fails ? isNotEmpty : isEmpty,
+      );
+      expect(
+        find.textContaining('다음에 로그아웃할 때 다시 지워요', skipOffstage: false),
+        fails ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final page in ['welcome', 'settings']) {
+    testWidgets('Google cancelled on the $page page while the old secrets are '
+        'being deleted saves no account (#1554)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'deviceSecretCleanupPending.v1': true,
+        if (page == 'settings') 'onboardingCompleted': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+      final credentials = _FlakyLmsCredentials();
+      const privacyChannel = MethodChannel('daily/app_lock_privacy');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(privacyChannel, (_) async => null);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(privacyChannel, null),
+      );
+      final notificationService = _FakeNotification();
+      final eventRepository = _FakeEventRepository();
+      final authService = _FakeGoogleDriveAuthService(
+        account: null,
+        signInAccount: const GoogleDriveAccount(email: 'new@example.com'),
+        canCancelOnResume: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(notificationService),
+            eventRepositoryProvider.overrideWithValue(eventRepository),
+            googleDriveAuthServiceProvider.overrideWithValue(authService),
+            googleDriveSyncServiceProvider.overrideWithValue(
+              _FakeGoogleDriveSyncService(
+                authService: authService,
+                eventRepository: eventRepository,
+                notificationService: notificationService,
+                settingsRepository: settingsRepository,
+              ),
+            ),
+            syncServiceProvider.overrideWithValue(_FakeSync()),
+            lmsControllerProvider.overrideWith(
+              (ref) => LmsController(
+                settings: settingsRepository,
+                repository: eventRepository,
+                commands: ref.watch(eventCommandServiceProvider),
+                credentialsStore: credentials,
+              ),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The failure notice covers the button at the bottom until it goes away.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      if (page == 'welcome') {
+        await _openWelcomeStartPage(tester);
+      } else {
+        await tester.tap(find.byTooltip('설정'));
+        await tester.pumpAndSettle();
+        await _openAccountSettings(tester);
+        await tester.drag(find.byType(ListView), const Offset(0, -2200));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Google로 계속'));
+      await tester.pumpAndSettle();
+
+      final deleting = credentials.gate = Completer<void>();
+      final attempts = credentials.attempts;
+      await tester.tap(find.text('Google로 계속'));
+      for (var i = 0; i < 20 && credentials.attempts == attempts; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(credentials.attempts, attempts + 1);
+      await tester.ensureVisible(find.text('연결 취소'));
+      await tester.tap(find.text('연결 취소'));
+      await tester.pump();
+      deleting.complete();
+      // The cleanup also looks for database copies on the real file system.
+      for (var i = 0; i < 15; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      expect(settingsRepository.dailyAccount(), isNull);
+      expect(find.text('Google로 계속'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('keeping the app after a withdrawal that failed once reminders '
       'were cancelled sets reminders and alarms again (#1514)', (tester) async {
     SharedPreferences.setMockInitialValues({
@@ -10425,6 +10954,55 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     }
 
+    // The narrowest window allows 640; Windows counts its borders in that.
+    for (final (platform, width) in [
+      (TargetPlatform.windows, 624.0),
+      (TargetPlatform.linux, 640.0),
+    ]) {
+      testWidgets('the whole toolbar fits the narrowest $platform (#1519)', (
+        tester,
+      ) async {
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        for (final locale in const [
+          Locale('ko'),
+          Locale('en'),
+          Locale('ja'),
+          Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+        ]) {
+          tester.platformDispatcher.localesTestValue = [locale];
+          await pumpToolbar(
+            tester,
+            connected: false,
+            needsLogin: true,
+            integrationEnabled: true,
+            platform: platform,
+            size: Size(width, 480),
+          );
+          expect(tester.takeException(), isNull, reason: '$locale');
+          final sync = find.byIcon(Icons.sync_rounded);
+          final settings = find.byIcon(Icons.settings_rounded);
+          for (final control in [
+            sync,
+            settings,
+            find.byType(SegmentedButton<CalendarViewMode>),
+          ]) {
+            expect(control.hitTestable(), findsOneWidget, reason: '$locale');
+            expect(tester.getRect(control).right, lessThanOrEqualTo(width));
+          }
+          final month = find.descendant(
+            of: find.byKey(const ValueKey('calendar-period-button')),
+            matching: find.text(
+              DateFormat.yMMMM(locale.toLanguageTag()).format(DateTime.now()),
+              findRichText: true,
+            ),
+          );
+          expect(month, findsOneWidget, reason: '$locale');
+          expect(tester.getRect(month).width, greaterThan(24));
+          await finish(tester);
+        }
+      });
+    }
+
     testWidgets('is hidden when the school is not connected', (tester) async {
       await pumpToolbar(tester, connected: false);
       expect(find.byTooltip('지금 동기화'), findsNothing);
@@ -10543,10 +11121,7 @@ void main() {
       await tester.tap(find.byTooltip('지금 동기화'));
       await tester.pumpAndSettle();
       expect(find.text('동기화 완료'), findsNothing);
-      expect(
-        find.text('학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'),
-        findsOneWidget,
-      );
+      expect(find.text('학교 정보를 동기화했어요. 일부는 확인하지 못했어요.'), findsOneWidget);
       await finish(tester);
     });
 
@@ -10595,7 +11170,8 @@ void main() {
         for (final tooltip in ['오늘', '검색', '검색/필터', '설정']) {
           final action = tester.getRect(
             find.byWidgetPredicate(
-              (widget) => widget is DailyIconAction && widget.tooltip == tooltip,
+              (widget) =>
+                  widget is DailyIconAction && widget.tooltip == tooltip,
             ),
           );
           expect(action.top, greaterThanOrEqualTo(62));
@@ -12633,6 +13209,11 @@ class _GatedSaveSettingsRepository extends SettingsRepository {
   }
 }
 
+class _NoAppFolder extends PathProviderPlatform {
+  @override
+  Future<String?> getApplicationSupportPath() => throw MissingPluginException();
+}
+
 class _ToolbarLms extends LmsController {
   _ToolbarLms({
     required super.settings,
@@ -12739,4 +13320,18 @@ Future<ProviderContainer> _pumpDaySheetSwipeApp(
 class _UndeletableLmsCredentials extends LmsCredentialsStore {
   @override
   Future<void> deleteAll() async => throw StateError('keystore unavailable');
+}
+
+class _FlakyLmsCredentials extends LmsCredentialsStore {
+  var fails = true;
+  var attempts = 0;
+  Completer<void>? gate;
+
+  @override
+  Future<void> deleteAll() async {
+    attempts++;
+    await gate?.future;
+    if (fails) throw StateError('keystore unavailable');
+    await super.deleteAll();
+  }
 }

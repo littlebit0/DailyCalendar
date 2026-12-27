@@ -21,7 +21,7 @@ void main() {
         data.courses.where((c) => c.hasSchedulableMeetings),
         hasLength(1497),
       );
-      expect(data.courses.expand((c) => c.meetings), hasLength(33325));
+      expect(data.courses.expand((c) => c.meetings), hasLength(33400));
       for (final mode in [
         LectureMode.inPerson,
         LectureMode.liveOnline,
@@ -34,7 +34,8 @@ void main() {
             jsonDecode(jsonEncode(saved.toJson())) as Map<String, dynamic>,
           );
           expect(restored.toJson(), saved.toJson());
-          expect(restored.note, contains('공시 수업 계획'));
+          expect(restored.note, c.displayRemarks);
+          expect(restored.note, contains('수강대상'));
           expect(restored.meetings, hasLength(id == 'AMC3080-01' ? 29 : 28));
           final exam = restored.meetings.singleWhere(
             (m) => m.date == (id == 'AIE3051-02' ? '2026-10-20' : '2026-10-22'),

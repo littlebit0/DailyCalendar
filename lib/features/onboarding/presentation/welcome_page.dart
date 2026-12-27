@@ -11,10 +11,12 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/siri/siri_shortcut_installer.dart';
 import '../../../core/support/error_report_service.dart';
+import '../../../core/support/unexpected_failure.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import 'analytics_consent_page.dart';
 import '../feature_announcements.dart';
+import '../../settings/application/account_removal_service.dart';
 import '../../settings/presentation/settings_page.dart';
 
 enum _WelcomeAction { apple, local, googleDrive, permissions, siri }
@@ -43,6 +45,22 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   bool get _busy => _busyAction != null;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showDeletedNotice());
+  }
+
+  void _showDeletedNotice() {
+    if (!mounted) return;
+    final notice = ref.read(accountDeletedNoticeProvider);
+    if (notice == null) return;
+    ref.read(accountDeletedNoticeProvider.notifier).state = null;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.tr(notice))));
+  }
+
   bool get _supportsAppleExperiences {
     return defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS;
@@ -68,6 +86,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   @override
   Widget build(BuildContext context) {
+    // A resumed withdrawal ends while this page is already open (#1427).
+    ref.listen(accountDeletedNoticeProvider, (_, _) => _showDeletedNotice());
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final showAppleSignIn = appleSignInService.isSupportedPlatform;
     final canCancelGoogleConnection =
@@ -111,6 +131,15 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     );
   }
 
+  Widget _content({required double top, required List<Widget> children}) =>
+      Padding(
+        padding: EdgeInsets.only(top: top),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+
   Widget _buildWelcomePage(BuildContext context) {
     return Scaffold(
       body: DailyOnboardingFrame(
@@ -121,8 +150,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         description: context.tr('일정과 할 일을 한곳에서 보고, 필요한 순간에만 알림을 받으세요.'),
         primaryLabel: context.tr('계속'),
         onPrimary: _advance,
-        content: ListView(
-          padding: const EdgeInsets.only(top: 24),
+        content: _content(
+          top: 24,
           children: [
             Center(
               child: Container(
@@ -141,27 +170,18 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
               ),
             ),
             const SizedBox(height: 28),
-            SizedBox(
-              height: 140,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.view_week_outlined,
-                      title: context.tr('한눈에 보는 일정'),
-                      description: context.tr('월간, 주간, 일간 보기'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.check_circle_outline_rounded,
-                      title: context.tr('일정과 할 일'),
-                      description: context.tr('기록부터 완료까지'),
-                      color: DailyUi.success,
-                    ),
-                  ),
-                ],
+            DailyFeatureCardPair(
+              minHeight: 140,
+              first: DailyFeatureCard(
+                icon: Icons.view_week_outlined,
+                title: context.tr('한눈에 보는 일정'),
+                description: context.tr('월간, 주간, 일간 보기'),
+              ),
+              second: DailyFeatureCard(
+                icon: Icons.check_circle_outline_rounded,
+                title: context.tr('일정과 할 일'),
+                description: context.tr('기록부터 완료까지'),
+                color: DailyUi.success,
               ),
             ),
           ],
@@ -212,8 +232,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         secondaryLabel: context.tr('나중에'),
         onSecondary: _busy ? null : _advance,
         busy: _busyAction == _WelcomeAction.siri,
-        content: ListView(
-          padding: const EdgeInsets.only(top: 22),
+        content: _content(
+          top: 22,
           children: [
             Center(
               child: Container(
@@ -240,7 +260,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             if (_message.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                context.tr(_message),
+                context.l10n.notice(_message),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: DailyUi.destructive,
@@ -271,30 +291,21 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         secondaryLabel: context.tr('나중에'),
         onSecondary: _busy ? null : _advance,
         busy: _busyAction == _WelcomeAction.permissions,
-        content: ListView(
-          padding: const EdgeInsets.only(top: 24),
+        content: _content(
+          top: 24,
           children: [
-            SizedBox(
-              height: 150,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.notifications_none_rounded,
-                      title: context.tr('일정 알림'),
-                      description: context.tr('시작 전 알림과 브리핑'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DailyFeatureCard(
-                      icon: Icons.alarm_rounded,
-                      title: context.tr('일정 알람'),
-                      description: context.tr('지원 기기에서 선택 사용'),
-                      color: DailyUi.warning,
-                    ),
-                  ),
-                ],
+            DailyFeatureCardPair(
+              minHeight: 150,
+              first: DailyFeatureCard(
+                icon: Icons.notifications_none_rounded,
+                title: context.tr('일정 알림'),
+                description: context.tr('시작 전 알림과 브리핑'),
+              ),
+              second: DailyFeatureCard(
+                icon: Icons.alarm_rounded,
+                title: context.tr('일정 알람'),
+                description: context.tr('지원 기기에서 선택 사용'),
+                color: DailyUi.warning,
               ),
             ),
             const SizedBox(height: 14),
@@ -305,7 +316,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             if (_message.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                context.tr(_message),
+                context.l10n.notice(_message),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: DailyUi.destructive,
@@ -338,8 +349,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         primaryIcon: Icons.calendar_today_outlined,
         onPrimary: _busy ? null : _startLocal,
         busy: _busyAction == _WelcomeAction.local,
-        content: ListView(
-          padding: const EdgeInsets.only(top: 22),
+        content: _content(
+          top: 22,
           children: [
             if (showAppleSignIn) ...[
               _OnboardingAccountButton(
@@ -377,14 +388,18 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             const SizedBox(height: 16),
             DailyInfoCallout(
               icon: Icons.cloud_outlined,
+              // Google Calendar can be imported on phones only.
               text: context.tr(
-                'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화에만 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.',
+                defaultTargetPlatform == TargetPlatform.iOS ||
+                        defaultTargetPlatform == TargetPlatform.android
+                    ? 'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, Google 캘린더 가져오기, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.'
+                    : 'Google 연결은 앱 전용 Drive 저장 공간의 백업과 동기화, 버그 제보의 연락처, 오류 보고의 계정 확인에 써요. 일반 Drive 파일은 읽거나 바꾸지 않아요.',
               ),
             ),
             if (_message.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                context.tr(_message),
+                context.l10n.notice(_message),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: DailyUi.secondaryText(context),
@@ -423,16 +438,17 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     });
     try {
       await ref.read(notificationServiceProvider).initialize();
-      await ref.read(alarmServiceProvider).requestAuthorization();
+      await ref.read(askForNotificationPermissionProvider)();
+      await ref
+          .read(alarmServiceProvider)
+          .requestAuthorization(openSettings: true);
       if (mounted) _advance();
     } on Object catch (error, stack) {
       _report(error, stack);
       if (mounted) {
         setState(() {
           _busyAction = null;
-          _message = context.tr(
-            '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.',
-          );
+          _message = context.tr('권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.');
         });
       }
     }
@@ -443,8 +459,13 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       _busyAction = _WelcomeAction.apple;
       _message = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final account = await ref.read(appleSignInServiceProvider).signIn();
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      final account = await container.read(appleSignInServiceProvider).signIn();
+      if (account != null && !cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       if (account == null) {
         if (mounted) {
           setState(() => _message = context.tr('Apple 로그인을 취소했어요.'));
@@ -501,6 +522,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   Future<bool> _connectGoogleDriveAndRestore() async {
     final attempt = ++_googleDriveAttempt;
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final authService = ref.read(googleDriveAuthServiceProvider);
       final account = await authService.connectToDrive();
@@ -513,7 +535,12 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         }
         return false;
       }
-      await ref
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      // Cancelled meanwhile, perhaps for another account: save nothing.
+      if (!_isCurrentGoogleDriveAttempt(attempt)) {
+        return false;
+      }
+      await container
           .read(settingsRepositoryProvider)
           .saveGoogleAccount(
             GoogleAccount(
@@ -521,6 +548,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
               displayName: account.displayName,
             ),
           );
+      if (!cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
+      if (!mounted) return false;
 
       final syncService = ref.read(googleDriveSyncServiceProvider);
       await syncService.startListeningOnly(flushPendingChanges: false);
@@ -624,10 +655,14 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   /// Shows a translated notice; the exception text only goes to the report.
   void _showFailure(Object error, StackTrace stack) {
     if (!mounted) return;
-    _report(error, stack);
-    setState(() {
-      _message = context.tr('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    });
+    final message = unexpectedFailureNotice(
+      context,
+      ref,
+      error,
+      stack,
+      feature: 'onboarding',
+    );
+    setState(() => _message = message);
   }
 
   void _report(Object error, StackTrace stack) {

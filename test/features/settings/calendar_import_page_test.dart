@@ -1,12 +1,15 @@
 import 'package:daily/core/calendar_import/calendar_import_models.dart';
 import 'package:daily/core/calendar_import/calendar_import_service.dart';
 import 'package:daily/core/di/app_providers.dart';
+import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/core/theme/daily_ui.dart';
 import 'package:daily/features/settings/presentation/calendar_import_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   for (final (platform, native) in [
@@ -95,10 +98,54 @@ void main() {
       );
     }
   }
+
+  testWidgets('the result names the calendars that could not be read (#1357)', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(settings),
+          calendarImportServiceProvider.overrideWithValue(_FakeImportService()),
+          googleDriveSyncServiceProvider.overrideWithValue(_FakeDriveSync()),
+        ],
+        child: const MaterialApp(home: CalendarImportPage()),
+      ),
+    );
+    await tester.tap(find.text('Google 캘린더 불러오기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work'));
+    await tester.pump();
+    await tester.tap(find.text('1개 캘린더 가져오기'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('읽지 못한 캘린더: Team, Family.', skipOffstage: false),
+      findsOneWidget,
+    );
+  });
+}
+
+class _FakeDriveSync implements GoogleDriveSyncService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
 
 class _FakeImportService implements CalendarImportService {
   final loaded = <String>[];
+
+  @override
+  Future<CalendarImportResult> importCalendars(
+    Iterable<ImportableCalendar> calendars,
+  ) async => const CalendarImportResult(
+    imported: 2,
+    skipped: 0,
+    failed: 0,
+    failedCalendars: ['Team', 'Family'],
+  );
 
   @override
   Future<List<ImportableCalendar>> listNativeCalendars() async {

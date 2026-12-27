@@ -95,7 +95,7 @@ void main() {
             case final String header) {
           expect(c.departments, [header]);
           expect(c.departmentCredits[header], c.credits);
-          expect(c.remarkForDepartment(header), c.sourceRemarks);
+          expect(c.departmentRemarks[header] ?? '', c.sourceRemarks);
         } else {
           expect(c.departments, isEmpty);
         }
@@ -145,7 +145,7 @@ void main() {
           );
           expect(restored.toJson(), imported.toJson());
           expect(restored.defaultMode, mode);
-          expect(restored.note, c.remarks);
+          expect(restored.note, c.displayRemarks);
           if (mode == LectureMode.inPerson) {
             final key = timetableCourseSyncKey(imported);
             values[key] = TimetableSyncValue(

@@ -4,8 +4,8 @@ let dailySQLiteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 let testURL = URL(fileURLWithPath: CommandLine.arguments[1])
 var deviceCalendarID: Calendar.Identifier?
 var deviceCalendar: Calendar { deviceCalendarID.map { Calendar(identifier: $0) } ?? Calendar.current }
-struct DailySiriCategory { let id: String; let colorValue: Int64 }
 enum DailySiriError: Error { case databaseUnavailable, eventNotFound, ambiguousEvent, occurrenceRequired, invalidTime, invalidReminder, lmsOriginalReadOnly, updateRequired }
+struct DailySiriCategory { let id: String; var label = "label"; let colorValue: Int64; var locked = false }
 enum DailySiriUpdateRequirement { static var isActive = false }
 enum DailySiriText {
   static func recurrenceScope(title: String, start: Date, entireSeries: Bool) -> String { "scope" }
@@ -453,6 +453,31 @@ do {
 }
 print("Siri search checks passed")
 
+// #1418: an assignment due at 00:00 starts and ends then. It belongs to its due
+// day only, and an event that ends at 00:00 stays on the day before.
+do {
+  let calendar = Calendar.current
+  let due = calendar.date(from: DateComponents(year: 2031, month: 3, day: 5))!
+  func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: due)! }
+  let category = DailySiriCategory(id: "basic", colorValue: 1)
+  let evening = try DailySiriDatabase.add(title: "evening", startAt: due.addingTimeInterval(-7200), endAt: due,
+    allDay: false, category: category, location: nil, memo: nil)
+  let assignment = try DailySiriDatabase.add(title: "assignment", startAt: due, endAt: due.addingTimeInterval(60),
+    allDay: false, category: category, location: nil, memo: nil)
+  var database: OpaquePointer?
+  assert(sqlite3_open(testURL.path, &database) == SQLITE_OK)
+  assert(sqlite3_exec(database, "UPDATE event_records SET end_at = start_at WHERE id = '\(assignment.id)'", nil, nil, nil) == SQLITE_OK)
+  sqlite3_close(database)
+  func ids(_ offset: Int) throws -> [String] {
+    try DailySiriDatabase.events(from: day(offset), to: day(offset + 1)).map { $0.id }
+      .filter { [evening.id, assignment.id].contains($0) }
+  }
+  verify(try ids(-1) == [evening.id])
+  verify(try ids(0) == [assignment.id])
+  verify(try ids(1).isEmpty)
+}
+print("Siri midnight deadline checks passed")
+
 // #1342: "next" is the first event still to start, not one already running or a holiday.
 do {
   func day(_ day: Int, _ hour: Int = 0) -> Date {
@@ -506,6 +531,37 @@ do {
   assert(saved.title == "renamed" && saved.reminderMinutesBefore == [long])
 }
 print("Siri reminder range checks passed")
+
+// #1534: the category is stored the way the app stores it, so that an imported
+// one keeps its id and name.
+do {
+  func identity(_ id: String) throws -> NSDictionary? {
+    var database: OpaquePointer?
+    assert(sqlite3_open(testURL.path, &database) == SQLITE_OK)
+    defer { sqlite3_close(database) }
+    var statement: OpaquePointer?
+    sqlite3_prepare_v2(database, "SELECT sync_timestamp_details FROM event_records WHERE id = '\(id)'", -1, &statement, nil)
+    defer { sqlite3_finalize(statement) }
+    assert(sqlite3_step(statement) == SQLITE_ROW)
+    guard let text = sqlite3_column_text(statement, 0) else { return nil }
+    let value = try JSONSerialization.jsonObject(with: Data(String(cString: text).utf8)) as! [String: Any]
+    assert(value.count == 1, "a stale fingerprint must not stay")
+    return (value["categoryIdentity"] as! [String: Any]) as NSDictionary
+  }
+  let imported = DailySiriCategory(id: "import_0123456789abcdef", label: "가족 \"캘린더\"", colorValue: 0xff112233)
+  let expected: NSDictionary = ["id": imported.id, "label": imported.label, "colorValue": 0xff112233, "locked": false]
+  let added = try DailySiriDatabase.add(title: "imported", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: imported, location: nil, memo: nil)
+  verify(try identity(added.id) == expected)
+  let moved = try DailySiriDatabase.add(title: "moved", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+  _ = try DailySiriDatabase.update(id: moved.id, newTitle: nil, newStartAt: nil, newEndAt: nil, newCategory: imported)
+  verify(try identity(moved.id) == expected)
+  // Without a new category the column stays as it is.
+  _ = try DailySiriDatabase.update(id: moved.id, newTitle: "renamed", newStartAt: nil, newEndAt: nil)
+  verify(try identity(moved.id) == expected)
+}
+print("Siri category identity checks passed")
 
 // #123: the until day is inclusive and a last occurrence may run past it.
 func localDate(_ day: Int, _ hour: Int) -> Date {
@@ -578,6 +634,58 @@ sqlite3_exec(lockHolder, "ROLLBACK", nil, nil, nil)
 sqlite3_close(lockHolder)
 verify(try DailySiriDatabase.events(withIDs: [probe.id]).count == 1)
 verify(try DailySiriDatabase.events(from: probeFrom, to: probeTo).contains { $0.id == probe.id })
+// #1433: a row received from a device whose clock is ahead must still get a
+// later change time than the one it had.
+do {
+  func changedAt(_ id: String) -> Int64 {
+    var db: OpaquePointer?
+    var statement: OpaquePointer?
+    assert(sqlite3_open(testURL.path, &db) == SQLITE_OK)
+    defer { sqlite3_finalize(statement); sqlite3_close(db) }
+    assert(sqlite3_prepare_v2(db, "SELECT updated_at FROM event_records WHERE id = '\(id)'", -1, &statement, nil) == SQLITE_OK)
+    assert(sqlite3_step(statement) == SQLITE_ROW)
+    return sqlite3_column_int64(statement, 0)
+  }
+  let ahead = Int64(Date().timeIntervalSince1970) + 300
+  let received = try DailySiriDatabase.add(title: "ahead", startAt: start, endAt: start.addingTimeInterval(3600),
+    allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+  for column in ["updated_at", "created_at"] {
+    func receive() throws {
+      try sql("UPDATE event_records SET created_at = 1, updated_at = 1, deleted_at = NULL, recurrence_frequency='daily', recurrence_count=5, recurrence_excluded_dates='[]' WHERE id='\(received.id)'")
+      try sql("UPDATE event_records SET \(column) = \(ahead) WHERE id='\(received.id)'")
+    }
+    try receive()
+    _ = try DailySiriDatabase.update(id: secondIDOf(received.id), newTitle: "ahead edited", newStartAt: nil, newEndAt: nil, entireSeries: true)
+    assert(changedAt(received.id) > ahead)
+    try receive()
+    _ = try DailySiriDatabase.delete(id: secondIDOf(received.id))
+    assert(changedAt(received.id) > ahead)
+    try receive()
+    _ = try DailySiriDatabase.delete(id: secondIDOf(received.id), entireSeries: true)
+    assert(changedAt(received.id) > ahead)
+  }
+}
+func secondIDOf(_ id: String) -> String { DailySiriOccurrenceIdentity.make(sourceID: id, start: second) }
+// #1501: the change that takes the last occurrence away deletes the series.
+do {
+  for detaching in [false, true] {
+    let short = try DailySiriDatabase.add(title: "short \(detaching)", startAt: start, endAt: start.addingTimeInterval(3600),
+      allDay: false, category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='daily', recurrence_until=\(Int64(third.timeIntervalSince1970)) WHERE id='\(short.id)'")
+    for (index, day) in [start, second, third].enumerated() {
+      verify(try DailySiriDatabase.events(withIDs: [short.id]).count == 1)
+      let id = DailySiriOccurrenceIdentity.make(sourceID: short.id, start: day)
+      if detaching && index == 2 {
+        let moved = try DailySiriDatabase.update(id: id, newTitle: "short moved", newStartAt: nil, newEndAt: nil)
+        verify(try DailySiriDatabase.events(withIDs: [moved.id]).count == 1)
+      } else {
+        _ = try DailySiriDatabase.delete(id: id)
+      }
+    }
+    verify(try DailySiriDatabase.events(withIDs: [short.id]).isEmpty)
+    verify(try !DailySiriDatabase.searchEditable("short \(detaching)").contains { $0.id == short.id })
+  }
+}
 // The schema page is intact, so preparing succeeds and only stepping reports the
 // damaged table page: that must be an error, not "no events".
 var rootPage: Int32 = 0

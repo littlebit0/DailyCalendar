@@ -91,7 +91,7 @@ void main() {
           final saved = course.toTimetable(id: course.sourceId, mode: mode);
           final restored = TimetableClass.fromJson(saved.toJson());
           expect(restored.toJson(), saved.toJson());
-          expect(restored.note, course.remarks);
+          expect(restored.note, course.displayRemarks);
           for (final meeting in restored.meetings) {
             expect(restored.modeOn(meeting, meeting.teachingDate!), mode);
             expect(meeting.teachingDate!.weekday, meeting.weekday);

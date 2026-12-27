@@ -347,6 +347,90 @@ void main() {
     semantics.dispose();
   });
 
+  group('event link (#1445)', () {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+
+    /// Taps the link in the detail sheet, or on the card when [onCard] is true,
+    /// and returns the addresses handed to the system.
+    Future<List<String>> open(
+      WidgetTester tester,
+      String url, {
+      Future<Object?> Function()? result,
+      bool onCard = false,
+    }) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final launched = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'launch') {
+          launched.add((call.arguments as Map)['url'] as String);
+          return result == null ? true : await result();
+        }
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pumpPanel(tester, event: _event().copyWith(url: url));
+      if (onCard) {
+        await tester.tap(find.text(url));
+      } else {
+        await tester.tap(find.text('비밀 회의').first);
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('열기'));
+      }
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+      return launched;
+    }
+
+    for (final (url, opened) in [
+      ('mailto:a@example.com', 'mailto:a@example.com'),
+      ('tel:010-1234-5678', 'tel:010-1234-5678'),
+      ('tel:12345', 'tel:12345'),
+      ('zoommtg://zoom.us/join?confno=1', 'zoommtg://zoom.us/join?confno=1'),
+      ('HTTPS://example.com/x', 'https://example.com/x'),
+      ('example.com:8080/x', 'https://example.com:8080/x'),
+      ('example.com/x', 'https://example.com/x'),
+    ]) {
+      testWidgets('opens $url as written', (tester) async {
+        expect(await open(tester, url), [opened]);
+        expect(find.byType(AlertDialog), findsNothing);
+      });
+    }
+
+    for (final (url, onCard) in [
+      ('file:///etc/passwd', false),
+      ('javascript:alert(1)', true),
+    ]) {
+      testWidgets('refuses $url and says why', (tester) async {
+        expect(await open(tester, url, onCard: onCard), isEmpty);
+        expect(
+          find.text('이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.'),
+          findsOneWidget,
+        );
+      });
+    }
+
+    for (final (name, result) in <(String, Future<Object?> Function())>[
+      ('refused', () async => false),
+      ('failed', () async => throw PlatformException(code: 'no handler')),
+    ]) {
+      testWidgets('a $name launch is reported over the detail sheet', (
+        tester,
+      ) async {
+        await open(tester, 'https://example.com', result: result);
+        expect(find.text('링크를 열지 못했어요.').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('확인'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('event-detail-todo-meeting-event')),
+          findsOneWidget,
+        );
+      });
+    }
+  });
+
   // Issue #378: run with TZ=America/New_York to cross real DST days.
   testWidgets('all-day range shows its last day across DST', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1000));
@@ -1342,14 +1426,15 @@ void main() {
     Future<_SingleEventRepository> deleteFuture(
       WidgetTester tester,
       CalendarEvent source,
-      CalendarEvent shown,
-    ) async {
+      CalendarEvent shown, {
+      String scope = '이후 일정',
+    }) async {
       final repository = await _pumpPanel(tester, event: source, shown: shown);
       await tester.tap(find.byKey(ValueKey('event-delete-${source.id}')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('이후 일정'));
+      await tester.tap(find.text(scope));
       await tester.pumpAndSettle();
       return repository;
     }
@@ -1357,7 +1442,7 @@ void main() {
     testWidgets('on the first occurrence deletes the series', (tester) async {
       final repository = await deleteFuture(tester, base, occurrence(base, 17));
       expect(repository.deletes, 1);
-      expect(repository.event, same(base));
+      expect(repository.saved.single.recurrence, same(base.recurrence));
     });
 
     testWidgets('deletes the series when every earlier one was excluded', (
@@ -1374,7 +1459,7 @@ void main() {
         occurrence(source, 19),
       );
       expect(repository.deletes, 1);
-      expect(repository.event, same(source));
+      expect(repository.saved.single.recurrence, same(source.recurrence));
     });
 
     testWidgets('on a later occurrence only ends the series before it', (
@@ -1382,7 +1467,32 @@ void main() {
     ) async {
       final repository = await deleteFuture(tester, base, occurrence(base, 19));
       expect(repository.deletes, 0);
-      expect(repository.event.recurrence.until, DateTime(2026, 7, 18));
+      expect(repository.saved.single.recurrence.until, DateTime(2026, 7, 18));
+    });
+
+    testWidgets('"only this" deletes the series with its last occurrence '
+        '(#1501)', (tester) async {
+      for (final (excluded, deletes) in [(17, 1), (null, 0)]) {
+        final source = base.copyWith(
+          recurrence: base.recurrence.copyWith(
+            count: 2,
+            excludedDates: [if (excluded != null) DateTime(2026, 7, excluded)],
+          ),
+        );
+        final repository = await deleteFuture(
+          tester,
+          source,
+          occurrence(source, 18),
+          scope: '이 일정만',
+        );
+        expect(repository.deletes, deletes);
+        expect(repository.writes, 1);
+        expect(repository.saved.single.recurrence.excludedDates, [
+          if (excluded != null) DateTime(2026, 7, excluded),
+          DateTime(2026, 7, 18),
+        ]);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 
@@ -1804,6 +1914,7 @@ Future<_SingleEventRepository> _pumpPanel(
     settingsRepository: settingsRepository,
     notificationService: _NoopNotificationService(),
     syncService: _NoopSyncService(),
+    blocked: () => requiredUpdate?.value != null,
   );
 
   await tester.pumpWidget(
@@ -1973,6 +2084,7 @@ class _SingleEventRepository implements EventRepository {
       final current = resolve(previous, incoming);
       resolved++;
       saved.add(current);
+      if (current.isDeleted && !(previous?.isDeleted ?? true)) deletes++;
       // A plain editor save now resolves against the stored row.
       if (previous != null &&
           !identical(previous, current) &&

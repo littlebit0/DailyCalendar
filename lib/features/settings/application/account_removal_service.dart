@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 
 import '../../../core/alarms/alarm_service.dart';
 import '../../../core/auth/account_removal.dart';
@@ -14,6 +15,10 @@ import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/sync/google_drive_sync_service.dart';
 import '../../events/domain/event_repository.dart';
 
+/// What the start screen says once after everything was deleted: the screen
+/// that started it is already gone by then (#1427).
+final accountDeletedNoticeProvider = StateProvider<String?>((ref) => null);
+
 final accountRemovalServiceProvider = Provider<AccountRemovalService>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);
   final service = AccountRemovalService(
@@ -24,6 +29,10 @@ final accountRemovalServiceProvider = Provider<AccountRemovalService>((ref) {
     appleSignIn: ref.watch(appleSignInServiceProvider),
     notifications: ref.watch(notificationServiceProvider),
     alarms: ref.watch(alarmServiceProvider),
+    onDeleted: ({required hadAccount}) =>
+        ref.read(accountDeletedNoticeProvider.notifier).state = hadAccount
+        ? 'Daily 계정 탈퇴가 끝났어요.'
+        : '로컬 데이터 초기화가 끝났어요.',
     onChanged: () {
       ref.read(appSettingsProvider.notifier).state = settings.load();
       unawaited(
@@ -48,6 +57,7 @@ class AccountRemovalService {
     required NotificationService notifications,
     required AlarmService alarms,
     required VoidCallback onChanged,
+    void Function({required bool hadAccount})? onDeleted,
   }) : _settings = settings,
        _events = events,
        _sync = sync,
@@ -56,6 +66,7 @@ class AccountRemovalService {
        _notifications = notifications,
        _alarms = alarms,
        _onChanged = onChanged,
+       _onDeleted = onDeleted,
        interrupted = ValueNotifier(_unfinished(settings));
 
   static const _notificationCleanupTimeout = Duration(seconds: 3);
@@ -68,6 +79,7 @@ class AccountRemovalService {
   final NotificationService _notifications;
   final AlarmService _alarms;
   final VoidCallback _onChanged;
+  final void Function({required bool hadAccount})? _onDeleted;
 
   /// A removal that began deleting the Drive backup and is no longer running.
   /// The user must choose between [resume] and [keepUsing].
@@ -91,50 +103,45 @@ class AccountRemovalService {
   /// Deletes the Drive backup, then this device's data and accounts. Without a
   /// linked account it only resets this device. [onNotificationsLeft] is called
   /// when some reminders could not be cancelled yet.
-  Future<void> deleteAccount({VoidCallback? onNotificationsLeft}) =>
-      _run(() async {
-        final previous = _settings.accountRemoval;
-        final resuming = previous?.kind == AccountRemovalKind.delete;
-        final account = _settings.dailyAccount();
-        final hasGoogle = account?.googleAccount != null;
-        const kind = AccountRemovalKind.delete;
-        // The remote step can fail (offline). It runs first so a failure leaves
-        // the kept events with their reminders and alarms.
-        if (hasGoogle && !(resuming && previous!.driveCleared)) {
-          await _sync.deleteCloudBackup(
-            promptIfNecessary: _promptForDrive,
-            beforeDelete: () => _begin(const AccountRemoval(kind)),
-          );
-        }
-        if (resuming || (account?.hasProviders ?? false)) {
-          await _begin(const AccountRemoval(kind, driveCleared: true));
-        } else {
-          await _requestSecretCleanup();
-        }
-        await _cancelReminders(onNotificationsLeft);
-        await _events.clearAll();
-        await _settings.resetAll();
-        if (hasGoogle || resuming) await _googleAuth.signOut();
-        await _appleSignIn.signOut();
-        await _settings.saveAccountRemoval(null);
-        _onChanged();
-      });
+  /// No sync runs until the accounts are gone: it would upload again.
+  Future<void> deleteAccount({VoidCallback? onNotificationsLeft}) => _run(
+    () => _sync.whilePaused(() async {
+      final previous = _settings.accountRemoval;
+      final resuming = previous?.kind == AccountRemovalKind.delete;
+      final account = _settings.dailyAccount();
+      final hasGoogle = account?.googleAccount != null;
+      const kind = AccountRemovalKind.delete;
+      // The remote step can fail (offline). It runs first so a failure leaves
+      // the kept events with their reminders and alarms.
+      if (hasGoogle && !(resuming && previous!.driveCleared)) {
+        await _sync.deleteCloudBackup(
+          promptIfNecessary: _promptForDrive,
+          beforeDelete: () => _begin(const AccountRemoval(kind)),
+        );
+      }
+      if (resuming || (account?.hasProviders ?? false)) {
+        await _begin(const AccountRemoval(kind, driveCleared: true));
+      } else {
+        await _requestSecretCleanup();
+      }
+      await _cancelReminders(onNotificationsLeft);
+      await _events.clearAll();
+      await _settings.resetAll();
+      await _signOutProviders(google: hasGoogle || resuming);
+      await _settings.saveAccountRemoval(null);
+      _onDeleted?.call(
+        hadAccount: resuming || (account?.hasProviders ?? false),
+      );
+      _onChanged();
+    }),
+  );
 
   /// Deletes this device's data and accounts and keeps the Drive backup.
   Future<void> logout({VoidCallback? onNotificationsLeft}) => _run(() async {
     await _begin(const AccountRemoval(AccountRemovalKind.logout));
     await _sync.stop();
     await _cancelReminders(onNotificationsLeft);
-    try {
-      await _googleAuth.signOut();
-    } on Object {
-      // Local logout must still complete if a provider token cannot be cleared.
-    }
-    try {
-      await _appleSignIn.signOut();
-    } on Object {
-      // Apple has no remote logout endpoint; local cleanup continues.
-    }
+    await _signOutProviders(google: true);
     // Without the change cursor the next connection restores everything from
     // Drive, so stopping anywhere below loses nothing. Never do this for a
     // withdrawal: that restore would upload what is left on this device again.
@@ -145,8 +152,31 @@ class AccountRemovalService {
     _onChanged();
   });
 
+  /// A withdrawal or logout must still complete if a provider session cannot
+  /// be cleared.
+  Future<void> _signOutProviders({required bool google}) async {
+    if (google) {
+      try {
+        await _googleAuth.signOut();
+      } on Object {
+        // This device's data and account record are deleted either way.
+      }
+    }
+    try {
+      await _appleSignIn.signOut();
+    } on Object {
+      // Apple has no remote logout endpoint; local cleanup continues.
+    }
+  }
+
   /// Unlinks Google; this device's events and settings stay.
-  Future<void> disconnectGoogle({required bool deleteBackup}) => _run(() async {
+  Future<void> disconnectGoogle({required bool deleteBackup}) => _run(
+    () => deleteBackup
+        ? _sync.whilePaused(() => _unlinkGoogle(deleteBackup: true))
+        : _unlinkGoogle(deleteBackup: false),
+  );
+
+  Future<void> _unlinkGoogle({required bool deleteBackup}) async {
     const kind = AccountRemovalKind.disconnect;
     if (deleteBackup) {
       final previous = _settings.accountRemoval;
@@ -167,7 +197,7 @@ class AccountRemovalService {
     await _settings.deleteGoogleAccount();
     if (deleteBackup) await _settings.saveAccountRemoval(null);
     _onChanged();
-  });
+  }
 
   /// Whether the saved school logins and the Siri log must be deleted now.
   bool get secretCleanupDue => switch (_settings.accountRemoval?.kind) {

@@ -31,16 +31,8 @@ class EventCategory {
 
   static const values = <EventCategory>[basic, holiday];
 
-  // Backward-compatible aliases for old saved data and tests. They are no
-  // longer shown as default categories.
+  // Remove once the open test of #1582 no longer names it.
   static const other = basic;
-  static const health = basic;
-  static const work = basic;
-  static const appointment = basic;
-  static const family = basic;
-  static const personal = basic;
-  static const travel = basic;
-  static const deadline = basic;
 
   EventCategory copyWith({
     String? id,
@@ -122,13 +114,25 @@ class EventCategory {
       return basic;
     }
 
-    final looksLikeGeneratedId = normalized.startsWith('custom_');
+    final looksLikeGeneratedId =
+        normalized.startsWith('custom_') || isImportedId(normalized);
     return EventCategory(
       id: looksLikeGeneratedId ? normalized : _customId(normalized),
       label: looksLikeGeneratedId ? '분류' : normalized,
       colorValue: colorValue ?? basic.colorValue,
     );
   }
+
+  /// Ids of the categories made for an imported calendar (`import_…`) or an
+  /// academic calendar (`academic_…`).
+  static bool isImportedId(String value) => _importedId.hasMatch(value);
+  static final _importedId = RegExp(
+    r'^(?:import_[0-9a-f]{16}|academic_[a-z0-9-]+)$',
+  );
+
+  /// Until #1534 an event Siri put in an imported category was read, and then
+  /// saved, under this id with [importedId] as its name.
+  static String misreadId(String importedId) => _customId(importedId);
 
   static EventCategory classify(String input) {
     final normalized = input.toLowerCase();
@@ -149,11 +153,12 @@ class EventCategory {
   }) {
     final name = label.trim().toLowerCase();
     final baseId = _customId(label);
-    // Reuse a same-name category anywhere in this hash's id chain first, so a
-    // freed lower slot does not split one name across two ids.
+    // Reuse a same-name category first, whatever its id: a freed lower slot
+    // must not split one name across two ids, and a renamed category keeps the
+    // id of its first name (#1516).
     final sameName = existing.where(
       (category) =>
-          (category.id == baseId || category.id.startsWith('${baseId}_')) &&
+          category.id.startsWith('custom_') &&
           category.label.trim().toLowerCase() == name,
     );
     if (sameName.isNotEmpty) {

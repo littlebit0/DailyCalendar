@@ -3051,10 +3051,18 @@ void main() {
         throwsA(isA<GoogleDriveSyncException>()),
       );
       await service.checkForRemoteChangesNow();
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      // The status is saved after the upload, so wait for both. A stalled
+      // machine only makes this take longer; it ends as soon as both are true.
+      Future<String?> status() async =>
+          (await repository.findById(pending.id))?.syncStatus;
+      final waited = Stopwatch()..start();
+      while ((uploadAttempts < 2 || await status() != 'synced') &&
+          waited.elapsed < const Duration(seconds: 2)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
 
       expect(uploadAttempts, 2);
-      expect((await repository.findById(pending.id))?.syncStatus, 'synced');
+      expect(await status(), 'synced');
     },
   );
 
@@ -5380,7 +5388,10 @@ void _latestMergeTests() {
       'settings merge different fields on restore instead of skipping pending data',
       () async {
         await settings.save(
-          settings.load().copyWith(themeMode: AppThemeMode.dark),
+          settings.load().copyWith(
+            themeMode: AppThemeMode.dark,
+            widgetHideTitles: true,
+          ),
         );
         final remoteDoc = const SettingsSyncDocument().recordChanges(
           before: {'weekStartsOnMonday': false},
@@ -5396,6 +5407,12 @@ void _latestMergeTests() {
         expect(settings.load().themeMode, AppThemeMode.dark);
         expect(settings.load().weekStartsOnMonday, isTrue);
         expect(settings.hasPendingSettingsSync, isFalse);
+        // A choice of this device: neither replaced nor uploaded (#1363).
+        expect(settings.load().widgetHideTitles, isTrue);
+        expect(
+          drive.payload('settings')['settings'] as Map,
+          isNot(contains('widgetHideTitles')),
+        );
         expect(
           (drive.payload('settings')['settings'] as Map)['themeMode'],
           'dark',
