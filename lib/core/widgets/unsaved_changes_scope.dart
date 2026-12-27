@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../localization/app_localizations.dart';
 import 'close_own_route.dart';
+import 'dialog_actions.dart';
 
 /// Asks before the back button, Esc or an outside tap closes an editor whose
 /// input would be lost, and keeps it open while it saves.
@@ -42,7 +43,7 @@ Future<void> closeEditor(
       builder: (context) => AlertDialog(
         title: Text(context.tr('입력한 내용을 버릴까요?')),
         content: Text(context.tr('저장하지 않고 닫으면 입력한 내용이 사라져요.')),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(context.tr('계속 편집')),
@@ -51,7 +52,7 @@ Future<void> closeEditor(
             onPressed: () => Navigator.pop(context, true),
             child: Text(context.tr('버리기')),
           ),
-        ],
+        ]),
       ),
     );
     if (discard != true) return;

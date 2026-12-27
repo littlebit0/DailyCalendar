@@ -41,6 +41,7 @@ internal object DailyWidgetCalendarRenderer {
     fun render(
         context: Context, days: List<JSONObject>, width: Int, height: Int,
         primary: Int, muted: Int, accent: Int, sunday: Int, saturday: Int, surface: Int, completionStrike: Int,
+        onAccent: Int = Color.WHITE, dots: Boolean = false,
     ): Bitmap {
         val scale = context.resources.displayMetrics.density.coerceAtMost(2f)
         val bitmap = Bitmap.createBitmap((width * scale).toInt(), (height * scale).toInt(), Bitmap.Config.ARGB_8888)
@@ -56,7 +57,7 @@ internal object DailyWidgetCalendarRenderer {
             }
             val weekday = runCatching { LocalDate.parse(day.optString("date")).dayOfWeek.value }.getOrNull()
             paint.color = when {
-                day.optBoolean("isToday") -> Color.WHITE
+                day.optBoolean("isToday") -> onAccent
                 !day.optBoolean("inMonth", true) -> muted
                 weekday == 7 -> sunday
                 weekday == 6 -> saturday
@@ -65,6 +66,17 @@ internal object DailyWidgetCalendarRenderer {
             paint.textSize = 11f
             paint.textAlign = Paint.Align.CENTER
             canvas.drawText(day.optInt("day").toString(), center, 16f, paint)
+        }
+        if (dots) {
+            days.forEachIndexed { index, day ->
+                val events = day.optJSONArray("events") ?: return@forEachIndexed
+                val count = events.length().coerceAtMost(3)
+                for (dot in 0 until count) {
+                    paint.color = events.getJSONObject(dot).optLong("color", accent.toLong()).toInt() or -0x1000000
+                    canvas.drawCircle(cell * (index + 0.5f) + (dot - (count - 1) / 2f) * 7, 28f, 2.5f, paint)
+                }
+            }
+            return bitmap
         }
         paint.textAlign = Paint.Align.LEFT
         val lanes = ((height - 25) / 16).coerceAtLeast(0)

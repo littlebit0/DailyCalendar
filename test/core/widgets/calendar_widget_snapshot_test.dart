@@ -40,6 +40,15 @@ void main() {
 
     expect(snapshot['localeTag'], 'ko');
     expect(snapshot['themeMode'], AppThemeMode.system.name);
+    expect(snapshot, isNot(contains('design')));
+    final designed = CalendarWidgetSnapshotBuilder.build(
+      now: now,
+      settings: AppSettings(design: DailyDesign.rail),
+      gridStart: DateTime(2026, 6, 28),
+      monthEvents: events,
+      allEvents: events,
+    );
+    expect(designed['design'], containsPair('markLight', 0xff0b6558));
     expect(snapshot['weekTitle'], '7월 26일 - 8월 1일');
 
     final todayEvents = (snapshot['todayEvents']! as List)

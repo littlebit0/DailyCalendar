@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../di/app_providers.dart';
 import '../localization/app_localizations.dart';
 import '../theme/daily_ui.dart';
+import '../widgets/dialog_actions.dart';
 import 'app_update_service.dart';
 
 final _releasePage = Uri.parse(
@@ -59,7 +60,7 @@ Future<void> _exitAndUpdate(BuildContext context) async {
       content: Text(
         dialogContext.tr('저장하지 않은 내용은 사라져요. 설치가 끝나면 앱을 다시 열어 주세요.'),
       ),
-      actions: [
+      actions: dialogActions(dialogContext, [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: Text(dialogContext.tr('취소')),
@@ -69,7 +70,7 @@ Future<void> _exitAndUpdate(BuildContext context) async {
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: Text(dialogContext.tr('종료하고 업데이트')),
         ),
-      ],
+      ]),
     ),
   );
   if (confirmed != true) return;

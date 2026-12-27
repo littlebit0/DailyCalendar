@@ -14,6 +14,7 @@ import '../../features/events/domain/event_category.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../notifications/notification_service.dart';
 import '../settings/app_settings.dart';
+import '../theme/daily_design.dart';
 import '../settings/settings_repository.dart';
 import '../localization/app_localizations.dart';
 
@@ -474,6 +475,8 @@ class CalendarWidgetSnapshotBuilder {
       'utcOffsetAtMs': now.millisecondsSinceEpoch,
       'localeTag': localeName,
       'themeMode': settings.themeMode.name,
+      // Colors of the chosen design; absent for the default one.
+      'design': ?_designJson(settings.design),
       'monthTitle': DateFormat.yMMMM(localeName).format(now),
       'weekTitle': weekTitleFor(today),
       // The day the derived "today" values were computed for. Native widgets
@@ -752,4 +755,16 @@ Future<void> restoreRemindersAfterWidgetCompletions({
       // The next full reconciliation schedules it again.
     }
   }
+}
+
+Map<String, Object?>? _designJson(DailyDesign design) {
+  final light = DailyDesignTokens.forDesign(design, Brightness.light);
+  final dark = DailyDesignTokens.forDesign(design, Brightness.dark);
+  if (light == null || dark == null) return null;
+  return {
+    'markLight': light.mark.toARGB32(),
+    'onMarkLight': light.onMark.toARGB32(),
+    'markDark': dark.mark.toARGB32(),
+    'onMarkDark': dark.onMark.toARGB32(),
+  };
 }

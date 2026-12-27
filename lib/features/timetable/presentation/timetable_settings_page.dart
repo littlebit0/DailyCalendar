@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../../core/widgets/dialog_actions.dart';
 import '../../settings/presentation/academic_profile_page.dart';
 import '../data/timetable_store.dart';
 import '../domain/timetable_term.dart';
@@ -199,7 +200,7 @@ class TimetableSettingsPage extends ConsumerWidget {
             args: {'term': timetableTermLabel(context, year, semester)},
           ),
         ),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(context.tr('취소')),
@@ -208,7 +209,7 @@ class TimetableSettingsPage extends ConsumerWidget {
             onPressed: () => Navigator.pop(context, true),
             child: Text(context.tr('삭제')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed == true && context.mounted) {

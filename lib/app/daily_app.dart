@@ -1632,7 +1632,8 @@ class _AppHomeState extends ConsumerState<_AppHome>
             ),
           );
         }
-        if (previous?.themeMode != next.themeMode) {
+        if (previous?.themeMode != next.themeMode ||
+            previous?.design != next.design) {
           _refreshCalendarWidgetTheme();
         } else {
           _refreshCalendarWidgets();

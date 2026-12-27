@@ -28,6 +28,7 @@ import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/time/calendar_clock.dart';
+import '../../../core/widgets/dialog_actions.dart';
 import '../../../core/widgets/reorder_slide.dart';
 import '../../calendar/widgets/calendar_event_drag_layer.dart';
 import '../application/event_command_service.dart';
@@ -1187,7 +1188,7 @@ class EventDetailsPanel extends ConsumerWidget {
         content: Text(
           context.tr('"{title}" 일정을 삭제할까요?', args: {'title': event.title}),
         ),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.tr('취소')),
@@ -1197,7 +1198,7 @@ class EventDetailsPanel extends ConsumerWidget {
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             child: Text(context.tr('삭제')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true) {
@@ -1270,7 +1271,7 @@ class EventDetailsPanel extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: Text(title),
         content: Text(message),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(context.tr('취소')),
@@ -1290,7 +1291,7 @@ class EventDetailsPanel extends ConsumerWidget {
                 Navigator.of(context).pop(_RecurringChangeScope.all),
             child: Text(allScopeLabel ?? context.tr('전체 반복')),
           ),
-        ],
+        ]),
       ),
     );
   }
@@ -2702,12 +2703,12 @@ Future<void> _showOpenFailure(BuildContext context, String message) =>
       context: context,
       builder: (context) => AlertDialog(
         content: Text(context.tr(message)),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(context.tr('확인')),
           ),
-        ],
+        ]),
       ),
     );
 

@@ -11,6 +11,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../../core/widgets/dialog_actions.dart';
 import '../../calendar/widgets/calendar_side_bar.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/widgets/close_own_route.dart';
@@ -1938,7 +1939,7 @@ class _ClassEditorState extends State<_ClassEditor> {
               args: {'count': '${lost.length}'},
             ),
           ),
-          actions: [
+          actions: dialogActions(context, [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
               child: Text(context.tr('취소')),
@@ -1947,7 +1948,7 @@ class _ClassEditorState extends State<_ClassEditor> {
               onPressed: () => Navigator.pop(context, true),
               child: Text(context.tr('삭제하고 저장')),
             ),
-          ],
+          ]),
         ),
       );
       if (proceed != true || !mounted) {
@@ -2003,7 +2004,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       builder: (context) => AlertDialog(
         title: Text(context.tr('수업 삭제')),
         content: Text(context.tr('이 수업과 회차별 변경을 삭제할까요?')),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(context.tr('취소')),
@@ -2012,7 +2013,7 @@ class _ClassEditorState extends State<_ClassEditor> {
             onPressed: () => Navigator.pop(context, true),
             child: Text(context.tr('삭제')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true || !mounted) return;
