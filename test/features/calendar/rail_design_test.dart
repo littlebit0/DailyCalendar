@@ -142,28 +142,30 @@ void main() {
     expect(bands.map((band) => band.lane), [0, 1]);
   });
 
-  testWidgets('a week over two months lists the periods of both', (
-    tester,
-  ) async {
-    await pump(
+  for (final view in [CalendarViewMode.week, CalendarViewMode.month]) {
+    testWidgets('the ${view.name} view lists the shown periods of two months', (
       tester,
-      view: CalendarViewMode.week,
-      date: DateTime(2026, 6, 30),
-      stored: [_academic('성적 정정', DateTime(2026, 7), 4)],
-    );
-    await tester.tap(rail());
-    await tester.pumpAndSettle();
-    expect(find.text('6월 – 7월 학사 기간'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.text('성적 정정'),
-      ),
-      // What comes next, and its own row.
-      findsNWidgets(2),
-    );
-    await CalendarPageHarness.dispose(tester);
-  });
+    ) async {
+      await pump(
+        tester,
+        view: view,
+        date: DateTime(2026, 6, 30),
+        stored: [_academic('성적 정정', DateTime(2026, 7), 4)],
+      );
+      await tester.tap(rail());
+      await tester.pumpAndSettle();
+      expect(find.text('6월 – 7월 학사 기간'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('성적 정정'),
+        ),
+        // What comes next, and its own row.
+        findsNWidgets(2),
+      );
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
 
   testWidgets('the quick view keeps the rail of a month without other events', (
     tester,

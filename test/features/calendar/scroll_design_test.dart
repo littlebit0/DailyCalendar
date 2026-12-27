@@ -298,6 +298,27 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('the quick view tells when an overnight event started', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      stored: [
+        pageEvent(
+          '야간 근무',
+          DateTime(2026, 6, 16, 23),
+          length: const Duration(hours: 10),
+        ),
+      ],
+    );
+    await tester.tap(find.bySemanticsLabel('빠른 보기'));
+    await tester.pumpAndSettle();
+    expect(find.text('종일'), findsNothing);
+    expect(find.textContaining('6. 16.'), findsOneWidget);
+    expect(find.textContaining(RegExp('11:00|23:00')), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('wide windows have the calendar beside the list', (tester) async {
     for (final (size, platform) in [
       (const Size(1032, 1376), TargetPlatform.iOS),
