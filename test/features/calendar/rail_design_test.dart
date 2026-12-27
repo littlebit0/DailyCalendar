@@ -53,6 +53,7 @@ void main() {
     double textScale = 1,
     bool dark = false,
     DailyDesign design = DailyDesign.rail,
+    DateTime? date,
   }) => CalendarPageHarness.pump(
     tester,
     events: stored ?? events,
@@ -61,7 +62,7 @@ void main() {
     platform: platform,
     textScale: textScale,
     dark: dark,
-    date: DateTime(2026, 6, 17),
+    date: date ?? DateTime(2026, 6, 17),
     now: () => now,
     safeArea: platform == TargetPlatform.iOS
         ? const EdgeInsets.only(top: 59, bottom: 34)
@@ -124,6 +125,53 @@ void main() {
       tester.getTopRight(band('기말고사')).dx,
       lessThanOrEqualTo(tester.getTopLeft(cell(14)).dx),
     );
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  test('full-height bands never cover each other', () {
+    final bands = semesterBands(
+      [
+        _academic('기말고사', DateTime(2026, 6, 1), 4),
+        _academic('성적 확인', DateTime(2026, 6, 8), 4),
+        _academic('계절학기', DateTime(2026, 6, 15), 4),
+      ],
+      DateTime(2026, 6),
+      30,
+      fullHeight: true,
+    );
+    expect(bands.map((band) => band.lane), [0, 1]);
+  });
+
+  testWidgets('a week over two months lists the periods of both', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      view: CalendarViewMode.week,
+      date: DateTime(2026, 6, 30),
+      stored: [_academic('성적 정정', DateTime(2026, 7), 4)],
+    );
+    await tester.tap(rail());
+    await tester.pumpAndSettle();
+    expect(find.text('6월 – 7월 학사 기간'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('성적 정정'),
+      ),
+      findsOneWidget,
+    );
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the quick view keeps the rail of a month without other events', (
+    tester,
+  ) async {
+    await pump(tester, stored: [_academic('계절학기', DateTime(2026, 6, 15), 14)]);
+    await tester.tap(find.bySemanticsLabel('빠른 보기'));
+    await tester.pumpAndSettle();
+    expect(rail(), findsOneWidget);
+    expect(find.text('일정이 없어요.'), findsOneWidget);
     await CalendarPageHarness.dispose(tester);
   });
 

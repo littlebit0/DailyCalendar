@@ -101,6 +101,40 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('the first day again takes a scrolled list back', (tester) async {
+    await pump(tester);
+    await tester.drag(list(), const Offset(0, -700));
+    await tester.pumpAndSettle();
+    expect(listed(6, 17), findsNothing);
+    await tester.tap(find.byKey(_handle));
+    await tester.pumpAndSettle();
+    await tester.tap(dot(6, 17));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(listed(6, 17)).dy, listTop(tester));
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('months that cannot be read offer a retry above the list', (
+    tester,
+  ) async {
+    final harness = await pump(tester);
+    harness.events.failsAfter = DateTime(2026, 10);
+    for (var i = 0; i < 6; i++) {
+      await tester.drag(list(), const Offset(0, -500));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('다시 시도'), findsOneWidget);
+    expect(listed(7, 6), findsOneWidget);
+    expect(listed(10, 1), findsNothing);
+
+    harness.events.failsAfter = null;
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(find.text('다시 시도'), findsNothing);
+    expect(listed(10, 1), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('pulling the list up folds the month, then scrolls', (
     tester,
   ) async {
@@ -255,6 +289,11 @@ void main() {
       find.text('이후 일정'),
       find.byType(CustomScrollView).last,
       const Offset(0, -200),
+    );
+    // A date before the title leaves the time below it.
+    expect(
+      find.textContaining(RegExp('09:00 – 10:00|9:00.* – .*10:00')),
+      findsWidgets,
     );
     await CalendarPageHarness.dispose(tester);
   });

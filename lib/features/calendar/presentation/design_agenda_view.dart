@@ -112,6 +112,13 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
   /// First and last month read.
   late DateTime _first;
   late DateTime _last;
+
+  /// First and last month whose events are there. The list ends with them.
+  late DateTime _listFirst;
+  late DateTime _listLast;
+
+  /// Counts the starts, so that each one is a list at its first day again.
+  var _start = 0;
   List<CalendarEvent>? _events;
   DateTime? _reported;
   var _todayOpen = false;
@@ -151,6 +158,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
 
   void _startAt(DateTime date) {
     _anchor = calendarDateOnly(date);
+    _start++;
     _shown.value = _anchor;
     if (_anchor.isBefore(_first) ||
         !_anchor.isBefore(DateTime(_last.year, _last.month + 1))) {
@@ -300,7 +308,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
 
   /// The days to list. A month without any is one line.
   List<_Entry> _entries(List<CalendarEvent> events, DateTime today) {
-    final end = DateTime(_last.year, _last.month + 1);
+    final end = DateTime(_listLast.year, _listLast.month + 1);
     final days = <DateTime>{_anchor, if (_inWindow(today, end)) today};
     for (final event in events) {
       final start = calendarDateOnly(event.startAt);
@@ -317,7 +325,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
     final entries = [
       for (final day in days) (day: day, emptyMonth: false, startsMonth: false),
       for (
-        var month = _first;
+        var month = _listFirst;
         month.isBefore(end);
         month = DateTime(month.year, month.month + 1)
       )
@@ -340,7 +348,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
   }
 
   bool _inWindow(DateTime day, DateTime end) =>
-      !day.isBefore(_first) && day.isBefore(end);
+      !day.isBefore(_listFirst) && day.isBefore(end);
 
   Widget _entry(
     _Entry entry,
@@ -425,7 +433,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
       onNotification: _onScroll,
       child: CustomScrollView(
         // Another start is another list; its place is the top of that day.
-        key: ValueKey('agenda-list-$_anchor'),
+        key: ValueKey('agenda-list-$_start'),
         controller: _scroll,
         center: _centerKey,
         physics: _FoldFirstPhysics(
@@ -633,6 +641,8 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
     }
     _events = stored;
     if (!_loading) {
+      _listFirst = _first;
+      _listLast = _last;
       // A list with few events may already show its end.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _scroll.hasClients) _extendWindow(_scroll.position);
@@ -642,7 +652,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
       widget.selectedDate,
       settings.weekStartsOnMonday,
     );
-    return LectureModeChanges(
+    final list = LectureModeChanges(
       days: lectureModeChangesShown(settings, widget.searchQuery)
           ? calendarDaysIn(range)
           : const [],
@@ -694,6 +704,13 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
           );
         },
       ),
+    );
+    // The days read before stay usable below the retry.
+    return Column(
+      children: [
+        if (_loading && read.hasError) CalendarLoadError(range: range),
+        Expanded(child: list),
+      ],
     );
   }
 }

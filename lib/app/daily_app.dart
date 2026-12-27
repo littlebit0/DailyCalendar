@@ -1122,12 +1122,18 @@ class _PinKeypad extends StatelessWidget {
   Widget build(BuildContext context) {
     const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
     final tokens = DailyDesignTokens.of(context);
+    // The larger keys of the redesign need a window tall enough for them.
+    final roomy =
+        tokens != null &&
+        MediaQuery.sizeOf(context).height -
+                MediaQuery.paddingOf(context).vertical >=
+            740;
     return GridView.count(
       crossAxisCount: 3,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: tokens == null ? 1.55 : 1.25,
-      mainAxisSpacing: tokens == null ? 0 : 10,
+      childAspectRatio: roomy ? 1.25 : 1.55,
+      mainAxisSpacing: roomy ? 10 : 0,
       children: [
         for (final digit in digits)
           digit.isEmpty

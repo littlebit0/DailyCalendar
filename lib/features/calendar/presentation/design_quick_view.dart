@@ -125,7 +125,12 @@ class DesignQuickView extends ConsumerWidget {
               final railStart = DateTime(month.year, month.month, first);
               final railDays = monthDays - first + 1;
               final bands = tokens.design == DailyDesign.rail
-                  ? semesterBands(visible, railStart, railDays)
+                  ? semesterBands(
+                      visible,
+                      railStart,
+                      railDays,
+                      fullHeight: true,
+                    )
                   : const <CalendarEventSpan>[];
               final days = quickViewDays(
                 withoutBands(visible, bands),
@@ -157,20 +162,22 @@ class DesignQuickView extends ConsumerWidget {
                         ),
                       ),
                       Expanded(
-                        child: days.isEmpty
+                        child: days.isEmpty && bands.isEmpty
                             ? _empty(context)
                             : BesideSemesterRail(
                                 firstDay: railStart,
                                 dayCount: railDays,
                                 events: [for (final band in bands) band.event],
-                                builder: (context, _) => LayoutBuilder(
-                                  builder: (context, box) => _list(
-                                    context,
-                                    days,
-                                    today,
-                                    box.maxHeight,
-                                  ),
-                                ),
+                                builder: (context, _) => days.isEmpty
+                                    ? _empty(context)
+                                    : LayoutBuilder(
+                                        builder: (context, box) => _list(
+                                          context,
+                                          days,
+                                          today,
+                                          box.maxHeight,
+                                        ),
+                                      ),
                               ),
                       ),
                     ],
@@ -249,6 +256,7 @@ class DesignQuickView extends ConsumerWidget {
             ),
             event: event,
             minHeight: 54,
+            leadingIsDate: dated,
             leading: dated
                 ? DateFormat.MEd(locale).format(day)
                 : event.allDay || event.startAt.isBefore(day)

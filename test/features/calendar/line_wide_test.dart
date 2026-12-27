@@ -158,6 +158,39 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('a settings page stays when the window gets narrow', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await pump(tester);
+    await tester.tap(find.text('설정'));
+    await tester.pumpAndSettle();
+    final opened = tester.element(find.byType(DesignSettingsPage));
+
+    tester.view.physicalSize = const Size(600, 800);
+    await tester.pumpAndSettle();
+    expect(opened.mounted, isTrue);
+    expect(find.byType(DesignSettingsPage), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('design-settings-navigation')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DesignSettingsPage), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = desktop;
+    await tester.pumpAndSettle();
+    expect(find.byType(DesignSettingsPage), findsOneWidget);
+    expect(opened.mounted, isTrue);
+
+    tester.view.physicalSize = const Size(600, 800);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsNothing);
+    await CalendarPageHarness.dispose(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   for (final size in const [
     desktop,
     Size(900, 600),
