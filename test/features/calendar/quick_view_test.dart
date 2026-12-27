@@ -638,16 +638,93 @@ void main() {
       final semantics = find.ancestor(
         of: card(id),
         matching: find.byWidgetPredicate(
-          (widget) => widget is Semantics && widget.properties.sortKey != null,
+          (widget) =>
+              widget is SliverSemantics && widget.properties.sortKey != null,
         ),
       );
-      final key = tester.widget<Semantics>(semantics.first).properties.sortKey;
+      final key = tester
+          .widget<SliverSemantics>(semantics.first)
+          .properties
+          .sortKey;
       return (key! as OrdinalSortKey).order;
     }
 
     expect(sortKeyOf('basic'), lessThan(sortKeyOf('work')));
     expect(sortKeyOf('work'), lessThan(sortKeyOf('study')));
     handle.dispose();
+    debugDefaultTargetPlatformOverride = null;
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('switching to the quick view lays each page out once (#1867)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
+    final settingsRepository = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    final now = DateTime.now();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          universityRegionsFromAsset(),
+          settingsRepositoryProvider.overrideWithValue(settingsRepository),
+          notificationServiceProvider.overrideWithValue(FakeNotification()),
+          syncServiceProvider.overrideWithValue(FakeSync()),
+          eventRepositoryProvider.overrideWithValue(
+            StreamingEventRepository([
+              for (var i = 0; i < 200; i++)
+                searchableEvent(
+                  'e$i',
+                  '일정 $i',
+                  DateTime(now.year, now.month, 1 + i % 28, 9),
+                ),
+            ]),
+          ),
+          googleDriveAuthServiceProvider.overrideWithValue(
+            FakeGoogleDriveAuthService(),
+          ),
+        ],
+        child: const DailyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final month = find.byKey(
+      const ValueKey('calendar-content-repaint-boundary'),
+    );
+    final quick = find.byKey(const ValueKey('quick-view-month-pages'));
+    final monthSize = tester.getSize(month);
+
+    await tester.tap(find.byTooltip('빠른 보기'));
+    await tester.pump();
+    final quickSize = tester.getSize(quick);
+    expect(quickSize.width, monthSize.width + 360);
+    for (var tick = 0; tick < 4; tick++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.getSize(quick), quickSize);
+      expect(tester.getSize(month), monthSize);
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getSize(quick), quickSize);
+    // Only the rows near the screen are built.
+    expect(tester.widgetList(find.byType(Checkbox)).length, lessThan(50));
+
+    await tester.tap(find.text('월'));
+    await tester.pump();
+    for (var tick = 0; tick < 4; tick++) {
+      expect(tester.getSize(quick), quickSize);
+      expect(tester.getSize(month), monthSize);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getSize(month), monthSize);
+    expect(quick, findsNothing);
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox.shrink());
   });

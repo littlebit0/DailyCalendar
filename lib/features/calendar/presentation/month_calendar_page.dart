@@ -1725,12 +1725,55 @@ class _OrderedCalendarSwitcherState extends State<_OrderedCalendarSwitcher> {
             position: animation.drive(Tween(begin: offset, end: Offset.zero)),
             // Moving the layer must not repaint the complete quick-view or
             // timetable surface at every display tick (120/144 Hz on desktop).
-            child: RepaintBoundary(key: child.key, child: child),
+            child: RepaintBoundary(
+              key: child.key,
+              // Showing or hiding the day sidebar changes the width: only the
+              // arriving page takes the new one.
+              child: _KeepSizeWhileLeaving(leaving: !entering, child: child),
+            ),
           );
         },
         child: widget.child,
       ),
     );
+  }
+}
+
+/// Lays [child] out once more only when it stays: a page sliding away keeps
+/// the size it had.
+class _KeepSizeWhileLeaving extends SingleChildRenderObjectWidget {
+  const _KeepSizeWhileLeaving({required this.leaving, super.child});
+
+  final bool leaving;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderKeepSizeWhileLeaving(leaving);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderKeepSizeWhileLeaving renderObject,
+  ) => renderObject.leaving = leaving;
+}
+
+class _RenderKeepSizeWhileLeaving extends RenderProxyBox {
+  _RenderKeepSizeWhileLeaving(this._leaving);
+
+  BoxConstraints? _kept;
+
+  bool _leaving;
+  set leaving(bool value) {
+    if (value == _leaving) return;
+    _leaving = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    if (!_leaving || _kept == null) _kept = constraints;
+    child!.layout(_kept!);
+    size = constraints.biggest;
   }
 }
 
@@ -1860,40 +1903,52 @@ class _AnimatedCalendarSidebarState extends State<_AnimatedCalendarSidebar>
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, constraints) => AnimatedBuilder(
-        animation: _animation,
-        child: widget.child,
-        builder: (context, child) {
-          // A resize can remove space faster than the exit animation. Keep
-          // at least 400 logical pixels for the calendar during that transition.
-          final factor = widget.visible
-              ? _animation.value
-              : math.min(
-                  _animation.value,
-                  ((widget.availableWidth - 400) / _width).clamp(0.0, 1.0),
-                );
-          return SizedBox(
-            key: widget.surfaceKey,
-            width: _width * factor,
-            height: constraints.maxHeight,
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: AlignmentDirectional.centerEnd,
-                minWidth: _width,
-                maxWidth: _width,
-                minHeight: constraints.maxHeight,
-                maxHeight: constraints.maxHeight,
-                child: Offstage(
-                  offstage: !widget.visible && _controller.isDismissed,
-                  child: IgnorePointer(
-                    ignoring: !widget.visible,
-                    child: Opacity(opacity: factor, child: child),
+      // The calendar gets its final width at once and the sidebar slides over
+      // it: a width that changes at every tick lays out the whole month and
+      // every quick view card again each time (#1867).
+      builder: (context, constraints) => SizedBox(
+        width: widget.visible ? _width : 0,
+        height: constraints.maxHeight,
+        child: OverflowBox(
+          alignment: AlignmentDirectional.centerEnd,
+          minWidth: 0,
+          maxWidth: _width,
+          child: AnimatedBuilder(
+            animation: _animation,
+            child: widget.child,
+            builder: (context, child) {
+              // A resize can remove space faster than the exit animation. Keep
+              // at least 400 logical pixels for the calendar during that transition.
+              final factor = widget.visible
+                  ? _animation.value
+                  : math.min(
+                      _animation.value,
+                      ((widget.availableWidth - 400) / _width).clamp(0.0, 1.0),
+                    );
+              return SizedBox(
+                key: widget.surfaceKey,
+                width: _width * factor,
+                height: constraints.maxHeight,
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: AlignmentDirectional.centerEnd,
+                    minWidth: _width,
+                    maxWidth: _width,
+                    minHeight: constraints.maxHeight,
+                    maxHeight: constraints.maxHeight,
+                    child: Offstage(
+                      offstage: !widget.visible && _controller.isDismissed,
+                      child: IgnorePointer(
+                        ignoring: !widget.visible,
+                        child: Opacity(opacity: factor, child: child),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
   }

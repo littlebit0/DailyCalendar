@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
@@ -87,5 +89,43 @@ void main() {
     notifier.state = notifier.state.copyWith(hiddenCategoryIds: ['other']);
     await tester.pumpAndSettle();
     expectListed(['이어지는 여행', '종강']);
+  });
+
+  testWidgets('a completed row slides to the end of its card', (tester) async {
+    List<CalendarEvent> events({required bool done}) => [
+      for (var hour = 9; hour < 12; hour++)
+        _event(
+          '일정 $hour',
+          DateTime(2026, 12, 10, hour),
+          DateTime(2026, 12, 10, hour + 1),
+        ).copyWith(completed: done && hour == 9),
+    ];
+    final stream = StreamController<List<CalendarEvent>>.broadcast();
+    addTearDown(stream.close);
+    await pumpCalendarPage(
+      tester,
+      change: (settings) =>
+          settings.copyWith(appStartView: AppStartView.quickView),
+      overrides: [
+        visibleMonthProvider.overrideWith((_) => DateTime(2026, 12)),
+        selectedDateProvider.overrideWith((_) => DateTime(2026, 12, 10)),
+      ],
+      events: (_) async* {
+        yield events(done: false);
+        yield* stream.stream;
+      },
+    );
+    double top(int hour) => tester.getTopLeft(find.text('일정 $hour')).dy;
+    final slots = [top(9), top(10), top(11)];
+
+    stream.add(events(done: true));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(top(9), inExclusiveRange(slots[0], slots[2]));
+    expect(top(10), inExclusiveRange(slots[0], slots[1]));
+    await tester.pumpAndSettle();
+    expect([top(10), top(11), top(9)], slots);
   });
 }
