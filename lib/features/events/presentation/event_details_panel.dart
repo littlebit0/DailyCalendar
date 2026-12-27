@@ -1143,13 +1143,17 @@ class _ReorderSheetState extends State<_ReorderSheet> {
   late final _all = [...widget.all];
   late final _events = [...widget.events];
   bool _saving = false;
+  bool _failed = false;
 
   Future<void> _move(int from, int to) async {
     if (_saving || from == to) return;
+    final all = [..._all];
+    final events = [..._events];
     final event = _events[from];
     final index = dropIndexAmongAll(_all, _events, event, to);
     setState(() {
       _saving = true;
+      _failed = false;
       _events.insert(to, _events.removeAt(from));
       _all
         ..remove(event)
@@ -1164,6 +1168,16 @@ class _ReorderSheetState extends State<_ReorderSheet> {
           index,
         ),
       );
+    } catch (error, stack) {
+      debugPrint('Reordering the day failed: $error\n$stack');
+      // The calendar went back to the saved order, so the sheet does too.
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _all.setAll(0, all);
+          _events.setAll(0, events);
+        });
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1193,9 +1207,20 @@ class _ReorderSheetState extends State<_ReorderSheet> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  context.tr('오른쪽 손잡이를 끌어 순서를 바꿔요.'),
-                  style: designMetaStyle(context),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    context.tr(
+                      _failed
+                          ? '순서를 저장하지 못했어요. 다시 시도해 주세요.'
+                          : '오른쪽 손잡이를 끌어 순서를 바꿔요.',
+                    ),
+                    style: _failed
+                        ? designMetaStyle(
+                            context,
+                          ).copyWith(color: Theme.of(context).colorScheme.error)
+                        : designMetaStyle(context),
+                  ),
                 ),
               ],
             ),
