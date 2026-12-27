@@ -1,7 +1,6 @@
 import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
-import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
@@ -13,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../support/page_button.dart';
 
 class _SilentAuth extends GoogleDriveAuthService {
   @override
@@ -89,7 +89,7 @@ void main() {
       final settings = await _mount(tester, platform, size);
       expect(_badge(tester), isNull);
 
-      await tester.tap(find.byTooltip('잊모기'));
+      await tester.tap(pageButton('잊모기'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('imogi-primary-title')), findsOneWidget);
       expect(
@@ -119,9 +119,11 @@ void main() {
       expect(find.text('완료한 잊모기 1개'), findsOneWidget);
 
       // Leaving the tab restores the calendar without listing imogi there.
-      final views = find.byType(SegmentedButton<CalendarViewMode>);
-      if (views.evaluate().isNotEmpty) {
-        await tester.tap(find.descendant(of: views, matching: find.text('월')));
+      if (find
+          .byKey(const ValueKey('calendar-side-bar'))
+          .evaluate()
+          .isNotEmpty) {
+        await tester.tap(pageButton('캘린더'));
       } else {
         await tester.tap(find.byTooltip('월간'));
       }
@@ -145,7 +147,7 @@ void main() {
       const Size(393, 852),
     );
     final item = await settings.imogiStore.add('질문');
-    await tester.tap(find.byTooltip('잊모기'));
+    await tester.tap(pageButton('잊모기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('질문'));
     await tester.pumpAndSettle();
@@ -181,7 +183,7 @@ void main() {
       TargetPlatform.iOS,
       const Size(393, 852),
     );
-    await tester.tap(find.byTooltip('잊모기'));
+    await tester.tap(pageButton('잊모기'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('imogi-quick-add')),
@@ -205,7 +207,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await settings.imogiStore.add('질문');
-    await tester.tap(find.byTooltip('잊모기'));
+    await tester.tap(pageButton('잊모기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('질문'));
     await tester.pumpAndSettle();
@@ -233,7 +235,7 @@ void main() {
       const Size(393, 852),
     );
     await settings.imogiStore.add('질문');
-    await tester.tap(find.byTooltip('잊모기'));
+    await tester.tap(pageButton('잊모기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('질문'));
     await tester.pumpAndSettle();

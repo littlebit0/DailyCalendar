@@ -4,6 +4,7 @@ import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
+import 'package:daily/features/events/presentation/design_event_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,6 +42,7 @@ void main() {
   ) async {
     final page = await pumpCalendarPage(
       tester,
+      now: () => DateTime(2026, 12, 10, 8),
       size: const Size(800, 1600),
       change: (settings) => settings.copyWith(
         appStartView: AppStartView.quickView,
@@ -70,8 +72,12 @@ void main() {
       ]),
     );
 
-    void expectListed(List<String> titles) {
-      expect(find.byType(Checkbox), findsNWidgets(titles.length));
+    void expectListed(List<String> titles, {int holidays = 1}) {
+      // A holiday is listed too, but it is not counted.
+      expect(
+        find.byType(DesignEventRow),
+        findsNWidgets(titles.length + holidays),
+      );
       for (final title in titles) {
         expect(find.text(title), findsOneWidget);
       }
@@ -82,7 +88,7 @@ void main() {
 
     page.container.read(calendarSearchQueryProvider.notifier).state = '종강';
     await tester.pumpAndSettle();
-    expectListed(['종강']);
+    expectListed(['종강'], holidays: 0);
 
     page.container.read(calendarSearchQueryProvider.notifier).state = '';
     final notifier = page.container.read(appSettingsProvider.notifier);
@@ -91,7 +97,7 @@ void main() {
     expectListed(['이어지는 여행', '종강']);
   });
 
-  testWidgets('a completed row slides to the end of its card', (tester) async {
+  testWidgets('a completed row slides to the end of its day', (tester) async {
     List<CalendarEvent> events({required bool done}) => [
       for (var hour = 9; hour < 12; hour++)
         _event(

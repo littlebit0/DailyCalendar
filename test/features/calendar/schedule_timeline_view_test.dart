@@ -4,12 +4,15 @@ import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/calendar/calendar_event_movement.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
+import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
+import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/widgets/smooth_mouse_wheel_scroll_controller.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -94,23 +97,26 @@ void main() {
           completed: true,
         );
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Material(
-              color: brightness == Brightness.dark
-                  ? const Color(0xff252528)
-                  : const Color(0xfff0f0f5),
-              child: Builder(
-                builder: (context) => Center(
-                  child: SizedBox(
-                    width: 220,
-                    height: 60,
-                    child: calendarScheduleDragCard(
-                      context,
-                      event,
+          ProviderScope(
+            overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+            child: MaterialApp(
+              theme: theme,
+              home: Material(
+                color: brightness == Brightness.dark
+                    ? const Color(0xff252528)
+                    : const Color(0xfff0f0f5),
+                child: Builder(
+                  builder: (context) => Center(
+                    child: SizedBox(
+                      width: 220,
                       height: 60,
-                      use24HourTime: true,
-                      centerEventTitles: false,
+                      child: calendarScheduleDragCard(
+                        context,
+                        event,
+                        height: 60,
+                        use24HourTime: true,
+                        centerEventTitles: false,
+                      ),
                     ),
                   ),
                 ),
@@ -188,17 +194,14 @@ void main() {
             onDateSelected: (date) => selected = date,
             onEventDropped: (item, date, index) async => dropped = date,
           );
-          final letterbox = find.byKey(
-            const ValueKey('schedule-all-day-letterbox-trip'),
-          );
-          expect(letterbox, findsOneWidget);
+          final bar = find.byType(LastingEventLine);
+          expect(bar, findsOneWidget);
           expect(find.text('여행'), findsOneWidget);
-          final rect = tester.getRect(letterbox);
+          final rect = tester.getRect(bar);
           final cellWidth = (420 - 42) / 7;
           expect(rect.width, closeTo(3 * cellWidth - 4, 0.01));
-          final decoration =
-              tester.widget<Container>(letterbox).decoration! as BoxDecoration;
-          expect(decoration.borderRadius, BorderRadius.circular(5));
+          final line = tester.widget<LastingEventLine>(bar);
+          expect((line.startsHere, line.endsHere), (true, true));
           await tester.tapAt(
             rect.topLeft + Offset(cellWidth * 2.5, rect.height / 2),
           );
@@ -219,71 +222,66 @@ void main() {
     );
   }
 
-  testWidgets(
-    'all-day bar clips corners only at the week continuation boundaries',
-    (tester) async {
-      final event = CalendarEvent(
-        id: 'trip',
-        title: '여행',
-        startAt: DateTime(2026, 8, 27),
-        endAt: DateTime(2026, 9, 2),
-        allDay: true,
-        category: EventCategory.basic,
-        colorValue: EventCategory.basic.colorValue,
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
+  testWidgets('all-day bar has ends only where the event starts and ends', (
+    tester,
+  ) async {
+    final event = CalendarEvent(
+      id: 'trip',
+      title: '여행',
+      startAt: DateTime(2026, 8, 27),
+      endAt: DateTime(2026, 9, 2),
+      allDay: true,
+      category: EventCategory.basic,
+      colorValue: EventCategory.basic.colorValue,
+      createdAt: DateTime(2026, 8, 1),
+      updatedAt: DateTime(2026, 8, 1),
+    );
+    (bool, bool) ends() {
+      final line = tester.widget<LastingEventLine>(
+        find.byType(LastingEventLine),
       );
-      final letterbox = find.byKey(
-        const ValueKey('schedule-all-day-letterbox-trip'),
-      );
-      await _pumpAllDaySchedule(
-        tester,
-        eventCount: 0,
-        weekMode: true,
-        eventsOverride: [event],
-      );
-      var decoration =
-          tester.widget<Container>(letterbox).decoration! as BoxDecoration;
-      expect(
-        decoration.borderRadius,
-        const BorderRadius.horizontal(left: Radius.circular(5)),
-      );
-      await _pumpAllDaySchedule(
-        tester,
-        eventCount: 0,
-        weekMode: true,
-        eventsOverride: [event],
-        firstDay: DateTime(2026, 8, 30),
-      );
-      decoration =
-          tester.widget<Container>(letterbox).decoration! as BoxDecoration;
-      expect(
-        decoration.borderRadius,
-        const BorderRadius.horizontal(right: Radius.circular(5)),
-      );
-      expect(decoration.border, isNull);
-      expect(find.text('여행'), findsOneWidget);
-    },
-  );
+      return (line.startsHere, line.endsHere);
+    }
+
+    await _pumpAllDaySchedule(
+      tester,
+      eventCount: 0,
+      weekMode: true,
+      eventsOverride: [event],
+    );
+    expect(ends(), (true, false));
+    await _pumpAllDaySchedule(
+      tester,
+      eventCount: 0,
+      weekMode: true,
+      eventsOverride: [event],
+      firstDay: DateTime(2026, 8, 30),
+    );
+    expect(ends(), (false, true));
+    expect(find.text('여행'), findsOneWidget);
+  });
 
   testWidgets(
     'Windows mouse wheel smoothly accumulates time-axis scroll without changing the day',
     (tester) async {
       DateTime? selectedDate;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.windows),
-          home: Scaffold(
-            body: ScheduleTimelineView(
-              days: [DateTime(2026, 8, 27)],
-              events: const [],
-              selectedDate: DateTime(2026, 8, 27),
-              use24HourTime: true,
-              showAllDayEvents: true,
-              holidayBackgroundEnabled: true,
-              holidayColorValue: EventCategory.holiday.colorValue,
-              onShowAllDayEventsChanged: (_) {},
-              onDateSelected: (date) => selectedDate = date,
+        ProviderScope(
+          overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.windows),
+            home: Scaffold(
+              body: ScheduleTimelineView(
+                days: [DateTime(2026, 8, 27)],
+                events: const [],
+                selectedDate: DateTime(2026, 8, 27),
+                use24HourTime: true,
+                showAllDayEvents: true,
+                holidayBackgroundEnabled: true,
+                holidayColorValue: EventCategory.holiday.colorValue,
+                onShowAllDayEventsChanged: (_) {},
+                onDateSelected: (date) => selectedDate = date,
+              ),
             ),
           ),
         ),
@@ -327,19 +325,22 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(platform: TargetPlatform.android),
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [DateTime(2026, 8, 27)],
-            events: const [],
-            selectedDate: DateTime(2026, 8, 27),
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [DateTime(2026, 8, 27)],
+              events: const [],
+              selectedDate: DateTime(2026, 8, 27),
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -444,19 +445,22 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData.light(),
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: days,
-            events: [holiday],
-            selectedDate: DateTime(2026, 8, 24),
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: 0xffef4444,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          theme: ThemeData.light(),
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: days,
+              events: [holiday],
+              selectedDate: DateTime(2026, 8, 24),
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: 0xffef4444,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -485,20 +489,23 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        darkTheme: ThemeData.dark(),
-        themeMode: ThemeMode.dark,
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [DateTime(2026, 8, 23)],
-            events: const [],
-            selectedDate: DateTime(2026, 8, 24),
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: 0xffef4444,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          darkTheme: ThemeData.dark(),
+          themeMode: ThemeMode.dark,
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [DateTime(2026, 8, 23)],
+              events: const [],
+              selectedDate: DateTime(2026, 8, 24),
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: 0xffef4444,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -518,20 +525,23 @@ void main() {
     final days = List.generate(7, (index) => DateTime(2026, 8, 24 + index));
 
     await tester.pumpWidget(
-      MaterialApp(
-        darkTheme: theme,
-        themeMode: ThemeMode.dark,
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: days,
-            events: const [],
-            selectedDate: DateTime(2026, 8, 29),
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: 0xffef4444,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          darkTheme: theme,
+          themeMode: ThemeMode.dark,
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: days,
+              events: const [],
+              selectedDate: DateTime(2026, 8, 29),
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: 0xffef4444,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -569,19 +579,22 @@ void main() {
 
     Future<void> pump({required bool enabled}) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.light(),
-          home: Scaffold(
-            body: ScheduleTimelineView(
-              days: [DateTime(2026, 8, 27)],
-              events: [holiday],
-              selectedDate: DateTime(2026, 8, 26),
-              use24HourTime: true,
-              showAllDayEvents: true,
-              holidayBackgroundEnabled: enabled,
-              holidayColorValue: holidayColor.toARGB32(),
-              onShowAllDayEventsChanged: (_) {},
-              onDateSelected: (_) {},
+        ProviderScope(
+          overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+          child: MaterialApp(
+            theme: ThemeData.light(),
+            home: Scaffold(
+              body: ScheduleTimelineView(
+                days: [DateTime(2026, 8, 27)],
+                events: [holiday],
+                selectedDate: DateTime(2026, 8, 26),
+                use24HourTime: true,
+                showAllDayEvents: true,
+                holidayBackgroundEnabled: enabled,
+                holidayColorValue: holidayColor.toARGB32(),
+                onShowAllDayEventsChanged: (_) {},
+                onDateSelected: (_) {},
+              ),
             ),
           ),
         ),
@@ -605,7 +618,8 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'today retains its holiday color and selected background in $brightness',
+      'today keeps its holiday color and selected background in the day '
+      'view in $brightness',
       (tester) async {
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
@@ -614,23 +628,23 @@ void main() {
           platform: TargetPlatform.macOS,
         );
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              body: ScheduleTimelineView(
-                days: List.generate(
-                  7,
-                  (index) => today.add(Duration(days: index)),
+          ProviderScope(
+            overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+            child: MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: ScheduleTimelineView(
+                  days: [today],
+                  events: const [],
+                  selectedDate: today,
+                  holidayDates: {today},
+                  holidayColorValue: 0xff10b981,
+                  holidayBackgroundEnabled: false,
+                  use24HourTime: true,
+                  showAllDayEvents: false,
+                  onShowAllDayEventsChanged: (_) {},
+                  onDateSelected: (_) {},
                 ),
-                events: const [],
-                selectedDate: today,
-                holidayDates: {today},
-                holidayColorValue: 0xff10b981,
-                holidayBackgroundEnabled: false,
-                use24HourTime: true,
-                showAllDayEvents: false,
-                onShowAllDayEventsChanged: (_) {},
-                onDateSelected: (_) {},
               ),
             ),
           ),
@@ -659,19 +673,22 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [DateTime(2026, 8, 27)],
-            events: [event],
-            selectedDate: DateTime(2026, 8, 27),
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            centerEventTitles: true,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [DateTime(2026, 8, 27)],
+              events: [event],
+              selectedDate: DateTime(2026, 8, 27),
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              centerEventTitles: true,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -701,20 +718,23 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
-        darkTheme: ThemeData.dark(),
-        themeMode: ThemeMode.dark,
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [DateTime(2026, 8, 27)],
-            events: [event],
-            selectedDate: DateTime(2026, 8, 27),
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          darkTheme: ThemeData.dark(),
+          themeMode: ThemeMode.dark,
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [DateTime(2026, 8, 27)],
+              events: [event],
+              selectedDate: DateTime(2026, 8, 27),
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -753,22 +773,25 @@ void main() {
     DateTime? droppedDate;
     final dragStates = <bool>[];
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [DateTime(2026, 8, 27), DateTime(2026, 8, 28)],
-            events: [event],
-            selectedDate: DateTime(2026, 8, 27),
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            onEventDropped: (event, date, index) async {
-              droppedDate = date;
-            },
-            onEventDragStateChanged: dragStates.add,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [DateTime(2026, 8, 27), DateTime(2026, 8, 28)],
+              events: [event],
+              selectedDate: DateTime(2026, 8, 27),
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              onEventDropped: (event, date, index) async {
+                droppedDate = date;
+              },
+              onEventDragStateChanged: dragStates.add,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -779,9 +802,7 @@ void main() {
       tester.getCenter(find.text('이동 일정')),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    final target = find.byKey(
-      const ValueKey('schedule-day-background-2026-8-28'),
-    );
+    final target = find.byKey(const ValueKey('schedule-day-header-2026-8-28'));
     await gesture.moveTo(tester.getCenter(target));
     await tester.pump(const Duration(milliseconds: 120));
     await gesture.up();
@@ -811,24 +832,27 @@ void main() {
     final dragStates = <bool>[];
     final interactionStates = <bool>[];
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [day],
-            events: [event],
-            selectedDate: day,
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            onEventTimeDropped: (event, targetStart) async {
-              droppedStart = targetStart;
-              await saveCompleter.future;
-            },
-            onEventDragStateChanged: dragStates.add,
-            onEventDragInteractionStateChanged: interactionStates.add,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [day],
+              events: [event],
+              selectedDate: day,
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              onEventTimeDropped: (event, targetStart) async {
+                droppedStart = targetStart;
+                await saveCompleter.future;
+              },
+              onEventDragStateChanged: dragStates.add,
+              onEventDragInteractionStateChanged: interactionStates.add,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -980,21 +1004,24 @@ void main() {
     );
     DateTime? droppedStart;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [day],
-            events: [event],
-            selectedDate: day,
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            onEventTimeDropped: (event, targetStart) async {
-              droppedStart = targetStart;
-            },
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [day],
+              events: [event],
+              selectedDate: day,
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              onEventTimeDropped: (event, targetStart) async {
+                droppedStart = targetStart;
+              },
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -1075,21 +1102,24 @@ void main() {
     }) async {
       DateTime? droppedStart;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ScheduleTimelineView(
-              days: days,
-              events: [event],
-              selectedDate: days.first,
-              use24HourTime: true,
-              showAllDayEvents: true,
-              holidayBackgroundEnabled: true,
-              holidayColorValue: EventCategory.holiday.colorValue,
-              onEventTimeDropped: (event, targetStart) async {
-                droppedStart = targetStart;
-              },
-              onShowAllDayEventsChanged: (_) {},
-              onDateSelected: (_) {},
+        ProviderScope(
+          overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ScheduleTimelineView(
+                days: days,
+                events: [event],
+                selectedDate: days.first,
+                use24HourTime: true,
+                showAllDayEvents: true,
+                holidayBackgroundEnabled: true,
+                holidayColorValue: EventCategory.holiday.colorValue,
+                onEventTimeDropped: (event, targetStart) async {
+                  droppedStart = targetStart;
+                },
+                onShowAllDayEventsChanged: (_) {},
+                onDateSelected: (_) {},
+              ),
             ),
           ),
         ),
@@ -1165,19 +1195,22 @@ void main() {
         DateTime(2026, 8, 28, 11),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ScheduleTimelineView(
-              days: [day],
-              events: [event],
-              selectedDate: day,
-              use24HourTime: true,
-              showAllDayEvents: true,
-              holidayBackgroundEnabled: true,
-              holidayColorValue: EventCategory.holiday.colorValue,
-              onEventTimeDropped: (event, targetStart) async {},
-              onShowAllDayEventsChanged: (_) {},
-              onDateSelected: (_) {},
+        ProviderScope(
+          overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ScheduleTimelineView(
+                days: [day],
+                events: [event],
+                selectedDate: day,
+                use24HourTime: true,
+                showAllDayEvents: true,
+                holidayBackgroundEnabled: true,
+                holidayColorValue: EventCategory.holiday.colorValue,
+                onEventTimeDropped: (event, targetStart) async {},
+                onShowAllDayEventsChanged: (_) {},
+                onDateSelected: (_) {},
+              ),
             ),
           ),
         ),
@@ -1225,46 +1258,49 @@ void main() {
     var interactionActive = false;
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) => Row(
-              children: [
-                SizedBox(
-                  width: 150,
-                  child: CalendarEventDraggable(
-                    event: event,
-                    origin: CalendarEventDragOrigin.sidebar,
-                    onDragStateChanged: (active) =>
-                        setState(() => dragActive = active),
-                    onDragInteractionStateChanged: (active) =>
-                        setState(() => interactionActive = active),
-                    child: const SizedBox(
-                      key: ValueKey('sidebar-schedule-source'),
-                      height: 64,
-                      child: Text('사이드바 일정'),
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => Row(
+                children: [
+                  SizedBox(
+                    width: 150,
+                    child: CalendarEventDraggable(
+                      event: event,
+                      origin: CalendarEventDragOrigin.sidebar,
+                      onDragStateChanged: (active) =>
+                          setState(() => dragActive = active),
+                      onDragInteractionStateChanged: (active) =>
+                          setState(() => interactionActive = active),
+                      child: const SizedBox(
+                        key: ValueKey('sidebar-schedule-source'),
+                        height: 64,
+                        child: Text('사이드바 일정'),
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: ScheduleTimelineView(
-                    days: [DateTime(2026, 8, 28)],
-                    events: [event],
-                    selectedDate: DateTime(2026, 8, 28),
-                    use24HourTime: true,
-                    showAllDayEvents: true,
-                    holidayBackgroundEnabled: true,
-                    holidayColorValue: EventCategory.holiday.colorValue,
-                    externalEventDragActive: dragActive,
-                    externalEventDragInteractionActive: interactionActive,
-                    onEventTimeDropped: (event, targetStart) async {
-                      droppedStart = targetStart;
-                    },
-                    onShowAllDayEventsChanged: (_) {},
-                    onDateSelected: (_) {},
+                  Expanded(
+                    child: ScheduleTimelineView(
+                      days: [DateTime(2026, 8, 28)],
+                      events: [event],
+                      selectedDate: DateTime(2026, 8, 28),
+                      use24HourTime: true,
+                      showAllDayEvents: true,
+                      holidayBackgroundEnabled: true,
+                      holidayColorValue: EventCategory.holiday.colorValue,
+                      externalEventDragActive: dragActive,
+                      externalEventDragInteractionActive: interactionActive,
+                      onEventTimeDropped: (event, targetStart) async {
+                        droppedStart = targetStart;
+                      },
+                      onShowAllDayEventsChanged: (_) {},
+                      onDateSelected: (_) {},
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1307,18 +1343,21 @@ void main() {
     final first = occurrence(DateTime(2026, 5, 4, 9));
     final second = occurrence(DateTime(2026, 5, 5, 9));
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [day],
-            events: [first, second],
-            selectedDate: day,
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [day],
+              events: [first, second],
+              selectedDate: day,
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -1355,23 +1394,26 @@ void main() {
           updatedAt: day,
         );
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [day],
-            events: [
-              timed('short-a', 9 * 60, 9 * 60 + 15),
-              timed('short-b', 9 * 60 + 15, 9 * 60 + 30),
-              timed('half-a', 13 * 60, 13 * 60 + 30),
-              timed('half-b', 13 * 60 + 30, 14 * 60),
-            ],
-            selectedDate: day,
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [day],
+              events: [
+                timed('short-a', 9 * 60, 9 * 60 + 15),
+                timed('short-b', 9 * 60 + 15, 9 * 60 + 30),
+                timed('half-a', 13 * 60, 13 * 60 + 30),
+                timed('half-b', 13 * 60 + 30, 14 * 60),
+              ],
+              selectedDate: day,
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -1411,25 +1453,28 @@ void main() {
           updatedAt: day,
         );
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ScheduleTimelineView(
-            days: [day],
-            events: [
-              // 22 minutes apart: the 24px block still reaches the next one.
-              timed('near-a', 9 * 60, 9 * 60 + 10),
-              timed('near-b', 9 * 60 + 22, 9 * 60 + 32),
-              // 23 minutes apart: the drawn blocks no longer meet.
-              timed('far-a', 11 * 60, 11 * 60 + 10),
-              timed('far-b', 11 * 60 + 23, 11 * 60 + 33),
-            ],
-            selectedDate: day,
-            use24HourTime: true,
-            showAllDayEvents: true,
-            holidayBackgroundEnabled: true,
-            holidayColorValue: EventCategory.holiday.colorValue,
-            onShowAllDayEventsChanged: (_) {},
-            onDateSelected: (_) {},
+      ProviderScope(
+        overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ScheduleTimelineView(
+              days: [day],
+              events: [
+                // 22 minutes apart: the 24px block still reaches the next one.
+                timed('near-a', 9 * 60, 9 * 60 + 10),
+                timed('near-b', 9 * 60 + 22, 9 * 60 + 32),
+                // 23 minutes apart: the drawn blocks no longer meet.
+                timed('far-a', 11 * 60, 11 * 60 + 10),
+                timed('far-b', 11 * 60 + 23, 11 * 60 + 33),
+              ],
+              selectedDate: day,
+              use24HourTime: true,
+              showAllDayEvents: true,
+              holidayBackgroundEnabled: true,
+              holidayColorValue: EventCategory.holiday.colorValue,
+              onShowAllDayEventsChanged: (_) {},
+              onDateSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -1477,20 +1522,23 @@ void main() {
 
     Future<void> pump(List<String> categoryOrder) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ScheduleTimelineView(
-              days: [DateTime(2026, 8, 27)],
-              events: [event('personal', personal), event('work', work)],
-              selectedDate: DateTime(2026, 8, 27),
-              use24HourTime: true,
-              showAllDayEvents: true,
-              holidayBackgroundEnabled: true,
-              holidayColorValue: EventCategory.holiday.colorValue,
-              eventSortPriority: CalendarEventSortPriority.category,
-              categoryOrder: categoryOrder,
-              onShowAllDayEventsChanged: (_) {},
-              onDateSelected: (_) {},
+        ProviderScope(
+          overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ScheduleTimelineView(
+                days: [DateTime(2026, 8, 27)],
+                events: [event('personal', personal), event('work', work)],
+                selectedDate: DateTime(2026, 8, 27),
+                use24HourTime: true,
+                showAllDayEvents: true,
+                holidayBackgroundEnabled: true,
+                holidayColorValue: EventCategory.holiday.colorValue,
+                eventSortPriority: CalendarEventSortPriority.category,
+                categoryOrder: categoryOrder,
+                onShowAllDayEventsChanged: (_) {},
+                onDateSelected: (_) {},
+              ),
             ),
           ),
         ),
@@ -1553,31 +1601,34 @@ Future<void> _pumpAllDaySchedule(
       );
 
   await tester.pumpWidget(
-    MaterialApp(
-      theme: ThemeData(platform: platform, brightness: brightness),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
-      ),
-      home: Scaffold(
-        body: ScheduleTimelineView(
-          days: weekMode
-              ? List.generate(7, (index) {
-                  final start = firstDay ?? DateTime(2026, 8, 23);
-                  return DateTime(start.year, start.month, start.day + index);
-                })
-              : [DateTime(2026, 8, 27)],
-          events: events,
-          selectedDate: DateTime(2026, 8, 27),
-          use24HourTime: true,
-          showAllDayEvents: true,
-          holidayBackgroundEnabled: true,
-          holidayColorValue: EventCategory.holiday.colorValue,
-          onShowAllDayEventsChanged: (_) {},
-          onDateSelected: onDateSelected ?? (_) {},
-          onEventDropped: onEventDropped,
+    ProviderScope(
+      overrides: [appSettingsProvider.overrideWith((_) => AppSettings())],
+      child: MaterialApp(
+        theme: ThemeData(platform: platform, brightness: brightness),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: ScheduleTimelineView(
+            days: weekMode
+                ? List.generate(7, (index) {
+                    final start = firstDay ?? DateTime(2026, 8, 23);
+                    return DateTime(start.year, start.month, start.day + index);
+                  })
+                : [DateTime(2026, 8, 27)],
+            events: events,
+            selectedDate: DateTime(2026, 8, 27),
+            use24HourTime: true,
+            showAllDayEvents: true,
+            holidayBackgroundEnabled: true,
+            holidayColorValue: EventCategory.holiday.colorValue,
+            onShowAllDayEventsChanged: (_) {},
+            onDateSelected: onDateSelected ?? (_) {},
+            onEventDropped: onEventDropped,
+          ),
         ),
       ),
     ),
@@ -1586,12 +1637,15 @@ Future<void> _pumpAllDaySchedule(
 }
 
 Color? _headerColor(WidgetTester tester, DateTime day) {
-  final text = tester.widget<Text>(
-    find.byKey(
-      ValueKey('schedule-day-header-${day.year}-${day.month}-${day.day}'),
-    ),
+  // The week shows the weekday and the date in two texts, the day view in one.
+  final header = find.byKey(
+    ValueKey('schedule-day-header-${day.year}-${day.month}-${day.day}'),
   );
-  return text.style?.color;
+  final date = find.descendant(of: header, matching: find.text('${day.day}'));
+  return tester
+      .widget<Text>(date.evaluate().isEmpty ? header : date)
+      .style
+      ?.color;
 }
 
 Color? _headerBackgroundColor(WidgetTester tester, DateTime day) {

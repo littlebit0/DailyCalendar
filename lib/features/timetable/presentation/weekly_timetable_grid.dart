@@ -54,7 +54,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
         60;
     final hourCount = (endMinute - startMinute) ~/ 60;
     final scheme = Theme.of(context).colorScheme;
-    // The redesigned grid has only hour lines.
+    // The grid has only hour lines.
     final tokens = DailyDesignTokens.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
     final railWidth = math.max(
@@ -91,8 +91,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _TimetableLines(
-                      color: tokens?.line ?? scheme.outlineVariant,
-                      dayLines: tokens == null,
+                      color: tokens.line,
                       railWidth: railWidth,
                       dayWidth: dayWidth,
                       dayCount: days.length,
@@ -233,13 +232,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
         );
         return Material(
           key: const ValueKey('weekly-timetable-grid'),
-          color: tokens?.background ?? scheme.surface,
-          shape: tokens != null
-              ? null
-              : RoundedRectangleBorder(
-                  side: BorderSide(color: scheme.outlineVariant),
-                  borderRadius: BorderRadius.circular(10),
-                ),
+          color: tokens.background,
           clipBehavior: Clip.antiAlias,
           child: Padding(
             padding: const EdgeInsets.all(1),
@@ -249,12 +242,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
                 Container(
                   height: headerHeight,
                   decoration: BoxDecoration(
-                    color: tokens == null ? scheme.surfaceContainerLow : null,
-                    border: Border(
-                      bottom: BorderSide(
-                        color: tokens?.line ?? scheme.outlineVariant,
-                      ),
-                    ),
+                    border: Border(bottom: BorderSide(color: tokens.line)),
                   ),
                   child: Row(
                     children: [
@@ -369,11 +357,7 @@ class _ClassBlock extends StatelessWidget {
         excludeFromSemantics: true,
         child: Material(
           color: palette.background,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(
-              DailyDesignTokens.of(context) == null ? 4 : 8,
-            ),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -596,7 +580,6 @@ List<_Placement> _placeBlocks(List<_TimetableBlock> blocks) {
 class _TimetableLines extends CustomPainter {
   const _TimetableLines({
     required this.color,
-    required this.dayLines,
     required this.railWidth,
     required this.dayWidth,
     required this.dayCount,
@@ -604,7 +587,6 @@ class _TimetableLines extends CustomPainter {
     required this.hourCount,
   });
   final Color color;
-  final bool dayLines;
   final double railWidth;
   final double dayWidth;
   final int dayCount;
@@ -616,24 +598,15 @@ class _TimetableLines extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..strokeWidth = .6;
-    for (var day = 0; dayLines && day <= dayCount; day++) {
-      final x = railWidth + day * dayWidth;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
     for (var hour = 1; hour < hourCount; hour++) {
       final y = hour * hourHeight;
-      canvas.drawLine(
-        Offset(dayLines ? 0 : railWidth, y),
-        Offset(size.width, y),
-        paint,
-      );
+      canvas.drawLine(Offset(railWidth, y), Offset(size.width, y), paint);
     }
   }
 
   @override
   bool shouldRepaint(_TimetableLines oldDelegate) =>
       color != oldDelegate.color ||
-      dayLines != oldDelegate.dayLines ||
       railWidth != oldDelegate.railWidth ||
       dayWidth != oldDelegate.dayWidth ||
       dayCount != oldDelegate.dayCount ||

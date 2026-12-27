@@ -40,7 +40,7 @@ void main() {
 
     expect(snapshot['localeTag'], 'ko');
     expect(snapshot['themeMode'], AppThemeMode.system.name);
-    expect(snapshot, isNot(contains('design')));
+    expect(snapshot['design'], containsPair('markLight', 0xff14161a));
     final designed = CalendarWidgetSnapshotBuilder.build(
       now: now,
       settings: AppSettings(design: DailyDesign.rail),

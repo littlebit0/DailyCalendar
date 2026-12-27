@@ -3,6 +3,7 @@ import 'package:daily/core/auth/apple_account.dart';
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/core/theme/daily_design.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -31,8 +32,12 @@ void main() {
       darkTheme.colorScheme.surfaceContainerLowest,
       const Color(0xff000000),
     );
-    expect(darkTheme.colorScheme.surface, const Color(0xff0a0b0d));
-    expect(darkTheme.colorScheme.surfaceContainerHigh, const Color(0xff11141a));
+    final tokens = DailyDesignTokens.forDesign(
+      DailyDesign.line,
+      Brightness.dark,
+    );
+    expect(darkTheme.colorScheme.surface, tokens.background);
+    expect(darkTheme.colorScheme.surfaceContainerHigh, tokens.surface);
   });
 
   test(

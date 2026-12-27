@@ -313,15 +313,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final appleAccount = account?.appleAccount ?? _appleAccount;
     final hasAccountConnection = account?.hasProviders ?? false;
     final accountBusy = _appleBusy || _syncBusy;
-    final horizontalPadding = DailyUi.isDesktop || androidTablet ? 24 : 16;
-    // Content width inside the 900 max width, after the list padding.
-    final twoColumns =
-        (windowSize.width - MediaQuery.paddingOf(context).horizontal).clamp(
-              0.0,
-              900.0,
-            ) -
-            horizontalPadding * 2 >=
-        720;
 
     final pageTitle = switch (widget._destination) {
       _SettingsDestination.notifications => context.tr('알림 설정'),
@@ -332,12 +323,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _SettingsDestination.about => context.tr('앱 정보 및 지원'),
       null => context.tr('설정'),
     };
-    // A wide window of the redesign keeps this list beside the opened page.
+    // A wide window keeps this list beside the opened page.
     final split =
         widget._destination == null && calendarSideBarWidth(context) > 0;
     final homePadding = EdgeInsets.symmetric(horizontal: split ? 8 : 0);
     final background = split
-        ? DailyDesignTokens.of(context)!.background
+        ? DailyDesignTokens.of(context).background
         : DailyUi.pageBackground(context);
     final page = Scaffold(
       backgroundColor: background,
@@ -364,420 +355,444 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 DailyUi.isDesktop || androidTablet ? 24 : 16,
                 28,
               ),
-              children: _settingsColumns(
-                twoColumns && widget._destination == null && !split,
-                [
-                  if (widget._destination == null) ...[
-                    _SettingsSection(
-                      flat: split,
-                      title: 'Daily',
-                      children: [
-                        ListTile(
-                          key: const ValueKey('account-settings-navigation'),
-                          contentPadding: homePadding,
-                          selected:
-                              split && _detail == 'account-settings-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.account_circle_outlined,
-                          ),
-                          title: Text(context.tr('계정')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr('Apple, Google, 동기화 및 계정 관리'),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'account-settings-navigation',
-                            (_) => SettingsPage._destination(
-                              destination: _SettingsDestination.account,
-                            ),
-                          ),
+              children: [
+                if (widget._destination == null) ...[
+                  _SettingsSection(
+                    flat: split,
+                    title: 'Daily',
+                    children: [
+                      ListTile(
+                        key: const ValueKey('account-settings-navigation'),
+                        contentPadding: homePadding,
+                        selected:
+                            split && _detail == 'account-settings-navigation',
+                        leading: const _SettingsLeadingIcon(
+                          Icons.account_circle_outlined,
                         ),
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey('academic-management-navigation'),
-                          contentPadding: homePadding,
-                          selected:
-                              split &&
-                              _detail == 'academic-management-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.school_outlined,
-                          ),
-                          title: Text(context.tr('학사 관리')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr('학사 정보, LMS, 학사일정 및 시간표 설정'),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'academic-management-navigation',
-                            (_) => const AcademicManagementPage(),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey(
-                            'notification-settings-navigation',
-                          ),
-                          contentPadding: homePadding,
-                          selected:
-                              split &&
-                              _detail == 'notification-settings-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.notifications_outlined,
-                          ),
-                          title: Text(context.tr('알림')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr('일정 알림, 아침 브리핑, D-day 알림'),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'notification-settings-navigation',
-                            (_) => SettingsPage._destination(
-                              destination: _SettingsDestination.notifications,
-                            ),
-                          ),
-                        ),
-                        if (defaultTargetPlatform == TargetPlatform.iOS ||
-                            defaultTargetPlatform == TargetPlatform.macOS) ...[
-                          const Divider(height: 1),
-                          ListTile(
-                            key: const ValueKey('siri-shortcut-setup'),
-                            contentPadding: homePadding,
-                            selected: split && _detail == 'siri-shortcut-setup',
-                            leading: const _SettingsLeadingIcon(
-                              Icons.add_link_outlined,
-                            ),
-                            title: Text(context.tr('Siri 단축어 설정')),
-                            subtitle: split
-                                ? null
-                                : _SettingsDescription(
-                                    context.tr(
-                                      '시그널은 Siri로 Daily에 말하는 기능이에요. 시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.',
-                                    ),
-                                  ),
-                            trailing: split
-                                ? null
-                                : const Icon(Icons.chevron_right_rounded),
-                            onTap: _showSiriShortcutSetup,
-                          ),
-                          const Divider(height: 1),
-                          ListTile(
-                            key: const ValueKey('siri-activity-log-navigation'),
-                            contentPadding: homePadding,
-                            selected:
-                                split &&
-                                _detail == 'siri-activity-log-navigation',
-                            leading: const _SettingsLeadingIcon(
-                              Icons.record_voice_over_outlined,
-                            ),
-                            title: Text(context.tr('Siri 작업 기록')),
-                            subtitle: split
-                                ? null
-                                : _SettingsDescription(
-                                    context.tr(
-                                      'Siri와 자동화로 실행한 Daily 작업을 날짜별로 확인해요.',
-                                    ),
-                                  ),
-                            trailing: split
-                                ? null
-                                : const Icon(Icons.chevron_right_rounded),
-                            onTap: () => _openFromHome(
-                              'siri-activity-log-navigation',
-                              (_) => const SiriActivityLogPage(),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    _SettingsSection(
-                      flat: split,
-                      title: context.tr('보기'),
-                      children: [
-                        ListTile(
-                          key: const ValueKey('design-settings-navigation'),
-                          contentPadding: homePadding,
-                          selected:
-                              split && _detail == 'design-settings-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.palette_outlined,
-                          ),
-                          title: Text(context.tr('디자인')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr(settings.design.label),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'design-settings-navigation',
-                            (_) => const DesignSettingsPage(),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey('appearance-settings-navigation'),
-                          contentPadding: homePadding,
-                          selected:
-                              split &&
-                              _detail == 'appearance-settings-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.display_settings_outlined,
-                          ),
-                          title: Text(context.tr('화면과 달력')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr('언어, 테마, 글자 크기와 달력 표시 방식을 정해요.'),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'appearance-settings-navigation',
-                            (_) => SettingsPage._destination(
-                              destination: _SettingsDestination.appearance,
-                            ),
-                          ),
-                        ),
-                        if (LockScreenWallpaperService.isSupportedPlatform) ...[
-                          const Divider(height: 1),
-                          ListTile(
-                            key: const ValueKey(
-                              'wallpaper-settings-navigation',
-                            ),
-                            contentPadding: homePadding,
-                            selected:
-                                split &&
-                                _detail == 'wallpaper-settings-navigation',
-                            leading: const _SettingsLeadingIcon(
-                              Icons.wallpaper,
-                            ),
-                            title: Text(context.tr('잠금화면 월간 캘린더')),
-                            trailing: split
-                                ? null
-                                : const Icon(Icons.chevron_right_rounded),
-                            onTap: () async {
-                              try {
-                                await LockScreenWallpaperService.openSettings();
-                              } on Object catch (error) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        error is PlatformException
-                                            ? error.message ??
-                                                  context.tr(
-                                                    '잠금화면 설정을 열지 못했어요.',
-                                                  )
-                                            : context.tr('잠금화면 설정을 열지 못했어요.'),
-                                      ),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                          ),
-                        ],
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey('category-settings-navigation'),
-                          contentPadding: homePadding,
-                          selected:
-                              split &&
-                              _detail == 'category-settings-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.category_outlined,
-                          ),
-                          title: Text(context.tr('분류')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr('색상, 표시 여부, 일정 정렬 순서를 관리해요.'),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'category-settings-navigation',
-                            (_) => SettingsPage._destination(
-                              destination: _SettingsDestination.categories,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    _SettingsSection(
-                      flat: split,
-                      title: context.tr('기타'),
-                      children: [
-                        ListTile(
-                          key: const ValueKey('privacy-settings-navigation'),
-                          contentPadding: homePadding,
-                          selected:
-                              split && _detail == 'privacy-settings-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.privacy_tip_outlined,
-                          ),
-                          title: Text(context.tr('개인정보 및 잠금')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr('익명 분석 데이터와 앱 잠금을 관리해요.'),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'privacy-settings-navigation',
-                            (_) => SettingsPage._destination(
-                              destination: _SettingsDestination.privacy,
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey('about-settings-navigation'),
-                          contentPadding: homePadding,
-                          selected:
-                              split && _detail == 'about-settings-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.info_outline_rounded,
-                          ),
-                          title: Text(context.tr('앱 정보 및 지원')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr('버전 정보, GitHub, 버그 제보를 확인해요.'),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'about-settings-navigation',
-                            (_) => SettingsPage._destination(
-                              destination: _SettingsDestination.about,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  if (widget._destination == _SettingsDestination.notifications)
-                    _SettingsSection(
-                      title: context.tr('알림'),
-                      children: [
-                        // Each Linux desktop opens its settings differently.
-                        if (defaultTargetPlatform != TargetPlatform.linux) ...[
-                          ListTile(
-                            key: const ValueKey('system-notification-settings'),
-                            contentPadding: EdgeInsets.zero,
-                            leading: const _SettingsLeadingIcon(
-                              Icons.settings_outlined,
-                            ),
-                            title: Text(context.tr('시스템 알림 설정 열기')),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: _openNotificationSettings,
-                          ),
-                          const Divider(height: 1),
-                        ],
-                        _DefaultRemindersTile(
-                          title: context.tr('기본 일정 알림'),
-                          values: settings.defaultReminderMinutesList,
-                          presets: const [0, 10, 30, 60, 1440],
-                          onChanged: (values) => _saveSetting(
-                            settings.copyWith(
-                              defaultReminderMinutesList: values,
-                            ),
-                            changedFrom: settings,
-                          ),
-                          onCustom: () async {
-                            final value = await showSettingsNumberDialog(
-                              context: context,
-                              title: context.tr('기본 알림 직접 입력'),
-                              label: context.tr('몇 분 전에 알릴까요?'),
-                              initialValue: settings.defaultReminderMinutes,
-                              range: customReminderMinutesRange,
-                            );
-                            if (value != null) {
-                              await _saveSetting(
-                                settings.copyWith(
-                                  defaultReminderMinutesList:
-                                      normalizeReminderMinutes([
-                                        ...settings.defaultReminderMinutesList,
-                                        value,
-                                      ]),
-                                ),
-                                changedFrom: settings,
-                              );
-                            }
-                          },
-                        ),
-                        const Divider(height: 1),
-                        _TimeTile(
-                          title: context.tr('종일 일정 알림 시간'),
-                          subtitle: context.tr('종일 일정의 알림 기준 시간'),
-                          icon: Icons.event_outlined,
-                          hour: settings.allDayReminderHour,
-                          minute: settings.allDayReminderMinute,
-                          use24HourTime: settings.use24HourTime,
-                          onChanged: (time) => _saveSetting(
-                            settings.copyWith(
-                              allDayReminderHour: time.hour,
-                              allDayReminderMinute: time.minute,
-                            ),
-                            changedFrom: settings,
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        _TimeFormatTile(
-                          use24HourTime: settings.use24HourTime,
-                          onChanged: (value) async {
-                            if (!await _saveSetting(
-                              settings.copyWith(use24HourTime: value),
-                              changedFrom: settings,
-                            )) {
-                              return;
-                            }
-                            if (!settings.morningBriefingEnabled) return;
-                            // Scheduled briefings already hold the old times.
-                            final notifications = ref.read(
-                              notificationServiceProvider,
-                            );
-                            await _applyMorningBriefing(
-                              () => notifications.scheduleMorningBriefing(
-                                hour: settings.morningBriefingHour,
-                                minute: settings.morningBriefingMinute,
+                        title: Text(context.tr('계정')),
+                        subtitle: split
+                            ? null
+                            : _SettingsDescription(
+                                context.tr('Apple, Google, 동기화 및 계정 관리'),
                               ),
-                            );
-                          },
+                        trailing: split
+                            ? null
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openFromHome(
+                          'account-settings-navigation',
+                          (_) => SettingsPage._destination(
+                            destination: _SettingsDestination.account,
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('academic-management-navigation'),
+                        contentPadding: homePadding,
+                        selected:
+                            split &&
+                            _detail == 'academic-management-navigation',
+                        leading: const _SettingsLeadingIcon(
+                          Icons.school_outlined,
+                        ),
+                        title: Text(context.tr('학사 관리')),
+                        subtitle: split
+                            ? null
+                            : _SettingsDescription(
+                                context.tr('학사 정보, LMS, 학사일정 및 시간표 설정'),
+                              ),
+                        trailing: split
+                            ? null
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openFromHome(
+                          'academic-management-navigation',
+                          (_) => const AcademicManagementPage(),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('notification-settings-navigation'),
+                        contentPadding: homePadding,
+                        selected:
+                            split &&
+                            _detail == 'notification-settings-navigation',
+                        leading: const _SettingsLeadingIcon(
+                          Icons.notifications_outlined,
+                        ),
+                        title: Text(context.tr('알림')),
+                        subtitle: split
+                            ? null
+                            : _SettingsDescription(
+                                context.tr('일정 알림, 아침 브리핑, D-day 알림'),
+                              ),
+                        trailing: split
+                            ? null
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openFromHome(
+                          'notification-settings-navigation',
+                          (_) => SettingsPage._destination(
+                            destination: _SettingsDestination.notifications,
+                          ),
+                        ),
+                      ),
+                      if (defaultTargetPlatform == TargetPlatform.iOS ||
+                          defaultTargetPlatform == TargetPlatform.macOS) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('siri-shortcut-setup'),
+                          contentPadding: homePadding,
+                          selected: split && _detail == 'siri-shortcut-setup',
+                          leading: const _SettingsLeadingIcon(
+                            Icons.add_link_outlined,
+                          ),
+                          title: Text(context.tr('Siri 단축어 설정')),
+                          subtitle: split
+                              ? null
+                              : _SettingsDescription(
+                                  context.tr(
+                                    '시그널은 Siri로 Daily에 말하는 기능이에요. 시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.',
+                                  ),
+                                ),
+                          trailing: split
+                              ? null
+                              : const Icon(Icons.chevron_right_rounded),
+                          onTap: _showSiriShortcutSetup,
                         ),
                         const Divider(height: 1),
-                        _AnimatedSettingsSwitchListTile(
+                        ListTile(
+                          key: const ValueKey('siri-activity-log-navigation'),
+                          contentPadding: homePadding,
+                          selected:
+                              split &&
+                              _detail == 'siri-activity-log-navigation',
+                          leading: const _SettingsLeadingIcon(
+                            Icons.record_voice_over_outlined,
+                          ),
+                          title: Text(context.tr('Siri 작업 기록')),
+                          subtitle: split
+                              ? null
+                              : _SettingsDescription(
+                                  context.tr(
+                                    'Siri와 자동화로 실행한 Daily 작업을 날짜별로 확인해요.',
+                                  ),
+                                ),
+                          trailing: split
+                              ? null
+                              : const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _openFromHome(
+                            'siri-activity-log-navigation',
+                            (_) => const SiriActivityLogPage(),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  _SettingsSection(
+                    flat: split,
+                    title: context.tr('보기'),
+                    children: [
+                      ListTile(
+                        key: const ValueKey('design-settings-navigation'),
+                        contentPadding: homePadding,
+                        selected:
+                            split && _detail == 'design-settings-navigation',
+                        leading: const _SettingsLeadingIcon(
+                          Icons.palette_outlined,
+                        ),
+                        title: Text(context.tr('디자인')),
+                        subtitle: split
+                            ? null
+                            : _SettingsDescription(
+                                context.tr(settings.design.label),
+                              ),
+                        trailing: split
+                            ? null
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openFromHome(
+                          'design-settings-navigation',
+                          (_) => const DesignSettingsPage(),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('appearance-settings-navigation'),
+                        contentPadding: homePadding,
+                        selected:
+                            split &&
+                            _detail == 'appearance-settings-navigation',
+                        leading: const _SettingsLeadingIcon(
+                          Icons.display_settings_outlined,
+                        ),
+                        title: Text(context.tr('화면과 달력')),
+                        subtitle: split
+                            ? null
+                            : _SettingsDescription(
+                                context.tr('언어, 테마, 글자 크기와 달력 표시 방식을 정해요.'),
+                              ),
+                        trailing: split
+                            ? null
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openFromHome(
+                          'appearance-settings-navigation',
+                          (_) => SettingsPage._destination(
+                            destination: _SettingsDestination.appearance,
+                          ),
+                        ),
+                      ),
+                      if (LockScreenWallpaperService.isSupportedPlatform) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('wallpaper-settings-navigation'),
+                          contentPadding: homePadding,
+                          selected:
+                              split &&
+                              _detail == 'wallpaper-settings-navigation',
+                          leading: const _SettingsLeadingIcon(Icons.wallpaper),
+                          title: Text(context.tr('잠금화면 월간 캘린더')),
+                          trailing: split
+                              ? null
+                              : const Icon(Icons.chevron_right_rounded),
+                          onTap: () async {
+                            try {
+                              await LockScreenWallpaperService.openSettings();
+                            } on Object catch (error) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      error is PlatformException
+                                          ? error.message ??
+                                                context.tr('잠금화면 설정을 열지 못했어요.')
+                                          : context.tr('잠금화면 설정을 열지 못했어요.'),
+                                    ),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ],
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('category-settings-navigation'),
+                        contentPadding: homePadding,
+                        selected:
+                            split && _detail == 'category-settings-navigation',
+                        leading: const _SettingsLeadingIcon(
+                          Icons.category_outlined,
+                        ),
+                        title: Text(context.tr('분류')),
+                        subtitle: split
+                            ? null
+                            : _SettingsDescription(
+                                context.tr('색상, 표시 여부, 일정 정렬 순서를 관리해요.'),
+                              ),
+                        trailing: split
+                            ? null
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openFromHome(
+                          'category-settings-navigation',
+                          (_) => SettingsPage._destination(
+                            destination: _SettingsDestination.categories,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  _SettingsSection(
+                    flat: split,
+                    title: context.tr('기타'),
+                    children: [
+                      ListTile(
+                        key: const ValueKey('privacy-settings-navigation'),
+                        contentPadding: homePadding,
+                        selected:
+                            split && _detail == 'privacy-settings-navigation',
+                        leading: const _SettingsLeadingIcon(
+                          Icons.privacy_tip_outlined,
+                        ),
+                        title: Text(context.tr('개인정보 및 잠금')),
+                        subtitle: split
+                            ? null
+                            : _SettingsDescription(
+                                context.tr('익명 분석 데이터와 앱 잠금을 관리해요.'),
+                              ),
+                        trailing: split
+                            ? null
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openFromHome(
+                          'privacy-settings-navigation',
+                          (_) => SettingsPage._destination(
+                            destination: _SettingsDestination.privacy,
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('about-settings-navigation'),
+                        contentPadding: homePadding,
+                        selected:
+                            split && _detail == 'about-settings-navigation',
+                        leading: const _SettingsLeadingIcon(
+                          Icons.info_outline_rounded,
+                        ),
+                        title: Text(context.tr('앱 정보 및 지원')),
+                        subtitle: split
+                            ? null
+                            : _SettingsDescription(
+                                context.tr('버전 정보, GitHub, 버그 제보를 확인해요.'),
+                              ),
+                        trailing: split
+                            ? null
+                            : const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openFromHome(
+                          'about-settings-navigation',
+                          (_) => SettingsPage._destination(
+                            destination: _SettingsDestination.about,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (widget._destination == _SettingsDestination.notifications)
+                  _SettingsSection(
+                    title: context.tr('알림'),
+                    children: [
+                      // Each Linux desktop opens its settings differently.
+                      if (defaultTargetPlatform != TargetPlatform.linux) ...[
+                        ListTile(
+                          key: const ValueKey('system-notification-settings'),
                           contentPadding: EdgeInsets.zero,
-                          secondary: const _SettingsLeadingIcon(
-                            Icons.wb_sunny_outlined,
+                          leading: const _SettingsLeadingIcon(
+                            Icons.settings_outlined,
                           ),
-                          value: settings.morningBriefingEnabled,
-                          title: Text(context.tr('아침 브리핑')),
-                          subtitle: _SettingsDescription(
-                            context.tr('매일 정한 시간에 오늘 일정을 알려줘요.'),
+                          title: Text(context.tr('시스템 알림 설정 열기')),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: _openNotificationSettings,
+                        ),
+                        const Divider(height: 1),
+                      ],
+                      _DefaultRemindersTile(
+                        title: context.tr('기본 일정 알림'),
+                        values: settings.defaultReminderMinutesList,
+                        presets: const [0, 10, 30, 60, 1440],
+                        onChanged: (values) => _saveSetting(
+                          settings.copyWith(defaultReminderMinutesList: values),
+                          changedFrom: settings,
+                        ),
+                        onCustom: () async {
+                          final value = await showSettingsNumberDialog(
+                            context: context,
+                            title: context.tr('기본 알림 직접 입력'),
+                            label: context.tr('몇 분 전에 알릴까요?'),
+                            initialValue: settings.defaultReminderMinutes,
+                            range: customReminderMinutesRange,
+                          );
+                          if (value != null) {
+                            await _saveSetting(
+                              settings.copyWith(
+                                defaultReminderMinutesList:
+                                    normalizeReminderMinutes([
+                                      ...settings.defaultReminderMinutesList,
+                                      value,
+                                    ]),
+                              ),
+                              changedFrom: settings,
+                            );
+                          }
+                        },
+                      ),
+                      const Divider(height: 1),
+                      _TimeTile(
+                        title: context.tr('종일 일정 알림 시간'),
+                        subtitle: context.tr('종일 일정의 알림 기준 시간'),
+                        icon: Icons.event_outlined,
+                        hour: settings.allDayReminderHour,
+                        minute: settings.allDayReminderMinute,
+                        use24HourTime: settings.use24HourTime,
+                        onChanged: (time) => _saveSetting(
+                          settings.copyWith(
+                            allDayReminderHour: time.hour,
+                            allDayReminderMinute: time.minute,
                           ),
-                          onChanged: (value) async {
+                          changedFrom: settings,
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      _TimeFormatTile(
+                        use24HourTime: settings.use24HourTime,
+                        onChanged: (value) async {
+                          if (!await _saveSetting(
+                            settings.copyWith(use24HourTime: value),
+                            changedFrom: settings,
+                          )) {
+                            return;
+                          }
+                          if (!settings.morningBriefingEnabled) return;
+                          // Scheduled briefings already hold the old times.
+                          final notifications = ref.read(
+                            notificationServiceProvider,
+                          );
+                          await _applyMorningBriefing(
+                            () => notifications.scheduleMorningBriefing(
+                              hour: settings.morningBriefingHour,
+                              minute: settings.morningBriefingMinute,
+                            ),
+                          );
+                        },
+                      ),
+                      const Divider(height: 1),
+                      _AnimatedSettingsSwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: const _SettingsLeadingIcon(
+                          Icons.wb_sunny_outlined,
+                        ),
+                        value: settings.morningBriefingEnabled,
+                        title: Text(context.tr('아침 브리핑')),
+                        subtitle: _SettingsDescription(
+                          context.tr('매일 정한 시간에 오늘 일정을 알려줘요.'),
+                        ),
+                        onChanged: (value) async {
+                          final updated = settings.copyWith(
+                            morningBriefingEnabled: value,
+                          );
+                          if (!await _saveSetting(
+                            updated,
+                            changedFrom: settings,
+                          )) {
+                            return;
+                          }
+                          final notifications = ref.read(
+                            notificationServiceProvider,
+                          );
+                          final askForPermission = ref.read(
+                            askForNotificationPermissionProvider,
+                          );
+                          await _applyMorningBriefing(() async {
+                            if (!value) {
+                              return notifications.cancelMorningBriefing();
+                            }
+                            await askForPermission();
+                            await notifications.scheduleMorningBriefing(
+                              hour: updated.morningBriefingHour,
+                              minute: updated.morningBriefingMinute,
+                            );
+                          });
+                        },
+                      ),
+                      if (settings.morningBriefingEnabled)
+                        _TimeTile(
+                          title: context.tr('아침 브리핑 시간'),
+                          subtitle: context.tr('브리핑을 받을 시간'),
+                          icon: Icons.alarm_outlined,
+                          hour: settings.morningBriefingHour,
+                          minute: settings.morningBriefingMinute,
+                          use24HourTime: settings.use24HourTime,
+                          onChanged: (time) async {
                             final updated = settings.copyWith(
-                              morningBriefingEnabled: value,
+                              morningBriefingHour: time.hour,
+                              morningBriefingMinute: time.minute,
                             );
                             if (!await _saveSetting(
                               updated,
@@ -788,769 +803,713 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             final notifications = ref.read(
                               notificationServiceProvider,
                             );
-                            final askForPermission = ref.read(
-                              askForNotificationPermissionProvider,
+                            await _applyMorningBriefing(
+                              () => notifications.scheduleMorningBriefing(
+                                hour: time.hour,
+                                minute: time.minute,
+                              ),
                             );
-                            await _applyMorningBriefing(() async {
-                              if (!value) {
-                                return notifications.cancelMorningBriefing();
-                              }
-                              await askForPermission();
-                              await notifications.scheduleMorningBriefing(
-                                hour: updated.morningBriefingHour,
-                                minute: updated.morningBriefingMinute,
-                              );
-                            });
                           },
                         ),
-                        if (settings.morningBriefingEnabled)
-                          _TimeTile(
-                            title: context.tr('아침 브리핑 시간'),
-                            subtitle: context.tr('브리핑을 받을 시간'),
-                            icon: Icons.alarm_outlined,
-                            hour: settings.morningBriefingHour,
-                            minute: settings.morningBriefingMinute,
-                            use24HourTime: settings.use24HourTime,
-                            onChanged: (time) async {
-                              final updated = settings.copyWith(
-                                morningBriefingHour: time.hour,
-                                morningBriefingMinute: time.minute,
-                              );
-                              if (!await _saveSetting(
-                                updated,
-                                changedFrom: settings,
-                              )) {
-                                return;
+                      const Divider(height: 1),
+                      _DdayOffsetsTile(
+                        offsets: settings.dDayReminderOffsets,
+                        onChanged: (offsets) => _saveSetting(
+                          settings.copyWith(dDayReminderOffsets: offsets),
+                          changedFrom: settings,
+                        ),
+                        onCustom: () async {
+                          final value = await showDdayOffsetDialog(context);
+                          if (value != null) {
+                            final offsets = {
+                              ...settings.dDayReminderOffsets,
+                              value,
+                            }.toList()..sort();
+                            await _saveSetting(
+                              settings.copyWith(dDayReminderOffsets: offsets),
+                              changedFrom: settings,
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                if (widget._destination == _SettingsDestination.appearance)
+                  _SettingsSection(
+                    title: context.tr('화면'),
+                    children: [
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const _SettingsLeadingIcon(
+                          Icons.language_outlined,
+                        ),
+                        title: Text(context.tr('언어')),
+                        trailing: DropdownButtonHideUnderline(
+                          child: DropdownButton<AppLanguage>(
+                            value: settings.language,
+                            alignment: AlignmentDirectional.centerEnd,
+                            items: AppLanguage.values
+                                .map(
+                                  (language) => DropdownMenuItem(
+                                    value: language,
+                                    child: Text(
+                                      context.l10n.languageName(language),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (language) {
+                              if (language != null) {
+                                _saveSetting(
+                                  settings.copyWith(language: language),
+                                  changedFrom: settings,
+                                );
                               }
-                              final notifications = ref.read(
-                                notificationServiceProvider,
-                              );
-                              await _applyMorningBriefing(
-                                () => notifications.scheduleMorningBriefing(
-                                  hour: time.hour,
-                                  minute: time.minute,
-                                ),
-                              );
                             },
                           ),
-                        const Divider(height: 1),
-                        _DdayOffsetsTile(
-                          offsets: settings.dDayReminderOffsets,
-                          onChanged: (offsets) => _saveSetting(
-                            settings.copyWith(dDayReminderOffsets: offsets),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      _ResponsiveSettingsControlRow(
+                        icon: Icons.palette_outlined,
+                        title: context.tr('테마'),
+                        optionCount: AppThemeMode.values.length,
+                        wideLabelFlex: 2,
+                        wideControlFlex: 5,
+                        control: _ThreeWayCapsule<AppThemeMode>(
+                          key: const ValueKey('app-theme-mode-slider'),
+                          values: AppThemeMode.values,
+                          selected: settings.themeMode,
+                          labelFor: context.l10n.themeName,
+                          onChanged: (mode) => _saveSetting(
+                            settings.copyWith(themeMode: mode),
                             changedFrom: settings,
                           ),
-                          onCustom: () async {
-                            final value = await showDdayOffsetDialog(context);
-                            if (value != null) {
-                              final offsets = {
-                                ...settings.dDayReminderOffsets,
-                                value,
-                              }.toList()..sort();
-                              await _saveSetting(
-                                settings.copyWith(dDayReminderOffsets: offsets),
-                                changedFrom: settings,
-                              );
-                            }
-                          },
                         ),
-                      ],
-                    ),
-                  if (widget._destination == _SettingsDestination.appearance)
-                    _SettingsSection(
-                      title: context.tr('화면'),
-                      children: [
+                      ),
+                    ],
+                  ),
+                if (widget._destination == _SettingsDestination.appearance)
+                  _SettingsSection(
+                    title: context.tr('달력'),
+                    children: [
+                      if (defaultTargetPlatform == TargetPlatform.iOS ||
+                          defaultTargetPlatform == TargetPlatform.android) ...[
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const _SettingsLeadingIcon(
-                            Icons.language_outlined,
+                            Icons.move_to_inbox_outlined,
                           ),
-                          title: Text(context.tr('언어')),
-                          trailing: DropdownButtonHideUnderline(
-                            child: DropdownButton<AppLanguage>(
-                              value: settings.language,
-                              alignment: AlignmentDirectional.centerEnd,
-                              items: AppLanguage.values
-                                  .map(
-                                    (language) => DropdownMenuItem(
-                                      value: language,
-                                      child: Text(
-                                        context.l10n.languageName(language),
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (language) {
-                                if (language != null) {
-                                  _saveSetting(
-                                    settings.copyWith(language: language),
-                                    changedFrom: settings,
-                                  );
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        _ResponsiveSettingsControlRow(
-                          icon: Icons.palette_outlined,
-                          title: context.tr('테마'),
-                          optionCount: AppThemeMode.values.length,
-                          wideLabelFlex: 2,
-                          wideControlFlex: 5,
-                          control: _ThreeWayCapsule<AppThemeMode>(
-                            key: const ValueKey('app-theme-mode-slider'),
-                            values: AppThemeMode.values,
-                            selected: settings.themeMode,
-                            labelFor: context.l10n.themeName,
-                            onChanged: (mode) => _saveSetting(
-                              settings.copyWith(themeMode: mode),
-                              changedFrom: settings,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  if (widget._destination == _SettingsDestination.appearance)
-                    _SettingsSection(
-                      title: context.tr('달력'),
-                      children: [
-                        if (defaultTargetPlatform == TargetPlatform.iOS ||
-                            defaultTargetPlatform ==
-                                TargetPlatform.android) ...[
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const _SettingsLeadingIcon(
-                              Icons.move_to_inbox_outlined,
-                            ),
-                            title: Text(context.tr('캘린더 데이터 옮기기')),
-                            subtitle: _SettingsDescription(
-                              context.tr(
-                                defaultTargetPlatform == TargetPlatform.android
-                                    ? 'Samsung 캘린더 또는 Google 캘린더에서 가져와요.'
-                                    : 'Apple 캘린더 또는 Google 캘린더에서 가져와요.',
-                              ),
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const CalendarImportPage(),
-                              ),
-                            ),
-                          ),
-                          const Divider(height: 1),
-                        ],
-                        _ResponsiveSettingsControlRow(
-                          icon: Icons.calendar_view_week_outlined,
-                          title: context.tr('주 시작 요일'),
-                          controlWidth: 132,
-                          optionCount: 2,
-                          control: _ThreeWayCapsule<bool>(
-                            key: const ValueKey('week-start-toggle'),
-                            values: const [false, true],
-                            selected: settings.weekStartsOnMonday,
-                            labelFor: (startsOnMonday) =>
-                                context.tr(startsOnMonday ? '월' : '일'),
-                            onChanged: (value) => _saveSetting(
-                              settings.copyWith(weekStartsOnMonday: value),
-                              changedFrom: settings,
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey('weather-settings'),
-                          contentPadding: EdgeInsets.zero,
-                          leading: const _SettingsLeadingIcon(
-                            Icons.cloud_outlined,
-                          ),
-                          title: Text(weatherText(context, WeatherText.title)),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => const WeatherSettingsPage(),
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey('event-template-settings'),
-                          contentPadding: EdgeInsets.zero,
-                          leading: const _SettingsLeadingIcon(
-                            Icons.bookmarks_outlined,
-                          ),
-                          title: Text(context.tr('일정 템플릿')),
+                          title: Text(context.tr('캘린더 데이터 옮기기')),
                           subtitle: _SettingsDescription(
-                            context.tr('일정 추가 화면에서 한 번에 등록할 일정을 관리해요.'),
+                            context.tr(
+                              defaultTargetPlatform == TargetPlatform.android
+                                  ? 'Samsung 캘린더 또는 Google 캘린더에서 가져와요.'
+                                  : 'Apple 캘린더 또는 Google 캘린더에서 가져와요.',
+                            ),
                           ),
                           trailing: const Icon(Icons.chevron_right),
-                          onTap: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => const EventTemplatesPage(),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const CalendarImportPage(),
                             ),
                           ),
                         ),
+                        const Divider(height: 1),
+                      ],
+                      _ResponsiveSettingsControlRow(
+                        icon: Icons.calendar_view_week_outlined,
+                        title: context.tr('주 시작 요일'),
+                        controlWidth: 132,
+                        optionCount: 2,
+                        control: _ThreeWayCapsule<bool>(
+                          key: const ValueKey('week-start-toggle'),
+                          values: const [false, true],
+                          selected: settings.weekStartsOnMonday,
+                          labelFor: (startsOnMonday) =>
+                              context.tr(startsOnMonday ? '월' : '일'),
+                          onChanged: (value) => _saveSetting(
+                            settings.copyWith(weekStartsOnMonday: value),
+                            changedFrom: settings,
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('weather-settings'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const _SettingsLeadingIcon(
+                          Icons.cloud_outlined,
+                        ),
+                        title: Text(weatherText(context, WeatherText.title)),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const WeatherSettingsPage(),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('event-template-settings'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const _SettingsLeadingIcon(
+                          Icons.bookmarks_outlined,
+                        ),
+                        title: Text(context.tr('일정 템플릿')),
+                        subtitle: _SettingsDescription(
+                          context.tr('일정 추가 화면에서 한 번에 등록할 일정을 관리해요.'),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const EventTemplatesPage(),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      _AnimatedSettingsSwitchListTile(
+                        tileKey: const ValueKey('show-lunar-dates-toggle'),
+                        contentPadding: EdgeInsets.zero,
+                        secondary: const _SettingsLeadingIcon(
+                          Icons.nightlight_outlined,
+                        ),
+                        value: settings.showLunarDates,
+                        title: Text(context.tr('음력 표시')),
+                        subtitle: _SettingsDescription(
+                          context.tr('월 달력의 각 날짜에 음력 날짜를 함께 표시해요.'),
+                        ),
+                        onChanged: (value) => _saveSetting(
+                          settings.copyWith(showLunarDates: value),
+                          changedFrom: settings,
+                        ),
+                      ),
+                      if (supportsAdjacentMonthDateSetting(
+                        defaultTargetPlatform,
+                      )) ...[
                         const Divider(height: 1),
                         _AnimatedSettingsSwitchListTile(
-                          tileKey: const ValueKey('show-lunar-dates-toggle'),
+                          tileKey: const ValueKey(
+                            'show-adjacent-month-dates-toggle',
+                          ),
                           contentPadding: EdgeInsets.zero,
                           secondary: const _SettingsLeadingIcon(
-                            Icons.nightlight_outlined,
+                            Icons.date_range_outlined,
                           ),
-                          value: settings.showLunarDates,
-                          title: Text(context.tr('음력 표시')),
-                          subtitle: _SettingsDescription(
-                            context.tr('월 달력의 각 날짜에 음력 날짜를 함께 표시해요.'),
-                          ),
-                          onChanged: (value) => _saveSetting(
-                            settings.copyWith(showLunarDates: value),
-                            changedFrom: settings,
-                          ),
-                        ),
-                        if (supportsAdjacentMonthDateSetting(
-                          defaultTargetPlatform,
-                        )) ...[
-                          const Divider(height: 1),
-                          _AnimatedSettingsSwitchListTile(
-                            tileKey: const ValueKey(
-                              'show-adjacent-month-dates-toggle',
-                            ),
-                            contentPadding: EdgeInsets.zero,
-                            secondary: const _SettingsLeadingIcon(
-                              Icons.date_range_outlined,
-                            ),
-                            value:
-                                settings.monthNavigationMode ==
-                                    MonthNavigationMode.vertical
-                                ? false
-                                : settings.showAdjacentMonthDates,
-                            title: Text(context.tr('인접한 달 날짜 표시')),
-                            subtitle: _SettingsDescription(
+                          value:
                               settings.monthNavigationMode ==
-                                      MonthNavigationMode.vertical
-                                  ? context.tr(
-                                      '위아래 스크롤에서는 월 경계가 분명하지 않아 쓸 수 없어요.',
-                                    )
-                                  : context.tr(
-                                      '월간 달력의 첫 주와 마지막 주에 이전·다음 달 날짜를 표시해요.',
-                                    ),
-                            ),
-                            onChanged:
-                                settings.monthNavigationMode ==
+                                  MonthNavigationMode.vertical
+                              ? false
+                              : settings.showAdjacentMonthDates,
+                          title: Text(context.tr('인접한 달 날짜 표시')),
+                          subtitle: _SettingsDescription(
+                            settings.monthNavigationMode ==
                                     MonthNavigationMode.vertical
-                                ? null
-                                : (value) => _saveSetting(
-                                    settings.copyWith(
-                                      showAdjacentMonthDates: value,
-                                    ),
-                                    changedFrom: settings,
+                                ? context.tr(
+                                    '위아래 스크롤에서는 월 경계가 분명하지 않아 쓸 수 없어요.',
+                                  )
+                                : context.tr(
+                                    '월간 달력의 첫 주와 마지막 주에 이전·다음 달 날짜를 표시해요.',
                                   ),
                           ),
-                        ],
-                        const Divider(height: 1),
-                        _ResponsiveSettingsControlRow(
-                          icon: Icons.swipe_outlined,
-                          title: context.tr('월간 이동 방식'),
-                          controlWidth: 224,
-                          optionCount: MonthNavigationMode.values.length,
-                          control: _ThreeWayCapsule<MonthNavigationMode>(
-                            key: const ValueKey('month-navigation-mode-slider'),
-                            values: MonthNavigationMode.values,
-                            selected: settings.monthNavigationMode,
-                            labelFor: context.l10n.navigationName,
-                            onChanged: (value) => _saveSetting(
-                              settings.copyWith(
-                                monthNavigationMode: value,
-                                showAdjacentMonthDates:
-                                    value == MonthNavigationMode.vertical
-                                    ? false
-                                    : settings.showAdjacentMonthDates,
-                              ),
-                              changedFrom: settings,
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        _ResponsiveSettingsControlRow(
-                          icon: Icons.home_outlined,
-                          title: context.tr('첫 화면'),
-                          description: context.tr('앱을 열었을 때 먼저 보여줄 화면'),
-                          controlWidth: 248,
-                          optionCount: _AppStartDestination.values.length,
-                          control: _ThreeWayCapsule<_AppStartDestination>(
-                            key: const ValueKey('app-start-view-slider'),
-                            values: _AppStartDestination.values,
-                            selected: _appStartDestinationFor(settings),
-                            labelFor: (destination) => switch (destination) {
-                              _AppStartDestination.quickView => context.tr(
-                                '빠른 보기',
-                              ),
-                              _AppStartDestination.week =>
-                                context.l10n.compactCalendarViewName(
-                                  CalendarViewMode.week,
-                                ),
-                              _AppStartDestination.month =>
-                                context.l10n.compactCalendarViewName(
-                                  CalendarViewMode.month,
-                                ),
-                              _AppStartDestination.day =>
-                                context.l10n.compactCalendarViewName(
-                                  CalendarViewMode.day,
-                                ),
-                            },
-                            onChanged: (destination) {
-                              final calendarView =
-                                  _calendarViewForStartDestination(destination);
-                              _saveSetting(
-                                settings.copyWith(
-                                  appStartView: calendarView == null
-                                      ? AppStartView.quickView
-                                      : AppStartView.calendar,
-                                  defaultCalendarView:
-                                      calendarView ??
-                                      settings.defaultCalendarView,
-                                ),
-                                changedFrom: settings,
-                              );
-                              if (calendarView != null) {
-                                ref
-                                        .read(calendarViewModeProvider.notifier)
-                                        .state =
-                                    calendarView;
-                              }
-                            },
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        _ResponsiveSettingsControlRow(
-                          icon: Icons.view_agenda_outlined,
-                          title: context.tr('주간·일간 표시 방식'),
-                          controlWidth: 168,
-                          optionCount: WeekDayLayoutMode.values.length,
-                          control: _ThreeWayCapsule<WeekDayLayoutMode>(
-                            key: const ValueKey('week-day-layout-mode-slider'),
-                            values: WeekDayLayoutMode.values,
-                            selected: settings.weekDayLayoutMode,
-                            labelFor: (mode) => context.tr(
-                              mode == WeekDayLayoutMode.list ? '목록' : '스케줄',
-                            ),
-                            onChanged: (value) => _saveSetting(
-                              settings.copyWith(weekDayLayoutMode: value),
-                              changedFrom: settings,
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        _ResponsiveSettingsControlRow(
-                          icon: Icons.format_align_center_outlined,
-                          title: context.tr('일정 제목 정렬'),
-                          controlWidth: 168,
-                          optionCount:
-                              CalendarEventTitleAlignment.values.length,
-                          control:
-                              _ThreeWayCapsule<CalendarEventTitleAlignment>(
-                                key: const ValueKey(
-                                  'event-title-alignment-slider',
-                                ),
-                                values: CalendarEventTitleAlignment.values,
-                                selected: settings.calendarEventTitleAlignment,
-                                labelFor: (alignment) => context.tr(
-                                  alignment ==
-                                          CalendarEventTitleAlignment.leading
-                                      ? '기본'
-                                      : '가운데',
-                                ),
-                                onChanged: (value) => _saveSetting(
+                          onChanged:
+                              settings.monthNavigationMode ==
+                                  MonthNavigationMode.vertical
+                              ? null
+                              : (value) => _saveSetting(
                                   settings.copyWith(
-                                    calendarEventTitleAlignment: value,
+                                    showAdjacentMonthDates: value,
                                   ),
                                   changedFrom: settings,
                                 ),
-                              ),
                         ),
-                        const Divider(height: 1),
-                        _AppTextSizeSlider(
-                          textSize: settings.appTextSize,
+                      ],
+                      const Divider(height: 1),
+                      _ResponsiveSettingsControlRow(
+                        icon: Icons.swipe_outlined,
+                        title: context.tr('월간 이동 방식'),
+                        controlWidth: 224,
+                        optionCount: MonthNavigationMode.values.length,
+                        control: _ThreeWayCapsule<MonthNavigationMode>(
+                          key: const ValueKey('month-navigation-mode-slider'),
+                          values: MonthNavigationMode.values,
+                          selected: settings.monthNavigationMode,
+                          labelFor: context.l10n.navigationName,
                           onChanged: (value) => _saveSetting(
-                            settings.copyWith(appTextSize: value),
+                            settings.copyWith(
+                              monthNavigationMode: value,
+                              showAdjacentMonthDates:
+                                  value == MonthNavigationMode.vertical
+                                  ? false
+                                  : settings.showAdjacentMonthDates,
+                            ),
                             changedFrom: settings,
                           ),
                         ),
-                      ],
-                    ),
-                  if (widget._destination == _SettingsDestination.privacy)
-                    _SettingsSection(
-                      title: context.tr('개인정보'),
-                      children: [
-                        ValueListenableBuilder<bool>(
-                          valueListenable: analytics.enabledListenable,
-                          builder: (context, enabled, _) =>
-                              _AnimatedSettingsSwitchListTile(
-                                tileKey: const ValueKey(
-                                  'anonymous-analytics-toggle',
-                                ),
-                                contentPadding: EdgeInsets.zero,
-                                secondary: const _SettingsLeadingIcon(
-                                  Icons.insights_outlined,
-                                ),
-                                value: enabled,
-                                title: Text(context.tr('익명 사용성 분석 허용')),
-                                subtitle: _SettingsDescription(
-                                  context.tr(
-                                    '일정 내용, 검색어, 계정 정보 없이 화면과 기능 사용, 오류 범주, 성능 정보만 수집해요.',
-                                  ),
-                                ),
-                                onChanged: _setAnalyticsEnabled,
-                              ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey('delete-analytics-data'),
-                          contentPadding: EdgeInsets.zero,
-                          leading: const _SettingsLeadingIcon(
-                            Icons.delete_sweep_outlined,
-                          ),
-                          title: Text(context.tr('분석 데이터 삭제')),
-                          subtitle: _SettingsDescription(
-                            context.tr('이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.'),
-                          ),
-                          onTap: _deleteAnalyticsData,
-                        ),
-                        if (ref.watch(errorReportServiceProvider)
-                            case final errorReports?) ...[
-                          const Divider(height: 1),
-                          ValueListenableBuilder<bool>(
-                            valueListenable: errorReports.enabledListenable,
-                            builder: (context, enabled, _) =>
-                                _AnimatedSettingsSwitchListTile(
-                                  tileKey: const ValueKey(
-                                    'error-report-toggle',
-                                  ),
-                                  contentPadding: EdgeInsets.zero,
-                                  secondary: const _SettingsLeadingIcon(
-                                    Icons.bug_report_outlined,
-                                  ),
-                                  value: enabled,
-                                  title: Text(context.tr('자동 오류 보고')),
-                                  subtitle: _SettingsDescription(
-                                    context.tr(
-                                      '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인해요. 일정 내용과 계정 정보는 보내지 않아요.',
-                                    ),
-                                  ),
-                                  onChanged: (value) =>
-                                      _runSettingChange(() async {
-                                        if (!await errorReports.setEnabled(
-                                          value,
-                                        )) {
-                                          throw StateError(
-                                            'Opt-out was not saved',
-                                          );
-                                        }
-                                      }),
-                                ),
-                          ),
-                        ],
-                        if (ref
-                            .watch(calendarWidgetServiceProvider)
-                            .isSupported) ...[
-                          const Divider(height: 1),
-                          _AnimatedSettingsSwitchListTile(
-                            tileKey: const ValueKey(
-                              'widget-hide-titles-toggle',
+                      ),
+                      const Divider(height: 1),
+                      _ResponsiveSettingsControlRow(
+                        icon: Icons.home_outlined,
+                        title: context.tr('첫 화면'),
+                        description: context.tr('앱을 열었을 때 먼저 보여줄 화면'),
+                        controlWidth: 248,
+                        optionCount: _AppStartDestination.values.length,
+                        control: _ThreeWayCapsule<_AppStartDestination>(
+                          key: const ValueKey('app-start-view-slider'),
+                          values: _AppStartDestination.values,
+                          selected: _appStartDestinationFor(settings),
+                          labelFor: (destination) => switch (destination) {
+                            _AppStartDestination.quickView => context.tr(
+                              '빠른 보기',
                             ),
-                            contentPadding: EdgeInsets.zero,
-                            secondary: const _SettingsLeadingIcon(
-                              Icons.visibility_off_outlined,
-                            ),
-                            value: settings.widgetHideTitles,
-                            title: Text(context.tr('위젯에서 제목 숨기기')),
-                            subtitle: _SettingsDescription(
-                              context.tr(
-                                defaultTargetPlatform == TargetPlatform.windows
-                                    ? '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.'
-                                    : '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.',
+                            _AppStartDestination.week =>
+                              context.l10n.compactCalendarViewName(
+                                CalendarViewMode.week,
                               ),
-                            ),
-                            onChanged: (value) => _runSettingChange(
-                              () => _save(
-                                settings.copyWith(widgetHideTitles: value),
-                                changedFrom: settings,
-                                backup: false,
+                            _AppStartDestination.month =>
+                              context.l10n.compactCalendarViewName(
+                                CalendarViewMode.month,
                               ),
-                            ),
-                          ),
-                        ],
-                        const Divider(height: 1),
-                        _AnimatedSettingsSwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          secondary: const _SettingsLeadingIcon(
-                            Icons.lock_outline,
-                          ),
-                          value: settings.appLockEnabled,
-                          title: Text(context.tr('앱 잠금')),
-                          subtitle: _SettingsDescription(
-                            !settings.appLockEnabled
-                                ? context.tr('앱을 다시 열 때 본인인지 확인해요.')
-                                : settings.appLockMethod == AppLockMethod.noPin
-                                ? context.tr('다른 앱으로 나가면 화면을 가려요.')
-                                : context.tr(
-                                    '앱을 열 때 {method}으로 확인해요.',
-                                    args: {
-                                      'method': context.l10n.lockMethodName(
-                                        settings.appLockMethod,
-                                      ),
-                                    },
-                                  ),
-                          ),
-                          onChanged: (value) => _runSettingChange(
-                            () => value
-                                ? _enableAppLock(settings)
-                                : _disableAppLock(settings),
-                          ),
-                        ),
-                        if (settings.appLockEnabled) ...[
-                          const Divider(height: 1),
-                          _AppLockMethodSlider(
-                            method: settings.appLockMethod,
-                            systemAuthenticationAvailable:
-                                _deviceAuthenticationAvailable,
-                            onChanged: (method) => _runSettingChange(
-                              () => _changeAppLockMethod(settings, method),
-                            ),
-                          ),
-                          if (settings.appLockMethod ==
-                              AppLockMethod.appPin) ...[
-                            const Divider(height: 1),
-                            _AnimatedSettingsSwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              secondary: const _SettingsLeadingIcon(
-                                Icons.fingerprint,
+                            _AppStartDestination.day =>
+                              context.l10n.compactCalendarViewName(
+                                CalendarViewMode.day,
                               ),
-                              value: settings.appLockBiometricsEnabled,
-                              title: Text(context.tr('생체인식 잠금 해제')),
-                              subtitle: _SettingsDescription(
-                                _biometricAuthenticationAvailable
-                                    ? context.tr(
-                                        biometricUnlockDescription(
-                                          defaultTargetPlatform,
-                                        ),
-                                      )
-                                    : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
-                              ),
-                              onChanged: _biometricAuthenticationAvailable
-                                  ? (value) => _runSettingChange(
-                                      () => _changePinBiometricUnlock(
-                                        settings,
-                                        value,
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                          ],
-                        ],
-                      ],
-                    ),
-                  if (widget._destination == _SettingsDestination.categories)
-                    _SettingsSection(
-                      title: context.tr('분류'),
-                      children: [
-                        ReorderableListView.builder(
-                          key: const ValueKey('category-reorder-list'),
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          buildDefaultDragHandles: false,
-                          itemCount: settings.categories.length,
-                          onReorderItem: (oldIndex, newIndex) =>
-                              _reorderCategories(settings, oldIndex, newIndex),
-                          itemBuilder: (context, index) {
-                            final category = settings.categories[index];
-                            return _CategoryTile(
-                              key: ValueKey('category-${category.id}'),
-                              reorderIndex: index,
-                              category: category,
-                              visible: !settings.hiddenCategoryIds.contains(
-                                category.id,
-                              ),
-                              onVisibilityChanged: (visible) =>
-                                  _setCategoryVisible(
-                                    settings,
-                                    category,
-                                    visible,
-                                  ),
-                              onEdit:
-                                  !category.locked ||
-                                      category.id == EventCategory.holiday.id
-                                  ? () => _editCategory(settings, category)
-                                  : null,
-                              onDelete: category.locked
-                                  ? null
-                                  : () => _deleteCategory(settings, category),
-                            );
                           },
-                        ),
-                        if (unlistedCategories.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          _SettingsDescription(
-                            context.tr(
-                              '분류 목록에는 없지만 일정이 남은 분류예요. 숨기거나 일정을 다른 분류로 옮길 수 있어요.',
-                            ),
-                          ),
-                          for (final category in unlistedCategories)
-                            _CategoryTile(
-                              key: ValueKey('category-${category.id}'),
-                              reorderIndex: null,
-                              category: category,
-                              visible: !settings.hiddenCategoryIds.contains(
-                                category.id,
-                              ),
-                              onVisibilityChanged: (visible) =>
-                                  _setCategoryVisible(
-                                    settings,
-                                    category,
-                                    visible,
-                                  ),
-                              onEdit: null,
-                              onDelete: () =>
-                                  _deleteCategory(settings, category),
-                            ),
-                        ],
-                        const Divider(height: 1),
-                        _ResponsiveSettingsControlRow(
-                          icon: Icons.sort_outlined,
-                          title: context.tr('일정 정렬 우선순위'),
-                          controlWidth: 188,
-                          optionCount: CalendarEventSortPriority.values.length,
-                          control: _ThreeWayCapsule<CalendarEventSortPriority>(
-                            key: const ValueKey('event-sort-priority-slider'),
-                            values: CalendarEventSortPriority.values,
-                            selected: settings.calendarEventSortPriority,
-                            labelFor: (priority) => context.tr(
-                              priority == CalendarEventSortPriority.category
-                                  ? '분류 우선'
-                                  : '시간 우선',
-                            ),
-                            onChanged: (value) => _saveSetting(
+                          onChanged: (destination) {
+                            final calendarView =
+                                _calendarViewForStartDestination(destination);
+                            _saveSetting(
                               settings.copyWith(
-                                calendarEventSortPriority: value,
+                                appStartView: calendarView == null
+                                    ? AppStartView.quickView
+                                    : AppStartView.calendar,
+                                defaultCalendarView:
+                                    calendarView ??
+                                    settings.defaultCalendarView,
                               ),
                               changedFrom: settings,
-                            ),
+                            );
+                            if (calendarView != null) {
+                              ref
+                                      .read(calendarViewModeProvider.notifier)
+                                      .state =
+                                  calendarView;
+                            }
+                          },
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      _ResponsiveSettingsControlRow(
+                        icon: Icons.view_agenda_outlined,
+                        title: context.tr('주간·일간 표시 방식'),
+                        controlWidth: 168,
+                        optionCount: WeekDayLayoutMode.values.length,
+                        control: _ThreeWayCapsule<WeekDayLayoutMode>(
+                          key: const ValueKey('week-day-layout-mode-slider'),
+                          values: WeekDayLayoutMode.values,
+                          selected: settings.weekDayLayoutMode,
+                          labelFor: (mode) => context.tr(
+                            mode == WeekDayLayoutMode.list ? '목록' : '스케줄',
+                          ),
+                          onChanged: (value) => _saveSetting(
+                            settings.copyWith(weekDayLayoutMode: value),
+                            changedFrom: settings,
                           ),
                         ),
-                        _AnimatedSettingsSwitchListTile(
-                          tileKey: const ValueKey('holiday-background-setting'),
-                          contentPadding: EdgeInsets.zero,
-                          secondary: const _SettingsLeadingIcon(
-                            Icons.format_color_fill_outlined,
-                          ),
-                          value: settings.calendarHolidayBackgroundEnabled,
-                          title: Text(context.tr('공휴일 날짜 배경')),
-                          subtitle: _SettingsDescription(
-                            context.tr('공휴일 분류 색상을 날짜 배경에 표시해요.'),
+                      ),
+                      const Divider(height: 1),
+                      _ResponsiveSettingsControlRow(
+                        icon: Icons.format_align_center_outlined,
+                        title: context.tr('일정 제목 정렬'),
+                        controlWidth: 168,
+                        optionCount: CalendarEventTitleAlignment.values.length,
+                        control: _ThreeWayCapsule<CalendarEventTitleAlignment>(
+                          key: const ValueKey('event-title-alignment-slider'),
+                          values: CalendarEventTitleAlignment.values,
+                          selected: settings.calendarEventTitleAlignment,
+                          labelFor: (alignment) => context.tr(
+                            alignment == CalendarEventTitleAlignment.leading
+                                ? '기본'
+                                : '가운데',
                           ),
                           onChanged: (value) => _saveSetting(
                             settings.copyWith(
-                              calendarHolidayBackgroundEnabled: value,
+                              calendarEventTitleAlignment: value,
                             ),
                             changedFrom: settings,
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: OutlinedButton.icon(
-                            onPressed: () => _addCategory(settings),
-                            icon: const Icon(Icons.add),
-                            label: Text(context.tr('분류 추가')),
-                          ),
+                      ),
+                      const Divider(height: 1),
+                      _AppTextSizeSlider(
+                        textSize: settings.appTextSize,
+                        onChanged: (value) => _saveSetting(
+                          settings.copyWith(appTextSize: value),
+                          changedFrom: settings,
+                        ),
+                      ),
+                    ],
+                  ),
+                if (widget._destination == _SettingsDestination.privacy)
+                  _SettingsSection(
+                    title: context.tr('개인정보'),
+                    children: [
+                      ValueListenableBuilder<bool>(
+                        valueListenable: analytics.enabledListenable,
+                        builder: (context, enabled, _) =>
+                            _AnimatedSettingsSwitchListTile(
+                              tileKey: const ValueKey(
+                                'anonymous-analytics-toggle',
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              secondary: const _SettingsLeadingIcon(
+                                Icons.insights_outlined,
+                              ),
+                              value: enabled,
+                              title: Text(context.tr('익명 사용성 분석 허용')),
+                              subtitle: _SettingsDescription(
+                                context.tr(
+                                  '일정 내용, 검색어, 계정 정보 없이 화면과 기능 사용, 오류 범주, 성능 정보만 수집해요.',
+                                ),
+                              ),
+                              onChanged: _setAnalyticsEnabled,
+                            ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('delete-analytics-data'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const _SettingsLeadingIcon(
+                          Icons.delete_sweep_outlined,
+                        ),
+                        title: Text(context.tr('분석 데이터 삭제')),
+                        subtitle: _SettingsDescription(
+                          context.tr('이 기기에 전송 대기 중인 익명 분석 데이터를 삭제해요.'),
+                        ),
+                        onTap: _deleteAnalyticsData,
+                      ),
+                      if (ref.watch(errorReportServiceProvider)
+                          case final errorReports?) ...[
+                        const Divider(height: 1),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: errorReports.enabledListenable,
+                          builder: (context, enabled, _) =>
+                              _AnimatedSettingsSwitchListTile(
+                                tileKey: const ValueKey('error-report-toggle'),
+                                contentPadding: EdgeInsets.zero,
+                                secondary: const _SettingsLeadingIcon(
+                                  Icons.bug_report_outlined,
+                                ),
+                                value: enabled,
+                                title: Text(context.tr('자동 오류 보고')),
+                                subtitle: _SettingsDescription(
+                                  context.tr(
+                                    '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인해요. 일정 내용과 계정 정보는 보내지 않아요.',
+                                  ),
+                                ),
+                                onChanged: (value) => _runSettingChange(
+                                  () async {
+                                    if (!await errorReports.setEnabled(value)) {
+                                      throw StateError('Opt-out was not saved');
+                                    }
+                                  },
+                                ),
+                              ),
                         ),
                       ],
-                    ),
-                  if (widget._destination == _SettingsDestination.account)
-                    _SettingsSection(
-                      title: context.tr('계정'),
-                      children: [
-                        _DailyAccountStatus(account: account),
+                      if (ref
+                          .watch(calendarWidgetServiceProvider)
+                          .isSupported) ...[
                         const Divider(height: 1),
-                        if (appleSignInService.isSupportedPlatform) ...[
-                          _AppleSignInSettings(
-                            account: appleAccount,
-                            busy: _appleBusy,
-                            message: _appleMessage,
-                            onSignIn: _connectApple,
-                            onDisconnect: _disconnectApple,
-                          ),
-                          const Divider(height: 1),
-                        ],
-                        _SyncStatusTile(
-                          notifier: ref
-                              .watch(googleDriveSyncServiceProvider)
-                              .statusNotifier,
-                        ),
-                        const Divider(height: 1),
-                        ValueListenableBuilder(
-                          valueListenable: _driveSyncStatus,
-                          builder: (context, status, _) => _GoogleDriveSyncSettings(
-                            email: account?.googleAccount?.email,
-                            sessionConnected: _googleDriveAccount != null,
-                            reconnectRequired: status.reconnectRequired,
-                            // Apple sign-in also restores the linked Drive sync;
-                            // account deletion or another sync must not overlap.
-                            busy: accountBusy,
-                            message: _syncMessage,
-                            onConnect: _connectGoogleDrive,
-                            onSync: _syncGoogleDriveNow,
-                            canCancelConnection:
-                                _canCancelGoogleDriveConnection,
-                            onCancelConnection: _cancelGoogleDriveSignIn,
-                            onDisconnect: _disconnectGoogle,
-                            hasDailyAccount: hasAccountConnection,
-                            onDeleteDailyAccount: _deleteAccount,
-                          ),
-                        ),
-                        if (hasAccountConnection) ...[
-                          const SizedBox(height: 8),
-                          _AccountLogoutButton(
-                            busy: accountBusy,
-                            onPressed: _logoutAccount,
-                          ),
-                        ],
-                      ],
-                    ),
-                  if (widget._destination == _SettingsDestination.about)
-                    _SettingsSection(
-                      title: context.tr('앱 정보'),
-                      children: [
-                        _AppVersionTile(
-                          versionInfo: _appVersionInfo,
-                          onDoubleTap: _openGithubRepository,
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
+                        _AnimatedSettingsSwitchListTile(
+                          tileKey: const ValueKey('widget-hide-titles-toggle'),
                           contentPadding: EdgeInsets.zero,
-                          leading: const _SettingsLeadingIcon(
-                            Icons.bug_report_outlined,
+                          secondary: const _SettingsLeadingIcon(
+                            Icons.visibility_off_outlined,
                           ),
-                          title: Text(context.tr('버그 제보')),
+                          value: settings.widgetHideTitles,
+                          title: Text(context.tr('위젯에서 제목 숨기기')),
                           subtitle: _SettingsDescription(
                             context.tr(
-                              'Google로 로그인한 경우에만 Daily에 비공개로 제보할 수 있어요.',
+                              defaultTargetPlatform == TargetPlatform.windows
+                                  ? '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.'
+                                  : '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.',
                             ),
                           ),
-                          trailing: _bugReportBusy
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.chevron_right),
-                          onTap: _bugReportBusy ? null : _reportBug,
+                          onChanged: (value) => _runSettingChange(
+                            () => _save(
+                              settings.copyWith(widgetHideTitles: value),
+                              changedFrom: settings,
+                              backup: false,
+                            ),
+                          ),
                         ),
                       ],
-                    ),
-                ],
-              ),
+                      const Divider(height: 1),
+                      _AnimatedSettingsSwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: const _SettingsLeadingIcon(
+                          Icons.lock_outline,
+                        ),
+                        value: settings.appLockEnabled,
+                        title: Text(context.tr('앱 잠금')),
+                        subtitle: _SettingsDescription(
+                          !settings.appLockEnabled
+                              ? context.tr('앱을 다시 열 때 본인인지 확인해요.')
+                              : settings.appLockMethod == AppLockMethod.noPin
+                              ? context.tr('다른 앱으로 나가면 화면을 가려요.')
+                              : context.tr(
+                                  '앱을 열 때 {method}으로 확인해요.',
+                                  args: {
+                                    'method': context.l10n.lockMethodName(
+                                      settings.appLockMethod,
+                                    ),
+                                  },
+                                ),
+                        ),
+                        onChanged: (value) => _runSettingChange(
+                          () => value
+                              ? _enableAppLock(settings)
+                              : _disableAppLock(settings),
+                        ),
+                      ),
+                      if (settings.appLockEnabled) ...[
+                        const Divider(height: 1),
+                        _AppLockMethodSlider(
+                          method: settings.appLockMethod,
+                          systemAuthenticationAvailable:
+                              _deviceAuthenticationAvailable,
+                          onChanged: (method) => _runSettingChange(
+                            () => _changeAppLockMethod(settings, method),
+                          ),
+                        ),
+                        if (settings.appLockMethod == AppLockMethod.appPin) ...[
+                          const Divider(height: 1),
+                          _AnimatedSettingsSwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            secondary: const _SettingsLeadingIcon(
+                              Icons.fingerprint,
+                            ),
+                            value: settings.appLockBiometricsEnabled,
+                            title: Text(context.tr('생체인식 잠금 해제')),
+                            subtitle: _SettingsDescription(
+                              _biometricAuthenticationAvailable
+                                  ? context.tr(
+                                      biometricUnlockDescription(
+                                        defaultTargetPlatform,
+                                      ),
+                                    )
+                                  : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
+                            ),
+                            onChanged: _biometricAuthenticationAvailable
+                                ? (value) => _runSettingChange(
+                                    () => _changePinBiometricUnlock(
+                                      settings,
+                                      value,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
+                if (widget._destination == _SettingsDestination.categories)
+                  _SettingsSection(
+                    title: context.tr('분류'),
+                    children: [
+                      ReorderableListView.builder(
+                        key: const ValueKey('category-reorder-list'),
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        buildDefaultDragHandles: false,
+                        itemCount: settings.categories.length,
+                        onReorderItem: (oldIndex, newIndex) =>
+                            _reorderCategories(settings, oldIndex, newIndex),
+                        itemBuilder: (context, index) {
+                          final category = settings.categories[index];
+                          return _CategoryTile(
+                            key: ValueKey('category-${category.id}'),
+                            reorderIndex: index,
+                            category: category,
+                            visible: !settings.hiddenCategoryIds.contains(
+                              category.id,
+                            ),
+                            onVisibilityChanged: (visible) =>
+                                _setCategoryVisible(
+                                  settings,
+                                  category,
+                                  visible,
+                                ),
+                            onEdit:
+                                !category.locked ||
+                                    category.id == EventCategory.holiday.id
+                                ? () => _editCategory(settings, category)
+                                : null,
+                            onDelete: category.locked
+                                ? null
+                                : () => _deleteCategory(settings, category),
+                          );
+                        },
+                      ),
+                      if (unlistedCategories.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        _SettingsDescription(
+                          context.tr(
+                            '분류 목록에는 없지만 일정이 남은 분류예요. 숨기거나 일정을 다른 분류로 옮길 수 있어요.',
+                          ),
+                        ),
+                        for (final category in unlistedCategories)
+                          _CategoryTile(
+                            key: ValueKey('category-${category.id}'),
+                            reorderIndex: null,
+                            category: category,
+                            visible: !settings.hiddenCategoryIds.contains(
+                              category.id,
+                            ),
+                            onVisibilityChanged: (visible) =>
+                                _setCategoryVisible(
+                                  settings,
+                                  category,
+                                  visible,
+                                ),
+                            onEdit: null,
+                            onDelete: () => _deleteCategory(settings, category),
+                          ),
+                      ],
+                      const Divider(height: 1),
+                      _ResponsiveSettingsControlRow(
+                        icon: Icons.sort_outlined,
+                        title: context.tr('일정 정렬 우선순위'),
+                        controlWidth: 188,
+                        optionCount: CalendarEventSortPriority.values.length,
+                        control: _ThreeWayCapsule<CalendarEventSortPriority>(
+                          key: const ValueKey('event-sort-priority-slider'),
+                          values: CalendarEventSortPriority.values,
+                          selected: settings.calendarEventSortPriority,
+                          labelFor: (priority) => context.tr(
+                            priority == CalendarEventSortPriority.category
+                                ? '분류 우선'
+                                : '시간 우선',
+                          ),
+                          onChanged: (value) => _saveSetting(
+                            settings.copyWith(calendarEventSortPriority: value),
+                            changedFrom: settings,
+                          ),
+                        ),
+                      ),
+                      _AnimatedSettingsSwitchListTile(
+                        tileKey: const ValueKey('holiday-background-setting'),
+                        contentPadding: EdgeInsets.zero,
+                        secondary: const _SettingsLeadingIcon(
+                          Icons.format_color_fill_outlined,
+                        ),
+                        value: settings.calendarHolidayBackgroundEnabled,
+                        title: Text(context.tr('공휴일 날짜 배경')),
+                        subtitle: _SettingsDescription(
+                          context.tr('공휴일 분류 색상을 날짜 배경에 표시해요.'),
+                        ),
+                        onChanged: (value) => _saveSetting(
+                          settings.copyWith(
+                            calendarHolidayBackgroundEnabled: value,
+                          ),
+                          changedFrom: settings,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _addCategory(settings),
+                          icon: const Icon(Icons.add),
+                          label: Text(context.tr('분류 추가')),
+                        ),
+                      ),
+                    ],
+                  ),
+                if (widget._destination == _SettingsDestination.account)
+                  _SettingsSection(
+                    title: context.tr('계정'),
+                    children: [
+                      _DailyAccountStatus(account: account),
+                      const Divider(height: 1),
+                      if (appleSignInService.isSupportedPlatform) ...[
+                        _AppleSignInSettings(
+                          account: appleAccount,
+                          busy: _appleBusy,
+                          message: _appleMessage,
+                          onSignIn: _connectApple,
+                          onDisconnect: _disconnectApple,
+                        ),
+                        const Divider(height: 1),
+                      ],
+                      _SyncStatusTile(
+                        notifier: ref
+                            .watch(googleDriveSyncServiceProvider)
+                            .statusNotifier,
+                      ),
+                      const Divider(height: 1),
+                      ValueListenableBuilder(
+                        valueListenable: _driveSyncStatus,
+                        builder: (context, status, _) => _GoogleDriveSyncSettings(
+                          email: account?.googleAccount?.email,
+                          sessionConnected: _googleDriveAccount != null,
+                          reconnectRequired: status.reconnectRequired,
+                          // Apple sign-in also restores the linked Drive sync;
+                          // account deletion or another sync must not overlap.
+                          busy: accountBusy,
+                          message: _syncMessage,
+                          onConnect: _connectGoogleDrive,
+                          onSync: _syncGoogleDriveNow,
+                          canCancelConnection: _canCancelGoogleDriveConnection,
+                          onCancelConnection: _cancelGoogleDriveSignIn,
+                          onDisconnect: _disconnectGoogle,
+                          hasDailyAccount: hasAccountConnection,
+                          onDeleteDailyAccount: _deleteAccount,
+                        ),
+                      ),
+                      if (hasAccountConnection) ...[
+                        const SizedBox(height: 8),
+                        _AccountLogoutButton(
+                          busy: accountBusy,
+                          onPressed: _logoutAccount,
+                        ),
+                      ],
+                    ],
+                  ),
+                if (widget._destination == _SettingsDestination.about)
+                  _SettingsSection(
+                    title: context.tr('앱 정보'),
+                    children: [
+                      _AppVersionTile(
+                        versionInfo: _appVersionInfo,
+                        onDoubleTap: _openGithubRepository,
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const _SettingsLeadingIcon(
+                          Icons.bug_report_outlined,
+                        ),
+                        title: Text(context.tr('버그 제보')),
+                        subtitle: _SettingsDescription(
+                          context.tr(
+                            'Google로 로그인한 경우에만 Daily에 비공개로 제보할 수 있어요.',
+                          ),
+                        ),
+                        trailing: _bugReportBusy
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.chevron_right),
+                        onTap: _bugReportBusy ? null : _reportBug,
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ),
         ),
@@ -3969,27 +3928,6 @@ class _ThreeWayCapsuleState<T> extends State<_ThreeWayCapsule<T>> {
 /// Wide windows (iPhone Duo inner screen, tablets, desktop) show the root
 /// settings menu in two columns; the first half stays on the left in reading
 /// order. Detail pages keep one column for their full-width inline controls.
-List<Widget> _settingsColumns(bool wide, List<Widget> sections) {
-  if (!wide || sections.length < 2) return sections;
-  final split = sections.length ~/ 2;
-  Widget column(List<Widget> children) => Expanded(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    ),
-  );
-  return [
-    Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        column(sections.sublist(0, split)),
-        const SizedBox(width: 16),
-        column(sections.sublist(split)),
-      ],
-    ),
-  ];
-}
-
 class _SettingsSection extends StatelessWidget {
   const _SettingsSection({
     required this.title,
@@ -4026,7 +3964,7 @@ class _SettingsSection extends StatelessWidget {
               type: MaterialType.transparency,
               child: ListTileTheme.merge(
                 selectedColor: Theme.of(context).colorScheme.onSurface,
-                selectedTileColor: DailyDesignTokens.of(context)?.soft,
+                selectedTileColor: DailyDesignTokens.of(context).soft,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),

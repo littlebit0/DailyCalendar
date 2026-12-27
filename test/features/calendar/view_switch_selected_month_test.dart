@@ -2,6 +2,7 @@ import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
+import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,7 +50,18 @@ void main() {
     );
     await tester.ensureVisible(panel);
     await tester.pumpAndSettle();
-    await tester.tap(panel);
+    // The date beside the events of a day opens that day.
+    await tester.tap(
+      find
+          .descendant(
+            of: panel,
+            matching: find.descendant(
+              of: find.byType(DesignDayBlock),
+              matching: find.byType(InkWell),
+            ),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
   }
 

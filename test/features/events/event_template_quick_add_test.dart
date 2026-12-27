@@ -213,7 +213,7 @@ void main() {
   });
 
   for (final width in [320.0, 360.0, 430.0]) {
-    testWidgets('editor actions stay on one row at width $width', (
+    testWidgets('cancel and save stay on one row at width $width', (
       tester,
     ) async {
       tester.view.physicalSize = Size(width, 760);
@@ -227,13 +227,14 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      final template = tester.getCenter(find.text('템플릿으로 저장'));
       final cancel = tester.getCenter(find.text('취소'));
       final save = tester.getCenter(find.text('저장'));
-      expect(cancel.dy, closeTo(template.dy, 1));
-      expect(save.dy, closeTo(template.dy, 1));
-      expect(template.dx, lessThan(cancel.dx));
+      expect(save.dy, closeTo(cancel.dy, 1));
       expect(cancel.dx, lessThan(save.dx));
+      // Saving a template is the last button of the form.
+      await tester.ensureVisible(find.text('템플릿으로 저장'));
+      await tester.pumpAndSettle();
+      expect(find.text('템플릿으로 저장').hitTestable(), findsOneWidget);
     });
   }
 
@@ -349,10 +350,7 @@ void main() {
   });
 
   testWidgets('normal editor keeps start and end date pickers', (tester) async {
-    await _open(
-      tester,
-      EventEditorDialog(initialDate: DateTime(2026, 10, 30)),
-    );
+    await _open(tester, EventEditorDialog(initialDate: DateTime(2026, 10, 30)));
     expect(find.text('시작일'), findsOneWidget);
     expect(find.text('종료일'), findsOneWidget);
     expect(find.text('기간'), findsNothing);

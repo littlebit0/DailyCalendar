@@ -16,12 +16,11 @@ import 'calendar_line_bar.dart';
 import 'calendar_week_strip.dart';
 import 'semester_rail.dart';
 
-/// Width of the navigation at the side of a wide window of the redesign, 0
+/// Width of the navigation at the side of a wide window, 0
 /// where it has none.
 double calendarSideBarWidth(BuildContext context) {
   final size = dailyCalendarUsableSize(context);
-  if (DailyDesignTokens.of(context) == null ||
-      size.width < dailyCalendarWideMinWidth) {
+  if (size.width < dailyCalendarWideMinWidth) {
     return 0;
   }
   return switch (Theme.of(context).platform) {
@@ -40,7 +39,7 @@ const _fullWidth = 236.0;
 const _labelWidth = 88.0;
 const _iconWidth = 64.0;
 
-/// The pages of the redesign at the side of a wide window: names, a small month
+/// The pages at the side of a wide window: names, a small month
 /// and the shown categories on a large desktop, icons elsewhere.
 class CalendarSideBar extends ConsumerWidget {
   const CalendarSideBar({
@@ -69,7 +68,7 @@ class CalendarSideBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final width = calendarSideBarWidth(context);
     final full = width == _fullWidth;
     final labels = width != _iconWidth;
@@ -230,7 +229,7 @@ class _SideBarItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final text = Text(
       label,
       maxLines: full ? 1 : 2,
@@ -309,7 +308,7 @@ class _SmallMonth extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     final settings = ref.watch(appSettingsProvider);
     final range = calendarMonthRange(month, settings.weekStartsOnMonday);
@@ -421,7 +420,7 @@ class _ShownCategories extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final settings = ref.watch(appSettingsProvider);
     Future<void> show(String id, bool shown) async {
       final container = ProviderScope.containerOf(context, listen: false);

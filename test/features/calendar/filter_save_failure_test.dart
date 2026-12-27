@@ -30,14 +30,14 @@ void main() {
     );
     await tester.tap(find.byTooltip('검색/필터'));
     await tester.pumpAndSettle();
-    final chip = find.widgetWithText(FilterChip, '기본');
-    bool selected() => tester.widget<FilterChip>(chip).selected;
+    final tile = find.widgetWithText(SwitchListTile, '기본');
+    bool selected() => tester.widget<SwitchListTile>(tile).value;
     expect(selected(), isTrue);
 
     // Telling the user is out of scope here (#1547), so the failure surfaces.
     final failures = <Object>[];
     await runZonedGuarded(
-      () => tester.tap(chip),
+      () => tester.tap(tile),
       (error, _) => failures.add(error),
     );
     await tester.pump();

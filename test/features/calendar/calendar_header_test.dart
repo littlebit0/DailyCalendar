@@ -18,10 +18,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/calendar_page_harness.dart';
 import '../../support/daily_app_harness.dart';
 import '../../support/university_regions_override.dart';
 
-/// The calendar header: search, year overview, LMS sync and filters.
+/// The calendar header: search, side bar month, LMS sync and filters.
 void main() {
   setUpDailyApp();
 
@@ -78,208 +79,62 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('year overview follows the week start setting (#189)', (
+  testWidgets('side bar month follows the week start setting (#189)', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1200, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final labelsByStart = <bool, List<String>>{};
+    const names = ['일', '월', '화', '수', '목', '금', '토'];
     for (final monday in [false, true]) {
-      SharedPreferences.setMockInitialValues({
-        'onboardingCompleted': true,
-        'defaultCalendarView': 'month',
-      });
-      final settingsRepository = SettingsRepository(
-        preferences: await SharedPreferences.getInstance(),
+      await CalendarPageHarness.pump(
+        tester,
+        events: const [],
+        platform: TargetPlatform.macOS,
+        size: const Size(1200, 800),
+        date: DateTime(2026, 9, 16),
+        configure: (settings) => settings.copyWith(weekStartsOnMonday: monday),
       );
-      await settingsRepository.save(
-        settingsRepository.load().copyWith(
-          weekStartsOnMonday: monday,
-          monthNavigationMode: MonthNavigationMode.vertical,
-        ),
-      );
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            universityRegionsFromAsset(),
-            settingsRepositoryProvider.overrideWithValue(settingsRepository),
-            notificationServiceProvider.overrideWithValue(FakeNotification()),
-            syncServiceProvider.overrideWithValue(FakeSync()),
-            eventRepositoryProvider.overrideWithValue(FakeEventRepository()),
-            googleDriveAuthServiceProvider.overrideWithValue(
-              FakeGoogleDriveAuthService(),
+      Offset day(int day) =>
+          tester.getCenter(find.byKey(ValueKey('side-bar-day-2026-9-$day')));
+      double name(String name) => tester
+          .getCenter(
+            find.descendant(
+              of: find.byKey(const ValueKey('calendar-side-bar')),
+              matching: find.text(name),
             ),
-          ],
-          child: const DailyApp(),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(DailyApp)),
-      );
-      final year = container.read(visibleMonthProvider).year;
-      await tester.tap(find.text('$year년').first);
-      await tester.pumpAndSettle();
-      final painter =
-          tester
-                  .widget<CustomPaint>(
-                    find.byKey(ValueKey('mini-month-canvas-$year-1')),
-                  )
-                  .painter
-              as dynamic;
-      expect(painter.weekStartsOnMonday, monday);
-      labelsByStart[monday] = List<String>.from(painter.weekdayLabels as List);
-      await tester.pumpWidget(const SizedBox.shrink());
+          )
+          .dx;
+      // 2026-09-13 is a Sunday: first of its row, or last of the row before.
+      expect(day(13).dy, monday ? lessThan(day(14).dy) : day(14).dy);
+      expect(day(20).dy, monday ? day(14).dy : greaterThan(day(14).dy));
+      for (var index = 0; index < 7; index++) {
+        expect(name(names[index]), closeTo(day(13 + index).dx, 1));
+      }
+      await CalendarPageHarness.dispose(tester);
     }
-    // Monday start shows the same names shifted by one day.
-    final sunday = labelsByStart[false]!;
-    expect(labelsByStart[true], [...sunday.skip(1), sunday.first]);
-    debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets(
-    'macOS year overview shows two columns and moves to adjacent years',
-    (tester) async {
-      tester.view.physicalSize = const Size(1200, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      SharedPreferences.setMockInitialValues({
-        'onboardingCompleted': true,
-        'defaultCalendarView': 'month',
-      });
-      final preferences = await SharedPreferences.getInstance();
-      final settingsRepository = SettingsRepository(preferences: preferences);
-      await settingsRepository.save(
-        settingsRepository.load().copyWith(
-          monthNavigationMode: MonthNavigationMode.vertical,
-        ),
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            universityRegionsFromAsset(),
-            settingsRepositoryProvider.overrideWithValue(settingsRepository),
-            notificationServiceProvider.overrideWithValue(FakeNotification()),
-            syncServiceProvider.overrideWithValue(FakeSync()),
-            eventRepositoryProvider.overrideWithValue(FakeEventRepository()),
-            googleDriveAuthServiceProvider.overrideWithValue(
-              FakeGoogleDriveAuthService(),
-            ),
-          ],
-          child: const DailyApp(),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(DailyApp)),
-      );
-      final verticalMonthList = find.byKey(
-        const ValueKey('continuous-month-scroll'),
-      );
-      final verticalMonthController = tester
-          .widget<ListView>(verticalMonthList)
-          .controller!;
-      final wheelStart = verticalMonthController.offset;
-      verticalMonthController.position.pointerScroll(120);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(verticalMonthController.offset, greaterThan(wheelStart));
-      expect(verticalMonthController.offset, lessThan(wheelStart + 120));
-      await tester.pumpAndSettle();
-      expect(verticalMonthController.offset, closeTo(wheelStart + 120, 0.1));
-
-      final year = container.read(visibleMonthProvider).year;
-      await tester.tap(find.text('$year년').first);
-      await tester.pumpAndSettle();
-
-      expect(find.text('$year-${year + 1}년'), findsNothing);
-      expect(find.byKey(ValueKey('mini-month-$year-1')), findsOneWidget);
-      expect(find.byKey(ValueKey('mini-month-${year + 1}-1')), findsOneWidget);
-      expect(
-        tester
-            .getSize(find.byKey(ValueKey('mini-month-canvas-$year-1')))
-            .height,
-        greaterThan(100),
-      );
-
-      final overview = find.byKey(
-        const ValueKey('year-overview-continuous-scroll'),
-      );
-      await tester.drag(overview, const Offset(0, 620));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(ValueKey('mini-month-${year - 1}-1')), findsOneWidget);
-      expect(find.byKey(ValueKey('mini-month-${year - 200}-1')), findsNothing);
-
-      debugDefaultTargetPlatformOverride = null;
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
-
-  testWidgets('iOS year overview moves to the immediately previous year', (
+  testWidgets('a mouse wheel scrolls the vertical months smoothly', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(430, 932);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    SharedPreferences.setMockInitialValues({
-      'onboardingCompleted': true,
-      'defaultCalendarView': 'month',
-    });
-    final preferences = await SharedPreferences.getInstance();
-    final settingsRepository = SettingsRepository(preferences: preferences);
-    await settingsRepository.save(
-      settingsRepository.load().copyWith(
-        monthNavigationMode: MonthNavigationMode.vertical,
-      ),
+    await CalendarPageHarness.pump(
+      tester,
+      events: const [],
+      platform: TargetPlatform.macOS,
+      size: const Size(1200, 800),
+      configure: (settings) =>
+          settings.copyWith(monthNavigationMode: MonthNavigationMode.vertical),
     );
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          universityRegionsFromAsset(),
-          settingsRepositoryProvider.overrideWithValue(settingsRepository),
-          notificationServiceProvider.overrideWithValue(FakeNotification()),
-          syncServiceProvider.overrideWithValue(FakeSync()),
-          eventRepositoryProvider.overrideWithValue(FakeEventRepository()),
-          googleDriveAuthServiceProvider.overrideWithValue(
-            FakeGoogleDriveAuthService(),
-          ),
-        ],
-        child: const DailyApp(),
-      ),
-    );
+    final controller = tester
+        .widget<ListView>(find.byKey(const ValueKey('continuous-month-scroll')))
+        .controller!;
+    final start = controller.offset;
+    controller.position.pointerScroll(120);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(controller.offset, greaterThan(start));
+    expect(controller.offset, lessThan(start + 120));
     await tester.pumpAndSettle();
-
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(DailyApp)),
-    );
-    final year = container.read(visibleMonthProvider).year;
-    await tester.tap(find.text('$year년').first);
-    await tester.pumpAndSettle();
-    await tester.drag(
-      find.byKey(const ValueKey('year-overview-continuous-scroll')),
-      const Offset(0, 800),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(ValueKey('mini-month-${year - 1}-1')), findsOneWidget);
-    expect(find.byKey(ValueKey('mini-month-${year - 200}-1')), findsNothing);
-
-    debugDefaultTargetPlatformOverride = null;
-    await tester.pumpWidget(const SizedBox.shrink());
+    expect(controller.offset, closeTo(start + 120, 0.1));
+    await CalendarPageHarness.dispose(tester);
   });
 
   group('calendar toolbar LMS sync button (#348)', () {
@@ -400,11 +255,13 @@ void main() {
           );
           expect(tester.takeException(), isNull, reason: '$locale');
           final sync = find.byIcon(Icons.sync_rounded);
-          final settings = find.byIcon(Icons.settings_rounded);
+          // Settings and search move into this menu in a narrow window.
+          final menu = find.byKey(const ValueKey('narrow-window-menu'));
           for (final control in [
             sync,
-            settings,
-            find.byType(SegmentedButton<CalendarViewMode>),
+            menu,
+            for (final mode in CalendarViewMode.values)
+              find.byKey(ValueKey('design-view-${mode.name}')),
           ]) {
             expect(control.hitTestable(), findsOneWidget, reason: '$locale');
             expect(tester.getRect(control).right, lessThanOrEqualTo(width));
@@ -412,7 +269,8 @@ void main() {
           final month = find.descendant(
             of: find.byKey(const ValueKey('calendar-period-button')),
             matching: find.text(
-              DateFormat.yMMMM(locale.toLanguageTag()).format(DateTime.now()),
+              '${DateFormat.MMMM(locale.toLanguageTag()).format(DateTime.now())} '
+              '${DateTime.now().year}',
               findRichText: true,
             ),
           );
@@ -571,9 +429,9 @@ void main() {
       // Dynamic Island inset: the safe area already clears the status bar.
       tester.view.padding = const FakeViewPadding(top: 62);
       addTearDown(tester.view.resetPadding);
-      for (final (platform, key, gap) in [
-        (TargetPlatform.iOS, 'ios-calendar-toolbar', 0.0),
-        (TargetPlatform.android, 'android-calendar-toolbar', 8.0),
+      for (final (platform, key) in [
+        (TargetPlatform.iOS, 'ios-calendar-toolbar'),
+        (TargetPlatform.android, 'android-calendar-toolbar'),
       ]) {
         await pumpToolbar(
           tester,
@@ -585,15 +443,18 @@ void main() {
         final period = tester.getRect(
           find.byKey(const ValueKey('calendar-period-button')),
         );
-        expect(period.top, 62 + gap);
+        expect(period.top, 62 + 4);
         expect(period.height, 44);
-        for (final tooltip in ['오늘', '검색', '검색/필터', '설정']) {
-          final action = tester.getRect(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is DailyIconAction && widget.tooltip == tooltip,
+        for (final action in [
+          tester.getRect(find.widgetWithText(TextButton, '오늘')),
+          for (final tooltip in ['검색', '검색/필터', '설정'])
+            tester.getRect(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is DailyIconAction && widget.tooltip == tooltip,
+              ),
             ),
-          );
+        ]) {
           expect(action.top, greaterThanOrEqualTo(62));
           expect(action.center.dy, closeTo(period.center.dy, 0.1));
         }
@@ -837,33 +698,6 @@ void main() {
       await tester.pumpAndSettle();
       await dismissSheet(tester);
       expect(filterOutcomes(records), ['canceled']);
-      debugDefaultTargetPlatformOverride = null;
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    testWidgets('category chip selection scrim stays on the color dot (#724)', (
-      tester,
-    ) async {
-      await pumpFilter(tester);
-      await tester.tap(find.byIcon(Icons.tune_rounded).first);
-      await tester.pumpAndSettle();
-      final chips = find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.byType(FilterChip),
-      );
-      expect(chips, findsWidgets);
-      // After the dot itself, RawChip's selection scrim must cover only the
-      // 5px dot, not the whole avatar box, or chips flip to a gray disc when
-      // the group repaints.
-      const scrim = Color(0x60191919);
-      for (final element in chips.evaluate()) {
-        expect(
-          element.renderObject,
-          paints
-            ..circle(radius: 5)
-            ..circle(radius: 5, color: scrim),
-        );
-      }
       debugDefaultTargetPlatformOverride = null;
       await tester.pumpWidget(const SizedBox.shrink());
     });

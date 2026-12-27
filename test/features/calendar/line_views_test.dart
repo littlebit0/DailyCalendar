@@ -443,7 +443,7 @@ void main() {
     );
     expect(
       month.style!.foregroundColor!.resolve({}),
-      DailyDesignTokens.forDesign(DailyDesign.line, Brightness.light)!.ink,
+      DailyDesignTokens.forDesign(DailyDesign.line, Brightness.light).ink,
     );
     await CalendarPageHarness.dispose(tester);
   });

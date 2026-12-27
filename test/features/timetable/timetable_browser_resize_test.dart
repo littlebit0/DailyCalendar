@@ -119,35 +119,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'timetable footer follows pending store acknowledgement without claiming upload success',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final repo = SettingsRepository(
-        preferences: await SharedPreferences.getInstance(),
-      );
-      await tester.pumpWidget(_app(repo));
-      await tester.pumpAndSettle();
-      expect(find.text('시간표는 Google Drive에 저장돼요.'), findsOneWidget);
-      await repo.timetableStore.renameTerm(
-        repo.timetableStore.activeYear,
-        repo.timetableStore.activeSemester,
-        '클라우드 학기',
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('시간표를 Google Drive에 저장하고 있어요.'), findsOneWidget);
-
-      // This exercises the store notification only; no live Drive upload occurs.
-      await repo.timetableStore.acknowledgeSyncDocument(
-        repo.timetableStore.syncDocument(),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('시간표는 Google Drive에 저장돼요.'), findsOneWidget);
-      expect(find.text('동기화 완료'), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
     'search text and focus survive keyboard height threshold and wide layout transition',
     (tester) async {
       _viewport(tester, const Size(393, 700));

@@ -41,7 +41,7 @@ internal object DailyWidgetCalendarRenderer {
     fun render(
         context: Context, days: List<JSONObject>, width: Int, height: Int,
         primary: Int, muted: Int, accent: Int, sunday: Int, saturday: Int, surface: Int, completionStrike: Int,
-        marker: Int = accent, onMarker: Int = Color.WHITE, dots: Boolean = false,
+        marker: Int, onMarker: Int, dots: Boolean,
     ): Bitmap {
         val scale = context.resources.displayMetrics.density.coerceAtMost(2f)
         val bitmap = Bitmap.createBitmap((width * scale).toInt(), (height * scale).toInt(), Bitmap.Config.ARGB_8888)

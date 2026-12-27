@@ -11,7 +11,7 @@ import '../../events/presentation/design_event_row.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_week_strip.dart';
 
-/// The redesigned search: it covers the calendar and lists results by day.
+/// The search: it covers the calendar and lists results by day.
 class DesignSearchPage extends ConsumerWidget {
   const DesignSearchPage({
     super.key,
@@ -42,7 +42,7 @@ class DesignSearchPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final lms = ref.watch(lmsControllerProvider);
     return ColoredBox(
       key: const ValueKey('design-search-page'),
@@ -253,7 +253,7 @@ class _Message extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),

@@ -42,12 +42,12 @@ void main() {
           body: EventDetailsPanel(date: _start, events: [_event]),
         ),
       );
-      expect(find.textContaining('$start - $end'), findsOneWidget);
+      expect(find.textContaining('$start – $end'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('event-open-meeting')));
       await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
-      expect(find.textContaining(RegExp('$start - .*$end')), findsNWidgets(2));
+      expect(find.text('$start - $end'), findsOneWidget);
     });
 
     test('home widgets use the chosen format ($start)', () {

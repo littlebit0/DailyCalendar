@@ -201,7 +201,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.add).first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '치과');
-    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
 
     expect(find.text(_saveFailure), findsOneWidget);
@@ -215,7 +215,7 @@ void main() {
     // so the editor must not come back and add another one.
     events.failing = false;
     notifications.failing = true;
-    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
     expect(find.byType(EventEditorDialog), findsNothing);
     expect(events.stored.values.map((event) => event.title), ['치과']);
@@ -226,10 +226,10 @@ void main() {
   ) async {
     final (:events, notifications: _) = await _pump(tester, event: _event());
     await _openDetails(tester);
-    await tester.tap(find.text('수정'));
+    await tester.tap(find.byTooltip('수정'));
     await tester.pumpAndSettle();
     await tester.enterText(_titleField('회의'), '회의실 변경');
-    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
 
     expect(find.text(_saveFailure), findsOneWidget);
@@ -238,7 +238,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     events.failing = false;
-    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
     expect(find.byType(EventEditorDialog), findsNothing);
     expect(events.stored.values.map((event) => event.title), ['회의실 변경']);
@@ -249,10 +249,10 @@ void main() {
   ) async {
     await _pump(tester, event: _event());
     await _openDetails(tester);
-    await tester.tap(find.text('수정'));
+    await tester.tap(find.byTooltip('수정'));
     await tester.pumpAndSettle();
     await tester.enterText(_titleField('회의'), '회의실 변경');
-    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
     expect(find.text(_saveFailure), findsOneWidget);
 
@@ -277,10 +277,10 @@ void main() {
       );
       events.failing = false;
       await _openDetails(tester);
-      await tester.tap(find.text('수정'));
+      await tester.tap(find.byTooltip('수정'));
       await tester.pumpAndSettle();
       await tester.enterText(_titleField('회의'), '회의실 변경');
-      await tester.tap(find.widgetWithText(FilledButton, '저장'));
+      await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(scope));
       await tester.pumpAndSettle();
@@ -295,7 +295,7 @@ void main() {
   testWidgets('a failed delete says so and keeps the event', (tester) async {
     final (:events, notifications: _) = await _pump(tester, event: _event());
     await _openDetails(tester);
-    await tester.tap(find.text('삭제'));
+    await tester.tap(find.byTooltip('삭제'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '삭제'));
     await tester.pumpAndSettle();
@@ -313,7 +313,7 @@ void main() {
     );
     final (:events, notifications: _) = await _pump(tester, event: series);
     await _openDetails(tester);
-    await tester.tap(find.text('삭제'));
+    await tester.tap(find.byTooltip('삭제'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '삭제'));
     await tester.pumpAndSettle();

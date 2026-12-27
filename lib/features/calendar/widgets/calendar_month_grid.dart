@@ -27,51 +27,27 @@ import 'semester_rail.dart';
 
 /// Shortest week, with its spacing, whose date, one event bar and +N line do
 /// not cover each other.
-double calendarMinimumWeekHeight({required bool compact, bool line = false}) =>
-    _MonthFlagMetrics.minimumRowHeight(compact: compact, line: line) +
-    (line ? 0 : _weekSpacing);
-
-/// Whether the grid draws the line design: flat weeks separated by thin rules,
-/// one-day events as chips and longer ones as lines.
-bool calendarUsesLineGrid(BuildContext context) =>
-    DailyDesignTokens.of(context) != null;
+double calendarMinimumWeekHeight({required bool compact}) =>
+    _MonthFlagMetrics.minimumRowHeight(compact: compact) + _weekSpacing;
 
 /// Whether an event of several days is a thin line instead of a filled bar.
 bool calendarDrawsLastingLines(BuildContext context) =>
-    DailyDesignTokens.of(context)?.design == DailyDesign.line;
+    DailyDesignTokens.of(context).design == DailyDesign.line;
 
 const _weekSpacing = 4.0;
 
-EdgeInsets _gridMargin(bool compact, bool line) => line
-    ? EdgeInsets.zero
-    : compact
-    ? const EdgeInsets.fromLTRB(4, 0, 4, 8)
-    : const EdgeInsets.fromLTRB(12, 0, 12, 10);
-EdgeInsets _gridPadding(bool compact, bool line) => line
-    ? EdgeInsets.zero
-    : compact
-    ? const EdgeInsets.fromLTRB(3, 6, 3, 6)
-    : const EdgeInsets.fromLTRB(8, 7, 8, 8);
-
 /// Shortest grid without a weekday header that shows six such weeks.
-double calendarMinimumGridHeight({required bool compact, bool line = false}) =>
-    _gridMargin(compact, line).vertical +
-    _gridPadding(compact, line).vertical +
-    6 * calendarMinimumWeekHeight(compact: compact, line: line);
+double calendarMinimumGridHeight({required bool compact}) =>
+    6 * calendarMinimumWeekHeight(compact: compact);
 
 /// Where a week is in a grid without a weekday header.
 ({double top, double bottom}) calendarWeekBounds({
   required double gridHeight,
-  required bool compact,
   required int week,
   required int weekCount,
-  bool line = false,
 }) {
-  final margin = _gridMargin(compact, line);
-  final padding = _gridPadding(compact, line);
-  final height = (gridHeight - margin.vertical - padding.vertical) / weekCount;
-  final top = margin.top + padding.top + week * height;
-  return (top: top, bottom: top + height);
+  final height = gridHeight / weekCount;
+  return (top: week * height, bottom: (week + 1) * height);
 }
 
 /// Whether the month grid of this width uses its phone layout.
@@ -236,7 +212,6 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
         (platform == TargetPlatform.iOS || platform == TargetPlatform.android);
     final maxFlags = _standardMaxFlagsForWidth(width);
     final colorScheme = Theme.of(context).colorScheme;
-    final line = calendarUsesLineGrid(context);
     final gutter = SemesterScope.gutterOf(context, width);
     final bands = gutter == 0 ? const <CalendarEventSpan>[] : _semesterBands();
     final events = withoutBands(widget.events, bands);
@@ -249,279 +224,253 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
       manualEventOrders: widget.manualEventOrders,
     );
 
-    return Padding(
-      padding: _gridMargin(compact, line),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          borderRadius: line ? null : BorderRadius.circular(10),
-          boxShadow: line
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-        ),
-        child: Padding(
-          padding: _gridPadding(compact, line),
-          child: Column(
-            children: [
-              if (widget.showWeekdayHeader)
-                CalendarWeekdayHeader(
-                  weekStartsOnMonday: widget.weekStartsOnMonday,
-                  gutter: gutter,
-                ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, viewport) {
-                    _reportRangeHitTestBox();
-                    final minimumHeight =
-                        _weeks.length *
-                        calendarMinimumWeekHeight(compact: compact, line: line);
-                    final scrolls =
-                        canScroll && viewport.maxHeight < minimumHeight;
-                    final constraints = scrolls
-                        ? BoxConstraints.tightFor(
-                            width: viewport.maxWidth - gutter,
-                            height: minimumHeight,
-                          )
-                        : viewport.deflate(EdgeInsets.only(left: gutter));
-                    final days = Listener(
-                      onPointerDown: (event) {
-                        if (!widget.enableRangeGestures) {
-                          return;
-                        }
-                        if (!_isDesktopRangePointer(event.kind) ||
-                            !_hasPrimaryButton(event.buttons)) {
-                          return;
-                        }
-                        _mouseRangeActive = false;
-                        _longPressRangeActive = false;
-                        _mouseDownPosition = event.localPosition;
-                      },
-                      onPointerMove: (event) {
-                        if (scrolls) _autoScroll(event.original ?? event);
-                        if (!widget.enableRangeGestures) {
-                          return;
-                        }
-                        if (_eventDragInteractionActive ||
-                            widget.externalEventDragInteractionActive) {
-                          return;
-                        }
-                        if (!_isDesktopRangePointer(event.kind)) {
-                          return;
-                        }
-                        final downPosition = _mouseDownPosition;
-                        if (downPosition == null) {
-                          return;
-                        }
-                        if (!_mouseRangeActive) {
-                          final downDay = _dayAtPosition(
-                            downPosition,
-                            _days,
-                            constraints,
-                          );
-                          final currentDay = _dayAtPosition(
-                            event.localPosition,
-                            _days,
-                            constraints,
-                          );
-                          if (downDay == null ||
-                              currentDay == null ||
-                              _sameDay(downDay, currentDay)) {
-                            return;
-                          }
-                          _mouseRangeActive = true;
-                          _startRangeSelection(
-                            downPosition,
-                            _days,
-                            constraints,
-                          );
-                        }
-                        _updateRangeSelection(
-                          event.localPosition,
-                          _days,
-                          constraints,
-                        );
-                      },
-                      onPointerUp: (event) {
-                        _resendAutoScrollMove();
-                        _stopAutoScroll();
-                        if (!widget.enableRangeGestures) {
-                          return;
-                        }
-                        if (!_isDesktopRangePointer(event.kind)) {
-                          return;
-                        }
-                        _mouseDownPosition = null;
-                        if (!_mouseRangeActive) {
-                          return;
-                        }
-                        _mouseRangeActive = false;
-                        _finishRangeSelection();
-                      },
-                      onPointerCancel: (event) {
-                        _stopAutoScroll();
-                        if (!widget.enableRangeGestures) {
-                          return;
-                        }
-                        if (!_isDesktopRangePointer(event.kind)) {
-                          return;
-                        }
-                        _mouseDownPosition = null;
-                        if (!_mouseRangeActive && !_longPressRangeActive) {
-                          return;
-                        }
-                        _mouseRangeActive = false;
-                        _longPressRangeActive = false;
-                        _clearRangeSelection();
-                      },
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        // Desktop range selection is handled by the Listener
-                        // above. Keeping this recognizer touch-only prevents a
-                        // mouse click from entering the long-press gesture arena
-                        // with the day cell's InkWell.
-                        supportedDevices: const {
-                          PointerDeviceKind.touch,
-                          PointerDeviceKind.stylus,
-                          PointerDeviceKind.invertedStylus,
-                        },
-                        onLongPressStart: widget.enableRangeGestures
-                            ? (details) {
-                                if (_mouseRangeActive) {
-                                  return;
-                                }
-                                _longPressRangeActive = true;
-                                _startRangeSelection(
-                                  details.localPosition,
-                                  _days,
-                                  constraints,
-                                );
-                              }
-                            : null,
-                        onLongPressMoveUpdate: widget.enableRangeGestures
-                            ? (details) {
-                                if (!_longPressRangeActive) {
-                                  return;
-                                }
-                                _updateRangeAt(details.globalPosition);
-                              }
-                            : null,
-                        onLongPressEnd: widget.enableRangeGestures
-                            ? (_) {
-                                if (!_longPressRangeActive) {
-                                  return;
-                                }
-                                _longPressRangeActive = false;
-                                _finishRangeSelection();
-                              }
-                            : null,
-                        onLongPressCancel: widget.enableRangeGestures
-                            ? () {
-                                if (!_longPressRangeActive) {
-                                  return;
-                                }
-                                _longPressRangeActive = false;
-                                _clearRangeSelection();
-                              }
-                            : null,
-                        child: Column(
-                          key: _weeksKey,
-                          children: [
-                            for (final week in _weeks)
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: _weekSpacing / 2,
-                                  ),
-                                  child: _WeekRow(
-                                    key: ValueKey(
-                                      'week-row-${week.first.year}-${week.first.month}-${week.first.day}',
-                                    ),
-                                    month: widget.month,
-                                    selectedDate: widget.selectedDate,
-                                    selectedRangeStart:
-                                        widget.externalRangeStart ??
-                                        _rangeStart,
-                                    selectedRangeEnd:
-                                        widget.externalRangeEnd ?? _rangeEnd,
-                                    weekDays: week,
-                                    events: events,
-                                    maxFlags: maxFlags,
-                                    holidayDays: _holidayDays,
-                                    holidayBackgroundEnabled:
-                                        widget.holidayBackgroundEnabled,
-                                    holidayColorValue: widget.holidayColorValue,
-                                    centerEventTitles: widget.centerEventTitles,
-                                    eventSortPriority: widget.eventSortPriority,
-                                    categoryOrder: widget.categoryOrder,
-                                    manualEventOrders: widget.manualEventOrders,
-                                    showLunarDates: widget.showLunarDates,
-                                    showAdjacentMonthDates:
-                                        widget.showAdjacentMonthDates,
-                                    showEventTimes: !compact,
-                                    use24HourTime: widget.use24HourTime,
-                                    compact: compact,
-                                    onDateSelected: widget.onDateSelected,
-                                    onEventDropped: onEventDropped,
-                                    draggedEvent: _draggingEvent,
-                                    dragHoverDate: _dragHoverDate,
-                                    dragHoverIndex: _dragHoverIndex,
-                                    eventDropAccepted: _eventDropAccepted,
-                                    onEventDragStateChanged: _setEventDragging,
-                                    onEventDragInteractionStateChanged:
-                                        _setEventDragInteraction,
-                                    onEventDropAccepted: _setEventDropAccepted,
-                                    onEventDropHoverChanged: _setEventDropHover,
-                                    eventDragInteractionActive:
-                                        _eventDragInteractionActive ||
-                                        widget
-                                            .externalEventDragInteractionActive,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                    final grid = gutter == 0
-                        ? days
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SizedBox(
-                                width: gutter,
-                                child: SemesterRail(
-                                  bands: bands,
-                                  month: widget.month,
-                                  dayCount: _days.length,
-                                  wide: gutter > 60,
-                                ),
-                              ),
-                              Expanded(child: days),
-                            ],
-                          );
-                    if (!scrolls) return grid;
-                    if (!_scrollController.hasClients) {
-                      WidgetsBinding.instance.addPostFrameCallback(
-                        (_) => _showSelectedWeek(),
-                      );
+    return ColoredBox(
+      color: colorScheme.surface,
+      child: Column(
+        children: [
+          if (widget.showWeekdayHeader)
+            CalendarWeekdayHeader(
+              weekStartsOnMonday: widget.weekStartsOnMonday,
+              gutter: gutter,
+            ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, viewport) {
+                _reportRangeHitTestBox();
+                final minimumHeight =
+                    _weeks.length * calendarMinimumWeekHeight(compact: compact);
+                final scrolls = canScroll && viewport.maxHeight < minimumHeight;
+                final constraints = scrolls
+                    ? BoxConstraints.tightFor(
+                        width: viewport.maxWidth - gutter,
+                        height: minimumHeight,
+                      )
+                    : viewport.deflate(EdgeInsets.only(left: gutter));
+                final days = Listener(
+                  onPointerDown: (event) {
+                    if (!widget.enableRangeGestures) {
+                      return;
                     }
-                    return SingleChildScrollView(
-                      key: const ValueKey('month-grid-scroll'),
-                      controller: _scrollController,
-                      child: SizedBox(height: minimumHeight, child: grid),
+                    if (!_isDesktopRangePointer(event.kind) ||
+                        !_hasPrimaryButton(event.buttons)) {
+                      return;
+                    }
+                    _mouseRangeActive = false;
+                    _longPressRangeActive = false;
+                    _mouseDownPosition = event.localPosition;
+                  },
+                  onPointerMove: (event) {
+                    if (scrolls) _autoScroll(event.original ?? event);
+                    if (!widget.enableRangeGestures) {
+                      return;
+                    }
+                    if (_eventDragInteractionActive ||
+                        widget.externalEventDragInteractionActive) {
+                      return;
+                    }
+                    if (!_isDesktopRangePointer(event.kind)) {
+                      return;
+                    }
+                    final downPosition = _mouseDownPosition;
+                    if (downPosition == null) {
+                      return;
+                    }
+                    if (!_mouseRangeActive) {
+                      final downDay = _dayAtPosition(
+                        downPosition,
+                        _days,
+                        constraints,
+                      );
+                      final currentDay = _dayAtPosition(
+                        event.localPosition,
+                        _days,
+                        constraints,
+                      );
+                      if (downDay == null ||
+                          currentDay == null ||
+                          _sameDay(downDay, currentDay)) {
+                        return;
+                      }
+                      _mouseRangeActive = true;
+                      _startRangeSelection(downPosition, _days, constraints);
+                    }
+                    _updateRangeSelection(
+                      event.localPosition,
+                      _days,
+                      constraints,
                     );
                   },
-                ),
-              ),
-            ],
+                  onPointerUp: (event) {
+                    _resendAutoScrollMove();
+                    _stopAutoScroll();
+                    if (!widget.enableRangeGestures) {
+                      return;
+                    }
+                    if (!_isDesktopRangePointer(event.kind)) {
+                      return;
+                    }
+                    _mouseDownPosition = null;
+                    if (!_mouseRangeActive) {
+                      return;
+                    }
+                    _mouseRangeActive = false;
+                    _finishRangeSelection();
+                  },
+                  onPointerCancel: (event) {
+                    _stopAutoScroll();
+                    if (!widget.enableRangeGestures) {
+                      return;
+                    }
+                    if (!_isDesktopRangePointer(event.kind)) {
+                      return;
+                    }
+                    _mouseDownPosition = null;
+                    if (!_mouseRangeActive && !_longPressRangeActive) {
+                      return;
+                    }
+                    _mouseRangeActive = false;
+                    _longPressRangeActive = false;
+                    _clearRangeSelection();
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    // Desktop range selection is handled by the Listener
+                    // above. Keeping this recognizer touch-only prevents a
+                    // mouse click from entering the long-press gesture arena
+                    // with the day cell's InkWell.
+                    supportedDevices: const {
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.stylus,
+                      PointerDeviceKind.invertedStylus,
+                    },
+                    onLongPressStart: widget.enableRangeGestures
+                        ? (details) {
+                            if (_mouseRangeActive) {
+                              return;
+                            }
+                            _longPressRangeActive = true;
+                            _startRangeSelection(
+                              details.localPosition,
+                              _days,
+                              constraints,
+                            );
+                          }
+                        : null,
+                    onLongPressMoveUpdate: widget.enableRangeGestures
+                        ? (details) {
+                            if (!_longPressRangeActive) {
+                              return;
+                            }
+                            _updateRangeAt(details.globalPosition);
+                          }
+                        : null,
+                    onLongPressEnd: widget.enableRangeGestures
+                        ? (_) {
+                            if (!_longPressRangeActive) {
+                              return;
+                            }
+                            _longPressRangeActive = false;
+                            _finishRangeSelection();
+                          }
+                        : null,
+                    onLongPressCancel: widget.enableRangeGestures
+                        ? () {
+                            if (!_longPressRangeActive) {
+                              return;
+                            }
+                            _longPressRangeActive = false;
+                            _clearRangeSelection();
+                          }
+                        : null,
+                    child: Column(
+                      key: _weeksKey,
+                      children: [
+                        for (final week in _weeks)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: _weekSpacing / 2,
+                              ),
+                              child: _WeekRow(
+                                key: ValueKey(
+                                  'week-row-${week.first.year}-${week.first.month}-${week.first.day}',
+                                ),
+                                month: widget.month,
+                                selectedDate: widget.selectedDate,
+                                selectedRangeStart:
+                                    widget.externalRangeStart ?? _rangeStart,
+                                selectedRangeEnd:
+                                    widget.externalRangeEnd ?? _rangeEnd,
+                                weekDays: week,
+                                events: events,
+                                maxFlags: maxFlags,
+                                holidayDays: _holidayDays,
+                                holidayBackgroundEnabled:
+                                    widget.holidayBackgroundEnabled,
+                                holidayColorValue: widget.holidayColorValue,
+                                centerEventTitles: widget.centerEventTitles,
+                                eventSortPriority: widget.eventSortPriority,
+                                categoryOrder: widget.categoryOrder,
+                                manualEventOrders: widget.manualEventOrders,
+                                showLunarDates: widget.showLunarDates,
+                                showAdjacentMonthDates:
+                                    widget.showAdjacentMonthDates,
+                                showEventTimes: !compact,
+                                use24HourTime: widget.use24HourTime,
+                                compact: compact,
+                                onDateSelected: widget.onDateSelected,
+                                onEventDropped: onEventDropped,
+                                draggedEvent: _draggingEvent,
+                                dragHoverDate: _dragHoverDate,
+                                dragHoverIndex: _dragHoverIndex,
+                                eventDropAccepted: _eventDropAccepted,
+                                onEventDragStateChanged: _setEventDragging,
+                                onEventDragInteractionStateChanged:
+                                    _setEventDragInteraction,
+                                onEventDropAccepted: _setEventDropAccepted,
+                                onEventDropHoverChanged: _setEventDropHover,
+                                eventDragInteractionActive:
+                                    _eventDragInteractionActive ||
+                                    widget.externalEventDragInteractionActive,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+                final grid = gutter == 0
+                    ? days
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            width: gutter,
+                            child: SemesterRail(
+                              bands: bands,
+                              month: widget.month,
+                              dayCount: _days.length,
+                              wide: gutter > 60,
+                            ),
+                          ),
+                          Expanded(child: days),
+                        ],
+                      );
+                if (!scrolls) return grid;
+                if (!_scrollController.hasClients) {
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _showSelectedWeek(),
+                  );
+                }
+                return SingleChildScrollView(
+                  key: const ValueKey('month-grid-scroll'),
+                  controller: _scrollController,
+                  child: SizedBox(height: minimumHeight, child: grid),
+                );
+              },
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -894,9 +843,7 @@ class CalendarWeekdayHeader extends StatelessWidget {
       ).format(DateTime(2024, 1, 1 + (firstDay - 1 + index) % 7)),
     );
     return Padding(
-      padding: calendarUsesLineGrid(context)
-          ? EdgeInsets.fromLTRB(gutter, 2, 0, 3)
-          : const EdgeInsets.fromLTRB(0, 4, 0, 8),
+      padding: EdgeInsets.fromLTRB(gutter, 2, 0, 3),
       child: Row(
         children: labels
             .map(
@@ -909,10 +856,8 @@ class CalendarWeekdayHeader extends StatelessWidget {
                         labels.indexOf(label),
                         Theme.of(context).colorScheme,
                       ),
-                      fontSize: calendarUsesLineGrid(context) ? 13 : null,
-                      fontWeight: calendarUsesLineGrid(context)
-                          ? FontWeight.w600
-                          : FontWeight.w800,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -1128,7 +1073,6 @@ class _WeekRowState extends State<_WeekRow> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final line = calendarUsesLineGrid(context);
     final weekStart = widget.weekDays.first;
     final originalSegments = _segments;
     final segments = widget.draggedEvent == null
@@ -1153,7 +1097,7 @@ class _WeekRowState extends State<_WeekRow> {
         final stackLunar =
             widget.showLunarDates &&
             widget.compact &&
-            DailyDesignTokens.of(context)?.design == DailyDesign.rail &&
+            DailyDesignTokens.of(context).design == DailyDesign.rail &&
             constraints.maxWidth / 7 < 66 &&
             constraints.maxHeight >= 90;
         var metrics = _MonthFlagMetrics.forLayout(
@@ -1162,13 +1106,8 @@ class _WeekRowState extends State<_WeekRow> {
           rowHeight: constraints.maxHeight,
           maxFlags: widget.maxFlags,
           reserveOverflow: false,
-          line: line,
         );
-        final flagInset = widget.compact
-            ? 1.0
-            : line
-            ? 3.0
-            : 5.0;
+        final flagInset = widget.compact ? 1.0 : 3.0;
         var visibleLanes = metrics.visibleLanes;
         var footerLanes = visibleLanes;
         if (weatherDays.contains(true) ||
@@ -1179,7 +1118,6 @@ class _WeekRowState extends State<_WeekRow> {
             rowHeight: constraints.maxHeight,
             maxFlags: widget.maxFlags,
             reserveOverflow: true,
-            line: line,
           );
           visibleLanes = metrics.visibleLanes;
           footerLanes = metrics.lanesWithoutFooter;
@@ -1222,17 +1160,16 @@ class _WeekRowState extends State<_WeekRow> {
         final rangeSegment = _rangeHighlightSegment(weekStart);
 
         return ClipRRect(
-          borderRadius: BorderRadius.circular(line ? 0 : 8),
+          borderRadius: BorderRadius.circular(0),
           child: Stack(
             children: [
-              if (line)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  right: 0,
-                  height: 1,
-                  child: ColoredBox(color: colorScheme.outlineVariant),
-                ),
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                height: 1,
+                child: ColoredBox(color: colorScheme.outlineVariant),
+              ),
               if (rangeSegment != null)
                 Positioned(
                   left: rangeSegment.startCol * cellWidth + 1.5,
@@ -1817,34 +1754,24 @@ class _DayCellBackground extends StatelessWidget {
         ? _lunarCalendar.fromSolar(day)
         : null;
 
-    final line = calendarUsesLineGrid(context);
-    final numberSize = line ? 26.0 : 21.0;
-    final radius = BorderRadius.circular(line ? 10 : 8);
+    final numberSize = 26.0;
+    final radius = BorderRadius.circular(10);
     final cell = InkWell(
       onTap: onTap,
       borderRadius: radius,
       child: Container(
         key: ValueKey('day-cell-${day.year}-${day.month}-${day.day}'),
-        margin: line
-            ? const EdgeInsets.fromLTRB(1, 1, 1, 0)
-            : const EdgeInsets.symmetric(horizontal: 1.5),
-        padding: line
-            ? EdgeInsets.zero
-            : EdgeInsets.fromLTRB(
-                showWeather ? 4 : 6,
-                4,
-                showWeather ? 4 : 6,
-                4,
-              ),
+        margin: const EdgeInsets.fromLTRB(1, 1, 1, 0),
+        padding: EdgeInsets.zero,
         decoration: BoxDecoration(
-          color: line && selected ? Colors.transparent : fill,
+          color: selected ? Colors.transparent : fill,
           borderRadius: radius,
           border: selected && !rangeHighlighted
               ? Border.all(
-                  width: line ? 1.5 : 1,
-                  color: colorScheme.primary.withValues(alpha: line ? 1 : 0.30),
+                  width: 1.5,
+                  color: colorScheme.primary.withValues(alpha: 1),
                 )
-              : Border.all(width: line ? 1.5 : 1, color: Colors.transparent),
+              : Border.all(width: 1.5, color: Colors.transparent),
         ),
         alignment: Alignment.topLeft,
         child: !showContent
@@ -1870,7 +1797,7 @@ class _DayCellBackground extends StatelessWidget {
                         Flexible(
                           child: Container(
                             height: numberSize,
-                            padding: EdgeInsets.only(left: line ? 1 : 3),
+                            padding: EdgeInsets.only(left: 1),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: FittedBox(
@@ -1881,9 +1808,9 @@ class _DayCellBackground extends StatelessWidget {
                                   maxLines: 1,
                                   softWrap: false,
                                   style: TextStyle(
-                                    fontSize: line ? 11 : 8.5,
+                                    fontSize: 11,
                                     height: 1.0,
-                                    letterSpacing: line ? -0.4 : null,
+                                    letterSpacing: -0.4,
                                     color: inMonth
                                         ? colorScheme.onSurfaceVariant
                                         : colorScheme.outline,
@@ -1959,10 +1886,9 @@ class _DayNumber extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     // Today sits on the blue circle even in an adjacent month's cell.
-    final line = calendarUsesLineGrid(context);
-    final size = line ? 26.0 : 21.0;
+    final size = 26.0;
     final color = today
-        ? DailyDesignTokens.of(context)?.onMark ?? Colors.white
+        ? DailyDesignTokens.of(context).onMark
         : !inMonth
         ? colorScheme.outline
         : holiday || day.weekday == DateTime.sunday
@@ -1974,14 +1900,10 @@ class _DayNumber extends StatelessWidget {
     final child = Text(
       '${day.day}',
       style: TextStyle(
-        fontSize: line ? 17 : 12,
+        fontSize: 17,
         height: 1.1,
-        letterSpacing: line ? -0.5 : null,
-        fontWeight: line
-            ? (today ? FontWeight.w700 : FontWeight.w600)
-            : today
-            ? FontWeight.w800
-            : FontWeight.w700,
+        letterSpacing: -0.5,
+        fontWeight: (today ? FontWeight.w700 : FontWeight.w600),
         color: color,
       ),
     );
@@ -1993,20 +1915,18 @@ class _DayNumber extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(
-                DailyDesignTokens.of(context)?.markRadius ?? size / 2,
+                DailyDesignTokens.of(context).markRadius,
               ),
-              color:
-                  DailyDesignTokens.of(context)?.mark ??
-                  const Color(0xff2563eb),
+              color: DailyDesignTokens.of(context).mark,
             ),
-            child: line ? FittedBox(child: child) : child,
+            child: FittedBox(child: child),
           )
         : SizedBox(
             width: size,
             height: size,
             child: Align(
               alignment: Alignment.center,
-              child: line ? FittedBox(child: child) : child,
+              child: FittedBox(child: child),
             ),
           );
 
@@ -2191,15 +2111,13 @@ class _EventSpanFlag extends StatelessWidget {
         : '';
     final title = context.l10n.eventTitle(event.title, holiday: event.holiday);
 
-    final line = calendarUsesLineGrid(context);
     final startsHere = !_shownOnDay(event, calendarDayAfter(segmentStart, -1));
     final endsHere = !_shownOnDay(event, calendarDayAfter(segmentEnd, 1));
     final lasting =
         !startsHere ||
         !endsHere ||
         calendarDayDifference(segmentEnd, segmentStart) > 0;
-    final twoPane =
-        DailyDesignTokens.of(context)?.design == DailyDesign.twoPane;
+    final twoPane = DailyDesignTokens.of(context).design == DailyDesign.twoPane;
     final flag = twoPane && !lasting
         ? _MarkedEventTitle(
             title: '$prefix$title$suffix',
@@ -2220,12 +2138,12 @@ class _EventSpanFlag extends StatelessWidget {
             decoration: BoxDecoration(
               color: backgroundColor,
               // A bar is cut straight where it goes on in another week.
-              borderRadius: line && lasting
+              borderRadius: lasting
                   ? BorderRadius.horizontal(
                       left: Radius.circular(startsHere ? 8 : 0),
                       right: Radius.circular(endsHere ? 8 : 0),
                     )
-                  : BorderRadius.circular(line && !compact ? 6 : 5),
+                  : BorderRadius.circular(!compact ? 6 : 5),
             ),
             child: Padding(
               padding: EdgeInsets.symmetric(
@@ -2248,20 +2166,10 @@ class _EventSpanFlag extends StatelessWidget {
                       style: calendarEventCompletionStyle(
                         context,
                         TextStyle(
-                          fontSize: line
-                              ? (compact || dense ? 11 : 13)
-                              : dense
-                              ? 10
-                              : compact
-                              ? 10.5
-                              : 11,
-                          height: dense
-                              ? 1.0
-                              : line
-                              ? 1.2
-                              : null,
-                          letterSpacing: line ? -0.5 : null,
-                          fontWeight: line ? FontWeight.w600 : FontWeight.w700,
+                          fontSize: (compact || dense ? 11 : 13),
+                          height: dense ? 1.0 : 1.2,
+                          letterSpacing: -0.5,
+                          fontWeight: FontWeight.w600,
                           color: color,
                         ),
                         completed: event.completed,
@@ -2348,13 +2256,8 @@ class _MonthCellFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final line = calendarUsesLineGrid(context);
     final overflowStyle = TextStyle(
-      fontSize: line
-          ? (compact ? 11 : 12)
-          : compact
-          ? 9
-          : 10,
+      fontSize: (compact ? 11 : 12),
       height: 1.0,
       fontWeight: FontWeight.w800,
       color: colorScheme.onSurfaceVariant,
@@ -2389,11 +2292,7 @@ class _MonthCellFooter extends StatelessWidget {
                 height: overflowHeight,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: line
-                        ? null
-                        : colorScheme.surfaceContainerHighest.withValues(
-                            alpha: 0.92,
-                          ),
+                    color: null,
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Padding(
@@ -2502,24 +2401,21 @@ class _MonthFlagMetrics {
   /// Lanes that fit when a cell leaves its footer line (+N and weather) empty.
   final int lanesWithoutFooter;
 
-  static const _top = 27.0;
-  static const _tightHeight = 12.0;
   static const _tightGap = 1.0;
-  static const _lineTop = 30.0;
+  static const _top = 30.0;
   static const _stackedTop = 43.0;
-  static const _lineTightHeight = 14.0;
-  static double _overflowHeight(bool compact, bool line) =>
-      (compact ? 10 : 12) + (line ? 3 : 0);
+  static const _tightHeight = 14.0;
+  static double _overflowHeight(bool compact) => compact ? 13 : 15;
   static double _overflowGap(bool compact) => compact ? 1 : 2;
 
   /// The date, one tight bar and the +N line below each other, with the 2 px
   /// that [_WeekRow] keeps under +N.
-  static double minimumRowHeight({required bool compact, bool line = false}) =>
-      (line ? _lineTop : _top) +
-      (line ? _lineTightHeight : _tightHeight) +
+  static double minimumRowHeight({required bool compact}) =>
+      _top +
+      _tightHeight +
       _tightGap +
       _overflowGap(compact) +
-      _overflowHeight(compact, line) +
+      _overflowHeight(compact) +
       2;
 
   static _MonthFlagMetrics forLayout({
@@ -2527,24 +2423,15 @@ class _MonthFlagMetrics {
     required double rowHeight,
     required int maxFlags,
     required bool reserveOverflow,
-    bool line = false,
     bool stackLunar = false,
   }) {
-    final top = stackLunar
-        ? _stackedTop
-        : line
-        ? _lineTop
-        : _top;
+    final top = stackLunar ? _stackedTop : _top;
     var bottomReserve = compact ? 3.0 : 10.0;
-    final overflowHeight = _overflowHeight(compact, line);
+    final overflowHeight = _overflowHeight(compact);
     final overflowGap = _overflowGap(compact);
-    final regularHeight = compact
-        ? (line ? 17.0 : 13.0)
-        : line
-        ? 21.0
-        : 19.0;
-    final regularGap = compact && !line ? 1.0 : 2.0;
-    final tightHeight = line ? _lineTightHeight : _tightHeight;
+    final regularHeight = compact ? 17.0 : 21.0;
+    const regularGap = 2.0;
+    const tightHeight = _tightHeight;
     const tightGap = _tightGap;
     final overflowReserve = reserveOverflow ? overflowHeight + overflowGap : 0;
     final minimumVisibleLanes = math.min(4, maxFlags);

@@ -52,13 +52,6 @@ void main() {
     expect(find.byType(MonthCalendarPage), findsOneWidget);
   }
 
-  testWidgets('closing with X does not reuse a disposed controller', (
-    tester,
-  ) async {
-    await openSheet(tester);
-    await closeWith(tester, () => tester.tap(find.byTooltip('닫기')));
-  }, variant: _android);
-
   testWidgets('closing with 완료 does not reuse a disposed controller', (
     tester,
   ) async {
@@ -86,7 +79,7 @@ void main() {
   testWidgets('a typed query is kept after closing', (tester) async {
     await openSheet(tester);
     await tester.enterText(find.byType(TextField), ' 회의 ');
-    await closeWith(tester, () => tester.tap(find.byTooltip('닫기')));
+    await closeWith(tester, () => tester.tap(find.text('완료')));
     expect(container.read(calendarSearchQueryProvider), '회의');
   }, variant: _android);
 }

@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../settings/app_settings.dart';
 
-/// Colors of a redesigned appearance (docs/design/redesign). The classic
-/// appearance has no tokens, so every reader falls back to its old value.
+/// Colors of an appearance (docs/design/redesign).
 class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
   const DailyDesignTokens({
     required this.design,
@@ -28,14 +27,16 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
        mark = mark ?? accent,
        onMark = onMark ?? onAccent;
 
-  static DailyDesignTokens? of(BuildContext context) =>
-      Theme.of(context).extension<DailyDesignTokens>();
+  static DailyDesignTokens of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<DailyDesignTokens>() ??
+        forDesign(DailyDesign.line, theme.brightness);
+  }
 
-  static DailyDesignTokens? forDesign(
+  static DailyDesignTokens forDesign(
     DailyDesign design,
     Brightness brightness,
   ) => switch ((design, brightness)) {
-    (DailyDesign.classic, _) => null,
     (DailyDesign.line, Brightness.light) => _lineLight,
     (DailyDesign.line, Brightness.dark) => _lineDark,
     (DailyDesign.twoPane, Brightness.light) => _twoPaneLight,

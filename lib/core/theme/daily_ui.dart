@@ -39,23 +39,15 @@ abstract final class DailyUi {
     width: 1.2,
   );
 
-  static BorderSide popupBorder(BuildContext context) =>
-      DailyDesignTokens.of(context) == null &&
-          Theme.of(context).brightness == Brightness.dark
-      ? darkPopupBorder
-      : BorderSide.none;
+  static BorderSide popupBorder(BuildContext context) => BorderSide.none;
 
   static RoundedRectangleBorder popupShape(BuildContext context) =>
       RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          DailyDesignTokens.of(context) == null ? 20 : 28,
-        ),
+        borderRadius: BorderRadius.circular(28),
         side: popupBorder(context),
       );
 
   static const primary = Color(0xff0a63d8);
-  // Dark theme seed; 0a63d8 is below 4.5:1 as text on dark surfaces (#912).
-  static const primaryDarkForeground = Color(0xff78a7ff);
   static const success = Color(0xff2aa65a);
   static const warning = Color(0xffe88b00);
   static const purple = Color(0xff6558d9);
@@ -63,21 +55,17 @@ abstract final class DailyUi {
 
   /// Accent color for text and icons. Fills keep [primary].
   static Color primaryForeground(BuildContext context) =>
-      DailyDesignTokens.of(context)?.accentText ??
-      primaryForegroundFor(Theme.of(context).brightness);
+      DailyDesignTokens.of(context).accentText;
 
   /// Accent color for fills, and the color of text and icons on it.
   static Color accent(BuildContext context) =>
-      DailyDesignTokens.of(context)?.accent ?? primary;
+      DailyDesignTokens.of(context).accent;
   static Color onAccent(BuildContext context) =>
-      DailyDesignTokens.of(context)?.onAccent ?? Colors.white;
+      DailyDesignTokens.of(context).onAccent;
 
   /// [color], or the accent of the chosen design where it is the default.
   static Color resolveAccent(BuildContext context, Color color) =>
       color == primary ? accent(context) : color;
-
-  static Color primaryForegroundFor(Brightness brightness) =>
-      brightness == Brightness.dark ? primaryDarkForeground : primary;
 
   static bool get isDesktop {
     return defaultTargetPlatform == TargetPlatform.macOS ||
@@ -87,50 +75,27 @@ abstract final class DailyUi {
 
   static Color pageBackground(BuildContext context) {
     final tokens = DailyDesignTokens.of(context);
-    if (tokens != null) return tokens.group;
-    return Theme.of(context).brightness == Brightness.dark
-        ? Colors.black
-        : const Color(0xfff5f5fa);
+    return tokens.group;
   }
 
   static Color groupedSurface(BuildContext context) {
     final tokens = DailyDesignTokens.of(context);
-    if (tokens != null) return tokens.surface;
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xff1c1c1e)
-        : Colors.white;
-  }
-
-  static Color elevatedSurface(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context);
-    if (tokens != null) return tokens.field;
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xff252528)
-        : const Color(0xfff0f0f5);
+    return tokens.surface;
   }
 
   static Color separator(BuildContext context) {
     final tokens = DailyDesignTokens.of(context);
-    if (tokens != null) return tokens.line;
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xff343438)
-        : const Color(0xffdfdfe5);
+    return tokens.line;
   }
 
   static Color secondaryText(BuildContext context) {
     final tokens = DailyDesignTokens.of(context);
-    if (tokens != null) return tokens.sub;
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xffaaaab4)
-        : const Color(0xff686873);
+    return tokens.sub;
   }
 
   static Color tertiaryText(BuildContext context) {
     final tokens = DailyDesignTokens.of(context);
-    if (tokens != null) return tokens.dim;
-    return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xff808089)
-        : const Color(0xff8a8a94);
+    return tokens.dim;
   }
 }
 
@@ -212,57 +177,6 @@ class DailyNavigationBar extends StatelessWidget
   }
 }
 
-class DailyPageTitle extends StatelessWidget {
-  const DailyPageTitle({
-    required this.title,
-    super.key,
-    this.subtitle,
-    this.trailing,
-  });
-
-  final String title;
-  final String? subtitle;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 30,
-                  height: 1.12,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  subtitle!,
-                  style: TextStyle(
-                    color: DailyUi.secondaryText(context),
-                    fontSize: 14,
-                    height: 1.35,
-                    letterSpacing: 0,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (trailing != null) ...[const SizedBox(width: 14), trailing!],
-      ],
-    );
-  }
-}
-
 class DailySectionLabel extends StatelessWidget {
   const DailySectionLabel(this.label, {super.key});
 
@@ -310,16 +224,9 @@ class DailyGroupedSection extends StatelessWidget {
           Material(
             color: DailyUi.groupedSurface(context),
             clipBehavior: Clip.antiAlias,
-            shape: DailyDesignTokens.of(context) == null
-                ? RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(
-                      color: DailyUi.separator(context).withValues(alpha: 0.72),
-                    ),
-                  )
-                : RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
             child: Column(
               children: [
                 for (var index = 0; index < children.length; index++) ...[
@@ -354,8 +261,7 @@ class DailyGroupedSection extends StatelessWidget {
   }
 }
 
-/// Form fields that belong together: a card in a redesigned editor, a plain
-/// column in the classic one.
+/// Form fields that belong together: a card in an editor.
 class DailyFieldGroup extends StatelessWidget {
   const DailyFieldGroup({super.key, required this.children});
 
@@ -366,12 +272,10 @@ class DailyFieldGroup extends StatelessWidget {
     final tokens = DailyDesignTokens.of(context);
     final column = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: tokens == null
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
     );
-    if (tokens == null) return column;
+
     return Material(
       color: tokens.surface,
       borderRadius: BorderRadius.circular(20),
@@ -408,18 +312,14 @@ class DailySettingsIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = DailyDesignTokens.of(context);
     return Container(
-      width: tokens == null ? 30 : 32,
-      height: tokens == null ? 30 : 32,
+      width: 32,
+      height: 32,
       decoration: BoxDecoration(
-        color: tokens?.soft ?? color,
-        borderRadius: BorderRadius.circular(tokens == null ? 8 : 9),
+        color: tokens.soft,
+        borderRadius: BorderRadius.circular(9),
       ),
       alignment: Alignment.center,
-      child: Icon(
-        icon,
-        color: tokens?.accent ?? foregroundColor,
-        size: tokens == null ? 18 : 20,
-      ),
+      child: Icon(icon, color: tokens.accent, size: 20),
     );
   }
 }
@@ -584,9 +484,7 @@ class DailyPrimaryButton extends StatelessWidget {
               : Colors.white,
           disabledBackgroundColor: (backgroundColor ?? DailyUi.accent(context))
               .withValues(alpha: 0.45),
-          shape: DailyDesignTokens.of(context) == null
-              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))
-              : const StadiumBorder(),
+          shape: const StadiumBorder(),
         ),
         child: content,
       ),
@@ -732,18 +630,10 @@ class DailyInfoCallout extends StatelessWidget {
     final color = DailyUi.resolveAccent(context, this.color);
     final tokens = DailyDesignTokens.of(context);
     return DecoratedBox(
-      decoration: tokens != null
-          ? BoxDecoration(
-              color: tokens.field,
-              borderRadius: BorderRadius.circular(18),
-            )
-          : BoxDecoration(
-              color: color.withValues(alpha: dark ? 0.18 : 0.09),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: color.withValues(alpha: dark ? 0.3 : 0.16),
-              ),
-            ),
+      decoration: BoxDecoration(
+        color: tokens.field,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
@@ -832,11 +722,8 @@ class DailyOnboardingFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final designed = DailyDesignTokens.of(context) != null;
     return ColoredBox(
-      color: designed
-          ? Theme.of(context).scaffoldBackgroundColor
-          : DailyUi.pageBackground(context),
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
         child: DailyAdaptiveBody(
           maxWidth: 560,
@@ -862,30 +749,14 @@ class DailyOnboardingFrame extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (!designed) ...[
-                            Text(
-                              kicker,
-                              style: TextStyle(
-                                color: DailyUi.primaryForeground(context),
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0,
-                              ),
-                            ),
-                            const SizedBox(height: 11),
-                          ],
                           Text(
                             title,
                             style: TextStyle(
                               color: Theme.of(context).colorScheme.onSurface,
-                              fontSize: DailyUi.isDesktop
-                                  ? 36
-                                  : designed
-                                  ? 30
-                                  : 32,
-                              height: designed ? 1.3 : 1.14,
+                              fontSize: DailyUi.isDesktop ? 36 : 30,
+                              height: 1.3,
                               fontWeight: FontWeight.w800,
-                              letterSpacing: designed ? -1 : 0,
+                              letterSpacing: -1,
                             ),
                           ),
                           const SizedBox(height: 13),
@@ -945,7 +816,7 @@ class DailyOnboardingProgress extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            height: DailyDesignTokens.of(context) == null ? 5 : 3,
+            height: 3,
             margin: EdgeInsets.only(right: index == total - 1 ? 0 : 7),
             decoration: BoxDecoration(
               color: active
@@ -976,24 +847,9 @@ class DailyFeatureCardPair extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (DailyDesignTokens.of(context) != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [first, const SizedBox(height: 16), second],
-      );
-    }
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: first),
-            const SizedBox(width: 12),
-            Expanded(child: second),
-          ],
-        ),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [first, const SizedBox(height: 16), second],
     );
   }
 }
@@ -1014,87 +870,39 @@ class DailyFeatureCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (DailyDesignTokens.of(context) case final tokens?) {
-      return Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: tokens.soft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, size: 24, color: tokens.ink),
+    final tokens = DailyDesignTokens.of(context);
+    return Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: tokens.soft,
+            borderRadius: BorderRadius.circular(12),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (description != null)
-                  Text(
-                    description!,
-                    style: TextStyle(fontSize: 14, color: tokens.sub),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: DailyUi.groupedSurface(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: DailyUi.separator(context).withValues(alpha: 0.75),
+          child: Icon(icon, size: 24, color: tokens.ink),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              icon,
-              color: color == DailyUi.primary
-                  ? DailyUi.primaryForeground(context)
-                  : color,
-              size: 28,
-            ),
-            const SizedBox(height: 8),
-            const Spacer(),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 14,
-                height: 1.25,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0,
-              ),
-            ),
-            if (description != null) ...[
-              const SizedBox(height: 3),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                description!,
-                style: TextStyle(
-                  color: DailyUi.secondaryText(context),
-                  fontSize: 11,
-                  height: 1.25,
-                  letterSpacing: 0,
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
+              if (description != null)
+                Text(
+                  description!,
+                  style: TextStyle(fontSize: 14, color: tokens.sub),
+                ),
             ],
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

@@ -111,7 +111,6 @@ enum AppThemeMode {
 
 /// Appearance the user picks in the settings. Only finished designs are here.
 enum DailyDesign {
-  classic('기본'),
   line('노선'),
   twoPane('두 단'),
   scroll('두루마리'),
@@ -123,11 +122,12 @@ enum DailyDesign {
 
   static DailyDesign fromName(String? name) => DailyDesign.values.firstWhere(
     (design) => design.name == name,
-    orElse: () => DailyDesign.classic,
+    // Nothing stored, or the first appearance, which is gone (#1869).
+    orElse: () => DailyDesign.line,
   );
 }
 
-/// What a redesigned month calendar shows above the grid on a phone.
+/// What a month calendar shows above the grid on a phone.
 enum CalendarTopScreen {
   off,
   season,
@@ -334,7 +334,7 @@ class AppSettings {
     this.widgetHideTitles = false,
     this.use24HourTime = true,
     this.themeMode = AppThemeMode.system,
-    this.design = DailyDesign.classic,
+    this.design = DailyDesign.line,
     this.calendarTopScreen = CalendarTopScreen.season,
     this.monthNavigationMode = MonthNavigationMode.horizontal,
     this.language = AppLanguage.system,

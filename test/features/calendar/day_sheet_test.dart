@@ -263,7 +263,7 @@ void main() {
             .first;
         expect(sourceCell, findsOneWidget);
         expect(targetCell, findsOneWidget);
-        final targetPosition = tester.getCenter(targetCell);
+        final targetRect = tester.getRect(targetCell);
         final coveredCell = find
             .byKey(
               ValueKey('day-cell-${coveredDate.year}-${coveredDate.month}-28'),
@@ -319,6 +319,14 @@ void main() {
         );
         final sheetBounds = tester.getRect(find.byType(BottomSheet));
         expect(sheetBounds.contains(coveredCellRect.center), isTrue);
+        // The sheet reaches into the first week, or, below the month name of
+        // the vertical list, over all of it.
+        final targetVisible = targetRect.top + 16 < sheetBounds.top;
+        expect(targetVisible, navigationMode == MonthNavigationMode.horizontal);
+        final targetPosition = Offset(
+          targetRect.center.dx,
+          targetVisible ? targetRect.top + 8 : sheetBounds.top - 16,
+        );
         await gesture.moveTo(
           Offset(sheetBounds.center.dx, sheetBounds.top + 8),
         );
@@ -336,8 +344,8 @@ void main() {
                   'event-drop-target-${targetDate.year}-${targetDate.month}-${targetDate.day}',
                 ),
               )
-              .hitTestable(),
-          findsOneWidget,
+              .hitTestable(at: const Alignment(0, -0.8)),
+          targetVisible ? findsOneWidget : findsNothing,
         );
 
         await gesture.moveTo(targetPosition);

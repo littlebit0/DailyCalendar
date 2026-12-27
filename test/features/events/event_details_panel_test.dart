@@ -37,6 +37,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/event_row_actions.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => initializeDateFormatting('ko'));
@@ -149,16 +151,15 @@ void main() {
         await tester.pumpAndSettle();
         final categoryFinder = find.text('분류 대비');
         final categoryStyle = tester.widget<Text>(categoryFinder).style!;
-        final sheetMaterial = tester.widget<Material>(
+        final chip = tester.widget<Container>(
           find
-              .ancestor(of: categoryFinder, matching: find.byType(Material))
+              .ancestor(of: categoryFinder, matching: find.byType(Container))
               .first,
         );
-        final sheetBackground =
-            sheetMaterial.color ??
-            Theme.of(tester.element(categoryFinder)).colorScheme.surface;
+        final chipBackground = (chip.decoration! as ShapeDecoration).color!;
+        expect(chipBackground.a, 1);
         expect(
-          _contrast(categoryStyle.color!, sheetBackground),
+          _contrast(categoryStyle.color!, chipBackground),
           greaterThanOrEqualTo(4.5),
         );
         expect(categoryStyle.decoration, isNot(TextDecoration.lineThrough));
@@ -199,7 +200,6 @@ void main() {
               .position;
           expect(position.maxScrollExtent, 0);
           expect(find.text('메모'), findsNothing);
-          expect(find.text('더 볼 내용이 없어요.'), findsOneWidget);
           await tester.drag(scroll, const Offset(0, 650));
           await tester.pumpAndSettle();
           expect(scroll, findsNothing);
@@ -239,10 +239,11 @@ void main() {
           expect(scroll, findsOneWidget);
           controller.jumpTo(controller.position.maxScrollExtent);
           await tester.pump();
-          expect(find.text('수정').hitTestable(), findsOneWidget);
-          expect(find.text('삭제').hitTestable(), findsOneWidget);
+          expect(find.text('완료').hitTestable(), findsOneWidget);
           controller.jumpTo(0);
           await tester.pump();
+          expect(find.byTooltip('수정').hitTestable(), findsOneWidget);
+          expect(find.byTooltip('삭제').hitTestable(), findsOneWidget);
           await tester.drag(scroll, const Offset(0, 600));
           await tester.pumpAndSettle();
           expect(scroll, findsNothing);
@@ -266,10 +267,10 @@ void main() {
       find.byKey(const ValueKey('event-detail-todo-meeting-event')),
       findsOneWidget,
     );
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.text('완료'));
     await tester.pumpAndSettle();
     expect(repository.event.completed, isTrue);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+    expect(find.text('미완료로 되돌리기'), findsOneWidget);
 
     expect(find.text('시간'), findsOneWidget);
     expect(find.text('장소'), findsOneWidget);
@@ -281,8 +282,8 @@ void main() {
     expect(find.text('맑음'), findsWidgets);
     expect(find.text('메모'), findsOneWidget);
     expect(find.text('준비물 확인'), findsWidgets);
-    expect(find.text('수정'), findsOneWidget);
-    expect(find.text('삭제'), findsOneWidget);
+    expect(find.byTooltip('수정'), findsOneWidget);
+    expect(find.byTooltip('삭제'), findsOneWidget);
   });
 
   // Issue #1273: academic rows show a short label instead of the address.
@@ -330,35 +331,27 @@ void main() {
     );
 
     expect(find.text(url), findsNothing);
-    expect(find.text('자세히 보기'), findsOneWidget);
-    expect(find.bySemanticsLabel('자세히 보기, www.gachon.ac.kr'), findsOneWidget);
-    await tester.tap(find.text('자세히 보기'));
-    // The card's double-tap completion holds the gesture until it times out.
-    await tester.pump(kDoubleTapTimeout);
-    await tester.pumpAndSettle();
-    expect(launched, [url]);
-
     await tester.tap(find.text('비밀 회의').first);
     await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();
     expect(find.text(url), findsNothing);
     expect(find.text('URI'), findsNothing);
-    await tester.tap(find.text('자세히 보기').last);
+    expect(find.bySemanticsLabel('자세히 보기, www.gachon.ac.kr'), findsOneWidget);
+    await tester.tap(find.text('자세히 보기'));
     await tester.pumpAndSettle();
-    expect(launched, [url, url]);
+    expect(launched, [url]);
     semantics.dispose();
   });
 
   group('event link (#1445)', () {
     const channel = MethodChannel('plugins.flutter.io/url_launcher');
 
-    /// Taps the link in the detail sheet, or on the card when [onCard] is true,
-    /// and returns the addresses handed to the system.
+    /// Taps the link in the detail sheet and returns the addresses handed to
+    /// the system.
     Future<List<String>> open(
       WidgetTester tester,
       String url, {
       Future<Object?> Function()? result,
-      bool onCard = false,
     }) async {
       await tester.binding.setSurfaceSize(const Size(800, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -373,14 +366,10 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await _pumpPanel(tester, event: _event().copyWith(url: url));
-      if (onCard) {
-        await tester.tap(find.text(url));
-      } else {
-        await tester.tap(find.text('비밀 회의').first);
-        await tester.pump(kDoubleTapTimeout);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('열기'));
-      }
+      await tester.tap(find.text('비밀 회의').first);
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('열기'));
       await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
       return launched;
@@ -401,12 +390,9 @@ void main() {
       });
     }
 
-    for (final (url, onCard) in [
-      ('file:///etc/passwd', false),
-      ('javascript:alert(1)', true),
-    ]) {
+    for (final url in ['file:///etc/passwd', 'javascript:alert(1)']) {
       testWidgets('refuses $url and says why', (tester) async {
-        expect(await open(tester, url, onCard: onCard), isEmpty);
+        expect(await open(tester, url), isEmpty);
         expect(
           find.text('이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.'),
           findsOneWidget,
@@ -443,10 +429,14 @@ void main() {
       allDay: true,
     );
     await _pumpPanel(tester, event: event);
-    expect(find.text('2026년 3월 6일 - 2026년 3월 8일 종일'), findsOneWidget);
+    // The day list counts the days: the last one is the 8th.
+    expect(find.textContaining('3일 중 1일째'), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('event-open-${event.id}')));
+    await tester.pumpAndSettle();
+    expect(find.text('March 6, 2026 - March 8, 2026 종일'), findsOneWidget);
   });
 
-  testWidgets('event card and action boxes respond across their full bounds', (
+  testWidgets('an event row and its menu respond across their full bounds', (
     tester,
   ) async {
     final event = _event();
@@ -462,22 +452,21 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    final editArea = find.byKey(ValueKey('event-edit-${event.id}'));
-    for (final point in _insetCorners(tester.getRect(editArea))) {
-      await tester.tapAt(point);
-      await tester.pumpAndSettle();
-      expect(find.byType(EventEditorDialog), findsOneWidget);
-      await tester.tap(find.text('취소').last);
-      await tester.pumpAndSettle();
-    }
-
-    final deleteArea = find.byKey(ValueKey('event-delete-${event.id}'));
-    for (final point in _insetCorners(tester.getRect(deleteArea))) {
-      await tester.tapAt(point);
-      await tester.pumpAndSettle();
-      expect(find.text('일정 삭제'), findsOneWidget);
-      await tester.tap(find.text('취소').last);
-      await tester.pumpAndSettle();
+    final menu = find.byKey(ValueKey('event-menu-${event.id}'));
+    for (final (action, opened) in [
+      ('edit', find.byType(EventEditorDialog)),
+      ('delete', find.text('일정 삭제')),
+    ]) {
+      for (var corner = 0; corner < 4; corner++) {
+        await tester.tapAt(_insetCorners(tester.getRect(menu))[corner]);
+        await tester.pumpAndSettle();
+        final item = find.byKey(ValueKey('event-$action-${event.id}'));
+        await tester.tapAt(_insetCorners(tester.getRect(item))[corner]);
+        await tester.pumpAndSettle();
+        expect(opened, findsOneWidget);
+        await tester.tap(find.text('취소').last);
+        await tester.pumpAndSettle();
+      }
     }
   });
 
@@ -491,14 +480,14 @@ void main() {
         event: event,
         requiredUpdate: ValueNotifier<String?>('4.1.0'),
       );
-      await tester.tap(find.byKey(ValueKey('event-edit-${event.id}')));
+      await tapEventAction(tester, 'edit', event.id);
       await tester.pumpAndSettle();
       expect(find.byType(EventEditorDialog), findsNothing);
       expect(find.text('업데이트가 필요해요'), findsOneWidget);
       await tester.tap(find.text('닫기'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(ValueKey('event-delete-${event.id}')));
+      await tapEventAction(tester, 'delete', event.id);
       await tester.pumpAndSettle();
       expect(find.text('일정 삭제'), findsNothing);
       expect(find.text('업데이트가 필요해요'), findsOneWidget);
@@ -800,7 +789,7 @@ void main() {
         event: event,
         requiredUpdate: required,
       );
-      await tester.tap(find.byKey(ValueKey('event-edit-${event.id}')));
+      await tapEventAction(tester, 'edit', event.id);
       await tester.pumpAndSettle();
       expect(find.byType(EventEditorDialog), findsOneWidget);
 
@@ -817,7 +806,7 @@ void main() {
     ) async {
       final event = _event();
       final repository = await _pumpPanel(tester, event: event);
-      await tester.tap(find.byKey(ValueKey('event-edit-${event.id}')));
+      await tapEventAction(tester, 'edit', event.id);
       await tester.pumpAndSettle();
 
       final deleted = event.copyWith(deletedAt: DateTime.utc(2026, 11, 17));
@@ -842,7 +831,7 @@ void main() {
         event: event,
         requiredUpdate: required,
       );
-      await tester.tap(find.byKey(ValueKey('event-delete-${event.id}')));
+      await tapEventAction(tester, 'delete', event.id);
       await tester.pumpAndSettle();
 
       required.value = '4.1.0';
@@ -861,7 +850,7 @@ void main() {
         event: repeating,
         requiredUpdate: required,
       );
-      await tester.tap(find.byKey(ValueKey('event-delete-${repeating.id}')));
+      await tapEventAction(tester, 'delete', repeating.id);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
@@ -1432,7 +1421,7 @@ void main() {
       String scope = '이 일정과 이후 일정',
     }) async {
       final repository = await _pumpPanel(tester, event: source, shown: shown);
-      await tester.tap(find.byKey(ValueKey('event-delete-${source.id}')));
+      await tapEventAction(tester, 'delete', source.id);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
@@ -1506,7 +1495,7 @@ void main() {
     );
     await _pumpPanel(tester, event: event);
 
-    await tester.tap(find.byKey(ValueKey('event-delete-${event.id}')));
+    await tapEventAction(tester, 'delete', event.id);
     await tester.pumpAndSettle();
     await tester.tap(find.text('삭제').last);
     await tester.pumpAndSettle();
@@ -1544,7 +1533,10 @@ void main() {
         find.byKey(const ValueKey('event-date-drop-overlay')),
         findsNothing,
       );
-      expect(find.textContaining('2026'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('event-details-date-label')),
+        findsOneWidget,
+      );
       final target = find.byKey(
         const ValueKey('event-order-drop-meeting-event'),
       );

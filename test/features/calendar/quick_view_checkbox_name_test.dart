@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/calendar_page_host.dart';
 
 void main() {
-  testWidgets('a quick view checkbox names its action and event', (
+  testWidgets('a quick view completion circle names its action and event', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -40,8 +40,13 @@ void main() {
     );
 
     void expectName(String id, String name, {required bool checked}) => expect(
-      tester.getSemantics(find.byKey(ValueKey('quick-todo-checkbox-$id'))),
-      isSemantics(label: name, hasCheckedState: true, isChecked: checked),
+      tester.getSemantics(find.byKey(ValueKey('event-complete-$id'))),
+      isSemantics(
+        label: name,
+        isButton: true,
+        hasCheckedState: true,
+        isChecked: checked,
+      ),
     );
     expectName('open', '완료, 자료구조 과제', checked: false);
     expectName('done', '미완료로 되돌리기, 교재 구입', checked: true);

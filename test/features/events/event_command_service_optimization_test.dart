@@ -76,9 +76,9 @@ void main() {
       await tester.pumpAndSettle();
       String? detachedID;
       for (final completed in [true, false, true]) {
-        await tester.tap(find.byType(Checkbox));
+        await tester.tap(find.text(completed ? '완료' : '미완료로 되돌리기'));
         await tester.pumpAndSettle();
-        expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, completed);
+        expect(find.text(completed ? '미완료로 되돌리기' : '완료'), findsOneWidget);
         final rows = await repository.allEventsForSync();
         expect(rows.length, 2);
         final detached = rows.singleWhere((event) => event.id != source.id);
@@ -97,7 +97,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(panel((await repository.findById(detachedID!))!));
       await tester.pumpAndSettle();
-      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+      expect(find.text('미완료로 되돌리기'), findsOneWidget);
     },
   );
 

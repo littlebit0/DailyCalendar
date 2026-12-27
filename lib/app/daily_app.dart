@@ -1064,14 +1064,12 @@ class _PinDots extends StatelessWidget {
 
   final int filledCount;
 
-  /// The saved length; the redesigned dots show how many are left.
+  /// The saved length; the dots show how many are left.
   final int? total;
 
   @override
   Widget build(BuildContext context) {
-    final empty = DailyDesignTokens.of(context) == null
-        ? 0
-        : math.max(0, (total ?? 0) - filledCount);
+    final empty = math.max(0, (total ?? 0) - filledCount);
     return SizedBox(
       height: 13,
       child: Wrap(
@@ -1122,12 +1120,11 @@ class _PinKeypad extends StatelessWidget {
   Widget build(BuildContext context) {
     const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
     final tokens = DailyDesignTokens.of(context);
-    // The larger keys of the redesign need a window tall enough for them.
+    // The keys need a window tall enough for them.
     final roomy =
-        tokens != null &&
         MediaQuery.sizeOf(context).height -
-                MediaQuery.paddingOf(context).vertical >=
-            740;
+            MediaQuery.paddingOf(context).vertical >=
+        740;
     return GridView.count(
       crossAxisCount: 3,
       shrinkWrap: true,
@@ -1139,13 +1136,11 @@ class _PinKeypad extends StatelessWidget {
           digit.isEmpty
               ? const SizedBox.shrink()
               : TextButton(
-                  style: tokens == null
-                      ? null
-                      : TextButton.styleFrom(
-                          backgroundColor: tokens.field,
-                          foregroundColor: tokens.ink,
-                          shape: const CircleBorder(),
-                        ),
+                  style: TextButton.styleFrom(
+                    backgroundColor: tokens.field,
+                    foregroundColor: tokens.ink,
+                    shape: const CircleBorder(),
+                  ),
                   onPressed: enabled ? () => onDigit(digit) : null,
                   child: Text(
                     digit,

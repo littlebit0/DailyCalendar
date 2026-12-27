@@ -33,8 +33,10 @@ void main() {
   testWidgets('rebuilding the search panel reuses one animation', (
     tester,
   ) async {
+    // A phone opens a search page of its own instead of this layout.
     await pumpCalendarPage(
       tester,
+      size: const Size(900, 800),
       overrides: [
         visibleEventRepositoryProvider.overrideWithValue(_NoResults()),
       ],

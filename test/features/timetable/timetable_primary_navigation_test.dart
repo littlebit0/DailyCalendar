@@ -5,7 +5,7 @@ import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
-import 'package:daily/core/theme/daily_ui.dart';
+import 'package:daily/features/calendar/presentation/design_quick_view.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';
@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../support/page_button.dart';
 
 const _supportedProfile = AcademicProfile(
   universityId: 'academyinfo:0000117',
@@ -29,10 +30,6 @@ class _SilentAuth extends GoogleDriveAuthService {
   @override
   Future<GoogleDriveAccount?> restorePreviousSignIn() async => null;
 }
-
-Finder _toolbarAction(String tooltip) => find.byWidgetPredicate(
-  (widget) => widget is DailyIconAction && widget.tooltip == tooltip,
-);
 
 Future<ProviderContainer> _mount(
   WidgetTester tester,
@@ -94,27 +91,30 @@ Future<ProviderContainer> _mount(
   );
 }
 
-Future<void> _openTimetable(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('시간표'));
+bool _wide() =>
+    find.byKey(const ValueKey('calendar-side-bar')).evaluate().isNotEmpty;
+
+/// The timetable of a supported school has its own header.
+Future<void> _openTimetable(WidgetTester tester, {bool own = true}) async {
+  await tester.tap(pageButton('시간표'));
   await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('timetable-primary-title')), findsOneWidget);
+  expect(
+    find.byKey(
+      ValueKey(own ? 'timetable-term-picker' : 'timetable-primary-title'),
+    ),
+    findsOneWidget,
+  );
   expect(find.byType(BackButton), findsNothing);
-  expect(find.byTooltip('설정').hitTestable(), findsOneWidget);
+  if (_wide()) expect(pageButton('설정').hitTestable(), findsOneWidget);
   expect(find.byKey(const ValueKey('calendar-period-button')), findsNothing);
   expect(tester.takeException(), isNull);
 }
 
 Future<void> _chooseView(WidgetTester tester, CalendarViewMode mode) async {
-  final switcher = find.byType(SegmentedButton<CalendarViewMode>);
-  if (switcher.evaluate().isNotEmpty) {
-    final widget = tester.widget<SegmentedButton<CalendarViewMode>>(switcher);
-    expect(widget.selected, isEmpty);
-    final label = switch (mode) {
-      CalendarViewMode.week => '주',
-      CalendarViewMode.month => '월',
-      CalendarViewMode.day => '일',
-    };
-    await tester.tap(find.descendant(of: switcher, matching: find.text(label)));
+  if (_wide()) {
+    await tester.tap(pageButton('캘린더'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('design-view-${mode.name}')));
   } else {
     await tester.tap(
       find.byTooltip(switch (mode) {
@@ -156,19 +156,24 @@ void main() {
         }
 
         await _openTimetable(tester);
-        await tester.tap(find.byTooltip('빠른 보기'));
+        await tester.tap(pageButton('빠른 보기'));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('quick-view-list')), findsOneWidget);
+        expect(find.byType(DesignQuickView), findsOneWidget);
         expect(find.byKey(const ValueKey('timetable-page')), findsNothing);
 
-        await _openTimetable(tester);
-        await tester.tap(find.byTooltip('설정'));
+        // A phone has the settings on the other pages.
+        final wide = _wide();
+        if (wide) await _openTimetable(tester);
+        await tester.tap(pageButton('설정'));
         await tester.pumpAndSettle();
         expect(find.byType(SettingsPage), findsOneWidget);
         Navigator.of(tester.element(find.byType(SettingsPage))).pop();
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('timetable-page')), findsOneWidget);
-        expect(find.byTooltip('설정').hitTestable(), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('timetable-page')),
+          wide ? findsOneWidget : findsNothing,
+        );
+        expect(pageButton('설정').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         debugDefaultTargetPlatformOverride = null;
@@ -193,7 +198,7 @@ void main() {
         const Size(900, 700),
         profile: profile,
       );
-      await _openTimetable(tester);
+      await _openTimetable(tester, own: false);
       expect(find.byKey(const ValueKey('timetable-page')), findsNothing);
       await _chooseView(tester, CalendarViewMode.month);
       expect(container.read(calendarViewModeProvider), CalendarViewMode.month);
@@ -247,15 +252,15 @@ void main() {
       );
       expect(search.university, university);
       expect(search.initialCampus, campus);
-      expect(find.byTooltip('설정'), findsNothing);
+      expect(find.byKey(const ValueKey('calendar-side-bar')), findsNothing);
       expect(find.byType(BackButton), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('timetable-primary-title')),
+        find.byKey(const ValueKey('timetable-term-picker')),
         findsOneWidget,
       );
-      expect(find.byTooltip('설정').hitTestable(), findsOneWidget);
+      expect(pageButton('설정').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       debugDefaultTargetPlatformOverride = null;
@@ -276,89 +281,85 @@ void main() {
       ]) {
         tester.view.physicalSize = size;
         await tester.pumpAndSettle();
-        final header = tester.getRect(
-          find.byKey(const ValueKey('macos-calendar-toolbar')),
+        final term = tester.getRect(
+          find.byKey(const ValueKey('timetable-term-picker')),
         );
-        final settings = tester.getRect(find.byTooltip('설정'));
-        expect(header.height, lessThan(76));
-        expect(settings.right, lessThanOrEqualTo(size.width));
-        expect(settings.top, greaterThanOrEqualTo(header.top));
-        expect(settings.bottom, lessThanOrEqualTo(header.bottom));
-        expect(
-          tester.getRect(_toolbarAction('설정')).right,
-          closeTo(header.right - 14, .01),
-        );
-        expect(find.byTooltip('설정').hitTestable(), findsOneWidget);
-        expect(find.byTooltip('빠른 보기').hitTestable(), findsOneWidget);
-        expect(
-          find.byType(SegmentedButton<CalendarViewMode>).hitTestable(),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-      }
-      await tester.pumpWidget(const SizedBox.shrink());
-      debugDefaultTargetPlatformOverride = null;
-    },
-  );
-
-  testWidgets(
-    'desktop actions stay at the right inset for every primary view',
-    (tester) async {
-      await _mount(tester, TargetPlatform.macOS, const Size(1440, 900));
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      void expectRightAligned() {
-        final header = tester.getRect(
-          find.byKey(const ValueKey('macos-calendar-toolbar')),
-        );
-        final lastAction = tester.getRect(_toolbarAction('설정'));
-        expect(lastAction.right, closeTo(header.right - 14, .01));
-        final order = [
-          if (find.byTooltip('이전').evaluate().isNotEmpty) ...[
-            _toolbarAction('이전'),
-            _toolbarAction('다음'),
-            _toolbarAction('오늘'),
-            _toolbarAction('검색'),
-            _toolbarAction('검색/필터'),
-          ],
-          _toolbarAction('시간표'),
-          _toolbarAction('잊모기'),
-          _toolbarAction('빠른 보기'),
-          find.byType(SegmentedButton<CalendarViewMode>),
-          _toolbarAction('설정'),
-        ];
-        for (var index = 1; index < order.length; index++) {
+        for (final key in ['timetable-search', 'timetable-menu']) {
+          final action = find.byKey(ValueKey(key));
+          expect(action.hitTestable(), findsOneWidget);
+          expect(tester.getRect(action).left, greaterThanOrEqualTo(term.right));
+          expect(tester.getRect(action).right, lessThanOrEqualTo(size.width));
           expect(
-            tester.getRect(order[index - 1]).right,
-            closeTo(tester.getRect(order[index]).left, .01),
-            reason: 'toolbar actions must be contiguous and ordered',
+            tester.getCenter(action).dy,
+            moreOrLessEquals(term.center.dy, epsilon: 1),
           );
         }
-        expect(find.byTooltip('설정').hitTestable(), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      }
-
-      for (final scale in [1.0, 1.8]) {
-        tester.platformDispatcher.textScaleFactorTestValue = scale;
-        for (final size in [
-          const Size(720, 500),
-          const Size(900, 390),
-          const Size(1440, 900),
-        ]) {
-          tester.view.physicalSize = size;
-          await tester.pumpAndSettle();
-          for (final mode in CalendarViewMode.values) {
-            await _openTimetable(tester);
-            expectRightAligned();
-            await _chooseView(tester, mode);
-            expectRightAligned();
-          }
-          await tester.tap(find.byTooltip('빠른 보기'));
-          await tester.pumpAndSettle();
-          expectRightAligned();
+        expect(term.height, lessThan(76));
+        // A window too narrow for the side bar lists the pages in a menu.
+        for (final page
+            in _wide()
+                ? [pageButton('설정'), pageButton('빠른 보기')]
+                : [find.byKey(const ValueKey('narrow-window-menu'))]) {
+          expect(page.hitTestable(), findsOneWidget);
         }
+        expect(tester.takeException(), isNull);
       }
       await tester.pumpWidget(const SizedBox.shrink());
       debugDefaultTargetPlatformOverride = null;
     },
   );
+
+  testWidgets('desktop actions stay in reach for every primary view', (
+    tester,
+  ) async {
+    await _mount(tester, TargetPlatform.macOS, const Size(1440, 900));
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    void expectReachable() {
+      final own = find
+          .byKey(const ValueKey('timetable-page'))
+          .evaluate()
+          .isNotEmpty;
+      final actions = [
+        pageButton('설정'),
+        pageButton('시간표'),
+        pageButton('잊모기'),
+        pageButton('빠른 보기'),
+        if (own) ...[
+          find.byKey(const ValueKey('timetable-search')),
+          find.byKey(const ValueKey('timetable-menu')),
+        ] else ...[
+          find.byTooltip('이전'),
+          find.byTooltip('다음'),
+          find.text('오늘').first,
+        ],
+      ];
+      for (final action in actions) {
+        expect(action.hitTestable(), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final scale in [1.0, 1.8]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      for (final size in [
+        const Size(720, 500),
+        const Size(900, 390),
+        const Size(1440, 900),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        for (final mode in CalendarViewMode.values) {
+          await _openTimetable(tester);
+          expectReachable();
+          await _chooseView(tester, mode);
+          expectReachable();
+        }
+        await tester.tap(pageButton('빠른 보기'));
+        await tester.pumpAndSettle();
+        expectReachable();
+      }
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

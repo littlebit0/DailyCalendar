@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../core/theme/daily_design.dart';
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/event_display_filter.dart';
@@ -138,9 +137,7 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
       return Column(
         children: [
           Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: calendarUsesLineGrid(context) ? 0 : 10,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: 0),
             child: LayoutBuilder(
               builder: (context, box) => CalendarWeekdayHeader(
                 weekStartsOnMonday: widget.settings.weekStartsOnMonday,
@@ -503,10 +500,8 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
     final label = _MonthBoundaryLabel.heightOf(context);
     final week = calendarWeekBounds(
       gridHeight: itemExtent - label,
-      compact: calendarMonthGridIsCompact(context, _verticalViewport.width),
       week: (leadingDays + selected.day - 1) ~/ 7,
       weekCount: ((leadingDays + days) / 7).ceil(),
-      line: calendarUsesLineGrid(context),
     );
     final top = pageTop + label + week.top;
     final bottom = pageTop + label + week.bottom - _verticalViewport.height;
@@ -601,7 +596,6 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
       _MonthBoundaryLabel.heightOf(context) +
           calendarMinimumGridHeight(
             compact: calendarMonthGridIsCompact(context, constraints.maxWidth),
-            line: calendarUsesLineGrid(context),
           ),
     );
   }
@@ -906,7 +900,7 @@ Future<void> _openRangeEventEditor(
   final use24HourTime = ref.read(appSettingsProvider).use24HourTime;
   Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
     context: context,
-    useSafeArea: DailyDesignTokens.of(context) == null,
+    useSafeArea: false,
     builder: (_) => EventEditorDialog(
       failedDraft: failed,
       frequentPlaces: frequentPlaces,

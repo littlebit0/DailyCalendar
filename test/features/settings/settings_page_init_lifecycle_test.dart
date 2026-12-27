@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
+import 'package:daily/features/settings/presentation/design_settings_page.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,8 +85,8 @@ void main() {
     expect(repository.dailyAccount()?.googleAccount?.email, 'kept@example.com');
   });
 
-  for (final (width, twoColumns) in [(900.0, true), (400.0, false)]) {
-    testWidgets('settings sections use two columns only when wide ($width)', (
+  for (final (width, wide) in [(900.0, true), (400.0, false)]) {
+    testWidgets('settings keep their list beside a page when wide ($width)', (
       tester,
     ) async {
       final (repository, authService) = await pumpLauncher(tester);
@@ -103,13 +104,24 @@ void main() {
           skipOffstage: false,
         ),
       );
-      if (twoColumns) {
-        expect(appearance.dx, greaterThan(account.dx + 300));
-        expect(appearance.dy, lessThan(account.dy + 100));
-      } else {
-        expect(appearance.dx, account.dx);
-        expect(appearance.dy, greaterThan(account.dy));
-      }
+      expect(appearance.dx, account.dx);
+      expect(appearance.dy, greaterThan(account.dy));
+      expect(
+        find.byType(DesignSettingsPage),
+        wide ? findsOneWidget : findsNothing,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('account-settings-navigation')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('account-settings-navigation')),
+        wide ? findsOneWidget : findsNothing,
+      );
+      final page = tester.getRect(find.byType(SettingsPage).last);
+      expect(page.left, wide ? greaterThan(account.dx + 250) : 0);
+      expect(page.right, width);
     });
   }
 

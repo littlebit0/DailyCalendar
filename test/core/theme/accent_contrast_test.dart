@@ -1,5 +1,6 @@
 import 'package:daily/core/theme/calendar_date_color.dart';
-import 'package:daily/core/theme/daily_ui.dart';
+import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/core/theme/daily_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,7 +37,6 @@ void main() {
   ]) {
     test('accent text colors meet WCAG AA 4.5:1 in $brightness', () {
       final colors = {
-        'primary': DailyUi.primaryForegroundFor(brightness),
         'sunday': calendarSundayAccent(brightness),
         'saturday': calendarSaturdayAccent(brightness),
       };
@@ -52,12 +52,26 @@ void main() {
     });
   }
 
+  test('the accent of every design is readable as text', () {
+    for (final design in DailyDesign.values) {
+      for (final brightness in Brightness.values) {
+        final tokens = DailyDesignTokens.forDesign(design, brightness);
+        for (final background in [
+          tokens.background,
+          tokens.group,
+          tokens.surface,
+        ]) {
+          expect(
+            _contrast(tokens.accentText, background),
+            greaterThanOrEqualTo(4.5),
+            reason: '$design $brightness on $background',
+          );
+        }
+      }
+    }
+  });
+
   test('accent colors are selected by brightness', () {
-    expect(DailyUi.primaryForegroundFor(Brightness.light), DailyUi.primary);
-    expect(
-      DailyUi.primaryForegroundFor(Brightness.dark),
-      const Color(0xff78a7ff),
-    );
     expect(calendarSaturdayAccent(Brightness.light), const Color(0xff2563eb));
     expect(calendarSaturdayAccent(Brightness.dark), const Color(0xff60a5fa));
     expect(calendarSundayAccent(Brightness.light), const Color(0xffb91c1c));

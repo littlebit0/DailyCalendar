@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../theme/daily_design.dart';
 import 'weather_controller.dart';
 import 'weather_forecast.dart';
 import 'weather_strings.dart';
@@ -165,8 +164,8 @@ class CalendarWeather extends StatelessWidget {
         : weather.temperature != null
         ? '${weather.temperature!.round()}°'
         : '';
-    // The redesigned cells have no text below 11 px, which would not fit here.
-    final iconOnly = small && DailyDesignTokens.of(context) != null;
+    // The cells have no text below 11 px, which would not fit here.
+    final iconOnly = small;
     return IgnorePointer(
       child: Semantics(
         label: '$summary, ${weatherText(context, WeatherText.source)}',
