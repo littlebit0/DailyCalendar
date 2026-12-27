@@ -43,6 +43,13 @@ class EventEditTargetGone implements Exception {
   const EventEditTargetGone();
 }
 
+/// The same for a repeating event: its series or that occurrence changed. Not
+/// any [StateError], which can also be a failed write (#1375).
+class RecurringEditTargetGone extends StateError
+    implements EventEditTargetGone {
+  RecurringEditTargetGone(super.message);
+}
+
 /// A delete whose caller went stale before its tombstone was written.
 class _DeleteCancelled implements Exception {
   const _DeleteCancelled();
@@ -606,7 +613,7 @@ class EventCommandService {
                 !calendarEventCanMove(latest) ||
                 !_isCurrentOwner(latest) ||
                 !latest.recurrence.isRepeating) {
-              throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+              throw RecurringEditTargetGone('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
             }
             source = latest;
             available = _hasOccurrenceAt(latest, occurrence.startAt);
@@ -623,13 +630,13 @@ class EventCommandService {
                 latest.isDeleted ||
                 !calendarEventCanMove(latest) ||
                 !_isCurrentOwner(latest)) {
-              throw StateError('이미 처리된 반복 일정입니다. 다시 확인해 주세요.');
+              throw RecurringEditTargetGone('이미 처리된 반복 일정입니다. 다시 확인해 주세요.');
             }
             moved = latest;
             return latest;
           }
           if (!available || source == null) {
-            throw StateError('해당 반복 회차가 변경되었습니다. 다시 확인해 주세요.');
+            throw RecurringEditTargetGone('해당 반복 회차가 변경되었습니다. 다시 확인해 주세요.');
           }
           final currentOccurrence = source!.copyWith(
             startAt: occurrence.startAt,
@@ -764,7 +771,7 @@ class EventCommandService {
               !calendarEventCanMove(latest) ||
               !latest.recurrence.isRepeating ||
               !_isCurrentOwner(latest)) {
-            throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+            throw RecurringEditTargetGone('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
           }
           saved = applyRecurringEventDraft(
             latest: latest,

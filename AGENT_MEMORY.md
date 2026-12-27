@@ -1442,6 +1442,11 @@
 - Complete the requested work scope before combined verification/review. After fixing failures, recheck only changed/directly affected scope unless broader impact or mandatory checks require more. Do not repeat full tests/build/install per small packet.
 - Preserve existing unrelated dirty/untracked work, user data, accounts and secure storage.
 
+## #1375 일정 저장·이동·삭제 실패 안내 — 2026-12-25
+
+- 편집 창이 돌려준 내용은 `saveEditorDraft`로 저장합니다. 쓰기가 실패하면 입력한 내용(`failedDraft`)으로 편집 창을 다시 엽니다. 새 일정은 다시 시도해도 같은 ID를 씁니다.
+- `EventCommandService`는 쓰기가 안 됐을 때만 예외를 던집니다. 저장 뒤의 알림·동기화 실패는 던지지 않아야 편집 창이 다시 열리지 않습니다.
+
 ## #1361 쓰지 않는 코드 정리 — 2026-12-25
 
 - 검색 화면은 달력 안의 검색(`_InlineSearchPanel`) 하나뿐이다. 매일 반복 알림 옵션(`repeatsDaily`)은 없앴고, Linux에 남은 옛 기록의 값은 무시하고 한 번만 알린다.
