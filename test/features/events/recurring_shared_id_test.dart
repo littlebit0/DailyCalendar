@@ -1,6 +1,8 @@
 import 'package:daily/core/calendar/detached_occurrence_id.dart';
+import 'package:daily/core/calendar/recurring_event_edit.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/event_draft.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -110,10 +112,76 @@ void main() {
     expect(await harness.titlesOn(day), ['병원*', '회의*']);
   });
 
+  test('a completed event with a changed memo is kept too', () async {
+    await storeSeries();
+    await store(done(day).copyWith(memo: '자료 준비'));
+    final saved = await harness.commands.setCompleted(
+      await harness.occurrence('series', day),
+      true,
+    );
+    expect(saved.memo, isNull);
+    expect(await harness.titlesOn(day), ['회의*', '회의*']);
+  });
+
+  test('an edit from before an undone completion is refused', () async {
+    await storeSeries();
+    final occurrence = await harness.occurrence('series', day);
+    await harness.commands.setCompleted(occurrence, true);
+    await harness.commands.setCompleted(occurrence, false);
+    await expectLater(
+      harness.commands.editRecurringOccurrence(
+        occurrence: occurrence,
+        draft: EventDraft(
+          title: '병원',
+          startAt: occurrence.startAt,
+          endAt: occurrence.endAt,
+        ),
+        scope: RecurringEditScope.onlyThis,
+      ),
+      throwsStateError,
+    );
+    expect(await harness.titlesOn(day), ['회의']);
+
+    // The same request again after it was stored is not refused.
+    final next = await harness.occurrence('series', other);
+    for (var i = 0; i < 2; i++) {
+      final result = await harness.commands.editRecurringOccurrence(
+        occurrence: next,
+        draft: EventDraft(
+          title: '병원',
+          startAt: next.startAt,
+          endAt: next.endAt,
+        ),
+        scope: RecurringEditScope.onlyThis,
+      );
+      expect(result.event.title, '병원');
+    }
+    expect(await harness.titlesOn(other), ['병원']);
+  });
+
   for (final scope in [
     RecurringMoveScope.onlyThis,
     RecurringMoveScope.future,
   ]) {
+    test(
+      'a move from before an undone completion is refused, $scope',
+      () async {
+        await storeSeries();
+        final occurrence = await harness.occurrence('series', day);
+        await harness.commands.setCompleted(occurrence, true);
+        await harness.commands.setCompleted(occurrence, false);
+        await expectLater(
+          harness.commands.moveRecurringOccurrence(
+            occurrence: occurrence,
+            targetStart: DateTime(2026, 12, 15, 10),
+            scope: scope,
+          ),
+          throwsStateError,
+        );
+        expect(await harness.titlesOn(day), ['회의']);
+      },
+    );
+
     test('a late completion does not touch what was moved, $scope', () async {
       await storeSeries();
       final occurrence = await harness.occurrence('series', day);
