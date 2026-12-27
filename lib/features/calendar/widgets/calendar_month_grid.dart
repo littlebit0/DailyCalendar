@@ -2103,7 +2103,7 @@ class _EventSpanFlag extends StatelessWidget {
         !endsHere ||
         calendarDayDifference(segmentEnd, segmentStart) > 0;
     final flag = line && lasting
-        ? _LastingEventLine(
+        ? LastingEventLine(
             title: '$prefix$title$suffix',
             color: color,
             completed: event.completed,
@@ -2496,8 +2496,9 @@ class _MonthFlagMetrics {
 
 /// An event of several days in the line design: a dot where it starts, its
 /// title, a line through its days and a ring where it ends.
-class _LastingEventLine extends StatelessWidget {
-  const _LastingEventLine({
+class LastingEventLine extends StatelessWidget {
+  const LastingEventLine({
+    super.key,
     required this.title,
     required this.color,
     required this.completed,

@@ -1,0 +1,217 @@
+import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/features/calendar/presentation/design_quick_view.dart';
+import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
+import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/presentation/design_event_row.dart';
+import 'package:daily/features/events/presentation/event_details_panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/calendar_page_harness.dart';
+
+void main() {
+  final day = DateTime(2026, 6, 17);
+  DateTime at(int date, [int hour = 0]) => DateTime(2026, 6, date, hour);
+  final exam = pageEvent(
+    '기말고사',
+    at(15),
+    length: const Duration(days: 5),
+    allDay: true,
+  );
+  final trip = pageEvent(
+    '여행',
+    DateTime(2026, 5, 30),
+    length: const Duration(days: 4),
+    allDay: true,
+  );
+  final events = [
+    exam,
+    trip,
+    pageEvent('회의', at(17, 9)),
+    pageEvent('운동', at(17, 11)),
+    pageEvent('저녁', at(18, 18)),
+  ];
+
+  Future<CalendarPageHarness> pump(
+    WidgetTester tester,
+    CalendarViewMode view, {
+    WeekDayLayoutMode layout = WeekDayLayoutMode.list,
+    double textScale = 1,
+    Size size = const Size(402, 874),
+    List<CalendarEvent>? items,
+  }) => CalendarPageHarness.pump(
+    tester,
+    events: items ?? events,
+    size: size,
+    view: view,
+    date: day,
+    textScale: textScale,
+    safeArea: const EdgeInsets.only(top: 59, bottom: 34),
+    configure: (settings) => settings.copyWith(
+      design: DailyDesign.line,
+      calendarTopScreen: CalendarTopScreen.off,
+      weekDayLayoutMode: layout,
+    ),
+  );
+
+  test('a lasting event covers whole days, a late meeting does not', () {
+    expect(eventDayCount(exam), 5);
+    expect(isLastingEvent(exam), isTrue);
+    expect(
+      isLastingEvent(
+        pageEvent('종일', at(17), allDay: true).copyWith(endAt: at(18)),
+      ),
+      isFalse,
+    );
+    expect(
+      isLastingEvent(
+        pageEvent('회식', at(17, 22), length: const Duration(hours: 4)),
+      ),
+      isFalse,
+    );
+  });
+
+  test('a drop counts the rows the list leaves out', () {
+    final [_, _, meeting, sport, dinner] = events;
+    final all = [exam, meeting, trip, sport, dinner];
+    final shown = [meeting, sport, dinner];
+
+    expect(dropIndexAmongAll(all, shown, dinner, 0), 1);
+    expect(dropIndexAmongAll(all, shown, dinner, 1), 3);
+    expect(dropIndexAmongAll(all, shown, meeting, 2), 4);
+    expect(dropIndexAmongAll([exam], const [], dinner, 0), 1);
+  });
+
+  test('the quick view lists each event once in its month', () {
+    final days = quickViewDays(events, day, AppSettings());
+
+    expect(days.keys, [at(1), at(15), at(17), at(18)]);
+    expect(days[at(1)]!.single.title, '여행');
+    expect(days[at(17)]!.map((event) => event.title), ['회의', '운동']);
+  });
+
+  testWidgets('the week list shows days, pills and completes with one tap', (
+    tester,
+  ) async {
+    final page = await pump(tester, CalendarViewMode.week);
+
+    expect(find.byType(CalendarWeekStrip), findsOneWidget);
+    expect(find.byType(DesignLastingPill), findsOneWidget);
+    expect(find.text('회의'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('완료, 회의'));
+    await CalendarPageHarness.finishSaves(tester);
+    await tester.pumpAndSettle();
+
+    final saved = await page.events.allEventsForSync();
+    expect(
+      [
+        for (final event in saved)
+          if (event.completed) event.title,
+      ],
+      ['회의'],
+    );
+    expect(find.bySemanticsLabel('미완료로 되돌리기, 회의'), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the strip changes the day of the day view', (tester) async {
+    await pump(tester, CalendarViewMode.day);
+    expect(find.text('회의'), findsOneWidget);
+    expect(find.byType(DesignLastingProgress), findsOneWidget);
+    expect(find.textContaining('5일 중 3일째'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('week-strip-2026-6-18')));
+    await tester.pumpAndSettle();
+    expect(find.text('저녁'), findsOneWidget);
+    expect(find.text('회의'), findsNothing);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the row menu reorders the day', (tester) async {
+    final page = await pump(tester, CalendarViewMode.day);
+
+    await tester.tap(find.byTooltip('더 보기').first);
+    await tester.pumpAndSettle();
+    expect(find.text('수정'), findsOneWidget);
+    expect(find.text('템플릿으로 저장'), findsOneWidget);
+    expect(find.text('삭제'), findsOneWidget);
+    await tester.tap(find.text('순서 바꾸기'));
+    await tester.pumpAndSettle();
+
+    final handle = find.byIcon(Icons.drag_indicator).first;
+    final drag = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(0, 9));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    await CalendarPageHarness.finishSaves(tester);
+    await tester.pumpAndSettle();
+
+    final order = page.order(day)!;
+    final ids = {for (final event in events) event.title: event.id};
+    expect(
+      order.indexWhere((key) => key.contains(ids['운동']!)),
+      lessThan(order.indexWhere((key) => key.contains(ids['회의']!))),
+    );
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the detail sheet completes from its button', (tester) async {
+    final page = await pump(tester, CalendarViewMode.day);
+    await tester.tap(find.text('회의'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, '완료'));
+    await CalendarPageHarness.finishSaves(tester);
+    await tester.pumpAndSettle();
+    final saved = await page.events.allEventsForSync();
+    expect(saved.where((event) => event.completed).single.title, '회의');
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  for (final view in CalendarViewMode.values) {
+    for (final layout in WeekDayLayoutMode.values) {
+      testWidgets('large text fits, ${view.name} ${layout.name}', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          view,
+          layout: layout,
+          textScale: 2,
+          size: const Size(320, 640),
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.bySemanticsLabel('빠른 보기'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await CalendarPageHarness.dispose(tester);
+      });
+    }
+  }
+
+  testWidgets('the full-screen editor adds an event', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('daily/alarm_kit'),
+      (_) async => 'unsupported',
+    );
+    final page = await pump(tester, CalendarViewMode.day, items: const []);
+    expect(find.text('이 날짜에 할 일을 적어 두세요.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '일정 추가'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tester.enterText(find.byType(TextField).first, '산책');
+    await tester.tap(find.widgetWithText(TextButton, '저장'));
+    await CalendarPageHarness.finishSaves(tester);
+    await tester.pumpAndSettle();
+    final saved = await page.events.allEventsForSync();
+    expect(saved.single.title, '산책');
+    await CalendarPageHarness.dispose(tester);
+  });
+}

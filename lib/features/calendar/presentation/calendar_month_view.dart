@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/theme/daily_design.dart';
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/event_display_filter.dart';
@@ -901,6 +902,7 @@ Future<void> _openRangeEventEditor(
   final use24HourTime = ref.read(appSettingsProvider).use24HourTime;
   Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
     context: context,
+    useSafeArea: DailyDesignTokens.of(context) == null,
     builder: (_) => EventEditorDialog(
       failedDraft: failed,
       frequentPlaces: frequentPlaces,

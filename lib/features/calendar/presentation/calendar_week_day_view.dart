@@ -20,14 +20,17 @@ import '../../../core/weather/weather_widgets.dart';
 import '../../../core/widgets/reorder_slide.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
+import '../../events/presentation/design_event_row.dart';
 import '../../events/presentation/event_details_panel.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_event_drag_layer.dart';
+import '../widgets/calendar_week_strip.dart';
 import '../widgets/schedule_timeline_view.dart';
 import 'calendar_drop_handler.dart';
 import 'calendar_load_error.dart';
 import 'calendar_page_navigation.dart';
+import 'calendar_quick_view.dart';
 
 class WeekPageView extends StatelessWidget {
   const WeekPageView({
@@ -59,7 +62,7 @@ class WeekPageView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _DatePageView(
+    final pages = _DatePageView(
       pointerNavigationKey: const ValueKey('week-pointer-navigation'),
       selectedDate: selectedDate,
       daysPerPage: 7,
@@ -89,6 +92,21 @@ class WeekPageView extends StatelessWidget {
         onEventDragStateChanged: onEventDragStateChanged,
         onEventDragInteractionStateChanged: onEventDragInteractionStateChanged,
       ),
+    );
+    if (!usesDesignedDayLists(context) ||
+        settings.weekDayLayoutMode == WeekDayLayoutMode.schedule) {
+      return pages;
+    }
+    return Column(
+      children: [
+        CalendarWeekStrip(
+          selectedDate: selectedDate,
+          settings: settings,
+          searchQuery: searchQuery,
+          onDateSelected: (date) => onDateSelected(date, const []),
+        ),
+        Expanded(child: pages),
+      ],
     );
   }
 }
@@ -354,7 +372,7 @@ class DayPageView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _DatePageView(
+    final pages = _DatePageView(
       pointerNavigationKey: const ValueKey('day-pointer-navigation'),
       selectedDate: selectedDate,
       daysPerPage: 1,
@@ -374,6 +392,19 @@ class DayPageView extends StatelessWidget {
         onEventDragStateChanged: onEventDragStateChanged,
         onEventDragInteractionStateChanged: onEventDragInteractionStateChanged,
       ),
+    );
+    if (!usesDesignedDayLists(context)) return pages;
+    return Column(
+      children: [
+        CalendarWeekStrip(
+          selectedDate: selectedDate,
+          settings: settings,
+          searchQuery: searchQuery,
+          markSelected: true,
+          onDateSelected: onDateSelected,
+        ),
+        Expanded(child: pages),
+      ],
     );
   }
 }
@@ -581,10 +612,30 @@ class _CalendarWeekViewState extends State<_CalendarWeekView> {
     final compact = MediaQuery.sizeOf(context).width < 720;
 
     if (compact) {
+      final designed = usesDesignedDayLists(context);
+      final lasting = designed
+          ? sortedCalendarEvents(
+              widget.events.where(
+                (event) =>
+                    isLastingEvent(event) &&
+                    event.overlaps(range.start, range.end),
+              ),
+              priority: widget.eventSortPriority,
+              categoryOrder: widget.categoryOrder,
+            )
+          : const <CalendarEvent>[];
       return ListView.separated(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        itemBuilder: (context, index) {
-          final day = days[index];
+        padding: designed
+            ? EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 12)
+            : const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        itemBuilder: (context, itemIndex) {
+          if (designed && itemIndex == 0) {
+            return DesignLastingPills(
+              events: lasting,
+              onTap: (event) => showQuickEventDetails(context, event),
+            );
+          }
+          final day = days[designed ? itemIndex - 1 : itemIndex];
           final dayEvents = orderedCalendarEventsForDay(
             widget.events,
             day,
@@ -615,8 +666,9 @@ class _CalendarWeekViewState extends State<_CalendarWeekView> {
             onTap: () => widget.onDateSelected(day, dayEvents),
           );
         },
-        separatorBuilder: (context, index) => const SizedBox(height: 8),
-        itemCount: days.length,
+        separatorBuilder: (context, index) =>
+            SizedBox(height: designed ? 0 : 8),
+        itemCount: days.length + (designed ? 1 : 0),
       );
     }
 
@@ -841,8 +893,15 @@ class _WeekDayPanel extends ConsumerWidget {
           brightness: colorScheme.brightness,
         ) ??
         colorScheme.onSurface;
-    final visibleEvents = compact ? events.take(4).toList() : events;
-    final eventChildren = _eventChildren(context, visibleEvents);
+    final designed = compact && usesDesignedDayLists(context);
+    final visibleEvents = compact && !designed
+        ? events.take(4).toList()
+        : events;
+    final eventChildren = _eventChildren(
+      context,
+      visibleEvents,
+      designed: designed,
+    );
     return _WeekDayDropTarget(
       date: day,
       events: visibleEvents,
@@ -851,127 +910,156 @@ class _WeekDayPanel extends ConsumerWidget {
       onEventDropped: onEventDropped,
       onEventDropAccepted: onEventDropAccepted,
       onDropHoverChanged: onDropHoverChanged,
-      child: Material(
-        key: ValueKey('week-day-panel-${day.year}-${day.month}-${day.day}'),
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        child: Semantics(
-          container: true,
-          button: true,
-          selected: selected,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: selected
-                      ? colorScheme.primary
-                      : colorScheme.outlineVariant,
-                  width: selected ? 1.4 : 1,
-                ),
+      child: designed
+          ? Padding(
+              key: ValueKey(
+                'week-day-panel-${day.year}-${day.month}-${day.day}',
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    label: [
-                      DateFormat.MMMMEEEEd(
-                        Localizations.localeOf(context).toLanguageTag(),
-                      ).format(day),
-                      if (isSameCalendarDay(
-                        day,
-                        CalendarClock.todayOf(context),
-                      ))
-                        context.tr('오늘'),
-                    ].join(', '),
-                    excludeSemantics: true,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              key: ValueKey(
-                                'week-list-weekday-${day.year}-${day.month}-${day.day}',
-                              ),
-                              DateFormat.E(
-                                Localizations.localeOf(context).toLanguageTag(),
-                              ).format(day),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: color,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          // 좁은 창에서는 날짜가 패널 폭을 넘지 않도록 잘라내지 않고 축소한다.
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth,
-                            ),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '${day.month}/${day.day}',
-                                style: TextStyle(
-                                  color: color,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+              child: DesignDayBlock(
+                day: day,
+                onTap: onTap,
+                child: Column(children: eventChildren),
+              ),
+            )
+          : Material(
+              key: ValueKey(
+                'week-day-panel-${day.year}-${day.month}-${day.day}',
+              ),
+              color: colorScheme.surface,
+              borderRadius: BorderRadius.circular(10),
+              child: Semantics(
+                container: true,
+                button: true,
+                selected: selected,
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: selected
+                            ? colorScheme.primary
+                            : colorScheme.outlineVariant,
+                        width: selected ? 1.4 : 1,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  CalendarWeather(date: day),
-                  if (events.isEmpty &&
-                      !(hoverDate != null &&
-                          isSameCalendarDay(hoverDate!, day)))
-                    Text(
-                      context.tr('일정 없음'),
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: colorScheme.outline,
-                      ),
-                    )
-                  else if (compact)
-                    Column(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ...eventChildren,
-                        if (events.length > visibleEvents.length)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              '+${events.length - visibleEvents.length}',
-                              style: Theme.of(context).textTheme.labelSmall,
+                        Semantics(
+                          label: [
+                            DateFormat.MMMMEEEEd(
+                              Localizations.localeOf(context).toLanguageTag(),
+                            ).format(day),
+                            if (isSameCalendarDay(
+                              day,
+                              CalendarClock.todayOf(context),
+                            ))
+                              context.tr('오늘'),
+                          ].join(', '),
+                          excludeSemantics: true,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) => Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    key: ValueKey(
+                                      'week-list-weekday-${day.year}-${day.month}-${day.day}',
+                                    ),
+                                    DateFormat.E(
+                                      Localizations.localeOf(
+                                        context,
+                                      ).toLanguageTag(),
+                                    ).format(day),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                // 좁은 창에서는 날짜가 패널 폭을 넘지 않도록 잘라내지 않고 축소한다.
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${day.month}/${day.day}',
+                                      style: TextStyle(
+                                        color: color,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        CalendarWeather(date: day),
+                        if (events.isEmpty &&
+                            !(hoverDate != null &&
+                                isSameCalendarDay(hoverDate!, day)))
+                          Text(
+                            context.tr('일정 없음'),
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(color: colorScheme.outline),
+                          )
+                        else if (compact)
+                          Column(
+                            children: [
+                              ...eventChildren,
+                              if (events.length > visibleEvents.length)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    '+${events.length - visibleEvents.length}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall,
+                                  ),
+                                ),
+                            ],
+                          )
+                        else
+                          Expanded(
+                            child: ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: eventChildren,
                             ),
                           ),
                       ],
-                    )
-                  else
-                    Expanded(
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: eventChildren,
-                      ),
                     ),
-                ],
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 
   List<Widget> _eventChildren(
     BuildContext context,
-    List<CalendarEvent> visibleEvents,
-  ) {
+    List<CalendarEvent> visibleEvents, {
+    required bool designed,
+  }) {
+    Widget flag(CalendarEvent event) => designed
+        ? DesignEventRow(
+            event: event,
+            onTap: () => showQuickEventDetails(context, event),
+          )
+        : WeekEventFlag(
+            event: event,
+            centerTitle: centerEventTitles,
+            use24HourTime: use24HourTime,
+          );
+    final gap = designed ? 0.0 : 6.0;
     final draggedKey = draggingEvent == null
         ? null
         : calendarEventOrderKey(draggingEvent!);
@@ -1008,17 +1096,13 @@ class _WeekDayPanel extends ConsumerWidget {
                     insertionIndex == remainingIndex &&
                     draggingEvent != null
                 ? Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
+                    padding: EdgeInsets.only(bottom: gap),
                     child: IgnorePointer(
                       child: KeyedSubtree(
                         key: ValueKey(
                           'week-event-accepted-preview-${calendarEventOrderKey(draggingEvent!)}',
                         ),
-                        child: WeekEventFlag(
-                          event: draggingEvent!,
-                          centerTitle: centerEventTitles,
-                          use24HourTime: use24HourTime,
-                        ),
+                        child: flag(draggingEvent!),
                       ),
                     ),
                   )
@@ -1026,10 +1110,15 @@ class _WeekDayPanel extends ConsumerWidget {
           ),
         );
       }
+      // The strip and the pills show it; its place in the order still counts.
+      if (designed && isLastingEvent(event)) {
+        if (!dragged) remainingIndex += 1;
+        continue;
+      }
       final segmentKey = _weekEventMeasureKey(event, day);
       final measureKey = itemMeasureKeys.putIfAbsent(segmentKey, GlobalKey.new);
       final entry = Padding(
-        padding: const EdgeInsets.only(bottom: 6),
+        padding: EdgeInsets.only(bottom: gap),
         child: SizedBox(
           key: measureKey,
           child: CalendarEventDraggable(
@@ -1039,19 +1128,17 @@ class _WeekDayPanel extends ConsumerWidget {
             onDragStateChanged: (active) =>
                 onEventDragStateChanged(event, day, active),
             onDragInteractionStateChanged: onEventDragInteractionStateChanged,
-            child: EventCompletionAction(
-              event: event,
-              builder: (onDoubleTap) => GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onTap,
-                onDoubleTap: onDoubleTap,
-                child: WeekEventFlag(
-                  event: event,
-                  centerTitle: centerEventTitles,
-                  use24HourTime: use24HourTime,
-                ),
-              ),
-            ),
+            child: designed
+                ? flag(event)
+                : EventCompletionAction(
+                    event: event,
+                    builder: (onDoubleTap) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onTap,
+                      onDoubleTap: onDoubleTap,
+                      child: flag(event),
+                    ),
+                  ),
           ),
         ),
       );
@@ -1096,17 +1183,13 @@ class _WeekDayPanel extends ConsumerWidget {
                 insertionIndex == remainingIndex &&
                 draggingEvent != null
             ? Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+                padding: EdgeInsets.only(bottom: gap),
                 child: IgnorePointer(
                   child: KeyedSubtree(
                     key: ValueKey(
                       'week-event-accepted-preview-${calendarEventOrderKey(draggingEvent!)}',
                     ),
-                    child: WeekEventFlag(
-                      event: draggingEvent!,
-                      centerTitle: centerEventTitles,
-                      use24HourTime: use24HourTime,
-                    ),
+                    child: flag(draggingEvent!),
                   ),
                 ),
               )
