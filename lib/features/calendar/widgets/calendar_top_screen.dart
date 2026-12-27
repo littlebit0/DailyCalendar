@@ -354,7 +354,7 @@ class SeasonPainter extends CustomPainter {
         ).createShader(board),
     );
     canvas.drawCircle(
-      const Offset(318, 146),
+      const Offset(318, 166),
       19,
       Paint()..color = const Color(0xebf4efd9),
     );

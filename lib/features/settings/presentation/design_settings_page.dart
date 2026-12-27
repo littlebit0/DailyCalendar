@@ -201,6 +201,9 @@ class _DesignChoice extends StatelessWidget {
                 height: 176,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(18),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     width: selected ? 2.5 : 1,
                     color: selected
@@ -322,26 +325,26 @@ class _PreviewPainter extends CustomPainter {
     final column = (size.width - 16) / 7;
     for (var week = 0; week < 4; week++) {
       final y = top + week * height;
-      if (!classic) box(0, y - 3, size.width, 0.8, line);
+      if (!classic) box(0, y - 2, size.width, 0.8, line);
       for (var day = 0; day < 7; day++) {
         box(8 + day * column + 2, y + 1, 5, 4, ink.withValues(alpha: 0.6), 1);
       }
       final color = _events[week];
       if (classic) {
-        box(8 + column, y + 8, column * 3, 5, color.withValues(alpha: 0.4), 2);
+        box(8 + column, y + 7, column * 3, 5, color.withValues(alpha: 0.4), 2);
       } else {
-        box(8 + column, y + 10, column * 4, 1.5, color);
+        box(8 + column, y + 9, column * 4, 1.5, color);
         canvas.drawCircle(
-          Offset(8 + column, y + 10.7),
+          Offset(8 + column, y + 9.7),
           2.2,
           fill..color = color,
         );
       }
       box(
         8 + column * ((week * 2) % 6),
-        y + 15,
+        y + 13,
         column - 2,
-        5,
+        4,
         _events[(week + 1) % 4].withValues(alpha: 0.4),
         2,
       );
