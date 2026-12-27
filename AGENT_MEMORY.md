@@ -1086,10 +1086,14 @@
 - Historical CELL/KAIST/staging/checkpoint tests now target their own recorded version instead of later modified product assets; source hashes and model/Drive checks preserved. Separate release manifest verifies every product timetable/organization JSON unchanged. DJU tests assert the existing unsupported state; SKKU/KHU expected current counts corrected. This does NOT complete deferred school original-data/coverage/affiliation work in issue92.
 - Independent checkout with no work/ research directory: combined Dart2003pass/1 existing skip/3 failures (unconverted shared HUFS fixture and resulting loader failures); corrected HUFS+loader13pass, final loader4pass. Whole analysis had1 formatting-only lint, restored and narrowly verified; final helper/source analysis clean. Python safety5pass. Text fixture credential-pattern checks found0 candidates. Remote full run38250817824:1973pass/11fail/33skip; Android/Windows Debug builds and analysis passed. Eleven Linux portability failures came from macOS-only diagnostic outputs and omitted transitive absolute source references. Added existing frozen reference closure (11401 logical/10781 unique), isolated diagnostics in OS temporary storage, and preserved immutable inputs. Independent checkout correction suite45pass, affected analysis clean, Python safety5pass. Historical selected workflow_dispatch ran only corrected scope; this option and its build-skip conditions have now been removed following user criticism. Regular CI always runs the whole test suite and both builds. Correction commit9b5b9070 skips redundant automatic full rerun. Targeted Linux run38325589130 SUCCESS:45 tests passed, full analysis and Python safety5 passed; unchanged Windows/Android builds were deliberately not repeated (both passed run38250817824). No claim of a new full-suite run. GitHub evidence: https://github.com/littlebit0/DailyCalendar/actions/runs/38325589130 . No claim that suspended university sources are complete or live device/account behavior was validated.
 
+## #1580 같은 회차를 완료한 기기와 옮긴 기기가 만나면 일정 하나만 남음 — 2026-12-26
+
+- 완료도 이동과 같은 ID(`detachedOccurrenceId`)를 써요. 예전 완료 ID(`legacyCompletionId`)는 되돌리기와 "원본에 다시 나타난 회차"를 찾을 때만 읽어요. 저장 형식은 그대로예요.
+- 옛 버전 앱은 예전 완료 ID를 계속 써서, 버전이 섞이면 둘 다 남아요. 미확인: 실제 기기 두 대와 실제 Drive.
+
 ## #1355 따로 고친 적 있는 날짜에 다시 온 반복 회차도 수정·이동할 수 있게 함 — 2026-12-25
 
-- 반복에서 떼어 낸 회차의 ID는 완료와 이동·수정 모두 `_detachedId(kind, …)`가 정해요(#1355, #1581). 첫 번호는 예전과 같은 값이고, 회차가 원본에 다시 있으면 비어 있는 다음 번호(`#2`…)를 써요. 삭제 기록에 남은 번호도 쓴 것으로 봐요.
-- 완료와 이동은 아직 서로 다른 ID를 써요(#1580).
+- 반복에서 떼어 낸 회차의 ID는 완료와 이동·수정 모두 `_detachedId`가 정해요(#1355, #1581, #1580). 첫 번호는 예전과 같은 값이고, 회차가 원본에 다시 있으면 비어 있는 다음 번호(`#2`…)를 써요. 삭제 기록에 남은 번호도 쓴 것으로 봐요.
 
 ## #1503 너무 큰 반복 간격·횟수가 달력과 동기화를 멈추지 않게 함 — 2026-12-25
 
@@ -1126,7 +1130,7 @@
 
 ## #1504 서머타임으로 밀려 보이는 회차를 고쳐도 반복 일정의 시각을 유지 — 2026-12-25
 
-- 반복 일정의 '전체'·'이후' 수정과 이동은 화면의 시각이 연 회차와 같으면 원본의 시각을 유지해요(`seriesStartOn`, #1504). 서머타임으로 밀린 회차에서 '이후 일정'을 고치면 `splitShiftedStart`가 그날을 단일 일정으로, 다음 회차부터 새 반복으로 저장해요(이슈의 권장안). 그 회차의 ID는 새 반복이 쓰고 단일 일정은 따로 ID를 받아요. 다른 기기의 "이 일정만" 수정과 합칠 때 뒤 회차가 둘이 되지 않아요.
+- 반복 일정의 '전체'·'이후' 수정과 이동은 화면의 시각이 연 회차와 같으면 원본의 시각을 유지해요(`seriesStartOn`, #1504). 서머타임으로 밀린 회차에서 '이후 일정'을 고치면 `splitShiftedStart`가 그날을 단일 일정으로, 다음 회차부터 새 반복으로 저장해요(이슈의 권장안). 그 회차의 ID는 새 반복이 쓰고 단일 일정은 따로 ID를 받아요. 다른 기기의 "이 일정만" 수정과 합칠 때 뒤 회차가 둘이 되지 않아요. 단일 일정의 ID는 새 반복 ID에서 정해지고(`shiftedDayId`), 더 나중의 "이 일정만"이 새 반복을 대체하면 동기화가 그 단일 일정을 지워요(`_deleteLeftShiftedDays`).
 - `recurring_dst_time_test.dart`는 CI의 America/New_York 목록에도 있어요.
 
 ## #1340 Google Drive 저장 공간이 부족하면 공간을 비우라고 안내 — 2026-12-25

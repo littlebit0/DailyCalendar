@@ -257,9 +257,9 @@ EventSchedule? _onePatternChanged(
 ///
 /// '이후 일정' ends the series the day before an occurrence, excludes that
 /// occurrence and lets a new series with a fixed ID go on from it. '이 일정만'
-/// on that same occurrence uses the same ID for a single event. When the single
-/// event replaced the new series, nothing goes on after the early end, so that
-/// end must not be kept. Deleting '이후 일정', or making it a single event, ends
+/// on that same occurrence, and completing it, use the same ID for a single
+/// event. When the single event replaced the new series, nothing goes on after
+/// the early end, so that end must not be kept. Deleting '이후 일정', or making it a single event, ends
 /// the series without excluding the occurrence: nothing was to go on there, and
 /// the end stays.
 EventSchedule _end(

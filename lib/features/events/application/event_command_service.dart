@@ -5,7 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
-import '../../../core/calendar/recurrence_move_id.dart';
+import '../../../core/calendar/detached_occurrence_id.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../data/recurrence_expander.dart';
 import '../../../core/notifications/local_notification_service.dart'
@@ -240,12 +240,7 @@ class EventCommandService {
           // Stored the way completing one occurrence stores it. The ID holds the
           // start that was completed: another device can give the same event
           // another time, and both must write the same row.
-          final id = await _detachedId(
-            'completion',
-            done.id,
-            completedStart,
-            next: true,
-          );
+          final id = await _detachedId(done.id, completedStart, next: true);
           await _settingsRepository.stageEventFollowUp(
             id,
             _uuid.v4(),
@@ -570,13 +565,35 @@ class EventCommandService {
           : ended;
     }
 
+    // Whether [event], which has the ID of the occurrence, is what this request
+    // made before. A completion that was undone has that ID too (#1580).
+    bool isStored(CalendarEvent event) {
+      if (scope == RecurringMoveScope.future &&
+          (draft?.recurrence.isRepeating ?? true)) {
+        return event.recurrence.isRepeating;
+      }
+      return _sameContent(
+        event,
+        draft == null
+            ? shiftCalendarEventToStart(
+                event,
+                targetStart,
+              ).copyWith(recurrence: const RecurrenceRule())
+            : applyRecurringEventDraft(
+                latest: event,
+                occurrence: occurrence,
+                draft: draft,
+                scope: RecurringEditScope.onlyThis,
+              ),
+      );
+    }
+
     _requireWritable();
     // The ID is chosen and used in one transaction, and stable across retries:
     // once the occurrence left the series, its last ID is the one already stored.
     await _inTransaction(() async {
       final stored = await _repository.findById(occurrence.id);
       final movedId = await _detachedId(
-        'move',
         occurrence.id,
         occurrence.startAt,
         next: _isAvailable(stored, occurrence.startAt),
@@ -628,8 +645,10 @@ class EventCommandService {
           if (latest != null) {
             if (available ||
                 latest.isDeleted ||
+                latest.completed != occurrence.completed ||
                 !calendarEventCanMove(latest) ||
-                !_isCurrentOwner(latest)) {
+                !_isCurrentOwner(latest) ||
+                !isStored(latest)) {
               throw RecurringEditTargetGone('이미 처리된 반복 일정입니다. 다시 확인해 주세요.');
             }
             moved = latest;
@@ -695,12 +714,7 @@ class EventCommandService {
       // that occurrence is merged with it as with any '이후 일정'. The shifted
       // day only gets an ID of its own.
       if (scope == RecurringMoveScope.onlyThis) return;
-      final id = await _detachedId(
-        'move',
-        movedId,
-        occurrence.startAt,
-        next: false,
-      );
+      final id = shiftedDayId(movedId);
       final day = shiftedDay;
       if (day == null) {
         // A repeated request finds the day it stored before.
@@ -897,12 +911,10 @@ class EventCommandService {
     // occurrence must not both take the next free one.
     await _inTransaction(() async {
       final stored = await _repository.findById(source.id);
-      final detachedID = await _detachedId(
-        'completion',
-        source.id,
-        occurrence.startAt,
-        next: _isAvailable(stored, occurrence.startAt),
-      );
+      final detachedID = _isAvailable(stored, occurrence.startAt)
+          ? await _returnedCompletionId(stored!, occurrence.startAt) ??
+                await _detachedId(source.id, occurrence.startAt, next: true)
+          : await _lastCompletionId(source.id, occurrence.startAt);
       await _settingsRepository.stageEventFollowUp(
         source.id,
         _uuid.v4(),
@@ -945,6 +957,11 @@ class EventCommandService {
           if (latest != null) {
             if (latest.isDeleted || !_isCurrentOwner(latest)) {
               throw StateError('해당 회차가 삭제되었습니다. 다시 확인해 주세요.');
+            }
+            if (latest.recurrence.isRepeating ||
+                latest.startAt != occurrence.startAt) {
+              // The occurrence was moved away, alone or with the later ones.
+              throw StateError('해당 반복 회차가 변경되었습니다. 다시 확인해 주세요.');
             }
             detachedOccurrence = latest.copyWith(
               completed: completed,
@@ -1024,7 +1041,7 @@ class EventCommandService {
     final deleted = await _deletedIds();
     for (var number = 1, used = true; used; number++) {
       used = false;
-      for (final id in recurrenceMoveEventIds(
+      for (final id in detachedOccurrenceIds(
         series.id,
         start,
         seriesStart: series.startAt,
@@ -1039,6 +1056,7 @@ class EventCommandService {
     return false;
   }
 
+  /// IDs of compacted deletions, whose rows are gone.
   Future<Set<String>> _deletedIds() async {
     final repository = _repository;
     return {
@@ -1049,35 +1067,140 @@ class EventCommandService {
     };
   }
 
+  /// Whether both hold the same, apart from the completion and from what says
+  /// which event it is and when it was made.
+  bool _sameContent(CalendarEvent a, CalendarEvent b) =>
+      canonicalSyncJson(eventVersionValues(a)) ==
+      canonicalSyncJson(
+        eventVersionValues(
+          b.copyWith(
+            id: a.id,
+            completed: a.completed,
+            createdAt: a.createdAt,
+            updatedAt: a.updatedAt,
+            deviceId: a.deviceId,
+          ),
+        ),
+      );
+
   /// Whether the stored [series] still has the occurrence starting at [start].
   bool _isAvailable(CalendarEvent? series, DateTime start) =>
       series != null && !series.isDeleted && _hasOccurrenceAt(series, start);
 
   /// ID of the event that holds the occurrence of [seriesId] starting at
-  /// [start] once [kind], a completion or a move, detached it.
+  /// [start] once a completion or a move detached it.
   ///
   /// A changed series can bring a new occurrence to a start that was detached
   /// before (#1355, #1581). Each of those gets its own numbered ID: [next] is the
   /// first unused one, otherwise the last used one, which a repeated request
   /// or an undo belongs to. A compacted deletion still uses its number.
   Future<String> _detachedId(
-    String kind,
     String seriesId,
     DateTime start, {
     required bool next,
   }) async {
-    final deleted = await _deletedIds();
-    String id(int number) => _uuid.v5(
-      Namespace.url.value,
-      'daily:recurrence-$kind:$seriesId:${start.toIso8601String()}'
-      '${number == 1 ? '' : '#$number'}',
+    final used = await _usedIds(
+      (number) => detachedOccurrenceId(seriesId, start, number: number),
     );
-    var number = 1;
-    while (deleted.contains(id(number)) ||
-        await _repository.findById(id(number)) != null) {
-      number++;
+    return next || used.isEmpty
+        ? detachedOccurrenceId(seriesId, start, number: used.length + 1)
+        : used.last;
+  }
+
+  /// The IDs [id] gives for 1, 2, 3… up to the first one no event ever had.
+  Future<List<String>> _usedIds(
+    String Function(int number) id, {
+    Set<String>? deletedIds,
+  }) async {
+    final deleted = deletedIds ?? await _deletedIds();
+    final used = <String>[];
+    while (true) {
+      final next = id(used.length + 1);
+      if (!deleted.contains(next) && await _repository.findById(next) == null) {
+        return used;
+      }
+      used.add(next);
     }
-    return id(next || number == 1 ? number : number - 1);
+  }
+
+  /// ID of the event that completing the occurrence of [seriesId] starting at
+  /// [start], which is no longer in the series, made: the last one, whichever
+  /// app version made it.
+  Future<String> _lastCompletionId(String seriesId, DateTime start) async {
+    final id = await _detachedId(seriesId, start, next: false);
+    final legacy = (await _usedIds(
+      (number) => legacyCompletionId(seriesId, start, number: number),
+    )).lastOrNull;
+    if (legacy == null) return id;
+    final old = await _repository.findById(legacy);
+    final current = await _repository.findById(id);
+    if (current == null) {
+      // A compacted deletion of the newer event does not bring the older back.
+      return (await _deletedIds()).contains(id) ? id : legacy;
+    }
+    return old != null && old.createdAt.isAfter(current.createdAt)
+        ? legacy
+        : id;
+  }
+
+  /// ID of the event an occurrence was completed as before it came back to
+  /// [series] unchanged, because a sync lost the excluded day (#1580). Null
+  /// when the occurrence at [start] is a new one: one that a moved series
+  /// brought there (#1581), or whose earlier event was changed or deleted.
+  Future<String?> _returnedCompletionId(
+    CalendarEvent series,
+    DateTime start,
+  ) async {
+    CalendarEvent? old;
+    for (final id in [detachedOccurrenceId, legacyCompletionId]) {
+      final used = await _usedIds((n) => id(series.id, start, number: n));
+      if (used.isEmpty) continue;
+      final event = await _repository.findById(used.last);
+      if (event == null ||
+          event.isDeleted ||
+          event.recurrence.isRepeating ||
+          !event.completed ||
+          !_sameContent(
+            event,
+            series
+                .copyWith(
+                  recurrence: const RecurrenceRule(),
+                  startAt: start,
+                  endAt: calendarEventEndForStart(series, start),
+                )
+                .normalizeAllDayBounds(),
+          )) {
+        return null;
+      }
+      old = event;
+    }
+    if (old == null) return null;
+    // A moved series took its excluded days along, so one of them has no event
+    // of its own.
+    final deleted = await _deletedIds();
+    for (final day in series.recurrence.excludedDates) {
+      final at = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        series.startAt.hour,
+        series.startAt.minute,
+        series.startAt.second,
+        series.startAt.millisecond,
+        series.startAt.microsecond,
+      );
+      final detached = [
+        for (final id in [detachedOccurrenceId, legacyCompletionId])
+          ...await _usedIds(
+            (n) => id(series.id, at, number: n),
+            deletedIds: deleted,
+          ),
+      ];
+      if (detached.isEmpty) {
+        return null;
+      }
+    }
+    return old.id;
   }
 
   Future<Set<String>> importBatch(

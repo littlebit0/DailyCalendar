@@ -1,4 +1,4 @@
-import 'package:daily/core/calendar/recurrence_move_id.dart';
+import 'package:daily/core/calendar/detached_occurrence_id.dart';
 import 'package:daily/core/calendar/recurring_event_edit.dart';
 import 'package:daily/core/sync/event_merge.dart';
 import 'package:daily/core/sync/sync_version.dart';
@@ -292,7 +292,7 @@ void main() {
       await move(b, 14, 15);
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       final detached = eventDriveFile(
-        recurrenceMoveEventId('series', day(14), number: 2),
+        detachedOccurrenceId('series', day(14), number: 2),
       );
       drive.intercept = (request) =>
           request.method == 'POST' && request.body.contains(detached)
@@ -457,7 +457,7 @@ void main() {
   });
 
   group('the detached event arrives after its series', () {
-    final detached = recurrenceMoveEventId('series', day(14));
+    final detached = detachedOccurrenceId('series', day(14));
 
     /// [device] uploads its series, but not the [detached] event.
     Future<void> uploadSeriesOnly(SyncDevice device, [String? id]) async {
@@ -496,7 +496,7 @@ void main() {
     test("A '이 일정만' on the first occurrence, then B '이후 일정'", () async {
       await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
       await move(b, 7, 8);
-      await uploadSeriesOnly(b, recurrenceMoveEventId('series', day(7)));
+      await uploadSeriesOnly(b, detachedOccurrenceId('series', day(7)));
       await a.sync();
       expect(await a.shown(month), ['9 회의', '14 회의', '21 회의', '28 회의']);
       await settle([b, a]);
@@ -638,7 +638,7 @@ void main() {
   });
 
   group("'이후 일정' that no longer repeats", () {
-    final detached = recurrenceMoveEventId('series', day(14));
+    final detached = detachedOccurrenceId('series', day(14));
 
     /// Turns the new series of A into a single event.
     Future<void> stopRepeating() async => a.commands.save(
@@ -687,9 +687,9 @@ void main() {
   });
 
   group('detached before the time zone of the device changed', () {
-    final here = recurrenceMoveEventId('series', day(14));
+    final here = detachedOccurrenceId('series', day(14));
     // Where the same start was 5 hours and 45 minutes later.
-    final there = recurrenceMoveEventId(
+    final there = detachedOccurrenceId(
       'series',
       day(14).add(const Duration(hours: 5, minutes: 45)),
     );
@@ -706,16 +706,16 @@ void main() {
 
     test('every zone and any time of day is looked for', () {
       for (final start in [day(14), DateTime(2026, 12, 14)]) {
-        final ids = recurrenceMoveEventIds(
+        final ids = detachedOccurrenceIds(
           'series',
           start,
           seriesStart: start.subtract(const Duration(days: 7)),
         ).toSet();
         for (var quarter = 0; quarter < 96; quarter++) {
           final other = DateTime(2026, 12, 14, 0, start.minute + quarter * 15);
-          expect(ids, contains(recurrenceMoveEventId('series', other)));
+          expect(ids, contains(detachedOccurrenceId('series', other)));
         }
-        expect(ids, isNot(contains(recurrenceMoveEventId('series', day(15)))));
+        expect(ids, isNot(contains(detachedOccurrenceId('series', day(15)))));
       }
     });
 
@@ -768,6 +768,34 @@ void main() {
       await b.deleteFrom('series', day(14));
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
     }, ['7 회의', '16 회의']);
+  });
+
+  group('the same occurrence completed and moved (#1580)', () {
+    scenario("A completes, then B '이 일정만'", () async {
+      await a.complete('series', day(14));
+      await move(b, 14, 15, scope: RecurringMoveScope.onlyThis);
+    }, ['7 회의', '15 회의', '21 회의', '28 회의']);
+    scenario("B '이 일정만', then A completes", () async {
+      await move(b, 14, 15, scope: RecurringMoveScope.onlyThis);
+      await a.complete('series', day(14));
+    }, ['7 회의', '14 회의*', '21 회의', '28 회의']);
+    scenario("A completes, then B '이후 일정'", () async {
+      await a.complete('series', day(14));
+      await move(b, 14, 15);
+    }, ['7 회의', '15 회의', '22 회의', '29 회의']);
+    scenario(
+      "B '이후 일정', then A completes",
+      () async {
+        await move(b, 14, 15);
+        await a.complete('series', day(14));
+      },
+      // A's completed event took the place of B's series: the rest stays.
+      ['7 회의', '14 회의*', '21 회의', '28 회의'],
+    );
+    scenario("A deletes '이후 일정', then B completes its first day", () async {
+      await a.deleteFrom('series', day(14));
+      await b.complete('series', day(14));
+    }, ['7 회의', '14 회의*']);
   });
 
   test('an extended end is not cut back by an old end', () async {

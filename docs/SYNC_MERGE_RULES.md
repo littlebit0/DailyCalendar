@@ -36,8 +36,9 @@ later in this document remain the historical 3.5.0 results.
     later version, except that excluded days are joined;
   - when one side moved the whole series to other days, days the other side
     excluded move with it (daily and weekly series only);
-  - when '이 일정만' replaced the series that '이후 일정' had detached at the same
-    occurrence, the early end is dropped, so later occurrences stay. Moving or
+  - when '이 일정만' or a completion replaced the series that '이후 일정' had
+    detached at the same occurrence, the early end is dropped, so later
+    occurrences stay, on their old days. Moving or
     editing '이후 일정' therefore also excludes the first detached day; deleting
     '이후 일정', or editing it into a single event, does not, and its end always
     stays. Giving the old series a later end by hand takes that day back out of
@@ -57,6 +58,15 @@ later in this document remain the historical 3.5.0 results.
   that same occurrence brings back the later ones. The same goes for a series whose
   last occurrences were completed, moved or deleted one by one (#1501). An ordinary deletion does not
   end the series; a later change still undoes it.
+- Completing, moving or editing one occurrence gives the event it becomes the
+  same ID (#1580). When one device completes and another moves the same
+  occurrence, only the event of the later action stays. Completions made before
+  this rule keep their old ID, which undoing them still finds.
+- '이후 일정' on an occurrence that daylight saving shows at another time stores
+  that day as its own event, next to the new series that has the occurrence's ID
+  (#1504). When a newer '이 일정만' on another device replaces that series, the
+  later occurrences stay and that day's own event is deleted, unless it was
+  changed later still.
 - The later version wins as a whole when no agreed schedule is known (before the
   first sync after the update, or after switching accounts), when both sides
   moved the series to different days or rules, and when a monthly or yearly
@@ -66,10 +76,6 @@ later in this document remain the historical 3.5.0 results.
     again before upload and another device excluded a day meanwhile, the old
     excluded days come back;
   - when two devices each split '이후 일정', both new series stay and overlap;
-  - '이후 일정' on an occurrence that daylight saving shows at another time stores
-    that day as its own event, next to the new series that has the occurrence's
-    ID (#1504). When '이 일정만' on another device replaces that series, the later
-    occurrences stay, and that day has both events;
   - when the splitting device made its new series a single event, both devices
     then changed the old series again, and the other had excluded the same
     occurrence, the early end is dropped;
@@ -84,7 +90,9 @@ later in this document remain the historical 3.5.0 results.
   - when three offline devices change one repeat in the very same
     microsecond, all days are kept and every device ends up equal, but which of
     the three titles or memos stays depends on the sync order. The stored format
-    has no place for the version the merge started from.
+    has no place for the version the merge started from;
+  - versions without the shared ID still make a second event for a completed
+    occurrence.
 - All-day bounds and recurrence date fields travel as calendar dates. Time-zone
   conversion does not shift all-day dates. Incorrect physical device clocks can
   still misorder changes; UTC normalizes zones, not inaccurate clocks.
