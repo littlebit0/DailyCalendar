@@ -4,6 +4,7 @@ import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/calendar/widgets/calendar_side_bar.dart';
 import 'package:daily/features/imogi/presentation/imogi_page.dart';
 import 'package:daily/features/settings/presentation/design_settings_page.dart';
+import 'package:daily/features/events/presentation/event_details_panel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,7 @@ void main() {
     TargetPlatform platform = TargetPlatform.macOS,
     CalendarViewMode view = CalendarViewMode.month,
     double textScale = 1,
+    EdgeInsets safeArea = EdgeInsets.zero,
   }) => CalendarPageHarness.pump(
     tester,
     events: events,
@@ -30,6 +32,7 @@ void main() {
     view: view,
     date: DateTime(2026, 6, 17),
     textScale: textScale,
+    safeArea: safeArea,
     configure: (settings) => settings.copyWith(
       design: DailyDesign.line,
       weekDayLayoutMode: WeekDayLayoutMode.schedule,
@@ -91,8 +94,11 @@ void main() {
       tester,
       size: const Size(834, 1194),
       platform: TargetPlatform.iOS,
+      safeArea: const EdgeInsets.only(top: 24, bottom: 20),
     );
     expect(tester.getSize(sideBar).width, 88);
+    expect(tester.getRect(sideBar).bottom, 1174);
+    expect(tester.getRect(find.byType(EventDetailsPanel)).bottom, 1174);
     expect(
       tester.getRect(panel).top,
       greaterThan(

@@ -307,7 +307,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         child: SafeArea(
           top:
               topScreen == CalendarTopScreen.off || (redesigned && _searchOpen),
-          bottom: desktop,
+          // The day below an upright tablet's calendar fills the bottom inset.
+          bottom: desktop && !(detailsBelow && showStableEventSidebar),
           child: Stack(
             children: [
               _WithSideBar(
@@ -541,8 +542,18 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                             if (detailsBelow && showStableEventSidebar)
                               SizedBox(
                                 key: _eventSidebarSurfaceKey,
-                                height: usableSize.height * 0.27,
-                                child: details,
+                                height:
+                                    usableSize.height * 0.27 +
+                                    MediaQuery.paddingOf(context).bottom,
+                                child: ColoredBox(
+                                  color: DailyDesignTokens.of(context)!.group,
+                                  child: SafeArea(
+                                    top: false,
+                                    left: false,
+                                    right: false,
+                                    child: details,
+                                  ),
+                                ),
                               ),
                             if (!detailsBelow)
                               _AnimatedCalendarSidebar(
@@ -1762,7 +1773,8 @@ class _WithSideBar extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ?sideBar,
+      if (sideBar case final bar?)
+        SafeArea(top: false, left: false, right: false, child: bar),
       Expanded(child: child),
     ],
   );
