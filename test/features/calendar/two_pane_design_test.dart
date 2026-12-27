@@ -3,6 +3,7 @@ import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
 import 'package:daily/features/calendar/widgets/design_two_pane.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -99,6 +100,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(top(tester), closed);
     expect(day(17), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a mouse drags the list down over a week schedule', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(1280, 860),
+      platform: TargetPlatform.macOS,
+      view: CalendarViewMode.week,
+      layout: WeekDayLayoutMode.schedule,
+    );
+    final closed = top(tester);
+    await tester.tap(find.byKey(_handle));
+    await tester.pumpAndSettle();
+    final open = top(tester);
+    expect(open, lessThan(closed - 300));
+
+    Future<void> drag(double dy, Duration duration) async {
+      final mouse = await tester.startGesture(
+        tester.getCenter(find.byKey(_handle)),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var step = 1; step <= 10; step++) {
+        await mouse.moveBy(
+          Offset(0, dy / 10),
+          timeStamp: duration ~/ 10 * step,
+        );
+        await tester.pump(duration ~/ 10);
+      }
+      await mouse.up(timeStamp: duration);
+      await tester.pumpAndSettle();
+    }
+
+    // A short slow drag goes back, a long or a quick one closes the list.
+    await drag(120, const Duration(seconds: 3));
+    expect(top(tester), open);
+    await drag(500, const Duration(seconds: 3));
+    expect(top(tester), closed);
+    await drag(-120, const Duration(milliseconds: 100));
+    expect(top(tester), open);
+    await drag(120, const Duration(milliseconds: 100));
+    expect(top(tester), closed);
     await CalendarPageHarness.dispose(tester);
   });
 
