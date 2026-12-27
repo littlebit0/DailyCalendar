@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,8 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
+import '../../../core/widgets/close_own_route.dart';
+import '../../../core/widgets/unsaved_changes_scope.dart';
 import '../data/timetable_store.dart';
 import '../domain/timetable.dart';
 import '../domain/timetable_term.dart';
@@ -773,11 +776,29 @@ String? classWeekText(
   return week == null ? null : context.tr('{week}주차', args: {'week': week});
 }
 
+/// Every block of the class day of [meeting] on [date], earliest first.
+List<ClassMeeting> _classDayMeetings(
+  TimetableClass course,
+  ClassMeeting meeting,
+  DateTime date,
+) => {
+  meeting.id: meeting,
+  for (final m in course.meetingsOn(date)) m.id: m,
+}.values.toList()..sort((a, b) => a.startMinute.compareTo(b.startMinute));
+
 Future<void> showClassOccurrence(
   BuildContext context,
   TimetableStore store,
   ClassOccurrence occurrence,
 ) async {
+  // The grid opens one block, but a mode change applies to the class day.
+  final meetings = occurrence.examKey != null
+      ? occurrence.meetings
+      : _classDayMeetings(
+          occurrence.course,
+          occurrence.meeting,
+          occurrence.date,
+        );
   final action = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
@@ -795,7 +816,7 @@ Future<void> showClassOccurrence(
           if (classWeekText(context, store, occurrence) case final week?)
             Text(week),
           // A merged class day lists each block (#1277).
-          for (final meeting in occurrence.meetings) ...[
+          for (final meeting in meetings) ...[
             Text(
               '${_detailTime(context, meeting.startMinute)} – ${_detailTime(context, meeting.endMinute)}',
             ),
@@ -930,8 +951,17 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
             'default';
   late var _examDate =
       _exam?.day ?? widget.date ?? DateUtils.dateOnly(DateTime.now());
-  late var _start = _exam?.startMinute ?? widget.meeting?.startMinute ?? 9 * 60;
-  late var _end = _exam?.endMinute ?? widget.meeting?.endMinute ?? 10 * 60;
+  // A new exam starts from the whole class day it replaces.
+  late final _day = _replaces
+      ? _classDayMeetings(widget.course, widget.meeting!, widget.date!)
+      : const <ClassMeeting>[];
+  late var _start =
+      _exam?.startMinute ?? _day.firstOrNull?.startMinute ?? 9 * 60;
+  late var _end =
+      _exam?.endMinute ??
+      (_day.isEmpty
+          ? 10 * 60
+          : _day.map((m) => m.endMinute).reduce((a, b) => a > b ? a : b));
   late final _room = TextEditingController(
     text: _exam?.classroom ?? widget.meeting?.roomLabel ?? '',
   );
@@ -970,7 +1000,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     });
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -981,7 +1011,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
     final exam = _selected == LectureMode.exam.name;
     final validTime = _start < _end;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: const ValueKey('occurrence-mode-dialog'),
       title: Text(context.tr(_replaces ? '이번 수업 방식' : '시험 일정')),
       scrollable: true,
@@ -1102,6 +1132,7 @@ class _OccurrenceModeDialogState extends State<_OccurrenceModeDialog> {
         ),
       ],
     );
+    return PopScope(canPop: !_busy, child: dialog);
   }
 }
 
@@ -1245,6 +1276,7 @@ class _ClassEditorState extends State<_ClassEditor> {
       ? widget.course!.colorValue
       : selectNewCourseColor(widget.store.activeClasses);
   var _busy = false;
+  late final String _initialInput;
   @override
   void initState() {
     super.initState();
@@ -1260,7 +1292,20 @@ class _ClassEditorState extends State<_ClassEditor> {
         ),
       );
     }
+    _initialInput = _input();
   }
+
+  /// Everything the user can change here, to tell whether closing loses it.
+  String _input() => jsonEncode([
+    _title.text,
+    _professor.text,
+    _note.text,
+    [for (final meeting in _meetings) meeting.toJson()],
+    _mode.name,
+    _color,
+  ]);
+
+  bool _hasChanges() => _input() != _initialInput;
 
   @override
   void dispose() {
@@ -1271,11 +1316,19 @@ class _ClassEditorState extends State<_ClassEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => UnsavedChangesScope(
+    saving: _busy,
+    hasChanges: _hasChanges,
+    child: _content(context),
+  );
+
+  Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
         tooltip: context.tr('닫기'),
-        onPressed: _busy ? null : () => Navigator.pop(context),
+        onPressed: _busy
+            ? null
+            : () => closeEditor(context, hasChanges: _hasChanges()),
         icon: const Icon(Icons.close),
       ),
       title: Text(
@@ -1638,7 +1691,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     final ok = await _save(context, () => widget.store.save(course));
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }
@@ -1670,7 +1723,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     );
     if (!mounted) return;
     if (ok) {
-      Navigator.pop(context);
+      closeOwnRoute(context);
     } else {
       setState(() => _busy = false);
     }

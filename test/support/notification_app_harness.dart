@@ -1,14 +1,18 @@
 import 'package:daily/app/daily_app.dart';
 import 'package:daily/core/alarms/alarm_service.dart';
+import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/sync_service.dart';
+import 'package:daily/core/widgets/calendar_widget_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_repository.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,17 +22,25 @@ import 'university_regions_override.dart';
 /// Runs the real [DailyApp] over in-memory events and records every reminder,
 /// alarm and briefing call it makes, in order.
 class NotificationAppHarness {
-  NotificationAppHarness(Iterable<CalendarEvent> events) {
+  NotificationAppHarness(
+    Iterable<CalendarEvent> events, {
+    this.signedIn = false,
+  }) {
     for (final event in events) {
       repository.events[event.id] = event;
     }
   }
 
+  /// Starts with a linked Google account and a sync that already finished.
+  final bool signedIn;
   final repository = MemoryEventRepository();
   late final notifications = RecordingNotifications(calls);
   late final alarms = RecordingAlarms(calls);
   late final SettingsRepository settings;
   final calls = <String>[];
+
+  /// Added to the device clock the calendar date is read from.
+  var clockOffset = Duration.zero;
 
   Future<ProviderContainer> pump(
     WidgetTester tester, {
@@ -39,11 +51,29 @@ class NotificationAppHarness {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({
       'onboardingCompleted': true,
+      'language': 'korean',
       ...preferences,
     });
     settings = SettingsRepository(
       preferences: await SharedPreferences.getInstance(),
     );
+    if (signedIn) {
+      await settings.saveGoogleAccount(const GoogleAccount(email: _email));
+    }
+    // Without an answer a widget refresh, and what waits for it, never ends.
+    final widgets = CalendarWidgetChannelContract.channelNameFor(
+      defaultTargetPlatform,
+    );
+    if (widgets != null) {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        MethodChannel(widgets),
+        (_) async => null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(MethodChannel(widgets), null),
+      );
+    }
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -53,7 +83,10 @@ class NotificationAppHarness {
           alarmServiceProvider.overrideWithValue(alarms),
           syncServiceProvider.overrideWithValue(_Sync()),
           eventRepositoryProvider.overrideWithValue(repository),
-          googleDriveAuthServiceProvider.overrideWithValue(_Auth()),
+          calendarNowProvider.overrideWithValue(
+            () => DateTime.now().add(clockOffset),
+          ),
+          googleDriveAuthServiceProvider.overrideWithValue(_Auth(signedIn)),
         ],
         child: const DailyApp(),
       ),
@@ -86,7 +119,8 @@ CalendarEvent harnessEvent(
   );
 }
 
-class RecordingNotifications implements NotificationService {
+class RecordingNotifications
+    implements NotificationService, NotificationPermissionRequester {
   RecordingNotifications(this.calls);
 
   final List<String> calls;
@@ -97,6 +131,15 @@ class RecordingNotifications implements NotificationService {
   Future<void> _record(String call) async {
     calls.add(call);
     if (fails(call)) throw StateError('$call failed');
+  }
+
+  /// Whether the system dialog was needed and the user allowed it.
+  var permissionGranted = false;
+
+  @override
+  Future<bool> requestPermission() async {
+    await _record('permission');
+    return permissionGranted;
   }
 
   @override
@@ -135,15 +178,17 @@ class RecordingAlarms extends UnsupportedAlarmService
   RecordingAlarms(this.calls);
 
   final List<String> calls;
-  var failPermission = false;
+  var state = AlarmAuthorizationState.unsupported;
+
+  @override
+  Future<AlarmAuthorizationState> authorizationState() async => state;
 
   @override
   Future<AlarmAuthorizationState> requestAuthorization({
     bool openSettings = false,
   }) async {
     calls.add('alarm permission');
-    if (failPermission) throw StateError('alarm permission failed');
-    return AlarmAuthorizationState.authorized;
+    return state = AlarmAuthorizationState.authorized;
   }
 
   @override
@@ -158,6 +203,9 @@ class RecordingAlarms extends UnsupportedAlarmService
 class MemoryEventRepository implements EventRepository {
   final events = <String, CalendarEvent>{};
 
+  /// How often a Drive upload looked for changes to send.
+  var pendingSyncReads = 0;
+
   @override
   Future<List<CalendarEvent>> allEventsForSync() async => [...events.values];
 
@@ -168,7 +216,10 @@ class MemoryEventRepository implements EventRepository {
   Future<void> save(CalendarEvent event) async => events[event.id] = event;
 
   @override
-  Future<List<CalendarEvent>> pendingSyncEvents() async => const [];
+  Future<List<CalendarEvent>> pendingSyncEvents() async {
+    pendingSyncReads++;
+    return const [];
+  }
 
   @override
   Future<List<CalendarEvent>> eventsInRange(DateTime from, DateTime to) async =>
@@ -188,15 +239,45 @@ class MemoryEventRepository implements EventRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Leaves the app for the background and comes back to it.
+Future<void> leaveAndReturn(WidgetTester tester) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await tester.pumpAndSettle();
+}
+
 class _Sync implements SyncService {
   @override
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
 
+const _email = 'tester@example.com';
+
 class _Auth extends GoogleDriveAuthService {
+  _Auth(this.signedIn);
+
+  final bool signedIn;
+
+  @override
+  GoogleDriveAccount? get currentAccount =>
+      signedIn ? const GoogleDriveAccount(email: _email) : null;
+
   @override
   Future<void> initialize() async {}
 
   @override
-  Future<GoogleDriveAccount?> restorePreviousSignIn() async => null;
+  Future<GoogleDriveAccount?> restorePreviousSignIn() async => currentAccount;
+
+  @override
+  Future<Map<String, String>?> authorizationHeaders({
+    bool promptIfNecessary = false,
+  }) async => signedIn ? const {} : null;
 }

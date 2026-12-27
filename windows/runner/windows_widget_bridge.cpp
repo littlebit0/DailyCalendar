@@ -502,6 +502,7 @@ bool WindowsWidgetBridge::UpdateSnapshot(const flutter::EncodableMap& map) {
       event.color = static_cast<std::uint32_t>(
           IntegerValue(*event_map, "color", 0xFF2563EB));
       event.completed = BoolValue(*event_map, "completed");
+      event.holiday = BoolValue(*event_map, "holiday");
       parsed_events.push_back(std::move(event));
     }
     return parsed_events;
@@ -858,6 +859,16 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
     cursor_y += Scale(39);
   } else {
     const int row_height = Scale(38);
+    // One column wide enough for every row: 12-hour times are longer.
+    int time_width = Scale(54);
+    SelectObject(dc, caption_font);
+    for (std::size_t index = 0; index < visible_today; ++index) {
+      RECT measured{0, 0, 0, 0};
+      DrawTextW(dc, snapshot_.today_events[index].time_label.c_str(), -1,
+                &measured, DT_SINGLELINE | DT_CALCRECT);
+      time_width =
+          std::max(time_width, static_cast<int>(measured.right) + Scale(2));
+    }
     for (std::size_t index = 0; index < visible_today; ++index) {
       const auto& event = snapshot_.today_events[index];
       RECT row{padding, cursor_y, width - padding, cursor_y + row_height};
@@ -866,28 +877,31 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
       }
       RECT checkbox{row.left + Scale(8), row.top + Scale(10),
                     row.left + Scale(26), row.top + Scale(28)};
-      HPEN checkbox_pen = CreatePen(PS_SOLID, Scale(1),
-                                    event.completed ? blue : secondary);
-      HBRUSH checkbox_brush =
-          CreateSolidBrush(event.completed ? blue : background);
-      HGDIOBJ old_pen = SelectObject(dc, checkbox_pen);
-      HGDIOBJ old_brush = SelectObject(dc, checkbox_brush);
-      Ellipse(dc, checkbox.left, checkbox.top, checkbox.right, checkbox.bottom);
-      if (event.completed) {
-        HPEN check_pen = CreatePen(PS_SOLID, Scale(2), RGB(255, 255, 255));
-        SelectObject(dc, check_pen);
-        MoveToEx(dc, checkbox.left + Scale(4), checkbox.top + Scale(9), nullptr);
-        LineTo(dc, checkbox.left + Scale(8), checkbox.bottom - Scale(4));
-        LineTo(dc, checkbox.right - Scale(4), checkbox.top + Scale(5));
-        SelectObject(dc, old_pen);
-        DeleteObject(check_pen);
-      } else {
-        SelectObject(dc, old_pen);
+      // A holiday cannot be completed; its row keeps the space (#1455).
+      if (!event.holiday) {
+        HPEN checkbox_pen = CreatePen(PS_SOLID, Scale(1),
+                                      event.completed ? blue : secondary);
+        HBRUSH checkbox_brush =
+            CreateSolidBrush(event.completed ? blue : background);
+        HGDIOBJ old_pen = SelectObject(dc, checkbox_pen);
+        HGDIOBJ old_brush = SelectObject(dc, checkbox_brush);
+        Ellipse(dc, checkbox.left, checkbox.top, checkbox.right, checkbox.bottom);
+        if (event.completed) {
+          HPEN check_pen = CreatePen(PS_SOLID, Scale(2), RGB(255, 255, 255));
+          SelectObject(dc, check_pen);
+          MoveToEx(dc, checkbox.left + Scale(4), checkbox.top + Scale(9), nullptr);
+          LineTo(dc, checkbox.left + Scale(8), checkbox.bottom - Scale(4));
+          LineTo(dc, checkbox.right - Scale(4), checkbox.top + Scale(5));
+          SelectObject(dc, old_pen);
+          DeleteObject(check_pen);
+        } else {
+          SelectObject(dc, old_pen);
+        }
+        SelectObject(dc, old_brush);
+        DeleteObject(checkbox_pen);
+        DeleteObject(checkbox_brush);
+        event_hit_targets_.push_back(EventHitTarget{checkbox, index});
       }
-      SelectObject(dc, old_brush);
-      DeleteObject(checkbox_pen);
-      DeleteObject(checkbox_brush);
-      event_hit_targets_.push_back(EventHitTarget{checkbox, index});
 
       RECT color_bar{checkbox.right + Scale(8), row.top + Scale(9),
                      checkbox.right + Scale(11), row.bottom - Scale(9)};
@@ -895,7 +909,7 @@ void WindowsWidgetBridge::Paint(HDC target_dc) {
       SelectObject(dc, caption_font);
       SetTextColor(dc, secondary);
       RECT time_bounds{color_bar.right + Scale(8), row.top,
-                       color_bar.right + Scale(62), row.bottom};
+                       color_bar.right + Scale(8) + time_width, row.bottom};
       DrawTextW(dc, event.time_label.c_str(), -1, &time_bounds,
                 DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
       SelectObject(dc,

@@ -4,8 +4,9 @@
 period or clock time, treat the course as in-person at that time even if the
 delivery mode (online, blended, intensive, recorded, ...) is unclear. Periods
 missing from an official period table continue with the same slot length.
-Rows whose source has no time, or whose sources contradict each other, stay
-held. Re-running a confirm_held_<university>.py script is a no-op.
+Rows whose source has no weekday and time become `unscheduled` (addable, 시간
+미정); rows whose sources contradict each other stay held. Re-running a
+confirm_held_<university>.py script is a no-op.
 """
 import collections
 import datetime

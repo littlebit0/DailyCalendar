@@ -1,9 +1,9 @@
 // Historical frozen CNU packet; latest packaged source checks remain separate.
 import 'dart:convert';
+import '../../support/drive_round_trip.dart';
 import '../../support/source_fixture.dart';
 import 'package:crypto/crypto.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
-import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -203,29 +203,15 @@ void main() {
       LectureMode.liveOnline,
       LectureMode.video,
     ]) {
-      final values = <String, TimetableSyncValue>{};
+      final classes = <TimetableClass>[];
       for (final c in all.where((c) => c.hasSchedulableMeetings)) {
         final t = c.toTimetable(id: c.sourceId, mode: mode);
         expect(t.isValid, true, reason: c.sourceId);
         expect(t.defaultMode, mode);
-        final key = timetableCourseSyncKey(t);
-        expect(values.containsKey(key), false, reason: c.sourceId);
-        values[key] = TimetableSyncValue(
-          {...t.toJson(), 'id': key},
-          DateTime.utc(2026, 10, 9),
-          'research',
-        );
+        classes.add(t);
       }
-      expect(values, hasLength(1688));
-      final document = TimetableSyncDocument.records(courses: values);
-      final encoded = jsonEncode(document.toJson());
-      final decoded = TimetableSyncDocument.fromJson(
-        jsonDecode(encoded) as Map<String, dynamic>,
-      );
-      expect(decoded.toJson(), document.toJson());
-      for (final e in values.entries) {
-        expect(decoded.courses[e.key]!.value, e.value.value);
-      }
+
+      expect(expectDriveRecordsPreserved(classes), 1688);
     }
   });
 }

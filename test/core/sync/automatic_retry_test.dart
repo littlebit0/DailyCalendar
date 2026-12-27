@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:daily/core/auth/google_account.dart';
+import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
@@ -7,6 +11,7 @@ import 'package:daily/features/events/data/drift_event_repository.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -30,6 +35,7 @@ void main() {
   // Requests Drive refuses, by what they do.
   late bool failChecks;
   late bool failUploads;
+  Object? uploadError;
   late int checks;
   late int uploads;
 
@@ -41,6 +47,7 @@ void main() {
     );
     running = checks = uploads = 0;
     failChecks = failUploads = false;
+    uploadError = null;
     drive = FakeAppDataDrive()
       ..intercept = (request) async {
         expect(++running, 1, reason: 'two syncs must never run at once');
@@ -52,6 +59,7 @@ void main() {
         }
         if (request.method == 'POST') {
           uploads++;
+          if (uploadError case final error?) throw error;
           if (failUploads) return http.Response('', 503);
         }
         return null;
@@ -170,6 +178,143 @@ void main() {
     await until(() => onDrive('B'), 'B uploaded');
     expect(onDrive('A'), isFalse);
     await until(() => onDrive('A'), 'A retried');
+  });
+
+  group('what failed decides about a retry, not how it is worded (#1321)', () {
+    final address = Uri.parse(
+      'https://www.googleapis.com/drive/v3/files?q=secret-event-id',
+    );
+    final cases = <(String, Object, bool, String)>[
+      (
+        'a connection closed before the response',
+        http.ClientException(
+          'Connection closed before full header was received',
+          address,
+        ),
+        true,
+        '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+      ),
+      (
+        'a broken TLS handshake',
+        const HandshakeException('Connection terminated during handshake'),
+        true,
+        '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+      ),
+      (
+        'a lost socket',
+        const SocketException('Connection reset by peer'),
+        true,
+        '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+      ),
+      (
+        'a timeout',
+        TimeoutException('secret-event-id'),
+        true,
+        '네트워크 연결이 느려서 마치지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
+      ),
+      (
+        'an unknown error that mentions the network',
+        StateError('network socket failure for $address'),
+        false,
+        '동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+      ),
+      (
+        'a local file error',
+        const FileSystemException('network drive', '/secret-event-id'),
+        false,
+        '동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+      ),
+      (
+        'a retryable sync error with any wording',
+        const GoogleDriveSyncException('아무 문구', retryable: true),
+        true,
+        '아무 문구',
+      ),
+      (
+        'a final sync error worded like a retryable one',
+        const GoogleDriveSyncException('잠시 불안정해요. network 동시에 변경된'),
+        false,
+        '잠시 불안정해요. network 동시에 변경된',
+      ),
+    ];
+    for (final (name, error, retried, message) in cases) {
+      test('$name: retried=$retried', () async {
+        await start(const [quick, quick, quick]);
+        final reported = <Object>[];
+        service.onSyncFailure = (error, _) => reported.add(error);
+        uploadError = error;
+        await save('A');
+        await settled();
+        expect(uploads, retried ? 4 : 1);
+        final status = service.statusNotifier.value;
+        expect(status.error, message);
+        // The error report still gets the original.
+        expect(reported.toSet(), {error});
+        // Nothing is lost either way.
+        expect(await service.hasPendingChanges(), isTrue);
+      });
+    }
+
+    for (final (name, response, retried) in [
+      ('a server error', http.Response('', 503), true),
+      (
+        'missing permission',
+        http.Response('{"error":"insufficientPermissions"}', 403),
+        false,
+      ),
+      (
+        'a full Drive',
+        http.Response('{"error":"storageQuotaExceeded"}', 403),
+        false,
+      ),
+      ('a rejected login', http.Response('', 401), false),
+    ]) {
+      test('$name from Drive: retried=$retried', () async {
+        await start(const [quick, quick, quick]);
+        final handle = drive.intercept!;
+        drive.intercept = (request) async {
+          final failure = await handle(request);
+          return request.method == 'POST' ? response : failure;
+        };
+        await save('A');
+        await settled();
+        expect(uploads, retried ? 4 : 1);
+      });
+    }
+
+    test('a full Drive says so, and the change goes up once there is space '
+        '(#1340)', () async {
+      await start(const []);
+      final handle = drive.intercept!;
+      var full = true;
+      drive.intercept = (request) async {
+        final failure = await handle(request);
+        return full && request.method == 'POST'
+            ? http.Response('{"error":"storageQuotaExceeded"}', 403)
+            : failure;
+      };
+      await save('A');
+      await settled();
+      final status = service.statusNotifier.value;
+      expect(status.error, contains('저장 공간이 부족해요'));
+      expect(status.reconnectRequired, isFalse);
+      for (final locale in const [
+        Locale('en'),
+        Locale('ja'),
+        Locale('zh', 'TW'),
+      ]) {
+        expect(
+          AppLocalizations(locale).text(status.error!),
+          isNot(status.error),
+        );
+      }
+      expect(await service.hasPendingChanges(), isTrue);
+
+      full = false;
+      await service.syncNow();
+      expect(onDrive('A'), isTrue);
+      expect(await service.hasPendingChanges(), isFalse);
+    });
   });
 
   test('a retry that finds everything uploaded already gives the next '

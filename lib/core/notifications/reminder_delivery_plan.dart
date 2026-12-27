@@ -42,6 +42,27 @@ class ReminderDeliveryPlan {
   final DateTime? deliverAt;
 }
 
+/// Whether a reminder whose own time has passed is sent at [base], the start of
+/// the event, instead.
+///
+/// Only one of an event's [reminders] is, and only when nothing else covers it:
+/// a reminder at the start itself, or its own delivery, which [fired] reports
+/// for a reminder time.
+bool movesPassedReminderToStart({
+  required int reminderMinutes,
+  required List<int> reminders,
+  required DateTime base,
+  required DateTime now,
+  required bool Function(DateTime reminderAt) fired,
+}) {
+  if (reminders.contains(0)) return false;
+  for (final minutes in reminders) {
+    final at = base.subtract(Duration(minutes: minutes));
+    if (!at.isAfter(now) && !fired(at)) return minutes == reminderMinutes;
+  }
+  return false;
+}
+
 ReminderDeliveryPlan resolveReminderDeliveryPlan({
   required DateTime reminderAt,
   required DateTime fallbackAt,
@@ -49,6 +70,7 @@ ReminderDeliveryPlan resolveReminderDeliveryPlan({
   required DateTime now,
   required bool allowImmediate,
   Duration dueGrace = const Duration(minutes: 2),
+  bool Function()? fallbackAllowed,
 }) {
   if (reminderAt.isAfter(now)) {
     return ReminderDeliveryPlan.scheduled(reminderAt);
@@ -59,7 +81,9 @@ ReminderDeliveryPlan resolveReminderDeliveryPlan({
   }
 
   if (fallbackAt.isAfter(now)) {
-    return ReminderDeliveryPlan.scheduled(fallbackAt);
+    return fallbackAllowed?.call() ?? true
+        ? ReminderDeliveryPlan.scheduled(fallbackAt)
+        : const ReminderDeliveryPlan.none();
   }
 
   if (allowImmediate && now.difference(fallbackAt) <= dueGrace) {
@@ -108,6 +132,8 @@ List<RecurringReminderRequest> planRecurringReminders({
   Duration dueGrace = const Duration(minutes: 2),
   int slots = recurringReminderSlotsPerOffset,
   List<int> probeDays = recurringReminderProbeDays,
+  bool Function(CalendarEvent occurrence, DateTime base)? fallbackAllowed,
+  bool Function(CalendarEvent occurrence, DateTime reminderAt)? fired,
 }) {
   if (slots <= 0) return <RecurringReminderRequest>[];
   List<CalendarEvent> expand(int days) {
@@ -124,13 +150,18 @@ List<RecurringReminderRequest> planRecurringReminders({
     final requests = <RecurringReminderRequest>[];
     for (final occurrence in occurrences) {
       final base = baseTime(occurrence);
+      final reminderAt = base.subtract(Duration(minutes: reminderMinutes));
       final plan = resolveReminderDeliveryPlan(
-        reminderAt: base.subtract(Duration(minutes: reminderMinutes)),
+        reminderAt: reminderAt,
         fallbackAt: base,
         eventEndAt: occurrence.endAt,
         now: now,
-        allowImmediate: allowImmediate,
+        allowImmediate:
+            allowImmediate && !(fired?.call(occurrence, reminderAt) ?? false),
         dueGrace: dueGrace,
+        fallbackAllowed: fallbackAllowed == null
+            ? null
+            : () => fallbackAllowed(occurrence, base),
       );
       if (plan.type == ReminderDeliveryType.none) continue;
       requests.add(

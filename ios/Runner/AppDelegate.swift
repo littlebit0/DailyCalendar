@@ -202,17 +202,23 @@ private final class DailySiriLogsBridge {
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "listLogs":
-        result(DailySiriLogStore.load().map { record in
-          [
-            "id": record.id,
-            "occurredAt": Int64(record.occurredAt.timeIntervalSince1970 * 1000),
-            "action": record.action,
-            "summary": record.summary,
-            "result": record.result,
-            "success": record.success,
-            "details": record.details ?? [:],
-          ] as [String: Any]
-        })
+        do {
+          result(
+            try DailySiriLogStore.load().map { record in
+              [
+                "id": record.id,
+                "occurredAt": Int64(record.occurredAt.timeIntervalSince1970 * 1000),
+                "action": record.action,
+                "summary": record.summary,
+                "result": record.result,
+                "success": record.success,
+                "details": record.details ?? [:],
+              ] as [String: Any]
+            })
+        } catch {
+          result(
+            FlutterError(code: "siri_log_read_failed", message: nil, details: nil))
+        }
       case "clearLogs":
         do {
           try DailySiriLogStore.clear()
@@ -390,21 +396,27 @@ private final class DailyCalendarImport {
     }
     guard !selected.isEmpty else { return [] }
     var values: [[String: Any]] = []
-    for event in eventsInChunks(calendars: selected) {
-      let sourceId = event.calendarItemIdentifier
+    let items = eventsInChunks(calendars: selected)
+    for (item, previousSourceId) in zip(items, previousSourceIds(items)) {
+      let event = item.first
       var value: [String: Any] = [
-        "sourceId": sourceId,
+        "sourceId": item.sourceId,
         "calendarId": event.calendar.calendarIdentifier,
         "title": event.title ?? "",
         "startMilliseconds": Int64(event.startDate.timeIntervalSince1970 * 1000),
         "endMilliseconds": Int64(event.endDate.timeIntervalSince1970 * 1000),
         "allDay": event.isAllDay,
       ]
+      if let previousSourceId = previousSourceId { value["previousSourceId"] = previousSourceId }
       if let notes = event.notes, !notes.isEmpty { value["memo"] = notes }
       if let location = event.location, !location.isEmpty { value["location"] = location }
       if let url = event.url?.absoluteString { value["url"] = url }
-      if let rule = event.recurrenceRules?.first, let rrule = recurrenceValue(rule) {
+      if item.movedFrom == nil, let rule = event.recurrenceRules?.first, let rrule = recurrenceValue(rule) {
         value["recurrenceRule"] = rrule
+        // Dart leaves out what the rule produces but the calendar no longer has.
+        value["occurrenceRuns"] = item.occurrences.values
+        // The rule's weekdays are dates of the event's own zone.
+        if !event.isAllDay, let zone = event.timeZone { value["timeZone"] = zone.identifier }
       }
       let reminderMinutes = Set((event.alarms ?? []).compactMap { alarm -> Int? in
         let secondsBefore: TimeInterval
@@ -428,25 +440,26 @@ private final class DailyCalendarImport {
 
   /// EventKit truncates a predicate longer than four years to its first four, so
   /// the full 1970-2100 range is read in three-year windows, oldest first.
-  /// EventKit returns every occurrence of a repeating event; only the first one
-  /// of each calendar item is used, so each window is reduced to its new items
-  /// before the next is read instead of holding every occurrence up to 2100 (#923).
-  private static func eventsInChunks(calendars: [EKCalendar]) -> [EKEvent] {
+  /// EventKit returns every occurrence of a repeating event. Each window is
+  /// reduced to one entry per calendar item and the times it occurs at before the
+  /// next is read, instead of holding every occurrence up to 2100 (#923, #1420).
+  private static func eventsInChunks(calendars: [EKCalendar]) -> [ImportedItem<EKEvent>] {
     let gregorian = Calendar(identifier: .gregorian)
     let rangeEnd = gregorian.date(from: DateComponents(year: 2101, month: 1, day: 1))!
     var windowStart = gregorian.date(from: DateComponents(year: 1970, month: 1, day: 1))!
-    var seen = Set<String>()
-    var collected: [EKEvent] = []
+    var seen: [String: Int] = [:]
+    var collected: [ImportedItem<EKEvent>] = []
     while windowStart < rangeEnd {
       let windowEnd = min(gregorian.date(byAdding: .year, value: 3, to: windowStart)!, rangeEnd)
       let predicate = store.predicateForEvents(withStart: windowStart, end: windowEnd, calendars: calendars)
       autoreleasepool {
-        appendFirstOccurrences(
+        appendOccurrences(
           of: store.events(matching: predicate),
           into: &collected,
           seen: &seen,
           id: { $0.calendarItemIdentifier },
-          start: { $0.startDate }
+          start: { $0.startDate },
+          movedFrom: { $0.isDetached ? $0.occurrenceDate : nil }
         )
       }
       windowStart = windowEnd
@@ -455,18 +468,81 @@ private final class DailyCalendarImport {
   }
 
   // BEGIN FIRST OCCURRENCES
-  /// Appends, oldest first, the items of one window whose id has not been seen.
-  static func appendFirstOccurrences<Item>(
+  /// Increasing times as (first, step, count) runs of milliseconds, so an
+  /// unbroken daily series takes three numbers however long it is.
+  struct OccurrenceRuns {
+    private(set) var values: [Int64] = []
+    private var last: Int64?
+
+    mutating func append(_ time: Int64) {
+      guard let last = last else {
+        values = [time, 0, 1]
+        self.last = time
+        return
+      }
+      // An occurrence across a window border is returned by both windows.
+      guard time > last else { return }
+      let step = time - last
+      let count = values.count - 1
+      if values[count] == 1 || values[count - 1] == step {
+        values[count - 1] = step
+        values[count] += 1
+      } else {
+        values += [time, 0, 1]
+      }
+      self.last = time
+    }
+  }
+
+  /// A calendar item at its first occurrence, or one occurrence that was edited
+  /// or moved away from its series ([movedFrom] is its original time).
+  struct ImportedItem<Item> {
+    let first: Item
+    let id: String
+    let movedFrom: Date?
+    var occurrences = OccurrenceRuns()
+
+    /// Named by the occurrence alone: EventKit may give a moved occurrence the
+    /// id of its series, and what else is in the calendar must not change it.
+    var sourceId: String { movedFrom.map { "\(id)#\(milliseconds($0))" } ?? id }
+  }
+
+  static func milliseconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
+
+  /// Adds one window. A deleted occurrence is absent from [occurrences], and so
+  /// is the original time of a moved one.
+  static func appendOccurrences<Item>(
     of window: [Item],
-    into collected: inout [Item],
-    seen: inout Set<String>,
+    into collected: inout [ImportedItem<Item>],
+    seen: inout [String: Int],
     id: (Item) -> String,
-    start: (Item) -> Date
+    start: (Item) -> Date,
+    movedFrom: (Item) -> Date?
   ) {
     for item in window.sorted(by: { start($0) < start($1) }) {
-      let key = id(item)
-      guard !key.isEmpty, seen.insert(key).inserted else { continue }
-      collected.append(item)
+      let itemId = id(item)
+      guard !itemId.isEmpty else { continue }
+      let original = movedFrom(item)
+      let imported = ImportedItem(first: item, id: itemId, movedFrom: original)
+      let index: Int
+      if let known = seen[imported.sourceId] {
+        index = known
+      } else {
+        index = collected.count
+        seen[imported.sourceId] = index
+        collected.append(imported)
+      }
+      collected[index].occurrences.append(milliseconds(start(item)))
+    }
+  }
+
+  /// The id a moved occurrence had before #1420, when only the earliest item of an
+  /// EventKit id was imported and under that id. Nil for all others. [items] are
+  /// oldest first; a moved occurrence can come before its series.
+  static func previousSourceIds<Item>(_ items: [ImportedItem<Item>]) -> [String?] {
+    var used = Set<String>()
+    return items.map { item in
+      used.insert(item.id).inserted && item.movedFrom != nil ? item.id : nil
     }
   }
   // END FIRST OCCURRENCES
@@ -710,11 +786,37 @@ private final class DailyNativeNotifications {
       switch call.method {
       case "cancelPending":
         cancelPending(call, result)
+      case "cancelReminders":
+        cancelReminders(result)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
   }
+
+  /// Removes every event and briefing notification, delivered ones included.
+  private static func cancelReminders(_ result: @escaping FlutterResult) {
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { pending in
+      center.getDeliveredNotifications { delivered in
+        center.removePendingNotificationRequests(
+          withIdentifiers: reminderIdentifiers(pending.map(\.identifier))
+        )
+        center.removeDeliveredNotifications(
+          withIdentifiers: reminderIdentifiers(delivered.map(\.request.identifier))
+        )
+        DispatchQueue.main.async { result(nil) }
+      }
+    }
+  }
+
+  // BEGIN REMINDER IDENTIFIERS
+  /// Event and briefing requests are named by a whole number. Wallpaper results
+  /// and event alarms have names of their own and stay (#1573).
+  static func reminderIdentifiers(_ identifiers: [String]) -> [String] {
+    identifiers.filter { Int32($0) != nil }
+  }
+  // END REMINDER IDENTIFIERS
 
   private static func cancelPending(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],
@@ -833,6 +935,26 @@ struct DailyAlarmPlan {
     stale.forEach(cancel)
     store(scheduled)
     return scheduled
+  }
+}
+
+/// What the app remembers about the alarms it scheduled.
+enum DailyAlarmRecords {
+  static let idsPrefix = "daily.alarm.ids."
+  static let fingerprintPrefix = "daily.alarm.source."
+
+  /// Cancels [alarms] and then removes every record (#1424). The records stay
+  /// while an alarm is left, so it can still be found and cancelled.
+  static func cancelAll(_ alarms: [UUID], cancel: (UUID) throws -> Void, in defaults: UserDefaults) {
+    var cancelled = true
+    for id in alarms {
+      do { try cancel(id) } catch { cancelled = false }
+    }
+    guard cancelled else { return }
+    for key in defaults.dictionaryRepresentation().keys
+    where key.hasPrefix(idsPrefix) || key.hasPrefix(fingerprintPrefix) {
+      defaults.removeObject(forKey: key)
+    }
   }
 }
 
@@ -1014,9 +1136,9 @@ private final class DailyAlarmKit {
     return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 
-  private static func fingerprintKey(_ id: UUID) -> String { "daily.alarm.source.\(id.uuidString)" }
+  private static func fingerprintKey(_ id: UUID) -> String { DailyAlarmRecords.fingerprintPrefix + id.uuidString }
 
-  private static func idsKey(_ eventID: String) -> String { "daily.alarm.ids.\(eventID)" }
+  private static func idsKey(_ eventID: String) -> String { DailyAlarmRecords.idsPrefix + eventID }
 
   /// The per-time alarm IDs of an event (the legacy event-id UUID is implied).
   private static func storedIDs(for eventID: String) -> Set<UUID> {
@@ -1057,9 +1179,11 @@ private final class DailyAlarmKit {
       return
     }
     do {
-      for alarm in try AlarmManager.shared.alarms {
-        try? AlarmManager.shared.cancel(id: alarm.id)
-      }
+      DailyAlarmRecords.cancelAll(
+        try AlarmManager.shared.alarms.map(\.id),
+        cancel: { try AlarmManager.shared.cancel(id: $0) },
+        in: .standard
+      )
       result(nil)
     } catch {
       result(FlutterError(code: "alarm_cancel_failed", message: error.localizedDescription, details: nil))

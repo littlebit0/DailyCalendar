@@ -51,18 +51,6 @@ def validate(record):
         raise ValueError("Invalid reminder content")
     if type(record.get("scheduledAt")) is not int or record["scheduledAt"] < 0:
         raise ValueError("Invalid reminder date")
-    if type(record.get("repeatsDaily")) is not bool:
-        raise ValueError("Invalid repeat flag")
-
-
-def finish(path, record, now):
-    """Marks a handled reminder: repeating ones move to their next day."""
-    if record["repeatsDaily"]:
-        due = record["scheduledAt"]
-        record["scheduledAt"] = due + (int((now - due) // 86400) + 1) * 86400
-        save(path, record)
-    else:
-        path.unlink()
 
 
 def deliver(directory, now, notify):
@@ -87,7 +75,7 @@ def deliver(directory, now, notify):
                 if due > now:
                     continue
                 if now - due > 300:
-                    finish(path, record, now)  # too late to announce
+                    path.unlink()  # too late to announce
                 else:
                     ready.append((path, raw, record))
             except Exception:
@@ -104,16 +92,16 @@ def deliver(directory, now, notify):
             continue
         try:
             if notify(record):
-                delivered.append((path, raw, record))
+                delivered.append((path, raw))
         except Exception:
             continue
     with locked(directory):
-        for path, raw, record in delivered:
+        for path, raw in delivered:
             try:
                 # Cancelled or rescheduled meanwhile: keep whatever is there now.
                 if path.read_text() != raw:
                     continue
-                finish(path, record, now)
+                path.unlink()
             except Exception:
                 continue
 
@@ -260,6 +248,36 @@ def _read_line(connection):
     return bytes(line)
 
 
+def schedule(directory, record):
+    validate(record)
+    with locked(directory):
+        save(directory / f'{record["id"]}.json', record)
+
+
+def cancel(directory, identifier):
+    with locked(directory):
+        (directory / f"{identifier}.json").unlink(missing_ok=True)
+
+
+def batch(directory, lines, answer):
+    """Carries out one JSON request per line and answers each before the next.
+
+    A request is {"schedule": record} or {"cancel": id}. One that is invalid or
+    fails is answered with "error" and leaves every other reminder alone.
+    """
+    for line in lines:
+        try:
+            request = json.loads(line)
+            if "schedule" in request:
+                schedule(directory, request["schedule"])
+            else:
+                cancel(directory, int(request["cancel"]))
+        except Exception:
+            answer("error")
+        else:
+            answer("ok")
+
+
 def main():
     if os.geteuid() == 0:
         raise RuntimeError("Daily notifications require a desktop user session")
@@ -271,14 +289,15 @@ def main():
         subprocess.run(["systemctl", "--user", "enable", "--now",
                         "dailycalendar-reminders.timer"], check=True, timeout=15)
     elif command == "schedule":
-        record = json.load(sys.stdin)
-        validate(record)
-        with locked(directory):
-            save(directory / f'{record["id"]}.json', record)
+        schedule(directory, json.load(sys.stdin))
     elif command == "cancel":
-        identifier = int(sys.argv[2])
+        cancel(directory, int(sys.argv[2]))
+    elif command == "batch":
+        batch(directory, sys.stdin, lambda text: print(text, flush=True))
+    elif command == "cancel-all":
         with locked(directory):
-            (directory / f"{identifier}.json").unlink(missing_ok=True)
+            for path in directory.glob("*.json"):
+                path.unlink(missing_ok=True)
     elif command == "count":
         with locked(directory):
             print(len(list(directory.glob("*.json"))))

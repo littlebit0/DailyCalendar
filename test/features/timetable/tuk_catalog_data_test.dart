@@ -186,7 +186,8 @@ void main() {
       for (final c in restored.materializeClasses()) {
         expect(c.isValid, isTrue);
         expect(c.toJson(), values[timetableCourseSyncKey(c)]!.value);
-        expect(c.note, contains('최종 활성'));
+        expect(c.note, contains('공식 이수구분'));
+        expect(c.note, isNot(contains('최종 활성')));
       }
     });
   }

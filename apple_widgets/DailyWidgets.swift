@@ -153,6 +153,7 @@ struct DailyWidgetEvent: Codable, Identifiable {
   /// Midnight after the last day the app shows the event on. Only in
   /// `scheduleEvents`, and absent on older snapshots.
   var displayEndAt: Int64? = nil
+  var holiday: Bool? = nil
 
   var startDate: Date? { startAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
   var endDate: Date? { endAt.map { Date(timeIntervalSince1970: Double($0) / 1000) } }
@@ -595,7 +596,10 @@ private struct DailyTodoToggle: View {
 
   @ViewBuilder
   var body: some View {
-    if #available(iOS 17.0, macOS 14.0, *) {
+    if event.holiday == true {
+      // A holiday cannot be completed; keep its row aligned (#1455).
+      Color.clear.frame(width: 16, height: 16).accessibilityHidden(true)
+    } else if #available(iOS 17.0, macOS 14.0, *) {
       Button(
         intent: DailyToggleTodoIntent(
           eventId: event.eventId ?? event.id,
@@ -749,14 +753,19 @@ struct DailyWidgetSnapshot: Codable {
     guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return [] }
     return scheduleEvents.filter { event in
       guard let start = event.startDate, let end = event.displayEndDate else { return false }
-      return start < dayEnd && end > dayStart
+      // A deadline has no length: due at 00:00 it belongs to that day, while an
+      // event that merely ends at 00:00 does not (#1418).
+      return start < dayEnd && (end > dayStart || (start == end && start == dayStart))
     }
   }
 
   /// Today's events that are not over, completed ones last as in the app's lists.
   func remainingEvents(at date: Date) -> [DailyWidgetEvent] {
+    let dayStart = Calendar.current.startOfDay(for: date)
     let remaining = events(on: date).filter { event in
-      event.allDay == true || event.endDate.map { $0 > date } ?? true
+      // Due at 00:00, it has no time left on its own day, so it stays that day.
+      event.allDay == true || (event.startDate == dayStart && event.endDate == dayStart)
+        || event.endDate.map { $0 > date } ?? true
     }
     return remaining.filter { $0.completed != true } + remaining.filter { $0.completed == true }
   }
@@ -967,7 +976,9 @@ struct DailyTodayWidgetView: View {
             Text(event.timeLabel)
               .font(.caption)
               .foregroundStyle(Color.dailySecondary)
-              .frame(width: 38, alignment: .leading)
+              .lineLimit(1)
+              .fixedSize()
+              .frame(minWidth: 38, alignment: .leading)
             Text(event.title)
               .font(.subheadline)
               .dailyTodoCompletion(
@@ -1071,7 +1082,9 @@ struct DailyLockScreenTodayView: View {
               DailyTodoToggle(event: event, text: entry.snapshot.text)
               Text(timeLabel(for: event))
                 .font(.caption2)
-                .frame(width: 36, alignment: .leading)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 36, alignment: .leading)
               Text(event.title)
                 .font(.caption)
                 .dailyTodoCompletion(
