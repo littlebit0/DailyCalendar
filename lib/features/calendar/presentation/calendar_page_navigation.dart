@@ -413,6 +413,12 @@ mixin CalendarPageNavigation<T extends StatefulWidget> on State<T> {
     final animation =
         animate?.call() ??
         _showPage(targetPage, const Duration(milliseconds: 220));
+    if (animate == null && turnAxis == Axis.vertical) {
+      // The pager is there already, only its picture still moves: whatever
+      // changes the page from now on is to be reported.
+      applyingExternalPage = false;
+      return;
+    }
     unawaited(
       animation.whenComplete(() {
         if (mounted && revision == _externalAnimationRevision) {

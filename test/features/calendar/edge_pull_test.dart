@@ -387,41 +387,53 @@ void main() {
       await CalendarPageHarness.dispose(tester);
     });
 
-    testWidgets('a sideways wheel takes over from a button in $screen', (
-      tester,
-    ) async {
-      final page = await pump(
-        tester,
-        platform: TargetPlatform.macOS,
-        view: view,
-        quick: quick,
-        size: wide,
-        events: many,
-      );
-      DateTime now() => page.container.read(
-        quick ? visibleMonthProvider : selectedDateProvider,
-      );
-      final at = tester.getCenter(list);
-      Future<void> sideways(int second) => tester.sendEventToBinding(
-        PointerScrollEvent(
-          timeStamp: Duration(seconds: second),
-          position: at,
-          scrollDelta: const Offset(100, 0),
-        ),
-      );
-      await tester.tap(find.byTooltip('다음'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      await sideways(1);
-      await tester.pumpAndSettle();
-      final after = now();
-      // The date keeps following the pages.
-      await sideways(3);
-      await tester.pumpAndSettle();
-      expect(now().isAfter(after), isTrue);
-      expect(tester.takeException(), isNull);
-      await CalendarPageHarness.dispose(tester);
-    });
+    for (final mode in MonthNavigationMode.values) {
+      testWidgets('a sideways wheel takes over from a button in $screen, '
+          '${mode.name}', (tester) async {
+        final page = await pump(
+          tester,
+          platform: TargetPlatform.macOS,
+          view: view,
+          quick: quick,
+          size: wide,
+          events: many,
+          mode: mode,
+        );
+        DateTime now() => page.container.read(
+          quick ? visibleMonthProvider : selectedDateProvider,
+        );
+        final controller = tester
+            .widget<PageView>(
+              find.ancestor(of: list, matching: find.byType(PageView)).first,
+            )
+            .controller!;
+        final from = controller.page!.round();
+        final at = tester.getCenter(list);
+        Future<void> sideways(int second) => tester.sendEventToBinding(
+          PointerScrollEvent(
+            timeStamp: Duration(seconds: second),
+            position: at,
+            scrollDelta: const Offset(100, 0),
+          ),
+        );
+        await tester.tap(find.byTooltip('다음'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        await sideways(1);
+        await tester.pumpAndSettle();
+        // Sideways the pager itself moves, and may take the wheel for itself.
+        final pages = controller.page!.round() - from;
+        if (mode == MonthNavigationMode.vertical) expect(pages, 2);
+        expect(now(), beside(screen, pages));
+        // The date keeps following the pages.
+        await sideways(3);
+        await tester.pumpAndSettle();
+        expect(controller.page, from + pages + 1);
+        expect(now(), beside(screen, pages + 1));
+        expect(tester.takeException(), isNull);
+        await CalendarPageHarness.dispose(tester);
+      });
+    }
   }
 
   testWidgets('a wheel that sends parts of a notch fills no faster', (

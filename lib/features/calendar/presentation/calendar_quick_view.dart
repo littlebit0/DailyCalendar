@@ -89,8 +89,15 @@ class _QuickMonthPageViewState extends State<QuickMonthPageView> {
     _currentPage = target;
     _applyingExternalMonth = true;
     final revision = ++_externalRevision;
+    final shown = _showPage(target, const Duration(milliseconds: 220));
+    if (widget.turnAxis == Axis.vertical) {
+      // The pager is there already, only its picture still moves: whatever
+      // changes the page from now on is to be reported.
+      _applyingExternalMonth = false;
+      return;
+    }
     unawaited(
-      _showPage(target, const Duration(milliseconds: 220)).whenComplete(() {
+      shown.whenComplete(() {
         if (mounted && revision == _externalRevision) {
           _applyingExternalMonth = false;
         }
