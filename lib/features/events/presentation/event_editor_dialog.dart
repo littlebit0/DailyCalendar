@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/semantics.dart';
 
@@ -891,24 +892,34 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     final dialog = fullScreen
         ? Dialog.fullscreen(
             backgroundColor: tokens.group,
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  _DesignedEditorBar(
-                    title: title,
-                    onCancel: _quickAdding
-                        ? null
-                        : () => closeEditor(context, hasChanges: _hasChanges()),
-                    onSave: _quickAdding ? null : _submit,
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Align(alignment: Alignment.topCenter, child: form),
+            // The season picture below asks for a light status bar.
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: Theme.of(context).brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    _DesignedEditorBar(
+                      title: title,
+                      onCancel: _quickAdding
+                          ? null
+                          : () =>
+                                closeEditor(context, hasChanges: _hasChanges()),
+                      onSave: _quickAdding ? null : _submit,
                     ),
-                  ),
-                ],
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: form,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           )
