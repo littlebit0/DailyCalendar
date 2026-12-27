@@ -208,27 +208,29 @@ class DesignQuickView extends ConsumerWidget {
       );
     }
 
-    Widget row(DateTime day, CalendarEvent event, {required bool dated}) =>
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: tokens.line)),
-          ),
-          child: DesignEventRow(
-            key: ValueKey('quick-todo-${event.occurrenceId ?? event.id}'),
-            tapKey: ValueKey(
-              'quick-todo-open-${event.occurrenceId ?? event.id}',
-            ),
-            event: event,
-            minHeight: 54,
-            leadingIsDate: dated,
-            leading: dated
-                ? DateFormat.MEd(locale).format(day)
-                : event.allDay || event.startAt.isBefore(day)
-                ? context.tr('종일')
-                : eventTimeLabel(context, event.startAt),
-            onTap: () => showQuickEventDetails(context, event),
-          ),
-        );
+    Widget row(DateTime day, CalendarEvent event, {required bool dated}) {
+      // One that runs on from an earlier day tells when it started.
+      final ongoing = !dated && !event.allDay && event.startAt.isBefore(day);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: tokens.line)),
+        ),
+        child: DesignEventRow(
+          key: ValueKey('quick-todo-${event.occurrenceId ?? event.id}'),
+          tapKey: ValueKey('quick-todo-open-${event.occurrenceId ?? event.id}'),
+          event: event,
+          minHeight: 54,
+          leadingIsDate: dated || ongoing,
+          leading: dated || ongoing
+              ? DateFormat.MEd(locale).format(ongoing ? event.startAt : day)
+              : event.allDay
+              ? context.tr('종일')
+              : eventTimeLabel(context, event.startAt),
+          onTap: () => showQuickEventDetails(context, event),
+        ),
+      );
+    }
+
     List<Widget> group(
       String title,
       bool Function(DateTime day) holds, {
