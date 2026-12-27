@@ -42,4 +42,28 @@ void main() {
     );
     expect(events.single.endAt, DateTime(2027, 10, 4));
   });
+
+  test('a day is a public holiday exactly when the year lists it', () {
+    final service = KoreanHolidayService();
+    for (final year in [2025, 2026, 2027, 2025]) {
+      final listed = {
+        for (final holiday in service.holidaysInRange(
+          DateTime(year),
+          DateTime(year + 1),
+        ))
+          holiday.date,
+      };
+      for (
+        var day = DateTime(year);
+        day.year == year;
+        day = DateTime(day.year, day.month, day.day + 1)
+      ) {
+        expect(
+          service.isPublicHoliday(day.add(const Duration(hours: 9))),
+          listed.contains(day),
+          reason: '$day',
+        );
+      }
+    }
+  });
 }

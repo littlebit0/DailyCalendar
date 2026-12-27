@@ -960,6 +960,10 @@ class _WeekRowState extends State<_WeekRow> {
   // bar slides to its new lane instead of jumping (#1270).
   bool _completionMoved = false;
 
+  /// The row as last built. A new date or callback of another week leaves it as
+  /// it is: picking one day used to build every week of three months (#1871).
+  Widget? _row;
+
   @override
   void initState() {
     super.initState();
@@ -967,8 +971,51 @@ class _WeekRowState extends State<_WeekRow> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _row = null;
+  }
+
+  DateTime? _selectedDayIn(_WeekRow row) {
+    for (final day in row.weekDays) {
+      if (_sameDay(day, row.selectedDate)) return day;
+    }
+    return null;
+  }
+
+  /// Whether the row looks and behaves the same. Callbacks are read when they
+  /// are called, so only their presence counts.
+  bool _looksLike(_WeekRow old) =>
+      old.month == widget.month &&
+      _selectedDayIn(old) == _selectedDayIn(widget) &&
+      old.selectedRangeStart == widget.selectedRangeStart &&
+      old.selectedRangeEnd == widget.selectedRangeEnd &&
+      _sameDays(old.weekDays, widget.weekDays) &&
+      _sameEventInstances(old.events, widget.events) &&
+      old.maxFlags == widget.maxFlags &&
+      setEquals(old.holidayDays, widget.holidayDays) &&
+      old.holidayBackgroundEnabled == widget.holidayBackgroundEnabled &&
+      old.holidayColorValue == widget.holidayColorValue &&
+      old.centerEventTitles == widget.centerEventTitles &&
+      old.eventSortPriority == widget.eventSortPriority &&
+      _sameCategoryOrder(old.categoryOrder, widget.categoryOrder) &&
+      _sameManualEventOrders(old.manualEventOrders, widget.manualEventOrders) &&
+      old.showLunarDates == widget.showLunarDates &&
+      old.showAdjacentMonthDates == widget.showAdjacentMonthDates &&
+      old.showEventTimes == widget.showEventTimes &&
+      old.use24HourTime == widget.use24HourTime &&
+      old.compact == widget.compact &&
+      (old.onEventDropped == null) == (widget.onEventDropped == null) &&
+      identical(old.draggedEvent, widget.draggedEvent) &&
+      old.dragHoverDate == widget.dragHoverDate &&
+      old.dragHoverIndex == widget.dragHoverIndex &&
+      old.eventDropAccepted == widget.eventDropAccepted &&
+      old.eventDragInteractionActive == widget.eventDragInteractionActive;
+
+  @override
   void didUpdateWidget(covariant _WeekRow oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!_looksLike(oldWidget)) _row = null;
     if (!identical(oldWidget.events, widget.events) &&
         !setEquals(
           _completedKeys(oldWidget.events),
@@ -1071,7 +1118,9 @@ class _WeekRowState extends State<_WeekRow> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _row ??= _buildRow(context);
+
+  Widget _buildRow(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final weekStart = widget.weekDays.first;
     final originalSegments = _segments;
@@ -1232,9 +1281,7 @@ class _WeekRowState extends State<_WeekRow> {
                             showLunarDate: widget.showLunarDates,
                             stackLunar: stackLunar,
                             showContent: showContent,
-                            eventCount: widget.events
-                                .where((event) => _shownOnDay(event, day))
-                                .length,
+                            eventCount: _eventCountOn(widget.events, day),
                             onTap: showContent
                                 ? () => widget.onDateSelected(day)
                                 : null,
@@ -1297,7 +1344,7 @@ class _WeekRowState extends State<_WeekRow> {
                               segment.event,
                               active,
                             ),
-                        onDateSelected: widget.onDateSelected,
+                        onDateSelected: (day) => widget.onDateSelected(day),
                       ),
                     ),
                   for (final segment in sourceSegments)
@@ -1335,7 +1382,7 @@ class _WeekRowState extends State<_WeekRow> {
                               segment.event,
                               active,
                             ),
-                        onDateSelected: widget.onDateSelected,
+                        onDateSelected: (day) => widget.onDateSelected(day),
                       ),
                     ),
                   if (widget.eventDragInteractionActive)
@@ -1365,9 +1412,12 @@ class _WeekRowState extends State<_WeekRow> {
                                 flagTop: metrics.top,
                                 flagHeight: metrics.height,
                                 flagGap: metrics.gap,
-                                onDropped: widget.onEventDropped,
-                                onDropAccepted: widget.onEventDropAccepted,
-                                onHoverChanged: widget.onEventDropHoverChanged,
+                                onDropped: (drag, day, index) =>
+                                    widget.onEventDropped!(drag, day, index),
+                                onDropAccepted: (event) =>
+                                    widget.onEventDropAccepted(event),
+                                onHoverChanged: (event, day, index) => widget
+                                    .onEventDropHoverChanged(event, day, index),
                                 child: const SizedBox.expand(),
                               ),
                             ),
@@ -2637,6 +2687,15 @@ class _RangeHighlightSegment {
 }
 
 typedef _EventSegment = CalendarEventSpan;
+
+int _eventCountOn(List<CalendarEvent> events, DateTime day) {
+  // Local midnights are slow to work out, so not once for each event.
+  final start = DateTime(day.year, day.month, day.day);
+  final end = DateTime(day.year, day.month, day.day + 1);
+  return events
+      .where((event) => calendarEventListedOnDay(event, start, end))
+      .length;
+}
 
 bool _shownOnDay(CalendarEvent event, DateTime day) => calendarEventListedOnDay(
   event,

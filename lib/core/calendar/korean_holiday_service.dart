@@ -74,12 +74,14 @@ class KoreanHolidayService {
         .toList();
   }
 
-  bool isPublicHoliday(DateTime date) {
-    final day = _dayStart(date);
-    return _holidaysForYear(
-      day.year,
-    ).any((holiday) => _sameDay(holiday.date, day));
-  }
+  /// The holidays of each year asked for. A calendar asks for every day it
+  /// draws (#1871). Not dates: those move when the time zone changes.
+  final _publicHolidays = <int, Set<(int, int, int)>>{};
+
+  bool isPublicHoliday(DateTime date) => (_publicHolidays[date.year] ??= {
+    for (final KoreanHoliday(:date) in _holidaysForYear(date.year))
+      (date.year, date.month, date.day),
+  }).contains((date.year, date.month, date.day));
 
   List<KoreanHoliday> _holidaysForYear(int year) {
     final byDate = <DateTime, List<String>>{};
@@ -210,10 +212,6 @@ class KoreanHolidayService {
 
   bool _isWeekend(DateTime date) {
     return date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
-  }
-
-  bool _sameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
   DateTime _dayStart(DateTime value) {
