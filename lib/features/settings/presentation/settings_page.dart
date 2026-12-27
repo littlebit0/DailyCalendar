@@ -1558,20 +1558,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (split) {
       return NavigatorPopHandler(
         onPopWithResult: (_) => _detailNavigator.currentState?.maybePop(),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(width: 300, child: page),
-            VerticalDivider(width: 1, color: DailyUi.separator(context)),
-            Expanded(
-              child: Navigator(
-                key: _detailNavigator,
-                onGenerateRoute: (_) => MaterialPageRoute<void>(
-                  builder: (_) => const DesignSettingsPage(),
+        // One Scaffold around both sides shows a message only once.
+        child: Scaffold(
+          body: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(width: 300, child: page),
+              VerticalDivider(width: 1, color: DailyUi.separator(context)),
+              Expanded(
+                child: Navigator(
+                  key: _detailNavigator,
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (_) => const DesignSettingsPage(),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
