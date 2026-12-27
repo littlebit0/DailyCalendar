@@ -128,6 +128,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   static const _windowsSettingsPersistenceDelay = Duration(milliseconds: 240);
 
   final _detailNavigator = GlobalKey<NavigatorState>();
+  var _detailOpened = false;
   var _detail = 'design-settings-navigation';
   late final Future<_AppVersionInfo> _appVersionInfo;
   var _syncMessage = '';
@@ -1554,6 +1555,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ),
       ),
     );
+    // Stays when the window gets narrow, so that nothing being edited is lost.
+    _detailOpened |= split;
+    final detail = Navigator(
+      key: _detailNavigator,
+      onGenerateRoute: (_) =>
+          MaterialPageRoute<void>(builder: (_) => const DesignSettingsPage()),
+    );
     if (split) {
       return NavigatorPopHandler(
         onPopWithResult: (_) => _detailNavigator.currentState?.maybePop(),
@@ -1564,16 +1572,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             children: [
               SizedBox(width: 300, child: page),
               VerticalDivider(width: 1, color: DailyUi.separator(context)),
-              Expanded(
-                child: Navigator(
-                  key: _detailNavigator,
-                  onGenerateRoute: (_) => MaterialPageRoute<void>(
-                    builder: (_) => const DesignSettingsPage(),
-                  ),
-                ),
-              ),
+              Expanded(child: detail),
             ],
           ),
+        ),
+      );
+    }
+    if (_detailOpened) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && !_removingAccount) _leaveSplit();
+        },
+        child: Stack(
+          children: [
+            Offstage(child: detail),
+            page,
+          ],
         ),
       );
     }
@@ -1597,7 +1612,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   void _openFromHome(String key, WidgetBuilder builder) {
     final detail = _detailNavigator.currentState;
-    if (detail == null) {
+    if (detail == null || calendarSideBarWidth(context) == 0) {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: builder));
       return;
     }
