@@ -134,6 +134,17 @@ String encodeSyncTimestamps(CalendarEvent event) => jsonEncode({
   'deletedAt': event.deletedAt?.toUtc().toIso8601String(),
 });
 
+/// Whether [details] were signed for exactly the values of [event].
+bool syncTimestampsMatch(CalendarEvent event, String? details) {
+  if (details == null) return false;
+  try {
+    return (jsonDecode(details) as Map)['fingerprint'] ==
+        _timestampFingerprint(event);
+  } on Object {
+    return false;
+  }
+}
+
 CalendarEvent restoreSyncTimestamps(
   CalendarEvent event,
   String? details, {

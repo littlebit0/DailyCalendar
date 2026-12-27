@@ -1565,6 +1565,11 @@
 
 - Platform Builds의 동시 실행 그룹은 main push면 커밋 SHA, PR·수동 실행이면 ref다. 한 번에 여러 PR을 병합하면 실행이 모두 대기하므로 macOS 작업이 오래 걸릴 수 있다.
 
+## #1350 종일 일정의 저장 날짜 — 2026-12-28
+
+- DB의 종일 일정은 저장할 때 있던 지역의 자정 시각 그대로 두고, 읽을 때 그 시각에서 날짜를 되찾는다. DB 이전은 없다. 규칙은 `lib/features/events/data/stored_all_day_dates.dart`와 `DailySiriCalendar.storedAllDay`(Swift)에 있고 함께 고쳐야 한다. `event_records`를 직접 읽는 새 코드도 이 함수를 거쳐야 한다.
+- 실제 기기에서 시간대를 바꾸는 확인은 하지 않았다.
+
 ## Historical lookup
 
 The full original agent history through October 9 (`docs/archive/AGENT_MEMORY_THROUGH_2026-10-09.md`) is not in this repository. University work from October is in [the archived notes](docs/archive/AGENT_MEMORY_UNIVERSITY_2026-10.md); supported universities are listed in [README](README.md). Old entries saying “continues”, “running”, “next” or granting execution are historical; the current state above takes precedence. Relative paths in the original history are interpreted from the repository root.

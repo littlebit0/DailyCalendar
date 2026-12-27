@@ -60,6 +60,19 @@ class DriftEventRepository
   Future<T> inTransaction<T>(Future<T> Function() action) =>
       _database.transaction(action);
 
+  /// All-day rows saved in another time zone lie up to 26 hours off their date
+  /// here. Reading more is safe: the expander decides on the real dates.
+  static Expression<bool> _allDayNear(
+    $EventRecordsTable table,
+    DateTime rangeStart,
+    DateTime rangeEnd,
+  ) {
+    const margin = Duration(days: 2);
+    return table.allDay.equals(true) &
+        table.startAt.isSmallerThanValue(rangeEnd.add(margin)) &
+        table.endAt.isBiggerThanValue(rangeStart.subtract(margin));
+  }
+
   @override
   Stream<List<CalendarEvent>> watchEventsInRange(
     DateTime rangeStart,
@@ -74,7 +87,8 @@ class DriftEventRepository
                     (table.endAt.isBiggerThanValue(rangeStart) |
                         (table.lmsMetadata.isNotNull() &
                             table.endAt.equalsExp(table.startAt) &
-                            table.startAt.isBiggerOrEqualValue(rangeStart))))),
+                            table.startAt.isBiggerOrEqualValue(rangeStart)))) |
+                _allDayNear(table, rangeStart, rangeEnd)),
       )
       ..orderBy([(table) => OrderingTerm.asc(table.startAt)]);
 
@@ -105,7 +119,8 @@ class DriftEventRepository
                                     table.endAt.equalsExp(table.startAt) &
                                     table.startAt.isBiggerOrEqualValue(
                                       rangeStart,
-                                    ))))),
+                                    )))) |
+                        _allDayNear(table, rangeStart, rangeEnd)),
               )
               ..orderBy([(table) => OrderingTerm.asc(table.startAt)]))
             .get();
@@ -154,7 +169,7 @@ class DriftEventRepository
             has(record.category) ||
             has(record.toDomain().lms?.courseTitle))
           record,
-    ]);
+    ])..sort((a, b) => b.startAt.compareTo(a.startAt));
   }
 
   @override

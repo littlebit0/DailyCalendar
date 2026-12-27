@@ -686,6 +686,67 @@ do {
     verify(try !DailySiriDatabase.searchEditable("short \(detaching)").contains { $0.id == short.id })
   }
 }
+// #1350: an all-day row saved in one time zone keeps its dates in another.
+do {
+  defer { NSTimeZone.default = savedZone }
+  func use(_ zone: String) { NSTimeZone.default = TimeZone(identifier: zone)! }
+  func day(_ month: Int, _ day: Int) -> Date {
+    let calendar = DailySiriCalendar.gregorian
+    return calendar.startOfDay(for: calendar.date(from: DateComponents(year: 2028, month: month, day: day, hour: 12))!)
+  }
+  func shown(_ id: String, _ month: Int, _ days: ClosedRange<Int>) throws -> [Int] {
+    try days.filter { value in
+      try DailySiriDatabase.events(from: day(month, value), to: day(month, value + 1))
+        .contains { (DailySiriOccurrenceIdentity.parse($0.id)?.sourceID ?? $0.id) == id }
+    }
+  }
+  func add(_ title: String, _ start: Date, _ end: Date) throws -> String {
+    try DailySiriDatabase.add(title: title, startAt: start, endAt: end, allDay: true,
+      category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil).id
+  }
+  for (home, away) in [
+    ("Asia/Seoul", "America/New_York"), ("Asia/Seoul", "Europe/London"), ("America/New_York", "Asia/Seoul"),
+    ("Pacific/Auckland", "Pacific/Honolulu"), ("Pacific/Honolulu", "Pacific/Auckland"),
+    ("Europe/London", "Atlantic/Reykjavik"), ("America/Santiago", "Asia/Seoul"),
+  ] {
+    use(home)
+    let single = try add("zone single", day(12, 25), day(12, 26))
+    let spring = try add("zone spring", day(3, 11), day(3, 28))
+    let series = try add("zone series", day(12, 20), day(12, 21))
+    try sql("""
+      UPDATE event_records SET recurrence_frequency='daily', recurrence_until=\(Int64(day(12, 24).timeIntervalSince1970)),
+        recurrence_excluded_dates='["2028-12-22T00:00:00.000"]' WHERE id='\(series)'
+      """)
+    let homeID = DailySiriOccurrenceIdentity.make(sourceID: series, start: day(12, 21))
+    use(away)
+    let label = "\(home) to \(away)"
+    if try shown(single, 12, 22...28) != [25] { fatalError("\(label): single") }
+    if try shown(spring, 3, 8...30) != Array(11...27) { fatalError("\(label): spring") }
+    if try shown(series, 12, 17...27) != [20, 21, 23, 24] { fatalError("\(label): series") }
+    if try DailySiriDatabase.events(withIDs: [homeID]).first?.startAt != day(12, 21) { fatalError("\(label): id") }
+    // A change made away keeps the dates for both places.
+    _ = try DailySiriDatabase.update(id: single, newTitle: "zone renamed", newStartAt: nil, newEndAt: nil)
+    _ = try DailySiriDatabase.update(id: series, newTitle: "zone series", newStartAt: nil, newEndAt: nil, entireSeries: true)
+    _ = try DailySiriDatabase.delete(id: DailySiriOccurrenceIdentity.make(sourceID: series, start: day(12, 23)))
+    for zone in [away, home] {
+      use(zone)
+      if try shown(single, 12, 22...28) != [25] { fatalError("\(label): renamed in \(zone)") }
+      if try shown(series, 12, 17...27) != [20, 21, 24] { fatalError("\(label): changed series in \(zone)") }
+    }
+    for id in [single, spring, series] { try sql("DELETE FROM event_records WHERE id='\(id)'") }
+  }
+  // Changes made with Siri up to 4.3.1 stored an all-day start with its time.
+  use("America/New_York")
+  let afternoon = try add("zone afternoon", day(12, 25).addingTimeInterval(14 * 3600), day(12, 26))
+  if try shown(afternoon, 12, 22...28) != [25] { fatalError("all-day start with a time") }
+  try sql("DELETE FROM event_records WHERE id='\(afternoon)'")
+  let late = try add("zone late end", day(12, 25), day(12, 27).addingTimeInterval(23 * 3600))
+  guard try DailySiriDatabase.events(withIDs: [late]).first?.endAt == day(12, 27).addingTimeInterval(23 * 3600) else {
+    fatalError("all-day end with a time")
+  }
+  try sql("DELETE FROM event_records WHERE id='\(late)'")
+}
+print("Siri all-day time zone checks passed")
 // The schema page is intact, so preparing succeeds and only stepping reports the
 // damaged table page: that must be an error, not "no events".
 var rootPage: Int32 = 0
