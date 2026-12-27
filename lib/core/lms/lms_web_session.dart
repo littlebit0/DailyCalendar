@@ -129,7 +129,7 @@ enum LmsLoginFailure {
     unsupportedForm =>
       '이 학교의 로그인 방식은 앱에서 자동으로 처리할 수 없어요. 학교 로그인 화면에서 직접 로그인해 주세요.',
     authenticationUnconfirmed =>
-      '학교에서 로그인이 끝났다는 확인을 받지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
+      '학교 로그인이 완료됐는지 확인하지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
     hostUnavailable =>
       '앱 화면이 아직 준비되지 않아 로그인 화면을 열지 못했어요. 앱을 화면에 띄운 뒤 다시 시도해 주세요.',
     scriptUnavailable => '학교 로그인 화면을 확인하지 못했어요. 로그인 화면을 다시 열어 주세요.',
@@ -166,7 +166,7 @@ enum LmsLoginFailure {
     parsedLoginForm => '일정을 가져오는 중에 학교 로그인이 풀렸어요. 학교 계정으로 다시 로그인해 주세요.',
     sessionNotAuthenticated ||
     controllerSessionMissing => '학교에 로그인되어 있지 않아요. 학교 계정으로 로그인해 주세요.',
-    sessionClosed => '학교 로그인이 이미 끝난 상태예요. 학교 계정으로 다시 로그인해 주세요.',
+    sessionClosed => '학교 로그인이 풀렸어요. 다시 로그인해 주세요.',
     sessionGenerationChanged =>
       '로그아웃했거나 계정이 바뀌어서 학교 로그인이 풀렸어요. 학교 계정으로 다시 로그인해 주세요.',
     sessionReplaced => '다른 로그인이 새로 시작되어 이전 로그인이 닫혔어요. 학교 계정으로 다시 로그인해 주세요.',
@@ -182,7 +182,7 @@ enum LmsLoginFailure {
     persistPrincipalMissing =>
       '로그인한 계정을 확인하지 못해서 로그인을 저장하지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
     persistCookiesMissing => '로그인은 됐지만 로그인 상태를 저장하지 못했어요. 학교 계정으로 다시 로그인해 주세요.',
-    unsupportedSchool => '이 학교 계정 정보는 앱에서 쓸 수 없는 값이에요. 학교를 다시 선택해 로그인해 주세요.',
+    unsupportedSchool => '학교 정보가 맞지 않아요. 학교를 다시 선택해 주세요.',
     webviewRuntimeMissing =>
       '이 컴퓨터에는 로그인 화면을 보여 줄 구성 요소가 없어요. 필요한 구성 요소를 설치한 뒤 다시 열어 주세요.',
     requestNotAllowed => '앱이 열 수 없는 학교 페이지라서 불러오지 않았어요. 같은 일이 계속되면 문의해 주세요.',

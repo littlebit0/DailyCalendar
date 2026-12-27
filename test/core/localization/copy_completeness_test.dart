@@ -94,15 +94,11 @@ void main() {
         '1 event.',
         '2 events.',
       ),
+      ('LMS 일정 {count}개는 지울 수 없어서 그대로 남겨요.', '1 LMS event can', '2 LMS events can'),
       (
-        'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.',
-        '1 event that',
-        '2 events that',
-      ),
-      (
-        'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.',
-        '1 event that',
-        '2 events that',
+        'LMS 일정 {count}개는 지울 수 없어서 선택한 분류로 옮겨요.',
+        '1 LMS event can',
+        '2 LMS events can',
       ),
       ('수업 {count}개', '1 course', '2 courses'),
     ]) {

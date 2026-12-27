@@ -32,7 +32,7 @@ final accountRemovalServiceProvider = Provider<AccountRemovalService>((ref) {
     onDeleted: ({required hadAccount}) =>
         ref.read(accountDeletedNoticeProvider.notifier).state = hadAccount
         ? 'Daily 계정 탈퇴가 끝났어요.'
-        : '로컬 데이터 초기화가 끝났어요.',
+        : '이 기기 데이터를 모두 지웠어요.',
     onChanged: () {
       ref.read(appSettingsProvider.notifier).state = settings.load();
       unawaited(

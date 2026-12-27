@@ -5018,7 +5018,7 @@ void _latestMergeTests() {
           isA<GoogleDriveSyncException>().having(
             (error) => error.message,
             'message',
-            'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.',
+            'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.',
           ),
         ),
       );

@@ -72,7 +72,7 @@ void main() {
         isA<AppleSignInException>().having(
           (error) => error.message,
           'message',
-          allOf(contains('SideStore'), contains('Google로 계속')),
+          allOf(isNot(contains('SideStore')), contains('Google로 계속')),
         ),
       ),
     );
@@ -218,7 +218,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('일정 분류 설정'), findsOneWidget);
       final categoriesBefore = settingsRepository.load().categories;
-      await tester.tap(find.text('기본으로만 사용'));
+      await tester.tap(find.text('기본 분류로 시작'));
       await tester.pumpAndSettle();
       expect(settingsRepository.load().categories, categoriesBefore);
       expect(find.text('알림 및 알람 허용'), findsOneWidget);
@@ -227,10 +227,10 @@ void main() {
       await tester.tap(find.text('알림 및 알람 허용'));
       await tester.pumpAndSettle();
       expect(notificationService.initializeCalls, 1);
-      expect(find.text('로컬로 시작'), findsOneWidget);
+      expect(find.text('계정 없이 시작'), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '로컬로 시작'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '계정 없이 시작'))
             .onPressed,
         isNotNull,
       );
@@ -314,7 +314,7 @@ void main() {
         expect(analytics.consentPromptCompleted, isTrue);
         expect(find.text('익명 분석 허용'), findsNothing);
         expect(find.text('일정 분류 설정'), findsOneWidget);
-        await tester.tap(find.text('기본으로만 사용'));
+        await tester.tap(find.text('기본 분류로 시작'));
         await tester.pumpAndSettle();
         expect(find.text('알림 및 알람 허용'), findsOneWidget);
 
@@ -335,7 +335,7 @@ void main() {
 
         permissionCompleter.complete();
         await tester.pumpAndSettle();
-        expect(find.text('로컬로 시작'), findsOneWidget);
+        expect(find.text('계정 없이 시작'), findsOneWidget);
         expect(find.text('익명 분석 허용'), findsNothing);
         expect(analytics.completeConsentPromptCalls, 1);
 

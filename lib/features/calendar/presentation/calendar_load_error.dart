@@ -19,7 +19,10 @@ class CalendarLoadError extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(context.tr('일정을 불러오지 못했어요.'), textAlign: TextAlign.center),
+            Text(
+              context.tr('일정을 불러오지 못했어요. 다시 시도해 주세요.'),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 8),
             TextButton(
               onPressed: () => ref.invalidate(eventsInRangeProvider(range)),

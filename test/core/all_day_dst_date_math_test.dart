@@ -158,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '삭제'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('이후 일정'));
+    await tester.tap(find.text('이 일정과 이후 일정'));
     await tester.pumpAndSettle();
 
     expect(repository.stored.recurrence.until, DateTime(2026, 3, 8));

@@ -935,7 +935,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
     expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
-    expect(find.text('잠금 상태에서는 화면을 볼 수 없어요.'), findsOneWidget);
+    expect(find.text('잠겨 있어요.'), findsOneWidget);
     expect(find.text('잠금 해제'), findsNothing);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

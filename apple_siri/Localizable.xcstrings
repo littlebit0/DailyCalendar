@@ -332,7 +332,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daily에 일정 하나를 추가합니다."
+            "value": "Daily에 일정 하나를 추가해요."
           }
         },
         "ja": {
@@ -361,7 +361,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "받아 적은 시그널 문구를 Daily가 지원하는 캘린더 동작으로 해석합니다."
+            "value": "받아 적은 시그널 문구를 Daily가 지원하는 캘린더 동작으로 바꿔요."
           }
         },
         "ja": {
@@ -1753,7 +1753,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daily 일정의 완료 상태를 변경합니다."
+            "value": "Daily 일정의 완료 상태를 바꿔요."
           }
         },
         "ja": {

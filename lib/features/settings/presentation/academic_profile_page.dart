@@ -517,7 +517,7 @@ class _AcademicProfilePageState extends ConsumerState<AcademicProfilePage> {
                                       active: hasCalendar,
                                     ),
                                     _supportTag(
-                                      hasTimetable ? '시간표 연결' : '시간표 준비 중',
+                                      hasTimetable ? '시간표 지원' : '시간표 준비 중',
                                       Icons.grid_view_outlined,
                                       active: hasTimetable,
                                     ),

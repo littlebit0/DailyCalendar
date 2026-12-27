@@ -316,7 +316,10 @@ void main() {
           isA<GoogleDriveAuthException>().having(
             (error) => error.message,
             'message',
-            allOf(contains('연결 설정이 맞지 않아요'), contains('Account reauth failed')),
+            allOf(
+              contains('연결 설정이 맞지 않아요'),
+              isNot(contains('Account reauth failed')),
+            ),
           ),
         ),
       );

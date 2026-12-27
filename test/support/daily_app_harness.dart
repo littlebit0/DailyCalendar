@@ -68,7 +68,7 @@ void setUpDailyApp() {
 
 Future<void> openWelcomeStartPage(WidgetTester tester) async {
   for (var step = 0; step < 8; step += 1) {
-    if (find.text('로컬로 시작').evaluate().isNotEmpty) return;
+    if (find.text('계정 없이 시작').evaluate().isNotEmpty) return;
     final continueButton = find.text('계속');
     if (continueButton.evaluate().isNotEmpty) {
       await tester.tap(continueButton.first);
@@ -76,7 +76,7 @@ Future<void> openWelcomeStartPage(WidgetTester tester) async {
       continue;
     }
     final laterButton = find.text('나중에');
-    final defaultsButton = find.text('기본으로만 사용');
+    final defaultsButton = find.text('기본 분류로 시작');
     if (defaultsButton.evaluate().isNotEmpty) {
       await tester.tap(defaultsButton);
       await tester.pumpAndSettle();
@@ -89,7 +89,7 @@ Future<void> openWelcomeStartPage(WidgetTester tester) async {
     }
     break;
   }
-  expect(find.text('로컬로 시작'), findsOneWidget);
+  expect(find.text('계정 없이 시작'), findsOneWidget);
 }
 
 Future<void> openAccountSettings(WidgetTester tester) async {

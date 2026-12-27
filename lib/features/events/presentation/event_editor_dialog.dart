@@ -680,11 +680,11 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                                           ),
                                           DropdownMenuItem(
                                             value: _RecurrenceEndMode.until,
-                                            child: Text(context.tr('날짜까지')),
+                                            child: Text(context.tr('날짜 정하기')),
                                           ),
                                           DropdownMenuItem(
                                             value: _RecurrenceEndMode.count,
-                                            child: Text(context.tr('횟수만큼')),
+                                            child: Text(context.tr('횟수 정하기')),
                                           ),
                                         ],
                                         onChanged: (value) {
@@ -937,7 +937,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       return context.tr('없음');
     }
     if (minutes == 0) {
-      return context.tr('정시');
+      return context.tr('시작할 때');
     }
     if (minutes < 60) {
       return context.tr('{count}분 전', args: {'count': minutes});
@@ -1382,7 +1382,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
 
   String get _alarmSubtitle {
     if (_frequency != RecurrenceFrequency.none) {
-      return context.tr('반복 알람은 나중에 루틴 기능에서 쓸 수 있어요.');
+      return context.tr('반복 일정에는 아직 알람을 쓸 수 없어요.');
     }
     if (_alarmStateLoading) {
       return context.tr('알람 지원 상태를 확인하고 있어요.');
@@ -1397,16 +1397,16 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ),
       AlarmAuthorizationState.notDetermined =>
         isMacOS
-            ? context.tr('켜면 macOS 알림 권한을 묻고, 시작 시각에 알림을 보내요.')
-            : context.tr('켜면 알람 권한을 묻고, 정시 알림을 알람으로 바꿔요.'),
+            ? context.tr('켜면 알림 권한을 묻고, 시작할 때 소리로 알려요.')
+            : context.tr('켜면 알람 권한을 묻고, 시작할 때 알림 대신 알람이 울려요.'),
       AlarmAuthorizationState.authorized =>
         isMacOS
             ? (_allDay || _alarmCustomTimes.isNotEmpty || !_onlyBaseAlarm
-                  ? context.tr('선택한 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.')
-                  : context.tr('시작 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.'))
+                  ? context.tr('선택한 시각에 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.')
+                  : context.tr('시작할 때 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.'))
             : (_allDay || _alarmCustomTimes.isNotEmpty || !_onlyBaseAlarm
                   ? context.tr('선택한 시각에 시스템 알람이 울려요.')
-                  : context.tr('시작 시각 알림을 시스템 알람으로 바꿔요.')),
+                  : context.tr('시작할 때 알림 대신 알람이 울려요.')),
     };
   }
 

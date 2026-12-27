@@ -33,7 +33,7 @@ class _AnalyticsConsentPageState extends ConsumerState<AnalyticsConsentPage> {
         step: widget.step,
         stepCount: widget.stepCount,
         kicker: context.tr('Daily 개선 참여'),
-        title: context.tr('더 완벽한 Daily를\n함께 만들어요.'),
+        title: context.tr('Daily를 더 좋게 만드는 데\n참여할까요?'),
         description: context.tr(
           '동의하면 사용 흐름과 성능 문제를 익명으로 살펴봐요. 더 빠르고 안정적인 Daily를 만드는 데 써요.',
         ),

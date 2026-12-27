@@ -26,11 +26,6 @@ private enum DailyMacText {
     localized("10분 후 다시 알림", "Snooze for 10 min", "10分後に再通知", "10 分鐘後再次提醒")
   }
   static var locked: String { localized("잠겨 있어요.", "Daily is locked.", "ロックされています。", "目前已鎖定。") }
-  static var lockedWithoutPin: String {
-    localized(
-      "잠금 상태에서는 화면을 볼 수 없어요.", "You can't see the screen while Daily is locked.",
-      "ロック中は画面を表示できません。", "鎖定時無法查看畫面。")
-  }
 
   static func register(with flutterViewController: FlutterViewController) {
     let channel = FlutterMethodChannel(
@@ -778,7 +773,6 @@ private final class DailyAppLockPrivacy {
 
   private weak var window: NSWindow?
   private var enabled = false
-  private var method = "noPin"
   private var authenticationSuppressed = false
   private var overlay: NSView?
   private var resignObserver: NSObjectProtocol?
@@ -815,9 +809,6 @@ private final class DailyAppLockPrivacy {
       }
       DispatchQueue.main.async {
         instance?.enabled = enabled
-        if let method = arguments["method"] as? String {
-          instance?.method = method
-        }
         if enabled && !NSApp.isActive && instance?.authenticationSuppressed != true {
           instance?.showOverlay()
         } else if !enabled {
@@ -917,7 +908,7 @@ private final class DailyAppLockPrivacy {
   }
 
   private var overlayText: String {
-    method == "noPin" ? DailyMacText.lockedWithoutPin : DailyMacText.locked
+    DailyMacText.locked
   }
 }
 
