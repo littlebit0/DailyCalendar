@@ -792,7 +792,7 @@
     "reason": "2026-11-23 사용자 결정: 공식 학과 공지 시간표의 정규 강좌 69건 추가; 강좌 비고에서 변환 기록을 떼어 앱이 보여 줄 비고를 따로 둠(#1408)"
   },
   "assets/timetable/organizations/cau.json": {
-    "sha256": "0b13532ec9560e4e314f2866cfdb63ce9c81e70658acf34a96183d63ed9bbd95",
+    "sha256": "6efa4f6f5df4f598b0cb052cad8d02f6675a3abb2361abe821609bd7bdafe25a",
     "reason": "공백만 제거(내용 동일): 파싱 비용과 앱 용량 절감"
   },
   "assets/timetable/organizations/cbnu.json": {
