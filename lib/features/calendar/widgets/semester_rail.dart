@@ -85,22 +85,37 @@ class _SemesterEvents extends InheritedWidget {
 }
 
 /// The periods the rail has room for from [firstDay] on: at most two next to
-/// each other. The others stay in the calendar.
+/// each other. The others stay in the calendar. Bands in [fullHeight] never
+/// share a lane, as they would cover each other.
 List<CalendarEventSpan> semesterBands(
   Iterable<CalendarEvent> events,
   DateTime firstDay,
-  int dayCount,
-) => layoutCalendarEventLanes(
-  (events.where(isSemesterPeriod).toList()..sort((a, b) {
-        final byStart = a.startAt.compareTo(b.startAt);
-        return byStart != 0 ? byStart : b.endAt.compareTo(a.endAt);
-      }))
-      .map(
-        (event) =>
-            CalendarEventSpan.fromEvent(event, firstDay, dayCount: dayCount),
-      )
-      .whereType<CalendarEventSpan>(),
-).where((band) => band.lane < 2).toList();
+  int dayCount, {
+  bool fullHeight = false,
+}) {
+  final spans =
+      (events.where(isSemesterPeriod).toList()..sort((a, b) {
+            final byStart = a.startAt.compareTo(b.startAt);
+            return byStart != 0 ? byStart : b.endAt.compareTo(a.endAt);
+          }))
+          .map(
+            (event) => CalendarEventSpan.fromEvent(
+              event,
+              firstDay,
+              dayCount: dayCount,
+            ),
+          )
+          .whereType<CalendarEventSpan>();
+  if (fullHeight) {
+    return [
+      for (final (lane, span) in spans.take(2).indexed)
+        span.copyWith(lane: lane),
+    ];
+  }
+  return layoutCalendarEventLanes(
+    spans,
+  ).where((band) => band.lane < 2).toList();
+}
 
 /// [events] without those of [bands].
 List<CalendarEvent> withoutBands(
@@ -160,7 +175,7 @@ class BesideSemesterRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bands = DailyDesignTokens.of(context)?.design == DailyDesign.rail
-        ? semesterBands(events, firstDay, dayCount)
+        ? semesterBands(events, firstDay, dayCount, fullHeight: true)
         : const <CalendarEventSpan>[];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,7 +187,11 @@ class BesideSemesterRail extends StatelessWidget {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.paddingOf(context).bottom + 4,
               ),
-              child: SemesterRail(bands: bands, month: firstDay),
+              child: SemesterRail(
+                bands: bands,
+                month: firstDay,
+                lastDay: calendarDayAfter(firstDay, dayCount - 1),
+              ),
             ),
           ),
         Expanded(
@@ -192,6 +211,7 @@ class SemesterRail extends StatelessWidget {
     super.key,
     required this.bands,
     required this.month,
+    this.lastDay,
     this.dayCount,
     this.wide = false,
   });
@@ -200,6 +220,9 @@ class SemesterRail extends StatelessWidget {
 
   /// The month whose periods a tap lists.
   final DateTime month;
+
+  /// In a later month, a tap lists the periods up to that month.
+  final DateTime? lastDay;
 
   /// Days of the grid beside the rail, seven in a row: a band then reaches
   /// from its first to its last day. Null draws every band in full height.
@@ -227,7 +250,7 @@ class SemesterRail extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           key: const ValueKey('semester-rail'),
-          onTap: () => showSemesterPeriods(context, month),
+          onTap: () => showSemesterPeriods(context, month, lastDay: lastDay),
           child: LayoutBuilder(
             builder: (context, box) {
               final rows = (dayCount ?? 7) / 7;
@@ -497,28 +520,38 @@ String _withoutYear(String title) {
   return short.isEmpty ? title.trim() : short;
 }
 
-/// The academic periods of [month] with their dates and progress.
-Future<void> showSemesterPeriods(BuildContext context, DateTime month) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (_) => _SemesterPeriods(
-        month: DateTime(month.year, month.month),
-        next: semesterSummary(
-          context.getInheritedWidgetOfExactType<_SemesterEvents>()?.events ??
-              const [],
-          CalendarClock.todayOf(context),
-        ).next,
-      ),
-    );
+/// The academic periods of [month], or of the months up to [lastDay], with
+/// their dates and progress.
+Future<void> showSemesterPeriods(
+  BuildContext context,
+  DateTime month, {
+  DateTime? lastDay,
+}) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  constraints: const BoxConstraints(maxWidth: 560),
+  builder: (_) => _SemesterPeriods(
+    month: DateTime(month.year, month.month),
+    lastMonth: DateTime((lastDay ?? month).year, (lastDay ?? month).month),
+    next: semesterSummary(
+      context.getInheritedWidgetOfExactType<_SemesterEvents>()?.events ??
+          const [],
+      CalendarClock.todayOf(context),
+    ).next,
+  ),
+);
 
 class _SemesterPeriods extends ConsumerWidget {
-  const _SemesterPeriods({required this.month, required this.next});
+  const _SemesterPeriods({
+    required this.month,
+    required this.lastMonth,
+    required this.next,
+  });
 
   final DateTime month;
+  final DateTime lastMonth;
   final CalendarEvent? next;
 
   @override
@@ -526,7 +559,10 @@ class _SemesterPeriods extends ConsumerWidget {
     final tokens = DailyDesignTokens.of(context)!;
     final today = CalendarClock.todayOf(context);
     final settings = ref.watch(appSettingsProvider);
-    final range = CalendarRange(month, DateTime(month.year, month.month + 1));
+    final range = CalendarRange(
+      month,
+      DateTime(lastMonth.year, lastMonth.month + 1),
+    );
     final periods =
         filterVisibleCalendarEvents(
             ref.watch(eventsInRangeProvider(range)).value ?? const [],
@@ -562,9 +598,13 @@ class _SemesterPeriods extends ConsumerWidget {
                     context.tr(
                       '{month} 학사 기간',
                       args: {
-                        'month': DateFormat.MMMM(
-                          Localizations.localeOf(context).toLanguageTag(),
-                        ).format(month),
+                        'month': {month, lastMonth}
+                            .map(
+                              DateFormat.MMMM(
+                                Localizations.localeOf(context).toLanguageTag(),
+                              ).format,
+                            )
+                            .join(' – '),
                       },
                     ),
                     style: const TextStyle(
