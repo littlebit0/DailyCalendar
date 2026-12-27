@@ -322,7 +322,21 @@ Set<DateTime> _excluded(
   final b = _days(base);
   if (_sameDays(w, b)) return l;
   if (_sameDays(l, b)) return w;
-  return w.union(l);
+  return w.union(l)
+    ..removeAll(_reopened(base, winner))
+    ..removeAll(_reopened(base, loser));
+}
+
+/// The day after the end of [base] that [side] took back out of the excluded
+/// ones when it gave the series another end, as `applyRecurringEventDraft` does.
+/// A day excluded in [base] is no news from the other side (#1355).
+Set<DateTime> _reopened(EventSchedule base, EventSchedule side) {
+  final until = base.recurrence.until;
+  if (until == null || _endOf(side) == _endOf(base)) return const {};
+  final next = DateTime(until.year, until.month, until.day + 1);
+  return _days(base).contains(next) && !_days(side).contains(next)
+      ? {next}
+      : const {};
 }
 
 EventSchedule _with(EventSchedule schedule, {required Set<DateTime> excluded}) {
