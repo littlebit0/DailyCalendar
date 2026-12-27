@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -46,10 +48,10 @@ class TimetablePage extends ConsumerStatefulWidget {
   const TimetablePage({super.key, this.loadCatalog = UniversityCatalog.load});
   final Future<List<UniversityDataset>> Function() loadCatalog;
   @override
-  ConsumerState<TimetablePage> createState() => _TimetablePageState();
+  ConsumerState<TimetablePage> createState() => TimetablePageState();
 }
 
-class _TimetablePageState extends ConsumerState<TimetablePage> {
+class TimetablePageState extends ConsumerState<TimetablePage> {
   DateTime _date = DateTime.now();
   bool _showWeekChanges = false;
 
@@ -620,6 +622,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   }
 
   /// Runs an add flow and shows the added classes, which may not meet this week.
+  /// Opens the editor for a new class, for an add button outside the page.
+  void addClass() {
+    final store = ref.read(timetableStoreProvider);
+    if (store.loadError != null) return;
+    unawaited(_add(store, () => showClassEditor(context, store)));
+  }
+
   Future<void> _add(TimetableStore store, Future<void> Function() open) async {
     final before = {for (final course in store.activeClasses) course.id};
     await open();
