@@ -92,6 +92,7 @@ WIDGET_SUITES = [
     "test_apple_widget_text",
     "test_siri_spoken_times",
     "test_siri_korean_holidays",
+    "test_wallpaper_model",
 ]
 
 # Apple colour and credential storage checks (compile Swift).

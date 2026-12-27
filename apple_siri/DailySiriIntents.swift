@@ -489,6 +489,27 @@ enum DailySiriCalendar {
     calendar.timeZone = Calendar.current.timeZone
     return calendar
   }
+
+  /// Dates between two moments, counted as dates. Where daylight saving starts
+  /// at midnight the day begins at 01:00, and counting elapsed time from there
+  /// loses a day (#1496).
+  static func days(from start: Date, to end: Date) -> Int {
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(secondsFromGMT: 0)!
+    let local = gregorian
+    func date(_ value: Date) -> Date {
+      utc.date(from: local.dateComponents([.year, .month, .day], from: value)) ?? value
+    }
+    return utc.dateComponents([.day], from: date(start), to: date(end)).day ?? 0
+  }
+
+  /// [date] moved by [days], keeping its time of day. The start of a day stays
+  /// the start of a day, whichever hour that is.
+  static func shift(_ date: Date, days: Int) -> Date {
+    let calendar = gregorian
+    let shifted = calendar.date(byAdding: .day, value: days, to: date) ?? date
+    return date == calendar.startOfDay(for: date) ? calendar.startOfDay(for: shifted) : shifted
+  }
 }
 // END SIRI CALENDAR
 
@@ -2848,7 +2869,7 @@ private enum DailySiriDatabase {
     let calendar = DailySiriCalendar.gregorian
     let today = calendar.startOfDay(for: now)
     func distance(_ event: DailySiriEvent) -> Int {
-      abs(calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: event.startAt)).day ?? 0)
+      abs(DailySiriCalendar.days(from: today, to: event.startAt))
     }
     let targets = try query(whereClause: "deleted_at IS NULL AND show_dday = 1", bindings: [])
       .map { nearestOccurrence(of: $0, on: today) }
@@ -2968,14 +2989,17 @@ private enum DailySiriDatabase {
     var dayShift = 0
     let updatedStart: Date
     if entireSeries, let newStartAt {
-      dayShift = calendar.dateComponents(
-        [.day], from: calendar.startOfDay(for: event.startAt), to: calendar.startOfDay(for: newStartAt)
-      ).day ?? 0
-      let day = calendar.date(byAdding: .day, value: dayShift, to: calendar.startOfDay(for: base.startAt)) ?? base.startAt
-      let time = calendar.dateComponents([.hour, .minute, .second], from: newStartAt)
-      updatedStart = calendar.date(
-        bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: day
-      ) ?? newStartAt
+      dayShift = DailySiriCalendar.days(from: event.startAt, to: newStartAt)
+      let day = DailySiriCalendar.shift(calendar.startOfDay(for: base.startAt), days: dayShift)
+      if newAllDay ?? event.allDay, newStartAt == calendar.startOfDay(for: newStartAt) {
+        // That day may begin at 01:00 (#1496); the series start has its own midnight.
+        updatedStart = day
+      } else {
+        let time = calendar.dateComponents([.hour, .minute, .second], from: newStartAt)
+        updatedStart = calendar.date(
+          bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: day
+        ) ?? newStartAt
+      }
     } else {
       updatedStart = newStartAt ?? base.startAt
     }
@@ -2996,16 +3020,11 @@ private enum DailySiriDatabase {
     // and a time of day on either side must not shorten the span. The days
     // are counted between dates, as the app's all-day bounds are.
     func keptEnd(lengthFrom from: Date, to: Date) -> Date {
-      guard newAllDay ?? event.allDay,
-            let days = calendar.dateComponents(
-              [.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)
-            ).day,
-            let end = calendar.date(
-              byAdding: .day, value: max(days, 1), to: calendar.startOfDay(for: updatedStart)
-            ) else {
+      guard newAllDay ?? event.allDay else {
         return updatedStart.addingTimeInterval(to.timeIntervalSince(from))
       }
-      return end
+      let days = DailySiriCalendar.days(from: from, to: to)
+      return DailySiriCalendar.shift(calendar.startOfDay(for: updatedStart), days: max(days, 1))
     }
     let updatedEnd: Date
     if let newEndAt, entireSeries, let newStartAt {
@@ -3179,7 +3198,7 @@ private enum DailySiriDatabase {
       period == 0 ? newStart : nextOccurrence(index: period, event: moved, calendar: calendar) ?? newStart
     }
     func dayDistance(_ from: Date, _ to: Date) -> Int {
-      abs(calendar.dateComponents([.day], from: from, to: to).day ?? 0)
+      abs(DailySiriCalendar.days(from: from, to: to))
     }
     // The occurrences before the move, whole periods at a time.
     let unlimited = series(
@@ -3644,11 +3663,6 @@ private enum DailySiriDatabase {
     }
     let calendar = DailySiriCalendar.gregorian
     let duration = event.endAt.timeIntervalSince(event.startAt)
-    let allDaySpan = event.allDay
-      ? calendar.dateComponents(
-          [.day], from: calendar.startOfDay(for: event.startAt), to: calendar.startOfDay(for: event.endAt)
-        ).day
-      : nil
     var start = event.startAt
     var occurrenceIndex = 0
     var result: [DailySiriEvent] = []
@@ -3661,9 +3675,9 @@ private enum DailySiriDatabase {
       if let until = event.recurrenceUntil, calendar.startOfDay(for: start) > calendar.startOfDay(for: until) { break }
       // An all-day occurrence keeps its calendar days, as the app does: a day of
       // 23 or 25 hours (daylight saving) is still one day (#1349).
-      let occurrenceEnd = allDaySpan.flatMap {
-        calendar.date(byAdding: .day, value: $0, to: start)
-      } ?? start.addingTimeInterval(duration)
+      let occurrenceEnd = event.allDay
+        ? DailySiriCalendar.shift(event.endAt, days: DailySiriCalendar.days(from: event.startAt, to: start))
+        : start.addingTimeInterval(duration)
       if occurrenceEnd > rangeStart &&
           !event.recurrenceExcludedDates.contains(dayKey(start)) {
         result.append(
