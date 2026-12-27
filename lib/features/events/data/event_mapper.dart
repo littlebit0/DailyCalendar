@@ -4,6 +4,7 @@ import '../../../core/sync/sync_version.dart';
 import '../../../core/lms/lms_models.dart';
 
 import 'app_database.dart';
+import 'stored_all_day_dates.dart';
 import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
@@ -28,13 +29,23 @@ extension EventRecordMapper on EventRecord {
   /// the settings. [repairMisread] also puts an event back in the imported
   /// category it was saved out of (#1534); sync reads leave that out, because
   /// a changed category without a newer change time would not settle.
+  /// [otherSide] is for this method's own second reading of an all-day row.
   CalendarEvent toDomain({
     DateTime? occurrenceStart,
     List<EventCategory> Function()? savedCategories,
     bool repairMisread = false,
+    bool otherSide = false,
   }) {
-    final baseStart = occurrenceStart ?? startAt;
-    final duration = endAt.difference(startAt);
+    final dates = allDay
+        ? storedAllDayDates(
+            startAt,
+            endAt,
+            recurrenceUntil,
+            otherSide: otherSide,
+          )
+        : (start: startAt, end: endAt, until: recurrenceUntil);
+    final baseStart = occurrenceStart ?? dates.start;
+    final duration = dates.end.difference(dates.start);
     final mappedCategory = EventCategory.fromStored(
       category,
       colorValue: colorValue,
@@ -68,7 +79,7 @@ extension EventRecordMapper on EventRecord {
         RecurrenceRule(
           frequency: RecurrenceFrequency.fromName(recurrenceFrequency),
           interval: recurrenceInterval,
-          until: recurrenceUntil,
+          until: dates.until,
           count: recurrenceCount,
           anchorDay: recurrenceAnchorDay,
           excludedDates: _excludedDatesFromJson(recurrenceExcludedDates),
@@ -91,11 +102,19 @@ extension EventRecordMapper on EventRecord {
       showOvernightOnFollowingDays: showOvernightOnFollowingDays,
       holiday: mappedCategory.id == EventCategory.holiday.id,
     ).normalizeAllDayBounds();
-    final restored = restoreSyncTimestamps(
+    var restored = restoreSyncTimestamps(
       event,
       syncTimestampDetails,
       storedCategory: category,
     );
+    // The values this app signed tell which side of the date line they mean.
+    if (allDay &&
+        !otherSide &&
+        hasOtherSide(startAt) &&
+        !syncTimestampsMatch(restored, syncTimestampDetails)) {
+      final other = toDomain(occurrenceStart: occurrenceStart, otherSide: true);
+      if (syncTimestampsMatch(other, syncTimestampDetails)) restored = other;
+    }
     if (savedCategories == null || restored.holiday) return restored;
     final read = restored.category;
     final wasMisread =

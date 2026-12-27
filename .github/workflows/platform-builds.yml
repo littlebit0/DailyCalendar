@@ -109,7 +109,12 @@ jobs:
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
           test/features/events/recurring_dst_time_test.dart
+          test/features/events/stored_all_day_dates_test.dart
           test/features/timetable/timetable_week_number_test.dart
+
+      # Opens one database file in several time zones, each in its own process.
+      - name: Test all-day dates across time zones
+        run: python3 -m unittest discover -s tool/tests -p test_all_day_time_zone.py -v
 
       # Daylight saving starts there around the Korean October holidays.
       - name: Test Korean holidays where daylight saving starts in October

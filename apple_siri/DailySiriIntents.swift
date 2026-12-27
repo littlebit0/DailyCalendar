@@ -210,6 +210,40 @@ enum DailySiriCalendar {
     let shifted = calendar.date(byAdding: .day, value: days, to: date) ?? date
     return date == calendar.startOfDay(for: date) ? calendar.startOfDay(for: shifted) : shifted
   }
+
+  /// The dates of an all-day row, as midnights here (#1350). The row holds the
+  /// midnight of the zone it was saved in. Keep in step with
+  /// `storedAllDayDates` in stored_all_day_dates.dart, which explains the rule.
+  static func storedAllDay(start: Date, end: Date, until: Date?) -> (start: Date, end: Date, until: Date?) {
+    let calendar = gregorian
+    let day = 86400
+    func seconds(_ date: Date) -> Int { Int(date.timeIntervalSince1970) }
+    func positive(_ value: Int) -> Int { ((value % day) + day) % day }
+    func isLocalMidnight(_ date: Date) -> Bool { date == calendar.startOfDay(for: date) }
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(secondsFromGMT: 0)!
+    func date(_ value: Date, offset: Int) -> Date {
+      let parts = utc.dateComponents([.era, .year, .month, .day], from: value.addingTimeInterval(TimeInterval(offset)))
+      return calendar.date(from: parts).map { calendar.startOfDay(for: $0) } ?? value
+    }
+    let startsHere = isLocalMidnight(start)
+    let ahead = positive(-seconds(start))
+    let offset = startsHere
+      ? calendar.timeZone.secondsFromGMT(for: start) : (ahead < 14 * 3600 ? ahead : ahead - day)
+    func midnightOffset(_ value: Date) -> Int? {
+      let drift = positive(-seconds(value) - offset + day / 2) - day / 2
+      return abs(drift) <= 3600 && drift % 1800 == 0 ? offset + drift : nil
+    }
+    if !startsHere, seconds(end) - seconds(start) < day - 3600 || midnightOffset(end) == nil {
+      return (start, end, until)
+    }
+    func dateOf(_ value: Date) -> Date {
+      if isLocalMidnight(value) { return value }
+      if let midnight = midnightOffset(value) { return date(value, offset: midnight) }
+      return startsHere ? value : date(value, offset: offset)
+    }
+    return (startsHere ? start : date(start, offset: offset), dateOf(end), until.map(dateOf))
+  }
 }
 // END SIRI CALENDAR
 
@@ -2359,10 +2393,11 @@ private enum DailySiriDatabase {
   private static func storedEvents(from start: Date, to end: Date) throws -> [DailySiriEvent] {
     let baseEvents = try query(
       whereClause: """
-        deleted_at IS NULL AND start_at < ? AND (
-          (recurrence_frequency = 'none' AND (end_at > ? OR (end_at = start_at AND start_at >= ?))) OR
+        deleted_at IS NULL AND start_at - all_day * 172800 < ? AND (
+          (recurrence_frequency = 'none' AND
+            (end_at + all_day * 172800 > ? OR (end_at = start_at AND start_at >= ?))) OR
           (recurrence_frequency != 'none' AND (recurrence_until IS NULL OR
-            recurrence_until + 172800 + (end_at - start_at) > ?))
+            recurrence_until + all_day * 172800 + 172800 + (end_at - start_at) > ?))
         )
         """,
       bindings: [
@@ -2374,7 +2409,8 @@ private enum DailySiriDatabase {
     )
     // The SQL above only pre-selects: the until day is inclusive and its last
     // occurrence can run past it, so keep a two-day margin (DST, time zones)
-    // and let occurrences() decide exactly.
+    // and let occurrences() decide exactly. An all-day row saved in another
+    // zone lies up to 26 hours off its date here (#1350): two more days.
     return baseEvents
       .flatMap { occurrences(of: $0, from: start, to: end) }
       .sorted { $0.startAt < $1.startAt }
@@ -2459,8 +2495,13 @@ private enum DailySiriDatabase {
       }
       guard let source = stored.first(where: { $0.id == identity.sourceID }),
             source.recurrenceFrequency != "none" else { return nil }
-      return occurrences(of: source, from: identity.start, to: identity.start.addingTimeInterval(1))
-        .first { $0.startAt == identity.start }
+      // An id made before a time zone change names the date, not that instant.
+      let start = source.allDay
+        ? DailySiriCalendar.storedAllDay(
+          start: identity.start, end: identity.start.addingTimeInterval(86400), until: nil
+        ).start : identity.start
+      return occurrences(of: source, from: start, to: start.addingTimeInterval(1))
+        .first { $0.startAt == start }
     }
   }
 
@@ -2734,12 +2775,13 @@ private enum DailySiriDatabase {
             extraUpdate += ", recurrence_details = NULL"
           }
         }
-        if let shiftedUntil {
-          extraUpdate += ", recurrence_until = ?"
-          extraBindings.append(.integer(Int64(shiftedUntil.timeIntervalSince1970)))
-        }
         extraUpdate += ", recurrence_excluded_dates = ?"
         extraBindings.append(.text(String(data: try JSONEncoder().encode(shiftedExclusions.sorted()), encoding: .utf8)!))
+      }
+      // The start is written as a midnight here, so the end of the series is too.
+      if entireSeries, let shiftedUntil {
+        extraUpdate += ", recurrence_until = ?"
+        extraBindings.append(.integer(Int64(shiftedUntil.timeIntervalSince1970)))
       }
       if let newCategory, try hasEventColumn(database, name: "sync_timestamp_details") {
         extraUpdate += ", sync_timestamp_details = ?"
@@ -3164,6 +3206,13 @@ private enum DailySiriDatabase {
         let id = string(statement, 0)
         let metadata = optionalString(statement, 20)
         guard visibility.allows(id: id, metadata: metadata) else { continue }
+        let allDay = sqlite3_column_int(statement, 8) == 1
+        var bounds = (
+          start: Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(statement, 6))),
+          end: Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(statement, 7))),
+          until: optionalDate(statement, 17)
+        )
+        if allDay { bounds = DailySiriCalendar.storedAllDay(start: bounds.start, end: bounds.end, until: bounds.until) }
         events.append(
           DailySiriEvent(
             id: id,
@@ -3172,9 +3221,9 @@ private enum DailySiriDatabase {
             location: optionalString(statement, 3),
             url: optionalString(statement, 4),
             weather: optionalString(statement, 5),
-            startAt: Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(statement, 6))),
-            endAt: Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(statement, 7))),
-            allDay: sqlite3_column_int(statement, 8) == 1,
+            startAt: bounds.start,
+            endAt: bounds.end,
+            allDay: allDay,
             categoryID: string(statement, 9),
             colorValue: sqlite3_column_int64(statement, 10),
             reminderMinutesBefore: integerList(optionalString(statement, 11)),
@@ -3184,7 +3233,7 @@ private enum DailySiriDatabase {
             isLms: DailySiriLmsVisibility.isLms(id: id, metadata: metadata),
             recurrenceFrequency: string(statement, 15),
             recurrenceInterval: max(Int(sqlite3_column_int(statement, 16)), 1),
-            recurrenceUntil: optionalDate(statement, 17),
+            recurrenceUntil: bounds.until,
             recurrenceCount: optionalInt(statement, 18),
             recurrenceAnchorDay: optionalInt(statement, 21),
             recurrenceDetails: optionalString(statement, 22),

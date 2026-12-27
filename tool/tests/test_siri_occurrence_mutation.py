@@ -51,3 +51,4 @@ class SiriOccurrenceMutationTest(unittest.TestCase):
             self.assertIn('Siri category identity checks passed', result.stdout)
             self.assertIn('Siri update requirement checks passed', result.stdout)
             self.assertIn('Siri read failure checks passed', result.stdout)
+            self.assertIn('Siri all-day time zone checks passed', result.stdout)
