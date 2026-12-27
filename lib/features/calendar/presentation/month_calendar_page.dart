@@ -54,6 +54,8 @@ import 'calendar_month_view.dart';
 import 'calendar_page_navigation.dart';
 import 'calendar_quick_view.dart';
 import 'calendar_week_day_view.dart';
+import 'design_month_picker.dart';
+import 'design_search_page.dart';
 
 enum _BottomCenterAction { quickAccess, calendar, timetable, imogi }
 
@@ -237,7 +239,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         onPointerUp: (_) => _finishEventDragPointer(),
         onPointerCancel: (_) => _finishEventDragPointer(),
         child: SafeArea(
-          top: topScreen == CalendarTopScreen.off,
+          top:
+              topScreen == CalendarTopScreen.off || (redesigned && _searchOpen),
           bottom: desktop,
           child: Stack(
             children: [
@@ -334,7 +337,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                                               ),
                                                     ),
                                                   ),
-                                                  if (_searchOpen)
+                                                  if (_searchOpen &&
+                                                      !redesigned)
                                                     // The search button also works
                                                     // in quick view. The panel floats
                                                     // over the page and sizes its
@@ -362,7 +366,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                           else
                                             Expanded(
                                               child: _PaintOnlySearchLayout(
-                                                searchOpen: _searchOpen,
+                                                searchOpen:
+                                                    _searchOpen && !redesigned,
                                                 searchPanel:
                                                     _buildInlineSearchPanel(),
                                                 child: RepaintBoundary(
@@ -555,6 +560,18 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     ),
                 ],
               ),
+              if (redesigned && _searchOpen)
+                Positioned.fill(
+                  child: DesignSearchPage(
+                    controller: _searchController,
+                    focusNode: _searchFocusNode,
+                    results: _searchResults,
+                    onChanged: _handleSearchChanged,
+                    onSubmitted: _runSearch,
+                    onClose: _closeSearch,
+                    onEventSelected: _selectSearchResult,
+                  ),
+                ),
               if (_daySheetOpen && !_eventDragActive)
                 Positioned.fill(
                   child: GestureDetector(
@@ -3020,16 +3037,20 @@ class _CalendarHeader extends ConsumerWidget {
   }
 
   Future<void> _showMonthPicker(BuildContext context, WidgetRef ref) async {
-    final picked = await Navigator.of(context).push<DateTime>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => _YearOverviewPage(
-          initialMonth: month,
-          navigationMode: monthNavigationMode,
-          weekStartsOnMonday: ref.read(appSettingsProvider).weekStartsOnMonday,
-        ),
-      ),
-    );
+    final picked = !desktop && DailyDesignTokens.of(context) != null
+        ? await showDesignMonthPicker(context, month)
+        : await Navigator.of(context).push<DateTime>(
+            MaterialPageRoute(
+              fullscreenDialog: true,
+              builder: (_) => _YearOverviewPage(
+                initialMonth: month,
+                navigationMode: monthNavigationMode,
+                weekStartsOnMonday: ref
+                    .read(appSettingsProvider)
+                    .weekStartsOnMonday,
+              ),
+            ),
+          );
     if (picked == null) {
       return;
     }
@@ -3052,6 +3073,7 @@ class _CalendarHeader extends ConsumerWidget {
 
   Future<void> _showFilterSheet(BuildContext context, WidgetRef ref) {
     final settings = ref.read(appSettingsProvider);
+    final tokens = desktop ? null : DailyDesignTokens.of(context);
     // What the user chose in this sheet, compared on close for analytics only.
     // The sheet shows the live settings so an external change is never masked
     // or written back from this snapshot (#722).
@@ -3074,10 +3096,12 @@ class _CalendarHeader extends ConsumerWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
-      backgroundColor: DailyUi.pageBackground(context),
+      backgroundColor: tokens?.surface ?? DailyUi.pageBackground(context),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(tokens == null ? 20 : 30),
+        ),
         side: DailyUi.popupBorder(context),
       ),
       // The field's controller lives as long as the sheet's widgets, which
@@ -3112,8 +3136,101 @@ class _CalendarHeader extends ConsumerWidget {
                 }
               }
 
+              Future<void> setDdayOnly(bool value) async {
+                ddayOnly = value;
+                await savePending('dday', value, () async {
+                  final currentSettings = container.read(appSettingsProvider);
+                  final updated = currentSettings.copyWith(
+                    calendarDdayOnly: value,
+                  );
+                  final settingsRepository = container.read(
+                    settingsRepositoryProvider,
+                  );
+                  await settingsRepository.save(
+                    updated,
+                    changedFrom: currentSettings,
+                  );
+                  container.read(appSettingsProvider.notifier).state =
+                      settingsRepository.load();
+                });
+              }
+
+              Future<void> setShowHolidays(bool value) async {
+                showHolidays = value;
+                await savePending('holidays', value, () async {
+                  final currentSettings = container.read(appSettingsProvider);
+                  final updated = currentSettings.copyWith(
+                    calendarShowHolidays: value,
+                  );
+                  final settingsRepository = container.read(
+                    settingsRepositoryProvider,
+                  );
+                  await settingsRepository.save(
+                    updated,
+                    changedFrom: currentSettings,
+                  );
+                  container.read(appSettingsProvider.notifier).state =
+                      settingsRepository.load();
+                });
+              }
+
+              Future<void> setCategoryShown(
+                EventCategory category,
+                bool selected,
+              ) async {
+                selected ? hidden.remove(category.id) : hidden.add(category.id);
+                await savePending(
+                  'category:${category.id}',
+                  !selected,
+                  () async {
+                    final settingsRepository = container.read(
+                      settingsRepositoryProvider,
+                    );
+                    // Changes only this id in the latest list,
+                    // keeping external and concurrent edits.
+                    await settingsRepository.setCategoryHidden(
+                      category.id,
+                      !selected,
+                    );
+                    container.read(appSettingsProvider.notifier).state =
+                        settingsRepository.load();
+                  },
+                );
+              }
+
+              void setQuery(String value) {
+                query = value;
+                container.read(calendarSearchQueryProvider.notifier).state =
+                    value.trim();
+              }
+
               final viewInsets = MediaQuery.viewInsetsOf(context);
               final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
+              if (tokens != null) {
+                return Padding(
+                  padding: EdgeInsets.only(bottom: viewInsets.bottom),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxHeight),
+                    child: _DesignFilterList(
+                      queryController: queryController,
+                      onQueryChanged: setQuery,
+                      ddayOnly: shown('dday', live.calendarDdayOnly),
+                      onDdayOnlyChanged: setDdayOnly,
+                      showHolidays: shown(
+                        'holidays',
+                        live.calendarShowHolidays,
+                      ),
+                      onShowHolidaysChanged: setShowHolidays,
+                      categories: [...live.categories, ...unlisted],
+                      isShown: (category) => !shown(
+                        'category:${category.id}',
+                        liveHidden.contains(category.id),
+                      ),
+                      onShownChanged: setCategoryShown,
+                    ),
+                  ),
+                );
+              }
               return Padding(
                 padding: EdgeInsets.only(bottom: viewInsets.bottom),
                 child: ConstrainedBox(
@@ -3183,13 +3300,7 @@ class _CalendarHeader extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        onChanged: (value) {
-                          query = value;
-                          container
-                              .read(calendarSearchQueryProvider.notifier)
-                              .state = value
-                              .trim();
-                        },
+                        onChanged: setQuery,
                       ),
                       const SizedBox(height: 4),
                       DailyGroupedSection(
@@ -3202,28 +3313,7 @@ class _CalendarHeader extends ConsumerWidget {
                             secondary: const Icon(Icons.flag_outlined),
                             value: shown('dday', live.calendarDdayOnly),
                             title: Text(context.tr('D-day 일정만 보기')),
-                            onChanged: (value) async {
-                              ddayOnly = value;
-                              await savePending('dday', value, () async {
-                                final currentSettings = container.read(
-                                  appSettingsProvider,
-                                );
-                                final updated = currentSettings.copyWith(
-                                  calendarDdayOnly: value,
-                                );
-                                final settingsRepository = container.read(
-                                  settingsRepositoryProvider,
-                                );
-                                await settingsRepository.save(
-                                  updated,
-                                  changedFrom: currentSettings,
-                                );
-                                container
-                                    .read(appSettingsProvider.notifier)
-                                    .state = settingsRepository
-                                    .load();
-                              });
-                            },
+                            onChanged: setDdayOnly,
                           ),
                           SwitchListTile(
                             contentPadding: const EdgeInsets.symmetric(
@@ -3232,28 +3322,7 @@ class _CalendarHeader extends ConsumerWidget {
                             secondary: const Icon(Icons.celebration_outlined),
                             value: shown('holidays', live.calendarShowHolidays),
                             title: Text(context.tr('공휴일 표시')),
-                            onChanged: (value) async {
-                              showHolidays = value;
-                              await savePending('holidays', value, () async {
-                                final currentSettings = container.read(
-                                  appSettingsProvider,
-                                );
-                                final updated = currentSettings.copyWith(
-                                  calendarShowHolidays: value,
-                                );
-                                final settingsRepository = container.read(
-                                  settingsRepositoryProvider,
-                                );
-                                await settingsRepository.save(
-                                  updated,
-                                  changedFrom: currentSettings,
-                                );
-                                container
-                                    .read(appSettingsProvider.notifier)
-                                    .state = settingsRepository
-                                    .load();
-                              });
-                            },
+                            onChanged: setShowHolidays,
                           ),
                         ],
                       ),
@@ -3303,30 +3372,8 @@ class _CalendarHeader extends ConsumerWidget {
                                     context,
                                   ),
                                   shape: const StadiumBorder(),
-                                  onSelected: (selected) async {
-                                    selected
-                                        ? hidden.remove(category.id)
-                                        : hidden.add(category.id);
-                                    await savePending(
-                                      'category:${category.id}',
-                                      !selected,
-                                      () async {
-                                        final settingsRepository = container
-                                            .read(settingsRepositoryProvider);
-                                        // Changes only this id in the latest list,
-                                        // keeping external and concurrent edits.
-                                        await settingsRepository
-                                            .setCategoryHidden(
-                                              category.id,
-                                              !selected,
-                                            );
-                                        container
-                                            .read(appSettingsProvider.notifier)
-                                            .state = settingsRepository
-                                            .load();
-                                      },
-                                    );
-                                  },
+                                  onSelected: (selected) =>
+                                      setCategoryShown(category, selected),
                                 ),
                             ],
                           ),
@@ -3339,13 +3386,7 @@ class _CalendarHeader extends ConsumerWidget {
                             child: OutlinedButton.icon(
                               onPressed: () {
                                 queryController.clear();
-                                query = '';
-                                container
-                                        .read(
-                                          calendarSearchQueryProvider.notifier,
-                                        )
-                                        .state =
-                                    '';
+                                setQuery('');
                               },
                               icon: const Icon(Icons.clear_rounded),
                               label: Text(context.tr('검색어 지우기')),
@@ -3414,6 +3455,138 @@ class _CalendarHeader extends ConsumerWidget {
             .catchError((_) {}),
       );
     });
+  }
+}
+
+/// The redesigned display options: every choice is a row with a switch.
+class _DesignFilterList extends StatelessWidget {
+  const _DesignFilterList({
+    required this.queryController,
+    required this.onQueryChanged,
+    required this.ddayOnly,
+    required this.onDdayOnlyChanged,
+    required this.showHolidays,
+    required this.onShowHolidaysChanged,
+    required this.categories,
+    required this.isShown,
+    required this.onShownChanged,
+  });
+
+  final TextEditingController queryController;
+  final ValueChanged<String> onQueryChanged;
+  final bool ddayOnly;
+  final ValueChanged<bool> onDdayOnlyChanged;
+  final bool showHolidays;
+  final ValueChanged<bool> onShowHolidaysChanged;
+  final List<EventCategory> categories;
+  final bool Function(EventCategory) isShown;
+  final void Function(EventCategory, bool) onShownChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context)!;
+    return ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(
+        20,
+        10,
+        20,
+        MediaQuery.paddingOf(context).bottom + 20,
+      ),
+      children: [
+        const DailySheetHandle(),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                context.tr('표시 옵션'),
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                Navigator.of(context).pop();
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: tokens.ink,
+                minimumSize: const Size(48, 48),
+              ),
+              child: Text(
+                context.tr('완료'),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        DesignSearchField(
+          controller: queryController,
+          hint: context.tr('현재 보기에서 검색'),
+          onChanged: onQueryChanged,
+          onClear: () {
+            queryController.clear();
+            onQueryChanged('');
+          },
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: ddayOnly,
+          title: Text(context.tr('D-day 일정만 보기')),
+          onChanged: onDdayOnlyChanged,
+        ),
+        const Divider(height: 1),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: showHolidays,
+          title: Text(context.tr('공휴일 표시')),
+          onChanged: onShowHolidaysChanged,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 4),
+          child: Text(
+            context.tr('분류 표시'),
+            style: TextStyle(fontSize: 13, color: tokens.sub),
+          ),
+        ),
+        for (final category in categories)
+          SwitchListTile(
+            key: ValueKey('filter-category-${category.id}'),
+            contentPadding: EdgeInsets.zero,
+            value: isShown(category),
+            title: Row(
+              children: [
+                Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(category.colorValue),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    context.l10n.categoryName(
+                      id: category.id,
+                      label: category.label,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            onChanged: (value) => onShownChanged(category, value),
+          ),
+      ],
+    );
   }
 }
 

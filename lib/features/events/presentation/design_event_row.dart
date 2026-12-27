@@ -96,13 +96,19 @@ TextStyle designMetaStyle(BuildContext context) => TextStyle(
 
 /// The circle that completes an event with one tap.
 class DesignCompletionCircle extends StatelessWidget {
-  const DesignCompletionCircle({super.key, required this.event});
+  const DesignCompletionCircle({
+    super.key,
+    required this.event,
+    this.onCompletedChanged,
+  });
 
   final CalendarEvent event;
+  final VoidCallback? onCompletedChanged;
 
   @override
   Widget build(BuildContext context) => EventCompletionAction(
     event: event,
+    onCompletedChanged: (_) => onCompletedChanged?.call(),
     builder: (toggle) {
       if (toggle == null) return const SizedBox.shrink();
       final title = context.l10n.eventTitle(
@@ -151,6 +157,7 @@ class DesignEventRow extends StatelessWidget {
     required this.event,
     required this.onTap,
     this.tapKey,
+    this.onCompletedChanged,
     this.circleFirst = false,
     this.alwaysCategory = false,
     this.trailing,
@@ -160,6 +167,9 @@ class DesignEventRow extends StatelessWidget {
   final CalendarEvent event;
   final VoidCallback? onTap;
   final Key? tapKey;
+
+  /// For lists that do not follow the stored events.
+  final VoidCallback? onCompletedChanged;
   final bool circleFirst;
   final bool alwaysCategory;
   final Widget? trailing;
@@ -172,7 +182,10 @@ class DesignEventRow extends StatelessWidget {
       children: [
         if (circleFirst)
           canComplete
-              ? DesignCompletionCircle(event: event)
+              ? DesignCompletionCircle(
+                  event: event,
+                  onCompletedChanged: onCompletedChanged,
+                )
               : SizedBox.square(
                   dimension: 44,
                   child: Center(
@@ -227,7 +240,11 @@ class DesignEventRow extends StatelessWidget {
             ),
           ),
         ),
-        if (!circleFirst && canComplete) DesignCompletionCircle(event: event),
+        if (!circleFirst && canComplete)
+          DesignCompletionCircle(
+            event: event,
+            onCompletedChanged: onCompletedChanged,
+          ),
         ?trailing,
       ],
     );

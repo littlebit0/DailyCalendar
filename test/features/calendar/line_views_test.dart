@@ -1,3 +1,4 @@
+import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/presentation/design_quick_view.dart';
 import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
@@ -226,6 +227,94 @@ void main() {
       });
     }
   }
+
+  testWidgets('the month picker moves to another year', (tester) async {
+    final page = await pump(tester, CalendarViewMode.month);
+    await tester.tap(find.textContaining('6월').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('다음 해'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('month-picker-2027-3')));
+    await tester.pumpAndSettle();
+
+    expect(page.container.read(visibleMonthProvider), DateTime(2027, 3));
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('search lists results by day and opens one', (tester) async {
+    final page = await pump(tester, CalendarViewMode.month);
+    await tester.tap(find.byTooltip('검색'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '저녁');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('일정 1개'), findsOneWidget);
+
+    // A result list does not follow the stored events by itself.
+    await tester.tap(find.bySemanticsLabel('완료, 저녁'));
+    await CalendarPageHarness.finishSaves(tester);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('미완료로 되돌리기, 저녁'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '없는 일정');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '검색어 지우기'));
+    await tester.pumpAndSettle();
+    expect(find.text('검색 결과가 없어요.'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '저녁');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(InkWell, '저녁').first);
+    await tester.pumpAndSettle();
+    expect(page.container.read(selectedDateProvider), at(18));
+    expect(find.byKey(const ValueKey('design-search-page')), findsNothing);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('display options save each switch', (tester) async {
+    final page = await pump(tester, CalendarViewMode.month);
+    await tester.tap(find.byTooltip('검색/필터'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('D-day 일정만 보기'));
+    await tester.tap(find.text('기본'));
+    await tester.pumpAndSettle();
+
+    final saved = page.settings.load();
+    expect(saved.calendarDdayOnly, isTrue);
+    expect(saved.hiddenCategoryIds, contains('basic'));
+    await tester.tap(find.widgetWithText(TextButton, '완료'));
+    await tester.pumpAndSettle();
+    expect(find.text('표시 옵션'), findsNothing);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('large text fits search, options and the picker', (tester) async {
+    await pump(
+      tester,
+      CalendarViewMode.month,
+      textScale: 2,
+      size: const Size(320, 640),
+    );
+    for (final open in [
+      find.textContaining('6월').first,
+      find.byTooltip('검색/필터'),
+    ]) {
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      Navigator.of(tester.element(find.byType(Scaffold).first)).pop();
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byTooltip('검색'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '없음');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await CalendarPageHarness.dispose(tester);
+  });
 
   testWidgets('the full-screen editor adds an event', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
