@@ -664,7 +664,11 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                                   child: _LabeledPickerButton(
                                     label: context.tr('반복 간격'),
                                     icon: Icons.repeat,
-                                    value: _recurrenceIntervalLabel(),
+                                    value: eventIntervalLabel(
+                                      context,
+                                      _frequency,
+                                      _recurrenceInterval,
+                                    ),
                                     onPressed: _pickRecurrenceInterval,
                                   ),
                                 ),
@@ -1787,17 +1791,6 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   }
 
   String _frequencyUnitLabel() => frequencyUnitLabel(context.l10n, _frequency);
-
-  String _recurrenceIntervalLabel() {
-    final key = switch (_frequency) {
-      RecurrenceFrequency.daily => '{count}일마다',
-      RecurrenceFrequency.weekly => '{count}주마다',
-      RecurrenceFrequency.monthly => '{count}개월마다',
-      RecurrenceFrequency.yearly => '{count}년마다',
-      RecurrenceFrequency.none => '{count}번마다',
-    };
-    return context.tr(key, args: {'count': _recurrenceInterval});
-  }
 }
 
 String eventReminderLabel(BuildContext context, int minutes) {
@@ -1816,10 +1809,30 @@ String eventReminderLabel(BuildContext context, int minutes) {
   return context.tr('{count}분 전', args: {'count': minutes});
 }
 
-String eventFrequencyLabel(
+/// How often the event repeats, such as "2주마다".
+String eventIntervalLabel(
   BuildContext context,
   RecurrenceFrequency frequency,
+  int interval,
 ) {
+  final key = switch (frequency) {
+    RecurrenceFrequency.daily => '{count}일마다',
+    RecurrenceFrequency.weekly => '{count}주마다',
+    RecurrenceFrequency.monthly => '{count}개월마다',
+    RecurrenceFrequency.yearly => '{count}년마다',
+    RecurrenceFrequency.none => '{count}번마다',
+  };
+  return context.tr(key, args: {'count': interval});
+}
+
+String eventFrequencyLabel(
+  BuildContext context,
+  RecurrenceFrequency frequency, [
+  int interval = 1,
+]) {
+  if (interval > 1 && frequency != RecurrenceFrequency.none) {
+    return eventIntervalLabel(context, frequency, interval);
+  }
   return switch (frequency) {
     RecurrenceFrequency.none => context.tr('반복 없음'),
     RecurrenceFrequency.daily => context.tr('매일'),

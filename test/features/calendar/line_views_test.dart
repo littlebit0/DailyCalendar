@@ -1,9 +1,14 @@
+import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/presentation/design_quick_view.dart';
 import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:daily/features/events/presentation/design_event_row.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
+import 'package:daily/features/events/presentation/event_editor_dialog.dart';
+import 'package:daily/features/timetable/domain/timetable.dart';
+import 'package:daily/features/timetable/domain/timetable_term.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -173,6 +178,90 @@ void main() {
     final saved = await page.events.allEventsForSync();
     expect(saved.where((event) => event.completed).single.title, '회의');
     await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a lasting event of the day can be dragged to another date', (
+    tester,
+  ) async {
+    final page = await pump(tester, CalendarViewMode.month);
+    await tester.tapAt(
+      tester
+              .getRect(find.byKey(const ValueKey('day-cell-2026-6-17')))
+              .topCenter +
+          const Offset(0, 4),
+    );
+    await tester.pumpAndSettle();
+    final source = find.byType(DesignLastingProgress);
+    expect(source, findsOneWidget);
+
+    final from = tester.getCenter(source);
+    final drag = await liftEvent(tester, from);
+    final target = tester.getCenter(
+      find.byKey(const ValueKey('day-cell-2026-6-3')),
+    );
+    for (var i = 1; i <= 8; i++) {
+      await drag.moveTo(Offset.lerp(from, target, i / 8)!);
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await drag.up();
+    await tester.pump();
+    await CalendarPageHarness.finishSaves(tester);
+    await tester.pumpAndSettle();
+
+    final saved = await page.events.allEventsForSync();
+    final moved = saved.singleWhere((event) => event.title == '기말고사');
+    expect(moved.startAt, at(1));
+    expect(moved.endAt.difference(moved.startAt), const Duration(days: 5));
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the week list opens a changed class with its mode controls', (
+    tester,
+  ) async {
+    final page = await pump(tester, CalendarViewMode.week);
+    final store = page.container.read(timetableStoreProvider);
+    await store.setTermPeriod(
+      store.activeYear,
+      store.activeSemester,
+      TimetablePeriod(start: DateTime(2026, 3, 2), end: DateTime(2026, 7, 31)),
+    );
+    await store.save(
+      TimetableClass(
+        id: 'class',
+        title: '자료구조',
+        academicYear: store.activeYear,
+        semester: store.activeSemester,
+        meetings: const [
+          ClassMeeting(
+            id: 'm',
+            weekday: DateTime.wednesday,
+            startMinute: 540,
+            endMinute: 600,
+          ),
+        ],
+      ),
+    );
+    await store.setOverride('class', 'm', day, LectureMode.video);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('자료구조').first);
+    await tester.pumpAndSettle();
+    expect(find.text('이번 수업 방식'), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a repeat of several units names its interval', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    expect(eventFrequencyLabel(context, RecurrenceFrequency.weekly), '매주');
+    expect(eventFrequencyLabel(context, RecurrenceFrequency.weekly, 2), '2주마다');
   });
 
   testWidgets('a small text size fits the strip', (tester) async {
