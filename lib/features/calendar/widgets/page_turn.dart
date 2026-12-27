@@ -74,14 +74,19 @@ class PageTurnState extends State<PageTurn>
       return Future.value();
     }
     _slide.value = 0;
-    // A later page change takes over from here and this never completes.
-    return _slide.animateTo(1, duration: duration, curve: curve).whenComplete(
+    // Like the pager's own animation, this is done too when a later page change
+    // takes over. The picture is then no longer this one.
+    final done = Completer<void>();
+    _slide.animateTo(1, duration: duration, curve: curve).whenCompleteOrCancel(
       () {
-        _leaving?.dispose();
-        _leaving = null;
-        if (mounted) setState(() {});
+        if (mounted && identical(_leaving, leaving)) {
+          setState(() => _leaving = null);
+          leaving.dispose();
+        }
+        done.complete();
       },
     );
+    return done.future;
   }
 
   @override

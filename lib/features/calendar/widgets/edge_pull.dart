@@ -150,8 +150,9 @@ class EdgePullController {
   /// Whether [event] is a vertical wheel over a page with an [EdgePull]. The
   /// list stops at its end; once the wheel has rested, it pulls there.
   bool handleWheel(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent ||
-        event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs()) {
+    if (event is! PointerScrollEvent) return false;
+    if (event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs()) {
+      if (event.scrollDelta.dx != 0) _views[currentPage()]?._dropWheel();
       return false;
     }
     // More than one listener may hand over the same event.
@@ -461,13 +462,19 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
     final done = _wheelTarget.abs() >= edgePullDistance;
     _wheelTimer?.cancel();
     _wheelTimer = Timer(done ? _wheelDone : _wheelWait, () {
-      if (!done) return _endWheel();
+      // A button may have led elsewhere since; this page is kept beside it.
+      if (!done || _controller?.currentPage() != _page) return _endWheel();
       final direction = _wheelTarget.sign.toInt();
       _wheelTarget = 0;
       _controller?.move(direction);
       _back.stop();
       _pull.value = 0;
     });
+  }
+
+  /// Another way to move takes over from the wheel.
+  void _dropWheel() {
+    if (_wheelTarget != 0) _endWheel();
   }
 
   void _endWheel() {
@@ -549,6 +556,8 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
       ),
     );
     return Listener(
+      onPointerDown: (_) => _dropWheel(),
+      onPointerPanZoomStart: (_) => _dropWheel(),
       onPointerUp: (_) => _release(),
       onPointerCancel: (_) => _release(),
       onPointerPanZoomEnd: (_) => _release(),

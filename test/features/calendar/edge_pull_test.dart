@@ -350,6 +350,80 @@ void main() {
     }
   }
 
+  for (final MapEntry(key: screen, value: (view, quick, _, shown))
+      in screens.entries) {
+    testWidgets('a button takes over from a full wheel in $screen', (
+      tester,
+    ) async {
+      final page = await pump(
+        tester,
+        platform: TargetPlatform.macOS,
+        view: view,
+        quick: quick,
+        size: wide,
+        events: many,
+      );
+      DateTime now() => page.container.read(
+        quick ? visibleMonthProvider : selectedDateProvider,
+      );
+      await toEdge(tester, top: false);
+      final at = tester.getCenter(list);
+      for (var i = 0; i < 3; i++) {
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            timeStamp: Duration(seconds: 1, milliseconds: 300 * i),
+            position: at,
+            scrollDelta: const Offset(0, 100),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(now(), shown);
+      await tester.tap(find.byTooltip('이전'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(now(), beside(screen, -1));
+      await CalendarPageHarness.dispose(tester);
+    });
+
+    testWidgets('a sideways wheel takes over from a button in $screen', (
+      tester,
+    ) async {
+      final page = await pump(
+        tester,
+        platform: TargetPlatform.macOS,
+        view: view,
+        quick: quick,
+        size: wide,
+        events: many,
+      );
+      DateTime now() => page.container.read(
+        quick ? visibleMonthProvider : selectedDateProvider,
+      );
+      final at = tester.getCenter(list);
+      Future<void> sideways(int second) => tester.sendEventToBinding(
+        PointerScrollEvent(
+          timeStamp: Duration(seconds: second),
+          position: at,
+          scrollDelta: const Offset(100, 0),
+        ),
+      );
+      await tester.tap(find.byTooltip('다음'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await sideways(1);
+      await tester.pumpAndSettle();
+      final after = now();
+      // The date keeps following the pages.
+      await sideways(3);
+      await tester.pumpAndSettle();
+      expect(now().isAfter(after), isTrue);
+      expect(tester.takeException(), isNull);
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
+
   testWidgets('a wheel that sends parts of a notch fills no faster', (
     tester,
   ) async {
