@@ -322,6 +322,7 @@ class _CalendarWeekPage extends ConsumerWidget {
                 externalEventDragInteractionActive:
                     externalEventDragInteractionActive,
                 onShowAllDayEventsChanged: onShowAllDayScheduleEventsChanged,
+                onEventSelected: (event) => _openEvent(context, ref, event),
                 onDateSelected: (date) => onDateSelected(
                   date,
                   calendarEventsForDay(visibleEvents, date),
@@ -553,6 +554,7 @@ class _CalendarDayPage extends ConsumerWidget {
                 externalEventDragInteractionActive:
                     externalEventDragInteractionActive,
                 onShowAllDayEventsChanged: onShowAllDayScheduleEventsChanged,
+                onEventSelected: (event) => _openEvent(context, ref, event),
                 onDateSelected: onDateSelected,
               ),
             ),
@@ -1178,10 +1180,7 @@ class _WeekDayPanel extends ConsumerWidget {
     Widget flag(CalendarEvent event) => designed
         ? DesignEventRow(
             event: event,
-            onTap: () {
-              if (openTimetableProjection(context, ref, event)) return;
-              showQuickEventDetails(context, event);
-            },
+            onTap: () => _openEvent(context, ref, event),
           )
         : WeekEventFlag(
             event: event,
@@ -1262,7 +1261,7 @@ class _WeekDayPanel extends ConsumerWidget {
                     event: event,
                     builder: (onDoubleTap) => GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: onTap,
+                      onTap: () => _openEvent(context, ref, event),
                       onDoubleTap: onDoubleTap,
                       child: flag(event),
                     ),
@@ -1525,6 +1524,11 @@ Map<String, VoidCallback> debugGatedClassActions(
   WidgetRef ref,
   Map<String, VoidCallback> actions,
 ) => _gatedClassActions(context, ref, actions);
+
+void _openEvent(BuildContext context, WidgetRef ref, CalendarEvent event) {
+  if (openTimetableProjection(context, ref, event)) return;
+  showQuickEventDetails(context, event);
+}
 
 bool _inPane(BuildContext context) =>
     DailyDesignTokens.of(context).design == DailyDesign.twoPane;
