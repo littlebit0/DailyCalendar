@@ -649,9 +649,7 @@ class GoogleDriveAuthService {
         // cancellation after account selection; that is not a user cancel.
         if (_isAndroidAccountReauthFailure(error)) {
           debugPrint('GoogleAuthResult.FAILURE');
-          throw GoogleDriveAuthException(
-            _androidClientConfigurationMessage(_googleSignInDetailText(error)),
-          );
+          throw GoogleDriveAuthException(_androidClientConfigurationMessage);
         }
         if (error.code == GoogleSignInExceptionCode.canceled) {
           debugPrint('GoogleAuthResult.CANCELLED');
@@ -1803,7 +1801,7 @@ class GoogleDriveAuthService {
         normalized.contains('server_error')) {
       return 'Google Drive 연결이 잠시 불안정해요. 잠시 후 다시 시도해 주세요.';
     }
-    return 'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.';
+    return 'Google Drive에 연결하지 못했어요. 다시 시도해 주세요.';
   }
 
   String get _desktopPlatformLabel {
@@ -1838,7 +1836,7 @@ class GoogleDriveAuthService {
     if (statusCode == 401 ||
         detail.contains('invalid_grant') ||
         detail.contains('invalid_token')) {
-      return 'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.';
+      return 'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.';
     }
     if (statusCode == 403 || detail.contains('access_denied')) {
       return 'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.';
@@ -1854,7 +1852,7 @@ class GoogleDriveAuthService {
 
   String _desktopAccountRequestMessage(int statusCode) {
     if (statusCode == 401) {
-      return 'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.';
+      return 'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.';
     }
     if (statusCode == 403) {
       return 'Google 계정 정보를 볼 권한이 없어요. 다시 연결해 주세요.';
@@ -2103,8 +2101,8 @@ class GoogleDriveAuthService {
     ].join(' / ');
   }
 
-  String _androidClientConfigurationMessage(String detailText) =>
-      'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.${detailText.isEmpty ? '' : ' ($detailText)'}';
+  static const _androidClientConfigurationMessage =
+      'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.';
 
   String _googleSignInMessage(GoogleSignInException error) {
     if (_isMissingAuthorizationCredential(error)) {
@@ -2116,12 +2114,9 @@ class GoogleDriveAuthService {
     final isApiConsoleRegistrationError = detailText.contains(
       'UNREGISTERED_ON_API_CONSOLE',
     );
-    final androidConfigurationMessage = _androidClientConfigurationMessage(
-      detailText,
-    );
 
     if (isApiConsoleRegistrationError && !Platform.isIOS && !Platform.isMacOS) {
-      return androidConfigurationMessage;
+      return _androidClientConfigurationMessage;
     }
 
     return switch (error.code) {
@@ -2129,15 +2124,14 @@ class GoogleDriveAuthService {
       GoogleSignInExceptionCode.clientConfigurationError =>
         Platform.isIOS || Platform.isMacOS
             ? _appleClientConfigurationMessage
-            : androidConfigurationMessage,
+            : _androidClientConfigurationMessage,
       GoogleSignInExceptionCode.providerConfigurationError =>
         Platform.isMacOS && hasKeychainError
-            ? '$_macosKeychainConfigurationMessage'
-                  '${detailText.isEmpty ? '' : ' ($detailText)'}'
+            ? _macosKeychainConfigurationMessage
             : '기기의 Google 설정 문제로 연결하지 못했어요. Google Play 서비스와 계정 상태를 확인해 주세요.',
       GoogleSignInExceptionCode.uiUnavailable =>
         'Google Drive 연결 화면을 열지 못했어요. 앱을 다시 열고 연결 버튼을 눌러 주세요.',
-      _ => 'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.',
+      _ => 'Google Drive에 연결하지 못했어요. 다시 시도해 주세요.',
     };
   }
 
@@ -2161,26 +2155,24 @@ class GoogleDriveAuthService {
     if (_isCredentialClearFailure(error)) {
       return 'Google 계정 상태를 준비하지 못했어요. 앱을 다시 열고 연결 버튼을 눌러 주세요.';
     }
+    debugPrint('Google Drive sign-in failed: ${error.code}');
     final detail = [
       if (error.code.trim().isNotEmpty) error.code,
       if (error.message != null && error.message!.trim().isNotEmpty)
         error.message!.trim(),
     ].join(' / ');
     if (Platform.isMacOS && detail.toLowerCase().contains('keychain')) {
-      return '$_macosKeychainConfigurationMessage'
-          '${detail.isEmpty ? '' : ' ($detail)'}';
+      return _macosKeychainConfigurationMessage;
     }
     if ((Platform.isIOS || Platform.isMacOS) &&
         (detail.contains('No active configuration') ||
             detail.contains('GIDClientID'))) {
-      return '$_appleClientConfigurationMessage'
-          '${detail.isEmpty ? '' : ' ($detail)'}';
+      return _appleClientConfigurationMessage;
     }
-    debugPrint('Google Drive sign-in failed: ${error.code}');
     return switch (error.code) {
       'busy' => 'Google 로그인이 이미 진행 중이에요.',
       'presentation_failed' => 'Google 로그인 창을 열지 못했어요. 다시 시도해 주세요.',
-      _ => 'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.',
+      _ => 'Google Drive에 연결하지 못했어요. 다시 시도해 주세요.',
     };
   }
 }

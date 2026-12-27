@@ -684,7 +684,7 @@ void main() {
     await tester.pumpAndSettle();
     Finder alarmChip(String label) =>
         find.widgetWithText(FilterChip, label).last;
-    for (final label in ['10분 전', '1시간 전', '정시', '1시간 전']) {
+    for (final label in ['10분 전', '1시간 전', '시작할 때', '1시간 전']) {
       await tester.ensureVisible(alarmChip(label));
       await tester.tap(alarmChip(label));
       await tester.pumpAndSettle();
@@ -845,10 +845,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('일정 알람'), findsOneWidget);
-      expect(
-        find.text('시작 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.'),
-        findsOneWidget,
-      );
+      expect(find.text('시작할 때 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.'), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

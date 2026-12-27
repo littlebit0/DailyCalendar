@@ -83,17 +83,17 @@ struct DailyWidgetText {
   }
 
   var todayEvents: String { localized("오늘 일정", "Today's Events", "今日の予定", "今日行程") }
-  var noEventsToday: String { localized("오늘 일정이 없습니다", "No events today", "今日の予定はありません", "今天沒有行程") }
+  var noEventsToday: String { localized("오늘 일정이 없어요", "No events today", "今日の予定はありません", "今天沒有行程") }
   var noEventsTodayShort: String { localized("오늘 일정 없음", "No events today", "今日の予定なし", "今天沒有行程") }
-  var noRemainingEvents: String { localized("남은 일정이 없습니다", "No more events today", "残りの予定はありません", "沒有剩餘行程") }
+  var noRemainingEvents: String { localized("남은 일정이 없어요", "No more events today", "残りの予定はありません", "沒有剩餘行程") }
   var noRemainingEventsShort: String { localized("남은 일정 없음", "No more events", "残りの予定なし", "沒有剩餘行程") }
   var events: String { localized("일정", "events", "予定", "行程") }
   var allDay: String { localized("종일", "All-day", "終日", "全天") }
   var inProgress: String { localized("진행 중", "Now", "進行中", "進行中") }
   var thisWeek: String { localized("이번 주 일정", "This Week", "今週の予定", "本週行程") }
-  var noEventsThisWeek: String { localized("이번 주 일정이 없습니다", "No events this week", "今週の予定はありません", "本週沒有行程") }
-  var noDdays: String { localized("표시할 D-day가 없습니다", "No D-days to show", "表示するD-dayはありません", "沒有可顯示的 D-day") }
-  var refresh: String { localized("앱을 열어 일정을 갱신하세요", "Open the app to refresh events", "アプリを開いて予定を更新してください", "請開啟 App 以更新行程") }
+  var noEventsThisWeek: String { localized("이번 주 일정이 없어요", "No events this week", "今週の予定はありません", "本週沒有行程") }
+  var noDdays: String { localized("표시할 D-day가 없어요", "No D-days to show", "表示するD-dayはありません", "沒有可顯示的 D-day") }
+  var refresh: String { localized("앱을 열면 새 일정이 보여요", "Open the app to see new events", "アプリを開くと新しい予定が表示されます", "開啟 App 即可看到新行程") }
   /// Short form for the single-line Lock Screen widget.
   var refreshShort: String { localized("앱을 열어 갱신", "Open app to refresh", "アプリで更新", "開啟 App 更新") }
   var markDone: String { localized("완료로 변경", "Mark as done", "完了にする", "標示為完成") }
@@ -106,17 +106,17 @@ struct DailyWidgetText {
   }
 
   var todayWidgetDescription: String { localized(
-    "오늘의 일정을 시간순으로 확인합니다.", "See today's events in time order.",
+    "오늘의 일정을 시간순으로 확인해요.", "See today's events in time order.",
     "今日の予定を時間順に確認します。", "依時間順序查看今天的行程。"
   ) }
   var calendarWidgetName: String { localized("주간 및 월간 캘린더", "Week and Month Calendar", "週間・月間カレンダー", "週曆與月曆") }
   var calendarWidgetDescription: String { localized(
-    "중형에서는 이번 주 일정을, 대형에서는 월간 일정을 확인합니다.",
+    "중형에서는 이번 주 일정을, 대형에서는 월간 일정을 확인해요.",
     "Medium shows this week's events; large shows the month.",
     "中サイズは今週の予定、大サイズは月間の予定を表示します。", "中型顯示本週行程，大型顯示整月行程。"
   ) }
   var ddayWidgetDescription: String { localized(
-    "가까운 D-day 일정을 확인합니다.", "See your upcoming D-days.",
+    "가까운 D-day 일정을 확인해요.", "See your upcoming D-days.",
     "近づいているD-dayを確認します。", "查看即將到來的 D-day。"
   ) }
 
@@ -176,7 +176,7 @@ private enum DailyWidgetTodoActionStore {
       throw NSError(
         domain: "DailyWidgets",
         code: 1,
-        userInfo: [NSLocalizedDescriptionKey: "위젯 공유 저장소를 열 수 없습니다."]
+        userInfo: [NSLocalizedDescriptionKey: "위젯 데이터를 열지 못했어요."]
       )
     }
     let actionsURL = containerURL.appendingPathComponent(todoActionsFileName)
@@ -227,7 +227,7 @@ private enum DailyWidgetTodoActionStore {
       throw NSError(
         domain: "DailyWidgets",
         code: 2,
-        userInfo: [NSLocalizedDescriptionKey: "위젯 작업 잠금을 열 수 없습니다."]
+        userInfo: [NSLocalizedDescriptionKey: "위젯 작업을 시작하지 못했어요."]
       )
     }
     defer { close(descriptor) }
@@ -238,7 +238,7 @@ private enum DailyWidgetTodoActionStore {
         throw NSError(
           domain: "DailyWidgets",
           code: 3,
-          userInfo: [NSLocalizedDescriptionKey: "위젯 작업 잠금을 얻지 못했습니다."]
+          userInfo: [NSLocalizedDescriptionKey: "위젯 작업을 시작하지 못했어요."]
         )
       }
       usleep(10_000)

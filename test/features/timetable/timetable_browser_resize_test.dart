@@ -134,7 +134,7 @@ void main() {
         '클라우드 학기',
       );
       await tester.pumpAndSettle();
-      expect(find.text('시간표를 Google Drive에 맞추는 중이에요.'), findsOneWidget);
+      expect(find.text('시간표를 Google Drive에 저장하고 있어요.'), findsOneWidget);
 
       // This exercises the store notification only; no live Drive upload occurs.
       await repo.timetableStore.acknowledgeSyncDocument(

@@ -107,6 +107,20 @@ for (language, date) in [
   let whole = DailySiriText.added(allDay)
   guard whole.contains(date), whole.contains("여행"), !whole.contains(":") else { fatalError(whole) }
 }
+testLanguage = .korean
+func event(_ title: String, _ start: Date, holiday: Bool = false) -> DailySiriEvent {
+  DailySiriEvent(id: title, title: title, memo: nil, location: nil, startAt: start,
+    endAt: calendar.date(byAdding: .day, value: 1, to: start)!, allDay: true, showDday: false, isHoliday: holiday)
+}
+let today = calendar.startOfDay(for: Date())
+let free = DailySiriText.scheduleSummary(for: today, events: [])
+guard free.hasSuffix("오늘 일정이에요.\\n\\n오늘은 일정이 없어요.") else { fatalError(free) }
+let holiday = DailySiriText.scheduleSummary(for: today, events: [event("성탄절", today, holiday: true)])
+guard holiday.contains("오늘은 성탄절, 공휴일이에요."), holiday.hasSuffix("등록된 일정은 없어요.") else { fatalError(holiday) }
+let otherDay = DailySiriText.scheduleSummary(for: calendar.date(byAdding: .day, value: 40, to: today)!, events: [])
+guard otherDay.hasSuffix("이날은 일정이 없어요.") else { fatalError(otherDay) }
+let next = [DailySiriText.nextEvent(event("회의", today)), DailySiriText.nextEvent(event("수업", today))]
+guard next[0].hasSuffix("회의예요."), next[1].hasSuffix("수업이에요.") else { fatalError(next.joined()) }
 print("Siri added reply checks passed")
 '''
 

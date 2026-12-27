@@ -140,7 +140,7 @@ void main() {
       expect(find.text(frame.primaryLabel).hitTestable(), findsOneWidget);
       final next = frame.secondaryLabel ?? frame.primaryLabel;
       expect(find.text(next).hitTestable(), findsOneWidget);
-      if (frame.primaryLabel == '로컬로 시작') return;
+      if (frame.primaryLabel == '계정 없이 시작') return;
       await tester.tap(find.text(next));
       await tester.pumpAndSettle();
     }

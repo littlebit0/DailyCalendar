@@ -69,7 +69,7 @@ void main() {
   for (final briefingFails in [false, true]) {
     testWidgets('a new language reschedules the briefing and the events once'
         '${briefingFails ? ', also when the briefing fails' : ''} (#1411)', (tester) async {
-      await open(tester, '화면 및 달력');
+      await open(tester, '화면과 달력');
       app.notifications.fails = (call) =>
           briefingFails && call.startsWith('briefing');
       await tester.tap(find.byType(DropdownButton<AppLanguage>));

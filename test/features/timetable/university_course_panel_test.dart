@@ -380,7 +380,7 @@ void main() {
         find.byKey(const ValueKey('course-card-mapped-unit')),
         findsNothing,
       );
-      expect(find.text('전선'), findsWidgets);
+      expect(find.text('전공선택'), findsWidgets);
       await _tapVisible(
         tester,
         find.byKey(const ValueKey('course-filters-toggle')),

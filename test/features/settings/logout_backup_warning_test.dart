@@ -26,7 +26,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _notBackedUp = 'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요.';
-const _backupKept = 'Google Drive AppData의 백업은 삭제하지 않아요.';
+const _backupKept = 'Google Drive 백업은 삭제하지 않아요.';
 
 class _Auth extends GoogleDriveAuthService {
   @override

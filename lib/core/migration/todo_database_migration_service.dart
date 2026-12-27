@@ -268,7 +268,7 @@ class TodoDatabaseMigrationService {
       await snapshotFile.copy(workingFile.path);
 
       stage = TodoMigrationStage.migrating;
-      _report(stage, '일정을 Todo 형식으로 업데이트하고 있어요.');
+      _report(stage, '일정을 새 버전에 맞게 바꾸고 있어요.');
       // Use the same schema implementation as normal Drift upgrades. All work
       // is confined to the snapshot copy, including already-mislabeled v9 DBs.
       final driftWorking = AppDatabase.forMigration(

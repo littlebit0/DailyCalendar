@@ -368,8 +368,8 @@ void main() {
 
   final categorizedErrors = <String, (Object, String)>{
     'expired authorization': (
-      const GoogleDriveAuthException('Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.'),
-      'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.',
+      const GoogleDriveAuthException('Google Drive 연결이 끊겼어요. 다시 연결해 주세요.'),
+      'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.',
     ),
     'malformed data': (
       const FormatException('private source', 'private calendar JSON'),

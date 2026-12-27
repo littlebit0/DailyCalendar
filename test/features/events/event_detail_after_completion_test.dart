@@ -121,7 +121,7 @@ void main() {
 
   for (final (scope, left) in [
     ('이 일정만', [17, 19, 20, 21]),
-    ('이후 일정', [17]),
+    ('이 일정과 이후 일정', [17]),
     ('전체 삭제', <int>[]),
   ]) {
     testWidgets('delete without completing still offers $scope', (

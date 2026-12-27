@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## 문구 60개 개선 — 2026-12-27
+
+- 기준은 `docs/design/redesign/copy-changes.md`이고 바꾼 목록은 `docs/COPY_TONE_CHANGES.md`·`docs/COPY_TONE_NATIVE_CHANGES.md` 끝에 있다. 5·6·49번처럼 이미 일부 고쳐진 항목은 남은 부분만 바꿨고, 46·48·54·55번은 앱에 문구가 없어 건너뛰었다.
+- D-day 알림 직접 입력은 양수로 묻고(`showDdayOffsetDialog`) 저장값은 전처럼 음수다. 음수를 넣어도 같은 뜻이다. D-day가 지난 뒤(양수 오프셋)는 새로 넣을 수 없고, 저장돼 있던 값은 그대로 보이고 끌 수 있다.
+- 강좌 이수구분은 화면에서만 전체 이름(`전공필수` 등)으로 보인다. 검색·필터·저장은 `CourseCategory.label` 그대로다.
+- 미확인: 실제 기기의 줄바꿈과 Siri 음성.
+
 ## #1379 달력 화면 파일 나누기 — 2026-12-26
 
 - `month_calendar_page.dart`에서 월간·주간/일간·빠른 보기를 `calendar_month_view.dart`·`calendar_week_day_view.dart`·`calendar_quick_view.dart`로, 같이 쓰는 쪽 넘김을 `calendar_page_navigation.dart`로 옮겼다. 상단 도구 모음·필터·연간 보기·하루 시트는 화면 파일에 남아 있다.

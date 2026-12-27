@@ -321,7 +321,7 @@ class _StartupSyncGateState extends State<StartupSyncGate> {
 
 enum _StartupFailure {
   network('network', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.'),
-  expiredAuth('expired_auth', 'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.'),
+  expiredAuth('expired_auth', 'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.'),
   permission('permission', 'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.'),
   auth(
     'auth',
@@ -353,7 +353,7 @@ enum _StartupFailure {
       _ => null,
     };
     return switch (message) {
-      'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.' => expiredAuth,
+      'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.' => expiredAuth,
       'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.' => permission,
       '계정이 변경되었습니다.' || 'Google Drive 계정이 바뀌었어요.' => changedAccount,
       'Google 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' ||

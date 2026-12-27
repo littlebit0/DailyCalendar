@@ -900,7 +900,7 @@ class EventDetailsPanel extends ConsumerWidget {
     final scope = await _showRecurringScopeDialog(
       context,
       title: context.tr('반복 일정 수정'),
-      message: context.tr('이 반복 일정의 어느 범위를 수정할까요?'),
+      message: context.tr('어떤 일정을 수정할까요?'),
     );
     if (scope == null) {
       return;
@@ -966,7 +966,7 @@ class EventDetailsPanel extends ConsumerWidget {
       final scope = await _showRecurringScopeDialog(
         context,
         title: context.tr('반복 일정 삭제'),
-        message: context.tr('이 반복 일정의 어느 범위를 삭제할까요?'),
+        message: context.tr('어떤 일정을 삭제할까요?'),
         allScopeLabel: context.tr('전체 삭제'),
       );
       if (scope == null) {
@@ -1034,7 +1034,7 @@ class EventDetailsPanel extends ConsumerWidget {
           TextButton(
             onPressed: () =>
                 Navigator.of(context).pop(_RecurringChangeScope.future),
-            child: Text(context.tr('이후 일정')),
+            child: Text(context.tr('이 일정과 이후 일정')),
           ),
           FilledButton(
             onPressed: () =>

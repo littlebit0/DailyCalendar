@@ -264,7 +264,7 @@ void main() {
     expect(_titleField('회의실 변경'), findsOneWidget);
   });
 
-  for (final scope in ['이 일정만', '이후 일정', '전체 반복']) {
+  for (final scope in ['이 일정만', '이 일정과 이후 일정', '전체 반복']) {
     testWidgets('a repeating edit that could not be journaled keeps what was '
         'entered: $scope', (tester) async {
       final series = _event(
