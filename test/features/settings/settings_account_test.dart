@@ -451,7 +451,7 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, -2200));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('로컬 데이터 초기화'));
+      await tester.tap(find.text('이 기기 데이터 모두 지우기'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('초기화'));
       await tester.pump();
@@ -970,7 +970,7 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -2200));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('로컬 데이터 초기화'));
+    await tester.tap(find.text('이 기기 데이터 모두 지우기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('초기화'));
     await tester.pump();

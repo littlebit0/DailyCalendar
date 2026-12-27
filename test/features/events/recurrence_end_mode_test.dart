@@ -68,7 +68,7 @@ void main() {
     final saved = await saveWithEnd(
       tester,
       from: until,
-      shown: '날짜까지',
+      shown: '날짜 정하기',
       picked: '종료 없음',
     );
     expect(saved.frequency, RecurrenceFrequency.weekly);
@@ -80,8 +80,8 @@ void main() {
     final saved = await saveWithEnd(
       tester,
       from: until,
-      shown: '날짜까지',
-      picked: '횟수만큼',
+      shown: '날짜 정하기',
+      picked: '횟수 정하기',
     );
     expect(saved.until, isNull);
     expect(saved.count, 10);
@@ -94,7 +94,7 @@ void main() {
         frequency: RecurrenceFrequency.weekly,
         count: 5,
       ),
-      shown: '횟수만큼',
+      shown: '횟수 정하기',
       picked: '종료 없음',
     );
     expect(saved.count, isNull);

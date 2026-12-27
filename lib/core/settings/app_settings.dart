@@ -247,9 +247,9 @@ class CalendarManualEventOrder {
 }
 
 enum AppLockMethod {
-  noPin('PIN 없이 잠금'),
+  noPin('화면만 가리기'),
   appPin('PIN 잠금'),
-  system('시스템 잠금 비밀번호');
+  system('기기 잠금');
 
   const AppLockMethod(this.label);
 

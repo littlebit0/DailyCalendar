@@ -193,7 +193,7 @@ void main() {
     (false, false, false),
     (true, true, true),
   ]) {
-    test("'이후 일정' on one device and '이 일정만' on another show no day twice, "
+    test("'이 일정과 이후 일정' on one device and '이 일정만' on another show no day twice, "
         'A first: $aFirst, A syncs first: $aSyncsFirst, '
         'split day changed later: $changedLater', () async {
       FlutterSecureStorage.setMockInitialValues({});

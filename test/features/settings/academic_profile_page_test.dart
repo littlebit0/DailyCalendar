@@ -785,7 +785,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(of: smuTile, matching: find.text('시간표 연결')),
+          find.descendant(of: smuTile, matching: find.text('시간표 지원')),
           findsOneWidget,
         );
         await tester.tap(find.byKey(const ValueKey('university-region-서울')));

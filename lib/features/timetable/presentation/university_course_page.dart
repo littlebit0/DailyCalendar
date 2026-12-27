@@ -755,7 +755,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         if (_organization != null || _sourceDepartment != null)
                           ActionChip(
                             key: const ValueKey('course-organization-reset'),
-                            label: Text(context.tr('전체 주관')),
+                            label: Text(context.tr('전체 학과')),
                             avatar: const Icon(Icons.close, size: 16),
                             onPressed: () => _selectOrganization(null),
                           ),
@@ -795,7 +795,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                                   group.departments.any(
                                     (unit) => unit.affiliationUnconfirmed,
                                   )
-                                  ? context.tr('소속을 확인하지 못해 이름으로 나눴어요')
+                                  ? context.tr('단과대 정보가 없어 학과 이름으로 묶었어요')
                                   : null,
                               initiallyExpanded:
                                   _organization != null &&
@@ -1268,6 +1268,15 @@ class _CourseCard extends StatelessWidget {
   }
 }
 
+/// Full names shown for the short labels the filters and search work with.
+const _categoryNames = {
+  '전필': '전공필수',
+  '자격': '자격과목',
+  '전심': '전공심화',
+  '전선': '전공선택',
+  '부선': '부전공선택',
+};
+
 CourseCategory? _categoryForLabel(String label) {
   for (final category in CourseCategory.values) {
     if (category.label == label) return category;
@@ -1312,7 +1321,9 @@ class CourseCategoryLabel extends StatelessWidget {
       ),
       const SizedBox(width: 5),
       Text(
-        context.tr(label ?? category.label),
+        context.tr(
+          _categoryNames[label ?? category.label] ?? label ?? category.label,
+        ),
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: Theme.of(context).colorScheme.onSurface,
         ),

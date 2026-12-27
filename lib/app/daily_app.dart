@@ -445,14 +445,12 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
                         const SizedBox(height: 18),
                         Text(
                           switch (lockMethod) {
-                            AppLockMethod.noPin => context.tr(
-                              '잠금 상태에서는 화면을 볼 수 없어요.',
-                            ),
                             AppLockMethod.appPin when _pinRecoveryRequired =>
                               context.tr('PIN 재설정'),
                             AppLockMethod.appPin when !_pinEntryVisible =>
                               context.tr('잠겨 있어요.'),
                             AppLockMethod.appPin => context.tr('PIN 입력'),
+                            AppLockMethod.noPin ||
                             AppLockMethod.system => context.tr('잠겨 있어요.'),
                           },
                           textAlign: TextAlign.center,
@@ -721,7 +719,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       } else {
         setState(() {
           _error = keepInputOnFailure
-              ? context.tr('PIN을 계속 입력하거나 지운 뒤 다시 입력해 주세요.')
+              ? context.tr('PIN이 더 길면 이어서 입력하고, 틀렸으면 지우고 다시 입력해 주세요.')
               : context.tr('PIN이 일치하지 않아요.');
           if (!keepInputOnFailure) _pin = '';
         });
@@ -1469,7 +1467,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
         if (showFailure && mounted) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(
-              content: Text(context.tr('일정은 저장했어요. 연결되면 기기 간 맞추기를 다시 시도해요.')),
+              content: Text(context.tr('일정은 저장했어요. 연결되면 다른 기기에도 반영돼요.')),
             ),
           );
         }
@@ -1478,9 +1476,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       debugPrint('Siri event follow-up failed: $error\n$stackTrace');
       if (showFailure && mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(context.tr('일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.')),
-          ),
+          SnackBar(content: Text(context.tr('일정은 저장했어요. 다른 기기에는 조금 뒤에 반영돼요.'))),
         );
       }
     }
@@ -1506,7 +1502,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(
-              context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.'),
+              context.tr('일정 변경은 저장했어요. 알림이나 다른 기기 반영을 일부 마치지 못했어요.'),
             ),
           ),
         );
@@ -1579,7 +1575,9 @@ class _AppHomeState extends ConsumerState<_AppHome>
     ref.listen(eventFollowUpFailureProvider, (_, _) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
-          content: Text(context.tr('일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.')),
+          content: Text(
+            context.tr('일정 변경은 저장했어요. 알림이나 다른 기기 반영을 일부 마치지 못했어요.'),
+          ),
           action: SnackBarAction(
             label: context.tr('다시 시도'),
             onPressed: () {

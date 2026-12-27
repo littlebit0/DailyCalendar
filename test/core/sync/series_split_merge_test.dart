@@ -114,10 +114,14 @@ void main() {
     }
   }
 
-  scenario("A moves '이후 일정', then B completes a day", () async {
-    await move(a, 21, 22);
-    await b.complete('series', day(7));
-  }, ['7 회의*', '14 회의', '22 회의', '29 회의']);
+  scenario(
+    "A moves '이 일정과 이후 일정', then B completes a day",
+    () async {
+      await move(a, 21, 22);
+      await b.complete('series', day(7));
+    },
+    ['7 회의*', '14 회의', '22 회의', '29 회의'],
+  );
   // #1355: the day that the split had excluded comes back with the later end.
   Future<void> splitThenExtend({required bool completedFirst}) async {
     await move(a, 21, 22);
@@ -146,12 +150,12 @@ void main() {
       ['7 회의*', '14 회의', '21 회의', '22 회의', '28 회의', '29 회의'],
     );
   }
-  scenario("A deletes '이후 일정', then B completes a day", () async {
+  scenario("A deletes '이 일정과 이후 일정', then B completes a day", () async {
     await a.deleteFrom('series', day(21));
     await b.complete('series', day(7));
   }, ['7 회의*', '14 회의']);
   scenario(
-    "A deletes '이후 일정', then B edits the memo",
+    "A deletes '이 일정과 이후 일정', then B edits the memo",
     () async {
       await a.deleteFrom('series', day(21));
       await memo(b);
@@ -159,14 +163,22 @@ void main() {
     ['7 회의', '14 회의'],
     check: () async => expect((await a.event('series')).memo, '자료 챙기기'),
   );
-  scenario("B completes a day, then A moves '이후 일정'", () async {
-    await b.complete('series', day(7));
-    await move(a, 21, 22);
-  }, ['7 회의*', '14 회의', '22 회의', '29 회의']);
-  scenario("A edits '이후 일정', then B completes a day", () async {
-    await editFuture(a, 21);
-    await b.complete('series', day(7));
-  }, ['7 회의*', '14 회의', '21 새 회의', '28 새 회의']);
+  scenario(
+    "B completes a day, then A moves '이 일정과 이후 일정'",
+    () async {
+      await b.complete('series', day(7));
+      await move(a, 21, 22);
+    },
+    ['7 회의*', '14 회의', '22 회의', '29 회의'],
+  );
+  scenario(
+    "A edits '이 일정과 이후 일정', then B completes a day",
+    () async {
+      await editFuture(a, 21);
+      await b.complete('series', day(7));
+    },
+    ['7 회의*', '14 회의', '21 새 회의', '28 새 회의'],
+  );
   scenario(
     'A moves the whole series to another time, then B completes a day',
     () async {
@@ -202,9 +214,9 @@ void main() {
     ['8 회의', '14 회의*', '22 회의', '29 회의'],
   );
 
-  group("the same occurrence moved with '이 일정만' and '이후 일정'", () {
+  group("the same occurrence moved with '이 일정만' and '이 일정과 이후 일정'", () {
     scenario(
-      "B '이후 일정', then A '이 일정만'",
+      "B '이 일정과 이후 일정', then A '이 일정만'",
       () async {
         await move(b, 14, 15);
         await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
@@ -212,7 +224,7 @@ void main() {
       // A's single event took the place of B's series: the rest stays.
       ['7 회의', '16 회의', '21 회의', '28 회의'],
     );
-    scenario("A '이 일정만', then B '이후 일정'", () async {
+    scenario("A '이 일정만', then B '이 일정과 이후 일정'", () async {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await move(b, 14, 15);
     }, ['7 회의', '15 회의', '22 회의', '29 회의']);
@@ -231,12 +243,12 @@ void main() {
       await settle([a, b]);
     }
 
-    scenario("B '이후 일정', then A '이 일정만'", () async {
+    scenario("B '이 일정과 이후 일정', then A '이 일정만'", () async {
       await bringBack();
       await move(b, 14, 15);
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
     }, ['7 회의', '10 회의', '16 회의', '21 회의', '28 회의']);
-    scenario("A '이 일정만', then B '이후 일정'", () async {
+    scenario("A '이 일정만', then B '이 일정과 이후 일정'", () async {
       await bringBack();
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await move(b, 14, 15);
@@ -269,7 +281,7 @@ void main() {
       scope: scope,
     );
     scenario(
-      "at another time: B '이후 일정', then A '이 일정만'",
+      "at another time: B '이 일정과 이후 일정', then A '이 일정만'",
       () async {
         await bringBackLater();
         await moveLater(b, 15, RecurringMoveScope.future);
@@ -278,7 +290,7 @@ void main() {
       ['7 회의', '10 회의', '11 회의', '16 회의', '21 회의', '28 회의'],
     );
     scenario(
-      "at another time: A '이 일정만', then B '이후 일정'",
+      "at another time: A '이 일정만', then B '이 일정과 이후 일정'",
       () async {
         await bringBackLater();
         await moveLater(a, 16, RecurringMoveScope.onlyThis);
@@ -310,151 +322,161 @@ void main() {
     });
   });
 
-  group("'이후 일정' from the first occurrence deletes the old series (#1347)", () {
-    final moved = ['8 회의', '15 회의', '22 회의', '29 회의'];
-    Future<void> deleted() async {
-      for (final device in [a, b]) {
-        final series = await device.repository.findById('series');
-        expect(series?.isDeleted ?? true, isTrue, reason: device.name);
+  group(
+    "'이 일정과 이후 일정' from the first occurrence deletes the old series (#1347)",
+    () {
+      final moved = ['8 회의', '15 회의', '22 회의', '29 회의'];
+      Future<void> deleted() async {
+        for (final device in [a, b]) {
+          final series = await device.repository.findById('series');
+          expect(series?.isDeleted ?? true, isTrue, reason: device.name);
+        }
       }
-    }
 
-    for (final MapEntry(key: order, value: sync) in orders.entries) {
-      test('A moves it, then B edits the memo, $order', () async {
-        await move(a, 7, 8);
-        await memo(b);
-        await sync();
-        await expectSettled([a, b], month, moved);
-        await deleted();
-      });
-      test('B edits the memo, then A moves it, $order', () async {
-        await memo(b);
-        await move(a, 7, 8);
-        await sync();
-        await expectSettled([a, b], month, moved);
-        await deleted();
-      });
-      test("A moves it, then B moves a later '이 일정만', $order", () async {
-        await move(a, 7, 8);
-        await move(b, 21, 23, scope: RecurringMoveScope.onlyThis);
-        await sync();
-        await expectSettled(
-          [a, b],
-          month,
-          [...moved, '23 회의']..sort(
-            (x, y) =>
-                int.parse(x.split(' ').first) - int.parse(y.split(' ').first),
-          ),
-        );
-        await deleted();
-      });
-      test("A moves it, then B moves the first '이 일정만', $order", () async {
-        await move(a, 7, 8);
-        await move(b, 7, 9, scope: RecurringMoveScope.onlyThis);
-        await sync();
-        // B's single event took the place of A's series: the rest stays.
-        await expectSettled([a, b], month, ['9 회의', '14 회의', '21 회의', '28 회의']);
-      });
-      test("B moves the first '이 일정만', then A moves it, $order", () async {
-        await move(b, 7, 9, scope: RecurringMoveScope.onlyThis);
-        await move(a, 7, 8);
-        await sync();
-        await expectSettled([a, b], month, moved);
-        await deleted();
-      });
-    }
-
-    for (final MapEntry(key: order, value: sync) in orders.entries) {
-      test(
-        "A makes it a single event, then B edits the memo, $order",
-        () async {
-          await editFuture(a, 7, repeats: false);
+      for (final MapEntry(key: order, value: sync) in orders.entries) {
+        test('A moves it, then B edits the memo, $order', () async {
+          await move(a, 7, 8);
           await memo(b);
           await sync();
-          await expectSettled([a, b], month, ['7 새 회의']);
+          await expectSettled([a, b], month, moved);
           await deleted();
-        },
-      );
-      test("A moves the first '이 일정만' and deletes the rest, then B edits the "
-          'memo, $order', () async {
-        await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
-        await a.commands.delete('series');
-        await memo(b);
-        await sync();
-        // An ordinary deletion: the later change of B brings the series back.
-        await expectSettled(
-          [a, b],
-          month,
-          ['7 회의', '9 회의', '14 회의', '21 회의', '28 회의'],
+        });
+        test('B edits the memo, then A moves it, $order', () async {
+          await memo(b);
+          await move(a, 7, 8);
+          await sync();
+          await expectSettled([a, b], month, moved);
+          await deleted();
+        });
+        test("A moves it, then B moves a later '이 일정만', $order", () async {
+          await move(a, 7, 8);
+          await move(b, 21, 23, scope: RecurringMoveScope.onlyThis);
+          await sync();
+          await expectSettled(
+            [a, b],
+            month,
+            [...moved, '23 회의']..sort(
+              (x, y) =>
+                  int.parse(x.split(' ').first) - int.parse(y.split(' ').first),
+            ),
+          );
+          await deleted();
+        });
+        test("A moves it, then B moves the first '이 일정만', $order", () async {
+          await move(a, 7, 8);
+          await move(b, 7, 9, scope: RecurringMoveScope.onlyThis);
+          await sync();
+          // B's single event took the place of A's series: the rest stays.
+          await expectSettled(
+            [a, b],
+            month,
+            ['9 회의', '14 회의', '21 회의', '28 회의'],
+          );
+        });
+        test("B moves the first '이 일정만', then A moves it, $order", () async {
+          await move(b, 7, 9, scope: RecurringMoveScope.onlyThis);
+          await move(a, 7, 8);
+          await sync();
+          await expectSettled([a, b], month, moved);
+          await deleted();
+        });
+      }
+
+      for (final MapEntry(key: order, value: sync) in orders.entries) {
+        test(
+          "A makes it a single event, then B edits the memo, $order",
+          () async {
+            await editFuture(a, 7, repeats: false);
+            await memo(b);
+            await sync();
+            await expectSettled([a, b], month, ['7 새 회의']);
+            await deleted();
+          },
         );
-      });
-    }
+        test("A moves the first '이 일정만' and deletes the rest, then B edits the "
+            'memo, $order', () async {
+          await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
+          await a.commands.delete('series');
+          await memo(b);
+          await sync();
+          // An ordinary deletion: the later change of B brings the series back.
+          await expectSettled(
+            [a, b],
+            month,
+            ['7 회의', '9 회의', '14 회의', '21 회의', '28 회의'],
+          );
+        });
+      }
 
-    for (final MapEntry(key: order, value: sync) in orders.entries) {
-      test("A deletes two days and moves the third '이후 일정', then B edits the "
-          'memo, $order', () async {
-        await a.deleteOnly('series', day(7));
-        await a.deleteOnly('series', day(14));
-        await move(a, 21, 22);
-        await memo(b);
-        await sync();
-        await expectSettled([a, b], month, ['22 회의', '29 회의']);
-        await deleted();
-      });
-    }
-
-    test('nor in a series whose days have all passed', () async {
-      final past = harnessEvent(
-        'past',
-        DateTime(2026, 1, 5, 10),
-        title: '지난 회의',
-        recurrence: RecurrenceRule(
-          frequency: RecurrenceFrequency.weekly,
-          until: DateTime(2026, 1, 19),
-        ),
-      );
-      final c = await SyncDevice.create('C', drive);
-      await a.commands.save(past);
-      await settle([a, b, c]);
-      final first = await a.occurrence('past', DateTime(2026, 1, 5));
-      await a.commands.editRecurringOccurrence(
-        occurrence: first,
-        draft: EventDraft(
-          title: '새 회의',
-          startAt: first.startAt,
-          endAt: first.endAt,
-          recurrence: const RecurrenceRule(),
-        ),
-        scope: RecurringEditScope.future,
-      );
-      for (final device in [b, c]) {
-        await device.commands.save(
-          (await device.event('past')).copyWith(memo: '자료 챙기기'),
+      for (final MapEntry(key: order, value: sync) in orders.entries) {
+        test(
+          "A deletes two days and moves the third '이 일정과 이후 일정', then B edits the "
+          'memo, $order',
+          () async {
+            await a.deleteOnly('series', day(7));
+            await a.deleteOnly('series', day(14));
+            await move(a, 21, 22);
+            await memo(b);
+            await sync();
+            await expectSettled([a, b], month, ['22 회의', '29 회의']);
+            await deleted();
+          },
         );
       }
-      await settle([a, b]);
-      await settle([a, b, c]);
-      await expectSettled([a, b, c], DateTime(2026), ['5 새 회의']);
-    });
 
-    test('a later change on a third device does not bring it back', () async {
-      final c = await SyncDevice.create('C', drive);
-      await c.sync();
-      await editFuture(a, 7, repeats: false);
-      await memo(b);
-      await settle([a, b]);
-      await memo(c);
-      await settle([a, b, c]);
-      await expectSettled([a, b, c], month, ['7 새 회의']);
-    });
+      test('nor in a series whose days have all passed', () async {
+        final past = harnessEvent(
+          'past',
+          DateTime(2026, 1, 5, 10),
+          title: '지난 회의',
+          recurrence: RecurrenceRule(
+            frequency: RecurrenceFrequency.weekly,
+            until: DateTime(2026, 1, 19),
+          ),
+        );
+        final c = await SyncDevice.create('C', drive);
+        await a.commands.save(past);
+        await settle([a, b, c]);
+        final first = await a.occurrence('past', DateTime(2026, 1, 5));
+        await a.commands.editRecurringOccurrence(
+          occurrence: first,
+          draft: EventDraft(
+            title: '새 회의',
+            startAt: first.startAt,
+            endAt: first.endAt,
+            recurrence: const RecurrenceRule(),
+          ),
+          scope: RecurringEditScope.future,
+        );
+        for (final device in [b, c]) {
+          await device.commands.save(
+            (await device.event('past')).copyWith(memo: '자료 챙기기'),
+          );
+        }
+        await settle([a, b]);
+        await settle([a, b, c]);
+        await expectSettled([a, b, c], DateTime(2026), ['5 새 회의']);
+      });
 
-    test('a series deleted without a new one still comes back', () async {
-      await a.commands.delete('series');
-      await memo(b);
-      await settle([a, b]);
-      await expectSettled([a, b], month, ['7 회의', '14 회의', '21 회의', '28 회의']);
-    });
-  });
+      test('a later change on a third device does not bring it back', () async {
+        final c = await SyncDevice.create('C', drive);
+        await c.sync();
+        await editFuture(a, 7, repeats: false);
+        await memo(b);
+        await settle([a, b]);
+        await memo(c);
+        await settle([a, b, c]);
+        await expectSettled([a, b, c], month, ['7 새 회의']);
+      });
+
+      test('a series deleted without a new one still comes back', () async {
+        await a.commands.delete('series');
+        await memo(b);
+        await settle([a, b]);
+        await expectSettled([a, b], month, ['7 회의', '14 회의', '21 회의', '28 회의']);
+      });
+    },
+  );
 
   group('the detached event arrives after its series', () {
     final detached = detachedOccurrenceId('series', day(14));
@@ -472,7 +494,7 @@ void main() {
       expect(drive.names, isNot(contains(file)));
     }
 
-    test("B '이후 일정', then A '이 일정만'", () async {
+    test("B '이 일정과 이후 일정', then A '이 일정만'", () async {
       await move(b, 14, 15);
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await uploadSeriesOnly(a);
@@ -483,7 +505,7 @@ void main() {
       await expectSettled([a, b], month, ['7 회의', '16 회의', '21 회의', '28 회의']);
     });
 
-    test("A '이 일정만', then B '이후 일정'", () async {
+    test("A '이 일정만', then B '이 일정과 이후 일정'", () async {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await move(b, 14, 15);
       await uploadSeriesOnly(b);
@@ -493,7 +515,7 @@ void main() {
       await expectSettled([a, b], month, ['7 회의', '15 회의', '22 회의', '29 회의']);
     });
 
-    test("A '이 일정만' on the first occurrence, then B '이후 일정'", () async {
+    test("A '이 일정만' on the first occurrence, then B '이 일정과 이후 일정'", () async {
       await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
       await move(b, 7, 8);
       await uploadSeriesOnly(b, detachedOccurrenceId('series', day(7)));
@@ -522,7 +544,7 @@ void main() {
     });
 
     scenario(
-      "B '이후 일정', A '이 일정만', then B completes a day",
+      "B '이 일정과 이후 일정', A '이 일정만', then B completes a day",
       () async {
         await move(b, 14, 15);
         await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
@@ -543,13 +565,13 @@ void main() {
       'deletes': (() => b.deleteOnly('series', day(7)), []),
     };
     for (final MapEntry(key: verb, value: (use, left)) in uses.entries) {
-      scenario("B '이후 일정' and $verb the 7th, then A '이 일정만'", () async {
+      scenario("B '이 일정과 이후 일정' and $verb the 7th, then A '이 일정만'", () async {
         await move(b, 14, 15);
         await use();
         await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       }, [...left, ...rest]);
       scenario(
-        "A '이 일정만', then B '이후 일정' and $verb the 7th",
+        "A '이 일정만', then B '이 일정과 이후 일정' and $verb the 7th",
         () async {
           await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
           await move(b, 14, 15);
@@ -558,7 +580,7 @@ void main() {
         [...left, '15 회의', '22 회의', '29 회의'],
       );
       scenario(
-        "B '이후 일정' and $verb the 7th, then A edits the memo",
+        "B '이 일정과 이후 일정' and $verb the 7th, then A edits the memo",
         () async {
           await move(b, 14, 15);
           await use();
@@ -637,7 +659,7 @@ void main() {
     });
   });
 
-  group("'이후 일정' that no longer repeats", () {
+  group("'이 일정과 이후 일정' that no longer repeats", () {
     final detached = detachedOccurrenceId('series', day(14));
 
     /// Turns the new series of A into a single event.
@@ -719,13 +741,13 @@ void main() {
       }
     });
 
-    scenario("B '이후 일정', then A '이 일정만'", () async {
+    scenario("B '이 일정과 이후 일정', then A '이 일정만'", () async {
       await move(b, 14, 15);
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await elsewhere(a);
       await elsewhere(b);
     }, ['7 회의', '16 회의', '21 회의', '28 회의']);
-    scenario("A '이 일정만', then B '이후 일정'", () async {
+    scenario("A '이 일정만', then B '이 일정과 이후 일정'", () async {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await move(b, 14, 15);
       await elsewhere(a);
@@ -758,13 +780,13 @@ void main() {
     });
   });
 
-  group("the same occurrence moved with '이 일정만' and '이후 일정' deleted", () {
+  group("the same occurrence moved with '이 일정만' and '이 일정과 이후 일정' deleted", () {
     // The single event replaced no new series, so the deletion stays.
-    scenario("A '이 일정만', then B deletes '이후 일정'", () async {
+    scenario("A '이 일정만', then B deletes '이 일정과 이후 일정'", () async {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await b.deleteFrom('series', day(14));
     }, ['7 회의', '16 회의']);
-    scenario("B deletes '이후 일정', then A '이 일정만'", () async {
+    scenario("B deletes '이 일정과 이후 일정', then A '이 일정만'", () async {
       await b.deleteFrom('series', day(14));
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
     }, ['7 회의', '16 회의']);
@@ -779,12 +801,12 @@ void main() {
       await move(b, 14, 15, scope: RecurringMoveScope.onlyThis);
       await a.complete('series', day(14));
     }, ['7 회의', '14 회의*', '21 회의', '28 회의']);
-    scenario("A completes, then B '이후 일정'", () async {
+    scenario("A completes, then B '이 일정과 이후 일정'", () async {
       await a.complete('series', day(14));
       await move(b, 14, 15);
     }, ['7 회의', '15 회의', '22 회의', '29 회의']);
     scenario(
-      "B '이후 일정', then A completes",
+      "B '이 일정과 이후 일정', then A completes",
       () async {
         await move(b, 14, 15);
         await a.complete('series', day(14));
@@ -792,10 +814,14 @@ void main() {
       // A's completed event took the place of B's series: the rest stays.
       ['7 회의', '14 회의*', '21 회의', '28 회의'],
     );
-    scenario("A deletes '이후 일정', then B completes its first day", () async {
-      await a.deleteFrom('series', day(14));
-      await b.complete('series', day(14));
-    }, ['7 회의', '14 회의*']);
+    scenario(
+      "A deletes '이 일정과 이후 일정', then B completes its first day",
+      () async {
+        await a.deleteFrom('series', day(14));
+        await b.complete('series', day(14));
+      },
+      ['7 회의', '14 회의*'],
+    );
   });
 
   test('an extended end is not cut back by an old end', () async {
@@ -819,12 +845,16 @@ void main() {
   );
 
   group('documented limits', () {
-    scenario("both moved '이후 일정', B later", () async {
-      await move(a, 21, 22);
-      await move(b, 14, 16);
-    }, ['7 회의', '16 회의', '22 회의', '23 회의', '29 회의', '30 회의']);
     scenario(
-      "both moved '이후 일정', A later",
+      "both moved '이 일정과 이후 일정', B later",
+      () async {
+        await move(a, 21, 22);
+        await move(b, 14, 16);
+      },
+      ['7 회의', '16 회의', '22 회의', '23 회의', '29 회의', '30 회의'],
+    );
+    scenario(
+      "both moved '이 일정과 이후 일정', A later",
       () async {
         await move(b, 14, 16);
         await move(a, 21, 22);

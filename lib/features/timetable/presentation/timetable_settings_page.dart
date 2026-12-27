@@ -126,7 +126,7 @@ class TimetableSettingsPage extends ConsumerWidget {
                     Text(
                       context.tr(
                         store.hasPendingSync
-                            ? '시간표를 Google Drive에 맞추는 중이에요.'
+                            ? '시간표를 Google Drive에 저장하고 있어요.'
                             : '시간표는 Google Drive에 저장돼요.',
                       ),
                       style: TextStyle(color: DailyUi.secondaryText(context)),
@@ -195,7 +195,7 @@ class TimetableSettingsPage extends ConsumerWidget {
         title: Text(context.tr('시간표 모두 지우기')),
         content: Text(
           context.tr(
-            '{term}의 모든 수업과 회차별 변경을 삭제할까요?',
+            '{term} 수업을 모두 지울까요? 휴강과 수업 방식 변경도 함께 지워져요.',
             args: {'term': timetableTermLabel(context, year, semester)},
           ),
         ),

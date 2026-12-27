@@ -74,16 +74,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (var step = 0; step < 8; step += 1) {
-      if (find.text('로컬로 시작').evaluate().isNotEmpty) break;
+      if (find.text('계정 없이 시작').evaluate().isNotEmpty) break;
       final next = [
         '계속',
-        '기본으로만 사용',
+        '기본 분류로 시작',
         '나중에',
       ].map(find.text).firstWhere((finder) => finder.evaluate().isNotEmpty);
       await tester.tap(next.first);
       await tester.pumpAndSettle();
     }
-    expect(find.text('로컬로 시작'), findsOneWidget);
+    expect(find.text('계정 없이 시작'), findsOneWidget);
   }
 
   // Saving the account does real asynchronous work that the fake clock of
@@ -213,14 +213,14 @@ void main() {
     await openAccountStep(tester);
     store.failingKey = 'flutter.${FeatureAnnouncementStore.key}';
 
-    await tester.tap(find.text('로컬로 시작'));
+    await tester.tap(find.text('계정 없이 시작'));
     await settle(tester);
 
     expect(find.text(_failure), findsOneWidget);
     expect(find.textContaining('Bad state'), findsNothing);
 
     store.failingKey = null;
-    await tester.tap(find.text('로컬로 시작'));
+    await tester.tap(find.text('계정 없이 시작'));
     await settle(tester);
     expect(settings.load().onboardingCompleted, isTrue);
   }, variant: android);

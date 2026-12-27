@@ -893,7 +893,7 @@ class GoogleDriveSyncService implements SyncService {
           }
           if (request.includeTimetable) await _backupDocuments(headers);
           statusNotifier.value = statusNotifier.value.copyWith(
-            message: '다른 기기 변경 확인 준비 중',
+            message: '다른 기기에서 바뀐 내용을 확인하고 있어요',
           );
           final restored = await _detectAndRestoreExternalChanges(
             headers,
@@ -2928,7 +2928,7 @@ class GoogleDriveSyncService implements SyncService {
         body.contains('invalid_grant') ||
         body.contains('invalid_token')) {
       return const GoogleDriveSyncException(
-        'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.',
+        'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.',
         reconnectRequired: true,
       );
     }

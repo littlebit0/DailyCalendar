@@ -62,7 +62,7 @@ void main() {
       ('access_denied', '연결을 취소했어요'),
       ('temporarily_unavailable', '잠시 불안정해요'),
       ('server_error', '잠시 불안정해요'),
-      ('invalid_scope', '연결을 마치지 못했어요'),
+      ('invalid_scope', '연결하지 못했어요'),
     ]) {
       test('with the error $error explains it', () {
         expect(() => code('state=mine&error=$error'), failsWith(message));
