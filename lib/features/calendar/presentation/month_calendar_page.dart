@@ -41,7 +41,6 @@ import '../widgets/calendar_event_drag_layer.dart';
 import '../widgets/calendar_line_bar.dart';
 import '../widgets/calendar_month_grid.dart';
 import '../widgets/calendar_top_screen.dart';
-import '../widgets/calendar_week_strip.dart';
 import '../widgets/schedule_timeline_view.dart';
 import '../../imogi/presentation/imogi_page.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
@@ -2837,10 +2836,7 @@ class _CalendarHeader extends ConsumerWidget {
         ? (null, label)
         : fullDay
         ? (
-            // The strip below shows the week; a wide window has no strip.
-            usesDesignedDayLists(context)
-                ? DateFormat.d(locale).format(selectedDate)
-                : DateFormat.MMMd(locale).format(selectedDate),
+            DateFormat.MMMd(locale).format(selectedDate),
             DateFormat.EEEE(locale).format(selectedDate),
           )
         : (DateFormat.MMMM(locale).format(month), '${month.year}');
