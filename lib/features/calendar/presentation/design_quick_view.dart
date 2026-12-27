@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/calendar_event_ordering.dart';
 import '../../../core/calendar/event_display_filter.dart';
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/settings/app_settings.dart';
@@ -25,9 +27,20 @@ Map<DateTime, List<CalendarEvent>> quickViewDays(
   Iterable<CalendarEvent> events,
   DateTime month,
   AppSettings settings,
+) => _byFirstDay(
+  events,
+  DateTime(month.year, month.month),
+  DateTime(month.year, month.month + 1),
+  settings,
+);
+
+/// [events] of the days from [start] to [end], each on its first day there.
+Map<DateTime, List<CalendarEvent>> _byFirstDay(
+  Iterable<CalendarEvent> events,
+  DateTime start,
+  DateTime end,
+  AppSettings settings,
 ) {
-  final start = DateTime(month.year, month.month);
-  final end = DateTime(month.year, month.month + 1);
   final byDay = <DateTime, List<CalendarEvent>>{};
   for (final event in events) {
     if (!event.overlaps(start, end)) continue;
@@ -64,8 +77,22 @@ class DesignQuickView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final range = calendarMonthRange(month, settings.weekStartsOnMonday);
     final tokens = DailyDesignTokens.of(context)!;
+    final today = CalendarClock.todayOf(context);
+    // The scroll design counts from today: this week, the next, then the rest.
+    final upcoming =
+        tokens.design == DailyDesign.scroll &&
+        query.trim().isEmpty &&
+        month.year == today.year &&
+        month.month == today.month;
+    final nextWeekEnd = calendarDayAfter(
+      calendarWeekRange(today, settings.weekStartsOnMonday).end,
+      7,
+    );
+    var range = calendarMonthRange(month, settings.weekStartsOnMonday);
+    if (upcoming && range.end.isBefore(nextWeekEnd)) {
+      range = CalendarRange(range.start, nextWeekEnd);
+    }
     final locale = Localizations.localeOf(context).toLanguageTag();
     return ColoredBox(
       color: tokens.background,
@@ -76,17 +103,20 @@ class DesignQuickView extends ConsumerWidget {
             error: (error, stackTrace) => CalendarLoadError(range: range),
             loading: () => const Center(child: CircularProgressIndicator()),
             data: (events) {
-              final days = quickViewDays(
-                filterVisibleCalendarEvents(events, settings, query),
-                month,
+              final visible = filterVisibleCalendarEvents(
+                events,
                 settings,
+                query,
               );
+              if (upcoming) {
+                return _upcoming(context, visible, today, nextWeekEnd);
+              }
+              final days = quickViewDays(visible, month, settings);
               final count = days.values.fold<int>(
                 0,
                 (sum, items) =>
                     sum + items.where((event) => !event.holiday).length,
               );
-              final today = CalendarClock.todayOf(context);
               return Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
@@ -120,6 +150,181 @@ class DesignQuickView extends ConsumerWidget {
               );
             },
           ),
+    );
+  }
+
+  Widget _upcoming(
+    BuildContext context,
+    List<CalendarEvent> events,
+    DateTime today,
+    DateTime nextWeekEnd,
+  ) {
+    final tokens = DailyDesignTokens.of(context)!;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final monthEnd = DateTime(month.year, month.month + 1);
+    final tomorrow = calendarDayAfter(today, 1);
+    final weekEnd = calendarDayAfter(nextWeekEnd, -7);
+    final days = _byFirstDay(
+      events,
+      today,
+      monthEnd.isAfter(nextWeekEnd) ? monthEnd : nextWeekEnd,
+      settings,
+    );
+    final past = _byFirstDay(
+      events.where((event) => !event.endAt.isAfter(today)),
+      month,
+      today,
+      settings,
+    );
+    String date(DateTime day) => DateFormat.MMMEd(locale).format(day);
+    Widget heading(String title, String detail, {bool marked = false}) {
+      final text = Text(
+        context.tr(title),
+        style: TextStyle(
+          fontSize: 22,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+          color: tokens.ink,
+        ),
+      );
+      return Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 10, 8, 6),
+          child: Wrap(
+            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              marked ? DesignHighlight(child: text) : text,
+              if (detail.isNotEmpty)
+                Text(
+                  detail,
+                  style: designMetaStyle(context).copyWith(fontSize: 15),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget row(DateTime day, CalendarEvent event, {required bool dated}) {
+      // One that runs on from an earlier day tells when it started.
+      final ongoing = !dated && !event.allDay && event.startAt.isBefore(day);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: tokens.line)),
+        ),
+        child: DesignEventRow(
+          key: ValueKey('quick-todo-${event.occurrenceId ?? event.id}'),
+          tapKey: ValueKey('quick-todo-open-${event.occurrenceId ?? event.id}'),
+          event: event,
+          minHeight: 54,
+          leadingIsDate: dated || ongoing,
+          leading: dated || ongoing
+              ? DateFormat.MEd(locale).format(ongoing ? event.startAt : day)
+              : event.allDay
+              ? context.tr('종일')
+              : eventTimeLabel(context, event.startAt),
+          onTap: () => showQuickEventDetails(context, event),
+        ),
+      );
+    }
+
+    List<Widget> group(
+      String title,
+      bool Function(DateTime day) holds, {
+      String detail = '',
+      bool marked = false,
+      bool dated = true,
+    }) {
+      final shown = days.keys.where(holds).toList();
+      return shown.isEmpty
+          ? const []
+          : [
+              heading(title, detail, marked: marked),
+              for (final day in shown)
+                for (final event in days[day]!) row(day, event, dated: dated),
+            ];
+    }
+
+    final count = days.values.fold<int>(
+      0,
+      (sum, items) => sum + items.where((event) => !event.holiday).length,
+    );
+    final coming = [
+      ...group(
+        '오늘',
+        (day) => day == today,
+        detail: date(today),
+        marked: true,
+        dated: false,
+      ),
+      ...group(
+        '내일',
+        (day) => day == tomorrow,
+        detail: date(tomorrow),
+        dated: false,
+      ),
+      ...group('이번 주', (day) => day.isAfter(tomorrow) && day.isBefore(weekEnd)),
+      ...group(
+        '다음 주',
+        (day) =>
+            day.isAfter(tomorrow) &&
+            !day.isBefore(weekEnd) &&
+            day.isBefore(nextWeekEnd),
+      ),
+      ...group('이후 일정', (day) => !day.isBefore(nextWeekEnd)),
+    ];
+    final earlier = [
+      if (past.isNotEmpty) heading('지난 일정', ''),
+      for (final day in past.keys)
+        for (final event in past[day]!) row(day, event, dated: true),
+    ].reversed.toList();
+    if (coming.isEmpty && earlier.isEmpty) return _empty(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Text(
+                context.tr('다가오는 일정 {count}개', args: {'count': count}),
+                style: TextStyle(fontSize: 15, color: tokens.sub),
+              ),
+            ),
+            Expanded(
+              child: CustomScrollView(
+                primary: false,
+                // With nothing ahead, the list starts at the earlier events.
+                center: coming.isEmpty ? null : _todayKey,
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.only(left: 16, right: 8),
+                    sliver: SliverList.list(
+                      children: coming.isEmpty
+                          ? earlier.reversed.toList()
+                          : earlier,
+                    ),
+                  ),
+                  SliverPadding(
+                    key: _todayKey,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      0,
+                      8,
+                      MediaQuery.paddingOf(context).bottom + 16,
+                    ),
+                    sliver: SliverList.list(children: coming),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

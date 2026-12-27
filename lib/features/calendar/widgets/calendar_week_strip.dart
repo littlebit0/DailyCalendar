@@ -89,6 +89,20 @@ class CalendarWeekStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = DailyDesignTokens.of(context)!;
+    if (showWeekdays && tokens.design == DailyDesign.scroll) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+        child: CalendarCompactMonth(
+          month: selectedDate,
+          selectedDate: selectedDate,
+          settings: settings,
+          searchQuery: searchQuery,
+          onlySelectedWeek: true,
+          markSelected: markSelected,
+          onDateSelected: onDateSelected,
+        ),
+      );
+    }
     final range = calendarWeekRange(selectedDate, settings.weekStartsOnMonday);
     final days = calendarDaysIn(range);
     final events =
@@ -99,8 +113,15 @@ class CalendarWeekStrip extends ConsumerWidget {
           searchQuery,
         );
     final height = this.height;
+    // The scroll design has the lasting events in a row below the calendar.
+    final band = tokens.design == DailyDesign.scroll;
+    final marksWeek =
+        band &&
+        days.any((day) => isSameCalendarDay(day, markedDate ?? selectedDate));
     // The date, the gaps and the dots take 51.
-    final maxLines = height == null
+    final maxLines = band
+        ? 0
+        : height == null
         ? _maxLines
         : ((height - 51) ~/ 4).clamp(0, _maxLines);
     final lines = layoutCalendarEventLanes(
@@ -115,7 +136,9 @@ class CalendarWeekStrip extends ConsumerWidget {
       child: DecoratedBox(
         key: const ValueKey('calendar-week-strip'),
         decoration: BoxDecoration(
-          border: bordered
+          color: marksWeek ? tokens.group : null,
+          borderRadius: band ? BorderRadius.circular(16) : null,
+          border: bordered && !band
               ? Border(bottom: BorderSide(color: tokens.line))
               : null,
         ),
@@ -147,7 +170,8 @@ class CalendarWeekStrip extends ConsumerWidget {
                                   day,
                                   calendarEventsForDay(events, day),
                                   head: head,
-                                  linesHeight: lanes * 4.0 + 4,
+                                  linesHeight: band ? 0 : lanes * 4.0 + 4,
+                                  band: band,
                                 ),
                               ),
                       ),
@@ -195,6 +219,7 @@ class CalendarWeekStrip extends ConsumerWidget {
     List<CalendarEvent> events, {
     required double head,
     required double linesHeight,
+    required bool band,
   }) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final today = isSameCalendarDay(day, CalendarClock.todayOf(context));
@@ -203,7 +228,7 @@ class CalendarWeekStrip extends ConsumerWidget {
     final color = _outside(day)
         ? Theme.of(context).colorScheme.outline
         : designDayColor(context, ref, settings, day);
-    final lunar = settings.showLunarDates
+    final lunar = settings.showLunarDates && !band
         ? const KoreanLunarCalendar().fromSolar(day)
         : null;
     final own = events.where((event) => !isLastingEvent(event)).toList();
@@ -228,12 +253,20 @@ class CalendarWeekStrip extends ConsumerWidget {
         key: ValueKey('week-strip-${day.year}-${day.month}-${day.day}'),
         onTap: () => onDateSelected(day),
         child: Container(
-          color: holiday
-              ? Color(
-                  settings.holidayCategory.colorValue,
-                ).withValues(alpha: 0.08)
+          decoration: BoxDecoration(
+            color: holiday && !band
+                ? Color(
+                    settings.holidayCategory.colorValue,
+                  ).withValues(alpha: 0.08)
+                : null,
+          ),
+          foregroundDecoration: selected && band
+              ? BoxDecoration(
+                  border: Border.all(color: tokens.accent, width: 2),
+                  borderRadius: BorderRadius.circular(10),
+                )
               : null,
-          padding: const EdgeInsets.only(bottom: 4),
+          padding: band ? EdgeInsets.zero : const EdgeInsets.only(bottom: 4),
           child: Column(
             children: [
               SizedBox(
@@ -265,8 +298,8 @@ class CalendarWeekStrip extends ConsumerWidget {
                               tokens.markRadius,
                             ),
                             color: today
-                                ? tokens.accent
-                                : selected
+                                ? tokens.mark
+                                : selected && !band
                                 ? tokens.soft
                                 : null,
                           ),
@@ -280,7 +313,7 @@ class CalendarWeekStrip extends ConsumerWidget {
                                 fontWeight: today || selected
                                     ? FontWeight.w700
                                     : FontWeight.w600,
-                                color: today ? tokens.onAccent : color,
+                                color: today ? tokens.onMark : color,
                               ),
                             ),
                           ),
@@ -306,7 +339,7 @@ class CalendarWeekStrip extends ConsumerWidget {
               ),
               SizedBox(height: linesHeight),
               SizedBox(
-                height: 14,
+                height: band ? 10 : 14,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Row(
@@ -320,7 +353,15 @@ class CalendarWeekStrip extends ConsumerWidget {
                             height: 6,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: Color(event.colorValue),
+                              color: band && event.completed
+                                  ? null
+                                  : Color(event.colorValue),
+                              border: band && event.completed
+                                  ? Border.all(
+                                      color: Color(event.colorValue),
+                                      width: 1.5,
+                                    )
+                                  : null,
                             ),
                           ),
                         ),
@@ -353,6 +394,8 @@ class CalendarCompactMonth extends ConsumerWidget {
     required this.onDateSelected,
     this.onEventDropped,
     this.onlySelectedWeek = false,
+    this.markSelected = true,
+    this.rowHeight,
   });
 
   static const _headerHeight = 24.0;
@@ -368,6 +411,21 @@ class CalendarCompactMonth extends ConsumerWidget {
   final ValueChanged<DateTime> onDateSelected;
   final CalendarEventDropCallback? onEventDropped;
   final bool onlySelectedWeek;
+  final bool markSelected;
+
+  /// Height of each week, without the row of weekday names; null fills the
+  /// fixed height.
+  final double? rowHeight;
+
+  /// Weeks of [month] with at least one of its days.
+  static int weeksOf(DateTime month, bool weekStartsOnMonday) {
+    final days = calendarDaysIn(calendarMonthRange(month, weekStartsOnMonday));
+    return [
+      for (var start = 0; start < days.length; start += 7)
+        if (days.skip(start).take(7).any((day) => day.month == month.month))
+          start,
+    ].length;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -383,25 +441,19 @@ class CalendarCompactMonth extends ConsumerWidget {
     // The range has six weeks; the last ones can belong to the next month.
     final weeks = onlySelectedWeek
         ? 1
-        : [
-            for (var start = 0; start < days.length; start += 7)
-              if (days
-                  .skip(start)
-                  .take(7)
-                  .any((day) => day.month == month.month))
-                start,
-          ].length;
+        : weeksOf(month, settings.weekStartsOnMonday);
     return Column(
       children: [
-        SizedBox(
-          height: _headerHeight,
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.15,
-            child: CalendarWeekdayHeader(
-              weekStartsOnMonday: settings.weekStartsOnMonday,
+        if (rowHeight == null)
+          SizedBox(
+            height: _headerHeight,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.15,
+              child: CalendarWeekdayHeader(
+                weekStartsOnMonday: settings.weekStartsOnMonday,
+              ),
             ),
           ),
-        ),
         for (var week = 0; week < weeks; week++)
           CalendarWeekStrip(
             key: ValueKey('compact-week-$week'),
@@ -411,8 +463,14 @@ class CalendarCompactMonth extends ConsumerWidget {
             searchQuery: searchQuery,
             events: events,
             month: onlySelectedWeek ? null : month,
-            height: onlySelectedWeek ? _weekRowHeight : _rowsHeight / weeks,
-            markSelected: true,
+            height:
+                rowHeight ??
+                (DailyDesignTokens.of(context)!.design == DailyDesign.scroll
+                    ? 44
+                    : onlySelectedWeek
+                    ? _weekRowHeight
+                    : _rowsHeight / weeks),
+            markSelected: markSelected,
             showWeekdays: false,
             bordered: false,
             onEventDropped: onEventDropped,
@@ -490,7 +548,7 @@ class DesignDayBlock extends ConsumerWidget {
                         offset: Offset(today ? -3 : 0, 0),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: today ? tokens.accent : null,
+                            color: today ? tokens.mark : null,
                             borderRadius: BorderRadius.circular(
                               tokens.markRadius,
                             ),
@@ -506,7 +564,7 @@ class DesignDayBlock extends ConsumerWidget {
                                 height: 1.25,
                                 letterSpacing: -0.7,
                                 fontWeight: FontWeight.w700,
-                                color: today ? tokens.onAccent : color,
+                                color: today ? tokens.onMark : color,
                               ),
                             ),
                           ),

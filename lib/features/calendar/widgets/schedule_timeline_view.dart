@@ -532,7 +532,7 @@ class _ScheduleDayHeader extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(tokens.markRadius),
-            color: today ? tokens.accent : null,
+            color: today ? tokens.mark : null,
           ),
           child: FittedBox(
             child: Text(
@@ -542,7 +542,7 @@ class _ScheduleDayHeader extends StatelessWidget {
                 height: 1.1,
                 letterSpacing: -0.5,
                 fontWeight: today ? FontWeight.w700 : FontWeight.w600,
-                color: today ? tokens.onAccent : color,
+                color: today ? tokens.onMark : color,
               ),
             ),
           ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -27,6 +29,10 @@ double calendarSideBarWidth(BuildContext context) {
     _ => size.height >= 600 ? _labelWidth : _iconWidth,
   };
 }
+
+/// Whether that navigation shows a small month.
+bool calendarSideBarHasMonth(BuildContext context) =>
+    calendarSideBarWidth(context) == _fullWidth;
 
 const _fullWidth = 236.0;
 const _labelWidth = 88.0;
@@ -331,11 +337,13 @@ class _SmallMonth extends ConsumerWidget {
               height: 26,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: current ? tokens.accent : null,
+                color: current ? tokens.mark : null,
                 border: selected && !current
                     ? Border.all(color: tokens.accent)
                     : null,
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: BorderRadius.circular(
+                  math.min(13, tokens.markRadius),
+                ),
               ),
               child: Text(
                 '${day.day}',
@@ -346,7 +354,7 @@ class _SmallMonth extends ConsumerWidget {
                       ? FontWeight.w700
                       : FontWeight.w400,
                   color: current
-                      ? tokens.onAccent
+                      ? tokens.onMark
                       : day.month != month.month
                       ? tokens.dim
                       : designDayColor(context, ref, settings, day),

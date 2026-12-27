@@ -131,7 +131,11 @@ class TopScreenSettingsPage extends ConsumerWidget {
         child: ListView(
           children: [
             DailyGroupedSection(
-              footer: context.tr('끄면 달력이 더 크게 보여요. 일정과 기능은 그대로예요.'),
+              footer: context.tr(
+                DailyDesignTokens.of(context)?.design == DailyDesign.scroll
+                    ? '끄면 목록이 더 길게 보여요. 일정과 기능은 그대로예요.'
+                    : '끄면 달력이 더 크게 보여요. 일정과 기능은 그대로예요.',
+              ),
               children: [
                 SwitchListTile.adaptive(
                   key: const ValueKey('top-screen-enabled'),
@@ -247,6 +251,7 @@ class _DesignChoice extends StatelessWidget {
                   DailyDesign.classic => '지금까지 쓰던 화면',
                   DailyDesign.line => '기간은 가는 선',
                   DailyDesign.twoPane => '달력과 하루 목록',
+                  DailyDesign.scroll => '이어지는 목록',
                 }),
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -321,6 +326,40 @@ class _PreviewPainter extends CustomPainter {
       ).paint(canvas, Size(size.width, 52));
       box(10, 22, 34, 12, Colors.white, 3);
       top = 58;
+    }
+    if (design == DailyDesign.scroll) {
+      final dot = (size.width - 20) / 7;
+      for (var i = 0; i < 21; i++) {
+        final today = i == 18;
+        final x = 10 + (i % 7) * dot;
+        final y = top + 4 + (i ~/ 7) * 9;
+        box(
+          x,
+          y,
+          today ? 7 : 5,
+          today ? 7 : 5,
+          today ? tokens!.mark : ink.withValues(alpha: 0.35),
+          today ? 1.5 : 2.5,
+        );
+      }
+      for (var row = 0; row < 4; row++) {
+        final y = top + 38 + row * 17;
+        box(10, y - 5, size.width - 20, 0.8, line);
+        box(10, y, 9, 8, row == 0 ? tokens!.mark : ink, 2);
+        box(26, y + 1, 46 - (row % 2) * 14, 5, ink.withValues(alpha: 0.6), 2);
+        canvas.drawCircle(
+          Offset(size.width - 13, y + 4),
+          2.8,
+          Paint()
+            ..color = _events[row]
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2,
+        );
+      }
+      box(8, size.height - 26, size.width - 40, 18, tokens!.soft, 9);
+      box(10, size.height - 24, 14, 14, tokens.accent, 7);
+      box(size.width - 27, size.height - 26, 18, 18, tokens.accent, 9);
+      return;
     }
     final twoPane = design == DailyDesign.twoPane;
     final pane = twoPane ? size.height - 80 : size.height;

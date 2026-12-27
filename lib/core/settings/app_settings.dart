@@ -113,7 +113,8 @@ enum AppThemeMode {
 enum DailyDesign {
   classic('기본'),
   line('노선'),
-  twoPane('두 단');
+  twoPane('두 단'),
+  scroll('두루마리');
 
   const DailyDesign(this.label);
 

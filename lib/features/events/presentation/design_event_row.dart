@@ -181,6 +181,9 @@ class DesignEventRow extends StatelessWidget {
     this.trailing,
     this.minHeight = 48,
     this.completable = true,
+    this.large = false,
+    this.leading,
+    this.leadingIsDate = false,
   });
 
   final CalendarEvent event;
@@ -196,6 +199,13 @@ class DesignEventRow extends StatelessWidget {
 
   /// False where the row does not follow the saved event.
   final bool completable;
+  final bool large;
+
+  /// Replaces the time in a column before the title.
+  final String? leading;
+
+  /// [leading] tells the day, so the line below the title keeps the time.
+  final bool leadingIsDate;
 
   @override
   Widget build(BuildContext context) {
@@ -207,9 +217,14 @@ class DesignEventRow extends StatelessWidget {
     final circleFirst = this.circleFirst && !marked;
     return Row(
       children: [
+        if (leading case final label?) _RowTime(label: label, width: 56),
         if (marked) ...[
           if (this.circleFirst)
-            _RowTime(event: event)
+            _RowTime(
+              label: event.allDay
+                  ? context.tr('종일')
+                  : eventTimeLabel(context, event.startAt),
+            )
           else
             const SizedBox(width: 2),
           Container(
@@ -264,18 +279,22 @@ class DesignEventRow extends StatelessWidget {
                       style: designTitleStyle(
                         context,
                         completed: event.completed,
-                      ),
+                      ).copyWith(fontSize: large ? 20 : null),
                     ),
                     Text(
                       designEventMeta(
                         context,
                         event,
                         alwaysCategory: alwaysCategory,
-                        besideTime: marked && this.circleFirst,
+                        besideTime:
+                            leading != null && !leadingIsDate ||
+                            marked && this.circleFirst,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: designMetaStyle(context),
+                      style: designMetaStyle(
+                        context,
+                      ).copyWith(fontSize: large ? 15 : null),
                     ),
                   ],
                 ),
@@ -296,19 +315,19 @@ class DesignEventRow extends StatelessWidget {
 
 /// When an event starts, in a column before its row.
 class _RowTime extends StatelessWidget {
-  const _RowTime({required this.event});
+  const _RowTime({required this.label, this.width = 44});
 
-  final CalendarEvent event;
+  final String label;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
-    final label = event.allDay
-        ? context.tr('종일')
-        : eventTimeLabel(context, event.startAt);
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
       child: SizedBox(
-        width: MediaQuery.textScalerOf(context).scale(44).clamp(44, 70),
+        width: MediaQuery.textScalerOf(
+          context,
+        ).scale(width).clamp(width, width * 1.6),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
@@ -441,7 +460,9 @@ class DesignLastingPill extends StatelessWidget {
     );
     return Material(
       color: background,
-      shape: const StadiumBorder(),
+      shape: DailyDesignTokens.of(context)?.design == DailyDesign.scroll
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))
+          : const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -465,6 +486,42 @@ class DesignLastingPill extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A day title over the marker of the scroll design.
+class DesignHighlight extends StatelessWidget {
+  const DesignHighlight({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = DailyDesignTokens.of(context)?.highlight;
+    if (color == null) return child;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          left: -3,
+          right: -3,
+          child: Align(
+            alignment: const Alignment(0, 0.94),
+            child: FractionallySizedBox(
+              heightFactor: 0.46,
+              widthFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
     );
   }
 }

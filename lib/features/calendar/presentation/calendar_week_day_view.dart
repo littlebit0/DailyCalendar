@@ -323,7 +323,7 @@ class _CalendarWeekPage extends ConsumerWidget {
               ? calendarDaysIn(range)
               : const [],
           events: visibleEvents,
-          builder: (displayEvents) => _CalendarWeekView(
+          builder: (displayEvents) => CalendarDayPanels(
             selectedDate: selectedDate,
             weekStartsOnMonday: settings.weekStartsOnMonday,
             showLunarDates: settings.showLunarDates,
@@ -554,8 +554,18 @@ class _CalendarDayPage extends ConsumerWidget {
   }
 }
 
-class _CalendarWeekView extends StatefulWidget {
-  const _CalendarWeekView({
+typedef CalendarDayPanelBuilder =
+    Widget Function(
+      DateTime day, {
+      bool Function(CalendarEvent event)? hides,
+      Widget? footer,
+    });
+
+/// Days with their events, which can be moved between the days: a week, or
+/// what [layout] places.
+class CalendarDayPanels extends StatefulWidget {
+  const CalendarDayPanels({
+    super.key,
     required this.selectedDate,
     required this.weekStartsOnMonday,
     required this.showLunarDates,
@@ -570,8 +580,17 @@ class _CalendarWeekView extends StatefulWidget {
     required this.onEventDragStateChanged,
     required this.onEventDragInteractionStateChanged,
     required this.onDateSelected,
+    this.layout,
   });
 
+  /// Replaces the week. [panel] is one day of the redesign, [pills] the lasting
+  /// events of a range.
+  final Widget Function(
+    BuildContext context,
+    CalendarDayPanelBuilder panel,
+    Widget Function(CalendarRange range) pills,
+  )?
+  layout;
   final DateTime selectedDate;
   final bool weekStartsOnMonday;
   final bool showLunarDates;
@@ -588,10 +607,10 @@ class _CalendarWeekView extends StatefulWidget {
   final void Function(DateTime date, List<CalendarEvent> events) onDateSelected;
 
   @override
-  State<_CalendarWeekView> createState() => _CalendarWeekViewState();
+  State<CalendarDayPanels> createState() => _CalendarDayPanelsState();
 }
 
-class _CalendarWeekViewState extends State<_CalendarWeekView> {
+class _CalendarDayPanelsState extends State<CalendarDayPanels> {
   static const _fallbackDraggedExtent = 42.0;
 
   final Map<String, GlobalKey> _itemMeasureKeys = {};
@@ -603,7 +622,7 @@ class _CalendarWeekViewState extends State<_CalendarWeekView> {
   bool _settlingAcceptedDrop = false;
 
   @override
-  void didUpdateWidget(covariant _CalendarWeekView oldWidget) {
+  void didUpdateWidget(covariant CalendarDayPanels oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.externalEventDragActive &&
         !widget.externalEventDragActive &&
@@ -637,75 +656,27 @@ class _CalendarWeekViewState extends State<_CalendarWeekView> {
     );
     final compact = MediaQuery.sizeOf(context).width < 720;
 
+    if (widget.layout case final layout?) {
+      return layout(
+        context,
+        (day, {hides, footer}) =>
+            _panel(day, draggingEvent, hides: hides, footer: footer),
+        _lastingPills,
+      );
+    }
+
     if (compact) {
       final designed = usesDesignedDayLists(context);
-      final lasting = designed
-          ? sortedCalendarEvents(
-              widget.events.where(
-                (event) =>
-                    isLastingEvent(event) &&
-                    event.overlaps(range.start, range.end),
-              ),
-              priority: widget.eventSortPriority,
-              categoryOrder: widget.categoryOrder,
-            )
-          : const <CalendarEvent>[];
       return ListView.separated(
         padding: designed
             ? EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 12)
             : const EdgeInsets.fromLTRB(12, 0, 12, 12),
         itemBuilder: (context, itemIndex) {
           if (designed && itemIndex == 0) {
-            return DesignLastingPills(
-              events: lasting,
-              onTap: (event) => showQuickEventDetails(context, event),
-              draggable: (event, pill) {
-                // An event from before this week is held by its first day here.
-                final start = calendarDateOnly(event.startAt);
-                final day = start.isBefore(range.start) ? range.start : start;
-                return CalendarEventDraggable(
-                  key: ValueKey('week-lasting-drag-${event.id}'),
-                  event: event,
-                  grabbedDateAt: (_) => day,
-                  onDragStateChanged: (active) =>
-                      _setEventDragging(event, day, active),
-                  onDragInteractionStateChanged:
-                      widget.onEventDragInteractionStateChanged,
-                  child: pill,
-                );
-              },
-            );
+            return _lastingPills(range);
           }
           final day = days[designed ? itemIndex - 1 : itemIndex];
-          final dayEvents = orderedCalendarEventsForDay(
-            widget.events,
-            day,
-            priority: widget.eventSortPriority,
-            categoryOrder: widget.categoryOrder,
-            manualEventOrders: widget.manualEventOrders,
-          );
-          return _WeekDayPanel(
-            day: day,
-            selected: isSameCalendarDay(day, widget.selectedDate),
-            events: dayEvents,
-            centerEventTitles: widget.centerEventTitles,
-            use24HourTime: widget.use24HourTime,
-            compact: true,
-            draggingEvent: draggingEvent,
-            hoverDate: _hoverDate,
-            hoverIndex: _hoverIndex,
-            draggedExtent: _draggedExtent,
-            itemMeasureKeys: _itemMeasureKeys,
-            onEventDropped: widget.onEventDropped,
-            onEventDragStateChanged: _setEventDragging,
-            onEventDragInteractionStateChanged:
-                widget.onEventDragInteractionStateChanged,
-            eventDropAccepted: _eventDropAccepted,
-            settlingAcceptedDrop: _settlingAcceptedDrop,
-            onEventDropAccepted: _setEventDropAccepted,
-            onDropHoverChanged: _setDropHover,
-            onTap: () => widget.onDateSelected(day, dayEvents),
-          );
+          return _panel(day, draggingEvent);
         },
         separatorBuilder: (context, index) =>
             SizedBox(height: designed ? 0 : 8),
@@ -759,6 +730,72 @@ class _CalendarWeekViewState extends State<_CalendarWeekView> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _lastingPills(CalendarRange range) => DesignLastingPills(
+    events: sortedCalendarEvents(
+      widget.events.where(
+        (event) =>
+            isLastingEvent(event) && event.overlaps(range.start, range.end),
+      ),
+      priority: widget.eventSortPriority,
+      categoryOrder: widget.categoryOrder,
+    ),
+    onTap: (event) => showQuickEventDetails(context, event),
+    draggable: (event, pill) {
+      // An event from before the range is held by its first day here.
+      final start = calendarDateOnly(event.startAt);
+      final day = start.isBefore(range.start) ? range.start : start;
+      return CalendarEventDraggable(
+        key: ValueKey('week-lasting-drag-${event.id}'),
+        event: event,
+        grabbedDateAt: (_) => day,
+        onDragStateChanged: (active) => _setEventDragging(event, day, active),
+        onDragInteractionStateChanged:
+            widget.onEventDragInteractionStateChanged,
+        child: pill,
+      );
+    },
+  );
+
+  Widget _panel(
+    DateTime day,
+    CalendarEvent? draggingEvent, {
+    bool Function(CalendarEvent event)? hides,
+    Widget? footer,
+  }) {
+    final dayEvents = orderedCalendarEventsForDay(
+      widget.events,
+      day,
+      priority: widget.eventSortPriority,
+      categoryOrder: widget.categoryOrder,
+      manualEventOrders: widget.manualEventOrders,
+    );
+    return _WeekDayPanel(
+      day: day,
+      selected: isSameCalendarDay(day, widget.selectedDate),
+      events: dayEvents,
+      centerEventTitles: widget.centerEventTitles,
+      use24HourTime: widget.use24HourTime,
+      compact: true,
+      designed: widget.layout != null || usesDesignedDayLists(context),
+      hides: hides ?? isLastingEvent,
+      footer: footer,
+      draggingEvent: draggingEvent,
+      hoverDate: _hoverDate,
+      hoverIndex: _hoverIndex,
+      draggedExtent: _draggedExtent,
+      itemMeasureKeys: _itemMeasureKeys,
+      onEventDropped: widget.onEventDropped,
+      onEventDragStateChanged: _setEventDragging,
+      onEventDragInteractionStateChanged:
+          widget.onEventDragInteractionStateChanged,
+      eventDropAccepted: _eventDropAccepted,
+      settlingAcceptedDrop: _settlingAcceptedDrop,
+      onEventDropAccepted: _setEventDropAccepted,
+      onDropHoverChanged: _setDropHover,
+      onTap: () => widget.onDateSelected(day, dayEvents),
     );
   }
 
@@ -897,8 +934,16 @@ class _WeekDayPanel extends ConsumerWidget {
     required this.onEventDropAccepted,
     required this.onDropHoverChanged,
     required this.onTap,
+    this.designed = false,
+    this.hides = isLastingEvent,
+    this.footer,
   });
 
+  final bool designed;
+
+  /// Events the redesign shows elsewhere. Their places in the order count.
+  final bool Function(CalendarEvent event) hides;
+  final Widget? footer;
   final DateTime day;
   final bool selected;
   final List<CalendarEvent> events;
@@ -934,7 +979,6 @@ class _WeekDayPanel extends ConsumerWidget {
           brightness: colorScheme.brightness,
         ) ??
         colorScheme.onSurface;
-    final designed = compact && usesDesignedDayLists(context);
     final visibleEvents = compact && !designed
         ? events.take(4).toList()
         : events;
@@ -961,7 +1005,10 @@ class _WeekDayPanel extends ConsumerWidget {
               child: DesignDayBlock(
                 day: day,
                 onTap: onTap,
-                child: Column(children: eventChildren),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...eventChildren, ?footer],
+                ),
               ),
             )
           : Material(
@@ -1156,8 +1203,7 @@ class _WeekDayPanel extends ConsumerWidget {
           ),
         );
       }
-      // The strip and the pills show it; its place in the order still counts.
-      if (designed && isLastingEvent(event)) {
+      if (designed && hides(event)) {
         if (!dragged) remainingIndex += 1;
         continue;
       }
