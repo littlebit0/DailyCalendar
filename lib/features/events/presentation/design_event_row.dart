@@ -15,6 +15,15 @@ import '../domain/calendar_event.dart';
 import 'event_completion_action.dart';
 import 'lms_event_status.dart';
 
+/// Month and day, with the year when it is not this one.
+String designDateLabel(BuildContext context, DateTime date) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  return (date.year == CalendarClock.todayOf(context).year
+          ? DateFormat.MMMd(locale)
+          : DateFormat.yMMMd(locale))
+      .format(date);
+}
+
 /// The last calendar day [event] covers; its end is exclusive.
 DateTime eventLastDay(CalendarEvent event) {
   final end = event.endAt.isAfter(event.startAt)
@@ -40,7 +49,6 @@ String designEventMeta(
   bool alwaysCategory = false,
 }) {
   if (event.holiday) return context.tr('공휴일');
-  final locale = Localizations.localeOf(context).toLanguageTag();
   final lms = event.lms;
   final location = event.location?.trim() ?? '';
   return [
@@ -54,7 +62,7 @@ String designEventMeta(
     else if (isLastingEvent(event)) ...[
       context.tr(
         '{date}까지',
-        args: {'date': DateFormat.MMMd(locale).format(eventLastDay(event))},
+        args: {'date': designDateLabel(context, eventLastDay(event))},
       ),
       context.tr('{count}일', args: {'count': eventDayCount(event)}),
     ] else if (event.allDay)
@@ -278,7 +286,6 @@ class DesignLastingProgress extends ConsumerWidget {
       total,
     );
     final color = Color(event.colorValue);
-    final locale = Localizations.localeOf(context).toLanguageTag();
     return InkWell(
       key: ValueKey('event-open-${event.id}'),
       onTap: onTap,
@@ -310,9 +317,7 @@ class DesignLastingProgress extends ConsumerWidget {
                   context.tr(
                     '{date}까지 · {total}일 중 {day}일째',
                     args: {
-                      'date': DateFormat.MMMd(
-                        locale,
-                      ).format(eventLastDay(event)),
+                      'date': designDateLabel(context, eventLastDay(event)),
                       'total': total,
                       'day': passed,
                     },
@@ -370,7 +375,6 @@ class DesignLastingPill extends StatelessWidget {
       completed: event.completed,
       categoryAlpha: 0.16,
     );
-    final locale = Localizations.localeOf(context).toLanguageTag();
     return Material(
       color: background,
       shape: const StadiumBorder(),
@@ -381,7 +385,7 @@ class DesignLastingPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
           child: Text(
             '${context.l10n.eventTitle(event.title, holiday: event.holiday)} · '
-            '${context.tr('{date}까지', args: {'date': DateFormat.MMMd(locale).format(eventLastDay(event))})}',
+            '${context.tr('{date}까지', args: {'date': designDateLabel(context, eventLastDay(event))})}',
             maxLines: 1,
             style: calendarEventCompletionStyle(
               context,

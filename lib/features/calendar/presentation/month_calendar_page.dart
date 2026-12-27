@@ -3038,7 +3038,11 @@ class _CalendarHeader extends ConsumerWidget {
         : fullDay
         ? (
             DateFormat.MMMd(locale).format(selectedDate),
-            DateFormat.EEEE(locale).format(selectedDate),
+            [
+              if (selectedDate.year != CalendarClock.todayOf(context).year)
+                '${selectedDate.year}',
+              DateFormat.EEEE(locale).format(selectedDate),
+            ].join(' · '),
           )
         : (DateFormat.MMMM(locale).format(month), '${month.year}');
     final titleSize = !desktop
