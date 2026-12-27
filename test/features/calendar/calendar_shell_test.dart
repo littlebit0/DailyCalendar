@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/daily_app_harness.dart';
 import '../../support/university_regions_override.dart';
+import '../../support/page_button.dart';
 
 /// The calendar shell: navigation, adaptive layouts and pointer paging.
 void main() {
@@ -101,16 +102,13 @@ void main() {
       expect(find.byTooltip('다음'), findsNothing);
       expect(find.byTooltip('LLM'), findsNothing);
       expect(find.byTooltip('Siri'), findsNothing);
-      final track = find.byKey(const ValueKey('bottom-mode-track'));
-      final compactSize = tester.getSize(track);
-      expect(compactSize.height, 42);
+      expect(_chosenBarItem(tester), '월간');
       await tester.tap(find.byTooltip('주간'));
       await tester.pumpAndSettle();
-      expect(tester.getSize(track).height, 50);
-      expect(tester.getSize(track).width, greaterThan(compactSize.width));
+      expect(_chosenBarItem(tester), '주간');
       await tester.tap(find.byTooltip('검색'));
       await tester.pumpAndSettle();
-      expect(tester.getSize(track), compactSize);
+      expect(find.byKey(const ValueKey('design-search-page')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       debugDefaultTargetPlatformOverride = null;
@@ -175,12 +173,7 @@ void main() {
             ]) {
               tester.view.physicalSize = size;
               await tester.pumpAndSettle();
-              expect(
-                find.byKey(const ValueKey('macos-calendar-toolbar')),
-                size.width >= dailyCalendarWideMinWidth
-                    ? findsOneWidget
-                    : findsNothing,
-              );
+              _expectNavigation(wide: size.width >= dailyCalendarWideMinWidth);
               expect(container.read(calendarViewModeProvider), mode);
               expect(container.read(selectedDateProvider), date);
               expect(container.read(visibleMonthProvider), DateTime(2026, 9));
@@ -231,11 +224,8 @@ void main() {
           expect(tester.takeException(), isNull);
         }
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('macos-calendar-toolbar')),
-          findsOneWidget,
-        );
-        await tester.tap(find.byTooltip('빠른 보기'));
+        _expectNavigation(wide: true);
+        await tester.tap(pageButton('빠른 보기'));
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('quick-view-pointer-navigation')),
@@ -247,10 +237,7 @@ void main() {
           bottom: 21,
         );
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('macos-calendar-toolbar')),
-          findsNothing,
-        );
+        _expectNavigation(wide: false);
         expect(
           find.byKey(const ValueKey('quick-view-pointer-navigation')),
           findsWidgets,
@@ -297,10 +284,7 @@ void main() {
       find.byKey(const ValueKey('android-tablet-content-frame')),
       findsNothing,
     );
-    expect(
-      find.byKey(const ValueKey('macos-calendar-toolbar')),
-      findsOneWidget,
-    );
+    _expectNavigation(wide: true);
     expect(
       find.byKey(const ValueKey('calendar-event-sidebar')),
       findsOneWidget,
@@ -398,110 +382,86 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final switcher = find.byKey(const ValueKey('bottom-mode-switcher'));
-    final thumb = find.byKey(const ValueKey('bottom-mode-thumb-circle'));
+    final bar = find.byKey(const ValueKey('calendar-bottom-bar'));
     final toolbar = find.byKey(const ValueKey('ios-calendar-toolbar'));
-    const compactSize = Size(281.6, 42);
-    const expandedSize = Size(320, 50);
-    void expectCenteredNavigation(Size size) {
-      expect(tester.getSize(switcher), size);
-      expect(
-        tester.getCenter(switcher).dx,
-        closeTo(
-          tester
-              .getCenter(find.byKey(const ValueKey('calendar-bottom-bar')))
-              .dx,
-          0.1,
-        ),
-      );
-      final track = tester.getRect(switcher);
-      final selection = tester.getRect(thumb);
-      expect(selection.left, greaterThanOrEqualTo(track.left));
-      expect(selection.right, lessThanOrEqualTo(track.right));
-      expect(selection.top, greaterThanOrEqualTo(track.top));
-      expect(selection.bottom, lessThanOrEqualTo(track.bottom));
-    }
-
-    void expectSelectedSegment(int index) {
-      final track = tester.getRect(switcher);
-      expect(
-        tester.getCenter(thumb).dx,
-        closeTo(track.left + 5 + (track.width - 10) * (index + 0.5) / 6, 0.5),
-      );
-    }
-
-    expectCenteredNavigation(compactSize);
-    expectSelectedSegment(1);
-    expect(tester.getSize(thumb).height, 28);
+    final barRect = tester.getRect(bar);
+    // The bar and the add button beside it share the width of the phone.
+    final add = tester.getRect(
+      find.byKey(const ValueKey('calendar-add-event')),
+    );
+    expect(barRect.left, closeTo(393 - add.right, 0.1));
+    expect(add.left, greaterThan(barRect.right));
+    expect(add.center.dy, closeTo(barRect.center.dy, 0.1));
+    expect(_chosenBarItem(tester), '주간');
     // The old separate calendar slider is now part of the six-segment bar.
     expect(find.byKey(const ValueKey('calendar-view-button')), findsNothing);
     for (final label in ['빠른 보기', '주간', '월간', '일간', '시간표', '잊모기']) {
-      expect(find.byTooltip(label), findsOneWidget);
+      final item = tester.getRect(find.byTooltip(label));
+      expect(barRect.contains(item.topLeft), isTrue, reason: label);
+      expect(barRect.contains(item.bottomRight), isTrue, reason: label);
+      expect(item.width, greaterThanOrEqualTo(44), reason: label);
+      expect(item.height, greaterThanOrEqualTo(44), reason: label);
     }
-    final track = tester.widget<AnimatedContainer>(
-      find.byKey(const ValueKey('bottom-mode-track')),
-    );
-    expect(track.duration, greaterThan(Duration.zero));
-    expect(track.decoration, isA<BoxDecoration>());
-    final surface = track.decoration! as BoxDecoration;
-    expect(surface.borderRadius, BorderRadius.circular(25));
-    expect(surface.border, isA<Border>());
     expect(tester.takeException(), isNull);
     expect(find.byType(PageView), findsOneWidget);
-    expect(find.text('일정 없음'), findsWidgets);
+    expect(find.byKey(const ValueKey('calendar-week-strip')), findsOneWidget);
     expect(find.byIcon(Icons.graphic_eq_rounded), findsNothing);
     expect(find.byTooltip('Siri'), findsNothing);
-    expect(find.byTooltip('오늘'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '오늘'), findsOneWidget);
 
     final period = tester.getRect(
       find.byKey(const ValueKey('calendar-period-button')),
     );
     final header = tester.getRect(toolbar);
-    expect(period.width, lessThan(180));
-    expect(period.left, lessThan(16));
+    expect(period.left, lessThanOrEqualTo(16));
     expect(period.right, lessThanOrEqualTo(header.right));
     expect(
-      find.descendant(
+      period.right,
+      lessThan(tester.getRect(find.widgetWithText(TextButton, '오늘')).left),
+    );
+    expect(
+      find.ancestor(
         of: find.byKey(const ValueKey('calendar-period-button')),
         matching: find.byType(FittedBox),
       ),
       findsOneWidget,
     );
 
+    // Choosing the shown view again changes nothing.
     await tester.tap(find.byTooltip('주간'));
     await tester.pumpAndSettle();
-    expectCenteredNavigation(expandedSize);
-    expectSelectedSegment(1);
-    expect(tester.getSize(thumb).height, 36);
-    final selectedThumbSize = tester.getSize(thumb);
-    await tester.tap(find.byTooltip('주간'));
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(tester.getSize(thumb), selectedThumbSize);
-    await tester.pumpAndSettle();
+    expect(_chosenBarItem(tester), '주간');
+    expect(tester.getRect(bar), barRect);
 
     final headerBeforeQuickView = tester.getRect(toolbar);
+    // A finger that slides along the bar chooses the item under it.
     final gesture = await tester.startGesture(
       tester.getCenter(find.byTooltip('주간')),
     );
-    await gesture.moveBy(Offset(-expandedSize.width / 6, 0));
+    await gesture.moveTo(tester.getCenter(find.byTooltip('일간')));
+    await gesture.moveTo(tester.getCenter(find.byTooltip('빠른 보기')));
+    await tester.pump();
+    expect(_chosenBarItem(tester), '빠른 보기');
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 80));
     expect(tester.getRect(toolbar), headerBeforeQuickView);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('quick-view-list')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('quick-view-pointer-navigation')),
+      findsOneWidget,
+    );
     expect(find.byType(BottomSheet), findsNothing);
-    expectCenteredNavigation(expandedSize);
-    expectSelectedSegment(0);
+    expect(_chosenBarItem(tester), '빠른 보기');
+    expect(tester.getRect(bar), barRect);
 
-    await tester.tap(find.byTooltip('빠른 보기'));
-    await tester.pump(const Duration(milliseconds: 90));
-    expectCenteredNavigation(expandedSize);
-    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('주간'));
     await tester.pumpAndSettle();
     expect(find.byType(PageView), findsOneWidget);
-    expect(find.byKey(const ValueKey('quick-view-list')), findsNothing);
-    expectSelectedSegment(1);
+    expect(
+      find.byKey(const ValueKey('quick-view-pointer-navigation')),
+      findsNothing,
+    );
+    expect(_chosenBarItem(tester), '주간');
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(DailyApp)),
@@ -509,8 +469,7 @@ void main() {
     final startDate = container.read(selectedDateProvider);
     await tester.drag(find.byType(PageView), const Offset(-500, 0));
     await tester.pumpAndSettle();
-    expectCenteredNavigation(compactSize);
-    expectSelectedSegment(1);
+    expect(_chosenBarItem(tester), '주간');
     expect(
       container.read(selectedDateProvider),
       DateTime(startDate.year, startDate.month, startDate.day + 7),
@@ -579,7 +538,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('시간표 전용 수업', findRichText: true), findsNothing);
-    await tester.tap(find.byTooltip('시간표'));
+    await tester.tap(pageButton('시간표'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('timetable-page')), findsOneWidget);
     expect(
@@ -614,66 +573,35 @@ void main() {
     expect(find.textContaining('시간표 전용 수업', findRichText: true), findsNothing);
     await tester.tapAt(const Offset(10, 150));
     await tester.pumpAndSettle();
-    final switcher = find.byKey(const ValueKey('bottom-mode-switcher'));
-    expect(tester.getSize(switcher), const Size(281.6, 42));
     expect(find.byKey(const ValueKey('calendar-view-button')), findsNothing);
-    expect(find.byTooltip('빠른 보기'), findsOneWidget);
+    expect(pageButton('빠른 보기'), findsOneWidget);
     expect(find.byTooltip('주간'), findsOneWidget);
     expect(find.byTooltip('월간'), findsOneWidget);
     expect(find.byTooltip('일간'), findsOneWidget);
     expect(find.byTooltip('Siri'), findsNothing);
-    expect(find.byTooltip('시간표'), findsOneWidget);
-    expect(find.byTooltip('잊모기'), findsOneWidget);
+    expect(pageButton('시간표'), findsOneWidget);
+    expect(pageButton('잊모기'), findsOneWidget);
 
-    final trackRect = tester.getRect(switcher);
-    final thumb = find.byKey(const ValueKey('bottom-mode-thumb-circle'));
-    expect(
-      tester.getCenter(thumb).dx,
-      closeTo(trackRect.left + trackRect.width * (1.5 / 6), 3),
-    );
+    expect(_chosenBarItem(tester), '주간');
 
-    await tester.tap(find.byTooltip('빠른 보기'));
+    await tester.tap(pageButton('빠른 보기'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('quick-view-list')), findsOneWidget);
-    expect(tester.getSize(switcher), const Size(320, 50));
+    expect(
+      find.byKey(const ValueKey('quick-view-pointer-navigation')),
+      findsOneWidget,
+    );
+    expect(_chosenBarItem(tester), '빠른 보기');
 
     await tester.tap(find.byTooltip('월간'));
     await tester.pumpAndSettle();
     expect(find.byType(PageView), findsOneWidget);
-    expect(
-      tester.getCenter(thumb).dx,
-      closeTo(
-        tester.getRect(switcher).left +
-            4 +
-            (tester.getRect(switcher).width - 8) * (2.5 / 6),
-        1,
-      ),
-    );
-
-    final thumbSize = tester.getSize(thumb);
-    await tester.tap(find.byTooltip('월간'));
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(tester.getSize(thumb), thumbSize);
-
-    final pageListener = tester.widget<Listener>(
-      find.byKey(const ValueKey('calendar-page-pointer-listener')),
-    );
-    pageListener.onPointerDown!(
-      const PointerDownEvent(position: Offset(196, 120)),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.getSize(switcher).height, inExclusiveRange(42, 50));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(switcher), const Size(281.6, 42));
+    expect(_chosenBarItem(tester), '월간');
 
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('iOS calendar view slider expands for English labels', (
-    tester,
-  ) async {
+  testWidgets('iOS bottom bar fits English labels', (tester) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -706,12 +634,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final viewSlider = find.byKey(const ValueKey('bottom-mode-switcher'));
-    expect(find.text('Week'), findsOneWidget);
-    expect(find.text('Month'), findsOneWidget);
-    expect(find.text('Day'), findsOneWidget);
+    for (final label in ['Week', 'Month', 'Day']) {
+      expect(find.byTooltip(label), findsOneWidget);
+    }
+    final bar = tester.getRect(
+      find.byKey(const ValueKey('calendar-bottom-bar')),
+    );
+    expect(bar.left, greaterThanOrEqualTo(0));
+    expect(bar.right, lessThanOrEqualTo(393));
     expect(find.byTooltip('Siri'), findsNothing);
-    expect(tester.getSize(viewSlider), const Size(281.6, 42));
+    expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('calendar-view-button')), findsNothing);
 
     debugDefaultTargetPlatformOverride = null;
@@ -1086,7 +1018,7 @@ void main() {
       DateTime(monthBeforeScroll.year, monthBeforeScroll.month + 5),
     );
 
-    await tester.tap(find.byTooltip('빠른 보기'));
+    await tester.tap(pageButton('빠른 보기'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
     final quickAccessTransitions = tester
@@ -1130,26 +1062,21 @@ void main() {
     );
     expect(find.byKey(const ValueKey('calendar-bottom-bar')), findsNothing);
 
-    final viewSwitch = find.byType(SegmentedButton<CalendarViewMode>);
-    for (final entry in const [
-      (CalendarViewMode.week, '주'),
-      (CalendarViewMode.month, '월'),
-      (CalendarViewMode.day, '일'),
+    for (final mode in const [
+      CalendarViewMode.week,
+      CalendarViewMode.month,
+      CalendarViewMode.day,
     ]) {
-      container.read(calendarViewModeProvider.notifier).state = entry.$1;
+      container.read(calendarViewModeProvider.notifier).state = mode;
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('빠른 보기'));
+      await tester.tap(pageButton('빠른 보기'));
       await tester.pumpAndSettle();
 
-      final segment = find.descendant(
-        of: viewSwitch,
-        matching: find.text(entry.$2),
-      );
-      await tester.tap(segment);
+      await tester.tap(find.byKey(ValueKey('design-view-${mode.name}')));
       await tester.pumpAndSettle();
 
       expect(find.byType(PageView), findsOneWidget);
-      expect(container.read(calendarViewModeProvider), entry.$1);
+      expect(container.read(calendarViewModeProvider), mode);
     }
 
     debugDefaultTargetPlatformOverride = null;
@@ -1458,5 +1385,31 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
       await tester.pumpWidget(const SizedBox.shrink());
     },
+  );
+}
+
+/// The chosen item of the bar at the bottom of a phone.
+String _chosenBarItem(WidgetTester tester) => tester
+    .widgetList<Semantics>(
+      find.descendant(
+        of: find.byKey(const ValueKey('calendar-bottom-bar')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && (widget.properties.selected ?? false),
+        ),
+      ),
+    )
+    .single
+    .properties
+    .label!;
+
+void _expectNavigation({required bool wide}) {
+  expect(
+    find.byKey(const ValueKey('calendar-side-bar')),
+    wide ? findsOneWidget : findsNothing,
+  );
+  expect(
+    find.byKey(const ValueKey('calendar-bottom-bar')),
+    wide ? findsNothing : findsOneWidget,
   );
 }

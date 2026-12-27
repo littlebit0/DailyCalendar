@@ -144,7 +144,6 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       );
 
   Widget _buildWelcomePage(BuildContext context) {
-    final designed = DailyDesignTokens.of(context) != null;
     return Scaffold(
       body: DailyOnboardingFrame(
         step: _stepIndex,
@@ -157,25 +156,6 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         content: _content(
           top: 24,
           children: [
-            if (!designed) ...[
-              Center(
-                child: Container(
-                  width: 92,
-                  height: 92,
-                  decoration: BoxDecoration(
-                    color: DailyUi.accent(context).withValues(alpha: 0.11),
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.calendar_month_rounded,
-                    color: DailyUi.primaryForeground(context),
-                    size: 49,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-            ],
             DailyFeatureCardPair(
               minHeight: 140,
               first: DailyFeatureCard(
@@ -213,23 +193,14 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         },
         secondaryLabel: context.tr('기본 분류로 시작'),
         onSecondary: _advance,
-        content: DailyDesignTokens.of(context) != null
-            ? _DesignedCategories(
-                categories: ref.watch(appSettingsProvider).categories,
-              )
-            : Center(
-                child: Icon(
-                  Icons.category_outlined,
-                  size: 80,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
+        content: _DesignedCategories(
+          categories: ref.watch(appSettingsProvider).categories,
+        ),
       ),
     );
   }
 
   Widget _buildSiriPage(BuildContext context) {
-    final designed = DailyDesignTokens.of(context) != null;
     return Scaffold(
       body: DailyOnboardingFrame(
         step: _stepIndex,
@@ -246,25 +217,6 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         content: _content(
           top: 22,
           children: [
-            if (!designed) ...[
-              Center(
-                child: Container(
-                  width: 86,
-                  height: 86,
-                  decoration: BoxDecoration(
-                    color: DailyUi.purple.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: DailyUi.purple,
-                    size: 43,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
             DailyInfoCallout(
               icon: Icons.mic_none_rounded,
               color: DailyUi.purple,
@@ -721,7 +673,7 @@ class _DesignedCategories extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     return Column(
       children: [
         for (final category in categories)
@@ -782,9 +734,7 @@ class _OnboardingAccountButton extends StatelessWidget {
           disabledBackgroundColor: backgroundColor.withValues(alpha: 0.55),
           disabledForegroundColor: foregroundColor.withValues(alpha: 0.65),
           side: BorderSide(color: borderColor),
-          shape: DailyDesignTokens.of(context) == null
-              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))
-              : const StadiumBorder(),
+          shape: const StadiumBorder(),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,

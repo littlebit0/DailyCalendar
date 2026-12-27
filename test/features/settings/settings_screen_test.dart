@@ -73,13 +73,13 @@ void main() {
         );
         await tester.dragUntilVisible(
           aboutNavigation,
-          find.byType(ListView),
+          find.byType(ListView).first,
           const Offset(0, -520),
         );
         await tester.pumpAndSettle();
         await tester.tap(aboutNavigation);
         await tester.pumpAndSettle();
-        await tester.drag(find.byType(ListView), const Offset(0, -2200));
+        await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
         await tester.pumpAndSettle();
 
         expect(
@@ -87,8 +87,7 @@ void main() {
             (widget) =>
                 widget is Text &&
                 (widget.data == '버전 2.7.1 (1) · 두 번 눌러 GitHub 열기' ||
-                    widget.semanticsLabel ==
-                        '버전 2.7.1 (1) · 두 번 눌러 GitHub 열기'),
+                    widget.semanticsLabel == '버전 2.7.1 (1) · 두 번 눌러 GitHub 열기'),
           ),
           findsOneWidget,
         );
@@ -157,7 +156,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final settingsContext = tester.element(find.byType(SettingsPage));
+      final settingsContext = tester.element(find.byType(SettingsPage).last);
       final container = ProviderScope.containerOf(settingsContext);
       final themeControl = find.byKey(const ValueKey('app-theme-mode-slider'));
       final indicator = find.descendant(
@@ -608,8 +607,9 @@ void main() {
     testWidgets('wallpaper settings opens from root only on iOS: $platform', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(393, 852));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       debugDefaultTargetPlatformOverride = platform;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
@@ -925,7 +925,17 @@ void main() {
     final titleRect = tester.getRect(find.text('첫 화면'));
     expect(controlRect.width, 248);
     expect(controlRect.left, greaterThan(titleRect.right));
-    expect((controlRect.center.dy - titleRect.center.dy).abs(), lessThan(16));
+    // The description below the title may take two lines beside the list.
+    final copyRect = titleRect.expandToInclude(
+      tester.getRect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              (widget.semanticsLabel ?? widget.data) == '앱을 열었을 때 먼저 보여줄 화면',
+        ),
+      ),
+    );
+    expect((controlRect.center.dy - copyRect.center.dy).abs(), lessThan(16));
 
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1171,7 +1181,7 @@ _pumpWindowsAppearanceSettings(WidgetTester tester) async {
   await tester.pumpAndSettle();
 
   final container = ProviderScope.containerOf(
-    tester.element(find.byType(SettingsPage)),
+    tester.element(find.byType(SettingsPage).last),
   );
   return (container, settingsRepository);
 }

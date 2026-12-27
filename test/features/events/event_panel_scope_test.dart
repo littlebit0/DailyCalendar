@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import '../../support/event_command_harness.dart';
+import '../../support/event_row_actions.dart';
 
 /// #1544: what the detail panel really stores for each button and range.
 void main() {
@@ -92,7 +93,8 @@ void main() {
     String title, {
     Future<void> Function()? meanwhile,
   }) async {
-    await tap(tester, button('edit', eventId));
+    await tapEventAction(tester, 'edit', eventId);
+    await tester.pumpAndSettle();
     final editor = find.byType(EventEditorDialog);
     await tester.enterText(
       find.descendant(of: editor, matching: find.byType(TextField)).first,
@@ -122,7 +124,8 @@ void main() {
       ) async {
         final harness = await pump(tester, event);
         final before = await harness.repository.findById(event.id);
-        await tap(tester, button('delete', event.id));
+        await tapEventAction(tester, 'delete', event.id);
+        await tester.pumpAndSettle();
         expect(find.text('일정 삭제'), findsOneWidget);
         await tap(tester, find.widgetWithText(TextButton, '취소'));
         final after = await harness.repository.findById(event.id);
@@ -135,7 +138,8 @@ void main() {
 
     testWidgets('confirming deletes a single event', (tester) async {
       final harness = await pump(tester, single);
-      await tap(tester, button('delete', 'single'));
+      await tapEventAction(tester, 'delete', 'single');
+      await tester.pumpAndSettle();
       await tap(tester, confirmDelete);
       expect(await march(harness), isEmpty);
       expect(harness.sync.deletes, ['single']);
@@ -145,7 +149,8 @@ void main() {
       tester,
     ) async {
       final harness = await pump(tester, series);
-      await tap(tester, button('delete', id));
+      await tapEventAction(tester, 'delete', id);
+      await tester.pumpAndSettle();
       await tap(tester, confirmDelete);
       await tap(tester, find.text('이 일정만'));
       final stored = (await harness.repository.findById(id))!;
@@ -160,7 +165,8 @@ void main() {
 
     testWidgets('the whole series is one deletion', (tester) async {
       final harness = await pump(tester, series);
-      await tap(tester, button('delete', id));
+      await tapEventAction(tester, 'delete', id);
+      await tester.pumpAndSettle();
       await tap(tester, confirmDelete);
       await tap(tester, find.text('전체 삭제'));
       expect(await march(harness), isEmpty);
@@ -231,7 +237,7 @@ void main() {
     );
   });
 
-  testWidgets('a failed completion unchecks the box and says so', (
+  testWidgets('a failed completion takes the mark back and says so', (
     tester,
   ) async {
     await pump(
@@ -240,12 +246,10 @@ void main() {
       detail: true,
       commands: (harness) => _FailingCompletion(harness),
     );
-    CheckboxListTile box() =>
-        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
-    expect(box().value, isFalse);
-    await tap(tester, find.byType(CheckboxListTile));
-    expect(box().value, isFalse);
-    expect(box().onChanged, isNotNull);
+    final done = find.widgetWithText(FilledButton, '완료');
+    expect(done, findsOneWidget);
+    await tap(tester, done);
+    expect(tester.widget<FilledButton>(done).onPressed, isNotNull);
     expect(find.text('처리하지 못했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
   });
 
@@ -280,11 +284,11 @@ void main() {
         );
         expect(detail, findsOneWidget);
         expect(
-          find.descendant(of: detail, matching: find.text('수정')),
+          find.descendant(of: detail, matching: find.byTooltip('수정')),
           shown(canEdit),
         );
         expect(
-          find.descendant(of: detail, matching: find.text('삭제')),
+          find.descendant(of: detail, matching: find.byTooltip('삭제')),
           shown(canDelete),
         );
       }
@@ -294,8 +298,14 @@ void main() {
 
       testWidgets('of $name in the list and its detail', (tester) async {
         await pump(tester, event, shown: event, prepare: signIn);
-        expect(button('edit', event.id), shown(canEdit));
-        expect(button('delete', event.id), shown(canDelete));
+        expect(button('menu', event.id), shown(canEdit));
+        if (canEdit) {
+          await tap(tester, button('menu', event.id));
+          expect(button('edit', event.id), findsOneWidget);
+          expect(button('delete', event.id), shown(canDelete));
+          await tester.tapAt(const Offset(4, 4));
+          await tester.pumpAndSettle();
+        }
         await tester.tap(button('open', event.id));
         await tester.pump(kDoubleTapTimeout);
         await tester.pumpAndSettle();

@@ -106,7 +106,7 @@ class DesignTwoPaneState extends State<DesignTwoPane>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     return LayoutBuilder(
       builder: (context, box) {
         final height = box.maxHeight;

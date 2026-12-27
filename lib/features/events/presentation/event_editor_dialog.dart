@@ -317,32 +317,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
 
     final tokens = DailyDesignTokens.of(context);
     final fullScreen =
-        tokens != null &&
-        !DailyUi.isDesktop &&
-        windowClass == DailyWindowClass.compact;
-    final editorTheme = Theme.of(context).copyWith(
-      inputDecorationTheme: tokens != null
-          ? null
-          : Theme.of(context).inputDecorationTheme.copyWith(
-              filled: true,
-              fillColor: DailyUi.groupedSurface(context),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: DailyUi.separator(context)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: DailyUi.separator(context)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: DailyUi.accent(context),
-                  width: 1.5,
-                ),
-              ),
-            ),
-    );
+        !DailyUi.isDesktop && windowClass == DailyWindowClass.compact;
+    final editorTheme = Theme.of(context).copyWith(inputDecorationTheme: null);
 
     final title = context.tr(
       widget.templateMode
@@ -401,13 +377,11 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             TextField(
                               controller: _titleController,
                               focusNode: _titleFocusNode,
-                              style: tokens == null
-                                  ? null
-                                  : const TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.5,
-                                    ),
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.5,
+                              ),
                               decoration: InputDecoration(
                                 labelText: context.tr('제목'),
                                 prefixIcon: const Icon(Icons.title_rounded),
@@ -495,7 +469,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             ),
                           ],
                         ),
-                        if (tokens != null) const SizedBox(height: 12),
+                        const SizedBox(height: 12),
                       ],
                       DailyFieldGroup(
                         children: [
@@ -924,7 +898,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             ),
           )
         : AlertDialog(
-            backgroundColor: tokens?.group ?? DailyUi.pageBackground(context),
+            backgroundColor: tokens.group,
             surfaceTintColor: Colors.transparent,
             shape: DailyUi.popupShape(context),
             insetPadding: EdgeInsets.symmetric(
@@ -1788,10 +1762,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
 
   String _formatDate(DateTime date) {
     final locale = Localizations.localeOf(context).toLanguageTag();
-    // The redesigned fields are half a card wide: the present year is left out.
-    final short =
-        DailyDesignTokens.of(context) != null &&
-        date.year == DateTime.now().year;
+    // The fields are half a card wide: the present year is left out.
+    final short = date.year == DateTime.now().year;
     return (short ? DateFormat.MMMEd(locale) : DateFormat.yMMMMd(locale))
         .format(date);
   }
@@ -1862,7 +1834,7 @@ class _DesignedEditorBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = DailyDesignTokens.of(context)!.ink;
+    final ink = DailyDesignTokens.of(context).ink;
     final style = TextButton.styleFrom(
       foregroundColor: ink,
       minimumSize: const Size(64, 48),
@@ -1983,9 +1955,7 @@ class _LabeledPickerButton extends StatelessWidget {
             ),
             label: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
             style: FilledButton.styleFrom(
-              backgroundColor:
-                  DailyDesignTokens.of(context)?.field ??
-                  DailyUi.elevatedSurface(context),
+              backgroundColor: DailyDesignTokens.of(context).field,
               foregroundColor: Theme.of(context).colorScheme.onSurface,
               minimumSize: const Size.fromHeight(43),
               shape: RoundedRectangleBorder(

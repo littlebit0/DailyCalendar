@@ -37,7 +37,7 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
   static const _viewCount = 3;
 
   bool get _twoPane =>
-      DailyDesignTokens.of(context)!.design == DailyDesign.twoPane;
+      DailyDesignTokens.of(context).design == DailyDesign.twoPane;
 
   int get _pagesBeforeViews => _twoPane ? 1 : 0;
 
@@ -75,7 +75,7 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final shown = _dragItem ?? widget.selected;
     final shadow = [

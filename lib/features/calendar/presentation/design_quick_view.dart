@@ -15,6 +15,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/time/calendar_clock.dart';
+import '../../../core/widgets/reorder_slide.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../application/calendar_day_events.dart';
@@ -62,7 +63,7 @@ Map<DateTime, List<CalendarEvent>> _byFirstDay(
   };
 }
 
-/// The redesigned quick view: the month as one list of days, opened at today.
+/// The quick view: the month as one list of days, opened at today.
 class DesignQuickView extends ConsumerWidget {
   const DesignQuickView({
     super.key,
@@ -79,7 +80,7 @@ class DesignQuickView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final today = CalendarClock.todayOf(context);
     // The scroll design counts from today: this week, the next, then the rest.
     final upcoming =
@@ -195,7 +196,7 @@ class DesignQuickView extends ConsumerWidget {
     DateTime today,
     DateTime nextWeekEnd,
   ) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     final monthEnd = DateTime(month.year, month.month + 1);
     final tomorrow = calendarDayAfter(today, 1);
@@ -441,22 +442,42 @@ class DesignQuickView extends ConsumerWidget {
     padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
     sliver: SliverList.builder(
       itemCount: days.length,
-      itemBuilder: (context, index) => DesignDayBlock(
-        day: days[index],
-        child: Column(
-          children: [
-            for (final event in events[days[index]]!)
-              DesignEventRow(
-                key: ValueKey('quick-todo-${event.occurrenceId ?? event.id}'),
+      // ReorderSlide reads where a row is each time it is painted.
+      addRepaintBoundaries: false,
+      itemBuilder: (context, index) =>
+          _dayBlock(context, days[index], events[days[index]]!),
+    ),
+  );
+
+  Widget _dayBlock(
+    BuildContext context,
+    DateTime day,
+    List<CalendarEvent> events,
+  ) {
+    final completed = Object.hashAll([
+      for (final event in events)
+        if (event.completed) event.occurrenceId ?? event.id,
+    ]);
+    return DesignDayBlock(
+      day: day,
+      child: Column(
+        children: [
+          for (final (index, event) in events.indexed)
+            // A completed event slides to the end of its day (#1270).
+            ReorderSlide(
+              key: ValueKey('quick-todo-${event.occurrenceId ?? event.id}'),
+              index: index,
+              trigger: completed,
+              child: DesignEventRow(
                 tapKey: ValueKey(
                   'quick-todo-open-${event.occurrenceId ?? event.id}',
                 ),
                 event: event,
                 onTap: () => showQuickEventDetails(context, event),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }

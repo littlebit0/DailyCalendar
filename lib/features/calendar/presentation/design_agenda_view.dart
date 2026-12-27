@@ -578,7 +578,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
                       decoration: BoxDecoration(
                         color: DailyDesignTokens.of(
                           context,
-                        )!.dim.withValues(alpha: 0.6),
+                        ).dim.withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
@@ -789,7 +789,7 @@ class _MonthLine extends StatelessWidget {
       alignment: AlignmentDirectional.centerStart,
       decoration: BoxDecoration(
         border: Border(
-          top: BorderSide(color: DailyDesignTokens.of(context)!.line),
+          top: BorderSide(color: DailyDesignTokens.of(context).line),
         ),
       ),
       child: Text(
@@ -813,7 +813,7 @@ class _More extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = DailyDesignTokens.of(context)!.accent;
+    final color = DailyDesignTokens.of(context).accent;
     return InkWell(
       key: const ValueKey('agenda-more-today'),
       onTap: onTap,
@@ -850,7 +850,7 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: DailyDesignTokens.of(context)!.group,
+    color: DailyDesignTokens.of(context).group,
     borderRadius: BorderRadius.circular(20),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),

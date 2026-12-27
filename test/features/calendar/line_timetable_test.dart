@@ -100,7 +100,12 @@ void main() {
       store.activeYear,
       store.activeSemester,
       TimetablePeriod(
-        start: DateTime(today.year, today.month, today.day + 30),
+        // A Monday, so that the first week has every class.
+        start: DateTime(
+          today.year,
+          today.month,
+          today.day + 36 - today.weekday,
+        ),
         end: DateTime(today.year, today.month, today.day + 90),
       ),
     );

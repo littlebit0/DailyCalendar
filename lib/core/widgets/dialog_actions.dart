@@ -6,7 +6,7 @@ import '../theme/daily_design.dart';
 /// stack them as wide buttons with the way out below the answers.
 List<Widget> dialogActions(BuildContext context, List<Widget> actions) {
   final tokens = DailyDesignTokens.of(context);
-  if (tokens == null) return actions;
+
   const size = Size.fromHeight(50);
   Widget themed(Widget button, {Color? fill}) => Theme(
     data: Theme.of(context).copyWith(

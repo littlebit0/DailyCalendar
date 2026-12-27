@@ -36,7 +36,7 @@ void main() {
       );
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.text('새로운 기능'), findsOneWidget);
+      expect(find.text('날씨 예보'), findsOneWidget);
       await tester.tap(find.text('나중에'));
       await tester.pumpAndSettle();
       expect(find.text('calendar'), findsOneWidget);
@@ -44,7 +44,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.text('새로운 기능'), findsNothing);
+      expect(find.text('날씨 예보'), findsNothing);
       expect(find.text('calendar'), findsOneWidget);
     },
   );
@@ -68,7 +68,7 @@ void main() {
       );
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.text('새로운 기능'), findsOneWidget);
+      expect(find.text('날씨 예보'), findsOneWidget);
       await tester.tap(find.text('나중에'));
       await tester.pumpAndSettle();
       expect(find.text('calendar'), findsOneWidget);
@@ -78,7 +78,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.text('새로운 기능'), findsOneWidget);
+      expect(find.text('날씨 예보'), findsOneWidget);
 
       // Once the write succeeds the introduction does not come back.
       failing.fail = false;
@@ -89,7 +89,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.text('새로운 기능'), findsNothing);
+      expect(find.text('날씨 예보'), findsNothing);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
@@ -112,7 +112,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('새로운 기능'), findsNothing);
+        expect(find.text('날씨 예보'), findsNothing);
         expect(find.text('calendar'), findsOneWidget);
         expect(settings.load().showLunarDates, isTrue);
       },

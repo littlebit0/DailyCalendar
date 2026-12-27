@@ -14,6 +14,7 @@ import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_repository.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:daily/features/events/presentation/event_completion_action.dart';
+import 'package:daily/features/events/presentation/event_details_panel.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';
 import 'package:flutter/foundation.dart';
@@ -25,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/daily_app_harness.dart';
 import '../../support/university_regions_override.dart';
+import '../../support/page_button.dart';
 
 /// The month view in the app.
 void main() {
@@ -128,6 +130,16 @@ void main() {
         final container = ProviderScope.containerOf(
           tester.element(find.byType(DailyApp)),
         );
+        final desktop = platform == TargetPlatform.macOS;
+        Color? numberColor(Finder day, DateTime date) => tester
+            .widget<Text>(
+              find
+                  .descendant(of: day, matching: find.text('${date.day}'))
+                  .hitTestable()
+                  .first,
+            )
+            .style!
+            .color;
         final base = container.read(appSettingsProvider);
         final settings = base.copyWith(
           categories: [
@@ -152,6 +164,10 @@ void main() {
             (DateTime(2026, 3, 2), '월요일', const Color(0xff10b981)),
           ]) {
             container.read(selectedDateProvider.notifier).state = date;
+            container.read(visibleMonthProvider.notifier).state = DateTime(
+              date.year,
+              date.month,
+            );
             await tester.pumpAndSettle();
             container.read(appSettingsProvider.notifier).state = settings
                 .copyWith(
@@ -159,49 +175,30 @@ void main() {
                   weekDayLayoutMode: WeekDayLayoutMode.list,
                 );
             await tester.pumpAndSettle();
-            final label = tester.widget<Text>(
-              find
-                  .byKey(const ValueKey('event-details-date-label'))
-                  .hitTestable()
-                  .first,
+            // The strip above the day, or the month in the side bar.
+            final dayCell = find.byKey(
+              ValueKey(
+                '${desktop ? 'side-bar-day' : 'week-strip'}'
+                '-${date.year}-${date.month}-${date.day}',
+              ),
             );
-            final spans = (label.textSpan! as TextSpan).children!
-                .cast<TextSpan>();
-            expect(
-              spans.where((s) => s.style?.color != null).single.text,
-              weekday,
-              reason:
-                  'selected=${container.read(selectedDateProvider)}, label=${label.textSpan!.toPlainText()}',
-            );
-            expect(
-              spans.where((s) => s.style?.color != null).single.style!.color,
-              color,
-            );
+            expect(numberColor(dayCell, date), color);
             container.read(appSettingsProvider.notifier).state = container
                 .read(appSettingsProvider)
                 .copyWith(weekDayLayoutMode: WeekDayLayoutMode.schedule);
             await tester.pumpAndSettle();
-            final button = find.byKey(const ValueKey('calendar-period-button'));
+            expect(numberColor(dayCell, date), color);
             final text = tester.widget<Text>(
-              find.descendant(of: button, matching: find.byType(Text)),
+              find.descendant(
+                of: find.byKey(const ValueKey('calendar-period-button')),
+                matching: find.byType(Text),
+              ),
             );
             expect(
               text.textSpan!.toPlainText(),
-              '2026년 ${date.month.toString().padLeft(2, '0')}월 ${date.day.toString().padLeft(2, '0')}일 $weekday',
-            );
-            final periodSpans = (text.textSpan! as TextSpan).children!
-                .cast<TextSpan>();
-            expect(
-              periodSpans.where((s) => s.style?.color != null).single.text,
-              weekday,
-            );
-            expect(
-              periodSpans
-                  .where((s) => s.style?.color != null)
-                  .single
-                  .style!
-                  .color,
-              color,
+              '${date.month}월 ${date.day}일 '
+              '${date.year == DateTime.now().year ? '' : '${date.year} · '}'
+              '$weekday',
             );
             expect(text.style!.color, isNot(color));
             expect(
@@ -212,16 +209,12 @@ void main() {
               ),
               findsNothing,
             );
-            if (platform == TargetPlatform.macOS) {
+            if (desktop) {
               final sidebarLabel = tester.widget<Text>(
                 find.byKey(const ValueKey('event-details-date-label')),
               );
-              expect(
-                (sidebarLabel.textSpan! as TextSpan).children!
-                    .cast<TextSpan>()
-                    .every((s) => s.style?.color == null),
-                isTrue,
-              );
+              expect(sidebarLabel.data, contains(weekday));
+              expect(sidebarLabel.style!.color, isNot(color));
             }
             expect(tester.takeException(), isNull);
           }
@@ -238,15 +231,20 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          tester
-              .widget<Text>(
-                find
-                    .byKey(const ValueKey('week-list-weekday-2026-3-2'))
-                    .hitTestable()
-                    .first,
-              )
-              .style!
-              .color,
+          desktop
+              ? tester
+                    .widget<Text>(
+                      find
+                          .byKey(const ValueKey('week-list-weekday-2026-3-2'))
+                          .hitTestable()
+                          .first,
+                    )
+                    .style!
+                    .color
+              : numberColor(
+                  find.byKey(const ValueKey('week-day-panel-2026-3-2')),
+                  DateTime(2026, 3, 2),
+                ),
           const Color(0xff10b981),
         );
         container.read(appSettingsProvider.notifier).state = settings.copyWith(
@@ -254,15 +252,10 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          tester
-              .widget<Text>(
-                find
-                    .byKey(const ValueKey('schedule-day-header-2026-3-2'))
-                    .hitTestable()
-                    .first,
-              )
-              .style!
-              .color,
+          numberColor(
+            find.byKey(const ValueKey('schedule-day-header-2026-3-2')),
+            DateTime(2026, 3, 2),
+          ),
           const Color(0xff10b981),
         );
         await tester.pumpWidget(const SizedBox.shrink());
@@ -279,7 +272,7 @@ void main() {
     TargetPlatform.android,
   ]) {
     testWidgets(
-      '$platform double tap toggles only its event across calendar and detail entries',
+      '$platform completing toggles only its event across calendar and detail entries',
       (tester) async {
         tester.view.physicalSize =
             platform == TargetPlatform.macOS ||
@@ -353,15 +346,27 @@ void main() {
               .first;
         }
 
-        Future<void> toggle(Finder target, String id, bool expected) async {
+        final desktop =
+            platform == TargetPlatform.macOS ||
+            platform == TargetPlatform.windows;
+
+        /// Double-taps [target], or taps the circle of a row in a list.
+        Future<void> toggle(
+          Finder target,
+          String id,
+          bool expected, {
+          bool circle = false,
+        }) async {
           final kind =
               platform == TargetPlatform.macOS ||
                   platform == TargetPlatform.windows
               ? PointerDeviceKind.mouse
               : PointerDeviceKind.touch;
           await tester.tap(target, kind: kind);
-          await tester.pump(const Duration(milliseconds: 60));
-          await tester.tap(target, kind: kind);
+          if (!circle) {
+            await tester.pump(const Duration(milliseconds: 60));
+            await tester.tap(target, kind: kind);
+          }
           await tester.pumpAndSettle();
           expect((await repository.findById(id))!.completed, expected);
           expect((await repository.findById('double-other'))!.completed, false);
@@ -373,6 +378,14 @@ void main() {
           );
         }
 
+        Finder circleOf(String id, {required Finder within}) => find
+            .descendant(
+              of: within,
+              matching: find.byKey(ValueKey('event-complete-$id')),
+            )
+            .hitTestable()
+            .first;
+
         for (final (mode, layout) in [
           (CalendarViewMode.month, WeekDayLayoutMode.list),
           (CalendarViewMode.week, WeekDayLayoutMode.list),
@@ -380,6 +393,11 @@ void main() {
           (CalendarViewMode.week, WeekDayLayoutMode.schedule),
           (CalendarViewMode.day, WeekDayLayoutMode.schedule),
         ]) {
+          // Rows of these lists have a circle instead of the double tap.
+          final rows =
+              layout == WeekDayLayoutMode.list &&
+              (mode == CalendarViewMode.day ||
+                  mode == CalendarViewMode.week && !desktop);
           container.read(calendarViewModeProvider.notifier).state = mode;
           container.read(appSettingsProvider.notifier).state = container
               .read(appSettingsProvider)
@@ -389,19 +407,25 @@ void main() {
             ValueKey('${mode.name}-pointer-navigation'),
           );
           await toggle(
-            action('double-first', within: region),
+            rows
+                ? circleOf('double-first', within: region)
+                : action('double-first', within: region),
             'double-first',
             true,
+            circle: rows,
           );
           expect(
             find.byType(BottomSheet),
             findsNothing,
-            reason: '$mode/$layout double tap must not open day details',
+            reason: '$mode/$layout completing must not open day details',
           );
           await toggle(
-            action('double-first', within: region),
+            rows
+                ? circleOf('double-first', within: region)
+                : action('double-first', within: region),
             'double-first',
             false,
+            circle: rows,
           );
           if (layout == WeekDayLayoutMode.schedule) {
             await toggle(
@@ -419,7 +443,7 @@ void main() {
         container.read(calendarViewModeProvider.notifier).state =
             CalendarViewMode.month;
         await tester.pumpAndSettle();
-        // One tap still selects the day; its list supports the same double tap.
+        // One tap still selects the day.
         await tester.tap(
           action(
             'double-first',
@@ -428,12 +452,14 @@ void main() {
         );
         await tester.pump(kDoubleTapTimeout);
         await tester.pumpAndSettle();
-        final dayEntry = find
-            .byKey(const ValueKey('event-open-double-first'))
-            .hitTestable()
-            .first;
-        await toggle(dayEntry, 'double-first', true);
-        await toggle(dayEntry, 'double-first', false);
+        for (final completed in [true, false]) {
+          await toggle(
+            circleOf('double-first', within: find.byType(EventDetailsPanel)),
+            'double-first',
+            completed,
+            circle: true,
+          );
+        }
         if (find.byType(BottomSheet).evaluate().isNotEmpty) {
           await tester.tapAt(const Offset(15, 150));
           await tester.pumpAndSettle();
@@ -443,34 +469,40 @@ void main() {
         await tester.enterText(find.byType(TextField).first, '동일 제목');
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pumpAndSettle();
-        final inline = find.byWidgetPredicate(
-          (w) => w.runtimeType.toString() == '_InlineSearchPanel',
-        );
-        await toggle(
-          action('double-first', within: inline),
-          'double-first',
-          true,
-        );
-        await toggle(
-          action('double-first', within: inline),
-          'double-first',
-          false,
-        );
+        // A wide window lists the results above the calendar, a phone on a page.
+        final results = desktop
+            ? find.byWidgetPredicate(
+                (w) => w.runtimeType.toString() == '_InlineSearchPanel',
+              )
+            : find.byKey(const ValueKey('design-search-page'));
+        for (final completed in [true, false]) {
+          await toggle(
+            desktop
+                ? action('double-first', within: results)
+                : circleOf('double-first', within: results),
+            'double-first',
+            completed,
+            circle: !desktop,
+          );
+        }
         expect(find.byType(TextField), findsWidgets);
-        await tester.tap(find.byTooltip('검색 닫기').first);
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('빠른 보기').first);
-        await tester.pumpAndSettle();
-        await toggle(
-          find.byKey(const ValueKey('quick-todo-open-double-first')),
-          'double-first',
-          true,
+        await tester.tap(
+          desktop ? find.byTooltip('검색 닫기').first : find.text('닫기'),
         );
-        await toggle(
-          find.byKey(const ValueKey('quick-todo-open-double-first')),
-          'double-first',
-          false,
-        );
+        await tester.pumpAndSettle();
+        await tester.tap(pageButton('빠른 보기'));
+        await tester.pumpAndSettle();
+        for (final completed in [true, false]) {
+          await toggle(
+            circleOf(
+              'double-first',
+              within: find.byKey(const ValueKey('quick-todo-double-first')),
+            ),
+            'double-first',
+            completed,
+            circle: true,
+          );
+        }
         await tester.tap(
           find.byKey(const ValueKey('quick-todo-open-double-first')),
         );
@@ -864,8 +896,13 @@ void main() {
             selectedDay: day,
           );
           if (platform == TargetPlatform.iOS) {
+            // The middle of the cell may be under the line of the event.
+            final cell = find
+                .byKey(ValueKey('day-cell-2026-9-$day'))
+                .hitTestable(at: const Alignment(0, -0.9))
+                .first;
             await tester.tapAt(
-              tester.getRect(monthCell(day)).topCenter + const Offset(0, 4),
+              tester.getRect(cell).topCenter + const Offset(0, 4),
             );
             await tester.pumpAndSettle();
           }
@@ -1015,9 +1052,7 @@ void main() {
             .getCenter(find.byKey(ValueKey('schedule-day-header-2026-9-$day')))
             .dx,
         tester
-            .getCenter(
-              find.byKey(const ValueKey('schedule-all-day-letterbox-trip')),
-            )
+            .getCenter(find.byKey(const ValueKey('schedule-all-day-span-trip')))
             .dy,
       );
       for (final day in [14, 15, 16]) {
@@ -1051,7 +1086,7 @@ void main() {
         layout: 'schedule',
       );
       final center = tester.getCenter(
-        find.byKey(const ValueKey('schedule-all-day-letterbox-trip')),
+        find.byKey(const ValueKey('schedule-lasting-drag-trip')),
       );
       await drag(tester, center, center);
       expect(saved, isEmpty);
@@ -1068,8 +1103,9 @@ void main() {
       );
       final (saved, _) = await pumpApp(
         tester,
-        platform: TargetPlatform.macOS,
-        size: const Size(1440, 900),
+        // An upright tablet has the day below the hours of the week.
+        platform: TargetPlatform.iOS,
+        size: const Size(834, 1194),
         events: [night],
         selectedDay: 15,
         view: 'week',
@@ -1082,7 +1118,9 @@ void main() {
         tester
             .getCenter(find.byKey(ValueKey('schedule-day-header-2026-9-$day')))
             .dx,
-        source.dy + 200,
+        tester
+            .getCenter(find.byKey(const ValueKey('schedule-time-scroll')).first)
+            .dy,
       );
       await drag(tester, source, column(15));
       expect(saved, isEmpty);

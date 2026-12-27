@@ -504,10 +504,8 @@ void main() {
       sidebarBefore,
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('calendar-event-sidebar')),
-      findsOneWidget,
-    );
+    // The hours of a week use the whole window.
+    expect(find.byKey(const ValueKey('calendar-event-sidebar')), findsNothing);
 
     container.read(calendarViewModeProvider.notifier).state =
         CalendarViewMode.month;

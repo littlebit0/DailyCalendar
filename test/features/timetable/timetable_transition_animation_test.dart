@@ -17,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/page_button.dart';
+
 const _profile = AcademicProfile(
   universityId: 'academyinfo:0000117',
   universityName: '상명대학교',
@@ -107,21 +109,28 @@ Future<void> _unmount(WidgetTester tester) async {
 
 Future<void> _choose(WidgetTester tester, int identity) async {
   if (identity == -1 || identity == 0) {
-    await tester.tap(find.byTooltip(identity == -1 ? '시간표' : '빠른 보기'));
+    await tester.tap(pageButton(identity == -1 ? '시간표' : '빠른 보기'));
     return;
   }
-  final segmented = find.byType(SegmentedButton<CalendarViewMode>);
-  if (segmented.evaluate().isNotEmpty) {
-    await tester.tap(
-      find.descendant(
-        of: segmented,
-        matching: find.text(const {1: '주', 2: '월', 3: '일'}[identity]!),
-      ),
-    );
-  } else {
+  if (find.byKey(const ValueKey('calendar-side-bar')).evaluate().isEmpty) {
     await tester.tap(
       find.byTooltip(const {1: '주간', 2: '월간', 3: '일간'}[identity]!),
     );
+    return;
+  }
+  // The calendar opens in the view it was left in.
+  await tester.tap(pageButton('캘린더'));
+  await tester.pump();
+  final mode = const {
+    1: CalendarViewMode.week,
+    2: CalendarViewMode.month,
+    3: CalendarViewMode.day,
+  }[identity]!;
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(MonthCalendarPage)),
+  );
+  if (container.read(calendarViewModeProvider) != mode) {
+    await tester.tap(find.byKey(ValueKey('design-view-${mode.name}')));
   }
 }
 
@@ -140,15 +149,11 @@ double _offset(WidgetTester tester, int identity) => _slides(tester)
 
 void _assertToolbarOutsideMotion(WidgetTester tester, Rect original) {
   expect(find.descendant(of: _switcher, matching: _toolbar), findsNothing);
+  // The timetable has its own header, and a page without the day list beside it
+  // is wider.
+  if (_toolbar.evaluate().isEmpty) return;
   final current = tester.getRect(_toolbar);
   expect(current.topLeft, original.topLeft);
-  expect(current.width, original.width);
-  if (find
-      .byKey(const ValueKey('macos-calendar-toolbar'))
-      .evaluate()
-      .isNotEmpty) {
-    expect(current, original);
-  }
 }
 
 Future<void> _assertMoving(
@@ -163,7 +168,9 @@ Future<void> _assertMoving(
   await tester.pump(const Duration(milliseconds: 80));
   expect(tester.element(_switcher), same(switcherElement));
   _assertToolbarOutsideMotion(tester, toolbar);
-  final destinationToolbar = tester.getRect(_toolbar);
+  Rect? toolbarRect() =>
+      _toolbar.evaluate().isEmpty ? null : tester.getRect(_toolbar);
+  final destinationToolbar = toolbarRect();
   final incoming = _offset(tester, to);
   final outgoing = _offset(tester, from);
   expect(incoming * direction, inExclusiveRange(0, 1));
@@ -171,7 +178,7 @@ Future<void> _assertMoving(
   await tester.pump(const Duration(milliseconds: 45));
   expect(_offset(tester, to).abs(), lessThan(incoming.abs()));
   expect(_offset(tester, from).abs(), greaterThan(outgoing.abs()));
-  expect(tester.getRect(_toolbar), destinationToolbar);
+  expect(toolbarRect(), destinationToolbar);
   await tester.pumpAndSettle();
   final settled = _slides(tester);
   expect(settled, hasLength(1));
@@ -341,6 +348,7 @@ void main() {
     await _mount(tester, TargetPlatform.android);
     await _choose(tester, -1);
     await tester.pumpAndSettle();
+    final toolbar = Offset.zero & tester.view.physicalSize;
     final switcherElement = tester.element(_switcher);
     final timetableState = tester.state(find.byType(TimetablePage));
     for (final size in [const Size(1100, 800), const Size(393, 852)]) {
@@ -355,7 +363,6 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpAndSettle();
     }
-    final toolbar = tester.getRect(_toolbar);
     await _choose(tester, 0);
     await _assertMoving(
       tester,

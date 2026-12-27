@@ -256,8 +256,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('timetable-search')));
     await tester.pumpAndSettle();
     await tester.tap(openLatest);
@@ -311,8 +309,6 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
     await tester.pumpAndSettle();
     await device.mergeSyncDocument(received);
     await tester.pumpAndSettle();

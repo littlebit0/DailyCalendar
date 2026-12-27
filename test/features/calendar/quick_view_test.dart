@@ -2,39 +2,27 @@ import 'package:daily/app/daily_app.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/core/theme/daily_design.dart';
 import 'package:daily/core/theme/event_completion_style.dart';
-import 'package:daily/features/calendar/presentation/calendar_quick_view.dart';
+import 'package:daily/features/calendar/presentation/design_quick_view.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
+import 'package:daily/features/events/presentation/design_event_row.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/daily_app_harness.dart';
 import '../../support/university_regions_override.dart';
+import '../../support/page_button.dart';
 
 /// The quick view in the app.
 void main() {
   setUpDailyApp();
-
-  test('quick Todo columns stay two on iOS and respond to macOS width', () {
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.iOS, 320), 2);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.iOS, 1024), 2);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.macOS, 560), 1);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.macOS, 700), 2);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.macOS, 1000), 3);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.windows, 560), 1);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.windows, 700), 2);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.windows, 1000), 3);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.android, 430), 2);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.android, 600), 2);
-    expect(quickTodoColumnCountForPlatform(TargetPlatform.android, 1000), 3);
-  });
 
   testWidgets('the search button shows the search field in quick view', (
     tester,
@@ -72,7 +60,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '제목, 메모, 장소 검색'), findsOneWidget);
     // Closing leaves quick view as it was.
-    await tester.tap(find.byTooltip('닫기'));
+    await tester.tap(find.text('닫기'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, '제목, 메모, 장소 검색'), findsNothing);
     debugDefaultTargetPlatformOverride = null;
@@ -238,7 +226,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('quick-view-list')), findsOneWidget);
+      expect(find.byType(DesignQuickView), findsOneWidget);
       expect(
         find.byKey(const ValueKey('quick-view-month-pages')),
         findsOneWidget,
@@ -249,7 +237,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('quick-view-list')), findsOneWidget);
+      expect(find.byType(DesignQuickView), findsOneWidget);
       expect(
         find.byKey(const ValueKey('quick-view-month-pages')),
         findsOneWidget,
@@ -287,8 +275,9 @@ void main() {
           (index) => CalendarEvent(
             id: 'quick-long-$index',
             title: '일정 $index',
-            startAt: DateTime(2026, 9, 15, 9),
-            endAt: DateTime(2026, 9, 15, 10),
+            // A month ahead opens at its first day.
+            startAt: DateTime(2101, 9, 15, 9),
+            endAt: DateTime(2101, 9, 15, 10),
             allDay: false,
             category: EventCategory.basic,
             colorValue: EventCategory.basic.colorValue,
@@ -396,9 +385,16 @@ void main() {
             );
           }
         }
-        await month(DateTime(2026, 9));
+        await month(DateTime(2101, 9));
         final list = find
-            .byKey(const ValueKey('quick-view-list'))
+            .byWidgetPredicate(
+              (widget) => switch (widget.key) {
+                ValueKey<String>(:final value) => value.startsWith(
+                  'quick-view-list-',
+                ),
+                _ => false,
+              },
+            )
             .hitTestable()
             .first;
         final listState = tester.state<ScrollableState>(
@@ -412,7 +408,7 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(listState.position.pixels, greaterThan(0));
-        expect(container.read(visibleMonthProvider), DateTime(2026, 9));
+        expect(container.read(visibleMonthProvider), DateTime(2101, 9));
         listState.position.jumpTo(listState.position.maxScrollExtent);
         await tester.pumpAndSettle();
         if (platform == TargetPlatform.macOS) {
@@ -420,11 +416,11 @@ void main() {
         } else {
           await tester.drag(list, const Offset(0, -160));
           await tester.pumpAndSettle();
-          expect(container.read(visibleMonthProvider), DateTime(2026, 9));
+          expect(container.read(visibleMonthProvider), DateTime(2101, 9));
           await tester.fling(region, const Offset(-260, 0), 1000);
         }
         await tester.pumpAndSettle();
-        expect(container.read(visibleMonthProvider), DateTime(2026, 10));
+        expect(container.read(visibleMonthProvider), DateTime(2101, 10));
         // Quick view remains month-based even when opened from a day calendar.
         container.read(calendarViewModeProvider.notifier).state =
             CalendarViewMode.day;
@@ -432,7 +428,7 @@ void main() {
         if (platform == TargetPlatform.macOS) {
           await tester.tap(find.byTooltip('다음'));
           await tester.pumpAndSettle();
-          expect(container.read(visibleMonthProvider), DateTime(2026, 11));
+          expect(container.read(visibleMonthProvider), DateTime(2101, 11));
         }
         expect(tester.takeException(), isNull);
         debugDefaultTargetPlatformOverride = null;
@@ -443,7 +439,7 @@ void main() {
 
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets(
-      '$platform quick view shows two categorized Todo cards per row',
+      '$platform quick view lists a day with its completed events last',
       (tester) async {
         tester.view.physicalSize = const Size(393, 852);
         tester.view.devicePixelRatio = 1;
@@ -502,159 +498,53 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byTooltip('빠른 보기'));
+        await tester.tap(pageButton('빠른 보기'));
         await tester.pumpAndSettle();
 
-        final basicCard = find.byKey(
-          const ValueKey('quick-todo-category-basic'),
-        );
-        final workCard = find.byKey(const ValueKey('quick-todo-category-work'));
-        expect(basicCard, findsOneWidget);
-        expect(workCard, findsOneWidget);
-        expect(tester.getTopLeft(basicCard).dy, tester.getTopLeft(workCard).dy);
-        expect(find.byType(Checkbox), findsNWidgets(2));
+        final open = find.byKey(const ValueKey('quick-todo-basic-todo'));
+        final done = find.byKey(const ValueKey('quick-todo-work-todo'));
+        expect(tester.getTopLeft(open).dx, tester.getTopLeft(done).dx);
         expect(
-          tester.widget<Text>(find.text('업무 일정')).style?.decorationStyle,
-          TextDecorationStyle.solid,
+          tester.getBottomLeft(open).dy,
+          lessThanOrEqualTo(tester.getTopLeft(done).dy),
         );
+        for (final (row, completed) in [(open, false), (done, true)]) {
+          final circle = tester.widget<DesignCompletionCircle>(
+            find.descendant(
+              of: row,
+              matching: find.byType(DesignCompletionCircle),
+            ),
+          );
+          expect(circle.event.completed, completed);
+        }
+        final title = tester.widget<Text>(find.text('업무 일정'));
+        final surface = DailyDesignTokens.of(tester.element(done)).background;
+        expect(title.style!.decoration, TextDecoration.lineThrough);
         expect(
-          tester.widget<Text>(find.text('업무 일정')).style?.decorationThickness,
-          lessThan(2),
-        );
-        final completedTitle = tester.widget<Text>(find.text('업무 일정')).style!;
-        final completedSurface = CalendarEventSurface.of(
-          tester.element(find.text('업무 일정')),
-        );
-        expect(
-          calendarEventContrast(completedTitle.color!, completedSurface),
+          calendarEventContrast(title.style!.color!, surface),
           greaterThanOrEqualTo(4.5),
         );
         expect(
-          calendarEventContrast(
-            completedTitle.decorationColor!,
-            completedSurface,
-          ),
+          calendarEventContrast(title.style!.decorationColor!, surface),
           greaterThanOrEqualTo(3),
         );
-        expect(
-          calendarEventContrast(
-            completedTitle.decorationColor!,
-            completedTitle.color!,
-          ),
-          greaterThanOrEqualTo(3),
-        );
-        expect(
-          tester.widget<Text>(find.text('업무 일정')).textAlign,
-          TextAlign.start,
-        );
+        // Titles of a list start at the same edge.
+        expect(title.textAlign, anyOf(isNull, TextAlign.start));
 
         await tester.tap(
           find.byKey(const ValueKey('quick-todo-open-work-todo')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('더 볼 내용이 없어요.'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('event-detail-todo-work-todo')),
+          findsOneWidget,
+        );
 
         debugDefaultTargetPlatformOverride = null;
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
   }
-
-  testWidgets('quick view keeps category order for screen readers', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(393, 852);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
-    final settingsRepository = SettingsRepository(
-      preferences: await SharedPreferences.getInstance(),
-    );
-    const work = EventCategory(id: 'work', label: '업무', colorValue: 0xff7c3aed);
-    const study = EventCategory(
-      id: 'study',
-      label: '공부',
-      colorValue: 0xff0f766e,
-    );
-    await settingsRepository.save(
-      settingsRepository.load().copyWith(
-        categories: const [EventCategory.basic, work, study],
-      ),
-    );
-    final now = DateTime.now();
-    CalendarEvent event(String id, EventCategory category, int day) {
-      final start = DateTime(now.year, now.month, day, 9);
-      return CalendarEvent(
-        id: id,
-        title: id,
-        startAt: start,
-        endAt: start.add(const Duration(hours: 1)),
-        allDay: false,
-        category: category,
-        colorValue: category.colorValue,
-        createdAt: start,
-        updatedAt: start,
-      );
-    }
-
-    // The tall middle category pushes the third card under the first, so the
-    // columns hold categories [0, 2] and [1].
-    final repository = StreamingEventRepository([
-      event('basic-1', EventCategory.basic, 5),
-      for (var i = 0; i < 6; i++) event('work-$i', work, 6 + i),
-      event('study-1', study, 20),
-    ]);
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          universityRegionsFromAsset(),
-          settingsRepositoryProvider.overrideWithValue(settingsRepository),
-          notificationServiceProvider.overrideWithValue(FakeNotification()),
-          syncServiceProvider.overrideWithValue(FakeSync()),
-          eventRepositoryProvider.overrideWithValue(repository),
-          googleDriveAuthServiceProvider.overrideWithValue(
-            FakeGoogleDriveAuthService(),
-          ),
-        ],
-        child: const DailyApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('빠른 보기'));
-    await tester.pumpAndSettle();
-
-    Finder card(String id) => find.byKey(ValueKey('quick-todo-category-$id'));
-    final basic = tester.getTopLeft(card('basic'));
-    final middle = tester.getTopLeft(card('work'));
-    final third = tester.getTopLeft(card('study'));
-    expect(third.dx, basic.dx, reason: 'third card sits under the first');
-    expect(middle.dx, greaterThan(basic.dx));
-
-    double sortKeyOf(String id) {
-      final semantics = find.ancestor(
-        of: card(id),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is SliverSemantics && widget.properties.sortKey != null,
-        ),
-      );
-      final key = tester
-          .widget<SliverSemantics>(semantics.first)
-          .properties
-          .sortKey;
-      return (key! as OrdinalSortKey).order;
-    }
-
-    expect(sortKeyOf('basic'), lessThan(sortKeyOf('work')));
-    expect(sortKeyOf('work'), lessThan(sortKeyOf('study')));
-    handle.dispose();
-    debugDefaultTargetPlatformOverride = null;
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
 
   testWidgets('switching to the quick view lays each page out once (#1867)', (
     tester,
@@ -701,7 +591,7 @@ void main() {
     final quick = find.byKey(const ValueKey('quick-view-month-pages'));
     final monthSize = tester.getSize(month);
 
-    await tester.tap(find.byTooltip('빠른 보기'));
+    await tester.tap(pageButton('빠른 보기'));
     await tester.pump();
     final quickSize = tester.getSize(quick);
     expect(quickSize.width, monthSize.width + 360);
@@ -713,9 +603,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(quick), quickSize);
     // Only the rows near the screen are built.
-    expect(tester.widgetList(find.byType(Checkbox)).length, lessThan(50));
+    expect(tester.widgetList(find.byType(DesignEventRow)).length, lessThan(50));
 
-    await tester.tap(find.text('월'));
+    await tester.tap(find.byKey(const ValueKey('design-view-month')));
     await tester.pump();
     for (var tick = 0; tick < 4; tick++) {
       expect(tester.getSize(quick), quickSize);

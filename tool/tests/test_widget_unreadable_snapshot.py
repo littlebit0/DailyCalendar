@@ -47,7 +47,7 @@ class WidgetUnreadableSnapshotTest(unittest.TestCase):
 
     def test_home_screen_titles_are_privacy_sensitive(self):
         for start, end in (
-            ("struct DailyTodayWidgetView: View {", "#if os(iOS)\nstruct DailyLockScreenTodayView"),
+            ("private struct DailyDesignTodayRow: View {", "struct DailyTodayWidgetView: View {"),
             ("private struct DailyWidgetEventLabel: View {", "private struct DailyTodoToggle"),
             ("struct DailyDdayWidgetView: View {", "private struct DailyWidgetBackgroundModifier"),
         ):

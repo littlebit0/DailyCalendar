@@ -138,11 +138,8 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
     final draggingEvent = _effectiveDraggingEvent;
     final dragInteractionActive =
         _dragInteractionActive || widget.externalEventDragInteractionActive;
-    // A redesigned day names lasting events in pills above the hours.
-    final pills =
-        DailyDesignTokens.of(context) != null &&
-            widget.days.length == 1 &&
-            widget.showAllDayEvents
+    // A day names lasting events in pills above the hours.
+    final pills = widget.days.length == 1 && widget.showAllDayEvents
         ? widget.events.where(isLastingEvent).toList()
         : const <CalendarEvent>[];
     final allDayEvents = widget.events
@@ -436,7 +433,7 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
 /// The rail design shows a day as a column of the school and one of the user.
 bool _splitsSchool(BuildContext context, List<DateTime> days) =>
     days.length == 1 &&
-    DailyDesignTokens.of(context)?.design == DailyDesign.rail;
+    DailyDesignTokens.of(context).design == DailyDesign.rail;
 
 class _ScheduleDayHeader extends StatelessWidget {
   const _ScheduleDayHeader({
@@ -482,15 +479,15 @@ class _ScheduleDayHeader extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      if (tokens != null && compact)
+                      if (compact)
                         _designedDay(context, tokens, day, locale)
                       else
                         Container(
                           key: ValueKey(
                             'schedule-day-background-${day.year}-${day.month}-${day.day}',
                           ),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: compact ? 3 : 10,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
@@ -503,9 +500,7 @@ class _ScheduleDayHeader extends StatelessWidget {
                             key: ValueKey(
                               'schedule-day-header-${day.year}-${day.month}-${day.day}',
                             ),
-                            compact
-                                ? '${DateFormat.E(locale).format(day)}\n${day.day}'
-                                : DateFormat.MMMEd(locale).format(day),
+                            DateFormat.MMMEd(locale).format(day),
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             style: Theme.of(context).textTheme.labelMedium
@@ -915,7 +910,6 @@ Widget calendarScheduleDragCard(
   String? subtitle,
   bool roomy = false,
 }) {
-  final tokens = DailyDesignTokens.of(context);
   if (event.allDay) {
     return _AllDayEventChip(
       event: event,
@@ -943,71 +937,21 @@ Widget calendarScheduleDragCard(
     use24HourTime: use24HourTime,
   );
 
-  if (tokens != null) {
-    return _DesignedScheduleCard(
-      event: event,
-      color: color,
-      background: backgroundColor,
-      height: height,
-      time: time,
-      subtitle: subtitle,
-      roomy: roomy,
-      center: centerEventTitles,
-      onTap: onTap,
-      onDoubleTap: onDoubleTap,
-    );
-  }
-  return Material(
-    color: backgroundColor,
-    borderRadius: BorderRadius.circular(5),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      onDoubleTap: onDoubleTap,
-      child: Container(
-        padding: const EdgeInsetsDirectional.fromSTEB(5, 3, 3, 2),
-        decoration: BoxDecoration(
-          border: BorderDirectional(start: BorderSide(color: color, width: 3)),
-        ),
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: context.l10n.eventTitle(
-                  event.title,
-                  holiday: event.holiday,
-                ),
-                style: calendarEventCompletionStyle(
-                  context,
-                  Theme.of(
-                    context,
-                  ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
-                  completed: event.completed,
-                  eventColor: categoryColor,
-                  backgroundColor: backgroundColor,
-                ),
-              ),
-              TextSpan(text: '\n$time'),
-              if (subtitle != null) TextSpan(text: '\n$subtitle'),
-            ],
-          ),
-          maxLines: height >= 42 ? 3 : 1,
-          textAlign: centerEventTitles ? TextAlign.center : TextAlign.start,
-          overflow: TextOverflow.ellipsis,
-          style: calendarEventCompletionStyle(
-            context,
-            Theme.of(context).textTheme.labelSmall?.copyWith(height: 1.15),
-            completed: false,
-            eventColor: categoryColor,
-            backgroundColor: backgroundColor,
-          ),
-        ),
-      ),
-    ),
+  return _DesignedScheduleCard(
+    event: event,
+    color: color,
+    background: backgroundColor,
+    height: height,
+    time: time,
+    subtitle: subtitle,
+    roomy: roomy,
+    center: centerEventTitles,
+    onTap: onTap,
+    onDoubleTap: onDoubleTap,
   );
 }
 
-/// An hour block of the redesigned schedule. A [roomy] one, wide enough in the
+/// An hour blocked schedule. A [roomy] one, wide enough in the
 /// day view, adds the place and the completion circle.
 class _DesignedScheduleCard extends StatelessWidget {
   const _DesignedScheduleCard({
@@ -1236,17 +1180,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
                     ),
                   ),
               ],
-              if (DailyDesignTokens.of(context) == null)
-                for (var dayIndex = 0; dayIndex <= days.length; dayIndex++)
-                  Positioned(
-                    left: gutterWidth + dayWidth * dayIndex,
-                    top: 0,
-                    bottom: 0,
-                    child: VerticalDivider(
-                      width: 1,
-                      color: scheme.outlineVariant,
-                    ),
-                  ),
+
               for (var dayIndex = 0; dayIndex < days.length; dayIndex++)
                 Positioned(
                   left: gutterWidth + dayWidth * dayIndex,
@@ -1446,32 +1380,11 @@ class _ScheduleTimeGrid extends StatelessWidget {
   }
 
   Widget _currentTimeLine(BuildContext context) {
-    if (DailyDesignTokens.of(context) case final tokens?) {
-      return ColoredBox(
-        key: const ValueKey('schedule-current-time-indicator'),
-        color: tokens.accentText,
-        child: const SizedBox(height: 2),
-      );
-    }
-    return Row(
+    final tokens = DailyDesignTokens.of(context);
+    return ColoredBox(
       key: const ValueKey('schedule-current-time-indicator'),
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.error,
-            shape: BoxShape.circle,
-          ),
-        ),
-        Expanded(
-          child: Divider(
-            height: 1,
-            thickness: 1.5,
-            color: Theme.of(context).colorScheme.error,
-          ),
-        ),
-      ],
+      color: tokens.accentText,
+      child: const SizedBox(height: 2),
     );
   }
 

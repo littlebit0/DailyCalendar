@@ -475,8 +475,8 @@ class CalendarWidgetSnapshotBuilder {
       'utcOffsetAtMs': now.millisecondsSinceEpoch,
       'localeTag': localeName,
       'themeMode': settings.themeMode.name,
-      // Colors of the chosen design; absent for the default one.
-      'design': ?_designJson(settings.design),
+      // Colors of the chosen design.
+      'design': _designJson(settings.design),
       'monthTitle': DateFormat.yMMMM(localeName).format(now),
       'weekTitle': weekTitleFor(today),
       // The day the derived "today" values were computed for. Native widgets
@@ -757,10 +757,9 @@ Future<void> restoreRemindersAfterWidgetCompletions({
   }
 }
 
-Map<String, Object?>? _designJson(DailyDesign design) {
+Map<String, Object?> _designJson(DailyDesign design) {
   final light = DailyDesignTokens.forDesign(design, Brightness.light);
   final dark = DailyDesignTokens.forDesign(design, Brightness.dark);
-  if (light == null || dark == null) return null;
   return {
     'markLight': light.mark.toARGB32(),
     'onMarkLight': light.onMark.toARGB32(),

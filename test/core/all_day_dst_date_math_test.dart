@@ -20,6 +20,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/event_row_actions.dart';
+
 void main() {
   setUpAll(() => initializeDateFormatting('ko'));
   final expander = RecurrenceExpander();
@@ -154,7 +156,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('event-delete-${base.id}')));
+    await tapEventAction(tester, 'delete', base.id);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '삭제'));
     await tester.pumpAndSettle();

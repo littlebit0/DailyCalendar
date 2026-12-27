@@ -236,13 +236,11 @@ void main() {
         find.byKey(const ValueKey('academic-lms-connection')),
         findsNothing,
       );
-      await back(tester);
       await open(tester, 'appearance-settings-navigation');
       expect(
         find.byKey(const ValueKey('academic-calendar-settings')),
         findsNothing,
       );
-      await back(tester);
       await open(tester, 'academic-management-navigation');
       expect(find.byType(AcademicManagementPage), findsOneWidget);
       for (final key in [

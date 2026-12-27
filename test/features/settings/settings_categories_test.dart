@@ -275,7 +275,7 @@ void main() {
     );
     expect(find.byTooltip('길게 눌러 순서 변경'), findsNWidgets(2));
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(SettingsPage)),
+      tester.element(find.byType(SettingsPage).last),
     );
     final reorderable = tester.widget<ReorderableListView>(
       find.byKey(const ValueKey('category-reorder-list')),

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
-import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 
 class AnalyticsConsentPage extends ConsumerStatefulWidget {
@@ -46,7 +45,6 @@ class _AnalyticsConsentPageState extends ConsumerState<AnalyticsConsentPage> {
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (DailyDesignTokens.of(context) == null) const Spacer(),
             DailyFeatureCardPair(
               minHeight: 150,
               first: DailyFeatureCard(

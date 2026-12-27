@@ -45,7 +45,7 @@ class SemesterScope extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     var events = const <CalendarEvent>[];
-    if (DailyDesignTokens.of(context)?.design == DailyDesign.rail) {
+    if (DailyDesignTokens.of(context).design == DailyDesign.rail) {
       final today = CalendarClock.todayOf(context);
       events = filterVisibleCalendarEvents(
         ref
@@ -174,7 +174,7 @@ class BesideSemesterRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bands = DailyDesignTokens.of(context)?.design == DailyDesign.rail
+    final bands = DailyDesignTokens.of(context).design == DailyDesign.rail
         ? semesterBands(events, firstDay, dayCount, fullHeight: true)
         : const <CalendarEventSpan>[];
     return Row(
@@ -444,7 +444,7 @@ class SemesterProgress extends StatelessWidget {
       SemesterScope._eventsOf(context),
       today,
     );
-    if (tokens == null || (current == null && next == null)) {
+    if ((current == null && next == null)) {
       return const SizedBox.shrink();
     }
     final picture = style == SemesterProgressStyle.picture;
@@ -565,7 +565,7 @@ class _SemesterPeriods extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final today = CalendarClock.todayOf(context);
     final settings = ref.watch(appSettingsProvider);
     final range = CalendarRange(

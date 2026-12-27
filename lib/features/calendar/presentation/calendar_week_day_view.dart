@@ -619,7 +619,7 @@ class CalendarDayPanels extends StatefulWidget {
     this.layout,
   });
 
-  /// Replaces the week. [panel] is one day of the redesign, [pills] the lasting
+  /// Replaces the week. [panel] is one day, [pills] the lasting
   /// events of a range.
   final Widget Function(
     BuildContext context,
@@ -977,7 +977,7 @@ class _WeekDayPanel extends ConsumerWidget {
 
   final bool designed;
 
-  /// Events the redesign shows elsewhere. Their places in the order count.
+  /// Events shown elsewhere. Their places in the order count.
   final bool Function(CalendarEvent event) hides;
   final Widget? footer;
   final DateTime day;
@@ -1527,7 +1527,7 @@ Map<String, VoidCallback> debugGatedClassActions(
 ) => _gatedClassActions(context, ref, actions);
 
 bool _inPane(BuildContext context) =>
-    DailyDesignTokens.of(context)?.design == DailyDesign.twoPane;
+    DailyDesignTokens.of(context).design == DailyDesign.twoPane;
 
 /// The list of the two-pane week and day views, rounded below the week.
 class _DayPane extends StatelessWidget {
@@ -1539,7 +1539,7 @@ class _DayPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     key: const ValueKey('design-day-panel'),
-    color: DailyDesignTokens.of(context)!.group,
+    color: DailyDesignTokens.of(context).group,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -1566,7 +1566,7 @@ class _WeekPaneTitle extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final today = CalendarClock.todayOf(context);
     final thisWeek = !today.isBefore(range.start) && today.isBefore(range.end);
     final days =

@@ -22,6 +22,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../support/daily_app_harness.dart';
 import '../../support/university_regions_override.dart';
+import '../../support/page_button.dart';
 
 /// The welcome screen: sign-in, consent and the first start.
 void main() {
@@ -832,7 +833,7 @@ void main() {
         expect(reloaded.load().academicProfile, profile);
         expect(restoredAuth.signInCalls, 0);
         expect(find.byType(AcademicProfilePage), findsNothing);
-        await tester.tap(find.byTooltip('시간표'));
+        await tester.tap(pageButton('시간표'));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('timetable-page')), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());

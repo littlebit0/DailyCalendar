@@ -20,9 +20,8 @@ import 'calendar_event_drag_layer.dart';
 import 'calendar_month_grid.dart' show CalendarWeekdayHeader;
 import 'semester_rail.dart';
 
-/// Whether the redesigned phone layout of the week, day and quick views is on.
+/// Whether the phone layout of the week, day and quick views is on.
 bool usesDesignedDayLists(BuildContext context) =>
-    DailyDesignTokens.of(context) != null &&
     MediaQuery.sizeOf(context).width < 720;
 
 Color designDayColor(
@@ -93,7 +92,7 @@ class CalendarWeekStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     if (showWeekdays && tokens.design == DailyDesign.scroll) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
@@ -473,7 +472,7 @@ class CalendarCompactMonth extends ConsumerWidget {
             month: onlySelectedWeek ? null : month,
             height:
                 rowHeight ??
-                (DailyDesignTokens.of(context)!.design == DailyDesign.scroll
+                (DailyDesignTokens.of(context).design == DailyDesign.scroll
                     ? 44
                     : onlySelectedWeek
                     ? _weekRowHeight
@@ -509,7 +508,7 @@ class DesignDayBlock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final settings = ref.watch(appSettingsProvider);
     final locale = Localizations.localeOf(context).toLanguageTag();
     final today = isSameCalendarDay(day, CalendarClock.todayOf(context));

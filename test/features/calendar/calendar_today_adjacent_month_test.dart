@@ -1,3 +1,4 @@
+import 'package:daily/core/theme/daily_design.dart';
 import 'package:daily/core/time/calendar_clock.dart';
 import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
 import 'package:flutter/material.dart';
@@ -37,7 +38,11 @@ void main() {
           )
           .style
           ?.color;
-      expect(numberColor('2027-1-1'), Colors.white);
+      final tokens = DailyDesignTokens.of(
+        tester.element(find.byType(CalendarMonthGrid)),
+      );
+      expect(numberColor('2027-1-1'), tokens.onMark);
+      expect(tokens.onMark, isNot(theme.colorScheme.outline));
       // Other adjacent-month dates stay dimmed.
       expect(numberColor('2027-1-2'), theme.colorScheme.outline);
     });

@@ -1,11 +1,9 @@
 import 'dart:async';
 import '../../../core/update/update_required_view.dart';
 import 'dart:math' as math;
-import 'dart:ui' as ui show ImageFilter, TextDirection;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -28,7 +26,6 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
-import '../../../core/theme/calendar_date_color.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
 import '../../events/domain/event_category.dart';
@@ -58,12 +55,11 @@ import 'calendar_page_navigation.dart';
 import 'calendar_quick_view.dart';
 import 'calendar_week_day_view.dart';
 import 'design_month_picker.dart';
+import 'design_quick_view.dart';
 import 'design_agenda_view.dart';
 import 'design_search_page.dart';
 
 enum _BottomCenterAction { quickAccess, calendar, timetable, imogi }
-
-enum _BottomNavigationItem { quickAccess, week, month, day, timetable, imogi }
 
 int _calendarContentOrder(bool quickAccessSelected, CalendarViewMode viewMode) {
   if (quickAccessSelected) {
@@ -74,16 +70,6 @@ int _calendarContentOrder(bool quickAccessSelected, CalendarViewMode viewMode) {
     CalendarViewMode.month => 2,
     CalendarViewMode.day => 3,
   };
-}
-
-class _BottomBarUiState {
-  const _BottomBarUiState({
-    this.selectedAction,
-    this.calendarViewControlSelected = false,
-  });
-
-  final _BottomCenterAction? selectedAction;
-  final bool calendarViewControlSelected;
 }
 
 class MonthCalendarPage extends ConsumerStatefulWidget {
@@ -99,7 +85,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
-  final _bottomBarKey = GlobalKey();
 
   /// The open day sheet's own key; a sheet that is still closing keeps its old
   /// one.
@@ -109,7 +94,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   var _timetableKey = GlobalKey<TimetablePageState>();
   final _eventSidebarSurfaceKey = GlobalKey();
   final _daySheetRevealsCalendar = ValueNotifier(false);
-  final _bottomBarUiState = ValueNotifier(const _BottomBarUiState());
   Timer? _searchDebounce;
   StreamSubscription<void>? _widgetLaunchSubscription;
   Timer? _eventDragEdgeTimer;
@@ -164,7 +148,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _searchController.dispose();
     _searchFocusNode.dispose();
     _daySheetRevealsCalendar.dispose();
-    _bottomBarUiState.dispose();
     _agendaFold.dispose();
     super.dispose();
   }
@@ -197,9 +180,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         windowClass == DailyWindowClass.medium;
     final usableSize = dailyCalendarUsableSize(context);
     final desktop = dailyUsesWideCalendar(platform, usableSize);
-    // The wide layout of the redesign: navigation at the side of a wide window,
+    // The wide layout: navigation at the side of a wide window,
     // and one row of controls above the calendar.
-    final wideDesign = desktop && DailyDesignTokens.of(context) != null;
     final sideBarWidth = calendarSideBarWidth(context);
     final sideBar = sideBarWidth > 0;
     // An upright tablet has the day below the calendar.
@@ -230,7 +212,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         (wide || showScheduleDaySidebar);
     // The month of the scroll design is a list of days itself.
     final agenda =
-        DailyDesignTokens.of(context)?.design == DailyDesign.scroll &&
+        DailyDesignTokens.of(context).design == DailyDesign.scroll &&
         viewMode == CalendarViewMode.month;
     final showStableEventSidebar =
         !_quickAccessSelected &&
@@ -244,9 +226,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       });
     }
 
-    final redesigned = !desktop && DailyDesignTokens.of(context) != null;
     final twoPaneDesign =
-        DailyDesignTokens.of(context)?.design == DailyDesign.twoPane;
+        DailyDesignTokens.of(context).design == DailyDesign.twoPane;
     // These lists are the pane themselves.
     final ownPane =
         settings.weekDayLayoutMode == WeekDayLayoutMode.list &&
@@ -270,7 +251,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     }
     // A short or wide window keeps its height for the calendar.
     final topScreen =
-        redesigned &&
+        !desktop &&
             viewMode == CalendarViewMode.month &&
             !_quickAccessSelected &&
             !_timetableSelected &&
@@ -281,7 +262,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         : CalendarTopScreen.off;
 
     final ownTimetable =
-        (redesigned || sideBar) &&
+        (!desktop || sideBar) &&
         _timetableSelected &&
         timetableAvailable(settings.academicProfile);
 
@@ -289,7 +270,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         ? _timetableKey.currentState?.addClass()
         : unawaited(openNewEventEditor(context, ref, selectedDate, settings));
 
-    // The redesigned timetable has its own title and buttons.
+    // The timetable has its own title and buttons.
     final header = _CalendarHeader(
       desktop: desktop,
       topScreen: topScreen,
@@ -334,13 +315,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       body: Listener(
         key: const ValueKey('calendar-page-pointer-listener'),
         behavior: HitTestBehavior.translucent,
-        onPointerDown: _handlePagePointerDown,
         onPointerMove: _handleEventDragPointerMove,
         onPointerUp: (_) => _finishEventDragPointer(),
         onPointerCancel: (_) => _finishEventDragPointer(),
         child: SafeArea(
-          top:
-              topScreen == CalendarTopScreen.off || (redesigned && _searchOpen),
+          top: topScreen == CalendarTopScreen.off || (!desktop && _searchOpen),
           // The day below an upright tablet's calendar fills the bottom inset.
           bottom: desktop && !(detailsBelow && showStableEventSidebar),
           child: Stack(
@@ -376,7 +355,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     : null,
                 child: Column(
                   children: [
-                    if (!ownTimetable && !wideDesign) header,
+                    if (!ownTimetable && !desktop) header,
                     Expanded(
                       child: _WithoutTopInset(
                         child: Flex(
@@ -387,7 +366,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                             Expanded(
                               key: _calendarDragSurfaceKey,
                               child: _WithHeader(
-                                header: wideDesign && !ownTimetable
+                                header: desktop && !ownTimetable
                                     ? header
                                     : null,
                                 child: _OrderedCalendarSwitcher(
@@ -441,18 +420,18 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                                               (
                                                                 context,
                                                                 pageMonth,
-                                                              ) => CalendarQuickView(
+                                                              ) => DesignQuickView(
                                                                 settings:
                                                                     settings,
                                                                 query:
                                                                     searchQuery,
-                                                                currentMonth:
+                                                                month:
                                                                     pageMonth,
                                                               ),
                                                         ),
                                                       ),
                                                       if (_searchOpen &&
-                                                          !redesigned)
+                                                          desktop)
                                                         // The search button also works
                                                         // in quick view. The panel floats
                                                         // over the page and sizes its
@@ -484,8 +463,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                                 Expanded(
                                                   child: _PaintOnlySearchLayout(
                                                     searchOpen:
-                                                        _searchOpen &&
-                                                        !redesigned,
+                                                        _searchOpen && desktop,
                                                     searchPanel:
                                                         _buildInlineSearchPanel(),
                                                     child: RepaintBoundary(
@@ -633,7 +611,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                     usableSize.height * 0.27 +
                                     MediaQuery.paddingOf(context).bottom,
                                 child: ColoredBox(
-                                  color: DailyDesignTokens.of(context)!.group,
+                                  color: DailyDesignTokens.of(context).group,
                                   child: SafeArea(
                                     top: false,
                                     left: false,
@@ -656,7 +634,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                     width: 360,
                                     decoration: BoxDecoration(
                                       color: twoPaneDesign
-                                          ? DailyDesignTokens.of(context)!.group
+                                          ? DailyDesignTokens.of(context).group
                                           : Theme.of(
                                               context,
                                             ).colorScheme.surface,
@@ -677,80 +655,50 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                       ),
                     ),
                     if (!desktop)
-                      ValueListenableBuilder<_BottomBarUiState>(
-                        valueListenable: _bottomBarUiState,
-                        builder: (context, bottomState, _) {
-                          if (redesigned) {
-                            final onCalendar =
-                                !_quickAccessSelected &&
-                                !_timetableSelected &&
-                                !_imogiSelected;
-                            // The day pane goes on behind the bar and has its
-                            // own add button.
-                            final behind = twoPane || twoPaneDesign && ownPane;
-                            return ColoredBox(
-                              color: onCalendar && behind
-                                  ? DailyDesignTokens.of(context)!.group
-                                  : Colors.transparent,
-                              child: CalendarLineBar(
-                                key: _bottomBarKey,
-                                selected: _imogiSelected
-                                    ? CalendarLineBarItem.imogi
-                                    : _timetableSelected
-                                    ? CalendarLineBarItem.timetable
-                                    : _quickAccessSelected
-                                    ? CalendarLineBarItem.quickView
-                                    : switch (viewMode) {
-                                        CalendarViewMode.month =>
-                                          CalendarLineBarItem.month,
-                                        CalendarViewMode.week =>
-                                          CalendarLineBarItem.week,
-                                        CalendarViewMode.day =>
-                                          CalendarLineBarItem.day,
-                                      },
-                                onSelected: _selectLineBarItem,
-                                addLabel: ownTimetable ? '수업 추가' : '일정 추가',
-                                onAdd:
-                                    onCalendar && behind ||
-                                        !ownTimetable &&
-                                            (_timetableSelected ||
-                                                _imogiSelected)
-                                    ? null
-                                    : addToPage,
-                              ),
-                            );
-                          }
-                          return _CalendarBottomBar(
-                            key: _bottomBarKey,
-                            viewMode: viewMode,
-                            calendarActive:
-                                !_quickAccessSelected &&
-                                !_timetableSelected &&
-                                !_imogiSelected,
-                            activeAction: _imogiSelected
-                                ? _BottomCenterAction.imogi
-                                : _timetableSelected
-                                ? _BottomCenterAction.timetable
-                                : _quickAccessSelected
-                                ? _BottomCenterAction.quickAccess
-                                : _BottomCenterAction.calendar,
-                            selectedAction: bottomState.selectedAction,
-                            calendarViewControlSelected:
-                                bottomState.calendarViewControlSelected,
-                            onCalendarViewInteractionStarted:
-                                _markCalendarViewControlSelected,
-                            onCalendarViewSelected: (mode) {
-                              _selectCalendarView(mode, fromBottomBar: true);
-                              _markCalendarViewControlSelected();
-                            },
-                            onCenterActionSelected: _selectBottomAction,
+                      Builder(
+                        builder: (context) {
+                          final onCalendar =
+                              !_quickAccessSelected &&
+                              !_timetableSelected &&
+                              !_imogiSelected;
+                          // The day pane goes on behind the bar and has its
+                          // own add button.
+                          final behind = twoPane || twoPaneDesign && ownPane;
+                          return ColoredBox(
+                            color: onCalendar && behind
+                                ? DailyDesignTokens.of(context).group
+                                : Colors.transparent,
+                            child: CalendarLineBar(
+                              selected: _imogiSelected
+                                  ? CalendarLineBarItem.imogi
+                                  : _timetableSelected
+                                  ? CalendarLineBarItem.timetable
+                                  : _quickAccessSelected
+                                  ? CalendarLineBarItem.quickView
+                                  : switch (viewMode) {
+                                      CalendarViewMode.month =>
+                                        CalendarLineBarItem.month,
+                                      CalendarViewMode.week =>
+                                        CalendarLineBarItem.week,
+                                      CalendarViewMode.day =>
+                                        CalendarLineBarItem.day,
+                                    },
+                              onSelected: _selectLineBarItem,
+                              addLabel: ownTimetable ? '수업 추가' : '일정 추가',
+                              onAdd:
+                                  onCalendar && behind ||
+                                      !ownTimetable &&
+                                          (_timetableSelected || _imogiSelected)
+                                  ? null
+                                  : addToPage,
+                            ),
                           );
                         },
                       ),
                   ],
                 ),
               ),
-              if (redesigned && _searchOpen)
+              if (!desktop && _searchOpen)
                 Positioned.fill(
                   child: DesignSearchPage(
                     controller: _searchController,
@@ -1356,10 +1304,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     if (_quickAccessSelected) setState(() => _quickAccessSelected = false);
   }
 
-  void _selectCalendarView(
-    CalendarViewMode viewMode, {
-    bool fromBottomBar = false,
-  }) {
+  void _selectCalendarView(CalendarViewMode viewMode) {
     if (_timetableSelected || _imogiSelected) {
       setState(() => _timetableSelected = _imogiSelected = false);
     }
@@ -1373,37 +1318,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     if (_quickAccessSelected) {
       setState(() => _quickAccessSelected = false);
     }
-    if (!fromBottomBar) {
-      _clearBottomAction();
-    }
-  }
-
-  void _markBottomAction(_BottomCenterAction action) {
-    final current = _bottomBarUiState.value;
-    if (current.selectedAction == action &&
-        !current.calendarViewControlSelected) {
-      return;
-    }
-    _bottomBarUiState.value = _BottomBarUiState(selectedAction: action);
-  }
-
-  void _markCalendarViewControlSelected() {
-    final current = _bottomBarUiState.value;
-    if (current.calendarViewControlSelected && current.selectedAction == null) {
-      return;
-    }
-    _bottomBarUiState.value = const _BottomBarUiState(
-      calendarViewControlSelected: true,
-    );
-  }
-
-  void _clearBottomAction() {
-    final current = _bottomBarUiState.value;
-    if (current.selectedAction == null &&
-        !current.calendarViewControlSelected) {
-      return;
-    }
-    _bottomBarUiState.value = const _BottomBarUiState();
   }
 
   void _openDateFromSideBar(DateTime date) {
@@ -1419,18 +1333,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   }
 
   void _selectLineBarItem(CalendarLineBarItem item) {
-    void showView(CalendarViewMode mode) {
-      _selectCalendarView(mode, fromBottomBar: true);
-      _markCalendarViewControlSelected();
-    }
-
     switch (item) {
       case CalendarLineBarItem.month:
-        showView(CalendarViewMode.month);
+        _selectCalendarView(CalendarViewMode.month);
       case CalendarLineBarItem.week:
-        showView(CalendarViewMode.week);
+        _selectCalendarView(CalendarViewMode.week);
       case CalendarLineBarItem.day:
-        showView(CalendarViewMode.day);
+        _selectCalendarView(CalendarViewMode.day);
       case CalendarLineBarItem.quickView:
         _selectBottomAction(_BottomCenterAction.quickAccess);
       case CalendarLineBarItem.timetable:
@@ -1438,18 +1347,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case CalendarLineBarItem.imogi:
         _selectBottomAction(_BottomCenterAction.imogi);
     }
-  }
-
-  void _handlePagePointerDown(PointerDownEvent event) {
-    final renderObject = _bottomBarKey.currentContext?.findRenderObject();
-    if (renderObject is RenderBox && renderObject.hasSize) {
-      final localPosition = renderObject.globalToLocal(event.position);
-      final bounds = Offset.zero & renderObject.size;
-      if (bounds.contains(localPosition)) {
-        return;
-      }
-    }
-    _clearBottomAction();
   }
 
   void _selectBottomAction(_BottomCenterAction action) {
@@ -1463,7 +1360,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case _BottomCenterAction.imogi:
         _closeSearch();
         _dismissDaySheet();
-        _markBottomAction(action);
         setState(() {
           _imogiSelected = true;
           _quickAccessSelected = false;
@@ -1471,14 +1367,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       case _BottomCenterAction.timetable:
         _closeSearch();
         _dismissDaySheet();
-        _markBottomAction(action);
         setState(() {
           if (!_timetableSelected) _timetableKey = GlobalKey();
           _timetableSelected = true;
           _quickAccessSelected = false;
         });
       case _BottomCenterAction.quickAccess:
-        _markBottomAction(action);
         _closeSearch();
         if (mounted && !_quickAccessSelected) {
           setState(() => _quickAccessSelected = true);
@@ -1491,7 +1385,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         );
         _recordAnalytics(AnalyticsRecord.screenView(AnalyticsScreen.quickView));
       case _BottomCenterAction.calendar:
-        _markBottomAction(action);
         if (_quickAccessSelected && mounted) {
           setState(() => _quickAccessSelected = false);
         }
@@ -2863,101 +2756,6 @@ class _CalendarHeader extends ConsumerWidget {
       weekStartsOnMonday: settings.weekStartsOnMonday,
       showFullDay: fullDayLabel,
     );
-    final periodLabelMaxWidth = fullDayLabel && mobile
-        ? math.max(
-            40.0,
-            windowSize.width - 20 - actionSize * (4 + lmsActions.length) - 44,
-          )
-        : mobile &&
-              monthNavigationMode == MonthNavigationMode.vertical &&
-              viewMode == CalendarViewMode.week
-        ? 164.0
-        : 126.0;
-    final colorScheme = Theme.of(context).colorScheme;
-    final periodColor = fullDayLabel
-        ? calendarDateAccent(
-            selectedDate,
-            isHoliday:
-                settings.calendarShowHolidays &&
-                ref
-                    .read(koreanHolidayServiceProvider)
-                    .isPublicHoliday(selectedDate),
-            holidayColorValue: settings.holidayCategory.colorValue,
-            brightness: colorScheme.brightness,
-          )
-        : null;
-    final weekday = DateFormat.EEEE(locale).format(selectedDate);
-    final weekdayIndex = fullDayLabel ? label.indexOf(weekday) : -1;
-    final monthButton = TextButton.icon(
-      key: const ValueKey('calendar-period-button'),
-      onPressed: () => _showMonthPicker(context, ref),
-      icon: narrowDesktop
-          ? null
-          : Icon(
-              Icons.date_range_rounded,
-              size: 20,
-              color: colorScheme.onSurface,
-            ),
-      label: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: mobile
-              ? (compact
-                    ? (windowSize.width -
-                              20 -
-                              actionSize * (4 + lmsActions.length) -
-                              44)
-                          .clamp(40.0, periodLabelMaxWidth)
-                    : periodLabelMaxWidth)
-              : double.infinity,
-        ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text.rich(
-            TextSpan(
-              children: [
-                if (weekdayIndex >= 0 && periodColor != null) ...[
-                  TextSpan(text: label.substring(0, weekdayIndex)),
-                  TextSpan(
-                    text: weekday,
-                    style: TextStyle(color: periodColor),
-                  ),
-                  TextSpan(
-                    text: label.substring(weekdayIndex + weekday.length),
-                  ),
-                ] else
-                  TextSpan(text: label),
-              ],
-            ),
-            maxLines: 1,
-            style: compact
-                ? Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontSize: 18,
-                    color: colorScheme.onSurface,
-                  )
-                : Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: colorScheme.onSurface,
-                  ),
-          ),
-        ),
-      ),
-      style: TextButton.styleFrom(
-        foregroundColor: colorScheme.onSurface,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        minimumSize: mobile && !androidTablet
-            ? const Size(0, 44)
-            : androidTablet
-            ? const Size(0, 48)
-            : null,
-        maximumSize: mobile && !androidTablet
-            ? Size(periodLabelMaxWidth + 44, 44)
-            : null,
-        tapTargetSize: mobile
-            ? MaterialTapTargetSize.shrinkWrap
-            : MaterialTapTargetSize.padded,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    );
     void moveVisibleRange(int delta) => _moveVisibleRange(
       ref,
       quickAccessSelected ? CalendarViewMode.month : viewMode,
@@ -2965,29 +2763,6 @@ class _CalendarHeader extends ConsumerWidget {
       selectedDate,
       delta,
     );
-    final navigationActions = [
-      DailyIconAction(
-        tooltip: context.tr('이전'),
-        onPressed: () => moveVisibleRange(-1),
-        icon: Icons.arrow_back_ios_new_rounded,
-        size: actionSize,
-        borderless: true,
-      ),
-      DailyIconAction(
-        tooltip: context.tr('다음'),
-        onPressed: () => moveVisibleRange(1),
-        icon: Icons.arrow_forward_ios_rounded,
-        size: actionSize,
-        borderless: true,
-      ),
-      DailyIconAction(
-        tooltip: context.tr('오늘'),
-        onPressed: () => _goToday(ref),
-        icon: Icons.calendar_today_rounded,
-        size: actionSize,
-        borderless: true,
-      ),
-    ];
     final listedIds = {for (final item in settings.categories) item.id};
     final unlisted = settings.hiddenCategoryIds.every(listedIds.contains)
         ? const <EventCategory>[]
@@ -3023,20 +2798,8 @@ class _CalendarHeader extends ConsumerWidget {
     ];
     // Timetable and imogi replace the calendar body and its period controls.
     final pageSelected = timetableSelected || imogiSelected;
-    final timetableTitle = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Text(
-        context.tr(imogiSelected ? '잊모기' : '시간표'),
-        key: ValueKey(
-          imogiSelected ? 'imogi-primary-title' : 'timetable-primary-title',
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-    );
 
-    if (desktop && DailyDesignTokens.of(context) != null) {
+    if (desktop) {
       return _lineHeader(
         context,
         ref,
@@ -3053,8 +2816,8 @@ class _CalendarHeader extends ConsumerWidget {
             FilledButton(
               onPressed: () => _goToday(ref),
               style: FilledButton.styleFrom(
-                backgroundColor: DailyDesignTokens.of(context)!.soft,
-                foregroundColor: DailyDesignTokens.of(context)!.ink,
+                backgroundColor: DailyDesignTokens.of(context).soft,
+                foregroundColor: DailyDesignTokens.of(context).ink,
                 minimumSize: Size(0, mobile ? 44 : 34),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -3105,213 +2868,31 @@ class _CalendarHeader extends ConsumerWidget {
       );
     }
 
-    if (desktop) {
-      final viewSwitch = SegmentedButton<CalendarViewMode>(
-        selected: quickAccessSelected || pageSelected ? const {} : {viewMode},
-        emptySelectionAllowed: quickAccessSelected || pageSelected,
-        showSelectedIcon: false,
-        style: ButtonStyle(
-          visualDensity: VisualDensity.compact,
-          padding: WidgetStateProperty.all(
-            EdgeInsets.symmetric(horizontal: narrowDesktop ? 4 : 8),
-          ),
-          minimumSize: WidgetStateProperty.all(const Size(38, 34)),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? DailyUi.onAccent(context)
-                : colorScheme.onSurfaceVariant,
-          ),
-          backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? DailyUi.accent(context)
-                : DailyUi.groupedSurface(context),
-          ),
-          side: WidgetStateProperty.all(BorderSide.none),
-        ),
-        segments: [
-          ButtonSegment(
-            value: CalendarViewMode.week,
-            label: Text(
-              context.l10n.compactCalendarViewName(CalendarViewMode.week),
+    return _lineHeader(
+      context,
+      ref,
+      label: label,
+      locale: locale,
+      fullDay: viewMode == CalendarViewMode.day && !quickAccessSelected,
+      actions: [
+        if (!pageSelected) ...[
+          TextButton(
+            onPressed: () => _goToday(ref),
+            style: TextButton.styleFrom(
+              minimumSize: const Size.square(44),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              context.tr('오늘'),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
           ),
-          ButtonSegment(
-            value: CalendarViewMode.month,
-            label: Text(
-              context.l10n.compactCalendarViewName(CalendarViewMode.month),
-            ),
-          ),
-          ButtonSegment(
-            value: CalendarViewMode.day,
-            label: Text(
-              context.l10n.compactCalendarViewName(CalendarViewMode.day),
-            ),
-          ),
-        ],
-        onSelectionChanged: (selection) {
-          if (selection.isNotEmpty) {
-            onCalendarViewSelected(selection.first);
-          }
-        },
-      );
-      final quickAccessButton = DailyIconAction(
-        tooltip: context.tr('빠른 보기'),
-        selected: quickAccessSelected,
-        onPressed: onQuickAccessPressed,
-        icon: Icons.view_agenda_outlined,
-        selectedIcon: Icons.view_agenda_rounded,
-        size: actionSize,
-        borderless: true,
-      );
-
-      return Padding(
-        key: const ValueKey('macos-calendar-toolbar'),
-        padding: EdgeInsets.fromLTRB(
-          14,
-          windowSize.height < 500 ? 0 : 8,
-          14,
-          windowSize.height < 500 ? 0 : 8,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: pageSelected ? timetableTitle : monthButton,
-              ),
-            ),
-            if (!pageSelected) ...[
-              ...navigationActions,
-              ...utilityActions.take(2),
-              ...lmsActions,
-            ],
-            DailyIconAction(
-              tooltip: context.tr('시간표'),
-              onPressed: onTimetablePressed,
-              selected: timetableSelected,
-              icon: Icons.school_outlined,
-              selectedIcon: Icons.school_rounded,
-              size: actionSize,
-              borderless: true,
-            ),
-            ImogiTabIcon(
-              child: DailyIconAction(
-                tooltip: context.tr('잊모기'),
-                onPressed: onImogiPressed,
-                selected: imogiSelected,
-                icon: imogiIcon,
-                selectedIcon: imogiSelectedIcon,
-                size: actionSize,
-                borderless: true,
-              ),
-            ),
-            quickAccessButton,
-            viewSwitch,
-            utilityActions.last,
-          ],
-        ),
-      );
-    }
-
-    if (DailyDesignTokens.of(context) != null) {
-      return _lineHeader(
-        context,
-        ref,
-        label: label,
-        locale: locale,
-        fullDay: viewMode == CalendarViewMode.day && !quickAccessSelected,
-        actions: [
-          if (!pageSelected) ...[
-            TextButton(
-              onPressed: () => _goToday(ref),
-              style: TextButton.styleFrom(
-                minimumSize: const Size.square(44),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(
-                context.tr('오늘'),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            ...utilityActions.take(2),
-            ...lmsActions,
-          ],
-          utilityActions.last,
-        ],
-      );
-    }
-
-    // iOS safe area already leaves room below the status bar, as a native
-    // navigation bar does; extra top padding only pushed the toolbar down.
-    if (pageSelected) {
-      return Padding(
-        key: mobile
-            ? ValueKey('${ios ? 'ios' : 'android'}-calendar-toolbar')
-            : null,
-        padding: EdgeInsets.fromLTRB(14, ios ? 0 : 8, 10, 8),
-        child: Row(
-          children: [
-            Expanded(child: timetableTitle),
-            utilityActions.last,
-          ],
-        ),
-      );
-    }
-
-    if (compact) {
-      return Padding(
-        key: mobile
-            ? ValueKey('${ios ? 'ios' : 'android'}-calendar-toolbar')
-            : null,
-        padding: EdgeInsets.fromLTRB(10, ios ? 0 : 8, 10, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (mobile) ...[
-              monthButton,
-              Expanded(
-                child: SizedBox(
-                  key: ValueKey(
-                    '${ios ? 'ios' : 'android'}-calendar-header-reserved-space',
-                  ),
-                ),
-              ),
-            ] else ...[
-              Expanded(child: monthButton),
-              ...navigationActions.take(2),
-            ],
-            navigationActions[2],
-            utilityActions[0],
-            utilityActions[1],
-            ...lmsActions,
-            utilityActions[2],
-          ],
-        ),
-      );
-    }
-
-    return Padding(
-      key: mobile
-          ? ValueKey('${ios ? 'ios' : 'android'}-calendar-toolbar')
-          : null,
-      padding: EdgeInsets.fromLTRB(14, ios ? 0 : 10, 14, 10),
-      child: Row(
-        children: [
-          monthButton,
-          const Spacer(),
-          if (!mobile) ...navigationActions.take(2),
-          navigationActions[2],
-          const SizedBox(width: 6),
-          utilityActions[0],
-          utilityActions[1],
+          ...utilityActions.take(2),
           ...lmsActions,
-          utilityActions[2],
         ],
-      ),
+        utilityActions.last,
+      ],
     );
   }
 
@@ -3328,7 +2909,7 @@ class _CalendarHeader extends ConsumerWidget {
     return '${month.year} · ${day.format(range.start)} – ${day.format(last)}';
   }
 
-  /// Header of the redesigned appearance.
+  /// The month or page name and [actions].
   Widget _lineHeader(
     BuildContext context,
     WidgetRef ref, {
@@ -3338,7 +2919,7 @@ class _CalendarHeader extends ConsumerWidget {
     required List<Widget> actions,
   }) {
     final pageSelected = timetableSelected || imogiSelected;
-    final design = DailyDesignTokens.of(context)!.design;
+    final design = DailyDesignTokens.of(context).design;
     final season = topScreen == CalendarTopScreen.season;
     final onPicture = topScreen != CalendarTopScreen.off;
     // Week labels and the year of the vertical list stay whole.
@@ -3468,39 +3049,43 @@ class _CalendarHeader extends ConsumerWidget {
           padding: desktop
               ? const EdgeInsets.fromLTRB(12, 8, 8, 8)
               : const EdgeInsets.fromLTRB(16, 4, 8, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FittedBox(fit: BoxFit.scaleDown, child: title),
-                ),
-              ),
-              const SizedBox(width: 6),
-              if (desktop &&
-                  design == DailyDesign.rail &&
-                  !pageSelected &&
-                  !narrow &&
-                  !calendarSideBarHasMonth(context))
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 260),
-                  child: const SemesterProgress(
-                    style: SemesterProgressStyle.chip,
-                    margin: EdgeInsets.only(right: 8),
+          // The pages keep their size when the title is scaled down or changes.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: title),
                   ),
                 ),
-              if (season)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0x33000000),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: const Color(0x40ffffff)),
+                const SizedBox(width: 6),
+                if (desktop &&
+                    design == DailyDesign.rail &&
+                    !pageSelected &&
+                    !narrow &&
+                    !calendarSideBarHasMonth(context))
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 260),
+                    child: const SemesterProgress(
+                      style: SemesterProgressStyle.chip,
+                      margin: EdgeInsets.only(right: 8),
+                    ),
                   ),
-                  child: buttons,
-                )
-              else
-                buttons,
-            ],
+                if (season)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0x33000000),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: const Color(0x40ffffff)),
+                    ),
+                    child: buttons,
+                  )
+                else
+                  buttons,
+              ],
+            ),
           ),
         );
       },
@@ -3526,9 +3111,9 @@ class _CalendarHeader extends ConsumerWidget {
     }
     // Pictures are dark in both themes, so their buttons are light.
     final tokens = DailyDesignTokens.forDesign(
-      DailyDesignTokens.of(context)!.design,
+      DailyDesignTokens.of(context).design,
       Brightness.dark,
-    )!;
+    );
     final theme = Theme.of(context);
     final picture = ValueListenableBuilder<double>(
       valueListenable: fold ?? const AlwaysStoppedAnimation(0),
@@ -3638,24 +3223,11 @@ class _CalendarHeader extends ConsumerWidget {
   }
 
   Future<void> _showMonthPicker(BuildContext context, WidgetRef ref) async {
-    final picked = DailyDesignTokens.of(context) != null
-        ? await showDesignMonthPicker(
-            context,
-            month,
-            left: calendarSideBarWidth(context),
-          )
-        : await Navigator.of(context).push<DateTime>(
-            MaterialPageRoute(
-              fullscreenDialog: true,
-              builder: (_) => _YearOverviewPage(
-                initialMonth: month,
-                navigationMode: monthNavigationMode,
-                weekStartsOnMonday: ref
-                    .read(appSettingsProvider)
-                    .weekStartsOnMonday,
-              ),
-            ),
-          );
+    final picked = await showDesignMonthPicker(
+      context,
+      month,
+      left: calendarSideBarWidth(context),
+    );
     if (picked == null) {
       return;
     }
@@ -3701,12 +3273,10 @@ class _CalendarHeader extends ConsumerWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
-      backgroundColor: tokens?.surface ?? DailyUi.pageBackground(context),
+      backgroundColor: tokens.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(tokens == null ? 20 : 30),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
         side: DailyUi.popupBorder(context),
       ),
       // The field's controller lives as long as the sheet's widgets, which
@@ -3811,219 +3381,23 @@ class _CalendarHeader extends ConsumerWidget {
 
               final viewInsets = MediaQuery.viewInsetsOf(context);
               final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
-              if (tokens != null) {
-                return Padding(
-                  padding: EdgeInsets.only(bottom: viewInsets.bottom),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: maxHeight),
-                    child: _DesignFilterList(
-                      queryController: queryController,
-                      onQueryChanged: setQuery,
-                      ddayOnly: shown('dday', live.calendarDdayOnly),
-                      onDdayOnlyChanged: setDdayOnly,
-                      showHolidays: shown(
-                        'holidays',
-                        live.calendarShowHolidays,
-                      ),
-                      onShowHolidaysChanged: setShowHolidays,
-                      categories: [...live.categories, ...unlisted],
-                      isShown: (category) => !shown(
-                        'category:${category.id}',
-                        liveHidden.contains(category.id),
-                      ),
-                      onShownChanged: setCategoryShown,
-                    ),
-                  ),
-                );
-              }
               return Padding(
                 padding: EdgeInsets.only(bottom: viewInsets.bottom),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: maxHeight),
-                  child: ListView(
-                    padding: EdgeInsets.fromLTRB(
-                      DailyUi.isDesktop ? 24 : 16,
-                      10,
-                      DailyUi.isDesktop ? 24 : 16,
-                      20,
+                  child: _DesignFilterList(
+                    queryController: queryController,
+                    onQueryChanged: setQuery,
+                    ddayOnly: shown('dday', live.calendarDdayOnly),
+                    onDdayOnlyChanged: setDdayOnly,
+                    showHolidays: shown('holidays', live.calendarShowHolidays),
+                    onShowHolidaysChanged: setShowHolidays,
+                    categories: [...live.categories, ...unlisted],
+                    isShown: (category) => !shown(
+                      'category:${category.id}',
+                      liveHidden.contains(category.id),
                     ),
-                    shrinkWrap: true,
-                    children: [
-                      const DailySheetHandle(),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          const DailySettingsIcon(
-                            icon: Icons.filter_alt_outlined,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              context.tr('검색/필터'),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0,
-                              ),
-                            ),
-                          ),
-                          DailyIconAction(
-                            tooltip: context.tr('닫기'),
-                            onPressed: () {
-                              FocusManager.instance.primaryFocus?.unfocus();
-                              Navigator.of(context).pop();
-                            },
-                            icon: Icons.close_rounded,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: queryController,
-                        autofocus: true,
-                        decoration: InputDecoration(
-                          hintText: context.tr('현재 보기에서 검색'),
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          fillColor: DailyUi.groupedSurface(context),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(
-                              color: DailyUi.separator(context),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(
-                              color: DailyUi.separator(context),
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(
-                              color: DailyUi.accent(context),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                        onChanged: setQuery,
-                      ),
-                      const SizedBox(height: 4),
-                      DailyGroupedSection(
-                        label: context.tr('표시 옵션'),
-                        children: [
-                          SwitchListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                            ),
-                            secondary: const Icon(Icons.flag_outlined),
-                            value: shown('dday', live.calendarDdayOnly),
-                            title: Text(context.tr('D-day 일정만 보기')),
-                            onChanged: setDdayOnly,
-                          ),
-                          SwitchListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                            ),
-                            secondary: const Icon(Icons.celebration_outlined),
-                            value: shown('holidays', live.calendarShowHolidays),
-                            title: Text(context.tr('공휴일 표시')),
-                            onChanged: setShowHolidays,
-                          ),
-                        ],
-                      ),
-                      DailySectionLabel(context.tr('분류 표시')),
-                      Material(
-                        color: DailyUi.groupedSurface(context),
-                        clipBehavior: Clip.antiAlias,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(color: DailyUi.separator(context)),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final category in live.categories.followedBy(
-                                unlisted,
-                              ))
-                                FilterChip(
-                                  avatar: CircleAvatar(
-                                    radius: _categoryDotRadius,
-                                    backgroundColor: Color(category.colorValue),
-                                  ),
-                                  avatarBorder:
-                                      const _CategoryDotAvatarBorder(),
-                                  label: Text(
-                                    context.l10n.categoryName(
-                                      id: category.id,
-                                      label: category.label,
-                                    ),
-                                  ),
-                                  selected: !shown(
-                                    'category:${category.id}',
-                                    liveHidden.contains(category.id),
-                                  ),
-                                  selectedColor: DailyUi.accent(context)
-                                      .withValues(
-                                        alpha:
-                                            Theme.of(context).brightness ==
-                                                Brightness.dark
-                                            ? 0.28
-                                            : 0.13,
-                                      ),
-                                  checkmarkColor: DailyUi.primaryForeground(
-                                    context,
-                                  ),
-                                  shape: const StadiumBorder(),
-                                  onSelected: (selected) =>
-                                      setCategoryShown(category, selected),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                queryController.clear();
-                                setQuery('');
-                              },
-                              icon: const Icon(Icons.clear_rounded),
-                              label: Text(context.tr('검색어 지우기')),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size.fromHeight(48),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: () {
-                                FocusManager.instance.primaryFocus?.unfocus();
-                                Navigator.of(context).pop();
-                              },
-                              style: FilledButton.styleFrom(
-                                backgroundColor: DailyUi.accent(context),
-                                foregroundColor: DailyUi.onAccent(context),
-                                minimumSize: const Size.fromHeight(48),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: Text(context.tr('완료')),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    onShownChanged: setCategoryShown,
                   ),
                 ),
               );
@@ -4063,7 +3437,7 @@ class _CalendarHeader extends ConsumerWidget {
   }
 }
 
-/// The redesigned display options: every choice is a row with a switch.
+/// The display options: every choice is a row with a switch.
 class _DesignFilterList extends StatelessWidget {
   const _DesignFilterList({
     required this.queryController,
@@ -4089,7 +3463,7 @@ class _DesignFilterList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     return ListView(
       shrinkWrap: true,
       padding: EdgeInsets.fromLTRB(
@@ -4244,877 +3618,6 @@ bool filterSheetChangedSettings({
       );
 }
 
-class _CalendarBottomBar extends StatefulWidget {
-  const _CalendarBottomBar({
-    super.key,
-    required this.viewMode,
-    required this.calendarActive,
-    required this.activeAction,
-    required this.selectedAction,
-    required this.calendarViewControlSelected,
-    required this.onCalendarViewInteractionStarted,
-    required this.onCalendarViewSelected,
-    required this.onCenterActionSelected,
-  });
-
-  final CalendarViewMode viewMode;
-  final bool calendarActive;
-  final _BottomCenterAction activeAction;
-  final _BottomCenterAction? selectedAction;
-  final bool calendarViewControlSelected;
-  final VoidCallback onCalendarViewInteractionStarted;
-  final ValueChanged<CalendarViewMode> onCalendarViewSelected;
-  final ValueChanged<_BottomCenterAction> onCenterActionSelected;
-
-  @override
-  State<_CalendarBottomBar> createState() => _CalendarBottomBarState();
-}
-
-class _CalendarBottomBarState extends State<_CalendarBottomBar> {
-  _BottomNavigationItem? _dragItem;
-  _BottomNavigationItem? _pressedItem;
-
-  _BottomNavigationItem get _activeItem {
-    if (widget.activeAction == _BottomCenterAction.timetable) {
-      return _BottomNavigationItem.timetable;
-    }
-    if (widget.activeAction == _BottomCenterAction.imogi) {
-      return _BottomNavigationItem.imogi;
-    }
-    final selectedAction = widget.selectedAction;
-    if (selectedAction == _BottomCenterAction.quickAccess) {
-      return _BottomNavigationItem.quickAccess;
-    }
-    if (!widget.calendarActive ||
-        widget.activeAction == _BottomCenterAction.quickAccess) {
-      return _BottomNavigationItem.quickAccess;
-    }
-    return switch (widget.viewMode) {
-      CalendarViewMode.week => _BottomNavigationItem.week,
-      CalendarViewMode.month => _BottomNavigationItem.month,
-      CalendarViewMode.day => _BottomNavigationItem.day,
-    };
-  }
-
-  _BottomNavigationItem get _visibleItem =>
-      _dragItem ?? _pressedItem ?? _activeItem;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final emphasized =
-        widget.selectedAction != null || widget.calendarViewControlSelected;
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: 6),
-      child: SizedBox(
-        key: const ValueKey('calendar-bottom-bar'),
-        height: 62,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final expandedWidth = (constraints.maxWidth - 32).clamp(
-              260.0,
-              320.0,
-            );
-            final width = emphasized
-                ? expandedWidth
-                : (expandedWidth * 0.88).clamp(228.0, 282.0);
-            final height = emphasized ? 50.0 : 42.0;
-            return Center(
-              child: GestureDetector(
-                key: const ValueKey('bottom-mode-switcher'),
-                behavior: HitTestBehavior.opaque,
-                onHorizontalDragStart: (details) {
-                  setState(() => _pressedItem = null);
-                  _updateDrag(details.localPosition.dx, width);
-                },
-                onHorizontalDragUpdate: (details) =>
-                    _updateDrag(details.localPosition.dx, width),
-                onHorizontalDragEnd: (_) {
-                  final item = _dragItem;
-                  setState(() => _dragItem = null);
-                  if (item != null) {
-                    _select(item);
-                  }
-                },
-                onHorizontalDragCancel: () => setState(() => _dragItem = null),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(25),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: AnimatedContainer(
-                      key: const ValueKey('bottom-mode-track'),
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      width: width,
-                      height: height,
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: DailyUi.elevatedSurface(
-                          context,
-                        ).withValues(alpha: 0.88),
-                        borderRadius: BorderRadius.circular(25),
-                        border: Border.all(
-                          color: scheme.onSurface.withValues(alpha: 0.1),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.16),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: LayoutBuilder(
-                        builder: (context, innerConstraints) {
-                          final segmentWidth =
-                              innerConstraints.maxWidth /
-                              _BottomNavigationItem.values.length;
-                          final visibleItem = _visibleItem;
-                          return Stack(
-                            key: const ValueKey('bottom-mode-thumb-layer'),
-                            children: [
-                              AnimatedPositioned(
-                                key: const ValueKey('bottom-mode-thumb'),
-                                duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOutBack,
-                                left:
-                                    _BottomNavigationItem.values.indexOf(
-                                          visibleItem,
-                                        ) *
-                                        segmentWidth +
-                                    2,
-                                top: 2,
-                                width: segmentWidth - 4,
-                                height: innerConstraints.maxHeight - 4,
-                                child: AnimatedScale(
-                                  duration: const Duration(milliseconds: 110),
-                                  curve: Curves.easeOutCubic,
-                                  scale: _pressedItem == null ? 1 : 0.92,
-                                  child: DecoratedBox(
-                                    key: const ValueKey(
-                                      'bottom-mode-thumb-circle',
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: DailyUi.accent(
-                                        context,
-                                      ).withValues(alpha: 0.94),
-                                      borderRadius: BorderRadius.circular(21),
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.2,
-                                        ),
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: DailyUi.accent(
-                                            context,
-                                          ).withValues(alpha: 0.28),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  for (final item
-                                      in _BottomNavigationItem.values)
-                                    _UnifiedBottomNavigationButton(
-                                      item: item,
-                                      selected: item == visibleItem,
-                                      onTapDown: () =>
-                                          setState(() => _pressedItem = item),
-                                      onPressed: () {
-                                        final selected = _pressedItem ?? item;
-                                        setState(() => _pressedItem = null);
-                                        _select(selected);
-                                      },
-                                      onTapCancel: () =>
-                                          setState(() => _pressedItem = null),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  void _updateDrag(double dx, double width) {
-    final index = (dx / (width / _BottomNavigationItem.values.length))
-        .floor()
-        .clamp(0, _BottomNavigationItem.values.length - 1);
-    final item = _BottomNavigationItem.values[index];
-    if (_dragItem != item) {
-      setState(() => _dragItem = item);
-    }
-  }
-
-  void _select(_BottomNavigationItem item) {
-    switch (item) {
-      case _BottomNavigationItem.timetable:
-        widget.onCenterActionSelected(_BottomCenterAction.timetable);
-      case _BottomNavigationItem.imogi:
-        widget.onCenterActionSelected(_BottomCenterAction.imogi);
-      case _BottomNavigationItem.quickAccess:
-        widget.onCenterActionSelected(_BottomCenterAction.quickAccess);
-      case _BottomNavigationItem.week:
-        widget.onCalendarViewInteractionStarted();
-        widget.onCalendarViewSelected(CalendarViewMode.week);
-      case _BottomNavigationItem.month:
-        widget.onCalendarViewInteractionStarted();
-        widget.onCalendarViewSelected(CalendarViewMode.month);
-      case _BottomNavigationItem.day:
-        widget.onCalendarViewInteractionStarted();
-        widget.onCalendarViewSelected(CalendarViewMode.day);
-    }
-  }
-}
-
-class _UnifiedBottomNavigationButton extends StatelessWidget {
-  const _UnifiedBottomNavigationButton({
-    required this.item,
-    required this.selected,
-    required this.onTapDown,
-    required this.onPressed,
-    required this.onTapCancel,
-  });
-
-  final _BottomNavigationItem item;
-  final bool selected;
-  final VoidCallback onTapDown;
-  final VoidCallback onPressed;
-  final VoidCallback onTapCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final tooltip = switch (item) {
-      _BottomNavigationItem.timetable => context.tr('시간표'),
-      _BottomNavigationItem.imogi => context.tr('잊모기'),
-      _BottomNavigationItem.quickAccess => context.tr('빠른 보기'),
-      _BottomNavigationItem.week => context.l10n.calendarViewName(
-        CalendarViewMode.week,
-      ),
-      _BottomNavigationItem.month => context.l10n.calendarViewName(
-        CalendarViewMode.month,
-      ),
-      _BottomNavigationItem.day => context.l10n.calendarViewName(
-        CalendarViewMode.day,
-      ),
-    };
-    return Expanded(
-      child: Semantics(
-        container: true,
-        button: true,
-        selected: selected,
-        label: tooltip,
-        child: Tooltip(
-          message: tooltip,
-          excludeFromSemantics: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => onTapDown(),
-            onTap: onPressed,
-            onTapCancel: onTapCancel,
-            child: Center(child: ExcludeSemantics(child: _content(context))),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _content(BuildContext context) {
-    final color = selected
-        ? DailyUi.onAccent(context)
-        : DailyUi.secondaryText(context);
-    if (item == _BottomNavigationItem.timetable) {
-      return Icon(Icons.school_outlined, size: 20, color: color);
-    }
-    if (item == _BottomNavigationItem.imogi) {
-      return ImogiTabIcon(child: Icon(imogiIcon, size: 20, color: color));
-    }
-    if (item == _BottomNavigationItem.quickAccess) {
-      return Icon(Icons.view_agenda_outlined, size: 20, color: color);
-    }
-    final mode = switch (item) {
-      _BottomNavigationItem.week => CalendarViewMode.week,
-      _BottomNavigationItem.month => CalendarViewMode.month,
-      _BottomNavigationItem.day => CalendarViewMode.day,
-      _ => throw StateError('Unsupported calendar navigation item: $item'),
-    };
-    return Text(
-      context.l10n.compactCalendarViewName(mode),
-      maxLines: 1,
-      overflow: TextOverflow.fade,
-      style: TextStyle(
-        color: color,
-        fontSize: 12,
-        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-      ),
-    );
-  }
-}
-
-class _YearOverviewPage extends StatefulWidget {
-  const _YearOverviewPage({
-    required this.initialMonth,
-    required this.navigationMode,
-    required this.weekStartsOnMonday,
-  });
-
-  final DateTime initialMonth;
-  final MonthNavigationMode navigationMode;
-  final bool weekStartsOnMonday;
-
-  @override
-  State<_YearOverviewPage> createState() => _YearOverviewPageState();
-}
-
-class _YearOverviewPageState extends State<_YearOverviewPage> {
-  static const _initialPage = 12000;
-  static const _yearBuffer = 200;
-
-  late final PageController _horizontalController;
-  late final ScrollController _verticalController;
-  final _verticalCenterKey = GlobalKey();
-  late final int _anchorYear;
-  double _verticalYearExtent = 1;
-  DateTime? _lastPointerYearMoveAt;
-
-  @override
-  void initState() {
-    super.initState();
-    _anchorYear = widget.initialMonth.year;
-    _horizontalController = PageController(initialPage: _initialPage);
-    _verticalController = ScrollController();
-  }
-
-  @override
-  void dispose() {
-    _horizontalController.dispose();
-    _verticalController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final vertical = widget.navigationMode == MonthNavigationMode.vertical;
-    final platform = Theme.of(context).platform;
-    final desktop = dailyUsesWideCalendar(
-      platform,
-      dailyCalendarUsableSize(context),
-    );
-    final androidExpanded =
-        platform == TargetPlatform.android &&
-        dailyWindowClassFor(MediaQuery.sizeOf(context)) ==
-            DailyWindowClass.expanded;
-    final spacious = desktop || androidExpanded;
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: context.tr('닫기'),
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close),
-        ),
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = spacious && constraints.maxWidth >= 1000 ? 2 : 1;
-          final horizontalRows = spacious && constraints.maxHeight >= 1040
-              ? 2
-              : 1;
-          return vertical
-              ? _buildVerticalYears(
-                  columns: columns,
-                  desktop: spacious,
-                  viewportHeight: constraints.maxHeight,
-                )
-              : _buildHorizontalYears(columns: columns, rows: horizontalRows);
-        },
-      ),
-    );
-  }
-
-  Widget _buildHorizontalYears({required int columns, required int rows}) {
-    return Listener(
-      onPointerSignal: (event) {
-        if (event is! PointerScrollEvent || !_horizontalController.hasClients) {
-          return;
-        }
-        final primaryDelta =
-            event.scrollDelta.dx.abs() >= event.scrollDelta.dy.abs()
-            ? event.scrollDelta.dx
-            : event.scrollDelta.dy;
-        if (primaryDelta.abs() < 8) {
-          return;
-        }
-        final now = DateTime.now();
-        if (_lastPointerYearMoveAt != null &&
-            now.difference(_lastPointerYearMoveAt!) <
-                const Duration(milliseconds: 300)) {
-          return;
-        }
-        _lastPointerYearMoveAt = now;
-        final currentPage = _horizontalController.page?.round() ?? _initialPage;
-        unawaited(
-          _horizontalController.animateToPage(
-            currentPage + (primaryDelta > 0 ? 1 : -1),
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-          ),
-        );
-      },
-      child: PageView.builder(
-        key: const ValueKey('year-overview-page-view'),
-        controller: _horizontalController,
-        physics: const ResponsiveMonthPagePhysics(),
-        itemBuilder: (context, page) => _yearGrid(
-          firstYear: _yearForPage(page),
-          columns: columns,
-          rows: rows,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildVerticalYears({
-    required int columns,
-    required bool desktop,
-    required double viewportHeight,
-  }) {
-    _verticalYearExtent = desktop
-        ? math.min(viewportHeight, 680)
-        : viewportHeight;
-    return CustomScrollView(
-      key: const ValueKey('year-overview-continuous-scroll'),
-      controller: _verticalController,
-      center: _verticalCenterKey,
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      slivers: [
-        SliverList.builder(
-          itemCount: _yearBuffer,
-          itemBuilder: (context, index) => SizedBox(
-            height: _verticalYearExtent,
-            child: _yearGrid(
-              firstYear: _anchorYear - (index + 1) * columns,
-              columns: columns,
-              rows: 1,
-            ),
-          ),
-        ),
-        SliverList.builder(
-          key: _verticalCenterKey,
-          itemBuilder: (context, index) => SizedBox(
-            height: _verticalYearExtent,
-            child: _yearGrid(
-              firstYear: _anchorYear + index * columns,
-              columns: columns,
-              rows: 1,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _yearPage(int year) {
-    return _YearCalendarPage(
-      year: year,
-      weekStartsOnMonday: widget.weekStartsOnMonday,
-      onMonthSelected: (month) =>
-          Navigator.of(context).pop(DateTime(year, month)),
-    );
-  }
-
-  Widget _yearGrid({
-    required int firstYear,
-    required int columns,
-    required int rows,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Column(
-        children: [
-          for (var row = 0; row < rows; row++) ...[
-            if (row > 0) const SizedBox(height: 6),
-            Expanded(
-              child: Row(
-                children: [
-                  for (var column = 0; column < columns; column++) ...[
-                    if (column > 0) const SizedBox(width: 6),
-                    Expanded(
-                      child: _yearPage(firstYear + row * columns + column),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  int _yearForPage(int page) => _anchorYear + page - _initialPage;
-}
-
-class _YearCalendarPage extends StatelessWidget {
-  const _YearCalendarPage({
-    required this.year,
-    required this.weekStartsOnMonday,
-    required this.onMonthSelected,
-  });
-
-  final int year;
-  final bool weekStartsOnMonday;
-  final ValueChanged<int> onMonthSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final columns = width >= 900 ? 4 : 3;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Divider(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Text(
-                      context.tr('{year}년', args: {'year': year}),
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Divider(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(child: _buildMonthGrid(width, columns)),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildMonthGrid(double width, int columns) {
-    final spacing = width < 500 ? 8.0 : 14.0;
-    final rowCount = (12 / columns).ceil();
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        width < 500 ? 10 : 20,
-        0,
-        width < 500 ? 10 : 20,
-        18,
-      ),
-      child: Column(
-        children: [
-          for (var row = 0; row < rowCount; row++) ...[
-            if (row > 0) SizedBox(height: spacing),
-            Expanded(
-              child: Row(
-                children: [
-                  for (var column = 0; column < columns; column++) ...[
-                    if (column > 0) SizedBox(width: spacing),
-                    Expanded(
-                      child: row * columns + column < 12
-                          ? _MiniMonthCalendar(
-                              year: year,
-                              month: row * columns + column + 1,
-                              weekStartsOnMonday: weekStartsOnMonday,
-                              onTap: () =>
-                                  onMonthSelected(row * columns + column + 1),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniMonthCalendar extends StatelessWidget {
-  const _MiniMonthCalendar({
-    required this.year,
-    required this.month,
-    required this.weekStartsOnMonday,
-    required this.onTap,
-  });
-
-  final int year;
-  final int month;
-  final bool weekStartsOnMonday;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final today = CalendarClock.todayOf(context);
-    final theme = Theme.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final monthDate = DateTime(year, month);
-    final monthLabel = DateFormat.MMMM(locale).format(monthDate);
-    return Semantics(
-      label: DateFormat.yMMMM(locale).format(monthDate),
-      button: true,
-      child: InkWell(
-        key: ValueKey('mini-month-$year-$month'),
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: SizedBox.expand(
-          child: CustomPaint(
-            key: ValueKey('mini-month-canvas-$year-$month'),
-            painter: _MiniMonthPainter(
-              year: year,
-              month: month,
-              monthLabel: monthLabel,
-              weekdayLabels: _localizedWeekdayLabels(
-                context,
-                weekStartsOnMonday: weekStartsOnMonday,
-              ),
-              weekStartsOnMonday: weekStartsOnMonday,
-              today: today,
-              textDirection: Directionality.of(context),
-              textScaler: MediaQuery.textScalerOf(context),
-              monthStyle: (theme.textTheme.labelLarge ?? const TextStyle())
-                  .copyWith(fontWeight: FontWeight.w800),
-              weekdayStyle: (theme.textTheme.labelSmall ?? const TextStyle())
-                  .copyWith(fontSize: 8),
-              dayStyle: TextStyle(
-                fontSize: 8,
-                height: 1,
-                color: colorScheme.onSurface,
-              ),
-              sundayColor: colorScheme.error,
-              saturdayColor: colorScheme.primary,
-              weekdayColor: colorScheme.onSurfaceVariant,
-              todayBackground: colorScheme.primary,
-              todayForeground: colorScheme.onPrimary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniMonthPainter extends CustomPainter {
-  const _MiniMonthPainter({
-    required this.year,
-    required this.month,
-    required this.monthLabel,
-    required this.weekdayLabels,
-    required this.weekStartsOnMonday,
-    required this.today,
-    required this.textDirection,
-    required this.textScaler,
-    required this.monthStyle,
-    required this.weekdayStyle,
-    required this.dayStyle,
-    required this.sundayColor,
-    required this.saturdayColor,
-    required this.weekdayColor,
-    required this.todayBackground,
-    required this.todayForeground,
-  });
-
-  final int year;
-  final int month;
-  final String monthLabel;
-  final List<String> weekdayLabels;
-  final bool weekStartsOnMonday;
-  final DateTime today;
-  final ui.TextDirection textDirection;
-  final TextScaler textScaler;
-  final TextStyle monthStyle;
-  final TextStyle weekdayStyle;
-  final TextStyle dayStyle;
-  final Color sundayColor;
-  final Color saturdayColor;
-  final Color weekdayColor;
-  final Color todayBackground;
-  final Color todayForeground;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const inset = 4.0;
-    final contentWidth = math.max(0.0, size.width - inset * 2);
-    final monthPainter = _textPainter(monthLabel, monthStyle);
-    monthPainter.paint(canvas, Offset(inset, inset));
-
-    final weekdayTop = inset + monthPainter.height + 3;
-    final weekdayHeight = _scaledFontHeight(weekdayStyle);
-    final cellWidth = contentWidth / 7;
-    for (var column = 0; column < 7; column++) {
-      // Colour by the column's actual weekday (0 = Sunday), not its position.
-      final weekday = weekStartsOnMonday ? (column + 1) % 7 : column;
-      final color = weekday == 0
-          ? sundayColor
-          : weekday == 6
-          ? saturdayColor
-          : weekdayColor;
-      final painter = _textPainter(
-        weekdayLabels[column],
-        weekdayStyle.copyWith(color: color),
-      );
-      painter.paint(
-        canvas,
-        Offset(
-          inset + column * cellWidth + (cellWidth - painter.width) / 2,
-          weekdayTop + (weekdayHeight - painter.height) / 2,
-        ),
-      );
-    }
-
-    final gridTop = weekdayTop + weekdayHeight + 2;
-    final gridHeight = math.max(0.0, size.height - gridTop - inset);
-    final cellHeight = gridHeight / 6;
-    final first = DateTime(year, month);
-    final leading = weekStartsOnMonday ? first.weekday - 1 : first.weekday % 7;
-    final daysInMonth = DateUtils.getDaysInMonth(year, month);
-    for (var day = 1; day <= daysInMonth; day++) {
-      final index = leading + day - 1;
-      final row = index ~/ 7;
-      final column = index % 7;
-      final center = Offset(
-        inset + (column + 0.5) * cellWidth,
-        gridTop + (row + 0.5) * cellHeight,
-      );
-      final isToday =
-          today.year == year && today.month == month && today.day == day;
-      if (isToday) {
-        canvas.drawCircle(
-          center,
-          math.min(8.5, math.min(cellWidth, cellHeight) / 2),
-          Paint()..color = todayBackground,
-        );
-      }
-      final painter = _textPainter(
-        '$day',
-        dayStyle.copyWith(
-          color: isToday ? todayForeground : dayStyle.color,
-          fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
-        ),
-      );
-      painter.paint(
-        canvas,
-        Offset(center.dx - painter.width / 2, center.dy - painter.height / 2),
-      );
-    }
-  }
-
-  TextPainter _textPainter(String text, TextStyle style) {
-    return TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: textDirection,
-      textScaler: textScaler,
-      maxLines: 1,
-    )..layout();
-  }
-
-  double _scaledFontHeight(TextStyle style) {
-    final painter = _textPainter('월', style);
-    return painter.height;
-  }
-
-  @override
-  bool shouldRepaint(covariant _MiniMonthPainter oldDelegate) {
-    return year != oldDelegate.year ||
-        month != oldDelegate.month ||
-        monthLabel != oldDelegate.monthLabel ||
-        !listEquals(weekdayLabels, oldDelegate.weekdayLabels) ||
-        weekStartsOnMonday != oldDelegate.weekStartsOnMonday ||
-        today != oldDelegate.today ||
-        textDirection != oldDelegate.textDirection ||
-        textScaler != oldDelegate.textScaler ||
-        monthStyle != oldDelegate.monthStyle ||
-        weekdayStyle != oldDelegate.weekdayStyle ||
-        dayStyle != oldDelegate.dayStyle ||
-        sundayColor != oldDelegate.sundayColor ||
-        saturdayColor != oldDelegate.saturdayColor ||
-        weekdayColor != oldDelegate.weekdayColor ||
-        todayBackground != oldDelegate.todayBackground ||
-        todayForeground != oldDelegate.todayForeground;
-  }
-}
-
-List<String> _localizedWeekdayLabels(
-  BuildContext context, {
-  required bool weekStartsOnMonday,
-}) {
-  final locale = Localizations.localeOf(context).toLanguageTag();
-  final firstDay = weekStartsOnMonday ? DateTime.monday : DateTime.sunday;
-  return List.generate(
-    DateTime.daysPerWeek,
-    (index) => DateFormat.E(
-      locale,
-    ).format(DateTime(2024, 1, 1 + (firstDay - 1 + index) % 7)),
-  );
-}
-
-const double _categoryDotRadius = 5;
-
-/// Limits the selected-chip scrim to the category dot. RawChip paints the
-/// scrim over the whole avatar box with `BlendMode.srcATop`, so depending on
-/// whether the avatar is composited into its own layer it darkened either the
-/// dot alone or a gray disc around it, and hovering one chip flipped every
-/// chip in the group between the two looks (#724).
-class _CategoryDotAvatarBorder extends CircleBorder {
-  const _CategoryDotAvatarBorder();
-
-  Rect _dot(Rect rect) =>
-      Rect.fromCircle(center: rect.center, radius: _categoryDotRadius);
-
-  @override
-  Path getOuterPath(Rect rect, {ui.TextDirection? textDirection}) =>
-      super.getOuterPath(_dot(rect), textDirection: textDirection);
-
-  @override
-  void paintInterior(
-    Canvas canvas,
-    Rect rect,
-    Paint paint, {
-    ui.TextDirection? textDirection,
-  }) => super.paintInterior(
-    canvas,
-    _dot(rect),
-    paint,
-    textDirection: textDirection,
-  );
-}
-
 /// The day of month the user picked, kept while month navigation clamps it to
 /// shorter months (#963): Jan 31 -> Feb 28 -> Jan 31. `shown` is the date the
 /// last month move selected; any other change of the selected date (week/day
@@ -5202,7 +3705,7 @@ class _DesignViewSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final radius = height > 40 ? height / 2 : 10.0;
     return Container(
       height: height,

@@ -37,7 +37,7 @@ void main() {
     required FakeViewPadding padding,
     required Locale locale,
     required double scale,
-    DailyDesign design = DailyDesign.classic,
+    DailyDesign design = DailyDesign.line,
   }) async {
     tester.view
       ..devicePixelRatio = 1
@@ -67,9 +67,7 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: design == DailyDesign.classic
-              ? null
-              : DailyTheme.light(design),
+          theme: DailyTheme.light(design),
           home: page,
         ),
       ),
@@ -180,8 +178,7 @@ void main() {
       0,
     );
     final cards = tester.getRect(find.byType(DailyFeatureCard).first);
-    expect(cards.height, 150);
-    // Centered between the description and the buttons, as before.
+    // Right below the description, with the free space above the buttons.
     final frame = tester.widget<DailyOnboardingFrame>(
       find.byType(DailyOnboardingFrame),
     );
@@ -190,6 +187,7 @@ void main() {
     final below =
         tester.getRect(scrollable).bottom -
         tester.getRect(find.byType(DailyInfoCallout)).bottom;
-    expect(above, moreOrLessEquals(below, epsilon: 0.5));
+    expect(above, moreOrLessEquals(0, epsilon: 0.5));
+    expect(below, greaterThan(100));
   });
 }

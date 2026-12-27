@@ -116,7 +116,7 @@ void main() {
     await select(tester, container, DateTime(2026, 1, 31));
     expect(await move(tester, container, 1), DateTime(2026, 2, 28));
 
-    await tester.tap(find.byTooltip('오늘'));
+    await tester.tap(find.text('오늘'));
     await tester.pumpAndSettle();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);

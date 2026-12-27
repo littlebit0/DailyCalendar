@@ -32,12 +32,4 @@ void main() {
     expect(tops[1], lessThan(tops[2]));
     expect(tester.getSize(find.byType(FilledButton)).width, 320);
   });
-
-  testWidgets('the default design keeps them in a row', (tester) async {
-    await pump(tester, DailyDesign.classic);
-    expect(
-      tester.getCenter(find.text('취소')).dy,
-      tester.getCenter(find.text('전체')).dy,
-    );
-  });
 }

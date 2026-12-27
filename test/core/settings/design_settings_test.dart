@@ -11,18 +11,23 @@ void main() {
     );
   }
 
-  test('the design starts as the classic one and is stored', () async {
+  test('the design starts as the line one and is stored', () async {
     final settings = await repository({});
-    expect(settings.load().design, DailyDesign.classic);
+    expect(settings.load().design, DailyDesign.line);
 
     await settings.save(
       settings.load().copyWith(
-        design: DailyDesign.line,
+        design: DailyDesign.rail,
         calendarTopScreen: CalendarTopScreen.today,
       ),
     );
-    expect(settings.load().design, DailyDesign.line);
+    expect(settings.load().design, DailyDesign.rail);
     expect(settings.load().calendarTopScreen, CalendarTopScreen.today);
+  });
+
+  test('the first design, which is gone, opens as the line one', () async {
+    final settings = await repository({'dailyDesign': 'classic'});
+    expect(settings.load().design, DailyDesign.line);
   });
 
   test('a design this version does not know falls back', () async {
@@ -30,7 +35,7 @@ void main() {
       'dailyDesign': 'later',
       'calendarTopScreen': 'later',
     });
-    expect(settings.load().design, DailyDesign.classic);
+    expect(settings.load().design, DailyDesign.line);
     expect(settings.load().calendarTopScreen, CalendarTopScreen.season);
   });
 }

@@ -1,7 +1,6 @@
 import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
-import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/calendar/widgets/calendar_top_screen.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:flutter/material.dart';
@@ -44,15 +43,6 @@ void main() {
     configure: (settings) =>
         settings.copyWith(design: design, calendarTopScreen: screen),
   );
-
-  testWidgets('the classic design keeps its header and bar', (tester) async {
-    await pump(tester, design: DailyDesign.classic);
-
-    expect(find.byType(CalendarLineBar), findsNothing);
-    expect(find.byType(CalendarTopScreenHeader), findsNothing);
-    expect(find.byKey(const ValueKey('bottom-mode-thumb')), findsOneWidget);
-    await CalendarPageHarness.dispose(tester);
-  });
 
   testWidgets('the top screen shows what the settings choose', (tester) async {
     await pump(tester);

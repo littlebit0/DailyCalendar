@@ -18,7 +18,7 @@ import '../../events/domain/calendar_event.dart';
 import '../application/calendar_day_events.dart';
 import 'semester_rail.dart';
 
-/// The picture or the today card above a redesigned month, drawn from the top
+/// The picture or the today card above a month, drawn from the top
 /// edge of the screen. [toolbar] keeps the header's own buttons.
 class CalendarTopScreenHeader extends StatelessWidget {
   const CalendarTopScreenHeader({
@@ -42,7 +42,7 @@ class CalendarTopScreenHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = DailyDesignTokens.of(context)!;
+    final tokens = DailyDesignTokens.of(context);
     final top = MediaQuery.paddingOf(context).top;
     final today = screen == CalendarTopScreen.today;
     return AnnotatedRegion<SystemUiOverlayStyle>(

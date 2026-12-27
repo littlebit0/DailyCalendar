@@ -70,12 +70,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(expected), findsOneWidget);
+      expect(find.textContaining('$expected · '), findsOneWidget);
 
       await tester.tap(find.text('시험'));
       await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
-      expect(find.text(expected), findsNWidgets(2));
+      expect(find.text(expected), findsOneWidget);
     });
   }
 }

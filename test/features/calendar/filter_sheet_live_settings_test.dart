@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
-import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/theme/daily_ui.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
@@ -74,20 +73,14 @@ void main() {
     await _frames(tester);
   }
 
-  FilterChip chip(WidgetTester tester, String id) {
-    final category = settings.load().categories.firstWhere((c) => c.id == id);
-    final label = tester
-        .element(find.byType(MonthCalendarPage))
-        .l10n
-        .categoryName(id: category.id, label: category.label);
-    return tester.widget<FilterChip>(find.widgetWithText(FilterChip, label));
-  }
+  SwitchListTile tile(WidgetTester tester, String id) =>
+      tester.widget(find.byKey(ValueKey('filter-category-$id')));
 
   Set<String> storedHidden() => settings.load().hiddenCategoryIds.toSet();
 
   Future<void> toggle(WidgetTester tester, String id) async {
-    final hide = chip(tester, id).selected;
-    chip(tester, id).onSelected!(!hide);
+    final hide = tile(tester, id).value;
+    tile(tester, id).onChanged!(!hide);
     // The sheet's save runs in the settings queue; wait for it to land.
     await _until(
       tester,
@@ -105,22 +98,22 @@ void main() {
     final ids = settings.load().categories.map((c) => c.id).toList();
     final a = ids[0];
     final b = ids[1];
-    expect(chip(tester, a).selected, isTrue);
+    expect(tile(tester, a).value, isTrue);
 
     await externally(tester, () => settings.setCategoryHidden(a, true));
-    expect(chip(tester, a).selected, isFalse);
+    expect(tile(tester, a).value, isFalse);
 
     await toggle(tester, b);
     expect(storedHidden(), {a, b});
-    expect(chip(tester, a).selected, isFalse);
-    expect(chip(tester, b).selected, isFalse);
+    expect(tile(tester, a).value, isFalse);
+    expect(tile(tester, b).value, isFalse);
 
     await externally(tester, () => settings.setCategoryHidden(a, false));
-    expect(chip(tester, a).selected, isTrue);
+    expect(tile(tester, a).value, isTrue);
 
     await toggle(tester, b);
     expect(storedHidden(), isEmpty, reason: 'A must not be hidden again');
-    expect(chip(tester, b).selected, isTrue);
+    expect(tile(tester, b).value, isTrue);
   }, variant: _macOS);
 
   testWidgets('a category outside the list can be hidden and shown (#1579)', (
@@ -133,13 +126,12 @@ void main() {
           ),
         )
         .selected;
-    FilterChip unlisted() =>
-        tester.widget(find.widgetWithText(FilterChip, _unlisted.label));
+    SwitchListTile unlisted() => tile(tester, _unlisted.id);
     await openSheet(tester);
-    expect(unlisted().selected, isTrue);
+    expect(unlisted().value, isTrue);
     expect(filterSelected(), isFalse);
     for (final hide in [true, false]) {
-      unlisted().onSelected!(!hide);
+      unlisted().onChanged!(!hide);
       await _until(
         tester,
         Future.doWhile(() async {
@@ -147,7 +139,7 @@ void main() {
           return storedHidden().contains(_unlisted.id) != hide;
         }),
       );
-      expect(unlisted().selected, !hide);
+      expect(unlisted().value, !hide);
       expect(filterSelected(), hide);
     }
   }, variant: _macOS);
@@ -157,8 +149,8 @@ void main() {
     final ids = settings.load().categories.map((c) => c.id).toList();
     final a = ids[0];
     final b = ids[1];
-    final onA = chip(tester, a).onSelected!;
-    final onB = chip(tester, b).onSelected!;
+    final onA = tile(tester, a).onChanged!;
+    final onB = tile(tester, b).onChanged!;
     // Fired back to back, before any of the saves completes.
     onA(false);
     onB(false);
@@ -176,8 +168,8 @@ void main() {
       Future<void>.delayed(const Duration(milliseconds: 200)),
     );
     expect(storedHidden(), {a, b});
-    expect(chip(tester, a).selected, isFalse);
-    expect(chip(tester, b).selected, isFalse);
+    expect(tile(tester, a).value, isFalse);
+    expect(tile(tester, b).value, isFalse);
   }, variant: _macOS);
 
   testWidgets('display switches follow external changes', (tester) async {
@@ -223,11 +215,8 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(container.read(appSettingsProvider).calendarDdayOnly, isTrue);
-      // The page's localizations are gone too, so take the first chip.
       final id = settings.load().categories.first.id;
-      tester.widget<FilterChip>(find.byType(FilterChip).first).onSelected!(
-        false,
-      );
+      tile(tester, id).onChanged!(false);
       await _until(
         tester,
         Future.doWhile(() async {

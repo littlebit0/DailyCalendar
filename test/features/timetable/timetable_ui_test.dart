@@ -117,13 +117,11 @@ void main() {
       WeeklyTimetableGrid grid() =>
           tester.widget(find.byType(WeeklyTimetableGrid));
       expect(grid().occurrences.single.course.id, 'old');
-      await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
-      await tester.pumpAndSettle();
       expect(grid().occurrences.single.date, DateTime(2026, 1, 5));
       await tester.tap(find.byTooltip('다음 주'));
       await tester.pumpAndSettle();
       expect(grid().occurrences, isEmpty);
-      await tester.tap(find.byKey(const ValueKey('timetable-period')));
+      await tester.tap(find.byKey(const ValueKey('timetable-menu')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('timetable-settings-page')),
@@ -146,14 +144,14 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('timetable-picker-close')));
       await tester.pumpAndSettle();
       expect(grid().days.first, DateTime(2026, 1, 12));
-      await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
+      await tester.tap(find.byTooltip('이전 주'));
       await tester.pumpAndSettle();
       expect(grid().occurrences.single.course.id, 'old');
       expect(tester.takeException(), isNull);
     },
   );
   testWidgets(
-    'unknown period keeps basic classes but excludes dated occurrences',
+    'unknown period keeps basic classes and asks for the semester dates',
     (tester) async {
       final repo = await settings();
       final store = repo.timetableStore;
@@ -171,21 +169,19 @@ void main() {
       );
       await tester.pumpWidget(app(repo, const TimetablePage()));
       await tester.pumpAndSettle();
-      expect(find.textContaining('기간을 설정하면'), findsOneWidget);
-      expect(
-        tester
-            .widget<WeeklyTimetableGrid>(find.byType(WeeklyTimetableGrid))
-            .occurrences,
-        hasLength(1),
-      );
-      await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
+      WeeklyTimetableGrid grid() =>
+          tester.widget(find.byType(WeeklyTimetableGrid));
+      expect(grid().occurrences, hasLength(1));
+      expect(grid().showDates, isFalse);
+      expect(find.byTooltip('다음 주'), findsNothing);
+      await tester.tap(find.text('학기 기간 설정'));
       await tester.pumpAndSettle();
       expect(
-        tester
-            .widget<WeeklyTimetableGrid>(find.byType(WeeklyTimetableGrid))
-            .occurrences,
-        isEmpty,
+        find.byKey(const ValueKey('timetable-settings-page')),
+        findsOneWidget,
       );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
       expect(store.classes, hasLength(1));
       expect(tester.takeException(), isNull);
     },
@@ -492,7 +488,7 @@ void main() {
     final repo = await settings();
     await tester.pumpWidget(app(repo, const TimetablePage()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('timetable-add')));
+    await tester.tap(find.text('직접 추가'));
     await tester.pumpAndSettle();
     final popup = find.byKey(const ValueKey('class-editor-popup'));
     expect(popup, findsOneWidget);
@@ -516,7 +512,7 @@ void main() {
       final repo = await settings();
       await tester.pumpWidget(app(repo, const TimetablePage()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('timetable-add')));
+      await tester.tap(find.text('직접 추가'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('월 09:00 – 10:00'));
       await tester.tap(find.text('월 09:00 – 10:00'));
@@ -600,12 +596,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('class-details-edit')));
       await tester.pumpAndSettle();
-      final popup = tester.widget<Dialog>(
-        find.byKey(const ValueKey('class-editor-popup')),
-      );
-      final decoration =
-          (popup.child! as DecoratedBox).decoration as BoxDecoration;
-      expect(decoration.border!.top.width, 1.2);
       await tester.ensureVisible(find.text('월 09:00 – 10:00'));
       await tester.tap(find.text('월 09:00 – 10:00'));
       await tester.pumpAndSettle();
@@ -635,81 +625,78 @@ void main() {
     tester,
   ) async {
     final repo = await settings();
+    await repo.timetableStore.save(
+      TimetableClass(
+        id: 'monday',
+        title: '월요일 수업',
+        academicYear: repo.timetableStore.activeYear,
+        semester: repo.timetableStore.activeSemester,
+        meetings: const [
+          ClassMeeting(id: 'm', weekday: 1, startMinute: 540, endMinute: 600),
+        ],
+      ),
+    );
     await tester.pumpWidget(app(repo, const TimetablePage()));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('timetable-slot-3-600')));
     await tester.pumpAndSettle();
     expect(find.text('수 10:00 – 11:00'), findsOneWidget);
-    expect(repo.timetableStore.classes, isEmpty);
+    expect(repo.timetableStore.classes.single.id, 'monday');
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await tester.pumpAndSettle();
-    expect(repo.timetableStore.classes, isEmpty);
+    expect(repo.timetableStore.classes.single.id, 'monday');
   });
-  testWidgets(
-    'default timetable keeps regular mode and weekly view restores cancellation',
-    (tester) async {
-      final repo = await settings();
-      final now = DateTime.now();
-      final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
-      final course = TimetableClass(
-        id: 'mode',
-        title: '기본 수업',
-        academicYear: now.year,
-        semester: now.month < 7 ? '1' : '2',
-        meetings: const [
-          ClassMeeting(id: 'm', weekday: 1, startMinute: 540, endMinute: 600),
-        ],
-      );
-      await repo.timetableStore.save(course);
-      await repo.timetableStore.setTermPeriod(
-        course.academicYear,
-        course.semester,
-        TimetablePeriod(
-          start: monday,
-          end: monday.add(const Duration(days: 6)),
-        ),
-      );
-      await repo.timetableStore.setOverride(
-        'mode',
-        'm',
-        monday,
-        LectureMode.cancelled,
-      );
-      await tester.pumpWidget(app(repo, const TimetablePage()));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<WeeklyTimetableGrid>(find.byType(WeeklyTimetableGrid))
-            .occurrences
-            .single
-            .mode,
-        LectureMode.inPerson,
-      );
-      await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
-      await tester.pumpAndSettle();
-      final grid = tester.widget<WeeklyTimetableGrid>(
-        find.byType(WeeklyTimetableGrid),
-      );
-      expect(grid.occurrences.single.mode, LectureMode.cancelled);
-      await tester.tap(
-        find.byKey(
-          ValueKey('timetable-occurrence-${grid.occurrences.single.id}'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('이번 수업 방식'), findsOneWidget);
-      await tester.tap(find.text('이번 수업 방식'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('기본값 사용 (대면 강의)').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('저장'));
-      await tester.pumpAndSettle();
-      expect(repo.timetableStore.classes.single.overrides, isEmpty);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('weekly view restores a cancelled class to its regular mode', (
+    tester,
+  ) async {
+    final repo = await settings();
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final course = TimetableClass(
+      id: 'mode',
+      title: '기본 수업',
+      academicYear: now.year,
+      semester: now.month < 7 ? '1' : '2',
+      meetings: const [
+        ClassMeeting(id: 'm', weekday: 1, startMinute: 540, endMinute: 600),
+      ],
+    );
+    await repo.timetableStore.save(course);
+    await repo.timetableStore.setTermPeriod(
+      course.academicYear,
+      course.semester,
+      TimetablePeriod(start: monday, end: monday.add(const Duration(days: 6))),
+    );
+    await repo.timetableStore.setOverride(
+      'mode',
+      'm',
+      monday,
+      LectureMode.cancelled,
+    );
+    await tester.pumpWidget(app(repo, const TimetablePage()));
+    await tester.pumpAndSettle();
+    final grid = tester.widget<WeeklyTimetableGrid>(
+      find.byType(WeeklyTimetableGrid),
+    );
+    expect(grid.occurrences.single.mode, LectureMode.cancelled);
+    await tester.tap(
+      find.byKey(
+        ValueKey('timetable-occurrence-${grid.occurrences.single.id}'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('이번 수업 방식'), findsOneWidget);
+    await tester.tap(find.text('이번 수업 방식'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('기본값 사용 (대면 강의)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(repo.timetableStore.classes.single.overrides, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('weekly view replaces one occurrence with an exam', (
     tester,
   ) async {
@@ -732,8 +719,6 @@ void main() {
       TimetablePeriod(start: monday, end: monday.add(const Duration(days: 6))),
     );
     await tester.pumpWidget(app(repo, const TimetablePage()));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
     await tester.pumpAndSettle();
     Future<void> openMode() async {
       final grid = tester.widget<WeeklyTimetableGrid>(
@@ -1050,6 +1035,17 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final repo = await settings();
+      await repo.timetableStore.save(
+        TimetableClass(
+          id: 'monday',
+          title: '월요일 수업',
+          academicYear: repo.timetableStore.activeYear,
+          semester: repo.timetableStore.activeSemester,
+          meetings: const [
+            ClassMeeting(id: 'm', weekday: 1, startMinute: 540, endMinute: 600),
+          ],
+        ),
+      );
       await tester.pumpWidget(
         app(
           repo,
@@ -1076,10 +1072,29 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final repo = await settings();
+      await repo.timetableStore.save(
+        TimetableClass(
+          id: 'monday',
+          title: '월요일 수업',
+          academicYear: repo.timetableStore.activeYear,
+          semester: repo.timetableStore.activeSemester,
+          meetings: const [
+            ClassMeeting(id: 'm', weekday: 1, startMinute: 540, endMinute: 600),
+          ],
+        ),
+      );
+      final now = DateTime.now();
+      await repo.timetableStore.setTermPeriod(
+        repo.timetableStore.activeYear,
+        repo.timetableStore.activeSemester,
+        TimetablePeriod(
+          start: DateTime(now.year, now.month, now.day - 7),
+          end: DateTime(now.year, now.month, now.day + 7),
+        ),
+      );
       await tester.pumpWidget(app(repo, const TimetablePage()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
-      await tester.pumpAndSettle();
+      expect(find.byTooltip('다음 주'), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const ValueKey('timetable-search')),
       );
@@ -1219,9 +1234,9 @@ void main() {
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
       expect(repo.timetableStore.activeName, '가을 수업 🌿');
+      expect(find.text('가을 수업 🌿'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      expect(find.text('가을 수업 🌿'), findsOneWidget);
       expect(repo.timetableStore.classes.single.title, '자료구조');
       expect(tester.takeException(), isNull);
     },

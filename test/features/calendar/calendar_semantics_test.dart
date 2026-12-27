@@ -149,17 +149,13 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
-  testWidgets('a week day tells its date, today and selection', (tester) async {
+  testWidgets('a day of the week strip tells its date, today and selection', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
-    await pump(tester, view: CalendarViewMode.week);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel(RegExp('^${name(today)}, 오늘'))),
-      isSemantics(
-        isButton: true,
-        hasSelectedState: true,
-        isSelected: true,
-        hasTapAction: true,
-      ),
+    Finder stripDay(String label) => find.descendant(
+      of: find.byKey(const ValueKey('calendar-week-strip')),
+      matching: find.bySemanticsLabel(label),
     );
     final other = today.weekday == DateTime.wednesday
         ? DateTime(today.year, today.month, today.day + 1)
@@ -169,14 +165,22 @@ void main() {
             // The week shown starts on Sunday.
             today.day + DateTime.wednesday - today.weekday % 7,
           );
-    final node = tester.getSemantics(
-      find.bySemanticsLabel(RegExp('^${name(other)}')),
-    );
-    expect(node.label, contains('일정 없음'));
-    expect(node.label, isNot(contains('오늘')));
-    expect(node, isSemantics(isButton: true, isSelected: false));
+    final todayLabel = '${name(today)}, 오늘, 일정 2개';
+    final otherLabel = '${name(other)}, 일정 없음';
+    for (final view in [CalendarViewMode.week, CalendarViewMode.day]) {
+      await pump(tester, view: view);
+      expect(
+        tester.getSemantics(stripDay(todayLabel)),
+        // The week shows all its days; only the day view shows a chosen one.
+        dayButton(todayLabel, selected: view == CalendarViewMode.day),
+      );
+      expect(
+        tester.getSemantics(stripDay(otherLabel)),
+        dayButton(otherLabel, selected: false),
+      );
+      await CalendarPageHarness.dispose(tester);
+    }
     handle.dispose();
-    await CalendarPageHarness.dispose(tester);
   });
 
   testWidgets('the bottom menu tells its buttons and the current view', (

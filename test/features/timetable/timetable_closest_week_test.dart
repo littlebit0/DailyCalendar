@@ -246,7 +246,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(shown(tester), isEmpty);
 
-    await tester.tap(find.byKey(const ValueKey('timetable-add')));
+    // The add button of the calendar beside or below the page calls this.
+    tester.state<TimetablePageState>(find.byType(TimetablePage)).addClass();
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('class-title')), '새 수업');
     await tester.ensureVisible(find.byKey(const ValueKey('class-save')));

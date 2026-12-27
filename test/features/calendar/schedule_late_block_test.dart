@@ -43,7 +43,10 @@ void main() {
     final scroll = tester.state<ScrollableState>(
       find.descendant(of: grid, matching: find.byType(Scrollable)).first,
     );
-    expect(scroll.position.pixels, scroll.position.maxScrollExtent);
+    expect(
+      scroll.position.pixels,
+      closeTo(scroll.position.maxScrollExtent, 0.01),
+    );
     return tester.getRect(grid).bottom;
   }
 

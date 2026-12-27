@@ -6,16 +6,15 @@ import '../core/theme/daily_ui.dart';
 class DailyTheme {
   const DailyTheme._();
 
-  static ThemeData light([DailyDesign design = DailyDesign.classic]) =>
-      _withDesign(_classicLight(), design);
+  static ThemeData light([DailyDesign design = DailyDesign.line]) =>
+      _withDesign(_baseLight(), design);
 
-  static ThemeData dark([DailyDesign design = DailyDesign.classic]) =>
-      _withDesign(_classicDark(), design);
+  static ThemeData dark([DailyDesign design = DailyDesign.line]) =>
+      _withDesign(_baseDark(), design);
 
-  /// [base] in the colors and shapes of a redesigned appearance.
+  /// [base] in the colors and shapes of [design].
   static ThemeData _withDesign(ThemeData base, DailyDesign design) {
     final tokens = DailyDesignTokens.forDesign(design, base.brightness);
-    if (tokens == null) return base;
     // A text accent is lighter than the filled one on a dark background.
     final onAccentText = tokens.accentText == tokens.accent
         ? tokens.onAccent
@@ -121,7 +120,7 @@ class DailyTheme {
     );
   }
 
-  static ThemeData _classicLight() {
+  static ThemeData _baseLight() {
     const background = Color(0xfffbfbfd);
     const text = Color(0xff1f2328);
     const border = Color(0xffd8dce3);
@@ -183,7 +182,7 @@ class DailyTheme {
     );
   }
 
-  static ThemeData _classicDark() {
+  static ThemeData _baseDark() {
     const background = Color(0xff000000);
     const surfaceLowest = Color(0xff000000);
     const surfaceLow = Color(0xff050608);

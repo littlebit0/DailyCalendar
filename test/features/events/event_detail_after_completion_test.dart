@@ -57,7 +57,18 @@ void main() {
   }
 
   Future<void> toggle(WidgetTester tester) async {
-    await tester.tap(find.byType(CheckboxListTile));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) =>
+            '${widget.key}'.contains('event-detail-todo-') &&
+            widget is FilledButton,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapTooltip(WidgetTester tester, String tooltip) async {
+    await tester.tap(find.byTooltip(tooltip));
     await tester.pumpAndSettle();
   }
 
@@ -81,7 +92,7 @@ void main() {
       final harness = await open(tester);
       await toggle(tester);
       if (undone) await toggle(tester);
-      await tapText(tester, '삭제');
+      await tapTooltip(tester, '삭제');
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
       // It is a single event now, so no range question appears.
@@ -95,7 +106,7 @@ void main() {
       final harness = await open(tester);
       await toggle(tester);
       if (undone) await toggle(tester);
-      await tapText(tester, '수정');
+      await tapTooltip(tester, '수정');
       final editor = find.byType(EventEditorDialog);
       await tester.enterText(
         find.descendant(of: editor, matching: find.byType(TextField)).first,
@@ -128,7 +139,7 @@ void main() {
       tester,
     ) async {
       final harness = await open(tester);
-      await tapText(tester, '삭제');
+      await tapTooltip(tester, '삭제');
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
       await tapText(tester, scope);

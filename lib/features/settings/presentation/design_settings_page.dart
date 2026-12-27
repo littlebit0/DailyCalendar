@@ -70,31 +70,30 @@ class DesignSettingsPage extends ConsumerWidget {
                 ),
               ),
             ),
-            if (settings.design != DailyDesign.classic)
-              DailyGroupedSection(
-                label: context.tr(
-                  '{design} 설정',
-                  args: {'design': context.tr(settings.design.label)},
-                ),
-                children: [
-                  ListTile(
-                    key: const ValueKey('top-screen-settings'),
-                    leading: const DailySettingsIcon(
-                      icon: Icons.wallpaper_outlined,
-                    ),
-                    title: Text(context.tr('위쪽 화면')),
-                    subtitle: Text(
-                      context.tr(_topScreenName(settings.calendarTopScreen)),
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => const TopScreenSettingsPage(),
-                      ),
+            DailyGroupedSection(
+              label: context.tr(
+                '{design} 설정',
+                args: {'design': context.tr(settings.design.label)},
+              ),
+              children: [
+                ListTile(
+                  key: const ValueKey('top-screen-settings'),
+                  leading: const DailySettingsIcon(
+                    icon: Icons.wallpaper_outlined,
+                  ),
+                  title: Text(context.tr('위쪽 화면')),
+                  subtitle: Text(
+                    context.tr(_topScreenName(settings.calendarTopScreen)),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => const TopScreenSettingsPage(),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -132,7 +131,7 @@ class TopScreenSettingsPage extends ConsumerWidget {
           children: [
             DailyGroupedSection(
               footer: context.tr(
-                DailyDesignTokens.of(context)?.design == DailyDesign.scroll
+                DailyDesignTokens.of(context).design == DailyDesign.scroll
                     ? '끄면 목록이 더 길게 보여요. 일정과 기능은 그대로예요.'
                     : '끄면 달력이 더 크게 보여요. 일정과 기능은 그대로예요.',
               ),
@@ -248,7 +247,6 @@ class _DesignChoice extends StatelessWidget {
               ),
               Text(
                 context.tr(switch (design) {
-                  DailyDesign.classic => '지금까지 쓰던 화면',
                   DailyDesign.line => '기간은 가는 선',
                   DailyDesign.twoPane => '달력과 하루 목록',
                   DailyDesign.scroll => '이어지는 목록',
@@ -303,31 +301,13 @@ class _PreviewPainter extends CustomPainter {
       RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)),
       fill..color = color,
     );
-    final background =
-        tokens?.background ?? (dark ? Colors.black : const Color(0xfff5f5fa));
-    final ink = tokens?.ink ?? (dark ? Colors.white : const Color(0xff202024));
-    final line = tokens?.line ?? (dark ? Colors.white24 : Colors.black12);
+    final background = tokens.background;
+    final ink = tokens.ink;
+    final line = tokens.line;
     box(0, 0, size.width, size.height, background);
-    final classic = design == DailyDesign.classic;
-    var top = 34.0;
-    if (classic) {
-      box(10, 13, 44, 8, ink, 3);
-      box(
-        6,
-        28,
-        size.width - 12,
-        size.height - 62,
-        dark ? const Color(0xff1c1c1e) : Colors.white,
-        6,
-      );
-    } else {
-      SeasonPainter(
-        month: month,
-        dark: dark,
-      ).paint(canvas, Size(size.width, 52));
-      box(10, 22, 34, 12, Colors.white, 3);
-      top = 58;
-    }
+    SeasonPainter(month: month, dark: dark).paint(canvas, Size(size.width, 52));
+    box(10, 22, 34, 12, Colors.white, 3);
+    const top = 58.0;
     if (design == DailyDesign.scroll) {
       final dot = (size.width - 20) / 7;
       for (var i = 0; i < 21; i++) {
@@ -339,14 +319,14 @@ class _PreviewPainter extends CustomPainter {
           y,
           today ? 7 : 5,
           today ? 7 : 5,
-          today ? tokens!.mark : ink.withValues(alpha: 0.35),
+          today ? tokens.mark : ink.withValues(alpha: 0.35),
           today ? 1.5 : 2.5,
         );
       }
       for (var row = 0; row < 4; row++) {
         final y = top + 38 + row * 17;
         box(10, y - 5, size.width - 20, 0.8, line);
-        box(10, y, 9, 8, row == 0 ? tokens!.mark : ink, 2);
+        box(10, y, 9, 8, row == 0 ? tokens.mark : ink, 2);
         box(26, y + 1, 46 - (row % 2) * 14, 5, ink.withValues(alpha: 0.6), 2);
         canvas.drawCircle(
           Offset(size.width - 13, y + 4),
@@ -357,7 +337,7 @@ class _PreviewPainter extends CustomPainter {
             ..strokeWidth = 1.2,
         );
       }
-      box(8, size.height - 26, size.width - 40, 18, tokens!.soft, 9);
+      box(8, size.height - 26, size.width - 40, 18, tokens.soft, 9);
       box(10, size.height - 24, 14, 14, tokens.accent, 7);
       box(size.width - 27, size.height - 26, 18, 18, tokens.accent, 9);
       return;
@@ -373,7 +353,7 @@ class _PreviewPainter extends CustomPainter {
       for (final (lane, from, to) in const [(0, 0.3, 4.0), (1, 2.2, 4.0)]) {
         final y = top + from * height;
         final x = 5.0 + lane * 11;
-        box(x, y, 9, (to - from) * height - 4, tokens!.soft, 2);
+        box(x, y, 9, (to - from) * height - 4, tokens.soft, 2);
         box(
           x,
           y,
@@ -387,7 +367,7 @@ class _PreviewPainter extends CustomPainter {
     }
     for (var week = 0; week < 4; week++) {
       final y = top + week * height;
-      if (!classic) box(rail ? left : 0, y - 2, size.width, 0.8, line);
+      box(rail ? left : 0, y - 2, size.width, 0.8, line);
       for (var day = 0; day < 7; day++) {
         box(
           left + day * column + 2,
@@ -409,16 +389,7 @@ class _PreviewPainter extends CustomPainter {
         }
         continue;
       }
-      if (classic) {
-        box(
-          left + column,
-          y + 7,
-          column * 3,
-          5,
-          color.withValues(alpha: 0.4),
-          2,
-        );
-      } else if (rail) {
+      if (rail) {
         box(
           left + column * ((week + 3) % 6),
           y + 7,
@@ -444,9 +415,9 @@ class _PreviewPainter extends CustomPainter {
         2,
       );
     }
-    final accent = tokens?.accent ?? DailyUi.primary;
+    final accent = tokens.accent;
     if (twoPane) {
-      box(0, pane, size.width, 90, tokens!.group, 12);
+      box(0, pane, size.width, 90, tokens.group, 12);
       box(size.width / 2 - 8, pane + 4, 16, 2, tokens.dim, 1);
       box(10, pane + 11, 26, 7, ink, 2);
       canvas.drawCircle(
@@ -470,14 +441,9 @@ class _PreviewPainter extends CustomPainter {
       box(size.width / 2 - 7, size.height - 24, 14, 14, accent, 7);
       return;
     }
-    if (classic) {
-      box(size.width / 2 - 44, size.height - 24, 88, 14, line, 7);
-      box(size.width / 2 - 14, size.height - 23, 14, 12, accent, 6);
-    } else {
-      box(8, size.height - 26, size.width - 40, 18, tokens!.soft, 9);
-      box(10, size.height - 24, 14, 14, accent, 7);
-      box(size.width - 27, size.height - 26, 18, 18, accent, 9);
-    }
+    box(8, size.height - 26, size.width - 40, 18, tokens.soft, 9);
+    box(10, size.height - 24, 14, 14, accent, 7);
+    box(size.width - 27, size.height - 26, 18, 18, accent, 9);
   }
 
   @override

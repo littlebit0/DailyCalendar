@@ -28,6 +28,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../support/daily_app_harness.dart';
 import '../../support/university_regions_override.dart';
+import '../../support/page_button.dart';
 
 /// Linked accounts, reset and account deletion.
 void main() {
@@ -157,7 +158,7 @@ void main() {
 
     expect(authService.currentAccount?.email, 'restored@example.com');
     await openAccountSettings(tester);
-    await tester.drag(find.byType(ListView), const Offset(0, -1600));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1600));
     await tester.pumpAndSettle();
 
     expect(
@@ -213,7 +214,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await openAccountSettings(tester);
-    await tester.drag(find.byType(ListView), const Offset(0, -2200));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
     await tester.pumpAndSettle();
 
     expect(
@@ -298,7 +299,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           await openAccountSettings(tester);
-          await tester.drag(find.byType(ListView), const Offset(0, -2200));
+          await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
           await tester.pumpAndSettle();
 
           final syncAction = find.byKey(
@@ -445,10 +446,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('설정'));
+      await tester.tap(pageButton('설정'));
       await tester.pumpAndSettle();
       await openAccountSettings(tester);
-      await tester.drag(find.byType(ListView), const Offset(0, -2200));
+      await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('이 기기 데이터 모두 지우기'));
@@ -703,10 +704,10 @@ void main() {
       if (page == 'welcome') {
         await openWelcomeStartPage(tester);
       } else {
-        await tester.tap(find.byTooltip('설정'));
+        await tester.tap(pageButton('설정'));
         await tester.pumpAndSettle();
         await openAccountSettings(tester);
-        await tester.drag(find.byType(ListView), const Offset(0, -2200));
+        await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
         await tester.pumpAndSettle();
       }
       await tester.ensureVisible(find.text('Google로 계속'));
@@ -885,10 +886,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byTooltip('설정'));
+        await tester.tap(pageButton('설정'));
         await tester.pumpAndSettle();
         await openAccountSettings(tester);
-        await tester.drag(find.byType(ListView), const Offset(0, -2200));
+        await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
         await tester.pumpAndSettle();
         final briefingCancelsBefore =
             notificationService.cancelMorningBriefingCalls;
@@ -964,10 +965,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('설정'));
+    // The failed cleanup is reported over the settings button until it is
+    // dismissed.
+    await tester.drag(find.byType(SnackBar), const Offset(0, 100));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(pageButton('설정'));
     await tester.pumpAndSettle();
     await openAccountSettings(tester);
-    await tester.drag(find.byType(ListView), const Offset(0, -2200));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('이 기기 데이터 모두 지우기'));
@@ -1030,10 +1036,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('설정'));
+      await tester.tap(pageButton('설정'));
       await tester.pumpAndSettle();
       await openAccountSettings(tester);
-      await tester.drag(find.byType(ListView), const Offset(0, -2200));
+      await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Google로 계속'));
       await tester.pumpAndSettle();
@@ -1140,10 +1146,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('설정'));
+    await tester.tap(pageButton('설정'));
     await tester.pumpAndSettle();
     await openAccountSettings(tester);
-    await tester.drag(find.byType(ListView), const Offset(0, -2200));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -2200));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('로그아웃'));

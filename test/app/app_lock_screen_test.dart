@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/daily_app_harness.dart';
 import '../support/university_regions_override.dart';
+import '../support/page_button.dart';
 
 /// The app lock screen.
 void main() {
@@ -838,7 +839,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tester.tap(find.byTooltip('설정'));
+    await tester.tap(pageButton('설정'));
     await tester.pumpAndSettle();
     final privacy = find.byKey(const ValueKey('privacy-settings-navigation'));
     await tester.ensureVisible(privacy);
@@ -918,7 +919,7 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('설정'));
+    await tester.tap(pageButton('설정'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
 
@@ -982,7 +983,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
-    expect(find.byTooltip('설정'), findsOneWidget);
+    expect(pageButton('설정'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1055,7 +1056,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
-      expect(find.byTooltip('설정'), findsOneWidget);
+      expect(pageButton('설정'), findsOneWidget);
       debugDefaultTargetPlatformOverride = null;
       await tester.pumpWidget(const SizedBox.shrink());
     },

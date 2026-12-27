@@ -68,13 +68,16 @@ bool _monthMarksToday(WidgetTester tester, DateTime day) {
       matching: find.byType(Text),
     ),
   );
-  return text.style?.fontWeight == FontWeight.w800;
+  return text.style?.fontWeight == FontWeight.w700;
 }
 
 bool _timelineMarksToday(WidgetTester tester, DateTime day) {
   final text = tester.widget<Text>(
-    find.byKey(
-      ValueKey('schedule-day-header-${day.year}-${day.month}-${day.day}'),
+    find.descendant(
+      of: find.byKey(
+        ValueKey('schedule-day-header-${day.year}-${day.month}-${day.day}'),
+      ),
+      matching: find.text('${day.day}'),
     ),
   );
   return text.style?.fontWeight == FontWeight.w700;

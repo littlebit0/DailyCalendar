@@ -80,6 +80,11 @@ void main() {
     (tester) async {
       final settings = await _settings();
       await settings.timetableStore.save(_course('current', 2026));
+      await settings.timetableStore.setTermPeriod(
+        2026,
+        '2',
+        TimetablePeriod(start: DateTime(2026, 9), end: DateTime(2026, 12, 21)),
+      );
       await tester.pumpWidget(
         _app(
           settings,
@@ -94,8 +99,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(BackButton), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('timetable-week-toggle')));
-      await tester.pumpAndSettle();
       expect(
         tester
             .widget<WeeklyTimetableGrid>(find.byType(WeeklyTimetableGrid))
@@ -118,6 +121,32 @@ void main() {
         isTrue,
       );
       expect(settings.timetableStore.classes, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'the sync text follows pending changes without claiming upload success',
+    (tester) async {
+      final settings = await _settings();
+      final store = settings.timetableStore;
+      await store.acknowledgeSyncDocument(store.syncDocument());
+      await tester.pumpWidget(_app(settings));
+      await tester.pumpAndSettle();
+      final saved = find.textContaining('시간표는 Google Drive에 저장돼요.');
+      final saving = find.textContaining('시간표를 Google Drive에 저장하고 있어요.');
+      expect(saved, findsOneWidget);
+      await store.renameTerm(store.activeYear, store.activeSemester, '클라우드 학기');
+      await tester.pumpAndSettle();
+      expect(saving, findsOneWidget);
+      expect(saved, findsNothing);
+
+      // This exercises the store notification only; no live Drive upload occurs.
+      await store.acknowledgeSyncDocument(store.syncDocument());
+      await tester.pumpAndSettle();
+      expect(saved, findsOneWidget);
+      expect(saving, findsNothing);
+      expect(find.text('동기화 완료'), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 

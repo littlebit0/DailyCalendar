@@ -1,9 +1,9 @@
-
 import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
+import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:daily/features/timetable/domain/timetable_term.dart';
 import 'package:daily/features/timetable/presentation/timetable_page.dart';
 import 'package:daily/features/timetable/presentation/university_course_page.dart';
@@ -100,20 +100,40 @@ void main() {
 
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
-        final menu = find.byKey(const ValueKey('timetable-week-toggle'));
-        await tester.ensureVisible(menu);
-        await tester.pumpAndSettle();
-        await tester.tap(menu);
-        await tester.pumpAndSettle();
         expect(find.byType(UniversityCoursePanel), findsNothing);
-        expect(tester.widget<WeeklyTimetableGrid>(grid).showDates, isTrue);
+        for (final control in [
+          find.text('직접 추가'),
+          missingPeriod
+              ? find.byKey(const ValueKey('timetable-period'))
+              : find.byTooltip('다음 주'),
+        ]) {
+          await tester.ensureVisible(control);
+          await tester.pumpAndSettle();
+          expect(control.hitTestable(), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
 
-        await tester.ensureVisible(menu);
+        await repo.timetableStore.save(
+          TimetableClass(
+            id: 'class',
+            title: '자료구조',
+            academicYear: repo.timetableStore.activeYear,
+            semester: '2',
+            meetings: const [
+              ClassMeeting(
+                id: 'm',
+                weekday: 1,
+                startMinute: 540,
+                endMinute: 600,
+              ),
+            ],
+          ),
+        );
         await tester.pumpAndSettle();
-        await tester.tap(menu);
-        await tester.pumpAndSettle();
-        expect(tester.widget<WeeklyTimetableGrid>(grid).showDates, isFalse);
+        expect(
+          tester.widget<WeeklyTimetableGrid>(grid).showDates,
+          !missingPeriod,
+        );
         expect(tester.takeException(), isNull);
       });
     }

@@ -26,12 +26,17 @@ void main() {
           const Color(0xff000aff),
           const Color(0xff28b496),
         ]) {
-          for (final completed in [false, true]) {
+          for (final (completed, lasting) in [
+            (false, false),
+            (true, false),
+            (false, true),
+            (true, true),
+          ]) {
             final event = CalendarEvent(
               id: 'contrast-span',
               title: '대비 일정',
               startAt: date,
-              endAt: DateTime(2026, 5, 9),
+              endAt: DateTime(2026, 5, lasting ? 9 : 5),
               allDay: true,
               category: EventCategory.basic,
               colorValue: color.toARGB32(),
@@ -71,21 +76,44 @@ void main() {
             );
             final title = find.text('대비 일정');
             final style = tester.widget<Text>(title).style!;
-            final box = tester.widget<DecoratedBox>(
-              find
-                  .ancestor(of: title, matching: find.byType(DecoratedBox))
-                  .first,
-            );
-            final background = (box.decoration as BoxDecoration).color!;
-            expect(
-              background.a,
-              1,
-              reason: 'Sibling highlights must not alter the event surface',
-            );
-            expect(
-              _contrast(style.color!, background),
-              greaterThanOrEqualTo(4.5),
-            );
+            Color fill(Finder box) =>
+                (tester.widget<DecoratedBox>(box).decoration as BoxDecoration)
+                    .color!;
+            if (lasting) {
+              // A line of several days is drawn right on the highlights, which
+              // a range has only while it is being selected.
+              for (final (layer, contrast) in [
+                (theme.colorScheme.surface, 4.5),
+                (
+                  Color.alphaBlend(
+                    fill(find.byKey(const ValueKey('selected-range-2026-5-4'))),
+                    theme.colorScheme.surface,
+                  ),
+                  3.0,
+                ),
+              ]) {
+                expect(
+                  _contrast(style.color!, layer),
+                  greaterThanOrEqualTo(contrast),
+                  reason: '$color, completed: $completed, on $layer',
+                );
+              }
+            } else {
+              final background = fill(
+                find
+                    .ancestor(of: title, matching: find.byType(DecoratedBox))
+                    .first,
+              );
+              expect(
+                background.a,
+                1,
+                reason: 'Sibling highlights must not alter the event surface',
+              );
+              expect(
+                _contrast(style.color!, background),
+                greaterThanOrEqualTo(4.5),
+              );
+            }
             if (completed) {
               expect(style.decoration, TextDecoration.lineThrough);
               expect(
@@ -335,7 +363,7 @@ void main() {
       const ValueKey('event-span-month-boundary-2026-4-27'),
     );
     expect(flag, findsOneWidget);
-    expect(tester.getSize(flag).width, inInclusiveRange(170, 190));
+    expect(tester.getSize(flag).width, closeTo(200 - 2 * 3, 1));
     await tester.pump(kDoubleTapTimeout);
   });
 
@@ -451,7 +479,12 @@ void main() {
     );
     expect(
       (cell.decoration! as BoxDecoration).color,
-      ThemeData.dark().colorScheme.primaryContainer.withValues(alpha: 0.45),
+      Colors.transparent,
+      reason: 'the selected day is outlined instead',
+    );
+    expect(
+      ((cell.decoration! as BoxDecoration).border! as Border).top.color,
+      ThemeData.dark().colorScheme.primary,
     );
   });
 
@@ -915,13 +948,13 @@ void main() {
     );
   });
 
-  // At 1280x900 a month cell fits five event lanes above a footer line
+  // At 1280x950 a month cell fits five event lanes above a footer line
   // (+N and weather) and six when that line stays empty.
   Future<void> pumpWideMonth(
     WidgetTester tester,
     List<CalendarEvent> events,
   ) async {
-    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.physicalSize = const Size(1280, 950);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -929,7 +962,7 @@ void main() {
         home: Scaffold(
           body: SizedBox(
             width: 1280,
-            height: 900,
+            height: 950,
             child: CalendarMonthGrid(
               month: DateTime(2026, 5),
               selectedDate: DateTime(2026, 5, 4),
@@ -1019,14 +1052,14 @@ void main() {
     );
   });
 
-  testWidgets('shows four event rows in a compact macOS month area', (
+  testWidgets('shows three event rows in a compact macOS month area', (
     tester,
   ) async {
     await _expectVisibleEventFlags(
       tester,
       width: 800,
       height: 570,
-      expectedVisible: 4,
+      expectedVisible: 3,
     );
   });
 

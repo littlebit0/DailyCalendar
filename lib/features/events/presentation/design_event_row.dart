@@ -36,7 +36,7 @@ DateTime eventLastDay(CalendarEvent event) {
 int eventDayCount(CalendarEvent event) =>
     calendarDayDifference(eventLastDay(event), event.startAt) + 1;
 
-/// Whether the redesigned screens draw [event] as a line across its days
+/// Whether the screens draw [event] as a line across its days
 /// instead of a row in each of them. A meeting that ends after midnight is
 /// still a row.
 bool isLastingEvent(CalendarEvent event) =>
@@ -103,7 +103,7 @@ String designEventMeta(
 
 TextStyle designTitleStyle(BuildContext context, {required bool completed}) {
   final tokens = DailyDesignTokens.of(context);
-  final sub = tokens?.sub ?? DailyUi.secondaryText(context);
+  final sub = tokens.sub;
   return TextStyle(
     fontSize: 17,
     height: 1.3,
@@ -222,7 +222,7 @@ class DesignEventRow extends StatelessWidget {
         completable && !event.readOnly && !event.holiday && !event.systemEvent;
     final tokens = DailyDesignTokens.of(context);
     // The two-pane design marks a row with a bar, after its time in a day list.
-    final marked = tokens?.design == DailyDesign.twoPane;
+    final marked = tokens.design == DailyDesign.twoPane;
     final circleFirst = this.circleFirst && !marked;
     return Row(
       children: [
@@ -469,7 +469,7 @@ class DesignLastingPill extends StatelessWidget {
     );
     return Material(
       color: background,
-      shape: DailyDesignTokens.of(context)?.design == DailyDesign.scroll
+      shape: DailyDesignTokens.of(context).design == DailyDesign.scroll
           ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))
           : const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
@@ -507,7 +507,7 @@ class DesignHighlight extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = DailyDesignTokens.of(context)?.highlight;
+    final color = DailyDesignTokens.of(context).highlight;
     if (color == null) return child;
     return Stack(
       clipBehavior: Clip.none,
