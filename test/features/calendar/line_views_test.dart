@@ -13,6 +13,7 @@ import 'package:daily/features/timetable/domain/timetable_term.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import '../../support/calendar_page_harness.dart';
 
@@ -173,6 +174,52 @@ void main() {
       order.indexWhere((key) => key.contains(ids['운동']!)),
       lessThan(order.indexWhere((key) => key.contains(ids['회의']!))),
     );
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the reorder sheet goes back when the order is not saved', (
+    tester,
+  ) async {
+    await pump(tester, CalendarViewMode.day);
+    await tester.tap(find.byTooltip('더 보기').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('순서 바꾸기'));
+    await tester.pumpAndSettle();
+    List<String> shown() => [
+      for (final row in tester.widgetList<DesignEventRow>(
+        find.descendant(
+          of: find.byType(ReorderableListView),
+          matching: find.byType(DesignEventRow),
+        ),
+      ))
+        row.event.title,
+    ];
+    final before = shown();
+    final store = SharedPreferencesStorePlatform.instance;
+    SharedPreferencesStorePlatform.instance = _FailingStore();
+    addTearDown(() => SharedPreferencesStorePlatform.instance = store);
+
+    final drag = await tester.startGesture(
+      tester.getCenter(find.byIcon(Icons.drag_indicator).first),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(0, 9));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    await CalendarPageHarness.finishSaves(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('순서를 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+    expect(shown(), before);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the day view names the month', (tester) async {
+    await pump(tester, CalendarViewMode.day);
+    expect(find.textContaining('6월 17일'), findsOneWidget);
     await CalendarPageHarness.dispose(tester);
   });
 
@@ -481,4 +528,12 @@ void main() {
     expect(saved.single.title, '산책');
     await CalendarPageHarness.dispose(tester);
   });
+}
+
+class _FailingStore extends InMemorySharedPreferencesStore {
+  _FailingStore() : super.empty();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      false;
 }
