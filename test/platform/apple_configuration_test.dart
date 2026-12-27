@@ -93,13 +93,11 @@ void main() {
       expect(
         source,
         contains(
-          'modifier(DailyWidgetBackgroundModifier(themeMode: themeMode))',
+          'modifier(DailyWidgetBackgroundModifier(themeMode: snapshot.themeMode))',
         ),
       );
       expect(
-        '.dailyWidgetBackground(themeMode: entry.snapshot.themeMode)'
-            .allMatches(source)
-            .length,
+        '.dailyWidgetBackground(entry.snapshot)'.allMatches(source).length,
         4,
       );
       expect(
