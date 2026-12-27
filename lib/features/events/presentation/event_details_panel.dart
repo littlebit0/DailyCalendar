@@ -476,10 +476,23 @@ class EventDetailsPanel extends ConsumerWidget {
               ),
             ),
             for (final event in lasting)
-              DesignLastingProgress(
+              CalendarEventDraggable(
+                key: ValueKey('event-drag-${event.occurrenceId ?? event.id}'),
                 event: event,
-                day: date,
-                onTap: () => open(event),
+                grabbedDateAt: (_) => date,
+                enabled: dropped != null,
+                onDragStateChanged: onEventDragStateChanged,
+                onDragInteractionStateChanged:
+                    onEventDragInteractionStateChanged,
+                onDragGlobalPositionChanged: onEventDragGlobalPositionChanged,
+                compactFeedbackListenable: compactDragFeedbackListenable,
+                feedbackSpecListenable: dragFeedbackSpecListenable,
+                origin: dragOrigin,
+                child: DesignLastingProgress(
+                  event: event,
+                  day: date,
+                  onTap: () => open(event),
+                ),
               ),
           ],
           const SizedBox(height: 8),
@@ -2074,7 +2087,11 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 icon: Icons.repeat_rounded,
                 label: context.tr('반복'),
                 value: [
-                  eventFrequencyLabel(context, event.recurrence.frequency),
+                  eventFrequencyLabel(
+                    context,
+                    event.recurrence.frequency,
+                    event.recurrence.interval,
+                  ),
                   if (event.recurrence.until case final until?)
                     context.tr(
                       '{date}까지',

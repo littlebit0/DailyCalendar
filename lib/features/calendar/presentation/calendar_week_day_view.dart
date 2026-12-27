@@ -899,6 +899,7 @@ class _WeekDayPanel extends ConsumerWidget {
         : events;
     final eventChildren = _eventChildren(
       context,
+      ref,
       visibleEvents,
       designed: designed,
     );
@@ -1046,13 +1047,17 @@ class _WeekDayPanel extends ConsumerWidget {
 
   List<Widget> _eventChildren(
     BuildContext context,
+    WidgetRef ref,
     List<CalendarEvent> visibleEvents, {
     required bool designed,
   }) {
     Widget flag(CalendarEvent event) => designed
         ? DesignEventRow(
             event: event,
-            onTap: () => showQuickEventDetails(context, event),
+            onTap: () {
+              if (openTimetableProjection(context, ref, event)) return;
+              showQuickEventDetails(context, event);
+            },
           )
         : WeekEventFlag(
             event: event,
