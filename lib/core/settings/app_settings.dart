@@ -114,7 +114,8 @@ enum DailyDesign {
   classic('기본'),
   line('노선'),
   twoPane('두 단'),
-  scroll('두루마리');
+  scroll('두루마리'),
+  rail('학기 레일');
 
   const DailyDesign(this.label);
 

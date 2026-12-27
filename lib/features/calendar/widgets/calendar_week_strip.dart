@@ -18,6 +18,7 @@ import '../../events/presentation/design_event_row.dart';
 import '../application/calendar_day_events.dart';
 import 'calendar_event_drag_layer.dart';
 import 'calendar_month_grid.dart' show CalendarWeekdayHeader;
+import 'semester_rail.dart';
 
 /// Whether the redesigned phone layout of the week, day and quick views is on.
 bool usesDesignedDayLists(BuildContext context) =>
@@ -57,6 +58,7 @@ class CalendarWeekStrip extends ConsumerWidget {
     this.month,
     this.height,
     this.onEventDropped,
+    this.semesterLines = true,
   });
 
   static const _maxLines = 3;
@@ -86,6 +88,9 @@ class CalendarWeekStrip extends ConsumerWidget {
   /// Lets an event of the day list be dropped on a date.
   final CalendarEventDropCallback? onEventDropped;
 
+  /// False where the semester rail beside the strip shows the periods.
+  final bool semesterLines;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = DailyDesignTokens.of(context)!;
@@ -105,13 +110,16 @@ class CalendarWeekStrip extends ConsumerWidget {
     }
     final range = calendarWeekRange(selectedDate, settings.weekStartsOnMonday);
     final days = calendarDaysIn(range);
-    final events =
+    var events =
         this.events ??
         filterVisibleCalendarEvents(
           ref.watch(eventsInRangeProvider(range)).value ?? const [],
           settings,
           searchQuery,
         );
+    if (!semesterLines && tokens.design == DailyDesign.rail) {
+      events = withoutBands(events, semesterBands(events, range.start, 7));
+    }
     final height = this.height;
     // The scroll design has the lasting events in a row below the calendar.
     final band = tokens.design == DailyDesign.scroll;

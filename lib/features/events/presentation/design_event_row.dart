@@ -43,6 +43,15 @@ bool isLastingEvent(CalendarEvent event) =>
     eventDayCount(event) > (event.allDay ? 1 : 2) &&
     (event.allDay || event.showOvernightOnFollowingDays);
 
+bool isAcademicEvent(CalendarEvent event) =>
+    event.category.id.startsWith('academic_');
+
+/// Whether [event] comes from the school rather than from the user.
+bool isSchoolEvent(CalendarEvent event) =>
+    isAcademicEvent(event) ||
+    event.lms != null ||
+    event.category.id == 'timetable';
+
 /// One line under a title: when, where, school status and category.
 String designEventMeta(
   BuildContext context,

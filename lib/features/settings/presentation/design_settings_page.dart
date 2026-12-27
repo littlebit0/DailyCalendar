@@ -252,6 +252,7 @@ class _DesignChoice extends StatelessWidget {
                   DailyDesign.line => '기간은 가는 선',
                   DailyDesign.twoPane => '달력과 하루 목록',
                   DailyDesign.scroll => '이어지는 목록',
+                  DailyDesign.rail => '학기를 세로 띠로',
                 }),
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -364,18 +365,44 @@ class _PreviewPainter extends CustomPainter {
     final twoPane = design == DailyDesign.twoPane;
     final pane = twoPane ? size.height - 80 : size.height;
     final height = ((twoPane ? pane : size.height - 34) - top) / 4;
-    final column = (size.width - 16) / 7;
+    final rail = design == DailyDesign.rail;
+    // The rail stands before the days.
+    final left = rail ? 28.0 : 8.0;
+    final column = (size.width - left - 8) / 7;
+    if (rail) {
+      for (final (lane, from, to) in const [(0, 0.3, 4.0), (1, 2.2, 4.0)]) {
+        final y = top + from * height;
+        final x = 5.0 + lane * 11;
+        box(x, y, 9, (to - from) * height - 4, tokens!.soft, 2);
+        box(
+          x,
+          y,
+          9,
+          (to - from) * height - 4,
+          _events[0].withValues(alpha: 0.3),
+          2,
+        );
+        box(x, y, 1.6, (to - from) * height - 4, _events[0], 1);
+      }
+    }
     for (var week = 0; week < 4; week++) {
       final y = top + week * height;
-      if (!classic) box(0, y - 2, size.width, 0.8, line);
+      if (!classic) box(rail ? left : 0, y - 2, size.width, 0.8, line);
       for (var day = 0; day < 7; day++) {
-        box(8 + day * column + 2, y + 1, 5, 4, ink.withValues(alpha: 0.6), 1);
+        box(
+          left + day * column + 2,
+          y + 1,
+          5,
+          4,
+          ink.withValues(alpha: 0.6),
+          1,
+        );
       }
       final color = _events[week];
       if (twoPane) {
         for (var day = week; day < 7; day += 2) {
           canvas.drawCircle(
-            Offset(8 + day * column + 4.5, y + 8),
+            Offset(left + day * column + 4.5, y + 8),
             1.5,
             fill..color = _events[(day + week) % 4],
           );
@@ -383,17 +410,33 @@ class _PreviewPainter extends CustomPainter {
         continue;
       }
       if (classic) {
-        box(8 + column, y + 7, column * 3, 5, color.withValues(alpha: 0.4), 2);
+        box(
+          left + column,
+          y + 7,
+          column * 3,
+          5,
+          color.withValues(alpha: 0.4),
+          2,
+        );
+      } else if (rail) {
+        box(
+          left + column * ((week + 3) % 6),
+          y + 7,
+          column - 2,
+          4,
+          color.withValues(alpha: 0.4),
+          2,
+        );
       } else {
-        box(8 + column, y + 9, column * 4, 1.5, color);
+        box(left + column, y + 9, column * 4, 1.5, color);
         canvas.drawCircle(
-          Offset(8 + column, y + 9.7),
+          Offset(left + column, y + 9.7),
           2.2,
           fill..color = color,
         );
       }
       box(
-        8 + column * ((week * 2) % 6),
+        left + column * ((week * 2) % 6),
         y + 13,
         column - 2,
         4,

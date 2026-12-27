@@ -23,7 +23,9 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     Color? mark,
     Color? onMark,
     this.highlight,
-  }) : mark = mark ?? accent,
+    Color? accentText,
+  }) : accentText = accentText ?? accent,
+       mark = mark ?? accent,
        onMark = onMark ?? onAccent;
 
   static DailyDesignTokens? of(BuildContext context) =>
@@ -40,6 +42,8 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     (DailyDesign.twoPane, Brightness.dark) => _twoPaneDark,
     (DailyDesign.scroll, Brightness.light) => _scrollLight,
     (DailyDesign.scroll, Brightness.dark) => _scrollDark,
+    (DailyDesign.rail, Brightness.light) => _railLight,
+    (DailyDesign.rail, Brightness.dark) => _railDark,
   };
 
   static const _lineLight = DailyDesignTokens(
@@ -148,8 +152,44 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     highlight: Color(0xff7a6414),
   );
 
+  static const _railLight = DailyDesignTokens(
+    design: DailyDesign.rail,
+    accent: Color(0xff0b6558),
+    onAccent: Colors.white,
+    soft: Color(0xffe0f1ee),
+    field: Color(0xfff2f3f7),
+    hero: Color(0xff14161a),
+    background: Colors.white,
+    group: Color(0xfff2f3f7),
+    surface: Colors.white,
+    ink: Color(0xff14161a),
+    sub: Color(0xff5b5f69),
+    dim: Color(0xff6b6f7a),
+    line: Color(0xffe3e4ea),
+  );
+
+  static const _railDark = DailyDesignTokens(
+    design: DailyDesign.rail,
+    accent: Color(0xff127a6b),
+    accentText: Color(0xff6fdccb),
+    onAccent: Colors.white,
+    soft: Color(0xff0e332e),
+    field: Color(0xff2a2a2e),
+    hero: Color(0xff1c1c1e),
+    background: Colors.black,
+    group: Color(0xff141416),
+    surface: Color(0xff1c1c1e),
+    ink: Color(0xfff5f5f7),
+    sub: Color(0xffb4b6c0),
+    dim: Color(0xff9a9da8),
+    line: Color(0xff2f2f34),
+  );
+
   final DailyDesign design;
   final Color accent;
+
+  /// The accent as text or a thin line on the background.
+  final Color accentText;
   final Color onAccent;
   final Color soft;
   final Color field;

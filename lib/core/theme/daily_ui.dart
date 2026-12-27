@@ -63,7 +63,7 @@ abstract final class DailyUi {
 
   /// Accent color for text and icons. Fills keep [primary].
   static Color primaryForeground(BuildContext context) =>
-      DailyDesignTokens.of(context)?.accent ??
+      DailyDesignTokens.of(context)?.accentText ??
       primaryForegroundFor(Theme.of(context).brightness);
 
   /// Accent color for fills, and the color of text and icons on it.

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/time/calendar_clock.dart';
@@ -13,6 +14,7 @@ import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../application/calendar_day_events.dart';
 import 'calendar_line_bar.dart';
 import 'calendar_week_strip.dart';
+import 'semester_rail.dart';
 
 /// Width of the navigation at the side of a wide window of the redesign, 0
 /// where it has none.
@@ -186,6 +188,11 @@ class CalendarSideBar extends ConsumerWidget {
               ],
             ),
           ),
+          if (full && tokens.design == DailyDesign.rail)
+            const SemesterProgress(
+              style: SemesterProgressStyle.box,
+              margin: EdgeInsets.fromLTRB(12, 0, 12, 8),
+            ),
           Padding(
             padding: EdgeInsets.fromLTRB(full ? 12 : 6, 0, full ? 12 : 6, 8),
             child: _SideBarItem(
