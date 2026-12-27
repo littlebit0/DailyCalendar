@@ -147,6 +147,14 @@ void main() {
     await tester.tap(find.text('순서 바꾸기'));
     await tester.pumpAndSettle();
 
+    // The sheet keeps the rows it opened with, so it completes nothing.
+    expect(
+      find.descendant(
+        of: find.byType(ReorderableListView),
+        matching: find.byType(DesignCompletionCircle),
+      ),
+      findsNothing,
+    );
     final handle = find.byIcon(Icons.drag_indicator).first;
     final drag = await tester.startGesture(tester.getCenter(handle));
     await tester.pump(const Duration(milliseconds: 200));
@@ -212,6 +220,30 @@ void main() {
     final saved = await page.events.allEventsForSync();
     final moved = saved.singleWhere((event) => event.title == '기말고사');
     expect(moved.startAt, at(1));
+    expect(moved.endAt.difference(moved.startAt), const Duration(days: 5));
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a lasting event of the week list can be dragged to a date', (
+    tester,
+  ) async {
+    final page = await pump(tester, CalendarViewMode.week);
+
+    final from = tester.getCenter(find.byType(DesignLastingPill));
+    final target = tester.getCenter(find.text('저녁'));
+    final drag = await liftEvent(tester, from);
+    for (var i = 1; i <= 8; i++) {
+      await drag.moveTo(Offset.lerp(from, target, i / 8)!);
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await drag.up();
+    await tester.pump();
+    await CalendarPageHarness.finishSaves(tester);
+    await tester.pumpAndSettle();
+
+    final saved = await page.events.allEventsForSync();
+    final moved = saved.singleWhere((event) => event.title == '기말고사');
+    expect(moved.startAt, at(18));
     expect(moved.endAt.difference(moved.startAt), const Duration(days: 5));
     await CalendarPageHarness.dispose(tester);
   });

@@ -633,6 +633,21 @@ class _CalendarWeekViewState extends State<_CalendarWeekView> {
             return DesignLastingPills(
               events: lasting,
               onTap: (event) => showQuickEventDetails(context, event),
+              draggable: (event, pill) {
+                // An event from before this week is held by its first day here.
+                final start = calendarDateOnly(event.startAt);
+                final day = start.isBefore(range.start) ? range.start : start;
+                return CalendarEventDraggable(
+                  key: ValueKey('week-lasting-drag-${event.id}'),
+                  event: event,
+                  grabbedDateAt: (_) => day,
+                  onDragStateChanged: (active) =>
+                      _setEventDragging(event, day, active),
+                  onDragInteractionStateChanged:
+                      widget.onEventDragInteractionStateChanged,
+                  child: pill,
+                );
+              },
             );
           }
           final day = days[designed ? itemIndex - 1 : itemIndex];

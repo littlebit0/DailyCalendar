@@ -186,6 +186,18 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
             child: DesignLastingPills(
               events: pills,
               onTap: (event) => widget.onDateSelected(widget.days.single),
+              draggable: (event, pill) => CalendarEventDraggable(
+                key: ValueKey('schedule-lasting-drag-${event.id}'),
+                event: event,
+                grabbedDateAt: (_) => widget.days.single,
+                enabled:
+                    widget.onEventDropped != null &&
+                    calendarEventCanMove(event),
+                onDragStateChanged: (dragging) =>
+                    _setDraggingEvent(event, dragging),
+                onDragInteractionStateChanged: _setDragInteraction,
+                child: pill,
+              ),
             ),
           ),
         if (showAllDayArea)
