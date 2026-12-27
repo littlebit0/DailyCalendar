@@ -282,6 +282,40 @@ try checkAllDaySeries("Asia/Seoul", first: (2026, 3, 1), length: 2, [(2026, 3, 8
 try checkAllDaySeries("America/Santiago", first: (2027, 8, 29), [(2027, 9, 5), (2027, 9, 12)])
 print("Siri all-day daylight saving checks passed")
 
+// #1496: in Chile 2027-09-05 begins at 01:00. A whole series moved by a day from
+// or to that date moves by a day, and keeps its length.
+do {
+  NSTimeZone.default = TimeZone(identifier: "America/Santiago")!
+  defer { NSTimeZone.default = savedZone }
+  let calendar = DailySiriCalendar.gregorian
+  func day(_ month: Int, _ day: Int) -> Date {
+    calendar.startOfDay(for: calendar.date(from: DateComponents(year: 2027, month: month, day: day, hour: 12))!)
+  }
+  func moved(first: Date, length: Int, from: Date, to: Date) throws -> (Date, Date) {
+    let event = try DailySiriDatabase.add(title: "santiago", startAt: first, endAt: DailySiriCalendar.shift(first, days: length), allDay: true,
+      category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil)
+    try sql("UPDATE event_records SET recurrence_frequency='weekly' WHERE id='\(event.id)'")
+    let id = DailySiriOccurrenceIdentity.make(sourceID: event.id, start: from)
+    _ = try DailySiriDatabase.update(id: id, newTitle: nil, newStartAt: to, newEndAt: nil, entireSeries: true)
+    let saved = try DailySiriDatabase.events(withIDs: [event.id]).first!
+    try sql("DELETE FROM event_records WHERE id='\(event.id)'")
+    return (saved.startAt, saved.endAt)
+  }
+  for (first, length, from, to, expected) in [
+    (day(8, 29), 1, day(9, 5), day(9, 6), day(8, 30)),
+    (day(8, 29), 1, day(9, 12), day(9, 13), day(8, 30)),
+    (day(8, 29), 1, day(9, 12), day(9, 5), day(8, 22)),
+    (day(9, 5), 2, day(9, 5), day(9, 6), day(9, 6)),
+    (day(9, 6), 2, day(9, 6), day(9, 5), day(9, 5)),
+  ] {
+    let result = try moved(first: first, length: length, from: from, to: to)
+    if result != (expected, DailySiriCalendar.shift(expected, days: length)) {
+      fatalError("\(first) moved from \(from) to \(to): \(result)")
+    }
+  }
+}
+print("Siri midnight daylight saving checks passed")
+
 // #1343: the end date picked in Shortcuts is the last day of an all-day event.
 do {
   func picked(_ day: Int, _ hour: Int) -> Date {
