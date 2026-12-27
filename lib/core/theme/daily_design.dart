@@ -1,0 +1,89 @@
+import 'package:flutter/material.dart';
+
+import '../settings/app_settings.dart';
+
+/// Colors of a redesigned appearance (docs/design/redesign). The classic
+/// appearance has no tokens, so every reader falls back to its old value.
+class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
+  const DailyDesignTokens({
+    required this.design,
+    required this.accent,
+    required this.onAccent,
+    required this.soft,
+    required this.field,
+    required this.hero,
+    required this.background,
+    required this.group,
+    required this.surface,
+    required this.ink,
+    required this.sub,
+    required this.dim,
+    required this.line,
+  });
+
+  static DailyDesignTokens? of(BuildContext context) =>
+      Theme.of(context).extension<DailyDesignTokens>();
+
+  static DailyDesignTokens? forDesign(
+    DailyDesign design,
+    Brightness brightness,
+  ) => switch ((design, brightness)) {
+    (DailyDesign.classic, _) => null,
+    (DailyDesign.line, Brightness.light) => _lineLight,
+    (DailyDesign.line, Brightness.dark) => _lineDark,
+  };
+
+  static const _lineLight = DailyDesignTokens(
+    design: DailyDesign.line,
+    accent: Color(0xff14161a),
+    onAccent: Colors.white,
+    soft: Color(0xffeceef2),
+    field: Color(0xfff2f3f7),
+    hero: Color(0xff14161a),
+    background: Colors.white,
+    group: Color(0xfff2f3f7),
+    surface: Colors.white,
+    ink: Color(0xff14161a),
+    sub: Color(0xff5b5f69),
+    dim: Color(0xff6b6f7a),
+    line: Color(0xffe3e4ea),
+  );
+
+  static const _lineDark = DailyDesignTokens(
+    design: DailyDesign.line,
+    accent: Color(0xfff5f5f7),
+    onAccent: Color(0xff14161a),
+    soft: Color(0xff34343a),
+    field: Color(0xff2a2a2e),
+    hero: Color(0xff1c1c1e),
+    background: Colors.black,
+    group: Colors.black,
+    surface: Color(0xff1c1c1e),
+    ink: Color(0xfff5f5f7),
+    sub: Color(0xffb4b6c0),
+    dim: Color(0xff8e919c),
+    line: Color(0xff2f2f34),
+  );
+
+  final DailyDesign design;
+  final Color accent;
+  final Color onAccent;
+  final Color soft;
+  final Color field;
+  final Color hero;
+  final Color background;
+  final Color group;
+  final Color surface;
+  final Color ink;
+  final Color sub;
+  final Color dim;
+  final Color line;
+
+  @override
+  DailyDesignTokens copyWith() => this;
+
+  // Switching the design or the brightness is not a gradual change.
+  @override
+  DailyDesignTokens lerp(DailyDesignTokens? other, double t) =>
+      t < 0.5 ? this : other ?? this;
+}

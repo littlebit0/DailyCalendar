@@ -14,6 +14,7 @@ import '../../../core/calendar/calendar_event_ordering.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/calendar_date_color.dart';
+import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
 import '../../../core/time/calendar_clock.dart';
@@ -24,23 +25,33 @@ import 'calendar_event_drag_layer.dart';
 
 /// Shortest week, with its spacing, whose date, one event bar and +N line do
 /// not cover each other.
-double calendarMinimumWeekHeight({required bool compact}) =>
-    _MonthFlagMetrics.minimumRowHeight(compact: compact) + _weekSpacing;
+double calendarMinimumWeekHeight({required bool compact, bool line = false}) =>
+    _MonthFlagMetrics.minimumRowHeight(compact: compact, line: line) +
+    (line ? 0 : _weekSpacing);
+
+/// Whether the grid draws the line design: flat weeks separated by thin rules,
+/// one-day events as chips and longer ones as lines.
+bool calendarUsesLineGrid(BuildContext context) =>
+    DailyDesignTokens.of(context)?.design == DailyDesign.line;
 
 const _weekSpacing = 4.0;
 
-EdgeInsets _gridMargin(bool compact) => compact
+EdgeInsets _gridMargin(bool compact, bool line) => line
+    ? EdgeInsets.zero
+    : compact
     ? const EdgeInsets.fromLTRB(4, 0, 4, 8)
     : const EdgeInsets.fromLTRB(12, 0, 12, 10);
-EdgeInsets _gridPadding(bool compact) => compact
+EdgeInsets _gridPadding(bool compact, bool line) => line
+    ? EdgeInsets.zero
+    : compact
     ? const EdgeInsets.fromLTRB(3, 6, 3, 6)
     : const EdgeInsets.fromLTRB(8, 7, 8, 8);
 
 /// Shortest grid without a weekday header that shows six such weeks.
-double calendarMinimumGridHeight({required bool compact}) =>
-    _gridMargin(compact).vertical +
-    _gridPadding(compact).vertical +
-    6 * calendarMinimumWeekHeight(compact: compact);
+double calendarMinimumGridHeight({required bool compact, bool line = false}) =>
+    _gridMargin(compact, line).vertical +
+    _gridPadding(compact, line).vertical +
+    6 * calendarMinimumWeekHeight(compact: compact, line: line);
 
 /// Where a week is in a grid without a weekday header.
 ({double top, double bottom}) calendarWeekBounds({
@@ -48,9 +59,10 @@ double calendarMinimumGridHeight({required bool compact}) =>
   required bool compact,
   required int week,
   required int weekCount,
+  bool line = false,
 }) {
-  final margin = _gridMargin(compact);
-  final padding = _gridPadding(compact);
+  final margin = _gridMargin(compact, line);
+  final padding = _gridPadding(compact, line);
   final height = (gridHeight - margin.vertical - padding.vertical) / weekCount;
   final top = margin.top + padding.top + week * height;
   return (top: top, bottom: top + height);
@@ -218,23 +230,26 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
         (platform == TargetPlatform.iOS || platform == TargetPlatform.android);
     final maxFlags = _standardMaxFlagsForWidth(width);
     final colorScheme = Theme.of(context).colorScheme;
+    final line = calendarUsesLineGrid(context);
 
     return Padding(
-      padding: _gridMargin(compact),
+      padding: _gridMargin(compact, line),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colorScheme.surface,
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
+          borderRadius: line ? null : BorderRadius.circular(10),
+          boxShadow: line
+              ? null
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
         ),
         child: Padding(
-          padding: _gridPadding(compact),
+          padding: _gridPadding(compact, line),
           child: Column(
             children: [
               if (widget.showWeekdayHeader)
@@ -247,7 +262,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                     _reportRangeHitTestBox(context);
                     final minimumHeight =
                         _weeks.length *
-                        calendarMinimumWeekHeight(compact: compact);
+                        calendarMinimumWeekHeight(compact: compact, line: line);
                     final scrolls =
                         canScroll && viewport.maxHeight < minimumHeight;
                     final constraints = scrolls
@@ -820,7 +835,9 @@ class CalendarWeekdayHeader extends StatelessWidget {
       ).format(DateTime(2024, 1, 1 + (firstDay - 1 + index) % 7)),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+      padding: calendarUsesLineGrid(context)
+          ? const EdgeInsets.fromLTRB(0, 2, 0, 3)
+          : const EdgeInsets.fromLTRB(0, 4, 0, 8),
       child: Row(
         children: labels
             .map(
@@ -833,7 +850,10 @@ class CalendarWeekdayHeader extends StatelessWidget {
                         labels.indexOf(label),
                         Theme.of(context).colorScheme,
                       ),
-                      fontWeight: FontWeight.w800,
+                      fontSize: calendarUsesLineGrid(context) ? 13 : null,
+                      fontWeight: calendarUsesLineGrid(context)
+                          ? FontWeight.w600
+                          : FontWeight.w800,
                     ),
                   ),
                 ),
@@ -1049,6 +1069,7 @@ class _WeekRowState extends State<_WeekRow> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final line = calendarUsesLineGrid(context);
     final weekStart = widget.weekDays.first;
     final originalSegments = _segments;
     final segments = widget.draggedEvent == null
@@ -1074,8 +1095,13 @@ class _WeekRowState extends State<_WeekRow> {
           rowHeight: constraints.maxHeight,
           maxFlags: widget.maxFlags,
           reserveOverflow: false,
+          line: line,
         );
-        final flagInset = widget.compact ? 1.0 : 5.0;
+        final flagInset = widget.compact
+            ? 1.0
+            : line
+            ? 3.0
+            : 5.0;
         var visibleLanes = metrics.visibleLanes;
         var footerLanes = visibleLanes;
         if (weatherDays.contains(true) ||
@@ -1085,6 +1111,7 @@ class _WeekRowState extends State<_WeekRow> {
             rowHeight: constraints.maxHeight,
             maxFlags: widget.maxFlags,
             reserveOverflow: true,
+            line: line,
           );
           visibleLanes = metrics.visibleLanes;
           footerLanes = metrics.lanesWithoutFooter;
@@ -1127,9 +1154,17 @@ class _WeekRowState extends State<_WeekRow> {
         final rangeSegment = _rangeHighlightSegment(weekStart);
 
         return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(line ? 0 : 8),
           child: Stack(
             children: [
+              if (line)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  right: 0,
+                  height: 1,
+                  child: ColoredBox(color: colorScheme.outlineVariant),
+                ),
               if (rangeSegment != null)
                 Positioned(
                   left: rangeSegment.startCol * cellWidth + 1.5,
@@ -1709,28 +1744,34 @@ class _DayCellBackground extends StatelessWidget {
         ? _lunarCalendar.fromSolar(day)
         : null;
 
+    final line = calendarUsesLineGrid(context);
+    final numberSize = line ? 26.0 : 21.0;
+    final radius = BorderRadius.circular(line ? 10 : 8);
     final cell = InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: radius,
       child: Container(
         key: ValueKey('day-cell-${day.year}-${day.month}-${day.day}'),
-        margin: const EdgeInsets.symmetric(horizontal: 1.5),
-        padding: EdgeInsets.fromLTRB(
-          showWeather ? 4 : 6,
-          4,
-          showWeather ? 4 : 6,
-          4,
-        ),
+        margin: line
+            ? const EdgeInsets.fromLTRB(1, 1, 1, 0)
+            : const EdgeInsets.symmetric(horizontal: 1.5),
+        padding: line
+            ? EdgeInsets.zero
+            : EdgeInsets.fromLTRB(
+                showWeather ? 4 : 6,
+                4,
+                showWeather ? 4 : 6,
+                4,
+              ),
         decoration: BoxDecoration(
-          color: fill,
-          borderRadius: BorderRadius.circular(8),
+          color: line && selected ? Colors.transparent : fill,
+          borderRadius: radius,
           border: selected && !rangeHighlighted
               ? Border.all(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.primary.withValues(alpha: 0.30),
+                  width: line ? 1.5 : 1,
+                  color: colorScheme.primary.withValues(alpha: line ? 1 : 0.30),
                 )
-              : Border.all(color: Colors.transparent),
+              : Border.all(width: line ? 1.5 : 1, color: Colors.transparent),
         ),
         alignment: Alignment.topLeft,
         child: !showContent
@@ -1755,8 +1796,8 @@ class _DayCellBackground extends StatelessWidget {
                         // The gap gives way first in a cell narrower than it.
                         Flexible(
                           child: Container(
-                            height: 21,
-                            padding: const EdgeInsets.only(left: 3),
+                            height: numberSize,
+                            padding: EdgeInsets.only(left: line ? 1 : 3),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: FittedBox(
@@ -1767,8 +1808,9 @@ class _DayCellBackground extends StatelessWidget {
                                   maxLines: 1,
                                   softWrap: false,
                                   style: TextStyle(
-                                    fontSize: 8.5,
+                                    fontSize: line ? 11 : 8.5,
                                     height: 1.0,
+                                    letterSpacing: line ? -0.4 : null,
                                     color: inMonth
                                         ? colorScheme.onSurfaceVariant
                                         : colorScheme.outline,
@@ -1825,8 +1867,10 @@ class _DayNumber extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     // Today sits on the blue circle even in an adjacent month's cell.
+    final line = calendarUsesLineGrid(context);
+    final size = line ? 26.0 : 21.0;
     final color = today
-        ? Colors.white
+        ? (line ? colorScheme.onPrimary : Colors.white)
         : !inMonth
         ? colorScheme.outline
         : holiday || day.weekday == DateTime.sunday
@@ -1838,31 +1882,39 @@ class _DayNumber extends StatelessWidget {
     final child = Text(
       '${day.day}',
       style: TextStyle(
-        fontSize: 12,
+        fontSize: line ? 17 : 12,
         height: 1.1,
-        fontWeight: today ? FontWeight.w800 : FontWeight.w700,
+        letterSpacing: line ? -0.5 : null,
+        fontWeight: line
+            ? (today ? FontWeight.w700 : FontWeight.w600)
+            : today
+            ? FontWeight.w800
+            : FontWeight.w700,
         color: color,
       ),
     );
 
     final content = today
         ? Container(
-            width: 21,
-            height: 21,
+            width: size,
+            height: size,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Color(0xff2563eb),
+              color: line ? colorScheme.primary : const Color(0xff2563eb),
             ),
-            child: child,
+            child: line ? FittedBox(child: child) : child,
           )
         : SizedBox(
-            width: 21,
-            height: 21,
-            child: Align(alignment: Alignment.center, child: child),
+            width: size,
+            height: size,
+            child: Align(
+              alignment: Alignment.center,
+              child: line ? FittedBox(child: child) : child,
+            ),
           );
 
-    return SizedBox(width: 21, height: 21, child: content);
+    return SizedBox(width: size, height: size, child: content);
   }
 }
 
@@ -2043,49 +2095,74 @@ class _EventSpanFlag extends StatelessWidget {
         : '';
     final title = context.l10n.eventTitle(event.title, holiday: event.holiday);
 
-    final flag = DecoratedBox(
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: dense
-              ? 2
-              : compact
-              ? 3
-              : 7,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '$prefix$title$suffix',
-                textAlign: centerTitle ? TextAlign.center : TextAlign.start,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: calendarEventCompletionStyle(
-                  context,
-                  TextStyle(
-                    fontSize: dense
-                        ? 10
-                        : compact
-                        ? 10.5
-                        : 11,
-                    height: dense ? 1.0 : null,
-                    fontWeight: FontWeight.w700,
-                    color: color,
+    final line = calendarUsesLineGrid(context);
+    final startsHere = !_shownOnDay(event, calendarDayAfter(segmentStart, -1));
+    final endsHere = !_shownOnDay(event, calendarDayAfter(segmentEnd, 1));
+    final lasting =
+        !startsHere ||
+        !endsHere ||
+        calendarDayDifference(segmentEnd, segmentStart) > 0;
+    final flag = line && lasting
+        ? _LastingEventLine(
+            title: '$prefix$title$suffix',
+            color: color,
+            completed: event.completed,
+            startsHere: startsHere,
+            endsHere: endsHere,
+            compact: compact,
+          )
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(line && !compact ? 6 : 5),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: dense
+                    ? 2
+                    : compact
+                    ? 3
+                    : 7,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$prefix$title$suffix',
+                      textAlign: centerTitle
+                          ? TextAlign.center
+                          : TextAlign.start,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: calendarEventCompletionStyle(
+                        context,
+                        TextStyle(
+                          fontSize: line
+                              ? (compact || dense ? 11 : 13)
+                              : dense
+                              ? 10
+                              : compact
+                              ? 10.5
+                              : 11,
+                          height: dense
+                              ? 1.0
+                              : line
+                              ? 1.2
+                              : null,
+                          letterSpacing: line ? -0.5 : null,
+                          fontWeight: line ? FontWeight.w600 : FontWeight.w700,
+                          color: color,
+                        ),
+                        completed: event.completed,
+                        eventColor: color,
+                        backgroundColor: backgroundColor,
+                      ),
+                    ),
                   ),
-                  completed: event.completed,
-                  eventColor: color,
-                  backgroundColor: backgroundColor,
-                ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
+          );
     return LayoutBuilder(
       builder: (context, constraints) {
         final tappableFlag = EventCompletionAction(
@@ -2160,8 +2237,13 @@ class _MonthCellFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final line = calendarUsesLineGrid(context);
     final overflowStyle = TextStyle(
-      fontSize: compact ? 9 : 10,
+      fontSize: line
+          ? (compact ? 11 : 12)
+          : compact
+          ? 9
+          : 10,
       height: 1.0,
       fontWeight: FontWeight.w800,
       color: colorScheme.onSurfaceVariant,
@@ -2196,9 +2278,11 @@ class _MonthCellFooter extends StatelessWidget {
                 height: overflowHeight,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest.withValues(
-                      alpha: 0.92,
-                    ),
+                    color: line
+                        ? null
+                        : colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.92,
+                          ),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Padding(
@@ -2310,17 +2394,20 @@ class _MonthFlagMetrics {
   static const _top = 27.0;
   static const _tightHeight = 12.0;
   static const _tightGap = 1.0;
-  static double _overflowHeight(bool compact) => compact ? 10 : 12;
+  static const _lineTop = 30.0;
+  static const _lineTightHeight = 14.0;
+  static double _overflowHeight(bool compact, bool line) =>
+      (compact ? 10 : 12) + (line ? 3 : 0);
   static double _overflowGap(bool compact) => compact ? 1 : 2;
 
   /// The date, one tight bar and the +N line below each other, with the 2 px
   /// that [_WeekRow] keeps under +N.
-  static double minimumRowHeight({required bool compact}) =>
-      _top +
-      _tightHeight +
+  static double minimumRowHeight({required bool compact, bool line = false}) =>
+      (line ? _lineTop : _top) +
+      (line ? _lineTightHeight : _tightHeight) +
       _tightGap +
       _overflowGap(compact) +
-      _overflowHeight(compact) +
+      _overflowHeight(compact, line) +
       2;
 
   static _MonthFlagMetrics forLayout({
@@ -2328,14 +2415,19 @@ class _MonthFlagMetrics {
     required double rowHeight,
     required int maxFlags,
     required bool reserveOverflow,
+    bool line = false,
   }) {
-    const top = _top;
+    final top = line ? _lineTop : _top;
     var bottomReserve = compact ? 3.0 : 10.0;
-    final overflowHeight = _overflowHeight(compact);
+    final overflowHeight = _overflowHeight(compact, line);
     final overflowGap = _overflowGap(compact);
-    final regularHeight = compact ? 13.0 : 19.0;
-    final regularGap = compact ? 1.0 : 2.0;
-    const tightHeight = _tightHeight;
+    final regularHeight = compact
+        ? (line ? 17.0 : 13.0)
+        : line
+        ? 21.0
+        : 19.0;
+    final regularGap = compact && !line ? 1.0 : 2.0;
+    final tightHeight = line ? _lineTightHeight : _tightHeight;
     const tightGap = _tightGap;
     final overflowReserve = reserveOverflow ? overflowHeight + overflowGap : 0;
     final minimumVisibleLanes = math.min(4, maxFlags);
@@ -2400,6 +2492,91 @@ class _MonthFlagMetrics {
     final lanes = ((usableHeight + gap) / (height + gap)).floor();
     return math.max(1, math.min(maxFlags, lanes));
   }
+}
+
+/// An event of several days in the line design: a dot where it starts, its
+/// title, a line through its days and a ring where it ends.
+class _LastingEventLine extends StatelessWidget {
+  const _LastingEventLine({
+    required this.title,
+    required this.color,
+    required this.completed,
+    required this.startsHere,
+    required this.endsHere,
+    required this.compact,
+  });
+
+  final String title;
+  final Color color;
+  final bool completed;
+  final bool startsHere;
+  final bool endsHere;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final room = constraints.maxWidth > 70;
+      return Padding(
+        padding: EdgeInsets.only(
+          left: startsHere ? 2 : 3,
+          right: endsHere ? 3 : 0,
+        ),
+        child: Row(
+          children: [
+            if (startsHere) ...[
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+              ),
+              const SizedBox(width: 3),
+            ],
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: math.max(
+                  0,
+                  constraints.maxWidth -
+                      (startsHere ? 11 : 3) -
+                      (room ? 20 : 3),
+                ),
+              ),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: calendarEventCompletionStyle(
+                  context,
+                  TextStyle(
+                    fontSize: compact ? 11 : 13,
+                    height: 1.2,
+                    letterSpacing: -0.4,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                  completed: completed,
+                  eventColor: color,
+                ),
+              ),
+            ),
+            if (room) ...[
+              const SizedBox(width: 4),
+              Expanded(child: Container(height: 2, color: color)),
+              if (endsHere)
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: color, width: 1.5),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _RangeHighlightSegment {

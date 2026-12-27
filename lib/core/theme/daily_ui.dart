@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'daily_design.dart';
+
 enum DailyWindowClass { compact, medium, expanded }
 
 DailyWindowClass dailyWindowClassFor(Size size) {
@@ -38,13 +40,16 @@ abstract final class DailyUi {
   );
 
   static BorderSide popupBorder(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
+      DailyDesignTokens.of(context) == null &&
+          Theme.of(context).brightness == Brightness.dark
       ? darkPopupBorder
       : BorderSide.none;
 
   static RoundedRectangleBorder popupShape(BuildContext context) =>
       RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(
+          DailyDesignTokens.of(context) == null ? 20 : 28,
+        ),
         side: popupBorder(context),
       );
 
@@ -58,7 +63,18 @@ abstract final class DailyUi {
 
   /// Accent color for text and icons. Fills keep [primary].
   static Color primaryForeground(BuildContext context) =>
+      DailyDesignTokens.of(context)?.accent ??
       primaryForegroundFor(Theme.of(context).brightness);
+
+  /// Accent color for fills, and the color of text and icons on it.
+  static Color accent(BuildContext context) =>
+      DailyDesignTokens.of(context)?.accent ?? primary;
+  static Color onAccent(BuildContext context) =>
+      DailyDesignTokens.of(context)?.onAccent ?? Colors.white;
+
+  /// [color], or the accent of the chosen design where it is the default.
+  static Color resolveAccent(BuildContext context, Color color) =>
+      color == primary ? accent(context) : color;
 
   static Color primaryForegroundFor(Brightness brightness) =>
       brightness == Brightness.dark ? primaryDarkForeground : primary;
@@ -70,36 +86,48 @@ abstract final class DailyUi {
   }
 
   static Color pageBackground(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context);
+    if (tokens != null) return tokens.group;
     return Theme.of(context).brightness == Brightness.dark
         ? Colors.black
         : const Color(0xfff5f5fa);
   }
 
   static Color groupedSurface(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context);
+    if (tokens != null) return tokens.surface;
     return Theme.of(context).brightness == Brightness.dark
         ? const Color(0xff1c1c1e)
         : Colors.white;
   }
 
   static Color elevatedSurface(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context);
+    if (tokens != null) return tokens.field;
     return Theme.of(context).brightness == Brightness.dark
         ? const Color(0xff252528)
         : const Color(0xfff0f0f5);
   }
 
   static Color separator(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context);
+    if (tokens != null) return tokens.line;
     return Theme.of(context).brightness == Brightness.dark
         ? const Color(0xff343438)
         : const Color(0xffdfdfe5);
   }
 
   static Color secondaryText(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context);
+    if (tokens != null) return tokens.sub;
     return Theme.of(context).brightness == Brightness.dark
         ? const Color(0xffaaaab4)
         : const Color(0xff686873);
   }
 
   static Color tertiaryText(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context);
+    if (tokens != null) return tokens.dim;
     return Theme.of(context).brightness == Brightness.dark
         ? const Color(0xff808089)
         : const Color(0xff8a8a94);
@@ -282,12 +310,16 @@ class DailyGroupedSection extends StatelessWidget {
           Material(
             color: DailyUi.groupedSurface(context),
             clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(
-                color: DailyUi.separator(context).withValues(alpha: 0.72),
-              ),
-            ),
+            shape: DailyDesignTokens.of(context) == null
+                ? RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: DailyUi.separator(context).withValues(alpha: 0.72),
+                    ),
+                  )
+                : RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
             child: Column(
               children: [
                 for (var index = 0; index < children.length; index++) ...[
@@ -336,15 +368,20 @@ class DailySettingsIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context);
     return Container(
-      width: 30,
-      height: 30,
+      width: tokens == null ? 30 : 32,
+      height: tokens == null ? 30 : 32,
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(8),
+        color: tokens?.soft ?? color,
+        borderRadius: BorderRadius.circular(tokens == null ? 8 : 9),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, color: foregroundColor, size: 18),
+      child: Icon(
+        icon,
+        color: tokens?.accent ?? foregroundColor,
+        size: tokens == null ? 18 : 20,
+      ),
     );
   }
 }
@@ -501,13 +538,15 @@ class DailyPrimaryButton extends StatelessWidget {
       child: FilledButton(
         onPressed: busy ? null : onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: backgroundColor ?? DailyUi.primary,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: (backgroundColor ?? DailyUi.primary)
+          backgroundColor: backgroundColor ?? DailyUi.accent(context),
+          foregroundColor: backgroundColor == null
+              ? DailyUi.onAccent(context)
+              : Colors.white,
+          disabledBackgroundColor: (backgroundColor ?? DailyUi.accent(context))
               .withValues(alpha: 0.45),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: DailyDesignTokens.of(context) == null
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))
+              : const StadiumBorder(),
         ),
         child: content,
       ),
@@ -577,8 +616,11 @@ class DailyIconAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     final actionSize = size - 4;
+    final accent = DailyUi.resolveAccent(context, accentColor);
     final foreground = selected
-        ? Colors.white
+        ? (accentColor == DailyUi.primary
+              ? DailyUi.onAccent(context)
+              : Colors.white)
         : Theme.of(context).colorScheme.onSurfaceVariant;
     return SizedBox.square(
       dimension: size,
@@ -599,7 +641,7 @@ class DailyIconAction extends StatelessWidget {
                   ? foreground
                   : foreground.withValues(alpha: 0.36),
               backgroundColor: selected
-                  ? accentColor
+                  ? accent
                   : borderless
                   ? Colors.transparent
                   : DailyUi.groupedSurface(context),
@@ -616,7 +658,7 @@ class DailyIconAction extends StatelessWidget {
                       borderRadius: BorderRadius.circular(size <= 36 ? 8 : 9),
                       side: BorderSide(
                         color: selected
-                            ? accentColor
+                            ? accent
                             : DailyUi.separator(
                                 context,
                               ).withValues(alpha: 0.82),
@@ -647,6 +689,7 @@ class DailyInfoCallout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final color = DailyUi.resolveAccent(context, this.color);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color.withValues(alpha: dark ? 0.18 : 0.09),
@@ -660,7 +703,7 @@ class DailyInfoCallout extends StatelessWidget {
           children: [
             Icon(
               icon,
-              color: color == DailyUi.primary
+              color: this.color == DailyUi.primary
                   ? DailyUi.primaryForeground(context)
                   : color,
               size: 19,
@@ -848,7 +891,9 @@ class DailyOnboardingProgress extends StatelessWidget {
             height: 5,
             margin: EdgeInsets.only(right: index == total - 1 ? 0 : 7),
             decoration: BoxDecoration(
-              color: active ? DailyUi.primary : DailyUi.separator(context),
+              color: active
+                  ? DailyUi.accent(context)
+                  : DailyUi.separator(context),
               borderRadius: BorderRadius.circular(8),
             ),
           ),

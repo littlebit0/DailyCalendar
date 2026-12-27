@@ -132,8 +132,8 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
         FilledButton(
           onPressed: _continue,
           style: FilledButton.styleFrom(
-            backgroundColor: DailyUi.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: DailyUi.accent(context),
+            foregroundColor: DailyUi.onAccent(context),
           ),
           child: Text(context.tr(_confirming ? '설정' : '다음')),
         ),
