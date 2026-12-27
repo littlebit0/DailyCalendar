@@ -30,7 +30,8 @@ CLOSED_NOTE = '학교 강의 목록에 폐강으로 표시된 강좌'
 
 def meetings(text, campus):
     text = html.unescape(text or '').strip()
-    if not text.replace('/', '').strip():
+    # The public menu prints this when a course has no published day or clock.
+    if not text.replace('null(null:null~null:null)', '').replace('/', '').strip():
         return [], 'unscheduled'
     if campus not in ['1', '2']:
         raise ValueError('Unknown CAU teaching campus')
@@ -87,6 +88,12 @@ def meetings(text, campus):
     return merged, 'scheduled' if merged else 'unrecognized'
 
 
+def public_remark(value):
+    # Some closure notes name the student who took leave; never ship that line.
+    lines = html.unescape(str(value or '')).splitlines()
+    return '\n'.join(line for line in lines if '휴학' not in line)
+
+
 def parse_rows(rows, year, semester):
     result = {}
     for row in rows:
@@ -113,7 +120,7 @@ def parse_rows(rows, year, semester):
         credits = float(Decimal(credit_match[1]))
         schedule = html.unescape(row.get('ltbdrm') or '')
         parsed, status = meetings(schedule, campus)
-        remarks = '\n'.join(html.unescape(str(v)) for v in [row.get('remk'),row.get('usktp'),row.get('flx'),CLOSED_NOTE if row.get('clsefg') else ''] if v)
+        remarks = '\n'.join(filter(None, map(public_remark, [row.get('remk'),row.get('usktp'),row.get('flx'),CLOSED_NOTE if row.get('clsefg') else ''])))
         current = {'sourceId':identity,'universityId':'cau','campus':name,'academicYear':year,'semester':semester,
             'courseCode':code,'section':section,'courseName':title,'professor':row.get('profnm') or '',
             'credits':credits,'sourceSchedule':schedule,'sourceClassroom':' / '.join(dict.fromkeys(m['classroom'] for m in parsed if m['classroom'])),

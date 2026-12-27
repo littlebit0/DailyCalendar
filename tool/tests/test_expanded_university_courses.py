@@ -70,6 +70,16 @@ class ExpandedUniversityCoursesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cau.parse_rows([dict(row, flx='Term5')], 2026, '2')
 
+    def test_cau_student_leave_notes_and_empty_clock(self):
+        cau = load('cau')
+        row = {'shtm': '2', 'corscd': '학사', 'campcd': '1', 'sbjtno': '00000', 'clssno': '01',
+               'clssnm': '전공실기', 'sust': 'X', 'sustnm': '음악학부', 'pnt': '1-1',
+               'ltbdrm': 'null(null:null~null:null) / null(null:null~null:null)',
+               'remk': '합반\n홍길동 휴학 폐강', 'clsefg': '폐강'}
+        course, = cau.parse_rows([row], 2026, '2')
+        self.assertEqual(course['departmentRemarks']['음악학부'], '합반\n' + cau.CLOSED_NOTE)
+        self.assertEqual((course['scheduleStatus'], course['schedules']), ('unscheduled', []))
+
     def test_cau_empty_or_joined_period_tokens_are_not_read_as_period_a(self):
         cau = load('cau')
         for text in ('월1,2, / 강의실', '월AB / 강의실', '월,1 / 강의실'):
