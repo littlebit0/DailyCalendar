@@ -46,6 +46,18 @@ struct WallpaperModelTests {
     check(timedBar.startColumn == 2 && timedBar.endColumn == 2, "Timed event occupies its actual date")
     let old = event("old", date(2026, 8, 29), date(2026, 9, 1))
     check(month.segments(events: [old], row: 0).isEmpty, "Event ending at month start excluded")
+    for due in [date(2026, 9, 3), date(2026, 9, 3, hour: 10)] {
+      let bars = (0..<month.rows).flatMap { month.segments(events: [event("due", due, due)], row: $0) }
+      check(bars.count == 1 && bars[0].startColumn == 4 && bars[0].endColumn == 4,
+            "A deadline fills only its due day, also at midnight (#1418)")
+    }
+    for (due, row, column) in [(date(2026, 9, 1), 0, 2), (date(2026, 9, 6), 1, 0)] {
+      let bars = (0..<month.rows).map { month.segments(events: [event("due", due, due)], row: $0) }
+      check(bars.indices.filter { !bars[$0].isEmpty } == [row] && bars[row][0].startColumn == column,
+            "A midnight deadline on the first day of a month or row (#1418)")
+    }
+    let untilMidnight = month.segments(events: [event("late", date(2026, 9, 2, hour: 22), date(2026, 9, 3))], row: 0)
+    check(untilMidnight.count == 1 && untilMidnight[0].endColumn == 3, "Ending at midnight stays on the day before")
     let next = event("next", date(2026, 10, 1), date(2026, 10, 2))
     check(month.segments(events: [next], row: 4).isEmpty, "Next month excluded")
     let dense = (0..<100).map { event("event-\($0)", date(2026, 9, 1), date(2026, 9, 3)) }
@@ -83,6 +95,36 @@ struct WallpaperModelTests {
     let dst = DailyWallpaperMonth(now: spring, mondayFirst: false, timeZone: zone)
     for pair in zip(dst.days, dst.days.dropFirst()) {
       check(local.dateComponents([.day], from: pair.0, to: pair.1).day == 1, "No missing or duplicated DST days")
+    }
+    // #1496: in Chile, Cuba and Lebanon daylight saving starts at midnight, so
+    // that Sunday begins at 01:00. Every one-day event keeps its own cell.
+    for name in ["America/Santiago", "America/Havana", "Asia/Beirut", "America/New_York", "Asia/Seoul"] {
+      let zone = TimeZone(identifier: name)!
+      var local = Calendar(identifier: .gregorian)
+      local.timeZone = zone
+      func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        local.startOfDay(for: local.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!)
+      }
+      for mondayFirst in [false, true] {
+        for index in 0..<60 {
+          let (year, number) = (2026 + index / 12, index % 12 + 1)
+          let month = DailyWallpaperMonth(now: day(year, number, 15), mondayFirst: mondayFirst, timeZone: zone)
+          for date in 1...local.range(of: .day, in: .month, for: month.start)!.count {
+            let one = event("one", day(year, number, date), day(year, number, date + 1))
+            let bars = (0..<month.rows).flatMap { row in
+              month.segments(events: [one], row: row).flatMap { bar in
+                (bar.startColumn...bar.endColumn).map { month.days[row * 7 + $0] }
+              }
+            }
+            check(bars == [one.start], "\(name) \(year)-\(number)-\(date) is drawn once, on its day")
+          }
+        }
+      }
+      if name == "America/Santiago" {
+        let september = DailyWallpaperMonth(now: day(2027, 9, 15), mondayFirst: false, timeZone: zone)
+        let bar = september.segments(events: [event("trip", day(2027, 9, 4), day(2027, 9, 9))], row: 1)
+        check(bar.count == 1 && bar[0].startColumn == 0 && bar[0].endColumn == 3, "Bar runs through 8 September")
+      }
     }
     for width in [750.0, 1170.0, 1206.0, 1290.0, 1320.0] {
       for position in [0.34, 0.4, 0.52] {

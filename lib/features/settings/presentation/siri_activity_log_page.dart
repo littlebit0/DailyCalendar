@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/calendar/event_time_label.dart';
+import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 
@@ -12,16 +15,18 @@ const _channel = MethodChannel('daily/siri_logs');
 Future<void> clearSiriActivityLogs() =>
     _channel.invokeMethod<void>('clearLogs');
 
-class SiriActivityLogPage extends StatefulWidget {
+class SiriActivityLogPage extends ConsumerStatefulWidget {
   const SiriActivityLogPage({super.key});
 
   @override
-  State<SiriActivityLogPage> createState() => _SiriActivityLogPageState();
+  ConsumerState<SiriActivityLogPage> createState() =>
+      _SiriActivityLogPageState();
 }
 
-class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
+class _SiriActivityLogPageState extends ConsumerState<SiriActivityLogPage> {
   var _logs = const <_SiriActivityLog>[];
   var _loading = true;
+  var _loadFailed = false;
   DateTime? _selectedDate;
 
   @override
@@ -41,9 +46,17 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
             ..sort(
               (left, right) => right.occurredAt.compareTo(left.occurredAt),
             );
-      if (mounted) setState(() => _logs = logs);
+      if (mounted) {
+        setState(() {
+          _logs = logs;
+          _loadFailed = false;
+        });
+      }
     } on MissingPluginException {
       if (mounted) setState(() => _logs = const []);
+    } on PlatformException {
+      // Not the same as having no records.
+      if (mounted) setState(() => _loadFailed = true);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -51,6 +64,7 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(appSettingsProvider); // eventTimeLabel
     final locale = Localizations.localeOf(context).toLanguageTag();
     final visible = _selectedDate == null
         ? _logs
@@ -83,7 +97,7 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
               onPressed: () => setState(() => _selectedDate = null),
               icon: const Icon(Icons.filter_alt_off_outlined),
             ),
-          if (_logs.isNotEmpty)
+          if (_logs.isNotEmpty || _loadFailed)
             IconButton(
               tooltip: context.tr('기록 전체 삭제'),
               onPressed: _clearLogs,
@@ -93,14 +107,28 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+          ? DailyAdaptiveBody(
+              child: Column(
+                children: [
+                  DailyInfoCallout(
+                    icon: Icons.error_outline,
+                    title: context.tr('Siri 작업 기록을 불러오지 못했어요.'),
+                    text: context.tr('잠시 후 다시 시도해 주세요.'),
+                  ),
+                  TextButton(
+                    onPressed: _load,
+                    child: Text(context.tr('다시 시도')),
+                  ),
+                ],
+              ),
+            )
           : visible.isEmpty
           ? DailyAdaptiveBody(
               child: DailyInfoCallout(
                 icon: Icons.record_voice_over_outlined,
                 title: context.tr('기록된 Siri 작업이 없어요.'),
-                text: context.tr(
-                  'Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.',
-                ),
+                text: context.tr('Siri나 단축어로 Daily 작업을 하면 날짜별 기록이 여기에 보여요.'),
               ),
             )
           : RefreshIndicator(
@@ -172,11 +200,18 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
       await clearSiriActivityLogs();
     } on PlatformException {
       // The file is still there, so the list keeps showing it.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('Siri 작업 기록을 지우지 못했어요. 다시 시도해 주세요.')),
+        ),
+      );
       return;
     }
     if (!mounted) return;
     setState(() {
       _logs = const [];
+      _loadFailed = false;
       _selectedDate = null;
     });
   }
@@ -185,96 +220,109 @@ class _SiriActivityLogPageState extends State<SiriActivityLogPage> {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final startAt = log.detailDate('startAtMillis');
     final endAt = log.detailDate('endAtMillis');
-    final dateFormat = DateFormat.yMMMMd(locale).add_Hm();
+    final dateFormat = DateFormat.yMMMMd(locale);
+    String dateTime(DateTime value) =>
+        '${dateFormat.format(value)} ${eventTimeLabel(context, value)}';
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       backgroundColor: DailyUi.pageBackground(context),
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                context.tr('Siri 작업 상세'),
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0,
-                ),
-              ),
-              const SizedBox(height: 16),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: DailyUi.groupedSurface(context),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: DailyUi.separator(context)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+      builder: (context) => Consumer(
+        builder: (context, ref, _) {
+          ref.watch(appSettingsProvider); // eventTimeLabel
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    context.tr('Siri 작업 상세'),
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0,
+                    ),
                   ),
-                  child: Column(
-                    children: [
-                      _DetailRow(
-                        label: context.tr('작업'),
-                        value: context.tr(_actionLabel(log.action)),
+                  const SizedBox(height: 16),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: DailyUi.groupedSurface(context),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: DailyUi.separator(context)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
                       ),
-                      _DetailRow(
-                        label: context.tr('상태'),
-                        value: context.tr(log.success ? '성공' : '실패'),
-                      ),
-                      _DetailRow(
-                        label: context.tr('실행 시각'),
-                        value: dateFormat.format(log.occurredAt),
-                      ),
-                      if (log.summary.isNotEmpty)
-                        _DetailRow(label: context.tr('요약'), value: log.summary),
-                      if (log.result.isNotEmpty)
-                        _DetailRow(label: context.tr('결과'), value: log.result),
-                      if ((log.details['title'] ?? '').isNotEmpty)
-                        _DetailRow(
-                          label: context.tr('제목'),
-                          value: log.details['title']!,
-                        ),
-                      if (startAt != null)
-                        _DetailRow(
-                          label: context.tr('시작'),
-                          value: dateFormat.format(startAt),
-                        ),
-                      if (endAt != null)
-                        _DetailRow(
-                          label: context.tr('종료'),
-                          value: dateFormat.format(endAt),
-                        ),
-                      if (log.details.containsKey('allDay'))
-                        _DetailRow(
-                          label: context.tr('종일 일정'),
-                          value: context.tr(
-                            log.details['allDay'] == 'true' ? '예' : '아니요',
+                      child: Column(
+                        children: [
+                          _DetailRow(
+                            label: context.tr('작업'),
+                            value: context.tr(_actionLabel(log.action)),
                           ),
-                        ),
-                      if ((log.details['location'] ?? '').isNotEmpty)
-                        _DetailRow(
-                          label: context.tr('장소'),
-                          value: log.details['location']!,
-                        ),
-                      if ((log.details['memo'] ?? '').isNotEmpty)
-                        _DetailRow(
-                          label: context.tr('메모'),
-                          value: log.details['memo']!,
-                        ),
-                    ],
+                          _DetailRow(
+                            label: context.tr('상태'),
+                            value: context.tr(log.success ? '성공' : '실패'),
+                          ),
+                          _DetailRow(
+                            label: context.tr('실행 시각'),
+                            value: dateTime(log.occurredAt),
+                          ),
+                          if (log.summary.isNotEmpty)
+                            _DetailRow(
+                              label: context.tr('요약'),
+                              value: log.summary,
+                            ),
+                          if (log.result.isNotEmpty)
+                            _DetailRow(
+                              label: context.tr('결과'),
+                              value: log.result,
+                            ),
+                          if ((log.details['title'] ?? '').isNotEmpty)
+                            _DetailRow(
+                              label: context.tr('제목'),
+                              value: log.details['title']!,
+                            ),
+                          if (startAt != null)
+                            _DetailRow(
+                              label: context.tr('시작'),
+                              value: dateTime(startAt),
+                            ),
+                          if (endAt != null)
+                            _DetailRow(
+                              label: context.tr('종료'),
+                              value: dateTime(endAt),
+                            ),
+                          if (log.details.containsKey('allDay'))
+                            _DetailRow(
+                              label: context.tr('종일 일정'),
+                              value: context.tr(
+                                log.details['allDay'] == 'true' ? '예' : '아니요',
+                              ),
+                            ),
+                          if ((log.details['location'] ?? '').isNotEmpty)
+                            _DetailRow(
+                              label: context.tr('장소'),
+                              value: log.details['location']!,
+                            ),
+                          if ((log.details['memo'] ?? '').isNotEmpty)
+                            _DetailRow(
+                              label: context.tr('메모'),
+                              value: log.details['memo']!,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -288,7 +336,6 @@ class _SiriLogTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context).toLanguageTag();
     return ListTile(
       onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
@@ -308,7 +355,7 @@ class _SiriLogTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(DateFormat.Hm(locale).format(log.occurredAt)),
+          Text(eventTimeLabel(context, log.occurredAt)),
           const SizedBox(width: 4),
           const Icon(Icons.chevron_right),
         ],

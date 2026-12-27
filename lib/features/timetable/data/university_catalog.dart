@@ -13,16 +13,19 @@ class UniversityDataset {
        campusName = json['campusName'] as String?,
        publishedDate = json['publishedDate'] as String,
        collectedDate = json['collectedDate'] as String?,
-       sourceNotice = json['sourceNotice'] as String? ?? '',
+       notices = List<String>.unmodifiable(
+         json['notices'] as List? ?? const [],
+       ),
        sourceUrl = json['sourceUrl'] as String,
        courses = List.unmodifiable(
          (json['courses'] as List).map(
-           (c) => UniversityCourse.fromJson(
-             organizationDirectory?.apply(
+           (c) => UniversityCourse.fromJson({
+             ...organizationDirectory?.apply(
                    Map<String, dynamic>.from(c as Map),
                  ) ??
                  Map<String, dynamic>.from(c as Map),
-           ),
+             'appRemarks': (json['appRemarks'] as Map?)?[c['sourceId']],
+           }),
          ),
        ) {
     if ((json['schemaVersion'] != 1 && json['schemaVersion'] != 2) ||
@@ -52,7 +55,10 @@ class UniversityDataset {
   /// then the day the data was read, when recorded.
   final String universityId, campus, publishedDate, sourceUrl;
   final String? collectedDate;
-  final String sourceNotice;
+
+  /// Short app wording about the dataset. How it was collected stays in the
+  /// dataset's `sourceNotice`, which the app does not read.
+  final List<String> notices;
   final String? campusName;
   String get university => universityId;
   final List<UniversityCourse> courses;

@@ -4,12 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/notification_app_harness.dart';
 
 void main() {
-  testWidgets('a failed permission request or briefing does not stop the event '
-      'reminders at start (#1417)', (tester) async {
+  testWidgets('failed notification preparation or briefing does not stop the '
+      'event reminders at start (#1417)', (tester) async {
     final app = NotificationAppHarness([harnessEvent('a')]);
     app.notifications.fails = (call) =>
         call == 'initialize' || call.startsWith('briefing');
-    app.alarms.failPermission = true;
     await app.pump(tester);
 
     expect(app.calls, containsAllInOrder(['cancel a', 'schedule a']));

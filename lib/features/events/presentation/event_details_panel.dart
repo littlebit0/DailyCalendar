@@ -12,6 +12,7 @@ import '../../../core/analytics/product_analytics.dart';
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/recurring_event_edit.dart';
 import '../../../core/calendar/calendar_event_ordering.dart';
+import '../../../core/calendar/event_time_label.dart';
 import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_span.dart';
@@ -29,7 +30,6 @@ import '../application/event_command_service.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
 import '../domain/event_draft.dart';
-import '../data/recurrence_expander.dart';
 import 'event_editor_dialog.dart';
 import 'event_template_actions.dart';
 import 'lms_event_status.dart';
@@ -594,32 +594,29 @@ class EventDetailsPanel extends ConsumerWidget {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
         return;
       }
-      final base =
-          await ref.read(visibleEventRepositoryProvider).findById(event.id) ??
-          event;
-      if (updateRequired(ref)) {
-        if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
-      }
-      switch (scope) {
-        case _RecurringChangeScope.onlyThis:
-          await commandService.save(_excludeOccurrence(base, event.startAt));
-        case _RecurringChangeScope.future:
-          final ended = _endBefore(base, event.startAt);
-          // Nothing before this occurrence (first one, or the earlier ones
-          // were excluded): a series without occurrences must not stay behind.
-          final remaining = RecurrenceExpander().expand(
-            ended,
-            base.startAt.subtract(const Duration(microseconds: 1)),
-            event.startAt,
-          );
-          if (remaining.isEmpty) {
+      try {
+        switch (scope) {
+          case _RecurringChangeScope.onlyThis:
+            await commandService.deleteRecurringOccurrence(
+              event,
+              scope: RecurringMoveScope.onlyThis,
+            );
+          case _RecurringChangeScope.future:
+            await commandService.deleteRecurringOccurrence(
+              event,
+              scope: RecurringMoveScope.future,
+            );
+          case _RecurringChangeScope.all:
             await commandService.delete(event.id);
-          } else {
-            await commandService.save(ended);
-          }
-        case _RecurringChangeScope.all:
-          await commandService.delete(event.id);
+        }
+      } on EventWritesBlocked {
+        if (context.mounted) showUpdateRequiredNotice(context, ref);
+      } on EventEditTargetGone {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.tr('일정이 바뀌었어요. 다시 확인해 주세요.'))),
+          );
+        }
       }
     } else {
       await commandService.delete(event.id);
@@ -628,35 +625,6 @@ class EventDetailsPanel extends ConsumerWidget {
 
   CalendarEvent _applyDraft(CalendarEvent event, EventDraft draft) =>
       draft.applyTo(event);
-
-  CalendarEvent _excludeOccurrence(CalendarEvent base, DateTime occurrence) {
-    final occurrenceDay = DateTime(
-      occurrence.year,
-      occurrence.month,
-      occurrence.day,
-    );
-    final excluded = {
-      ...base.recurrence.excludedDates.map(
-        (date) => DateTime(date.year, date.month, date.day),
-      ),
-      occurrenceDay,
-    }.toList()..sort((a, b) => a.compareTo(b));
-    return base.copyWith(
-      recurrence: base.recurrence.copyWith(excludedDates: excluded),
-    );
-  }
-
-  CalendarEvent _endBefore(CalendarEvent base, DateTime occurrence) {
-    // A calendar day earlier, not 24 hours: the day before may have 23 hours.
-    final until = DateTime(
-      occurrence.year,
-      occurrence.month,
-      occurrence.day - 1,
-    );
-    return base.copyWith(
-      recurrence: base.recurrence.copyWith(until: until, clearCount: true),
-    );
-  }
 
   Future<_RecurringChangeScope?> _showRecurringScopeDialog(
     BuildContext context, {
@@ -1362,9 +1330,8 @@ class _EventTile extends StatelessWidget {
   String _formatTimeLabel(BuildContext context, CalendarEvent event) {
     final locale = context.l10n.locale.toLanguageTag();
     final dateFormatter = DateFormat.yMMMd(locale);
-    final timeFormatter = DateFormat.Hm(locale);
     if (event.lms?.dueAt != null) {
-      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)}';
+      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)}';
     }
     if (event.allDay) {
       // Calendar-day step, not 24 hours, so DST days keep their date.
@@ -1380,9 +1347,9 @@ class _EventTile extends StatelessWidget {
           '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
     }
     if (_sameDay(event.startAt, event.endAt)) {
-      return '${timeFormatter.format(event.startAt)} - ${timeFormatter.format(event.endAt)}';
+      return '${eventTimeLabel(context, event.startAt)} - ${eventTimeLabel(context, event.endAt)}';
     }
-    return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - ${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
+    return '${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)} - ${dateFormatter.format(event.endAt)} ${eventTimeLabel(context, event.endAt)}';
   }
 
   bool _sameDay(DateTime a, DateTime b) {
@@ -1716,9 +1683,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
   String _formatTimeLabel(BuildContext context, CalendarEvent event) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final dateFormatter = DateFormat.yMMMMd(locale);
-    final timeFormatter = DateFormat.Hm(locale);
     if (event.lms?.dueAt != null) {
-      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)}';
+      return '${context.tr('마감')} ${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)}';
     }
     if (event.allDay) {
       // Calendar-day step, not 24 hours, so DST days keep their date.
@@ -1733,8 +1699,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       return '${dateFormatter.format(event.startAt)} - '
           '${dateFormatter.format(inclusiveEnd)} ${context.tr('종일')}';
     }
-    return '${dateFormatter.format(event.startAt)} ${timeFormatter.format(event.startAt)} - '
-        '${dateFormatter.format(event.endAt)} ${timeFormatter.format(event.endAt)}';
+    return '${dateFormatter.format(event.startAt)} ${eventTimeLabel(context, event.startAt)} - '
+        '${dateFormatter.format(event.endAt)} ${eventTimeLabel(context, event.endAt)}';
   }
 
   String _formatAlarmLabel(BuildContext context, CalendarEvent event) {
@@ -1746,7 +1712,7 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     }
     final locale = context.l10n.locale.toLanguageTag();
     String label(DateTime fireAt) {
-      final time = DateFormat.jm(locale).format(fireAt);
+      final time = eventTimeLabel(context, fireAt);
       return DateUtils.isSameDay(fireAt, event.startAt)
           ? time
           : '${DateFormat.MMMd(locale).format(fireAt)} $time';
