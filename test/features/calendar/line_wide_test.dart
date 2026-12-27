@@ -4,6 +4,7 @@ import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/calendar/widgets/calendar_side_bar.dart';
 import 'package:daily/features/imogi/presentation/imogi_page.dart';
 import 'package:daily/features/settings/presentation/design_settings_page.dart';
+import 'package:daily/features/settings/presentation/settings_page.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -149,6 +150,12 @@ void main() {
     expect(sideBar, findsOneWidget);
     await CalendarPageHarness.dispose(tester);
     debugDefaultTargetPlatformOverride = null;
+
+    ScaffoldMessenger.of(
+      tester.element(find.byType(SettingsPage).first),
+    ).showSnackBar(const SnackBar(content: Text('알림 문구')));
+    await tester.pumpAndSettle();
+    expect(find.text('알림 문구'), findsOneWidget);
   });
 
   for (final size in const [
