@@ -319,6 +319,14 @@ void main() {
             scrollDelta: delta,
           ),
         );
+        // Notch by notch, a wheel fills the pull at the end of the list.
+        Future<void> wheelPast() async {
+          for (var i = 0; i < 4; i++) {
+            await wheel(const Offset(0, 1));
+            await tester.pump(const Duration(milliseconds: 200));
+          }
+        }
+
         Future<void> month(DateTime date) async {
           container.read(visibleMonthProvider.notifier).state = date;
           await tester.pumpAndSettle();
@@ -364,7 +372,7 @@ void main() {
             await wheel(const Offset(-1, 0));
             await tester.pumpAndSettle();
             expect(container.read(visibleMonthProvider), DateTime(2027, 4));
-            await wheel(const Offset(0, 1));
+            await wheelPast();
             await tester.pumpAndSettle();
             expect(
               container.read(visibleMonthProvider),
@@ -415,7 +423,7 @@ void main() {
         listState.position.jumpTo(listState.position.maxScrollExtent);
         await tester.pumpAndSettle();
         if (platform == TargetPlatform.macOS) {
-          await wheel(const Offset(0, 1));
+          await wheelPast();
         } else {
           // Past the end of the list comes the next month (#1883).
           await tester.drag(list, const Offset(0, -160));

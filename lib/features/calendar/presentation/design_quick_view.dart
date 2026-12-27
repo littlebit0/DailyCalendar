@@ -102,7 +102,7 @@ class DesignQuickView extends ConsumerWidget {
     }
 
     final range = rangeOf(month);
-    // The month a pull leads to is read ahead, so that it slides in filled.
+    // The months beside this one are read ahead, so that they come in filled.
     void readBeside(int direction) => ref.read(
       eventsInRangeProvider(
         rangeOf(DateTime(month.year, month.month + direction)),
@@ -118,19 +118,15 @@ class DesignQuickView extends ConsumerWidget {
             error: (error, stackTrace) => CalendarLoadError(range: range),
             loading: () => const Center(child: CircularProgressIndicator()),
             data: (events) {
+              readBeside(-1);
+              readBeside(1);
               final visible = filterVisibleCalendarEvents(
                 events,
                 settings,
                 query,
               );
               if (upcoming) {
-                return _upcoming(
-                  context,
-                  visible,
-                  today,
-                  nextWeekEnd,
-                  readBeside,
-                );
+                return _upcoming(context, visible, today, nextWeekEnd);
               }
               final monthDays = DateUtils.getDaysInMonth(
                 month.year,
@@ -183,7 +179,6 @@ class DesignQuickView extends ConsumerWidget {
                       Expanded(
                         child: EdgePull(
                           period: EdgePullPeriod.month(month),
-                          onEdgeReached: readBeside,
                           builder: (context, pull) =>
                               days.isEmpty && bands.isEmpty
                               ? _empty(context, pull)
@@ -221,7 +216,6 @@ class DesignQuickView extends ConsumerWidget {
     List<CalendarEvent> events,
     DateTime today,
     DateTime nextWeekEnd,
-    ValueChanged<int> onEdgeReached,
   ) {
     final tokens = DailyDesignTokens.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
@@ -346,11 +340,7 @@ class DesignQuickView extends ConsumerWidget {
         for (final event in past[day]!) row(day, event, dated: true),
     ].reversed.toList();
     if (coming.isEmpty && earlier.isEmpty) {
-      return EdgePull(
-        period: EdgePullPeriod.month(month),
-        onEdgeReached: onEdgeReached,
-        builder: _empty,
-      );
+      return EdgePull(period: EdgePullPeriod.month(month), builder: _empty);
     }
     return Center(
       child: ConstrainedBox(
@@ -368,7 +358,6 @@ class DesignQuickView extends ConsumerWidget {
             Expanded(
               child: EdgePull(
                 period: EdgePullPeriod.month(month),
-                onEdgeReached: onEdgeReached,
                 builder: (context, pull) => CustomScrollView(
                   primary: false,
                   controller: pull?.controller,

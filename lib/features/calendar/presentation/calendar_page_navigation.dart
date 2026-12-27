@@ -4,6 +4,16 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/settings/app_settings.dart';
+import '../widgets/page_turn.dart';
+
+/// The way a page changes when no finger moves it.
+Axis pageTurnAxis(AppSettings settings) =>
+    switch (settings.monthNavigationMode) {
+      MonthNavigationMode.horizontal => Axis.horizontal,
+      MonthNavigationMode.vertical => Axis.vertical,
+    };
+
 bool supportsCalendarPointerNavigation(TargetPlatform platform) {
   return platform == TargetPlatform.android ||
       platform == TargetPlatform.iOS ||
@@ -15,6 +25,10 @@ bool supportsCalendarPointerNavigation(TargetPlatform platform) {
 enum MouseWheelAxis { horizontal, vertical }
 
 class MouseWheelPageNavigation {
+  MouseWheelPageNavigation(this._show);
+
+  final Future<void> Function(int page, Duration duration) _show;
+
   // Windows can split one physical wheel detent into a short burst of pointer
   // signals. Let that burst settle before starting one adjacent-page animation.
   static const _burstQuietPeriod = Duration(milliseconds: 48);
@@ -102,23 +116,17 @@ class MouseWheelPageNavigation {
     final visiblePage = controller.page ?? fallbackPage.toDouble();
     final targetPage = visiblePage.round() + direction;
     unawaited(
-      controller
-          .animateToPage(
-            targetPage,
-            duration: _animationDuration,
-            curve: Curves.easeOutCubic,
-          )
-          .whenComplete(() {
-            if (revision != _revision) {
-              return;
-            }
-            _animationActive = false;
-            _animateNext(
-              controller: controller,
-              fallbackPage: targetPage,
-              revision: revision,
-            );
-          }),
+      _show(targetPage, _animationDuration).whenComplete(() {
+        if (revision != _revision) {
+          return;
+        }
+        _animationActive = false;
+        _animateNext(
+          controller: controller,
+          fallbackPage: targetPage,
+          revision: revision,
+        );
+      }),
     );
   }
 
@@ -140,17 +148,11 @@ class MouseWheelPageNavigation {
       milliseconds: (140 + math.min(pendingDistance, 4) * 20).round(),
     );
     unawaited(
-      controller
-          .animateToPage(
-            targetPage,
-            duration: duration,
-            curve: Curves.easeOutCubic,
-          )
-          .whenComplete(() {
-            if (revision == _uncoalescedAnimationRevision) {
-              _uncoalescedTargetPage = null;
-            }
-          }),
+      _show(targetPage, duration).whenComplete(() {
+        if (revision == _uncoalescedAnimationRevision) {
+          _uncoalescedTargetPage = null;
+        }
+      }),
     );
     // Driven paging normally hides its children from pointer hit testing.
     // Keep the inner wheel receiver reachable for the next physical detent.
@@ -239,7 +241,14 @@ mixin CalendarPageNavigation<T extends StatefulWidget> on State<T> {
   var _externalAnimationRevision = 0;
   var _settleCommitRevision = 0;
   DateTime? _lastTrackpadMoveAt;
-  final _mouseWheelNavigation = MouseWheelPageNavigation();
+  late final _mouseWheelNavigation = MouseWheelPageNavigation(_showPage);
+  final _turn = GlobalKey<PageTurnState>();
+
+  /// The way pages change when no finger moves them.
+  Axis get turnAxis => Axis.horizontal;
+
+  Future<void> _showPage(int page, Duration duration) => _turn.currentState!
+      .show(controller, page, axis: turnAxis, duration: duration);
 
   /// 사용자가 넘긴 페이지 수를 상위에 알린다.
   void reportPageDelta(int delta);
@@ -270,15 +279,18 @@ mixin CalendarPageNavigation<T extends StatefulWidget> on State<T> {
       onPointerPanZoomStart: (_) => _mouseWheelNavigation.reset(),
       child: NotificationListener<ScrollEndNotification>(
         onNotification: _handlePageScrollEnd,
-        child: PageView.builder(
-          controller: controller,
-          allowImplicitScrolling: true,
-          physics: calendarPagePhysics(context),
-          onPageChanged: _handlePageChanged,
-          itemBuilder: (context, index) => _desktopMouseWheelSignalRegion(
-            context,
-            onPointerSignal: handlePointerSignal,
-            child: pageBuilder(context, index),
+        child: PageTurn(
+          key: _turn,
+          child: PageView.builder(
+            controller: controller,
+            allowImplicitScrolling: true,
+            physics: calendarPagePhysics(context),
+            onPageChanged: _handlePageChanged,
+            itemBuilder: (context, index) => _desktopMouseWheelSignalRegion(
+              context,
+              onPointerSignal: handlePointerSignal,
+              child: pageBuilder(context, index),
+            ),
           ),
         ),
       ),
@@ -383,17 +395,11 @@ mixin CalendarPageNavigation<T extends StatefulWidget> on State<T> {
     }
     _lastTrackpadMoveAt = now;
     final nextPage = currentPage + direction;
-    unawaited(
-      controller.animateToPage(
-        nextPage,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-      ),
-    );
+    unawaited(_showPage(nextPage, const Duration(milliseconds: 260)));
   }
 
   /// 오늘 이동·날짜 선택 같은 외부 요청으로 [targetPage]로 이동한다.
-  /// [animate]가 없으면 가로 [PageView]를 움직인다.
+  /// [animate]가 없으면 [PageView]를 [turnAxis] 방향으로 넘긴다.
   void startExternalPageAnimation(
     int targetPage, {
     Future<void> Function()? animate,
@@ -406,11 +412,7 @@ mixin CalendarPageNavigation<T extends StatefulWidget> on State<T> {
     reportedPage = targetPage;
     final animation =
         animate?.call() ??
-        controller.animateToPage(
-          targetPage,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-        );
+        _showPage(targetPage, const Duration(milliseconds: 220));
     unawaited(
       animation.whenComplete(() {
         if (mounted && revision == _externalAnimationRevision) {

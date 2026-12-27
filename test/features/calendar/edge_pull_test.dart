@@ -23,6 +23,7 @@ void main() {
     Size size = const Size(390, 844),
     List<CalendarEvent> events = const [],
     bool quick = false,
+    MonthNavigationMode mode = MonthNavigationMode.vertical,
   }) async {
     final page = await CalendarPageHarness.pump(
       tester,
@@ -32,8 +33,11 @@ void main() {
       view: view,
       date: day,
       now: () => DateTime(2026, 6, 1, 9),
-      configure: (settings) =>
-          settings.copyWith(weekDayLayoutMode: layout, design: design),
+      configure: (settings) => settings.copyWith(
+        weekDayLayoutMode: layout,
+        design: design,
+        monthNavigationMode: mode,
+      ),
     );
     if (quick) {
       await tester.tap(pageButton('빠른 보기'));
@@ -217,59 +221,302 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
-    for (final quick in [false, true]) {
-      testWidgets('${platform.name} wheel stops at the end, then moves on '
-          '(${quick ? 'quick view' : 'schedule'})', (tester) async {
+  const wide = Size(1200, 800);
+  final ring = find.byKey(const ValueKey('edge-pull-ring'));
+  final many = [
+    for (var i = 1; i <= 25; i++) pageEvent('$i', DateTime(2026, 3, i, 9)),
+  ];
+
+  // The three screens, with what they show now and beside it.
+  final screens = {
+    '빠른 보기': (CalendarViewMode.week, true, '달', DateTime(2026, 3)),
+    '주간': (CalendarViewMode.week, false, '주', day),
+    '일간': (CalendarViewMode.day, false, '날', day),
+  };
+  DateTime beside(String screen, int direction) => switch (screen) {
+    '빠른 보기' => DateTime(2026, 3 + direction),
+    '주간' => DateTime(2026, 3, 4 + 7 * direction),
+    _ => DateTime(2026, 3, 4 + direction),
+  };
+
+  for (final platform in [
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+    TargetPlatform.linux,
+  ]) {
+    for (final MapEntry(key: screen, value: (view, quick, unit, shown))
+        in screens.entries) {
+      testWidgets('${platform.name} wheel pulls at the ends of $screen', (
+        tester,
+      ) async {
         final page = await pump(
           tester,
           platform: platform,
+          view: view,
           quick: quick,
-          size: const Size(1200, 800),
-          events: [
-            for (var i = 1; i <= 25; i++)
-              pageEvent('$i', DateTime(2026, 3, i, 9)),
-          ],
+          size: wide,
+          events: many,
         );
-        final next = quick ? DateTime(2026, 4) : DateTime(2026, 3, 11);
-        DateTime shown() => page.container.read(
+        DateTime now() => page.container.read(
           quick ? visibleMonthProvider : selectedDateProvider,
         );
-        final before = shown();
-        await toBottom(tester);
-        final scroll = position(tester);
-        scroll.jumpTo(
-          scroll.pixels +
-              (scroll.axisDirection == AxisDirection.up ? 150 : -150),
-        );
-        await tester.pumpAndSettle();
+        final at = tester.getCenter(list);
         var time = const Duration(seconds: 1);
-        Future<void> wheel() async {
+        Future<void> wheel(double dy, Duration after) async {
           await tester.sendEventToBinding(
             PointerScrollEvent(
               timeStamp: time,
-              position: tester.getCenter(list),
-              scrollDelta: const Offset(0, 100),
+              position: at,
+              scrollDelta: Offset(0, dy),
             ),
           );
-          await tester.pump(const Duration(milliseconds: 200));
+          time += after;
+          for (var i = 0; i < 4; i++) {
+            await tester.pump(after ~/ 4);
+          }
         }
 
-        for (var i = 0; i < 6; i++) {
-          await wheel();
-          time += const Duration(milliseconds: 60);
-        }
-        await tester.pumpAndSettle();
-        expect(shown(), before);
-        expect(atBottom(tester), isTrue);
+        const quickly = Duration(milliseconds: 40);
+        const slowly = Duration(milliseconds: 300);
+        for (final direction in [1, -1]) {
+          final name = direction > 0 ? '다음' : '이전';
+          await toEdge(tester, top: direction < 0);
+          expect(now(), shown);
+          final end = position(tester);
+          end.jumpTo(
+            end.pixels +
+                (end.axisDirection == AxisDirection.up ? 150 : -150) *
+                    direction,
+          );
+          await tester.pumpAndSettle();
+          time += const Duration(seconds: 1);
 
-        time += const Duration(milliseconds: 400);
-        await wheel();
-        await tester.pumpAndSettle();
-        expect(shown(), next);
-        expect(atTop(tester), isTrue);
+          // Rolling on to the end stops there, however long it rolls.
+          for (var i = 0; i < 20; i++) {
+            await wheel(100.0 * direction, quickly);
+            expect(ring, findsNothing);
+          }
+          expect(direction > 0 ? atBottom(tester) : atTop(tester), isTrue);
+          expect(now(), shown);
+
+          // One notch pulls a little, and goes back when no other comes.
+          time += slowly;
+          await wheel(100.0 * direction, slowly);
+          expect(ring, findsOneWidget);
+          expect(find.text('더 굴리면 $name $unit로 이동'), findsOneWidget);
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pumpAndSettle();
+          expect(ring, findsNothing);
+          expect(now(), shown);
+          time += const Duration(seconds: 2);
+
+          // Turning back takes the pull back.
+          await wheel(100.0 * direction, slowly);
+          expect(ring, findsOneWidget);
+          await wheel(-1.0 * direction, slowly);
+          await tester.pumpAndSettle();
+          expect(ring, findsNothing);
+          expect(now(), shown);
+          await toEdge(tester, top: direction < 0);
+          time += slowly;
+
+          // Notch by notch the ring fills; full, it shows so and moves on.
+          await wheel(100.0 * direction, slowly);
+          await wheel(100.0 * direction, slowly);
+          expect(find.text('더 굴리면 $name $unit로 이동'), findsOneWidget);
+          expect(now(), shown);
+          await wheel(100.0 * direction, const Duration(milliseconds: 200));
+          expect(find.text('$name $unit로 이동'), findsOneWidget);
+          expect(now(), shown);
+
+          // The wheel that keeps rolling does not go two pages.
+          for (var i = 0; i < 20; i++) {
+            await wheel(1.0 * direction, quickly);
+          }
+          await tester.pumpAndSettle();
+          expect(now(), beside(screen, direction));
+          expect(tester.takeException(), isNull);
+          page.container
+                  .read(
+                    (quick ? visibleMonthProvider : selectedDateProvider)
+                        .notifier,
+                  )
+                  .state =
+              shown;
+          await tester.pumpAndSettle();
+        }
         await CalendarPageHarness.dispose(tester);
       });
+    }
+  }
+
+  testWidgets('a wheel that sends parts of a notch fills no faster', (
+    tester,
+  ) async {
+    final page = await pump(tester, platform: TargetPlatform.macOS, size: wide);
+    await toBottom(tester);
+    // Ten parts within 50 ms are one notch.
+    for (var i = 0; i < 10; i++) {
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          timeStamp: Duration(milliseconds: 1000 + 5 * i),
+          position: tester.getCenter(list),
+          scrollDelta: const Offset(0, 40),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('더 굴리면 다음 주로 이동'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(page.container.read(selectedDateProvider), day);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a trackpad pulls again while its fling still runs', (
+    tester,
+  ) async {
+    final page = await pump(tester, platform: TargetPlatform.macOS, size: wide);
+    final at = tester.getCenter(list);
+    await tester.trackpadFling(list, const Offset(0, -400), 3000);
+    while (!atBottom(tester)) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+    await pad.panZoomStart(at);
+    for (var i = 1; i <= 10; i++) {
+      await pad.panZoomUpdate(at, pan: Offset(0, -20.0 * i));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('놓으면 다음 주로 이동'), findsOneWidget);
+    expect(page.container.read(selectedDateProvider), day);
+    await pad.panZoomEnd();
+    await tester.pumpAndSettle();
+    expect(page.container.read(selectedDateProvider), DateTime(2026, 3, 11));
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  // --- The way a page changes follows the setting.
+
+  // How far the list on screen is from where it rests. The pages beside it
+  // may be built too.
+  Offset listOffset(WidgetTester tester, Offset rest) {
+    final shown = find
+        .byType(EdgePull)
+        .evaluate()
+        .firstWhere(
+          (element) =>
+              (element.renderObject! as RenderBox).localToGlobal(Offset.zero) ==
+              rest,
+        );
+    return tester.getTopLeft(
+          find
+              .descendant(
+                of: find.byElementPredicate((element) => element == shown),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        ) -
+        rest;
+  }
+
+  for (final design in DailyDesign.values) {
+    for (final mode in MonthNavigationMode.values) {
+      for (final MapEntry(key: screen, value: (view, quick, _, shown))
+          in screens.entries) {
+        testWidgets('${design.name} $screen changes ${mode.name}ly', (
+          tester,
+        ) async {
+          final page = await pump(
+            tester,
+            design: design,
+            view: view,
+            quick: quick,
+            platform: TargetPlatform.macOS,
+            size: wide,
+            events: many,
+            // The setting takes effect without a restart.
+            mode: MonthNavigationMode.values.firstWhere((m) => m != mode),
+          );
+          page.container.read(appSettingsProvider.notifier).state = page
+              .container
+              .read(appSettingsProvider)
+              .copyWith(monthNavigationMode: mode);
+          await tester.pumpAndSettle();
+          DateTime now() => page.container.read(
+            quick ? visibleMonthProvider : selectedDateProvider,
+          );
+          final sideways = mode == MonthNavigationMode.horizontal;
+          // Found once: mid-change nothing on screen can be hit.
+          final pager = find
+              .ancestor(of: list, matching: find.byType(PageView))
+              .evaluate()
+              .first;
+          final views = find.byElementPredicate((element) => element == pager);
+          final rest = tester.getTopLeft(list);
+          final controller = tester.widget<PageView>(views).controller!;
+
+          for (final direction in [1, -1]) {
+            // The button.
+            final from = controller.page!;
+            await tester.tap(find.byTooltip(direction > 0 ? '다음' : '이전'));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 60));
+            final moved = tester.getTopLeft(views);
+            await tester.pumpAndSettle();
+            final still = tester.getTopLeft(views);
+            expect(now(), beside(screen, direction));
+            expect(controller.page, from + direction);
+            expect(moved.dx, still.dx);
+            if (sideways) {
+              expect(moved.dy, still.dy);
+            } else {
+              expect((moved.dy - still.dy).sign, direction);
+            }
+
+            // Back, quickly and once too often: as many pages as taps.
+            for (var i = 0; i < 2; i++) {
+              await tester.tap(find.byTooltip(direction > 0 ? '이전' : '다음'));
+              await tester.pump(const Duration(milliseconds: 40));
+            }
+            if (sideways) {
+              expect((controller.page! - from) * direction, greaterThan(-1));
+            }
+            await tester.pumpAndSettle();
+            expect(now(), beside(screen, -direction));
+            await tester.tap(find.byTooltip(direction > 0 ? '다음' : '이전'));
+            await tester.pumpAndSettle();
+            expect(now(), shown);
+
+            // The pull.
+            await toEdge(tester, top: direction < 0);
+            final finger = await tester.startGesture(tester.getCenter(list));
+            for (var i = 0; i < 10; i++) {
+              await finger.moveBy(Offset(0, -20.0 * direction));
+              await tester.pump(const Duration(milliseconds: 16));
+            }
+            // While pulled the list follows the finger in both.
+            expect(listOffset(tester, rest).dx, 0);
+            expect(listOffset(tester, rest).dy.sign, -direction);
+            await finger.up();
+            await tester.pump();
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 80));
+            expect(now(), beside(screen, direction));
+            final coming = listOffset(tester, rest);
+            expect(coming.dx.sign, sideways ? direction : 0);
+            expect(coming.dy.sign, sideways ? 0 : direction);
+            await tester.pumpAndSettle();
+            expect(listOffset(tester, rest), Offset.zero);
+            expect(direction > 0 ? atTop(tester) : atBottom(tester), isTrue);
+            await tester.tap(find.byTooltip(direction > 0 ? '이전' : '다음'));
+            await tester.pumpAndSettle();
+            expect(now(), shown);
+          }
+          expect(tester.takeException(), isNull);
+          await CalendarPageHarness.dispose(tester);
+        });
+      }
     }
   }
 

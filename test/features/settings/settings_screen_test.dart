@@ -736,7 +736,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(monthNavigationControl).dy,
-      greaterThan(tester.getBottomLeft(find.text('월간 이동 방식')).dy),
+      greaterThan(tester.getBottomLeft(find.text('이동 방식')).dy),
     );
 
     final startControl = find.byKey(const ValueKey('app-start-view-slider'));

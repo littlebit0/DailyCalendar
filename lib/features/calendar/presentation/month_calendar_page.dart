@@ -427,6 +427,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                                     Positioned.fill(
                                                       child: QuickMonthPageView(
                                                         month: month,
+                                                        turnAxis: pageTurnAxis(
+                                                          settings,
+                                                        ),
                                                         onMonthChanged:
                                                             (
                                                               target,
@@ -837,6 +840,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       compact: viewMode == CalendarViewMode.month
           ? QuickMonthPageView(
               month: month,
+              turnAxis: pageTurnAxis(settings),
               onMonthChanged: (target) =>
                   _setVisibleMonth(ref, target, ref.read(selectedDateProvider)),
               pageBuilder: (_, target) => compact(week: false, of: target),

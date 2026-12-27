@@ -1027,7 +1027,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const Divider(height: 1),
                       _ResponsiveSettingsControlRow(
                         icon: Icons.swipe_outlined,
-                        title: context.tr('월간 이동 방식'),
+                        title: context.tr('이동 방식'),
                         controlWidth: 224,
                         optionCount: MonthNavigationMode.values.length,
                         control: _ThreeWayCapsule<MonthNavigationMode>(

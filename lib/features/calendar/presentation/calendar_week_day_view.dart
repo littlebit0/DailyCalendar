@@ -70,6 +70,7 @@ class WeekPageView extends StatelessWidget {
       pointerNavigationKey: const ValueKey('week-pointer-navigation'),
       selectedDate: selectedDate,
       daysPerPage: 7,
+      turnAxis: pageTurnAxis(settings),
       allowVerticalMouseWheel:
           settings.weekDayLayoutMode == WeekDayLayoutMode.list,
       pageDelta: (from, to) {
@@ -137,6 +138,7 @@ class _DatePageView extends StatefulWidget {
     required this.pointerNavigationKey,
     required this.selectedDate,
     required this.daysPerPage,
+    required this.turnAxis,
     required this.allowVerticalMouseWheel,
     required this.pageDelta,
     required this.onPageDelta,
@@ -146,6 +148,7 @@ class _DatePageView extends StatefulWidget {
   final Key pointerNavigationKey;
   final DateTime selectedDate;
   final int daysPerPage;
+  final Axis turnAxis;
   final bool allowVerticalMouseWheel;
   final int Function(DateTime from, DateTime to) pageDelta;
   final ValueChanged<int> onPageDelta;
@@ -160,6 +163,7 @@ class _DatePageViewState extends State<_DatePageView>
   late final DateTime _anchorDate;
   late final _edgePull = EdgePullController(
     currentPage: () => currentPage,
+    turnAxis: () => turnAxis,
     jump: jumpByPage,
   );
 
@@ -221,6 +225,9 @@ class _DatePageViewState extends State<_DatePageView>
       },
     );
   }
+
+  @override
+  Axis get turnAxis => widget.turnAxis;
 
   @override
   void reportPageDelta(int delta) => widget.onPageDelta(delta);
@@ -437,6 +444,7 @@ class DayPageView extends StatelessWidget {
       pointerNavigationKey: const ValueKey('day-pointer-navigation'),
       selectedDate: selectedDate,
       daysPerPage: 1,
+      turnAxis: pageTurnAxis(settings),
       allowVerticalMouseWheel:
           settings.weekDayLayoutMode == WeekDayLayoutMode.list,
       pageDelta: (from, to) => calendarDayDifference(to, from),

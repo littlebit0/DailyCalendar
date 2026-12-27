@@ -4,12 +4,12 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_design.dart';
+import 'page_turn.dart';
 
 /// How far a list is pulled past its end before letting go moves on.
 const edgePullDistance = 110.0;
@@ -18,7 +18,19 @@ const edgePullDistance = 110.0;
 const edgeLineHeight = 38.0;
 
 /// A wheel that stood still this long starts a new turn (#1883).
-const _wheelRest = Duration(milliseconds: 250);
+const _wheelRest = Duration(milliseconds: 180);
+
+/// What the wheel turns within this time counts as one notch, between
+/// [_notchLeast] and [_notchMost] of a pull. Some mice send a notch in many
+/// parts, some send hardly anything for a slow one.
+const _notchTime = Duration(milliseconds: 100);
+const _notchLeast = 30.0;
+const _notchMost = 44.0;
+
+/// How long a pull by the wheel waits for the next notch, and how long it
+/// shows that it is complete before it moves on.
+const _wheelWait = Duration(milliseconds: 700);
+const _wheelDone = Duration(milliseconds: 360);
 
 /// The gap a pull opens: it follows the finger less and less.
 double _gapOf(double pull) => 84 * (1 - math.exp(-pull.abs() / 48));
@@ -59,7 +71,25 @@ class EdgePullPeriod {
     BuildContext context, {
     required bool next,
     required bool ready,
+    required bool byWheel,
   }) {
+    // A wheel is not let go: it moves on by itself.
+    if (byWheel) {
+      return context.tr(switch ((_days, next, ready)) {
+        (0, true, false) => '더 굴리면 다음 달로 이동',
+        (0, true, true) => '다음 달로 이동',
+        (0, false, false) => '더 굴리면 이전 달로 이동',
+        (0, false, true) => '이전 달로 이동',
+        (1, true, false) => '더 굴리면 다음 날로 이동',
+        (1, true, true) => '다음 날로 이동',
+        (1, false, false) => '더 굴리면 이전 날로 이동',
+        (1, false, true) => '이전 날로 이동',
+        (_, true, false) => '더 굴리면 다음 주로 이동',
+        (_, true, true) => '다음 주로 이동',
+        (_, false, false) => '더 굴리면 이전 주로 이동',
+        (_, false, true) => '이전 주로 이동',
+      });
+    }
     return context.tr(switch ((_days, next, ready)) {
       (0, true, false) => '더 당기면 다음 달로 이동',
       (0, true, true) => '놓으면 다음 달로 이동',
@@ -81,9 +111,16 @@ typedef _Arrival = ({int page, int direction, ui.Image? leaving});
 
 /// Moves a calendar pager by one page from the ends of the list in its page.
 class EdgePullController {
-  EdgePullController({required this.currentPage, required this.jump});
+  EdgePullController({
+    required this.currentPage,
+    required this.turnAxis,
+    required this.jump,
+  });
 
   final int Function() currentPage;
+
+  /// The way the next page comes in once the pull is let go.
+  final Axis Function() turnAxis;
 
   /// Shows the page beside the current one at once.
   final void Function(int direction) jump;
@@ -92,6 +129,8 @@ class EdgePullController {
   _Arrival? _arrival;
   PointerEvent? _lastWheel;
   var _wheelRested = false;
+  var _notchStart = Duration.zero;
+  var _notch = 0.0;
 
   void move(int direction) {
     final page = currentPage();
@@ -99,21 +138,22 @@ class EdgePullController {
     _arrival = (
       page: page + direction,
       direction: direction,
-      leaving: _views[page]?._capture(),
+      leaving: switch (_views[page]) {
+        final view? => PictureBoundary.take(view._boundary),
+        null => null,
+      },
     );
     _views[page + direction]?._takeArrival();
     jump(direction);
   }
 
   /// Whether [event] is a vertical wheel over a page with an [EdgePull]. The
-  /// list stops at its end; the wheel moves on once it has rested.
+  /// list stops at its end; once the wheel has rested, it pulls there.
   bool handleWheel(PointerSignalEvent event) {
     if (event is! PointerScrollEvent ||
         event.scrollDelta.dy.abs() <= event.scrollDelta.dx.abs()) {
       return false;
     }
-    final view = _views[currentPage()];
-    if (view == null) return false;
     // More than one listener may hand over the same event.
     final source = event.original ?? event;
     if (!identical(source, _lastWheel)) {
@@ -122,14 +162,41 @@ class EdgePullController {
           last == null || source.timeStamp - last.timeStamp > _wheelRest;
       _lastWheel = source;
     }
-    final direction = event.scrollDelta.dy > 0 ? 1 : -1;
-    if (_wheelRested && view._restsAt(direction)) {
-      GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-        event.respond(allowPlatformDefault: false);
-        move(direction);
-      });
+    void take([VoidCallback? action]) =>
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+          event.respond(allowPlatformDefault: false);
+          action?.call();
+        });
+    final view = _views[currentPage()];
+    if (view == null) {
+      // The wheel that led here still turns while the page is being built.
+      if (_arrival == null || _wheelRested) return false;
+      take();
+      return true;
+    }
+    final dy = event.scrollDelta.dy;
+    final direction = dy > 0 ? 1 : -1;
+    if (view._arriving != 0) {
+      take();
+    } else if (view._wheelTarget != 0 && view._wheelTarget.sign != direction) {
+      view._endWheel();
+    } else if (view._wheelTarget != 0 ||
+        _wheelRested && view._restsAt(direction)) {
+      take(() => view._turnWheel(direction * _pullOf(source.timeStamp, dy)));
     }
     return true;
+  }
+
+  double _pullOf(Duration time, double dy) {
+    var pull = dy.abs();
+    if (time - _notchStart >= _notchTime || _notch == 0) {
+      _notchStart = time;
+      _notch = 0;
+      pull = math.max(pull, _notchLeast);
+    }
+    pull = math.min(pull, _notchMost - _notch);
+    _notch += pull;
+    return pull;
   }
 
   void dispose() {
@@ -184,7 +251,6 @@ class EdgePull extends StatefulWidget {
     required this.period,
     required this.builder,
     this.controller,
-    this.onEdgeReached,
   });
 
   final EdgePullPeriod period;
@@ -192,9 +258,6 @@ class EdgePull extends StatefulWidget {
 
   /// The controller of the list, if it has its own.
   final ScrollController? controller;
-
-  /// The list is at the end from which it can move in this direction.
-  final ValueChanged<int>? onEdgeReached;
 
   @override
   State<EdgePull> createState() => _EdgePullState();
@@ -216,8 +279,14 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
   var _dragFromStart = false;
   var _dragFromEnd = false;
 
+  /// How far the wheel has pulled; 0 when it does not.
+  var _wheelTarget = 0.0;
+  var _byWheel = false;
+  Timer? _wheelTimer;
+
   /// Direction of the page change this page slides in for; 0 at rest.
   var _arriving = 0;
+  var _turnAxis = Axis.vertical;
   ui.Image? _leaving;
 
   ScrollController get _scroll => widget.controller ?? _ownScroll;
@@ -253,6 +322,7 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
   @override
   void dispose() {
     _unregister();
+    _wheelTimer?.cancel();
     _leaving?.dispose();
     _back.dispose();
     _slide.dispose();
@@ -284,15 +354,13 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
 
   bool _restsAt(int direction) =>
       _arriving == 0 &&
-      _pull.value == 0 &&
+      (_pull.value == 0 || _byWheel && _pull.value.sign == direction) &&
       _scroll.hasClients &&
       _isAt(_scroll.positions.last, end: direction > 0);
 
   void _follow(ScrollMetrics metrics) {
     final start = _isAt(metrics, end: false, within: 12);
     final end = _isAt(metrics, end: true, within: 12);
-    if (start && !_atStart.value) widget.onEdgeReached?.call(-1);
-    if (end && !_atEnd.value) widget.onEdgeReached?.call(1);
     _atStart.value = start;
     _atEnd.value = end;
   }
@@ -304,9 +372,13 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
     _follow(notification.metrics);
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
-      // Only a drag that begins at an end pulls: scrolling there stops.
-      _dragFromStart = _isAt(notification.metrics, end: false);
-      _dragFromEnd = _isAt(notification.metrics, end: true);
+      // Only a drag that begins at an end pulls: scrolling there stops. The
+      // last bit of a fling to the end may still be on its way.
+      _dragFromStart = _isAt(notification.metrics, end: false, within: 24);
+      _dragFromEnd = _isAt(notification.metrics, end: true, within: 24);
+      _wheelTimer?.cancel();
+      _wheelTarget = 0;
+      _byWheel = false;
     }
     return false;
   }
@@ -345,12 +417,17 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
 
   void _release() {
     final pull = _pull.value;
-    if (pull == 0 || _back.isAnimating) return;
+    if (pull == 0 || _back.isAnimating || _byWheel) return;
     if (pull.abs() >= edgePullDistance) {
       _controller?.move(pull.sign.toInt());
       _pull.value = 0;
       return;
     }
+    _giveBack();
+  }
+
+  void _giveBack() {
+    final pull = _pull.value;
     if (MediaQuery.disableAnimationsOf(context)) {
       _pull.value = 0;
       return;
@@ -363,17 +440,44 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
     );
   }
 
-  // --- Changing the page
-
-  /// This page as it was last painted.
-  ui.Image? _capture() {
-    if (MediaQuery.disableAnimationsOf(context)) return null;
-    final box = _boundary.currentContext?.findRenderObject();
-    if (box is! RenderRepaintBoundary || !box.hasSize || box.size.isEmpty) {
-      return null;
+  void _turnWheel(double by) {
+    if (_wheelTarget.abs() >= edgePullDistance) return;
+    if (_wheelTarget == 0) _wheelTarget = _pull.value;
+    _byWheel = true;
+    _wheelTarget = (_wheelTarget + by).clamp(
+      -edgePullDistance,
+      edgePullDistance,
+    );
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pull.value = _wheelTarget;
+    } else {
+      _back.value = _pull.value;
+      _back.animateTo(
+        _wheelTarget,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+      );
     }
-    return box.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+    final done = _wheelTarget.abs() >= edgePullDistance;
+    _wheelTimer?.cancel();
+    _wheelTimer = Timer(done ? _wheelDone : _wheelWait, () {
+      if (!done) return _endWheel();
+      final direction = _wheelTarget.sign.toInt();
+      _wheelTarget = 0;
+      _controller?.move(direction);
+      _back.stop();
+      _pull.value = 0;
+    });
   }
+
+  void _endWheel() {
+    _wheelTimer?.cancel();
+    _wheelTarget = 0;
+    _back.stop();
+    _giveBack();
+  }
+
+  // --- Changing the page
 
   void _takeArrival() {
     final arrival = _controller?._arrival;
@@ -382,6 +486,9 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
     _leaving?.dispose();
     _leaving = arrival.leaving;
     _arriving = arrival.direction;
+    _turnAxis = _controller!.turnAxis();
+    _wheelTimer?.cancel();
+    _wheelTarget = 0;
     _back.stop();
     _pull.value = 0;
     // The page waits outside until its list is at the right end.
@@ -449,14 +556,14 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
         onNotification: _onScroll,
         child: NotificationListener<ScrollMetricsNotification>(
           onNotification: _onMetrics,
-          child: RepaintBoundary(
+          child: PictureBoundary(
             key: _boundary,
             child: LayoutBuilder(
               builder: (context, box) => ClipRect(
                 child: AnimatedBuilder(
                   animation: Listenable.merge([_pull, _slide]),
                   child: list,
-                  builder: (context, list) => _frame(box.maxHeight, list!),
+                  builder: (context, list) => _frame(box.biggest, list!),
                 ),
               ),
             ),
@@ -466,21 +573,26 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
     );
   }
 
-  Widget _frame(double height, Widget list) {
+  Widget _frame(Size size, Widget list) {
     final pull = _pull.value;
     final gap = _gapOf(pull);
     final arrived = Curves.easeOutCubic.transform(_slide.value);
-    final left = -_arriving * height * arrived;
+    final way = switch (_turnAxis) {
+      Axis.horizontal => Offset(size.width, 0),
+      Axis.vertical => Offset(0, size.height),
+    };
+    final left = way * -(_arriving * arrived);
     return Stack(
       fit: StackFit.expand,
       children: [
         Transform.translate(
-          offset: Offset(0, left + _arriving * height - pull.sign * gap),
-          child: list,
+          offset:
+              left + way * _arriving.toDouble() - Offset(0, pull.sign * gap),
+          child: IgnorePointer(ignoring: _arriving != 0, child: list),
         ),
         if (_leaving case final image?)
           Transform.translate(
-            offset: Offset(0, left),
+            offset: left,
             child: RawImage(image: image, fit: BoxFit.fill),
           ),
         if (pull != 0)
@@ -493,6 +605,7 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
             child: _PullCue(
               period: widget.period,
               next: pull > 0,
+              byWheel: _byWheel,
               progress: math.min(1, pull.abs() / edgePullDistance),
               opacity: ((gap - 38) / 14).clamp(0, 1),
             ),
@@ -606,12 +719,14 @@ class _PullCue extends StatelessWidget {
   const _PullCue({
     required this.period,
     required this.next,
+    required this.byWheel,
     required this.progress,
     required this.opacity,
   });
 
   final EdgePullPeriod period;
   final bool next;
+  final bool byWheel;
   final double progress;
   final double opacity;
 
@@ -681,7 +796,12 @@ class _PullCue extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        period._hint(context, next: next, ready: ready),
+                        period._hint(
+                          context,
+                          next: next,
+                          ready: ready,
+                          byWheel: byWheel,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
