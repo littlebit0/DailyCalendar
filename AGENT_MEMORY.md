@@ -606,6 +606,11 @@
 - 하루 시트의 `DraggableScrollableController`와 `_daySheetSurfaceKey`는 시트마다 새로 만들어요. `controller.closed`는 닫히는 애니메이션보다 먼저 끝나므로 정리는 `_DaySheetScope.dispose`에서 해요.
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1490 자정 직전 일정이 스케줄 보기에서 잘리지 않게 함 — 2026-12-25
+
+- 시간표 블록은 자정 아래로 넘치지 않게 당겨 그려요. 겹침 계산은 `drawnStartMinute`/`drawnEndMinute`를, 저장하는 시각은 실제 `startMinute`를 써요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## #698 / PR #699 Update-required restriction — 2026-11-01
 
 - Changed (shared Dart, all platforms, plus iOS/macOS Siri Swift): once a newer
@@ -1124,6 +1129,12 @@
 
 - Latest user explicitly rejects governing-department/professor college grouping. Homepage official 전공제도 classification is the criterion. Prior trial violated that criterion; its professor14 exception question did not fix it. All39 SMU micro,9 linked and7 official additional convergence programs now have college=null, official group and affiliationStatus=officialProgramSystem. Original source labels/campus mappings retained. Ordinary undergraduate degree units remain their official college hierarchy, confirmed from degree organization, not suffix grouping. Source evidence and concrete correction in work/smu-official-program-groups-20261012/REPORT.md. Prior trial report/install evidence historical; do NOT run previous apply_smu.py/apply_affiliations.py to undo the correction.
 -6 directly affected checks passed in one combined run and changed-test analysis clean. SMU-only major department filtering, all2193 originalSMU courses,165 raw-course hashes and96 other-school overlay hashes preserved. Mac optimized profile/AOT build and canonical ~/Applications/Daily Test.app in-place update passed; strict signature/identity3.6.0/com.littlebit0.daily.test/team/keychain entitlements and source-built-installed asset hashes match. Backup /private/tmp/daily-test-before-smu-official-program-groups-20261012.tar.gz; generated build app removed. No launch/restart/live account, production/data/accounts/keychain preserved. Running app needs user restart. Other universities deferred; other-platform native builds unperformed, no release/commit/push. Evidence work/smu-official-program-groups-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,tests.log,analyze.log,mac-final-build.log}.
+
+## #1385 배포용 강좌 자료 — 2026-12-26
+
+- 릴리스 작업 흐름은 `flutter build` 바로 앞에서 `tool/timetable/pack_release_assets.dart`로 앱이 읽지 않는 강좌 칸을 뺀다. 저장소의 `assets/timetable` 원본, 디버그 실행, 손으로 만든 릴리스 빌드는 그대로다. pubspec `transformers`는 Windows에서 빌드가 실패해 쓰지 않는다.
+- `UniversityCourse.fromJson`이 읽는 칸을 늘리면 `packagedCourseFields`에도 넣는다. 빠뜨리면 `timetable_asset_packer_test`가 실패한다.
+- Linux 릴리스 묶음으로만 확인했다. macOS·iOS·Windows·Android 빌드에서 강좌 검색이 열리는지 확인이 남았다.
 
 ## Raw-source filter fallback and Daejeon timetable removal — Mac updated 2026-10-12
 
