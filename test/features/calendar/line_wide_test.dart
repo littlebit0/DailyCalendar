@@ -145,17 +145,17 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    expect(sideBar, findsOneWidget);
-    await CalendarPageHarness.dispose(tester);
-    debugDefaultTargetPlatformOverride = null;
-
     ScaffoldMessenger.of(
       tester.element(find.byType(SettingsPage).first),
     ).showSnackBar(const SnackBar(content: Text('알림 문구')));
     await tester.pumpAndSettle();
     expect(find.text('알림 문구'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(sideBar, findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   for (final size in const [
