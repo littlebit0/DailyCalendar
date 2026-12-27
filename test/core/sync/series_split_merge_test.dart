@@ -118,6 +118,34 @@ void main() {
     await move(a, 21, 22);
     await b.complete('series', day(7));
   }, ['7 회의*', '14 회의', '22 회의', '29 회의']);
+  // #1355: the day that the split had excluded comes back with the later end.
+  Future<void> splitThenExtend({required bool completedFirst}) async {
+    await move(a, 21, 22);
+    await settle([a, b]);
+    if (completedFirst) await b.complete('series', day(7));
+    final shown = await a.occurrence('series', day(7));
+    await a.commands.editRecurringOccurrence(
+      occurrence: shown,
+      draft: EventDraft(
+        title: shown.title,
+        startAt: shown.startAt,
+        endAt: shown.endAt,
+        recurrence: shown.recurrence.copyWith(until: DateTime(2026, 12, 28)),
+      ),
+      scope: RecurringEditScope.all,
+    );
+    expect(await a.shown(month), contains('21 회의'));
+    if (!completedFirst) await b.complete('series', day(7));
+  }
+
+  for (final completedFirst in [true, false]) {
+    scenario(
+      'A gives a split series a later end while B completes a day '
+      '(completed first: $completedFirst)',
+      () => splitThenExtend(completedFirst: completedFirst),
+      ['7 회의*', '14 회의', '21 회의', '22 회의', '28 회의', '29 회의'],
+    );
+  }
   scenario("A deletes '이후 일정', then B completes a day", () async {
     await a.deleteFrom('series', day(21));
     await b.complete('series', day(7));
