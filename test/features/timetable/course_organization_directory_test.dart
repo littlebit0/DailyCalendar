@@ -122,7 +122,7 @@ void main() {
       expect(course.sourceId, raw['sourceId']);
       for (final organization in course.offeringOrganizations) {
         expect(course.matchesOrganization(organization), isTrue);
-        expect(course.majorClassificationLabelsForOrganization(organization), [
+        expect(course.listedClassificationLabelsForOrganization(organization), [
           '전선',
         ]);
       }
@@ -199,7 +199,7 @@ void main() {
         containsAll(['교선', '전선']),
       );
       expect(
-        course.majorClassificationLabelsForOrganization(
+        course.listedClassificationLabelsForOrganization(
           course.offeringOrganizations.first,
         ),
         ['전선'],
