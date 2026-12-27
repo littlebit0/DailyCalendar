@@ -2,7 +2,7 @@
 
 The runners cannot be built on the machines that run this check, so it verifies
 the wiring in the source; their CI jobs compile the code. The toolbar at this
-width is covered by test/widget_test.dart.
+width is covered by test/features/calendar/calendar_header_test.dart.
 """
 from pathlib import Path
 import re

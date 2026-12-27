@@ -30,7 +30,7 @@ Run only the checks relevant to the task. Validate tooling versions against work
 ## UI and native parity
 
 - Responsive calendar entry point: `lib/core/theme/daily_ui.dart` and `lib/features/calendar/presentation/month_calendar_page.dart`. Current `dailyCalendarWideMinWidth` is 720 usable pixels; verify the source, not historical handoff values.
-- `test/widget_test.dart` covers resizing without losing date/view and Android wide tablet navigation. For layout work start with `bash tool/flutter.sh test --no-pub test/widget_test.dart --plain-name 'resizes calendar navigation'`, then the relevant calendar/timetable widgets. Include portrait/landscape, width transitions, safe areas, large text, focus/IME, scrolling and accessibility when affected.
+- `test/features/calendar/calendar_shell_test.dart` covers resizing without losing date/view and Android wide tablet navigation. For layout work start with `bash tool/flutter.sh test --no-pub test/features/calendar/calendar_shell_test.dart --plain-name 'resizes calendar navigation'`, then the relevant calendar/timetable widgets. Include portrait/landscape, width transitions, safe areas, large text, focus/IME, scrolling and accessibility when affected.
 - Native channels/entitlements live under platform runners; widgets and Siri also have `apple_widgets/` and `apple_siri/` consumers. Account visibility, notification delivery and cookie behavior require their own native evidence.
 - Authorized device smoke checks should follow the changed user flow (for example create → edit → recurrence → completion → relaunch, or login chooser → cancel → retry). Use isolated test data and preserve existing account/data boundaries. Real authentication and multi-device sync need separate explicit evidence.
 

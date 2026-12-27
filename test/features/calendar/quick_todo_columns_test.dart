@@ -1,4 +1,4 @@
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/presentation/calendar_quick_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -30,14 +30,17 @@ void main() {
     expect(assignQuickTodoColumns(const [], 2), [<int>[], <int>[]]);
   });
 
-  test('a wrapped title makes a card taller than the same count of short ones', () {
-    final shortRows = quickTodoCardHeight(List.filled(10, 1));
-    final wrappedRows = quickTodoCardHeight(List.filled(10, 2));
-    expect(wrappedRows, greaterThan(shortRows));
-    // Each row is at least as tall as its checkbox.
-    expect(quickTodoCardHeight([1]), greaterThanOrEqualTo(44 + 48));
-    expect(quickTodoCardHeight(const []), 44);
-  });
+  test(
+    'a wrapped title makes a card taller than the same count of short ones',
+    () {
+      final shortRows = quickTodoCardHeight(List.filled(10, 1));
+      final wrappedRows = quickTodoCardHeight(List.filled(10, 2));
+      expect(wrappedRows, greaterThan(shortRows));
+      // Each row is at least as tall as its checkbox.
+      expect(quickTodoCardHeight([1]), greaterThanOrEqualTo(44 + 48));
+      expect(quickTodoCardHeight(const []), 44);
+    },
+  );
 
   test('placement follows rendered height, not event count', () {
     // Card A has 20 events that all wrap; card B has 21 single-line events.

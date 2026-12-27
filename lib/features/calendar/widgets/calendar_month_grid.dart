@@ -51,8 +51,7 @@ double calendarMinimumGridHeight({required bool compact}) =>
 }) {
   final margin = _gridMargin(compact);
   final padding = _gridPadding(compact);
-  final height =
-      (gridHeight - margin.vertical - padding.vertical) / weekCount;
+  final height = (gridHeight - margin.vertical - padding.vertical) / weekCount;
   final top = margin.top + padding.top + week * height;
   return (top: top, bottom: top + height);
 }

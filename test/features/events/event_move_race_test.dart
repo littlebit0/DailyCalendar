@@ -1,5 +1,5 @@
 import 'package:daily/core/di/app_providers.dart';
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/presentation/calendar_drop_handler.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/data/drift_event_repository.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
