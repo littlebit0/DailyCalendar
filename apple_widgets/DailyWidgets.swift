@@ -707,6 +707,14 @@ enum DailyWidgetDateRollover {
 }
 // END WIDGET ROLLOVER
 
+/// ARGB colors of the today mark and of the text on it.
+struct DailyWidgetDesign: Codable {
+  let markLight: Int
+  let onMarkLight: Int
+  let markDark: Int
+  let onMarkDark: Int
+}
+
 // BEGIN WIDGET WEEKDAY COLUMNS
 /// The weekday shown in a header column, 0 = Sunday ... 6 = Saturday.
 func dailyWeekdayOfColumn(_ column: Int, weekStartsOnMonday: Bool) -> Int {
@@ -727,14 +735,6 @@ func dailyWeekdayColor(column: Int, weekStartsOnMonday: Bool) -> Color {
   case 6: return .blue
   default: return .dailySecondary
   }
-}
-
-/// ARGB colors of the today mark and of the text on it.
-struct DailyWidgetDesign: Codable {
-  let markLight: Int
-  let onMarkLight: Int
-  let markDark: Int
-  let onMarkDark: Int
 }
 
 private struct DailyWidgetDesignKey: EnvironmentKey {
