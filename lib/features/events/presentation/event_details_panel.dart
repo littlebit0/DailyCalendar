@@ -119,22 +119,34 @@ class EventDetailsPanel extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final selectedEvent = initialEvent;
     if (selectedEvent != null) {
+      // The event shown here is not live: a changed or deleted one must not
+      // stay on screen.
+      Future<void> thenClose(Future<void> change) async {
+        await change;
+        if (!context.mounted) return;
+        final route = ModalRoute.of(context);
+        if (route is PopupRoute && route.isCurrent) Navigator.pop(context);
+      }
+
       return _EventDetailSheet(
         event: selectedEvent,
         onEdit: selectedEvent.readOnly
             ? null
             : (event) => unawaited(
-                _editEvent(
-                  context,
-                  ref,
-                  event,
-                  settings.categories,
-                  settings.defaultReminderMinutesList,
+                thenClose(
+                  _editEvent(
+                    context,
+                    ref,
+                    event,
+                    settings.categories,
+                    settings.defaultReminderMinutesList,
+                  ),
                 ),
               ),
         onDelete: selectedEvent.readOnly || selectedEvent.lms != null
             ? null
-            : (event) => unawaited(_deleteEvent(context, ref, event)),
+            : (event) =>
+                  unawaited(thenClose(_deleteEvent(context, ref, event))),
       );
     }
     final liveEventsAsync = ref.watch(eventsInRangeProvider(_dayRange(date)));
