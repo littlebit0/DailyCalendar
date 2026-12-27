@@ -123,6 +123,20 @@ void main() {
         );
       }
     }
+    // The same with detail conditions, whose dates are worked out one by one.
+    for (final (interval, end) in [(1000000, isFalse), (1, isTrue)]) {
+      final event = _event(
+        'x',
+        recurrence: RecurrenceRule(
+          frequency: RecurrenceFrequency.yearly,
+          interval: interval,
+          count: 3,
+          byMonth: const [1],
+          byMonthDay: const [1],
+        ),
+      ).copyWith(deletedAt: DateTime.utc(2027, 2));
+      expect(canCompactDeletedEvent(event, DateTime(2030)), end);
+    }
     final finished = _event(
       'x',
       recurrence: const RecurrenceRule(

@@ -296,6 +296,7 @@ class TodoDatabaseMigrationService {
           working.execute(AppDatabase.createDeletionTable);
           working.execute(AppDatabase.createRemoteEventFileTable);
           working.execute(AppDatabase.createSeriesBaseTable);
+          working.execute(AppDatabase.createContestedSplitTable);
           if (!_hasColumn(working, 'sync_event_deletions', 'lms_owner_id')) {
             working.execute(
               'ALTER TABLE sync_event_deletions ADD COLUMN lms_owner_id TEXT',
@@ -550,7 +551,8 @@ class TodoDatabaseMigrationService {
     }
     return _hasColumn(database, 'sync_event_deletions', 'lms_owner_id') &&
         _hasColumn(database, 'sync_remote_event_files', 'body') &&
-        _hasColumn(database, 'sync_series_bases', 'schedule');
+        _hasColumn(database, 'sync_series_bases', 'schedule') &&
+        _hasColumn(database, 'sync_contested_splits', 'open');
   }
 
   Map<String, CalendarEvent> _readLocalStates(Database database) => {
@@ -852,6 +854,7 @@ class TodoDatabaseMigrationService {
       'sync_event_deletions',
       'sync_remote_event_files',
       'sync_series_bases',
+      'sync_contested_splits',
     ]) {
       final definitions = original.select(
         "SELECT type, sql FROM migrated.sqlite_master WHERE tbl_name = ? "

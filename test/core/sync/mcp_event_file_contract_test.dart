@@ -37,9 +37,7 @@ class _Notifications extends Fake implements NotificationService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final fixture =
-      jsonDecode(
-            File('test/fixtures/mcp_event_files.json').readAsStringSync(),
-          )
+      jsonDecode(File('test/fixtures/mcp_event_files.json').readAsStringSync())
           as Map<String, Object?>;
 
   late FakeAppDataDrive drive;

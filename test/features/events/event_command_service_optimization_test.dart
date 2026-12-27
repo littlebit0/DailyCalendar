@@ -1642,12 +1642,6 @@ class _CountingNotificationService implements NotificationService {
   Future<void> initialize() async {}
 
   @override
-  Future<int> pendingNotificationCount() async => 0;
-
-  @override
-  Future<String> permissionSummary() async => '';
-
-  @override
   Future<void> scheduleMorningBriefing({
     required int hour,
     required int minute,

@@ -3956,12 +3956,6 @@ class _FakeNotificationService implements NotificationService {
   Future<void> initialize() async {}
 
   @override
-  Future<int> pendingNotificationCount() async => scheduled.length;
-
-  @override
-  Future<String> permissionSummary() async => 'test';
-
-  @override
   Future<void> scheduleEventReminder(
     CalendarEvent event, {
     bool allowImmediate = false,

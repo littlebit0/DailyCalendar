@@ -417,14 +417,21 @@ class SettingsRepository {
 
   /// Records that the reminders and alarm of event [id] could not be rebuilt,
   /// keeping whatever an earlier save of it still has to finish.
+  ///
+  /// The event itself did not change, so `reconcileAlarm` makes the retry keep
+  /// a ringing or snoozed alarm, unless a save still has to replace it.
   Future<void> stageEventScheduleRetry(String id, List<int> reminders) =>
       _changeEventFollowUps((entries) {
         final old = entries[id];
         List<T> previous<T>(String key) => old is Map
             ? (old[key] as List? ?? const []).whereType<T>().toList()
             : <T>[];
+        final alarmOfSavePending =
+            previous<String>('stages').contains('alarm') &&
+            old['reconcileAlarm'] != true;
         entries[id] = {
           'token': const Uuid().v4(),
+          'reconcileAlarm': !alarmOfSavePending,
           'stages': <String>{
             ...previous<String>('stages'),
             'notification',
@@ -1147,7 +1154,17 @@ class SettingsRepository {
       await _persist(_preferences.remove(_settingsChangeInProgressKey));
       return;
     }
-    await _recordSettingsSyncChanges(before, settingsSyncDocument(), changedAt);
+    try {
+      await _recordSettingsSyncChanges(
+        before,
+        settingsSyncDocument(),
+        changedAt,
+      );
+    } on Object {
+      // Or the next try would take the failed value for a stored one.
+      await _resyncPreferences();
+      rethrow;
+    }
   }
 
   Future<void> _persist(Future<bool> write) async {
@@ -2039,7 +2056,9 @@ class SettingsRepository {
   /// input (#1344). A failure is tried again at the next start.
   Future<void> deleteLegacyGeminiApiKey() async {
     if (_preferences.getBool(_geminiKeyDeletedKey) ?? false) return;
-    await _deleteSecureStorageKey(_geminiKey);
+    // Not _deleteSecureStorageKey: it hides a missing entitlement, and the key
+    // would then be marked deleted while it is still stored.
+    await _secureStorage.delete(key: _geminiKey);
     await _preferences.setBool(_geminiKeyDeletedKey, true);
   }
 

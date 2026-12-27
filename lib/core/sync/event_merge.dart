@@ -2,6 +2,7 @@ import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_schedule.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import '../calendar/calendar_event_movement.dart';
+import '../calendar/recurring_event_edit.dart';
 import 'sync_version.dart';
 
 /// What two stored versions of one event become.
@@ -19,50 +20,181 @@ import 'sync_version.dart';
 /// A combined result is a new version, just after the winner, so that it also
 /// wins on every other device whatever order they sync in.
 ///
-/// [detachedAsSingle] tells whether the occurrence starting at that time now
-/// exists as a single event of its own; see [_end].
+/// [singleDetachedAt] tells when the single event was made that the occurrence
+/// starting at that time now exists as, if it does; see [_end].
+///
+/// A deletion wins or loses as a whole. The exception is a series that ran out
+/// of occurrences: '이후 일정' replaced it, or they were taken out one by one (see
+/// [_ranEmpty]). It is merged like a series that still exists, and stays deleted
+/// unless it gets later occurrences back.
 ///
 /// Returns [a] or [b] itself when nothing had to be combined.
 CalendarEvent mergeEventVersions(
   CalendarEvent a,
   CalendarEvent b, {
   SeriesBase? base,
-  bool Function(DateTime occurrenceStart)? detachedAsSingle,
+  DateTime? Function(DateTime occurrenceStart)? singleDetachedAt,
 }) {
   final aWins = compareEventVersions(a, b) >= 0;
   final winner = aWins ? a : b;
   final loser = aWins ? b : a;
-  if (winner.isDeleted || loser.isDeleted) return winner;
   final w = EventSchedule.of(winner);
   final l = EventSchedule.of(loser);
-  // A version older than the base does not come from it: Drive was emptied and
-  // filled again by a device that had been away.
-  final usable =
-      base != null &&
-      base.schedule.recurrence.isRepeating &&
-      !eventChangedAt(a).isBefore(base.changedAt) &&
-      !eventChangedAt(b).isBefore(base.changedAt);
-  final merged = usable
-      ? _threeWay(base.schedule, w, l, detachedAsSingle ?? (_) => false)
+  final gone = winner.isDeleted
+      ? winner
+      : loser.isDeleted
+      ? loser
+      : null;
+  if (gone != null &&
+      (winner.isDeleted == loser.isDeleted ||
+          base == null ||
+          !_comeFrom(base, a, b) ||
+          !_ranEmpty(gone))) {
+    return winner;
+  }
+  final merged = base != null && _comeFrom(base, a, b)
+      ? _threeWay(base.schedule, w, l, (next, {required endedByWinner}) {
+          final madeAt = singleDetachedAt?.call(next);
+          final (ended, open) = endedByWinner
+              ? (winner, loser)
+              : (loser, winner);
+          return madeAt != null &&
+              _madeByOpenSide(
+                madeAt,
+                endedAt: eventChangedAt(ended),
+                openAt: eventChangedAt(open),
+              );
+        })
       : _sameSeries(w, l)
       ? _with(w, excluded: _days(w).union(_days(l)))
       : w;
-  if (_same(merged, w)) return winner;
+  // The other side may have moved the series, given it another rule or made it
+  // longer: what counts is whether the result has an occurrence left.
+  final deleted =
+      gone != null &&
+      merged.recurrence.isRepeating &&
+      !seriesHasOccurrence(
+        winner.copyWith(
+          startAt: merged.startAt,
+          endAt: merged.endAt,
+          allDay: merged.allDay,
+          recurrence: merged.recurrence,
+        ),
+      );
+  if (_same(merged, w) && deleted == winner.isDeleted) return winner;
+  final changedAt = eventChangedAt(winner).add(const Duration(microseconds: 1));
   return winner.copyWith(
     startAt: merged.startAt,
     endAt: merged.endAt,
     allDay: merged.allDay,
     recurrence: merged.recurrence,
-    updatedAt: eventChangedAt(winner).add(const Duration(microseconds: 1)),
-    syncStatus: 'pending',
+    deletedAt: deleted ? changedAt : null,
+    clearDeletedAt: !deleted,
+    updatedAt: changedAt,
+    syncStatus: deleted ? 'pending_delete' : 'pending',
   );
 }
+
+/// Whether [series] is deleted because no occurrence is left in it, not because
+/// someone deleted the series (#1347, #1501).
+bool _ranEmpty(CalendarEvent series) =>
+    series.recurrence.isRepeating && !seriesHasOccurrence(series);
+
+/// A version older than the base does not come from it: Drive was emptied and
+/// filled again by a device that had been away.
+bool _comeFrom(SeriesBase base, CalendarEvent a, CalendarEvent b) =>
+    base.schedule.recurrence.isRepeating &&
+    !eventChangedAt(a).isBefore(base.changedAt) &&
+    !eventChangedAt(b).isBefore(base.changedAt);
+
+/// The occurrence that [a] and [b] both detached since [base] while only one of
+/// them ended the series there, as [_end] sees it; null when there is none.
+({CalendarEvent ended, CalendarEvent open})? contestedEnds(
+  CalendarEvent a,
+  CalendarEvent b,
+  SeriesBase? base,
+) {
+  if (base == null || !_comeFrom(base, a, b)) return null;
+  final (x, y) = (EventSchedule.of(a), EventSchedule.of(b));
+  if (_pattern(x) != _pattern(y)) return null;
+  final xEnded = _endOf(x) != _endOf(base.schedule);
+  if (xEnded == (_endOf(y) != _endOf(base.schedule))) return null;
+  final (ended, open) = xEnded ? (x, y) : (y, x);
+  if (!_detachedByBoth(base.schedule, ended, open)) return null;
+  final (endedEvent, openEvent) = xEnded ? (a, b) : (b, a);
+  if (openEvent.isDeleted || endedEvent.isDeleted && !_ranEmpty(endedEvent)) {
+    return null;
+  }
+  return xEnded ? (ended: a, open: b) : (ended: b, open: a);
+}
+
+/// Whether a single event made at [madeAt] comes from the side that left the
+/// series open. The side that ended it can have turned its own new series into
+/// a single event later; then nothing was replaced. Detaching writes both
+/// events with the same time, and a series only gets later after that. When
+/// both series were changed again, the open side is assumed.
+bool _madeByOpenSide(
+  DateTime madeAt, {
+  required DateTime endedAt,
+  required DateTime openAt,
+}) => !madeAt.isAtSameMomentAs(endedAt) && !madeAt.isAfter(openAt);
+
+/// [series] with the end that fits [split] now that the later of the two
+/// detached events is known, as a new version. Null when it has that end
+/// already, or was changed in another way since.
+CalendarEvent? settleContestedSplit(
+  CalendarEvent series,
+  ContestedSplit split,
+  CalendarEvent detached,
+) {
+  final current = EventSchedule.of(series);
+  final (ended, open) = (split.ended.schedule, split.open.schedule);
+  final replaced =
+      !detached.recurrence.isRepeating &&
+      _madeByOpenSide(
+        detached.createdAt,
+        endedAt: split.ended.changedAt,
+        openAt: split.open.changedAt,
+      );
+  final (right, wrong) = replaced ? (open, ended) : (ended, open);
+  final next = occurrenceAfterEnd(open, ended);
+  if (series.isDeleted && (!replaced || seriesHasOccurrence(series)) ||
+      !current.recurrence.isRepeating ||
+      next == null ||
+      _endOf(current) != _endOf(wrong) ||
+      !_days(current).contains(_day(next))) {
+    return null;
+  }
+  final changedAt = eventChangedAt(series).add(const Duration(microseconds: 1));
+  final settled = series.copyWith(
+    recurrence: _endingAs(current.recurrence, right.recurrence),
+    updatedAt: changedAt,
+  );
+  final deleted = !seriesHasOccurrence(settled);
+  return settled.copyWith(
+    deletedAt: deleted ? changedAt : null,
+    clearDeletedAt: !deleted,
+    syncStatus: deleted ? 'pending_delete' : 'pending',
+  );
+}
+
+RecurrenceRule _endingAs(RecurrenceRule rule, RecurrenceRule end) =>
+    rule.copyWith(
+      until: end.until,
+      clearUntil: end.until == null,
+      count: end.count,
+      clearCount: end.count == null,
+    );
+
+/// Whether a single event from the other side replaced the new series that
+/// starts at [next], where the winner or else the loser ended the old one.
+typedef _Replaced = bool Function(DateTime next, {required bool endedByWinner});
 
 EventSchedule _threeWay(
   EventSchedule base,
   EventSchedule winner,
   EventSchedule loser,
-  bool Function(DateTime occurrenceStart) detachedAsSingle,
+  _Replaced replaced,
 ) {
   if (_same(loser, base)) return winner;
   if (_same(winner, base)) return loser;
@@ -79,18 +211,13 @@ EventSchedule _threeWay(
   if (_pattern(winner) != _pattern(loser)) return winner;
   if (!winner.recurrence.isRepeating) return winner;
   final time = _time(winner) == _time(base) ? loser : winner;
-  final end = _end(base, winner, loser, detachedAsSingle).recurrence;
+  final end = _end(base, winner, loser, replaced).recurrence;
   return _with(
     EventSchedule(
       startAt: time.startAt,
       endAt: time.endAt,
       allDay: time.allDay,
-      recurrence: winner.recurrence.copyWith(
-        until: end.until,
-        clearUntil: end.until == null,
-        count: end.count,
-        clearCount: end.count == null,
-      ),
+      recurrence: _endingAs(winner.recurrence, end),
     ),
     excluded: _excluded(base, winner, loser),
   );
@@ -128,26 +255,43 @@ EventSchedule? _onePatternChanged(
 
 /// The side whose end the merged series gets.
 ///
-/// '이후 일정' ends the series the day before an occurrence and lets a new
-/// series with a fixed ID go on from it. '이 일정만' on that same occurrence,
-/// and completing it, use the same ID for a single event. When the single event replaced the new
-/// series, nothing goes on after the early end, so that end must not be kept.
+/// '이후 일정' ends the series the day before an occurrence, excludes that
+/// occurrence and lets a new series with a fixed ID go on from it. '이 일정만'
+/// on that same occurrence, and completing it, use the same ID for a single
+/// event. When the single event replaced the new series, nothing goes on after
+/// the early end, so that end must not be kept. Deleting '이후 일정', or making it a single event, ends
+/// the series without excluding the occurrence: nothing was to go on there, and
+/// the end stays.
 EventSchedule _end(
   EventSchedule base,
   EventSchedule winner,
   EventSchedule loser,
-  bool Function(DateTime occurrenceStart) detachedAsSingle,
+  _Replaced replaced,
 ) {
   final winnerChanged = _endOf(winner) != _endOf(base);
   if (winnerChanged && _endOf(loser) != _endOf(base)) return winner;
   final changed = winnerChanged ? winner : loser;
   final other = winnerChanged ? loser : winner;
-  final next = occurrenceAfterEnd(base, changed);
-  final replaced =
-      next != null &&
-      _days(other).difference(_days(base)).contains(_day(next)) &&
-      detachedAsSingle(next);
-  return replaced ? other : changed;
+  return _detachedByBoth(base, changed, other) &&
+          replaced(
+            occurrenceAfterEnd(base, changed)!,
+            endedByWinner: winnerChanged,
+          )
+      ? other
+      : changed;
+}
+
+/// Whether [ended] and [open] both excluded the first occurrence after the new
+/// end of [ended] since [base].
+bool _detachedByBoth(
+  EventSchedule base,
+  EventSchedule ended,
+  EventSchedule open,
+) {
+  final next = occurrenceAfterEnd(base, ended);
+  return next != null &&
+      _days(ended).difference(_days(base)).contains(_day(next)) &&
+      _days(open).difference(_days(base)).contains(_day(next));
 }
 
 /// Where the first occurrence after the new end of [ended] would start; null
@@ -178,7 +322,21 @@ Set<DateTime> _excluded(
   final b = _days(base);
   if (_sameDays(w, b)) return l;
   if (_sameDays(l, b)) return w;
-  return w.union(l);
+  return w.union(l)
+    ..removeAll(_reopened(base, winner))
+    ..removeAll(_reopened(base, loser));
+}
+
+/// The day after the end of [base] that [side] took back out of the excluded
+/// ones when it gave the series another end, as `applyRecurringEventDraft` does.
+/// A day excluded in [base] is no news from the other side (#1355).
+Set<DateTime> _reopened(EventSchedule base, EventSchedule side) {
+  final until = base.recurrence.until;
+  if (until == null || _endOf(side) == _endOf(base)) return const {};
+  final next = DateTime(until.year, until.month, until.day + 1);
+  return _days(base).contains(next) && !_days(side).contains(next)
+      ? {next}
+      : const {};
 }
 
 EventSchedule _with(EventSchedule schedule, {required Set<DateTime> excluded}) {

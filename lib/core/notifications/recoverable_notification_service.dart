@@ -218,9 +218,4 @@ class RecoverableNotificationService
   @override
   Future<void> cancelMorningBriefing() =>
       _mutation(_delegate.cancelMorningBriefing);
-  @override
-  Future<int> pendingNotificationCount() =>
-      _delegate.pendingNotificationCount();
-  @override
-  Future<String> permissionSummary() => _delegate.permissionSummary();
 }

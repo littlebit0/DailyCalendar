@@ -113,6 +113,7 @@ SUITES = POLICY_SUITES + IMPORT_SUITES + WIDGET_SUITES + APPLE_SHARED_SUITES + A
 # other languages are listed by file name.
 EXCLUDED = {
     "event_completion_raster_test.dart": "manual audit with real macOS fonts, see docs/ISSUE_81_COMPLETION_CONTRAST.md",
+    "wallpaper_model_test.swift": "to be connected with RunnerTests (#1423)",
 }
 
 # Tests that may skip in CI, with the reason.

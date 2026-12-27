@@ -2,8 +2,6 @@ import Flutter
 import AuthenticationServices
 import UIKit
 import UserNotifications
-import WidgetKit
-import WebKit
 import flutter_local_notifications
 import AlarmKit
 import SwiftUI
@@ -34,260 +32,6 @@ struct DailyAlarmText {
   }
 }
 // END ALARM TEXT
-
-private final class DailyAppleWidgets {
-  static let channelName = "daily/apple_widgets"
-  static let appGroup = "group.com.littlebit0.daily.widgets"
-  static let snapshotFileName = "daily-widget-snapshot.json"
-  static let todoActionsFileName = "daily-widget-todo-actions.json"
-  static let todoActionsChangedNotification = "com.littlebit0.daily.widgetTodoActionsChanged"
-  private static var channel: FlutterMethodChannel?
-  /// Snapshot writes wait for the shared file lock off the platform thread, in order.
-  private static let snapshotQueue = DispatchQueue(label: "com.littlebit0.daily.widgets.snapshot")
-  private static var observesTodoActions = false
-  private static let todoActionsCallback: CFNotificationCallback = {
-    _, _, _, _, _ in
-    DispatchQueue.main.async {
-      DailyAppleWidgets.channel?.invokeMethod("todoActionsChanged", arguments: nil)
-    }
-  }
-
-  static func register(with binaryMessenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: channelName, binaryMessenger: binaryMessenger)
-    channel?.setMethodCallHandler { call, result in
-      switch call.method {
-      case "updateSnapshot":
-        guard let snapshot = call.arguments as? [String: Any],
-              JSONSerialization.isValidJSONObject(snapshot) else {
-          result(FlutterError(code: "invalid_widget_snapshot", message: "위젯 데이터를 읽지 못했어요.", details: nil))
-          return
-        }
-        snapshotQueue.async {
-          do {
-            try writeSnapshot(snapshot)
-            DispatchQueue.main.async {
-              reloadTimelines()
-              if #available(iOS 18.0, *) {
-                DailySiriSearchIndexer.scheduleRefresh()
-              }
-              result(nil)
-            }
-          } catch {
-            DispatchQueue.main.async {
-              result(FlutterError(code: "widget_snapshot_failed", message: error.localizedDescription, details: nil))
-            }
-          }
-        }
-      case "pendingTodoActions":
-        do {
-          result(try loadTodoActions())
-        } catch {
-          result(FlutterError(code: "widget_todo_read_failed", message: error.localizedDescription, details: nil))
-        }
-      case "acknowledgeTodoActions":
-        let arguments = call.arguments as? [String: Any]
-        let tokens = Set(arguments?["tokens"] as? [String] ?? [])
-        do {
-          // Remove only the acknowledged tokens, re-reading under the lock so a
-          // request the widget appended meanwhile stays queued.
-          try withTodoActionsLock(in: try containerURL()) {
-            let remaining = try loadTodoActions().filter {
-              guard let token = $0["token"] as? String else { return false }
-              return !tokens.contains(token)
-            }
-            try writeTodoActions(remaining)
-          }
-          result(nil)
-        } catch {
-          result(FlutterError(code: "widget_todo_ack_failed", message: error.localizedDescription, details: nil))
-        }
-      default:
-        result(FlutterMethodNotImplemented)
-      }
-    }
-    if !observesTodoActions {
-      observesTodoActions = true
-      CFNotificationCenterAddObserver(
-        CFNotificationCenterGetDarwinNotifyCenter(),
-        nil,
-        todoActionsCallback,
-        todoActionsChangedNotification as CFString,
-        nil,
-        .deliverImmediately
-      )
-    }
-  }
-
-  private static func reloadTimelines() {
-    WidgetCenter.shared.reloadAllTimelines()
-  }
-
-  private static func containerURL() throws -> URL {
-    guard let url = FileManager.default.containerURL(
-      forSecurityApplicationGroupIdentifier: appGroup
-    ) else {
-      throw NSError(
-        domain: "DailyWidgets",
-        code: 1,
-        userInfo: [NSLocalizedDescriptionKey: "위젯 데이터를 열지 못했어요."]
-      )
-    }
-    return url
-  }
-
-  /// The widget rewrites this file when a to-do is toggled. Both writers hold
-  /// the action queue lock, so neither overwrites the other's snapshot (#920).
-  private static func writeSnapshot(_ snapshot: [String: Any]) throws {
-    let data = try JSONSerialization.data(withJSONObject: snapshot)
-    let containerURL = try containerURL()
-    try withTodoActionsLock(in: containerURL) {
-      try data.write(
-        to: containerURL.appendingPathComponent(snapshotFileName),
-        options: .atomic
-      )
-    }
-  }
-
-  /// Serializes read-modify-write of the shared action queue across the app and
-  /// widget processes. An in-process queue cannot protect another process.
-  private static func withTodoActionsLock<T>(
-    in containerURL: URL,
-    _ body: () throws -> T
-  ) throws -> T {
-    let lockPath = containerURL.appendingPathComponent("daily-widget-todo-actions.lock").path
-    let descriptor = open(lockPath, O_CREAT | O_RDWR, 0o600)
-    guard descriptor >= 0 else {
-      throw NSError(
-        domain: "DailyWidgets",
-        code: 2,
-        userInfo: [NSLocalizedDescriptionKey: "위젯 작업을 시작하지 못했어요."]
-      )
-    }
-    defer { close(descriptor) }
-    var attempts = 0
-    while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
-      attempts += 1
-      guard errno == EWOULDBLOCK, attempts <= 300 else {
-        throw NSError(
-          domain: "DailyWidgets",
-          code: 3,
-          userInfo: [NSLocalizedDescriptionKey: "위젯 작업을 시작하지 못했어요."]
-        )
-      }
-      usleep(10_000)
-    }
-    defer { flock(descriptor, LOCK_UN) }
-    return try body()
-  }
-
-  private static func loadTodoActions() throws -> [[String: Any]] {
-    let url = try containerURL().appendingPathComponent(todoActionsFileName)
-    guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-    let data = try Data(contentsOf: url)
-    return try JSONSerialization.jsonObject(with: data) as? [[String: Any]] ?? []
-  }
-
-  private static func writeTodoActions(_ actions: [[String: Any]]) throws {
-    let data = try JSONSerialization.data(withJSONObject: actions)
-    try data.write(
-      to: try containerURL().appendingPathComponent(todoActionsFileName),
-      options: .atomic
-    )
-  }
-}
-
-private final class DailySiriLogsBridge {
-  static func register(with binaryMessenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "daily/siri_logs", binaryMessenger: binaryMessenger)
-    channel.setMethodCallHandler { call, result in
-      switch call.method {
-      case "listLogs":
-        do {
-          result(
-            try DailySiriLogStore.load().map { record in
-              [
-                "id": record.id,
-                "occurredAt": Int64(record.occurredAt.timeIntervalSince1970 * 1000),
-                "action": record.action,
-                "summary": record.summary,
-                "result": record.result,
-                "success": record.success,
-                "details": record.details ?? [:],
-              ] as [String: Any]
-            })
-        } catch {
-          result(
-            FlutterError(code: "siri_log_read_failed", message: nil, details: nil))
-        }
-      case "clearLogs":
-        do {
-          try DailySiriLogStore.clear()
-          result(nil)
-        } catch {
-          result(
-            FlutterError(code: "siri_log_clear_failed", message: nil, details: nil))
-        }
-      default:
-        result(FlutterMethodNotImplemented)
-      }
-    }
-  }
-}
-
-private final class DailySiriEventChangesBridge {
-  private let channel: FlutterMethodChannel
-
-  init(binaryMessenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(
-      name: "daily/siri_event_changes",
-      binaryMessenger: binaryMessenger
-    )
-    channel.setMethodCallHandler { call, result in
-      switch call.method {
-      case "pendingChanges":
-        result(DailySiriEventChangeSignal.pending().map {
-          [
-            "token": $0.token,
-            "eventId": $0.eventID,
-            "action": $0.action,
-            "reminderMinutesBefore": $0.reminderMinutesBefore,
-          ]
-        })
-      case "acknowledgeChanges":
-        let arguments = call.arguments as? [String: Any]
-        DailySiriEventChangeSignal.acknowledge(tokens: arguments?["tokens"] as? [String] ?? [])
-        result(nil)
-      default:
-        result(FlutterMethodNotImplemented)
-      }
-    }
-    CFNotificationCenterAddObserver(
-      CFNotificationCenterGetDarwinNotifyCenter(),
-      Unmanaged.passUnretained(self).toOpaque(),
-      { _, observer, _, _, _ in
-        guard let observer else { return }
-        let bridge = Unmanaged<DailySiriEventChangesBridge>
-          .fromOpaque(observer)
-          .takeUnretainedValue()
-        DispatchQueue.main.async {
-          bridge.channel.invokeMethod("eventsChanged", arguments: nil)
-        }
-      },
-      DailySiriEventChangeSignal.notificationName as CFString,
-      nil,
-      .deliverImmediately
-    )
-  }
-
-  deinit {
-    CFNotificationCenterRemoveObserver(
-      CFNotificationCenterGetDarwinNotifyCenter(),
-      Unmanaged.passUnretained(self).toOpaque(),
-      CFNotificationName(DailySiriEventChangeSignal.notificationName as CFString),
-      nil
-    )
-  }
-}
 
 private final class DailyCalendarImport {
   static let channelName = "daily/calendar_import"
@@ -397,16 +141,17 @@ private final class DailyCalendarImport {
     guard !selected.isEmpty else { return [] }
     var values: [[String: Any]] = []
     let items = eventsInChunks(calendars: selected)
-    for (item, sourceId) in zip(items, sourceIds(items)) {
+    for (item, previousSourceId) in zip(items, previousSourceIds(items)) {
       let event = item.first
       var value: [String: Any] = [
-        "sourceId": sourceId,
+        "sourceId": item.sourceId,
         "calendarId": event.calendar.calendarIdentifier,
         "title": event.title ?? "",
         "startMilliseconds": Int64(event.startDate.timeIntervalSince1970 * 1000),
         "endMilliseconds": Int64(event.endDate.timeIntervalSince1970 * 1000),
         "allDay": event.isAllDay,
       ]
+      if let previousSourceId = previousSourceId { value["previousSourceId"] = previousSourceId }
       if let notes = event.notes, !notes.isEmpty { value["memo"] = notes }
       if let location = event.location, !location.isEmpty { value["location"] = location }
       if let url = event.url?.absoluteString { value["url"] = url }
@@ -500,6 +245,10 @@ private final class DailyCalendarImport {
     let id: String
     let movedFrom: Date?
     var occurrences = OccurrenceRuns()
+
+    /// Named by the occurrence alone: EventKit may give a moved occurrence the
+    /// id of its series, and what else is in the calendar must not change it.
+    var sourceId: String { movedFrom.map { "\(id)#\(milliseconds($0))" } ?? id }
   }
 
   static func milliseconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
@@ -518,27 +267,26 @@ private final class DailyCalendarImport {
       let itemId = id(item)
       guard !itemId.isEmpty else { continue }
       let original = movedFrom(item)
-      let key = original.map { "\(itemId)#\(milliseconds($0))" } ?? itemId
+      let imported = ImportedItem(first: item, id: itemId, movedFrom: original)
       let index: Int
-      if let known = seen[key] {
+      if let known = seen[imported.sourceId] {
         index = known
       } else {
         index = collected.count
-        seen[key] = index
-        collected.append(ImportedItem(first: item, id: itemId, movedFrom: original))
+        seen[imported.sourceId] = index
+        collected.append(imported)
       }
       collected[index].occurrences.append(milliseconds(start(item)))
     }
   }
 
-  /// The id each item is imported under. A moved occurrence keeps its own id, as
-  /// before, unless EventKit gives it the id of its series.
-  static func sourceIds<Item>(_ items: [ImportedItem<Item>]) -> [String] {
-    var uses: [String: Int] = [:]
-    for item in items { uses[item.id, default: 0] += 1 }
+  /// The id a moved occurrence had before #1420, when only the earliest item of an
+  /// EventKit id was imported and under that id. Nil for all others. [items] are
+  /// oldest first; a moved occurrence can come before its series.
+  static func previousSourceIds<Item>(_ items: [ImportedItem<Item>]) -> [String?] {
+    var used = Set<String>()
     return items.map { item in
-      guard let original = item.movedFrom, uses[item.id] != 1 else { return item.id }
-      return "\(item.id)#\(milliseconds(original))"
+      used.insert(item.id).inserted && item.movedFrom != nil ? item.id : nil
     }
   }
   // END FIRST OCCURRENCES
@@ -934,6 +682,26 @@ struct DailyAlarmPlan {
   }
 }
 
+/// What the app remembers about the alarms it scheduled.
+enum DailyAlarmRecords {
+  static let idsPrefix = "daily.alarm.ids."
+  static let fingerprintPrefix = "daily.alarm.source."
+
+  /// Cancels [alarms] and then removes every record (#1424). The records stay
+  /// while an alarm is left, so it can still be found and cancelled.
+  static func cancelAll(_ alarms: [UUID], cancel: (UUID) throws -> Void, in defaults: UserDefaults) {
+    var cancelled = true
+    for id in alarms {
+      do { try cancel(id) } catch { cancelled = false }
+    }
+    guard cancelled else { return }
+    for key in defaults.dictionaryRepresentation().keys
+    where key.hasPrefix(idsPrefix) || key.hasPrefix(fingerprintPrefix) {
+      defaults.removeObject(forKey: key)
+    }
+  }
+}
+
 private final class DailyAlarmKit {
   static let channelName = "daily/alarm_kit"
 
@@ -1112,11 +880,9 @@ private final class DailyAlarmKit {
     return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 
-  private static let fingerprintKeyPrefix = "daily.alarm.source."
+  private static func fingerprintKey(_ id: UUID) -> String { DailyAlarmRecords.fingerprintPrefix + id.uuidString }
 
-  private static func fingerprintKey(_ id: UUID) -> String { fingerprintKeyPrefix + id.uuidString }
-
-  private static func idsKey(_ eventID: String) -> String { "daily.alarm.ids.\(eventID)" }
+  private static func idsKey(_ eventID: String) -> String { DailyAlarmRecords.idsPrefix + eventID }
 
   /// The per-time alarm IDs of an event (the legacy event-id UUID is implied).
   private static func storedIDs(for eventID: String) -> Set<UUID> {
@@ -1157,18 +923,11 @@ private final class DailyAlarmKit {
       return
     }
     do {
-      var cancelled = true
-      for alarm in try AlarmManager.shared.alarms {
-        do { try AlarmManager.shared.cancel(id: alarm.id) } catch { cancelled = false }
-      }
-      // The records of the cancelled alarms go with them (#1424). They stay
-      // while an alarm is left, so it can still be found and cancelled.
-      if cancelled {
-        for key in UserDefaults.standard.dictionaryRepresentation().keys
-        where key.hasPrefix(idsKey("")) || key.hasPrefix(fingerprintKeyPrefix) {
-          UserDefaults.standard.removeObject(forKey: key)
-        }
-      }
+      DailyAlarmRecords.cancelAll(
+        try AlarmManager.shared.alarms.map(\.id),
+        cancel: { try AlarmManager.shared.cancel(id: $0) },
+        in: .standard
+      )
       result(nil)
     } catch {
       result(FlutterError(code: "alarm_cancel_failed", message: error.localizedDescription, details: nil))
@@ -1396,171 +1155,5 @@ private final class DailyMapLauncher {
     } else {
       super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
     }
-  }
-}
-
-// BEGIN LMS COOKIE BIND REGISTRY
-// A bind answered after Daily gave up on it (a newer bind or a clear came
-// first) must not replace the current store.
-struct DailyLmsBindRegistry<Store> {
-  private var generation = 0
-  private var stores: [String: Store] = [:]
-  mutating func begin() -> Int {
-    generation += 1
-    return generation
-  }
-  /// Registers the store only for the latest bind.
-  mutating func finish(_ bind: Int, store: Store, host: String) -> Bool {
-    guard bind == generation else { return false }
-    stores[host] = store
-    return true
-  }
-  mutating func supersedeBinds() { generation += 1 }
-  func store(host: String) -> Store? { stores[host] }
-  mutating func remove(host: String) { stores.removeValue(forKey: host) }
-}
-// END LMS COOKIE BIND REGISTRY
-
-// The school browser uses a nonpersistent WKWebsiteDataStore. This channel is
-// callable only by Daily, never exposed as a JavaScript message handler.
-private final class DailyLmsCookieStore {
-  private static var registry = DailyLmsBindRegistry<WKWebsiteDataStore>()
-  // BEGIN LMS COOKIE READ POLICY
-  private static let hosts: Set<String> = [
-    "ecampus.smu.ac.kr", "sel.jnu.ac.kr", "ecampus.changwon.ac.kr", "lms.jnue.kr",
-    "lms.kyonggi.ac.kr", "lms.mokpo.ac.kr", "cyber.gachon.ac.kr",
-  ]
-  private static func sessionName(_ name: String) -> Bool {
-    name == "MoodleSession" || name.hasPrefix("MoodleSession_")
-  }
-  static func permitsSessionCookie(_ cookie: HTTPCookie, host: String) -> Bool {
-    // Issuance flags are not authentication evidence: the official school can
-    // omit Secure/HttpOnly on a valid session. Only read the bound private store.
-    hosts.contains(host) && sessionName(cookie.name) &&
-      cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")) == host
-  }
-  // END LMS COOKIE READ POLICY
-  static func register(with messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "daily/lms_cookie_store", binaryMessenger: messenger)
-    channel.setMethodCallHandler { call, result in
-      guard let args = call.arguments as? [String: Any],
-            let host = args["host"] as? String, hosts.contains(host) else {
-        result(FlutterError(code: "invalid_school", message: nil, details: nil)); return
-      }
-      if call.method == "canStartHeadless" {
-        // Match the attachment parent used by flutter_inappwebview 1.1.2.
-        // Keep the check scene-aware, but require the plugin's actual keyWindow
-        // to exist instead of silently creating an unreachable private store.
-        let windows = UIApplication.shared.connectedScenes
-          .compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        result(UIApplication.shared.keyWindow.map { key in
-          windows.contains { $0 === key }
-        } ?? false)
-        return
-      }
-      if call.method == "bind" {
-        guard let marker = args["marker"] as? String, marker.count >= 32,
-              marker.count <= 160 else {
-          result(FlutterError(code: "invalid_marker", message: nil, details: nil)); return
-        }
-        let candidates = schoolViews(host: host)
-        guard !candidates.isEmpty else {
-          result(FlutterError(code: "school_view_missing", message: nil, details: nil)); return
-        }
-        let bind = registry.begin()
-        let group = DispatchGroup()
-        var matches: [WKWebsiteDataStore] = []
-        var scriptFailures = 0
-        for view in candidates {
-          group.enter()
-          view.evaluateJavaScript("window.name") { name, error in
-            if error != nil { scriptFailures += 1 }
-            if error == nil, name as? String == marker,
-               view.url?.host == host, !view.configuration.websiteDataStore.isPersistent {
-              matches.append(view.configuration.websiteDataStore)
-            }
-            group.leave()
-          }
-        }
-        group.notify(queue: .main) {
-          guard matches.count == 1, let store = matches.first else {
-            let code = matches.count > 1 ? "school_view_ambiguous"
-              : scriptFailures > 0 ? "school_script_unavailable" : "school_marker_missing"
-            result(FlutterError(code: code, message: nil, details: nil)); return
-          }
-          guard registry.finish(bind, store: store, host: host) else {
-            result(FlutterError(code: "school_bind_superseded", message: nil, details: nil)); return
-          }
-          result(true)
-        }
-        return
-      }
-      if call.method == "clear" { registry.supersedeBinds() }
-      guard let store = registry.store(host: host), !store.isPersistent else {
-        if call.method == "clear" { result(true) }
-        else { result(FlutterError(code: "school_view_missing", message: nil, details: nil)) }
-        return
-      }
-      switch call.method {
-      case "read":
-        store.httpCookieStore.getAllCookies { cookies in
-          result(cookies.filter { cookie in
-            permitsSessionCookie(cookie, host: host)
-          }.map { cookie -> [String: Any] in
-            var value: [String: Any] = ["name": cookie.name, "value": cookie.value]
-            if let expiry = cookie.expiresDate {
-              value["expires"] = Int64(expiry.timeIntervalSince1970 * 1000)
-            }
-            return value
-          })
-        }
-      case "write":
-        guard let values = args["cookies"] as? [[String: Any]], values.count <= 16 else {
-          result(FlutterError(code: "invalid_cookies", message: nil, details: nil)); return
-        }
-        var cookies: [HTTPCookie] = []
-        for value in values {
-          guard let name = value["name"] as? String, sessionName(name),
-                let content = value["value"] as? String, content.utf8.count <= 8192 else {
-            result(FlutterError(code: "invalid_cookies", message: nil, details: nil)); return
-          }
-          var properties: [HTTPCookiePropertyKey: Any] = [
-            .name: name, .value: content, .domain: host, .path: "/",
-            .secure: "TRUE", HTTPCookiePropertyKey("HttpOnly"): "TRUE"
-          ]
-          if let milliseconds = value["expires"] as? NSNumber {
-            let expiry = Date(timeIntervalSince1970: milliseconds.doubleValue / 1000)
-            if expiry <= Date() { continue }
-            properties[.expires] = expiry
-          }
-          guard let cookie = HTTPCookie(properties: properties) else {
-            result(FlutterError(code: "invalid_cookies", message: nil, details: nil)); return
-          }
-          cookies.append(cookie)
-        }
-        let group = DispatchGroup()
-        for cookie in cookies {
-          group.enter()
-          store.httpCookieStore.setCookie(cookie) { group.leave() }
-        }
-        group.notify(queue: .main) { result(true) }
-      case "clear":
-        registry.remove(host: host)
-        // This store belongs exclusively to the bound private school WebView.
-        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-                         modifiedSince: .distantPast) { result(true) }
-      default: result(FlutterMethodNotImplemented)
-      }
-    }
-  }
-  private static func schoolViews(host: String) -> [WKWebView] {
-    func walk(_ view: UIView) -> [WKWebView] {
-      var result = view.subviews.flatMap(walk)
-      if let web = view as? WKWebView, web.url?.host == host,
-         !web.configuration.websiteDataStore.isPersistent { result.append(web) }
-      return result
-    }
-    return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-      .flatMap(\.windows).flatMap(walk)
   }
 }

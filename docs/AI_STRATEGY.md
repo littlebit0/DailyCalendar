@@ -3,7 +3,7 @@
 > The in-app AI and voice input described here was removed in #1344. This is
 > kept as background for a possible later feature.
 
-AI remains an optional future-facing
+Current release baseline: `3.0.1`. AI remains an optional future-facing
 surface and is not required for core calendar operation.
 
 Daily should treat AI as an optional assistant, not as the source of truth.

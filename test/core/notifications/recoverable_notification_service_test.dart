@@ -132,8 +132,4 @@ class _Notifications implements NotificationService {
     required int hour,
     required int minute,
   }) async {}
-  @override
-  Future<int> pendingNotificationCount() async => 0;
-  @override
-  Future<String> permissionSummary() async => '';
 }

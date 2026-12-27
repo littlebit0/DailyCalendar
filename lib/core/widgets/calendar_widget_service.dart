@@ -212,7 +212,7 @@ class CalendarWidgetService {
       DateTime(current.year, current.month),
       settings,
     );
-    final gridEnd = shiftCalendarDateByDays(gridStart, 42);
+    final gridEnd = calendarDayAfter(gridStart, 42);
     final nextGridStart = CalendarWidgetSnapshotBuilder.monthGridStart(
       DateTime(current.year, current.month + 1),
       settings,
@@ -226,33 +226,30 @@ class CalendarWidgetService {
           : repository.allEventsForSync(),
       repository.eventsInRange(
         nextGridStart,
-        shiftCalendarDateByDays(nextGridStart, 42),
+        calendarDayAfter(nextGridStart, 42),
       ),
     ]);
+    // Holidays are calculated, not stored (#1455).
+    List<CalendarEvent> gridEvents(
+      List<CalendarEvent> stored,
+      DateTime start,
+    ) => [
+      ...stored.where((event) => _isEventVisible?.call(event) ?? true),
+      ..._holidayService.holidayEventsInRange(
+        start,
+        calendarDayAfter(start, 42),
+        category: settings.holidayCategory,
+      ),
+    ];
     final snapshot = CalendarWidgetSnapshotBuilder.build(
       now: current,
       settings: settings,
       gridStart: gridStart,
-      monthEvents: [
-        ...results[0].where((event) => _isEventVisible?.call(event) ?? true),
-        // Holidays are calculated, not stored (#1455).
-        ..._holidayService.holidayEventsInRange(
-          gridStart,
-          gridEnd,
-          category: settings.holidayCategory,
-        ),
-      ],
+      monthEvents: gridEvents(results[0], gridStart),
       allEvents: results[1]
           .where((event) => _isEventVisible?.call(event) ?? true)
           .toList(),
-      nextMonthEvents: [
-        ...results[2].where((event) => _isEventVisible?.call(event) ?? true),
-        ..._holidayService.holidayEventsInRange(
-          nextGridStart,
-          shiftCalendarDateByDays(nextGridStart, 42),
-          category: settings.holidayCategory,
-        ),
-      ],
+      nextMonthEvents: gridEvents(results[2], nextGridStart),
     );
 
     // Lets a widget completion cancel the occurrence's pending reminders
@@ -294,7 +291,7 @@ class CalendarWidgetSnapshotBuilder {
 
   /// First day of the six-week grid that shows the month starting at [month].
   static DateTime monthGridStart(DateTime month, AppSettings settings) =>
-      shiftCalendarDateByDays(
+      calendarDayAfter(
         month,
         settings.weekStartsOnMonday
             ? DateTime.monday - month.weekday
@@ -443,7 +440,7 @@ class CalendarWidgetSnapshotBuilder {
       DateTime start,
       Map<String, List<CalendarEvent>> eventsByDay,
     ) => List.generate(42, (index) {
-      final date = shiftCalendarDateByDays(start, index);
+      final date = calendarDayAfter(start, index);
       final events = eventsByDay[_dateKey(date)] ?? const [];
       return {
         'date': _dateKey(date),
@@ -516,7 +513,7 @@ class CalendarWidgetSnapshotBuilder {
                   .where((event) => _isVisible(event, settings))
                   .toList(growable: false),
               nextGridStart,
-              shiftCalendarDateByDays(nextGridStart, 42),
+              calendarDayAfter(nextGridStart, 42),
             ),
           ),
         },
@@ -543,7 +540,7 @@ class CalendarWidgetSnapshotBuilder {
                   ..._eventJson(event, l10n, settings, titleOf(event)),
                   // Midnight after the last day the app shows the event on
                   // (#1421).
-                  'displayEndAt': shiftCalendarDateByDays(
+                  'displayEndAt': calendarDayAfter(
                     _lastDisplayDay(event),
                     1,
                   ).millisecondsSinceEpoch,
@@ -590,7 +587,7 @@ class CalendarWidgetSnapshotBuilder {
         cursor = rangeStart;
       }
       var eventEnd = _lastDisplayDay(event);
-      final lastRangeDay = shiftCalendarDateByDays(rangeEnd, -1);
+      final lastRangeDay = calendarDayAfter(rangeEnd, -1);
       if (eventEnd.isAfter(lastRangeDay)) {
         eventEnd = lastRangeDay;
       }

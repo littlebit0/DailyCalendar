@@ -96,12 +96,6 @@ class _Notifications implements NotificationService {
     String eventId, {
     List<int> reminderMinutesBeforeList = const [],
   }) async {}
-
-  @override
-  Future<int> pendingNotificationCount() async => 0;
-
-  @override
-  Future<String> permissionSummary() async => '테스트 권한';
 }
 
 void main() {
