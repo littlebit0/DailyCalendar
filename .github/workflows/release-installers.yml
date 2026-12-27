@@ -101,6 +101,8 @@ jobs:
       - run: flutter pub get
       - name: Check Android versionCode against pubspec version
         run: python3 tool/check_android_version_code.py
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - name: Build Android release APK
         run: >-
           flutter build apk --release --no-pub
@@ -157,6 +159,8 @@ jobs:
           cache: true
       - run: flutter config --enable-windows-desktop
       - run: flutter pub get
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - name: Build Windows app
         shell: pwsh
         env:
