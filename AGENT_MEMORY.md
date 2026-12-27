@@ -182,6 +182,11 @@
 - Google 확인: 데스크톱은 `GoogleDriveAuthService.verifyAccount`가 저장된 Drive 세션을 지우거나 바꾸지 않는다. 모바일은 Google SDK 세션이 하나뿐이라 기존 계정 선택(`signIn(forceAccountSelection: true)`)을 쓴다.
 - 미확인: Android 실기기·에뮬레이터의 실제 키 유실·백업 복원, iPhone·Mac·Windows 잠금 화면의 복구 버튼 실화면(같은 코드, 위젯 테스트만). 키 유실 오류는 Android에서만 나고, PIN 해시가 없을 때의 복구는 모든 플랫폼에 나온다.
 
+## #1342 Siri의 다음 일정 — 2026-12-25
+
+- `DailySiriDatabase.nextEvent`는 지금보다 뒤에 시작하는 사용자의 일정만 답한다. 진행 중인 일정과 공휴일은 넣지 않는다. 단축어와 Daily 시그널이 같은 함수를 쓴다.
+- 실제 Siri 음성 답변은 iPhone·Mac에서 확인이 남아 있다.
+
 ## #1422 월간 위젯의 달 넘김 — 2026-12-25
 
 - 위젯 자료에 `nextMonth`(`month`, `monthTitle`, `monthDays`)가 있다. 세 네이티브 rollover는 달이 바뀌면 이 값을 쓰고, 없으면 월간 위젯만 새로고침을 안내한다(Apple·Android는 `monthNeedsRefresh`).
