@@ -1075,6 +1075,7 @@ struct DailyLockScreenTodayView: View {
       } else {
         Label(
           events.isEmpty ? entry.snapshot.text.noEventsTodayShort : entry.snapshot.text.noRemainingEventsShort,
+          systemImage: "calendar"
         )
       }
 
