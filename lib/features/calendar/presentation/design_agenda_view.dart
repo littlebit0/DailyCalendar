@@ -77,7 +77,10 @@ class DesignAgendaView extends ConsumerStatefulWidget {
 
   /// Events of today shown before the rest is asked for.
   final int todayLimit;
-  final Widget Function(Widget week) swipeWeeks;
+
+  /// Builds the week so that it can be swiped; it asks for the week shown (0)
+  /// or the one beside it.
+  final Widget Function(Widget Function(int delta) week) swipeWeeks;
   final ValueChanged<DateTime> onMonthChanged;
 
   /// A date picked in the calendar.
@@ -524,7 +527,12 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
                     return SizedBox(
                       height: _rowHeight,
                       child: widget.swipeWeeks(
-                        _month(widget.month, shown, _rowHeight, week: true),
+                        (delta) => _month(
+                          widget.month,
+                          shiftCalendarDateByDays(shown, delta * 7),
+                          _rowHeight,
+                          week: true,
+                        ),
                       ),
                     );
                   }

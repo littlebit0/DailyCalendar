@@ -149,6 +149,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _searchFocusNode.dispose();
     _daySheetRevealsCalendar.dispose();
     _agendaFold.dispose();
+    _besideScroll.dispose();
     super.dispose();
   }
 
@@ -750,6 +751,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
 
   final _agendaFold = ValueNotifier<double>(0);
 
+  /// For the day beside the shown one, which must not move the sheet it is in.
+  final _besideScroll = ScrollController();
+
   Widget _agenda({
     required CalendarTopScreen topScreen,
     required bool besides,
@@ -777,7 +781,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       onDayDelta: (delta) => _openDateFromSideBar(
         shiftCalendarDateByDays(ref.read(selectedDateProvider), delta * 7),
       ),
-      child: week,
+      builder: (_, delta) => week(delta),
     ),
     onMonthChanged: (target) =>
         _setVisibleMonth(ref, target, ref.read(selectedDateProvider)),
@@ -821,15 +825,16 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       DateTime date,
       int index,
     ) => handleCalendarEventDrop(context, ref, drag, date, index);
-    Widget compact({required bool week, DateTime? of}) => CalendarCompactMonth(
-      month: of ?? month,
-      selectedDate: selectedDate,
-      settings: settings,
-      searchQuery: searchQuery,
-      onlySelectedWeek: week,
-      onDateSelected: _openDateFromSideBar,
-      onEventDropped: dropped,
-    );
+    Widget compact({required bool week, DateTime? of, int weeks = 0}) =>
+        CalendarCompactMonth(
+          month: of ?? month,
+          selectedDate: shiftCalendarDateByDays(selectedDate, weeks * 7),
+          settings: settings,
+          searchQuery: searchQuery,
+          onlySelectedWeek: week,
+          onDateSelected: _openDateFromSideBar,
+          onEventDropped: dropped,
+        );
     final surfaceKey = _dayPaneSurfaceKey;
     return DesignTwoPane(
       key: _twoPaneKey,
@@ -848,7 +853,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         onDayDelta: (delta) => _openDateFromSideBar(
           shiftCalendarDateByDays(ref.read(selectedDateProvider), delta * 7),
         ),
-        child: compact(week: true),
+        builder: (_, delta) => compact(week: true, weeks: delta),
       ),
       stripHeight: CalendarCompactMonth.weekHeight,
       panelBuilder: (context, controller, onHandleTap) => KeyedSubtree(
@@ -867,31 +872,34 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     delta,
                   ),
                 ),
-                child: EventDetailsPanel(
-                  date: selectedDate,
-                  events: calendarEventsForDay(
-                    filterVisibleCalendarEvents(
-                      eventsAsync.value ?? const [],
-                      settings,
-                      searchQuery,
+                builder: (_, delta) {
+                  final day = shiftCalendarDateByDays(selectedDate, delta);
+                  return EventDetailsPanel(
+                    date: day,
+                    events: calendarEventsForDay(
+                      filterVisibleCalendarEvents(
+                        eventsAsync.value ?? const [],
+                        settings,
+                        searchQuery,
+                      ),
+                      day,
                     ),
-                    selectedDate,
-                  ),
-                  scrollController: controller,
-                  scrollPhysics: const AlwaysScrollableScrollPhysics(
-                    parent: ClampingScrollPhysics(),
-                  ),
-                  onHandleTap: onHandleTap,
-                  prefetchAdjacentDays: true,
-                  onEventDropped: dropped,
-                  onEventDragStateChanged: _setEventDragVisualActive,
-                  onEventDragInteractionStateChanged: _setEventDragActive,
-                  onEventDragGlobalPositionChanged:
-                      _handleAdaptiveEventDragPosition,
-                  dragFeedbackSpecListenable:
-                      activeCalendarEventDragFeedbackSpec,
-                  dragOrigin: CalendarEventDragOrigin.sidebar,
-                ),
+                    scrollController: delta == 0 ? controller : _besideScroll,
+                    scrollPhysics: const AlwaysScrollableScrollPhysics(
+                      parent: ClampingScrollPhysics(),
+                    ),
+                    onHandleTap: onHandleTap,
+                    prefetchAdjacentDays: true,
+                    onEventDropped: dropped,
+                    onEventDragStateChanged: _setEventDragVisualActive,
+                    onEventDragInteractionStateChanged: _setEventDragActive,
+                    onEventDragGlobalPositionChanged:
+                        _handleAdaptiveEventDragPosition,
+                    dragFeedbackSpecListenable:
+                        activeCalendarEventDragFeedbackSpec,
+                    dragOrigin: CalendarEventDragOrigin.sidebar,
+                  );
+                },
               ),
       ),
     );
@@ -1585,34 +1593,39 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                 builder: (context, shownDate, _) => _DaySheetSwipeNavigator(
                   enabled: () => !_eventDragActive,
                   onDayDelta: (delta) => _shiftDaySheetDate(sheetDate, delta),
-                  child: EventDetailsPanel(
-                    key: surfaceKey,
-                    date: shownDate,
-                    // Opening events belong to the opening date only; other dates
-                    // wait for their own live query instead of showing stale items.
-                    events: DateUtils.isSameDay(shownDate, date)
-                        ? events
-                        : const <CalendarEvent>[],
-                    prefetchAdjacentDays: true,
-                    scrollController: scrollController,
-                    scrollPhysics: DaySheetScrollPhysics(
-                      isCollapsed: () =>
-                          sizeController.isAttached &&
-                          sizeController.size <= 0.4001,
-                    ),
-                    onEventDropped: (drag, targetDate, targetIndex) =>
-                        handleCalendarEventDrop(
-                          context,
-                          ref,
-                          drag,
-                          targetDate,
-                          targetIndex,
-                        ),
-                    onEventDragStateChanged: _setEventDragVisualActive,
-                    onEventDragInteractionStateChanged: _setEventDragActive,
-                    onEventDragGlobalPositionChanged:
-                        _handleDaySheetEventDragPosition,
-                  ),
+                  builder: (_, delta) {
+                    final day = shiftCalendarDateByDays(shownDate, delta);
+                    return EventDetailsPanel(
+                      key: delta == 0 ? surfaceKey : null,
+                      date: day,
+                      // Opening events belong to the opening date only; other dates
+                      // wait for their own live query instead of showing stale items.
+                      events: DateUtils.isSameDay(day, date)
+                          ? events
+                          : const <CalendarEvent>[],
+                      prefetchAdjacentDays: true,
+                      scrollController: delta == 0
+                          ? scrollController
+                          : _besideScroll,
+                      scrollPhysics: DaySheetScrollPhysics(
+                        isCollapsed: () =>
+                            sizeController.isAttached &&
+                            sizeController.size <= 0.4001,
+                      ),
+                      onEventDropped: (drag, targetDate, targetIndex) =>
+                          handleCalendarEventDrop(
+                            context,
+                            ref,
+                            drag,
+                            targetDate,
+                            targetIndex,
+                          ),
+                      onEventDragStateChanged: _setEventDragVisualActive,
+                      onEventDragInteractionStateChanged: _setEventDragActive,
+                      onEventDragGlobalPositionChanged:
+                          _handleDaySheetEventDragPosition,
+                    );
+                  },
                 ),
               ),
             ),
@@ -1679,12 +1692,13 @@ class _DaySheetScopeState extends State<_DaySheetScope> {
 }
 
 /// Moves the day schedule sheet one day per horizontal swipe: left swipe goes
-/// to the next day, right swipe to the previous day.
+/// to the next day, right swipe to the previous day. The day beside the shown
+/// one moves with it.
 class _DaySheetSwipeNavigator extends StatefulWidget {
   const _DaySheetSwipeNavigator({
     required this.enabled,
     required this.onDayDelta,
-    required this.child,
+    required this.builder,
   });
 
   static const minDistance = 56.0;
@@ -1692,7 +1706,9 @@ class _DaySheetSwipeNavigator extends StatefulWidget {
 
   final bool Function() enabled;
   final ValueChanged<int> onDayDelta;
-  final Widget child;
+
+  /// Builds what is shown (0), or its neighbour (-1 or 1) during a move.
+  final Widget Function(BuildContext context, int delta) builder;
 
   @override
   State<_DaySheetSwipeNavigator> createState() =>
@@ -1702,10 +1718,15 @@ class _DaySheetSwipeNavigator extends StatefulWidget {
 class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
     with SingleTickerProviderStateMixin {
   // Horizontal content offset in logical pixels: follows the finger, then
-  // slides the old day out and the new day in from the opposite edge.
-  late final _offset = AnimationController.unbounded(vsync: this);
+  // goes on until the neighbour is in place.
+  late final _offset = AnimationController.unbounded(vsync: this)
+    ..addListener(_showBeside);
+  // What the days have in common, such as an opened card.
+  final _bucket = PageStorageBucket();
+  var _beside = 0;
   var _dx = 0.0;
   var _pending = 0;
+  var _target = 0.0;
 
   @override
   void dispose() {
@@ -1713,11 +1734,19 @@ class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
     super.dispose();
   }
 
-  /// Applies a day change whose slide-out was interrupted by a new gesture.
+  void _showBeside() {
+    final beside = -_offset.value.sign.toInt();
+    if (beside != _beside) setState(() => _beside = beside);
+  }
+
+  /// Makes the neighbour the shown day where it is on the screen: at rest once
+  /// the move has ended, still off its place when a new gesture cut it short.
   void _commitPending() {
     final delta = _pending;
+    if (delta == 0) return;
     _pending = 0;
-    if (delta != 0) widget.onDayDelta(delta);
+    _offset.value -= _target;
+    widget.onDayDelta(delta);
   }
 
   Future<void> _go(int delta) async {
@@ -1729,39 +1758,26 @@ class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
       widget.onDayDelta(delta);
       return;
     }
-    // Next day: current content leaves to the left, new day enters from the
-    // right; previous day mirrors it.
     _pending = delta;
+    _target = -delta * width;
     try {
       await _offset
           .animateTo(
-            -delta * width,
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeInCubic,
+            _target,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
           )
           .orCancel;
     } on TickerCanceled {
       return;
     }
     _commitPending();
-    _offset.value = delta * width;
-    try {
-      await _offset
-          .animateTo(
-            0,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-          )
-          .orCancel;
-    } on TickerCanceled {
-      // A new drag took over the remaining slide-in.
-    }
   }
 
   void _settle() {
-    // A canceled gesture during the slide-out (e.g. a vertical scroll won the
+    // A canceled gesture during the move (e.g. a vertical scroll won the
     // arena) must not cancel the requested day change; let it finish.
-    if (_pending != 0) return;
+    if (_pending != 0 || _offset.value == 0) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       _offset.value = 0;
       return;
@@ -1776,17 +1792,16 @@ class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
   void _start(DragStartDetails _) {
     _dx = 0;
     _offset.stop();
-    if (_pending != 0) {
-      _commitPending();
-      _offset.value = 0;
-    }
+    _commitPending();
   }
 
   void _update(DragUpdateDetails details) {
     final delta = details.primaryDelta ?? 0;
     _dx += delta;
     if (widget.enabled() && !MediaQuery.disableAnimationsOf(context)) {
-      _offset.value += delta;
+      // There is only one day on each side.
+      final width = context.size?.width ?? 0;
+      _offset.value = (_offset.value + delta).clamp(-width, width);
     }
   }
 
@@ -1827,15 +1842,42 @@ class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
           _dx = 0;
           _settle();
         },
-        child: AnimatedBuilder(
-          animation: _offset,
-          builder: (context, child) => Transform.translate(
-            key: const ValueKey('day-sheet-swipe-offset'),
-            offset: Offset(_offset.value, 0),
-            child: child,
+        child: ClipRect(
+          clipBehavior: _beside == 0 ? Clip.none : Clip.hardEdge,
+          child: AnimatedBuilder(
+            animation: _offset,
+            builder: (context, child) => Transform.translate(
+              key: const ValueKey('day-sheet-swipe-offset'),
+              offset: Offset(_offset.value, 0),
+              child: child,
+            ),
+            child: PageStorage(
+              bucket: _bucket,
+              child: Stack(
+                fit: StackFit.passthrough,
+                clipBehavior: Clip.none,
+                children: [
+                  // Sliding must not repaint the whole schedule list every
+                  // frame.
+                  RepaintBoundary(child: widget.builder(context, 0)),
+                  if (_beside != 0)
+                    Positioned.fill(
+                      key: ValueKey('day-sheet-swipe-beside-$_beside'),
+                      child: FractionalTranslation(
+                        translation: Offset(_beside.toDouble(), 0),
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            child: RepaintBoundary(
+                              child: widget.builder(context, _beside),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-          // Sliding must not repaint the whole schedule list every frame.
-          child: RepaintBoundary(child: widget.child),
         ),
       ),
     );

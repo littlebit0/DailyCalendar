@@ -402,6 +402,7 @@ class EventDetailsPanel extends ConsumerWidget {
             ],
           ] else if (lasting.isNotEmpty && twoPane)
             _LastingCard(
+              shared: sheet,
               tokens: tokens,
               events: lasting,
               children: [for (final event in lasting) lastingEvent(event)],
@@ -443,6 +444,8 @@ class EventDetailsPanel extends ConsumerWidget {
       8,
       16 + bottom,
     );
+    // Another day of a sheet starts at its top, as it slides in.
+    final listKey = sheet ? ValueKey(date) : null;
     Widget listOf(
       List<CalendarEvent> own, {
       required EdgeInsets padding,
@@ -450,6 +453,7 @@ class EventDetailsPanel extends ConsumerWidget {
       Widget? footer,
     }) => own.isEmpty
         ? ListView(
+            key: listKey,
             controller: scrollController,
             physics: scrollPhysics ?? const AlwaysScrollableScrollPhysics(),
             padding: padding,
@@ -466,6 +470,7 @@ class EventDetailsPanel extends ConsumerWidget {
             ],
           )
         : _DraggableEventList(
+            key: listKey,
             header: header,
             footer: footer,
             itemSpacing: rail ? 0 : null,
@@ -1382,6 +1387,7 @@ class _ReorderSheetState extends State<_ReorderSheet> {
 
 class _DraggableEventList extends StatefulWidget {
   const _DraggableEventList({
+    super.key,
     required this.date,
     required this.events,
     required this.scrollController,
@@ -2805,11 +2811,14 @@ class _TwoPaneDayTitle extends StatelessWidget {
 /// Lasting events of a two-pane day: one line that opens into their progress.
 class _LastingCard extends StatefulWidget {
   const _LastingCard({
+    required this.shared,
     required this.tokens,
     required this.events,
     required this.children,
   });
 
+  /// Whether the days of the sheet around it are open or closed together.
+  final bool shared;
   final DailyDesignTokens tokens;
   final List<CalendarEvent> events;
   final List<Widget> children;
@@ -2819,7 +2828,15 @@ class _LastingCard extends StatefulWidget {
 }
 
 class _LastingCardState extends State<_LastingCard> {
-  var _open = false;
+  static const _storageId = 'day-lasting-events-open';
+
+  late final _bucket = widget.shared ? PageStorage.maybeOf(context) : null;
+  late var _open = _bucket?.readState(context, identifier: _storageId) == true;
+
+  void _toggle() {
+    setState(() => _open = !_open);
+    _bucket?.writeState(context, _open, identifier: _storageId);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2839,7 +2856,7 @@ class _LastingCardState extends State<_LastingCard> {
               expanded: _open,
               child: InkWell(
                 key: const ValueKey('day-lasting-events'),
-                onTap: () => setState(() => _open = !_open),
+                onTap: _toggle,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 44),
                   child: Padding(
