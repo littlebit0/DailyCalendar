@@ -14,7 +14,7 @@ TEST = 'test/features/events/all_day_time_zone_test.dart'
 class AllDayTimeZoneTest(unittest.TestCase):
     def run_step(self, database, step, zone):
         result = subprocess.run(
-            ['flutter', 'test', '--no-pub', TEST],
+            ['flutter', 'test', '--no-pub', '--reporter', 'expanded', TEST],
             cwd=ROOT,
             env={**os.environ, 'TZ': zone, 'DAILY_ZONE_DB': str(database), 'DAILY_ZONE_STEP': step},
             capture_output=True, text=True,
