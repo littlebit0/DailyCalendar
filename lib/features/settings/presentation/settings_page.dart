@@ -32,6 +32,7 @@ import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/sync/google_drive_sync_service.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../../core/widgets/dialog_actions.dart';
 import '../../calendar/widgets/calendar_side_bar.dart';
 import '../../events/presentation/event_templates_page.dart';
 import '../../events/domain/calendar_event.dart';
@@ -1693,7 +1694,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             '이 기기에 전송 대기 중인 익명 분석 데이터를 삭제할까요? 이미 전송되어 집계된 데이터는 계정이나 기기와 연결되지 않아 특정 사용자를 식별하거나 되돌릴 수 없어요.',
           ),
         ),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.tr('취소')),
@@ -1702,7 +1703,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(context.tr('삭제')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true) return;
@@ -1739,12 +1740,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               '버그 제보는 Google로 로그인한 경우에만 보낼 수 있어요. 계정 설정에서 Google 계정을 연결해 주세요.',
             ),
           ),
-          actions: [
+          actions: dialogActions(context, [
             FilledButton(
               onPressed: () => Navigator.of(context).pop(),
               child: Text(context.tr('확인')),
             ),
-          ],
+          ]),
         ),
       );
       return;
@@ -1803,12 +1804,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               args: {'id': submission.reportId},
             ),
           ),
-          actions: [
+          actions: dialogActions(context, [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: Text(context.tr('닫기')),
             ),
-          ],
+          ]),
         ),
       );
     } on BugReportException catch (error) {
@@ -1903,7 +1904,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       builder: (context) => AlertDialog(
         title: Text(context.tr('Apple 연동 해지')),
         content: Text(context.tr('Apple 계정 연결을 끊을까요? 이 기기의 일정은 그대로예요.')),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.tr('취소')),
@@ -1920,7 +1921,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             child: Text(context.tr('연동 해지')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true) {
@@ -2257,7 +2258,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               builder: (context) => AlertDialog(
                 title: Text(context.tr('잠금 방식 변경')),
                 content: Text(context.tr('잠금 방식을 바꿀까요?')),
-                actions: [
+                actions: dialogActions(context, [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(false),
                     child: Text(context.tr('취소')),
@@ -2266,7 +2267,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     onPressed: () => Navigator.of(context).pop(true),
                     child: Text(context.tr('계속')),
                   ),
-                ],
+                ]),
               ),
             ) ??
             false;
@@ -2624,7 +2625,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               args: {'count': counts.total - counts.protected},
             ),
           ),
-          actions: [
+          actions: dialogActions(context, [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
               child: Text(context.tr('취소')),
@@ -2635,7 +2636,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               style: FilledButton.styleFrom(backgroundColor: Colors.red),
               child: Text(context.tr('삭제')),
             ),
-          ],
+          ]),
         ),
       );
       if (confirmed != true || !mounted) return;
@@ -2687,7 +2688,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             },
           ),
         ),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.tr('취소')),
@@ -2697,7 +2698,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             child: Text(context.tr('삭제')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true) {
@@ -2973,7 +2974,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             ),
           ].join('\n\n'),
         ),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(null),
             child: Text(context.tr('취소')),
@@ -2987,7 +2988,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             child: Text(context.tr('백업 삭제 후 해제')),
           ),
-        ],
+        ]),
       ),
     );
     if (deleteBackup == null || !mounted) {
@@ -3065,7 +3066,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ].join('\n\n'),
           ),
         ),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.tr('취소')),
@@ -3077,7 +3078,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 : FilledButton.styleFrom(backgroundColor: Colors.red),
             child: Text(context.tr(hasGoogleAccount ? '로그아웃' : '백업 없이 로그아웃')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true || !mounted) {
@@ -3122,7 +3123,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 '아직 Google Drive에 백업되지 않은 변경이 있을 수 있어요. 그래도 이 기기의 데이터를 삭제하고 로그아웃할까요?',
               ),
             ),
-            actions: [
+            actions: dialogActions(context, [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
                 child: Text(context.tr('취소')),
@@ -3132,7 +3133,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 style: FilledButton.styleFrom(backgroundColor: Colors.red),
                 child: Text(context.tr('백업 없이 로그아웃')),
               ),
-            ],
+            ]),
           ),
         ) ??
         false;
@@ -3155,7 +3156,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       builder: (context) => AlertDialog(
         title: Text(title),
         content: Text(content),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.tr('취소')),
@@ -3165,7 +3166,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             child: Text(context.tr(hasDailyAccount ? 'Daily 계정 탈퇴' : '초기화')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true || !mounted) {
@@ -4633,7 +4634,7 @@ class _CategoryDeletionDialogState extends State<_CategoryDeletionDialog> {
           ],
         ),
       ),
-      actions: [
+      actions: dialogActions(context, [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(context.tr('취소')),
@@ -4651,7 +4652,7 @@ class _CategoryDeletionDialogState extends State<_CategoryDeletionDialog> {
           style: FilledButton.styleFrom(backgroundColor: Colors.red),
           child: Text(context.tr('삭제')),
         ),
-      ],
+      ]),
     );
   }
 }

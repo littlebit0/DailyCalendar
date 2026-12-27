@@ -10,7 +10,7 @@ SWIFT = (ROOT / "apple_widgets/DailyWidgets.swift").read_text()
 class WidgetWeekdayColumnsTest(unittest.TestCase):
     def test_both_headers_use_the_shared_weekday_rule(self):
         # Month and week headers colour by actual weekday, not by column index.
-        self.assertEqual(SWIFT.count("dailyWeekdayColor("), 3)  # definition + two headers
+        self.assertEqual(SWIFT.count("dailyWeekdayColor("), 5)  # definition, two headers, two of the designs
         self.assertEqual(SWIFT.count("dailyWeekdayLabels(weekStartsOnMonday:"), 3)  # definition + two headers
         self.assertNotIn("index == 0 ? Color.red", SWIFT)
 

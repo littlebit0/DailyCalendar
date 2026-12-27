@@ -12,6 +12,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_repository.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../../core/widgets/dialog_actions.dart';
 import '../../events/domain/event_category.dart';
 import 'category_color_picker.dart';
 import 'academic_profile_page.dart';
@@ -540,7 +541,7 @@ class _AcademicCalendarPageState extends ConsumerState<AcademicCalendarPage> {
                         builder: (context) => AlertDialog(
                           title: Text(text(AcademicText.remove)),
                           content: Text(text(AcademicText.removeConfirm)),
-                          actions: [
+                          actions: dialogActions(context, [
                             TextButton(
                               onPressed: () => Navigator.pop(context, false),
                               child: Text(text(AcademicText.cancel)),
@@ -549,7 +550,7 @@ class _AcademicCalendarPageState extends ConsumerState<AcademicCalendarPage> {
                               onPressed: () => Navigator.pop(context, true),
                               child: Text(text(AcademicText.remove)),
                             ),
-                          ],
+                          ]),
                         ),
                       );
                       if (confirmed != true || !mounted) return;

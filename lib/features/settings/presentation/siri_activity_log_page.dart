@@ -7,6 +7,7 @@ import '../../../core/calendar/event_time_label.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
+import '../../../core/widgets/dialog_actions.dart';
 
 const _channel = MethodChannel('daily/siri_logs');
 
@@ -183,7 +184,7 @@ class _SiriActivityLogPageState extends ConsumerState<SiriActivityLogPage> {
       builder: (context) => AlertDialog(
         title: Text(context.tr('Siri 작업 기록 삭제')),
         content: Text(context.tr('저장된 Siri 작업 기록을 모두 지울까요?')),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.tr('취소')),
@@ -192,7 +193,7 @@ class _SiriActivityLogPageState extends ConsumerState<SiriActivityLogPage> {
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(context.tr('삭제')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true) return;

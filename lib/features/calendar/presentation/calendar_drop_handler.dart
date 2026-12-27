@@ -9,6 +9,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/update/update_required_view.dart';
+import '../../../core/widgets/dialog_actions.dart';
 import '../../events/application/event_command_service.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_save_failure.dart';
@@ -263,7 +264,7 @@ Future<RecurringDragScope?> _showCalendarRecurringDragScopeDialog(
     builder: (context) => AlertDialog(
       title: Text(context.tr('반복 일정 이동')),
       content: Text(context.tr('어떤 일정을 이동할까요?')),
-      actions: [
+      actions: dialogActions(context, [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(context.tr('취소')),
@@ -281,7 +282,7 @@ Future<RecurringDragScope?> _showCalendarRecurringDragScopeDialog(
           onPressed: () => Navigator.of(context).pop(RecurringDragScope.all),
           child: Text(context.tr('전체 반복')),
         ),
-      ],
+      ]),
     ),
   );
 }

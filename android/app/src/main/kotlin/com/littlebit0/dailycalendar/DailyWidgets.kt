@@ -162,7 +162,7 @@ object DailyWidgetUpdater {
     ) {
         if (widgetIds.isEmpty()) return
         val snapshot = DailyAndroidWidgetStore.displaySnapshot(context)
-        val palette = DailyWidgetPalette.resolve(context, snapshot?.optString("themeMode"))
+        val palette = DailyWidgetPalette.resolve(context, snapshot)
         widgetIds.forEach { widgetId ->
             val views = when (kind) {
                 DailyWidgetKind.MONTH -> monthViews(context, widgetId, snapshot, palette)
@@ -191,6 +191,8 @@ object DailyWidgetUpdater {
                 ?: localizedString(context, snapshot, R.string.widget_open_app),
         )
         views.setTextColor(R.id.widget_subtitle, palette.primaryText)
+        // The month alone heads the calendar in the designs.
+        views.setViewVisibility(R.id.widget_title, if (palette.designed) View.GONE else View.VISIBLE)
         applyWeekdayLabels(context, views, snapshot, palette)
         bindCollection(context, views, widgetId, DailyWidgetKind.MONTH)
         return views
@@ -273,6 +275,7 @@ object DailyWidgetUpdater {
     private fun applyRoot(views: RemoteViews, palette: DailyWidgetPalette) {
         views.setInt(R.id.widget_root, "setBackgroundResource", palette.backgroundResource)
         views.setTextColor(R.id.widget_title, palette.primaryText)
+        views.setViewVisibility(R.id.widget_icon, if (palette.designed) View.GONE else View.VISIBLE)
     }
 
     private fun applyWeekdayLabels(
@@ -355,13 +358,19 @@ private data class DailyWidgetPalette(
     val ddayAccent: Int,
     val sundayText: Int,
     val saturdayText: Int,
+    /** Fill behind the number of today, and the number on it. */
+    val marker: Int = accent,
+    val onMarker: Int = Color.WHITE,
+    /** A design of the app is chosen, so the widgets follow it. */
+    val designed: Boolean = false,
 ) {
     companion object {
-        fun resolve(context: Context, requestedMode: String?): DailyWidgetPalette {
+        fun resolve(context: Context, snapshot: JSONObject?): DailyWidgetPalette {
+            val requestedMode = snapshot?.optString("themeMode")
             val systemDark = context.resources.configuration.uiMode and
                 Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
             val dark = requestedMode == "dark" || (requestedMode != "light" && systemDark)
-            return if (dark) {
+            val palette = if (dark) {
                 DailyWidgetPalette(
                     backgroundResource = R.drawable.widget_background_dark,
                     surface = Color.BLACK,
@@ -388,6 +397,16 @@ private data class DailyWidgetPalette(
                     saturdayText = Color.parseColor("#FF2563EB"),
                 )
             }
+            val design = snapshot?.optJSONObject("design") ?: return palette
+            val mark = design.optLong(if (dark) "markDark" else "markLight").toInt()
+            return palette.copy(
+                // A mark may be too light to read as text.
+                accent = palette.primaryText,
+                ddayAccent = palette.primaryText,
+                marker = mark,
+                onMarker = design.optLong(if (dark) "onMarkDark" else "onMarkLight").toInt(),
+                designed = true,
+            )
         }
     }
 }
@@ -452,6 +471,7 @@ private class DailyMonthWidgetFactory(
         views.setImageViewBitmap(R.id.widget_week_image, DailyWidgetCalendarRenderer.render(
             context, week, width, height, palette.primaryText, palette.mutedText,
             palette.accent, palette.sundayText, palette.saturdayText, palette.surface, palette.completionStrike,
+            palette.marker, palette.onMarker, dots = palette.designed && !isWeeklyWidget(context, widgetId),
         ))
         week.forEachIndexed { index, day ->
             val id = WEEK_DAY_IDS[index]
@@ -488,7 +508,7 @@ private class DailyMonthWidgetFactory(
         } else if (snapshot?.optBoolean("monthNeedsRefresh") == true) {
             days = JSONArray()
         }
-        palette = DailyWidgetPalette.resolve(context, snapshot?.optString("themeMode"))
+        palette = DailyWidgetPalette.resolve(context, snapshot)
     }
 }
 
@@ -537,9 +557,13 @@ private class DailyEventWidgetFactory(
         views.setInt(R.id.widget_event_color, "setColorFilter", eventColor)
         views.setImageViewResource(
             R.id.widget_todo_button,
-            if (completed) R.drawable.ic_widget_todo_checked
-            else R.drawable.ic_widget_todo_unchecked,
+            if (!completed) R.drawable.ic_widget_todo_unchecked
+            else if (palette.designed) R.drawable.ic_widget_todo_done
+            else R.drawable.ic_widget_todo_checked,
         )
+        // The list reuses rows, so the ring color is set back to none as well.
+        views.setInt(R.id.widget_todo_button, "setColorFilter",
+            if (palette.designed && !completed) eventColor else Color.TRANSPARENT)
         // A holiday cannot be completed; its row keeps the space (#1455).
         val holiday = event.optBoolean("holiday")
         views.setViewVisibility(R.id.widget_todo_button, if (holiday) View.INVISIBLE else View.VISIBLE)
@@ -579,7 +603,7 @@ private class DailyEventWidgetFactory(
     private fun reload() {
         snapshot = DailyAndroidWidgetStore.displaySnapshot(context)
         events = snapshot?.optJSONArray(snapshotKey) ?: JSONArray()
-        palette = DailyWidgetPalette.resolve(context, snapshot?.optString("themeMode"))
+        palette = DailyWidgetPalette.resolve(context, snapshot)
     }
 
     private fun ddayDetail(event: JSONObject): String {

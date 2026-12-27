@@ -591,8 +591,14 @@ private struct DailyWidgetEventLabel: View {
 }
 
 private struct DailyTodoToggle: View {
+  @Environment(\.dailyDesign) private var design
   let event: DailyWidgetEvent
   let text: DailyWidgetText
+
+  private var color: Color {
+    if design == nil { return event.completed == true ? .blue : .dailySecondary }
+    return event.completed == true ? .green : .daily(argb: event.color)
+  }
 
   @ViewBuilder
   var body: some View {
@@ -609,14 +615,14 @@ private struct DailyTodoToggle: View {
       ) {
         Image(systemName: event.completed == true ? "checkmark.circle.fill" : "circle")
           .font(.system(size: 16, weight: .medium))
-          .foregroundStyle(event.completed == true ? Color.blue : Color.dailySecondary)
+          .foregroundStyle(color)
       }
       .buttonStyle(.plain)
       .accessibilityLabel(event.completed == true ? text.markNotDone : text.markDone)
     } else {
       Image(systemName: event.completed == true ? "checkmark.circle.fill" : "circle")
         .font(.system(size: 16, weight: .medium))
-        .foregroundStyle(event.completed == true ? Color.blue : Color.dailySecondary)
+        .foregroundStyle(color)
     }
   }
 }
@@ -701,6 +707,14 @@ enum DailyWidgetDateRollover {
 }
 // END WIDGET ROLLOVER
 
+/// ARGB colors of the today mark and of the text on it.
+struct DailyWidgetDesign: Codable {
+  let markLight: Int
+  let onMarkLight: Int
+  let markDark: Int
+  let onMarkDark: Int
+}
+
 // BEGIN WIDGET WEEKDAY COLUMNS
 /// The weekday shown in a header column, 0 = Sunday ... 6 = Saturday.
 func dailyWeekdayOfColumn(_ column: Int, weekStartsOnMonday: Bool) -> Int {
@@ -720,6 +734,17 @@ func dailyWeekdayColor(column: Int, weekStartsOnMonday: Bool) -> Color {
   case 0: return .red
   case 6: return .blue
   default: return .dailySecondary
+  }
+}
+
+private struct DailyWidgetDesignKey: EnvironmentKey {
+  static let defaultValue: DailyWidgetDesign? = nil
+}
+
+private extension EnvironmentValues {
+  var dailyDesign: DailyWidgetDesign? {
+    get { self[DailyWidgetDesignKey.self] }
+    set { self[DailyWidgetDesignKey.self] = newValue }
   }
 }
 
@@ -743,6 +768,8 @@ struct DailyWidgetSnapshot: Codable {
   var monthNeedsRefresh: Bool? = nil
   /// The app language the snapshot was written in; absent on older snapshots.
   var localeTag: String? = nil
+  /// Colors of the app design the user chose; absent for the default one.
+  var design: DailyWidgetDesign? = nil
 
   var text: DailyWidgetText { DailyWidgetText(localeTag: localeTag) }
 
@@ -803,7 +830,8 @@ struct DailyWidgetSnapshot: Codable {
       scheduleEvents: [],
       ddays: [],
       needsRefresh: true,
-      localeTag: localeTag
+      localeTag: localeTag,
+      design: design
     )
   }
 
@@ -923,18 +951,118 @@ func dailyWidgetTimelinePlan(
 // END WIDGET TIMELINE PLAN
 
 private struct DailyWidgetHeader: View {
+  @Environment(\.dailyDesign) private var design
   let title: String
   let systemImage: String
+  /// Shown at the end of the line in the designs of the app.
+  var detail: String? = nil
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: systemImage)
-        .foregroundStyle(Color(red: 0.15, green: 0.38, blue: 0.91))
+      if design == nil {
+        Image(systemName: systemImage)
+          .foregroundStyle(Color(red: 0.15, green: 0.38, blue: 0.91))
+      }
       Text(title)
-        .font(.headline)
+        .font(design == nil ? .headline : .footnote.bold())
         .foregroundStyle(Color.dailyText)
         .lineLimit(1)
       Spacer(minLength: 0)
+      if design != nil, let detail {
+        Text(detail)
+          .font(.footnote.bold())
+          .foregroundStyle(Color.dailyText)
+          .lineLimit(1)
+      }
+    }
+  }
+}
+
+/// The number of a day in the designs of the app; today is on a filled circle.
+private struct DailyDesignDayNumber: View {
+  @Environment(\.colorScheme) private var colorScheme
+  let day: DailyWidgetDay
+  let design: DailyWidgetDesign
+  let column: Int
+  let weekStartsOnMonday: Bool
+  let fontSize: CGFloat
+  let diameter: CGFloat
+
+  private var color: Color {
+    let dark = colorScheme == .dark
+    if day.isToday { return .daily(argb: dark ? design.onMarkDark : design.onMarkLight) }
+    if !day.inMonth { return Color.dailySecondary.opacity(0.6) }
+    let weekday = dailyWeekdayOfColumn(column, weekStartsOnMonday: weekStartsOnMonday)
+    return weekday == 0 || weekday == 6
+      ? dailyWeekdayColor(column: column, weekStartsOnMonday: weekStartsOnMonday)
+      : .dailyText
+  }
+
+  var body: some View {
+    Text("\(day.day)")
+      .font(.system(size: fontSize, weight: .semibold))
+      .foregroundStyle(color)
+      .frame(width: diameter, height: diameter)
+      .background {
+        if day.isToday {
+          Circle().fill(
+            Color.daily(argb: colorScheme == .dark ? design.markDark : design.markLight))
+        }
+      }
+  }
+}
+
+/// A week of the month as numbers with a dot for each event.
+private struct DailyDesignWeekRow: View {
+  let days: [DailyWidgetDay]
+  let design: DailyWidgetDesign
+  let weekStartsOnMonday: Bool
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(Array(days.enumerated()), id: \.element.id) { column, day in
+        VStack(spacing: 2) {
+          DailyDesignDayNumber(
+            day: day, design: design, column: column, weekStartsOnMonday: weekStartsOnMonday,
+            fontSize: 13, diameter: 22)
+          HStack(spacing: 3) {
+            ForEach(Array(day.visibleEvents.prefix(3).enumerated()), id: \.offset) { _, event in
+              Circle().fill(Color.daily(argb: event.color)).frame(width: 5, height: 5)
+            }
+          }
+          .frame(height: 5)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+          (["\(day.day)"] + day.visibleEvents.map(\.title)).joined(separator: ", "))
+      }
+    }
+  }
+}
+
+/// An event of today: the bar, the title over its time, and the check mark.
+private struct DailyDesignTodayRow: View {
+  let event: DailyWidgetEvent
+  let text: DailyWidgetText
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Capsule()
+        .fill(Color.daily(argb: event.color))
+        .frame(width: 3.5, height: 28)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(event.title)
+          .font(.footnote.weight(.semibold))
+          .dailyTodoCompletion(event.completed == true, category: event.color)
+          .privacySensitive()
+        Text(event.timeLabel)
+          .font(.caption2)
+          .foregroundStyle(Color.dailySecondary)
+      }
+      .lineLimit(1)
+      Spacer(minLength: 0)
+      DailyTodoToggle(event: event, text: text)
     }
   }
 }
@@ -943,8 +1071,11 @@ struct DailyTodayWidgetView: View {
   @Environment(\.widgetFamily) private var family
   let entry: DailyWidgetEntry
 
+  private var designed: Bool { entry.snapshot.design != nil }
+
   var visibleCount: Int {
     switch family {
+    case .systemSmall where designed, .systemMedium where designed: return 2
     case .systemSmall: return 3
     case .systemMedium: return 4
     default: return 7
@@ -953,7 +1084,15 @@ struct DailyTodayWidgetView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      DailyWidgetHeader(title: entry.snapshot.todayTitle, systemImage: "calendar")
+      DailyWidgetHeader(
+        title: designed ? entry.snapshot.text.todayEvents : entry.snapshot.todayTitle,
+        systemImage: "calendar",
+        detail: entry.snapshot.needsRefresh == true
+          ? nil
+          : family == .systemSmall
+          ? "\(entry.snapshot.todayEvents.count + entry.snapshot.todayRemainingCount)"
+          : entry.snapshot.todayTitle
+      )
       if entry.snapshot.needsRefresh == true {
         Spacer()
         Text(entry.snapshot.text.refresh)
@@ -968,26 +1107,30 @@ struct DailyTodayWidgetView: View {
         Spacer()
       } else {
         ForEach(entry.snapshot.todayEvents.prefix(visibleCount)) { event in
-          HStack(spacing: 7) {
-            DailyTodoToggle(event: event, text: entry.snapshot.text)
-            Capsule()
-              .fill(Color.daily(argb: event.color))
-              .frame(width: 3, height: 20)
-            Text(event.timeLabel)
-              .font(.caption)
-              .foregroundStyle(Color.dailySecondary)
-              .lineLimit(1)
-              .fixedSize()
-              .frame(minWidth: 38, alignment: .leading)
-            Text(event.title)
-              .font(.subheadline)
-              .dailyTodoCompletion(
-                event.completed == true,
-                category: event.color
-              )
-              .lineLimit(1)
-              .privacySensitive()
-            Spacer(minLength: 0)
+          if designed {
+            DailyDesignTodayRow(event: event, text: entry.snapshot.text)
+          } else {
+            HStack(spacing: 7) {
+              DailyTodoToggle(event: event, text: entry.snapshot.text)
+              Capsule()
+                .fill(Color.daily(argb: event.color))
+                .frame(width: 3, height: 20)
+              Text(event.timeLabel)
+                .font(.caption)
+                .foregroundStyle(Color.dailySecondary)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 38, alignment: .leading)
+              Text(event.title)
+                .font(.subheadline)
+                .dailyTodoCompletion(
+                  event.completed == true,
+                  category: event.color
+                )
+                .lineLimit(1)
+                .privacySensitive()
+              Spacer(minLength: 0)
+            }
           }
         }
         let hiddenCount = max(
@@ -1002,7 +1145,7 @@ struct DailyTodayWidgetView: View {
         Spacer(minLength: 0)
       }
     }
-    .dailyWidgetBackground(themeMode: entry.snapshot.themeMode)
+    .dailyWidgetBackground(entry.snapshot)
   }
 }
 
@@ -1145,9 +1288,11 @@ struct DailyMonthWidgetView: View {
   var body: some View {
     VStack(spacing: 7) {
       HStack(spacing: 6) {
-        Image(systemName: "calendar.circle")
-          .font(.body)
-          .foregroundStyle(Color(red: 0.15, green: 0.38, blue: 0.91))
+        if entry.snapshot.design == nil {
+          Image(systemName: "calendar.circle")
+            .font(.body)
+            .foregroundStyle(Color(red: 0.15, green: 0.38, blue: 0.91))
+        }
         Text(needsRefresh ? "Daily" : entry.snapshot.monthTitle)
           .font(.headline.weight(.semibold))
           .foregroundStyle(Color.dailyText)
@@ -1165,29 +1310,35 @@ struct DailyMonthWidgetView: View {
           .multilineTextAlignment(.center)
         Spacer()
       } else {
-      HStack(spacing: 2) {
-        ForEach(Array(weekdayLabels.enumerated()), id: \.offset) { index, label in
-          Text(label)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(
-              dailyWeekdayColor(column: index, weekStartsOnMonday: entry.snapshot.weekStartsOnMonday)
-            )
-            .frame(maxWidth: .infinity)
+        HStack(spacing: 2) {
+          ForEach(Array(weekdayLabels.enumerated()), id: \.offset) { index, label in
+            Text(label)
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(
+                dailyWeekdayColor(column: index, weekStartsOnMonday: entry.snapshot.weekStartsOnMonday)
+              )
+              .frame(maxWidth: .infinity)
+          }
         }
-      }
 
-      ForEach(0..<6, id: \.self) { weekIndex in
-        let startIndex = weekIndex * 7
-        let weekDays = Array(entry.snapshot.monthDays.dropFirst(startIndex).prefix(7))
-        DailyMonthWeekRow(days: weekDays)
-          .frame(maxWidth: .infinity)
-        if weekIndex < 5 {
-          Spacer(minLength: 0)
+        ForEach(0..<6, id: \.self) { weekIndex in
+          let startIndex = weekIndex * 7
+          let weekDays = Array(entry.snapshot.monthDays.dropFirst(startIndex).prefix(7))
+          if let design = entry.snapshot.design {
+            DailyDesignWeekRow(
+              days: weekDays, design: design,
+              weekStartsOnMonday: entry.snapshot.weekStartsOnMonday)
+          } else {
+            DailyMonthWeekRow(days: weekDays)
+              .frame(maxWidth: .infinity)
+          }
+          if weekIndex < 5 {
+            Spacer(minLength: 0)
+          }
         }
-      }
       }
     }
-    .dailyWidgetBackground(themeMode: entry.snapshot.themeMode)
+    .dailyWidgetBackground(entry.snapshot)
   }
 }
 
@@ -1196,7 +1347,8 @@ struct DailyWeekWidgetView: View {
 
   private let columnSpacing: CGFloat = 3
   private let eventRowHeight: CGFloat = 15
-  private let maxEventRows = 3
+  // The designs give the numbers a line of their own.
+  private var maxEventRows: Int { entry.snapshot.design == nil ? 3 : 2 }
 
   private var weekDays: [DailyWidgetDay] {
     guard !entry.snapshot.monthDays.isEmpty else { return [] }
@@ -1248,24 +1400,48 @@ struct DailyWeekWidgetView: View {
                 }.count
                 let hiddenCount = max(0, day.visibleEvents.count - shownSingleCount - shownSpanCount)
                 VStack(alignment: .leading, spacing: 3) {
-                  HStack(spacing: 2) {
-                    Text(weekdayLabels[index])
-                      .font(.system(size: 10, weight: .semibold))
-                      .foregroundStyle(
-                        dailyWeekdayColor(
-                          column: index, weekStartsOnMonday: entry.snapshot.weekStartsOnMonday)
-                      )
-                    Text("\(day.day)")
-                      .font(.system(size: 10, weight: day.isToday ? .bold : .medium))
-                      .foregroundStyle(day.isToday ? Color.white : Color.dailyText)
-                      .frame(minWidth: 17, minHeight: 17)
-                      .background(day.isToday ? Color.blue : Color.clear)
-                      .clipShape(Circle())
-                    Spacer(minLength: 0)
-                    if hiddenCount > 0 {
-                      Text("+\(hiddenCount)")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Color.dailySecondary)
+                  if let design = entry.snapshot.design {
+                    VStack(spacing: 1) {
+                      Text(weekdayLabels[index])
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(
+                          dailyWeekdayColor(
+                            column: index, weekStartsOnMonday: entry.snapshot.weekStartsOnMonday)
+                        )
+                      DailyDesignDayNumber(
+                        day: day, design: design, column: index,
+                        weekStartsOnMonday: entry.snapshot.weekStartsOnMonday,
+                        fontSize: 13, diameter: 22)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 35)
+                    .overlay(alignment: .topTrailing) {
+                      if hiddenCount > 0 {
+                        Text("+\(hiddenCount)")
+                          .font(.system(size: 8, weight: .semibold))
+                          .foregroundStyle(Color.dailySecondary)
+                      }
+                    }
+                  } else {
+                    HStack(spacing: 2) {
+                      Text(weekdayLabels[index])
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(
+                          dailyWeekdayColor(
+                            column: index, weekStartsOnMonday: entry.snapshot.weekStartsOnMonday)
+                        )
+                      Text("\(day.day)")
+                        .font(.system(size: 10, weight: day.isToday ? .bold : .medium))
+                        .foregroundStyle(day.isToday ? Color.white : Color.dailyText)
+                        .frame(minWidth: 17, minHeight: 17)
+                        .background(day.isToday ? Color.blue : Color.clear)
+                        .clipShape(Circle())
+                      Spacer(minLength: 0)
+                      if hiddenCount > 0 {
+                        Text("+\(hiddenCount)")
+                          .font(.system(size: 8, weight: .semibold))
+                          .foregroundStyle(Color.dailySecondary)
+                      }
                     }
                   }
                   Spacer().frame(height: CGFloat(visibleSpans.count) * eventRowHeight)
@@ -1288,14 +1464,14 @@ struct DailyWeekWidgetView: View {
                 )
                 .offset(
                   x: CGFloat(span.startIndex) * (columnWidth + columnSpacing),
-                  y: 22 + CGFloat(lane) * eventRowHeight
+                  y: (entry.snapshot.design == nil ? 22 : 40) + CGFloat(lane) * eventRowHeight
                 )
             }
           }
         }
       }
     }
-    .dailyWidgetBackground(themeMode: entry.snapshot.themeMode)
+    .dailyWidgetBackground(entry.snapshot)
   }
 }
 
@@ -1335,32 +1511,50 @@ struct DailyDdayWidgetView: View {
           .foregroundStyle(Color.dailySecondary)
         Spacer()
       } else {
-        ForEach(entry.snapshot.ddays.prefix(visibleCount)) { item in
-          HStack(spacing: 7) {
-            Circle().fill(Color.daily(argb: item.color)).frame(width: 7, height: 7)
-            VStack(alignment: .leading, spacing: 1) {
-              Text(item.title)
-                .font(.subheadline)
-                .dailyTodoCompletion(
-                  item.completed == true,
-                  category: item.color
-                )
-                .lineLimit(1)
-                .privacySensitive()
-              Text(item.dateLabel)
-                .font(.caption2)
-                .foregroundStyle(Color.dailySecondary)
+        if entry.snapshot.design != nil, family == .systemSmall, let item = entry.snapshot.ddays.first {
+          Text(item.counter)
+            .font(.system(size: 36, weight: .heavy))
+            .foregroundStyle(Color.dailyText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+          VStack(alignment: .leading, spacing: 1) {
+            Text(item.title)
+              .font(.footnote.bold())
+              .dailyTodoCompletion(item.completed == true, category: item.color)
+              .lineLimit(2)
+              .privacySensitive()
+            Text(item.dateLabel)
+              .font(.caption2)
+              .foregroundStyle(Color.dailySecondary)
+          }
+        } else {
+          ForEach(entry.snapshot.ddays.prefix(visibleCount)) { item in
+            HStack(spacing: 7) {
+              Circle().fill(Color.daily(argb: item.color)).frame(width: 7, height: 7)
+              VStack(alignment: .leading, spacing: 1) {
+                Text(item.title)
+                  .font(.subheadline)
+                  .dailyTodoCompletion(
+                    item.completed == true,
+                    category: item.color
+                  )
+                  .lineLimit(1)
+                  .privacySensitive()
+                Text(item.dateLabel)
+                  .font(.caption2)
+                  .foregroundStyle(Color.dailySecondary)
+              }
+              Spacer(minLength: 4)
+              Text(item.counter)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.daily(argb: item.color))
             }
-            Spacer(minLength: 4)
-            Text(item.counter)
-              .font(.subheadline.weight(.semibold))
-              .foregroundStyle(Color.daily(argb: item.color))
           }
         }
         Spacer(minLength: 0)
       }
     }
-    .dailyWidgetBackground(themeMode: entry.snapshot.themeMode)
+    .dailyWidgetBackground(entry.snapshot)
   }
 }
 
@@ -1402,8 +1596,9 @@ private extension View {
       backgroundAlpha: backgroundAlpha, systemManaged: systemManaged, palette: palette))
   }
 
-  func dailyWidgetBackground(themeMode: String?) -> some View {
-    modifier(DailyWidgetBackgroundModifier(themeMode: themeMode))
+  func dailyWidgetBackground(_ snapshot: DailyWidgetSnapshot) -> some View {
+    environment(\.dailyDesign, snapshot.design)
+      .modifier(DailyWidgetBackgroundModifier(themeMode: snapshot.themeMode))
   }
 }
 

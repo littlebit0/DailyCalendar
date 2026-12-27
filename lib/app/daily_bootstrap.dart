@@ -9,6 +9,7 @@ import '../core/analytics/product_analytics.dart';
 import '../core/localization/app_localizations.dart';
 import '../core/migration/todo_database_migration_service.dart';
 import '../core/settings/app_settings.dart';
+import '../core/widgets/dialog_actions.dart';
 import 'daily_app.dart';
 import '../core/diagnostics/startup_timing.dart';
 import 'daily_theme.dart';
@@ -103,7 +104,7 @@ class _DailyBootstrapState extends ConsumerState<DailyBootstrap> {
             ].join('\n\n'),
           ),
         ),
-        actions: [
+        actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(context.tr('취소')),
@@ -112,7 +113,7 @@ class _DailyBootstrapState extends ConsumerState<DailyBootstrap> {
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(context.tr('새로 만들기')),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true || !mounted || _running) return;
