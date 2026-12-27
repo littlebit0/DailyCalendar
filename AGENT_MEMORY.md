@@ -971,6 +971,11 @@
 - Live Console: uploaded codes350/331/301, local upload key matches current Console SHA256424c0bb7...947029. User-provided certificates.zip deployment certificate Play SHA1=2F:31:F0:38:6F:37:D6:93:4E:10:C2:A3:8D:73:8D:49:98:E1:62:5A; OAuth registration status unverified. Production access blocked:9opted-in vs12/14consecutive days. FGS declaration incomplete; existing data safety covers name/email/calendar but not new analytics/performance categories. Policy publicURL works but baseline3.5.0/LMS disclosure need update. See dist/google-play/4.0.0/submission-checklist.md for concrete draft/remaining acceptance.
 - No upload/declaration saving/submission/publication/OAuth changes/installation/launch/commit/push. University work remains STOPPED. Browser initial tab download wait stalled; fresh same-browser tab restored read access. SDK/JDK existing, no global settings or license acceptance changes.
 
+## #1402 연구 보관 폴더를 저장소에서 뺌 — 2026-12-25
+
+`tool/research-archive`(1,918개)를 저장소에서 뺐습니다. 앱·CI·테스트·문서가 쓰지 않는 기록용 폴더였습니다.
+필요하면 `git archive 8ef632f4a638 tool/research-archive`로 원본을 꺼냅니다. 꺼낸 스크립트는 실행하지 않습니다.
+
 ## #1406 시간표 테스트의 증거 파일을 한 번만 읽음 — 2026-12-25
 
 성균관대 19개·경희대 1개·한국기술교육대 테스트가 반복문 안에서 같은 증거 파일을 다시 읽지 않습니다. 단언과 기대값은 그대로입니다.
@@ -1076,6 +1081,11 @@
 - Historical CELL/KAIST/staging/checkpoint tests now target their own recorded version instead of later modified product assets; source hashes and model/Drive checks preserved. Separate release manifest verifies every product timetable/organization JSON unchanged. DJU tests assert the existing unsupported state; SKKU/KHU expected current counts corrected. This does NOT complete deferred school original-data/coverage/affiliation work in issue92.
 - Independent checkout with no work/ research directory: combined Dart2003pass/1 existing skip/3 failures (unconverted shared HUFS fixture and resulting loader failures); corrected HUFS+loader13pass, final loader4pass. Whole analysis had1 formatting-only lint, restored and narrowly verified; final helper/source analysis clean. Python safety5pass. Text fixture credential-pattern checks found0 candidates. Remote full run38250817824:1973pass/11fail/33skip; Android/Windows Debug builds and analysis passed. Eleven Linux portability failures came from macOS-only diagnostic outputs and omitted transitive absolute source references. Added existing frozen reference closure (11401 logical/10781 unique), isolated diagnostics in OS temporary storage, and preserved immutable inputs. Independent checkout correction suite45pass, affected analysis clean, Python safety5pass. Historical selected workflow_dispatch ran only corrected scope; this option and its build-skip conditions have now been removed following user criticism. Regular CI always runs the whole test suite and both builds. Correction commit9b5b9070 skips redundant automatic full rerun. Targeted Linux run38325589130 SUCCESS:45 tests passed, full analysis and Python safety5 passed; unchanged Windows/Android builds were deliberately not repeated (both passed run38250817824). No claim of a new full-suite run. GitHub evidence: https://github.com/littlebit0/DailyCalendar/actions/runs/38325589130 . No claim that suspended university sources are complete or live device/account behavior was validated.
 
+## #1355 따로 고친 적 있는 날짜에 다시 온 반복 회차도 수정·이동할 수 있게 함 — 2026-12-25
+
+- 반복에서 떼어 낸 회차의 ID는 완료와 이동·수정 모두 `_detachedId(kind, …)`가 정해요(#1355, #1581). 첫 번호는 예전과 같은 값이고, 회차가 원본에 다시 있으면 비어 있는 다음 번호(`#2`…)를 써요. 삭제 기록에 남은 번호도 쓴 것으로 봐요.
+- 완료와 이동은 아직 서로 다른 ID를 써요(#1580).
+
 ## #1503 너무 큰 반복 간격·횟수가 달력과 동기화를 멈추지 않게 함 — 2026-12-25
 
 - 반복 계산은 9999년을 넘는 회차에서 끝나요(#1503, #1372). `lastPlannedEnd`는 그때 9999-12-31을 돌려주므로 삭제 정리가 "아직 안 끝남"으로 봐요. 저장된 간격·횟수는 바꾸지 않아요.
@@ -1163,6 +1173,10 @@
 
 - 이 기기에서 일정을 바꿀 때 수정 시각은 `nextEventChange(latest, now)`로 적어요(#1433). 받은 시각이 미래이면 그 바로 뒤가 돼요. 일반 설정은 `recordChanges`가 항목마다 같은 일을 해요. 새 저장 경로도 현재 시각을 그대로 적지 마세요.
 - Siri(Swift)는 초 단위 열이라 `nextUpdatedAt` SQL로 1초 뒤를 적어요. 시간표 동기화 문서는 바꾸지 않았어요.
+
+## #1356 반복 일정의 수정·이동 뒤 실패한 알림·동기화도 자동으로 다시 시도 — 2026-12-25
+
+- 반복 일정의 이동·수정도 `stageEventFollowUp`과 `retryPendingFollowUps`를 써요(#1356). `_finishRecurringChange`와 화면별 실패 안내는 없앴고, 실패 안내와 '다시 시도'는 `daily_app.dart`의 공통 안내 한 곳에서만 나와요.
 
 ## #1577 옛 버전이 제목만 고친 일정에서 모르는 값이 사라지지 않게 함 — 2026-12-25
 

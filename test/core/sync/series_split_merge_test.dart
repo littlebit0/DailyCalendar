@@ -118,6 +118,34 @@ void main() {
     await move(a, 21, 22);
     await b.complete('series', day(7));
   }, ['7 회의*', '14 회의', '22 회의', '29 회의']);
+  // #1355: the day that the split had excluded comes back with the later end.
+  Future<void> splitThenExtend({required bool completedFirst}) async {
+    await move(a, 21, 22);
+    await settle([a, b]);
+    if (completedFirst) await b.complete('series', day(7));
+    final shown = await a.occurrence('series', day(7));
+    await a.commands.editRecurringOccurrence(
+      occurrence: shown,
+      draft: EventDraft(
+        title: shown.title,
+        startAt: shown.startAt,
+        endAt: shown.endAt,
+        recurrence: shown.recurrence.copyWith(until: DateTime(2026, 12, 28)),
+      ),
+      scope: RecurringEditScope.all,
+    );
+    expect(await a.shown(month), contains('21 회의'));
+    if (!completedFirst) await b.complete('series', day(7));
+  }
+
+  for (final completedFirst in [true, false]) {
+    scenario(
+      'A gives a split series a later end while B completes a day '
+      '(completed first: $completedFirst)',
+      () => splitThenExtend(completedFirst: completedFirst),
+      ['7 회의*', '14 회의', '21 회의', '22 회의', '28 회의', '29 회의'],
+    );
+  }
   scenario("A deletes '이후 일정', then B completes a day", () async {
     await a.deleteFrom('series', day(21));
     await b.complete('series', day(7));
@@ -188,6 +216,98 @@ void main() {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await move(b, 14, 15);
     }, ['7 회의', '15 회의', '22 회의', '29 회의']);
+  });
+
+  group('an occurrence that came back to a day detached before (#1355)', () {
+    /// 14 was moved to 10 on its own, then its day was put back.
+    Future<void> bringBack({int to = 10}) async {
+      await move(a, 14, to, scope: RecurringMoveScope.onlyThis);
+      final series = await a.event('series');
+      await a.commands.save(
+        series.copyWith(
+          recurrence: series.recurrence.copyWith(excludedDates: const []),
+        ),
+      );
+      await settle([a, b]);
+    }
+
+    scenario("B '이후 일정', then A '이 일정만'", () async {
+      await bringBack();
+      await move(b, 14, 15);
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+    }, ['7 회의', '10 회의', '16 회의', '21 회의', '28 회의']);
+    scenario("A '이 일정만', then B '이후 일정'", () async {
+      await bringBack();
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      await move(b, 14, 15);
+    }, ['7 회의', '10 회의', '15 회의', '22 회의', '29 회의']);
+
+    /// 14 was moved away twice, then the series starts an hour later and 14 is
+    /// back: its next detach has the first number of another start time.
+    Future<void> bringBackLater() async {
+      for (final to in [10, 11]) {
+        await bringBack(to: to);
+      }
+      final series = await a.event('series');
+      await a.commands.save(
+        series.copyWith(
+          startAt: series.startAt.add(const Duration(hours: 1)),
+          endAt: series.endAt.add(const Duration(hours: 1)),
+        ),
+      );
+      await settle([a, b]);
+    }
+
+    DateTime later(int date) => day(date).add(const Duration(hours: 1));
+    Future<void> moveLater(
+      SyncDevice device,
+      int to,
+      RecurringMoveScope scope,
+    ) async => device.commands.moveRecurringOccurrence(
+      occurrence: await device.occurrence('series', day(14)),
+      targetStart: later(to),
+      scope: scope,
+    );
+    scenario(
+      "at another time: B '이후 일정', then A '이 일정만'",
+      () async {
+        await bringBackLater();
+        await moveLater(b, 15, RecurringMoveScope.future);
+        await moveLater(a, 16, RecurringMoveScope.onlyThis);
+      },
+      ['7 회의', '10 회의', '11 회의', '16 회의', '21 회의', '28 회의'],
+    );
+    scenario(
+      "at another time: A '이 일정만', then B '이후 일정'",
+      () async {
+        await bringBackLater();
+        await moveLater(a, 16, RecurringMoveScope.onlyThis);
+        await moveLater(b, 15, RecurringMoveScope.future);
+      },
+      ['7 회의', '10 회의', '11 회의', '15 회의', '22 회의', '29 회의'],
+    );
+
+    test('and the single event arrives after its series', () async {
+      await bringBack();
+      await move(b, 14, 15);
+      await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
+      final detached = eventDriveFile(
+        recurrenceMoveEventId('series', day(14), number: 2),
+      );
+      drive.intercept = (request) =>
+          request.method == 'POST' && request.body.contains(detached)
+          ? http.Response('', 400)
+          : null;
+      await expectLater(a.upload(), throwsA(anything));
+      drive.intercept = null;
+      await b.sync();
+      await settle([a, b]);
+      await expectSettled(
+        [a, b],
+        month,
+        ['7 회의', '10 회의', '16 회의', '21 회의', '28 회의'],
+      );
+    });
   });
 
   group("'이후 일정' from the first occurrence deletes the old series (#1347)", () {
