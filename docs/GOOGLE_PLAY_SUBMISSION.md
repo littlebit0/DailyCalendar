@@ -103,7 +103,7 @@ AppData 영역에 Daily 전용 데이터만 저장합니다. 일반 Google Drive
 - Google Drive 범위: `drive.appdata`
 - 일반 Drive 파일 접근: 없음
 - 앱 잠금 PIN: 기기 보안 저장소에만 저장, 동기화하지 않음
-- Gemini API 키: 보안 저장소에만 저장, 현재 AI 기능은 비활성 상태
+- 앱 안의 AI 입력은 없음. 이전 버전에서 저장한 Gemini API 키는 업데이트 뒤 처음 켤 때 지움(#1344)
 - 데이터 삭제: 앱 설정의 로컬 데이터 초기화 또는 Drive 백업 삭제에서
   로컬 데이터와 Drive AppData 백업 삭제
 

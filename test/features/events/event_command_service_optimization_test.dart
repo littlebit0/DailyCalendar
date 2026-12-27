@@ -1,10 +1,6 @@
 import 'dart:async';
 
-import 'package:daily/core/localization/app_localizations.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
-import 'package:daily/features/chat/presentation/chat_input_bar.dart';
-import 'package:daily/features/chat/application/rule_based_schedule_parser.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -370,86 +366,6 @@ void main() {
     expect(settings.pendingEventFollowUps(), isEmpty);
     expect(sync.deletedIds, isEmpty);
   });
-
-  for (final failDatabase in [false, true]) {
-    testWidgets(
-      'chat preserves only unsaved drafts databaseFailure=$failDatabase',
-      (tester) async {
-        SharedPreferences.setMockInitialValues({});
-        final settings = SettingsRepository(
-          preferences: await SharedPreferences.getInstance(),
-        );
-        final database = AppDatabase.forTesting(NativeDatabase.memory());
-        addTearDown(database.close);
-        final repository = DriftEventRepository(database);
-        await repository.allEventsForSync();
-        if (failDatabase) {
-          await database.customStatement(
-            "CREATE TRIGGER reject_create BEFORE INSERT ON event_records BEGIN SELECT RAISE(ABORT, 'injected write failure'); END",
-          );
-        }
-        final notifications = _FailingMoveNotifications();
-        final commands = EventCommandService(
-          repository: repository,
-          settingsRepository: settings,
-          notificationService: notifications,
-          syncService: _CountingSyncService(),
-        );
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              settingsRepositoryProvider.overrideWithValue(settings),
-              eventCommandServiceProvider.overrideWithValue(commands),
-              scheduleParserProvider.overrideWithValue(
-                RuleBasedScheduleParser(),
-              ),
-            ],
-            child: const MaterialApp(
-              locale: Locale('ko'),
-              supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: [
-                AppLocalizations.delegate,
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                GlobalCupertinoLocalizations.delegate,
-              ],
-              home: Scaffold(body: ChatInputBar()),
-            ),
-          ),
-        );
-        const input = '내일 오후 3시 회의';
-        await tester.enterText(find.byType(TextField), input);
-        await tester.pump();
-        await tester.tap(find.byIcon(Icons.arrow_upward));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.runAsync(() async {
-          await tester.tap(find.byType(FilledButton));
-          for (var attempt = 0; attempt < 200; attempt++) {
-            await Future<void>.delayed(const Duration(milliseconds: 10));
-            await tester.pump();
-            if (find.byType(CircularProgressIndicator).evaluate().isEmpty) {
-              break;
-            }
-          }
-        });
-        await tester.pumpAndSettle();
-        expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          failDatabase ? input : '',
-        );
-        expect(
-          (await repository.allEventsForSync()).length,
-          failDatabase ? 0 : 1,
-        );
-        if (!failDatabase) {
-          notifications.fail = false;
-          expect(await commands.retryPendingFollowUps(), isTrue);
-          expect((await repository.allEventsForSync()).length, 1);
-        }
-      },
-    );
-  }
 
   test(
     'saved create survives notification failure and restart recovery uses same ID',

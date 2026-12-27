@@ -80,7 +80,6 @@ void main() {
   });
 
   test('terms stay consistent within each language', () {
-    expect(ja.text('시그널 처리 중...'), startsWith('Signal'));
     expect(zh.text('종일 일정 표시'), contains('全天'));
     expect(zh.text('종일 일정 숨기기'), contains('全天'));
   });

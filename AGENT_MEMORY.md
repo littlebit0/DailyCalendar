@@ -187,6 +187,11 @@
 - `DailySiriDatabase.nextEvent`는 지금보다 뒤에 시작하는 사용자의 일정만 답한다. 진행 중인 일정과 공휴일은 넣지 않는다. 단축어와 Daily 시그널이 같은 함수를 쓴다.
 - 실제 Siri 음성 답변은 iPhone·Mac에서 확인이 남아 있다.
 
+## #1344 앱 안의 음성·AI 입력 제거 — 2026-12-25
+
+- `lib/features/chat`, `signal_voice_service.dart`, Apple의 `DailySignalVoiceBridge`와 마이크·음성 인식 권한 설명을 지웠다. Siri·단축어(`DailySignalIntent`)는 그대로 쓴다.
+- 설정의 `aiEnabled`, `blockSensitiveAi` 필드는 동기화 형식을 바꾸지 않으려고 남겼다. 저장된 Gemini 키는 업데이트 뒤 한 번 지운다.
+
 ## #1422 월간 위젯의 달 넘김 — 2026-12-25
 
 - 위젯 자료에 `nextMonth`(`month`, `monthTitle`, `monthDays`)가 있다. 세 네이티브 rollover는 달이 바뀌면 이 값을 쓰고, 없으면 월간 위젯만 새로고침을 안내한다(Apple·Android는 `monthNeedsRefresh`).

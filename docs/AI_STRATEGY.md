@@ -1,5 +1,8 @@
 # AI Strategy
 
+> The in-app AI and voice input described here was removed in #1344. This is
+> kept as background for a possible later feature.
+
 Current release baseline: `3.0.1`. AI remains an optional future-facing
 surface and is not required for core calendar operation.
 
