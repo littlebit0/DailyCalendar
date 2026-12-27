@@ -95,26 +95,15 @@ class CalendarTopScreenHeader extends StatelessWidget {
                               child: Row(
                                 spacing: 12,
                                 children: [
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxWidth:
-                                          tokens.design == DailyDesign.rail
-                                          ? 150
-                                          : 366,
-                                    ),
-                                    child: FittedBox(
-                                      child: Text(
-                                        title,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 46,
-                                          height: 1.1,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -1.8,
-                                        ),
+                                  if (tokens.design == DailyDesign.rail)
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 150,
                                       ),
-                                    ),
-                                  ),
+                                      child: _SeasonTitle(title),
+                                    )
+                                  else
+                                    Flexible(child: _SeasonTitle(title)),
                                   if (tokens.design == DailyDesign.rail)
                                     const Expanded(
                                       child: SemesterProgress(
@@ -143,6 +132,28 @@ class CalendarTopScreenHeader extends StatelessWidget {
             ),
     );
   }
+}
+
+/// The month over the picture, smaller where it does not fit.
+class _SeasonTitle extends StatelessWidget {
+  const _SeasonTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(
+      title,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 46,
+        height: 1.1,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -1.8,
+      ),
+    ),
+  );
 }
 
 /// The next event of [events] that is still open at [now], and how many of the

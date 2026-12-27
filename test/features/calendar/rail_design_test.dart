@@ -256,6 +256,44 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('a school event moves among the school events', (tester) async {
+    CalendarEvent lecture(String title, int hour) => pageEvent(
+      title,
+      DateTime(2026, 6, 17, hour),
+    ).copyWith(category: _school);
+    await pump(
+      tester,
+      view: CalendarViewMode.day,
+      stored: [
+        pageEvent('회의', DateTime(2026, 6, 17, 9)),
+        lecture('특강', 10),
+        pageEvent('운동', DateTime(2026, 6, 17, 11)),
+        lecture('상담', 12),
+      ],
+    );
+    double top(String title) => tester.getTopLeft(find.text(title)).dy;
+    expect(top('특강'), lessThan(top('상담')));
+    expect(top('상담'), lessThan(top('회의')));
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('특강')),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveTo(
+      tester.getBottomLeft(find.text('상담')) + const Offset(20, 14),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    await gesture.moveBy(const Offset(0, 1));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(top('상담'), lessThan(top('특강')));
+    expect(top('특강'), lessThan(top('회의')));
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('the day schedule has a column for each', (tester) async {
     await pump(
       tester,

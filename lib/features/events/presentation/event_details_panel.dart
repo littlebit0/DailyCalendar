@@ -371,15 +371,35 @@ class EventDetailsPanel extends ConsumerWidget {
         : const <CalendarEvent>[];
     own = [...school, ...personal];
     final dropped = onEventDropped;
+    // The rail design lists the groups one after the other: a row only has a
+    // place among its own.
+    List<CalendarEvent> groupOf(
+      CalendarEvent event,
+      Iterable<CalendarEvent> events,
+    ) => [
+      for (final other in events)
+        if (!rail || isSchoolEvent(other) == isSchoolEvent(event)) other,
+    ];
     // The list leaves lasting events out; the drop counts them.
     CalendarEventDropCallback? indexed(List<CalendarEvent> shown) =>
         dropped == null
         ? null
-        : (drag, target, index) => dropped(
-            drag,
-            target,
-            dropIndexAmongAll(dayEvents, shown, drag.event, index),
-          );
+        : (drag, target, index) {
+            final key = calendarEventOrderKey(drag.event);
+            final above = shown
+                .where((event) => calendarEventOrderKey(event) != key)
+                .take(index);
+            return dropped(
+              drag,
+              target,
+              dropIndexAmongAll(
+                dayEvents,
+                groupOf(drag.event, shown),
+                drag.event,
+                groupOf(drag.event, above).length,
+              ),
+            );
+          };
     void open(CalendarEvent event) {
       if (openTimetableProjection(context, ref, event)) return;
       unawaited(
@@ -655,7 +675,7 @@ class EventDetailsPanel extends ConsumerWidget {
                             ),
                           ),
                           if (dropped != null &&
-                              orderable.length > 1 &&
+                              groupOf(event, orderable).length > 1 &&
                               orderable.contains(event))
                             _menuItem(
                               context,
@@ -666,7 +686,7 @@ class EventDetailsPanel extends ConsumerWidget {
                                 _showReorderSheet(
                                   context,
                                   dayEvents,
-                                  orderable,
+                                  groupOf(event, orderable),
                                   dropped,
                                 ),
                               ),
