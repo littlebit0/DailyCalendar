@@ -268,6 +268,40 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('a wide week schedule stays in sight beside the list', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(900, 800),
+      platform: TargetPlatform.macOS,
+      view: CalendarViewMode.week,
+      layout: WeekDayLayoutMode.schedule,
+    );
+    final box = tester.getRect(find.byType(DesignTwoPane));
+    for (var stage = 0; stage < 3; stage++) {
+      final list = tester.getRect(find.byKey(_pane));
+      expect(list.width, 640);
+      expect(list.center.dx, box.center.dx);
+      expect(find.byKey(const ValueKey('schedule-timeline')), findsOneWidget);
+      expect(find.byType(CalendarCompactMonth), findsNothing);
+      await tester.tap(find.byKey(_handle));
+      await tester.pumpAndSettle();
+    }
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a tablet keeps the full width for the list', (tester) async {
+    await pump(
+      tester,
+      size: const Size(700, 1000),
+      view: CalendarViewMode.day,
+      layout: WeekDayLayoutMode.schedule,
+    );
+    expect(tester.getSize(find.byKey(_pane)).width, 700);
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('a low window opens the schedule list in one step', (
     tester,
   ) async {
