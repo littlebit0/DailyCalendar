@@ -216,6 +216,18 @@ class MemoryEventRepository implements EventRepository {
   Future<void> save(CalendarEvent event) async => events[event.id] = event;
 
   @override
+  Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
+    Iterable<CalendarEvent> remoteEvents, {
+    required RestoredEventResolver resolve,
+  }) async => [
+    for (final event in remoteEvents)
+      EventRestoreMutation(
+        previous: events[event.id],
+        current: events[event.id] = resolve(events[event.id], event),
+      ),
+  ];
+
+  @override
   Future<List<CalendarEvent>> pendingSyncEvents() async {
     pendingSyncReads++;
     return const [];
