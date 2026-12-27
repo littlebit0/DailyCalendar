@@ -429,7 +429,7 @@ class EventDetailsPanel extends ConsumerWidget {
                   children: [
                     if (titled)
                       Text(
-                        '${DateFormat.MMMd(locale).format(date)} '
+                        '${designDateLabel(context, date)} '
                         '${DateFormat.EEEE(locale).format(date)}',
                         key: const ValueKey('event-details-date-label'),
                         style: TextStyle(
@@ -2339,12 +2339,11 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
         fireTimes.single == event.startAt) {
       return context.tr('시작 시각 · 중지 또는 10분 후 다시 알림');
     }
-    final locale = context.l10n.locale.toLanguageTag();
     String label(DateTime fireAt) {
       final time = eventTimeLabel(context, fireAt);
       return DateUtils.isSameDay(fireAt, event.startAt)
           ? time
-          : '${DateFormat.MMMd(locale).format(fireAt)} $time';
+          : '${designDateLabel(context, fireAt)} $time';
     }
 
     return context.tr(
@@ -2559,7 +2558,10 @@ class _DesignedDetailHead extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           [
-            DateFormat.MMMMEEEEd(locale).format(event.startAt),
+            (event.startAt.year == CalendarClock.todayOf(context).year
+                    ? DateFormat.MMMMEEEEd(locale)
+                    : DateFormat.yMMMMEEEEd(locale))
+                .format(event.startAt),
             if (DateUtils.isSameDay(
               event.startAt,
               CalendarClock.todayOf(context),
