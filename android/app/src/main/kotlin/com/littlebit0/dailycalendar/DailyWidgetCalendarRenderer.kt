@@ -41,7 +41,7 @@ internal object DailyWidgetCalendarRenderer {
     fun render(
         context: Context, days: List<JSONObject>, width: Int, height: Int,
         primary: Int, muted: Int, accent: Int, sunday: Int, saturday: Int, surface: Int, completionStrike: Int,
-        onAccent: Int = Color.WHITE, dots: Boolean = false,
+        marker: Int = accent, onMarker: Int = Color.WHITE, dots: Boolean = false,
     ): Bitmap {
         val scale = context.resources.displayMetrics.density.coerceAtMost(2f)
         val bitmap = Bitmap.createBitmap((width * scale).toInt(), (height * scale).toInt(), Bitmap.Config.ARGB_8888)
@@ -52,12 +52,12 @@ internal object DailyWidgetCalendarRenderer {
         days.forEachIndexed { index, day ->
             val center = cell * (index + 0.5f)
             if (day.optBoolean("isToday")) {
-                paint.color = accent
+                paint.color = marker
                 canvas.drawCircle(center, 12f, 10f, paint)
             }
             val weekday = runCatching { LocalDate.parse(day.optString("date")).dayOfWeek.value }.getOrNull()
             paint.color = when {
-                day.optBoolean("isToday") -> onAccent
+                day.optBoolean("isToday") -> onMarker
                 !day.optBoolean("inMonth", true) -> muted
                 weekday == 7 -> sunday
                 weekday == 6 -> saturday

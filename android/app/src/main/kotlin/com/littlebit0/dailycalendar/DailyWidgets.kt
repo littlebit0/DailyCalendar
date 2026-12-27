@@ -358,7 +358,9 @@ private data class DailyWidgetPalette(
     val ddayAccent: Int,
     val sundayText: Int,
     val saturdayText: Int,
-    val onAccent: Int = Color.WHITE,
+    /** Fill behind the number of today, and the number on it. */
+    val marker: Int = accent,
+    val onMarker: Int = Color.WHITE,
     /** A design of the app is chosen, so the widgets follow it. */
     val designed: Boolean = false,
 ) {
@@ -398,9 +400,11 @@ private data class DailyWidgetPalette(
             val design = snapshot?.optJSONObject("design") ?: return palette
             val mark = design.optLong(if (dark) "markDark" else "markLight").toInt()
             return palette.copy(
-                accent = mark,
-                ddayAccent = mark,
-                onAccent = design.optLong(if (dark) "onMarkDark" else "onMarkLight").toInt(),
+                // A mark may be too light to read as text.
+                accent = palette.primaryText,
+                ddayAccent = palette.primaryText,
+                marker = mark,
+                onMarker = design.optLong(if (dark) "onMarkDark" else "onMarkLight").toInt(),
                 designed = true,
             )
         }
@@ -467,7 +471,7 @@ private class DailyMonthWidgetFactory(
         views.setImageViewBitmap(R.id.widget_week_image, DailyWidgetCalendarRenderer.render(
             context, week, width, height, palette.primaryText, palette.mutedText,
             palette.accent, palette.sundayText, palette.saturdayText, palette.surface, palette.completionStrike,
-            palette.onAccent, dots = palette.designed && !isWeeklyWidget(context, widgetId),
+            palette.marker, palette.onMarker, dots = palette.designed && !isWeeklyWidget(context, widgetId),
         ))
         week.forEachIndexed { index, day ->
             val id = WEEK_DAY_IDS[index]

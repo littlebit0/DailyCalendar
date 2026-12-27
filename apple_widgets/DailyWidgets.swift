@@ -1033,9 +1033,9 @@ private struct DailyDesignWeekRow: View {
           .frame(height: 5)
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(
-          day.visibleEvents.isEmpty ? "" : "\(day.visibleEvents.count)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+          (["\(day.day)"] + day.visibleEvents.map(\.title)).joined(separator: ", "))
       }
     }
   }
