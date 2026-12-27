@@ -3,6 +3,7 @@ import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
 import 'package:daily/features/calendar/widgets/design_two_pane.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -102,6 +103,50 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('a mouse drags the list down over a week schedule', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(1280, 860),
+      platform: TargetPlatform.macOS,
+      view: CalendarViewMode.week,
+      layout: WeekDayLayoutMode.schedule,
+    );
+    final closed = top(tester);
+    await tester.tap(find.byKey(_handle));
+    await tester.pumpAndSettle();
+    final open = top(tester);
+    expect(open, lessThan(closed - 300));
+
+    Future<void> drag(double dy, Duration duration) async {
+      final mouse = await tester.startGesture(
+        tester.getCenter(find.byKey(_handle)),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var step = 1; step <= 10; step++) {
+        await mouse.moveBy(
+          Offset(0, dy / 10),
+          timeStamp: duration ~/ 10 * step,
+        );
+        await tester.pump(duration ~/ 10);
+      }
+      await mouse.up(timeStamp: duration);
+      await tester.pumpAndSettle();
+    }
+
+    // A short slow drag goes back, a long or a quick one closes the list.
+    await drag(120, const Duration(seconds: 3));
+    expect(top(tester), open);
+    await drag(500, const Duration(seconds: 3));
+    expect(top(tester), closed);
+    await drag(-120, const Duration(milliseconds: 100));
+    expect(top(tester), open);
+    await drag(120, const Duration(milliseconds: 100));
+    expect(top(tester), closed);
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('a listed event moves to a date of the folded month', (
     tester,
   ) async {
@@ -154,14 +199,124 @@ void main() {
       tester,
     ) async {
       await pump(tester, view: view, layout: WeekDayLayoutMode.schedule);
-      expect(find.byType(DesignTwoPane), findsOneWidget);
+      final box = tester.getRect(find.byType(DesignTwoPane));
+      final closed = top(tester);
+      final hours = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('schedule-time-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      hours.position.jumpTo(120);
+
+      // First over a part of the schedule, then up to one week.
       await tester.tap(find.byKey(_handle));
       await tester.pumpAndSettle();
+      expect(top(tester), closeTo(box.bottom - box.height * 0.68, 1));
+      expect(find.byType(CalendarCompactMonth), findsNothing);
+      expect(hours.mounted, isTrue);
+      expect(hours.position.pixels, 120);
+
+      await tester.tap(find.byKey(_handle));
+      await tester.pumpAndSettle();
+      expect(
+        top(tester),
+        closeTo(box.top + CalendarCompactMonth.weekHeight, 1),
+      );
       expect(find.byType(CalendarCompactMonth), findsOneWidget);
+
+      await tester.tap(find.byKey(_handle));
+      await tester.pumpAndSettle();
+      expect(top(tester), closed);
       expect(tester.takeException(), isNull);
       await CalendarPageHarness.dispose(tester);
     });
   }
+
+  testWidgets('a day of the week schedule opens a list over part of it', (
+    tester,
+  ) async {
+    final harness = await pump(
+      tester,
+      view: CalendarViewMode.week,
+      layout: WeekDayLayoutMode.schedule,
+    );
+    Finder header(int date) =>
+        find.byKey(ValueKey('schedule-day-header-2026-6-$date'));
+    final box = tester.getRect(find.byType(DesignTwoPane));
+    final closed = top(tester);
+
+    await tester.tap(header(18));
+    await tester.pumpAndSettle();
+    final open = top(tester);
+    expect(open, closeTo(box.bottom - box.height * 0.68, 1));
+    expect(harness.container.read(selectedDateProvider), DateTime(2026, 6, 18));
+
+    await tester.tap(header(16));
+    await tester.pumpAndSettle();
+    expect(top(tester), open);
+    expect(harness.container.read(selectedDateProvider), DateTime(2026, 6, 16));
+
+    await tester.drag(find.byKey(_handle), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(find.byType(CalendarCompactMonth), findsOneWidget);
+    await tester.drag(find.byKey(_handle), const Offset(0, 700));
+    await tester.pumpAndSettle();
+    expect(top(tester), closed);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a wide week schedule stays in sight beside the list', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(900, 800),
+      platform: TargetPlatform.macOS,
+      view: CalendarViewMode.week,
+      layout: WeekDayLayoutMode.schedule,
+    );
+    final box = tester.getRect(find.byType(DesignTwoPane));
+    for (var stage = 0; stage < 3; stage++) {
+      final list = tester.getRect(find.byKey(_pane));
+      expect(list.width, 640);
+      expect(list.center.dx, box.center.dx);
+      expect(find.byKey(const ValueKey('schedule-timeline')), findsOneWidget);
+      expect(find.byType(CalendarCompactMonth), findsNothing);
+      await tester.tap(find.byKey(_handle));
+      await tester.pumpAndSettle();
+    }
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a tablet keeps the full width for the list', (tester) async {
+    await pump(
+      tester,
+      size: const Size(700, 1000),
+      view: CalendarViewMode.day,
+      layout: WeekDayLayoutMode.schedule,
+    );
+    expect(tester.getSize(find.byKey(_pane)).width, 700);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a low window opens the schedule list in one step', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(402, 560),
+      view: CalendarViewMode.week,
+      layout: WeekDayLayoutMode.schedule,
+    );
+    await tester.tap(find.byKey(_handle));
+    await tester.pumpAndSettle();
+    expect(find.byType(CalendarCompactMonth), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await CalendarPageHarness.dispose(tester);
+  });
 
   for (final layout in WeekDayLayoutMode.values) {
     testWidgets('${layout.name}: views change while the last one leaves', (

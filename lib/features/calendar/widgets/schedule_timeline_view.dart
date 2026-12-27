@@ -51,6 +51,7 @@ class ScheduleTimelineView extends StatefulWidget {
     this.externalEventDragInteractionActive = false,
     required this.onShowAllDayEventsChanged,
     required this.onDateSelected,
+    this.onEventSelected,
   });
 
   final Map<String, VoidCallback> eventActions;
@@ -75,6 +76,9 @@ class ScheduleTimelineView extends StatefulWidget {
   final bool externalEventDragInteractionActive;
   final ValueChanged<bool> onShowAllDayEventsChanged;
   final ValueChanged<DateTime> onDateSelected;
+
+  /// A tapped event without an action of its own; its day is selected if null.
+  final ValueChanged<CalendarEvent>? onEventSelected;
 
   @override
   State<ScheduleTimelineView> createState() => _ScheduleTimelineViewState();
@@ -187,7 +191,9 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
             alignment: AlignmentDirectional.centerStart,
             child: DesignLastingPills(
               events: pills,
-              onTap: (event) => widget.onDateSelected(widget.days.single),
+              onTap:
+                  widget.onEventSelected ??
+                  (_) => widget.onDateSelected(widget.days.single),
               draggable: (event, pill) => CalendarEventDraggable(
                 key: ValueKey('schedule-lasting-drag-${event.id}'),
                 event: event,
@@ -238,6 +244,7 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
             onEventDropAccepted: _setEventDateDropAccepted,
             onEventDragStateChanged: _setDraggingEvent,
             onEventDragInteractionStateChanged: _setDragInteraction,
+            onEventSelected: widget.onEventSelected,
             onDateSelected: widget.onDateSelected,
           ),
         Divider(height: 1, color: scheme.outlineVariant),
@@ -282,6 +289,7 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
                           onEventDragInteractionStateChanged:
                               _setDragInteraction,
                           dragInteractionActive: dragInteractionActive,
+                          onEventSelected: widget.onEventSelected,
                           onDateSelected: widget.onDateSelected,
                         ),
                         ?pull?.end,
@@ -625,6 +633,7 @@ class _AllDayEventStrip extends StatelessWidget {
     required this.onEventDropAccepted,
     required this.onEventDragStateChanged,
     required this.onEventDragInteractionStateChanged,
+    this.onEventSelected,
     required this.onDateSelected,
   });
 
@@ -640,6 +649,7 @@ class _AllDayEventStrip extends StatelessWidget {
   final void Function(CalendarEvent event, DateTime target) onEventDropAccepted;
   final void Function(CalendarEvent, bool) onEventDragStateChanged;
   final ValueChanged<bool> onEventDragInteractionStateChanged;
+  final ValueChanged<CalendarEvent>? onEventSelected;
   final ValueChanged<DateTime> onDateSelected;
 
   @override
@@ -800,13 +810,19 @@ class _AllDayEventStrip extends StatelessWidget {
                                     event: segment.event,
                                     builder: (onDoubleTap) => GestureDetector(
                                       behavior: HitTestBehavior.opaque,
-                                      onTapUp: (details) => onDateSelected(
-                                        dateAt(
-                                          segment.startCol * cellWidth +
-                                              2 +
-                                              details.localPosition.dx,
-                                        ),
-                                      ),
+                                      onTapUp: (details) {
+                                        if (onEventSelected case final open?) {
+                                          open(segment.event);
+                                          return;
+                                        }
+                                        onDateSelected(
+                                          dateAt(
+                                            segment.startCol * cellWidth +
+                                                2 +
+                                                details.localPosition.dx,
+                                          ),
+                                        );
+                                      },
                                       onDoubleTap: onDoubleTap,
                                       child: _AllDayEventChip(
                                         event: segment.event,
@@ -1097,6 +1113,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
     required this.onEventDragStateChanged,
     required this.onEventDragInteractionStateChanged,
     required this.dragInteractionActive,
+    this.onEventSelected,
     required this.onDateSelected,
   });
 
@@ -1121,6 +1138,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
   final void Function(CalendarEvent, bool) onEventDragStateChanged;
   final ValueChanged<bool> onEventDragInteractionStateChanged;
   final bool dragInteractionActive;
+  final ValueChanged<CalendarEvent>? onEventSelected;
   final ValueChanged<DateTime> onDateSelected;
 
   @override
@@ -1344,7 +1362,11 @@ class _ScheduleTimeGrid extends StatelessWidget {
                   layout.event.memo,
                 ].whereType<String>().where((s) => s.isNotEmpty).join(' · ')
               : null,
-          onTap: eventActions[layout.event.id] ?? () => onDateSelected(day),
+          onTap:
+              eventActions[layout.event.id] ??
+              () => onEventSelected == null
+                  ? onDateSelected(day)
+                  : onEventSelected!(layout.event),
           onDoubleTap: onDoubleTap,
         ),
       ),

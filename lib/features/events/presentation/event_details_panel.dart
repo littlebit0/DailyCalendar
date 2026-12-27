@@ -119,22 +119,33 @@ class EventDetailsPanel extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final selectedEvent = initialEvent;
     if (selectedEvent != null) {
+      // The event shown here is not live: a changed or deleted one must not
+      // stay on screen.
+      Future<void> thenClose(Future<bool> change) async {
+        if (!await change || !context.mounted) return;
+        final route = ModalRoute.of(context);
+        if (route is PopupRoute && route.isCurrent) Navigator.pop(context);
+      }
+
       return _EventDetailSheet(
         event: selectedEvent,
         onEdit: selectedEvent.readOnly
             ? null
             : (event) => unawaited(
-                _editEvent(
-                  context,
-                  ref,
-                  event,
-                  settings.categories,
-                  settings.defaultReminderMinutesList,
+                thenClose(
+                  _editEvent(
+                    context,
+                    ref,
+                    event,
+                    settings.categories,
+                    settings.defaultReminderMinutesList,
+                  ),
                 ),
               ),
         onDelete: selectedEvent.readOnly || selectedEvent.lms != null
             ? null
-            : (event) => unawaited(_deleteEvent(context, ref, event)),
+            : (event) =>
+                  unawaited(thenClose(_deleteEvent(context, ref, event))),
       );
     }
     final liveEventsAsync = ref.watch(eventsInRangeProvider(_dayRange(date)));
@@ -908,14 +919,15 @@ class EventDetailsPanel extends ConsumerWidget {
     }
   }
 
-  Future<void> _editEvent(
+  /// Whether the change was saved.
+  Future<bool> _editEvent(
     BuildContext context,
     WidgetRef ref,
     CalendarEvent event,
     List<EventCategory> categories,
     List<int> defaultReminderMinutesList,
   ) async {
-    if (blockedByRequiredUpdate(context, ref)) return;
+    if (blockedByRequiredUpdate(context, ref)) return false;
     final settingsRepository = ref.read(settingsRepositoryProvider);
     final notice = EventChangeNotice.of(context);
     final analytics = ref.read(productAnalyticsProvider);
@@ -964,23 +976,28 @@ class EventDetailsPanel extends ConsumerWidget {
           .catchError((_) {}),
     );
     if (draft == null) {
-      return;
+      return false;
     }
     if (updateRequired(ref)) {
       if (context.mounted) showUpdateRequiredNotice(context, ref);
-      return;
+      return false;
     }
 
+    var saved = false;
     await saveEditorDraft(
       draft,
       notice: notice,
       canReopen: () => context.mounted,
-      save: (draft) => _saveEdited(context, ref, event, draft),
+      save: (draft) async {
+        saved = await _saveEdited(context, ref, event, draft);
+      },
       reopen: openEditor,
     );
+    return saved;
   }
 
-  Future<void> _saveEdited(
+  /// Whether the change was saved.
+  Future<bool> _saveEdited(
     BuildContext context,
     WidgetRef ref,
     CalendarEvent event,
@@ -993,10 +1010,10 @@ class EventDetailsPanel extends ConsumerWidget {
         preserveCategory: !draft.categoryChanged,
         editDraft: draft,
       );
-      return;
+      return true;
     }
     if (!context.mounted) {
-      return;
+      return false;
     }
 
     final scope = await _showRecurringScopeDialog(
@@ -1005,11 +1022,11 @@ class EventDetailsPanel extends ConsumerWidget {
       message: context.tr('어떤 일정을 수정할까요?'),
     );
     if (scope == null) {
-      return;
+      return false;
     }
     if (updateRequired(ref)) {
       if (context.mounted) showUpdateRequiredNotice(context, ref);
-      return;
+      return false;
     }
 
     await commandService.editRecurringOccurrence(
@@ -1021,16 +1038,20 @@ class EventDetailsPanel extends ConsumerWidget {
         _RecurringChangeScope.all => RecurringEditScope.all,
       },
     );
+    return true;
   }
 
   static const _deleteFailure = '일정을 삭제하지 못했어요. 다시 시도해 주세요.';
 
-  Future<void> _deleteEvent(
+  /// Whether the event was deleted.
+  Future<bool> _deleteEvent(
     BuildContext context,
     WidgetRef ref,
     CalendarEvent event,
   ) async {
-    if (event.lms != null || blockedByRequiredUpdate(context, ref)) return;
+    if (event.lms != null || blockedByRequiredUpdate(context, ref)) {
+      return false;
+    }
     final commandService = ref.read(eventCommandServiceProvider);
     final notice = EventChangeNotice.of(context);
     final confirmed = await showDialog<bool>(
@@ -1054,16 +1075,16 @@ class EventDetailsPanel extends ConsumerWidget {
       ),
     );
     if (confirmed != true) {
-      return;
+      return false;
     }
     if (updateRequired(ref)) {
       if (context.mounted) showUpdateRequiredNotice(context, ref);
-      return;
+      return false;
     }
 
     if (event.isRecurring) {
       if (!context.mounted) {
-        return;
+        return false;
       }
       final scope = await _showRecurringScopeDialog(
         context,
@@ -1072,11 +1093,11 @@ class EventDetailsPanel extends ConsumerWidget {
         allScopeLabel: context.tr('전체 삭제'),
       );
       if (scope == null) {
-        return;
+        return false;
       }
       if (updateRequired(ref)) {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
-        return;
+        return false;
       }
       try {
         switch (scope) {
@@ -1093,6 +1114,7 @@ class EventDetailsPanel extends ConsumerWidget {
           case _RecurringChangeScope.all:
             await commandService.delete(event.id);
         }
+        return true;
       } on EventWritesBlocked {
         if (context.mounted) showUpdateRequiredNotice(context, ref);
       } on EventEditTargetGone {
@@ -1103,10 +1125,12 @@ class EventDetailsPanel extends ConsumerWidget {
     } else {
       try {
         await commandService.delete(event.id);
+        return true;
       } on Object {
         notice.show(_deleteFailure);
       }
     }
+    return false;
   }
 
   CalendarEvent _applyDraft(CalendarEvent event, EventDraft draft) =>

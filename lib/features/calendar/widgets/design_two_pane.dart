@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/daily_design.dart';
+import '../presentation/calendar_page_navigation.dart';
 
 /// A calendar with a day list that stays below it. Pulling the list up folds
 /// the calendar: the whole of it, then [compact], then the week in [strip].
+/// Without [compact], the list first covers a part of the calendar.
 class DesignTwoPane extends StatefulWidget {
   const DesignTwoPane({
     super.key,
@@ -36,10 +39,16 @@ class DesignTwoPane extends StatefulWidget {
   State<DesignTwoPane> createState() => DesignTwoPaneState();
 }
 
-enum _Stage { calendar, compact, strip }
+enum _Stage { calendar, partial, compact, strip }
 
 class DesignTwoPaneState extends State<DesignTwoPane>
     with SingleTickerProviderStateMixin {
+  /// The height the day sheet of the other designs opens at.
+  static const _partialSize = 0.68;
+
+  /// Material's width for a bottom sheet, which the other designs open.
+  static const _sheetWidth = 640.0;
+
   final _sheet = DraggableScrollableController();
 
   // The sheet's own animation ends with the list it was started on, which is
@@ -98,7 +107,37 @@ class DesignTwoPaneState extends State<DesignTwoPane>
   /// Opens the list for a date picked in the whole calendar.
   void openList() {
     if (_stage != _Stage.calendar) return;
-    _show(_sizes.containsKey(_Stage.compact) ? _Stage.compact : _Stage.strip);
+    _step();
+  }
+
+  void _drag(DragUpdateDetails details, double height) {
+    if (!_sheet.isAttached) return;
+    _sheet.jumpTo(
+      (_sheet.size - details.primaryDelta! / height).clamp(
+        _sizes[_Stage.calendar]!,
+        _sizes[_Stage.strip]!,
+      ),
+    );
+  }
+
+  /// A fling goes on to the next stage, a slow drag ends at the nearest one.
+  void _endDrag(DragEndDetails details) {
+    if (!_sheet.isAttached) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final size = _sheet.size;
+    final ahead = velocity.abs() < kMinFlingVelocity
+        ? const <_Stage>[]
+        : [
+            for (final MapEntry(:key, :value) in _sizes.entries)
+              if (velocity > 0 ? value < size : value > size) key,
+          ];
+    _show(
+      ahead.isEmpty
+          ? _stage
+          : velocity > 0
+          ? ahead.last
+          : ahead.first,
+    );
   }
 
   void _step() {
@@ -120,9 +159,21 @@ class DesignTwoPaneState extends State<DesignTwoPane>
           _Stage.calendar: peek / height,
           if (widget.compact != null && half > peek + 60 && half < list)
             _Stage.compact: half / height,
+          if (widget.compact == null &&
+              _partialSize * height > peek + 60 &&
+              _partialSize * height < list - 60)
+            _Stage.partial: _partialSize,
           _Stage.strip: list / height,
         };
-        final snapSizes = [?_sizes[_Stage.compact]];
+        // On desktop, a wide schedule stays in sight at both sides of the list.
+        final card =
+            widget.compact == null &&
+            box.maxWidth > _sheetWidth &&
+            usesDesktopCalendarLayout(Theme.of(context).platform);
+        final shown = _stage == _Stage.partial || card
+            ? _Stage.calendar
+            : _stage;
+        final snapSizes = [?_sizes[_Stage.compact], ?_sizes[_Stage.partial]];
         if (!listEquals(snapSizes, _snapSizes)) _snapSizes = snapSizes;
         return Stack(
           children: [
@@ -137,9 +188,10 @@ class DesignTwoPaneState extends State<DesignTwoPane>
                   children: [...previous, ?current],
                 ),
                 child: KeyedSubtree(
-                  key: ValueKey(_stage),
-                  child: switch (_stage) {
-                    _Stage.calendar => widget.calendar,
+                  // The schedule keeps its scroll position under the list.
+                  key: ValueKey(shown),
+                  child: switch (shown) {
+                    _Stage.calendar || _Stage.partial => widget.calendar,
                     _Stage.compact => Align(
                       alignment: Alignment.topCenter,
                       child: SizedBox(
@@ -158,25 +210,42 @@ class DesignTwoPaneState extends State<DesignTwoPane>
                 ),
               ),
             ),
-            DraggableScrollableSheet(
-              controller: _sheet,
-              initialChildSize: _sizes[_Stage.calendar]!,
-              minChildSize: _sizes[_Stage.calendar]!,
-              maxChildSize: _sizes[_Stage.strip]!,
-              snap: true,
-              snapSizes: _snapSizes,
-              builder: (context, controller) => Listener(
-                onPointerDown: (_) => _motion.stop(),
-                child: Material(
-                  key: const ValueKey('design-day-panel'),
-                  color: tokens.group,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(24),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: card ? _sheetWidth : double.infinity,
+                ),
+                child: DraggableScrollableSheet(
+                  controller: _sheet,
+                  initialChildSize: _sizes[_Stage.calendar]!,
+                  minChildSize: _sizes[_Stage.calendar]!,
+                  maxChildSize: _sizes[_Stage.strip]!,
+                  snap: true,
+                  snapSizes: _snapSizes,
+                  builder: (context, controller) => Listener(
+                    onPointerDown: (_) => _motion.stop(),
+                    child: Material(
+                      key: const ValueKey('design-day-panel'),
+                      color: tokens.group,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(24),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      // The scrolling list moves the sheet for touch and
+                      // trackpads, but takes no mouse drags.
+                      child: GestureDetector(
+                        supportedDevices: const {PointerDeviceKind.mouse},
+                        excludeFromSemantics: true,
+                        onVerticalDragUpdate: (details) =>
+                            _drag(details, height),
+                        onVerticalDragEnd: _endDrag,
+                        child: widget.panelBuilder(context, controller, _step),
+                      ),
                     ),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: widget.panelBuilder(context, controller, _step),
                 ),
               ),
             ),
