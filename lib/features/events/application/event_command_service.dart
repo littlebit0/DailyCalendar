@@ -548,6 +548,7 @@ class EventCommandService {
     final deviceId = await _settingsRepository.deviceId();
     CalendarEvent? source;
     CalendarEvent? moved;
+    CalendarEvent? shiftedDay;
     bool available = false;
     CalendarEvent leftOf(CalendarEvent series) {
       if (scope == RecurringMoveScope.onlyThis) {
@@ -644,7 +645,14 @@ class EventCommandService {
           final edited = draft == null
               ? shiftCalendarEventToStart(
                   currentOccurrence,
-                  targetStart,
+                  scope == RecurringMoveScope.onlyThis
+                      ? targetStart
+                      : seriesStartOn(
+                          targetStart,
+                          source!,
+                          occurrenceStart: occurrence.startAt,
+                          targetStart: targetStart,
+                        ),
                 ).copyWith(recurrence: rule)
               : applyRecurringEventDraft(
                   latest: source!,
@@ -654,7 +662,16 @@ class EventCommandService {
                       ? RecurringEditScope.onlyThis
                       : RecurringEditScope.future,
                 );
-          moved = edited
+          final split = scope == RecurringMoveScope.onlyThis
+              ? null
+              : splitShiftedStart(
+                  edited,
+                  source: source!,
+                  occurrenceStart: occurrence.startAt,
+                  targetStart: targetStart,
+                );
+          shiftedDay = split?.single;
+          moved = (split?.series ?? edited)
               .copyWith(
                 id: movedId,
                 clearOccurrenceId: true,
@@ -667,10 +684,46 @@ class EventCommandService {
           return moved!;
         },
       );
+      // The series has the ID of the occurrence, so another device's change of
+      // that occurrence is merged with it as with any '이후 일정'. The shifted
+      // day only gets an ID of its own.
+      if (scope == RecurringMoveScope.onlyThis) return;
+      final id = await _detachedId(
+        'move',
+        movedId,
+        occurrence.startAt,
+        next: false,
+      );
+      final day = shiftedDay;
+      if (day == null) {
+        // A repeated request finds the day it stored before.
+        final stored = await _repository.findById(id);
+        if (!available && stored != null && !stored.isDeleted) {
+          shiftedDay = stored;
+        }
+        return;
+      }
+      await _settingsRepository.stageEventFollowUp(
+        id,
+        _uuid.v4(),
+        day.reminderMinutesBeforeList,
+      );
+      _requireWritable();
+      await _repository.save(
+        shiftedDay = day.copyWith(
+          id: id,
+          clearOccurrenceId: true,
+          deviceId: deviceId,
+          createdAt: now,
+          updatedAt: now,
+          syncStatus: 'pending',
+        ),
+      );
     });
-    await _askForPermissions(moved!);
+    final result = shiftedDay ?? moved!;
+    await _askForPermissions(result);
     return RecurringMoveResult(
-      moved!,
+      result,
       followUpFailed: !await retryPendingFollowUps(),
     );
   }

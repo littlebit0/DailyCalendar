@@ -66,6 +66,10 @@ later in this document remain the historical 3.5.0 results.
     again before upload and another device excluded a day meanwhile, the old
     excluded days come back;
   - when two devices each split '이후 일정', both new series stay and overlap;
+  - '이후 일정' on an occurrence that daylight saving shows at another time stores
+    that day as its own event, next to the new series that has the occurrence's
+    ID (#1504). When '이 일정만' on another device replaces that series, the later
+    occurrences stay, and that day has both events;
   - when the splitting device made its new series a single event, both devices
     then changed the old series again, and the other had excluded the same
     occurrence, the early end is dropped;

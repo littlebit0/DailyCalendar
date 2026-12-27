@@ -108,6 +108,7 @@ jobs:
           test/features/events/event_template_quick_add_test.dart
           test/features/events/event_template_test.dart
           test/features/events/recurrence_expander_test.dart
+          test/features/events/recurring_dst_time_test.dart
           test/features/timetable/timetable_week_number_test.dart
 
       # Daylight saving starts there around the Korean October holidays.
