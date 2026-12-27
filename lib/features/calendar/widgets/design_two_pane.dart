@@ -6,6 +6,7 @@ import '../../../core/theme/daily_design.dart';
 
 /// A calendar with a day list that stays below it. Pulling the list up folds
 /// the calendar: the whole of it, then [compact], then the week in [strip].
+/// Without [compact], the list first covers a part of the calendar.
 class DesignTwoPane extends StatefulWidget {
   const DesignTwoPane({
     super.key,
@@ -37,10 +38,13 @@ class DesignTwoPane extends StatefulWidget {
   State<DesignTwoPane> createState() => DesignTwoPaneState();
 }
 
-enum _Stage { calendar, compact, strip }
+enum _Stage { calendar, partial, compact, strip }
 
 class DesignTwoPaneState extends State<DesignTwoPane>
     with SingleTickerProviderStateMixin {
+  /// The height the day sheet of the other designs opens at.
+  static const _partialSize = 0.68;
+
   final _sheet = DraggableScrollableController();
 
   // The sheet's own animation ends with the list it was started on, which is
@@ -99,7 +103,7 @@ class DesignTwoPaneState extends State<DesignTwoPane>
   /// Opens the list for a date picked in the whole calendar.
   void openList() {
     if (_stage != _Stage.calendar) return;
-    _show(_sizes.containsKey(_Stage.compact) ? _Stage.compact : _Stage.strip);
+    _step();
   }
 
   void _drag(DragUpdateDetails details, double height) {
@@ -151,9 +155,13 @@ class DesignTwoPaneState extends State<DesignTwoPane>
           _Stage.calendar: peek / height,
           if (widget.compact != null && half > peek + 60 && half < list)
             _Stage.compact: half / height,
+          if (widget.compact == null &&
+              _partialSize * height > peek + 60 &&
+              _partialSize * height < list - 60)
+            _Stage.partial: _partialSize,
           _Stage.strip: list / height,
         };
-        final snapSizes = [?_sizes[_Stage.compact]];
+        final snapSizes = [?_sizes[_Stage.compact], ?_sizes[_Stage.partial]];
         if (!listEquals(snapSizes, _snapSizes)) _snapSizes = snapSizes;
         return Stack(
           children: [
@@ -168,9 +176,12 @@ class DesignTwoPaneState extends State<DesignTwoPane>
                   children: [...previous, ?current],
                 ),
                 child: KeyedSubtree(
-                  key: ValueKey(_stage),
+                  // The schedule keeps its scroll position under the list.
+                  key: ValueKey(
+                    _stage == _Stage.partial ? _Stage.calendar : _stage,
+                  ),
                   child: switch (_stage) {
-                    _Stage.calendar => widget.calendar,
+                    _Stage.calendar || _Stage.partial => widget.calendar,
                     _Stage.compact => Align(
                       alignment: Alignment.topCenter,
                       child: SizedBox(
