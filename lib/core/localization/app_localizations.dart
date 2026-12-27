@@ -113,9 +113,9 @@ class AppLocalizations {
   }
 
   String lockMethodName(AppLockMethod method) => switch (method) {
-    AppLockMethod.noPin => text('PIN 없이 잠금'),
+    AppLockMethod.noPin => text('화면만 가리기'),
     AppLockMethod.appPin => text('PIN 잠금'),
-    AppLockMethod.system => text('시스템 잠금 비밀번호'),
+    AppLockMethod.system => text('기기 잠금'),
   };
 
   String categoryName({required String id, required String label}) {
@@ -227,17 +227,17 @@ const Map<String, String> _englishSingular = {
       'Learning information could not be verified for {count} course. Existing learning events are kept.',
   '마감일이 없는 항목 {count}개는 달력에 표시하지 않아요.':
       '{count} item without a deadline is not shown on the calendar.',
-  '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
-      '{count} event has a repeat rule that is not supported. It was imported once, and the original rule was kept.',
+  '일정 {count}개는 반복을 가져오지 못해 한 번만 추가했어요.':
+      '{count} event was added only once because its repeats couldn\'t be imported.',
   '대학 {count}개': '{count} university',
   '일정 {count}개를 삭제할까요? 삭제한 일정은 되돌릴 수 없어요.':
       'Delete {count} event? A deleted event can\'t be restored.',
   '"{category}" 분류에 일정 {count}개가 있어요. 일정을 어떻게 할까요?':
       'The “{category}” category has {count} event. What should happen to it?',
-  'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
-      '{count} event that can\'t be deleted, such as an LMS event, will stay as it is.',
-  'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
-      '{count} event that can\'t be deleted, such as an LMS event, will move to the selected category instead.',
+  'LMS 일정 {count}개는 지울 수 없어서 그대로 남겨요.':
+      '{count} LMS event can\'t be deleted, so it will stay as it is.',
+  'LMS 일정 {count}개는 지울 수 없어서 선택한 분류로 옮겨요.':
+      '{count} LMS event can\'t be deleted, so it will move to the selected category.',
 };
 
 @visibleForTesting
@@ -248,10 +248,9 @@ Map<String, String> get debugEnglishSingular => _englishSingular;
 
 const Map<String, Map<String, String>> _translations = {
   'en': {
+    '다른 앱으로 나가면 화면을 가려요.': 'Covers the screen when you switch to another app.',
     '앱을 열 때 {method}으로 확인해요.': 'When you open the app: {method}',
-    '앱을 열 때 {method}로 확인해요.': 'When you open the app: {method}',
-    '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.':
-        'Turn on Daily app lock with your system lock.',
+    '기기 잠금으로 Daily 앱 잠금을 켜요.': 'Turn on Daily app lock with your device lock.',
     'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.':
         'Use Touch ID or Apple Watch with the Daily PIN lock.',
     'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.':
@@ -335,8 +334,8 @@ const Map<String, Map<String, String>> _translations = {
         'You signed in with a different school account than the one connected. Please sign in with the connected account.',
     '이 학교의 로그인 방식은 앱에서 자동으로 처리할 수 없어요. 학교 로그인 화면에서 직접 로그인해 주세요.':
         'The app cannot handle this school sign-in method automatically. Please sign in yourself on the school login screen.',
-    '이 학교 계정 정보는 앱에서 쓸 수 없는 값이에요. 학교를 다시 선택해 로그인해 주세요.':
-        'This school account information cannot be used in the app. Please choose your school again and sign in.',
+    '학교 정보가 맞지 않아요. 학교를 다시 선택해 주세요.':
+        'The school information doesn\'t match. Please choose your school again.',
     '이 컴퓨터에는 로그인 화면을 보여 줄 구성 요소가 없어요. 필요한 구성 요소를 설치한 뒤 다시 열어 주세요.':
         'This computer is missing a component needed to show the login screen. Install it, then open the screen again.',
     '앱이 열 수 없는 학교 페이지라서 불러오지 않았어요. 같은 일이 계속되면 문의해 주세요.':
@@ -345,10 +344,10 @@ const Map<String, Map<String, String>> _translations = {
         'Automatic sign-in is paused. Check your password and any extra checks, then save your sign-in details again.',
     '이전에 학교에서 받아 주지 않은 로그인 정보라서 자동 로그인을 하지 않았어요. 로그인 정보를 고쳐 다시 저장해 주세요.':
         'The school did not accept these sign-in details before, so automatic sign-in was skipped. Fix them and save again.',
-    '학교에서 로그인이 끝났다는 확인을 받지 못했어요. 학교 계정으로 다시 로그인해 주세요.':
-        'The school did not confirm that sign-in finished. Please sign in to your school account again.',
-    '학교 로그인이 이미 끝난 상태예요. 학교 계정으로 다시 로그인해 주세요.':
-        'Your school sign-in has already ended. Please sign in to your school account again.',
+    '학교 로그인이 완료됐는지 확인하지 못했어요. 학교 계정으로 다시 로그인해 주세요.':
+        'We couldn\'t confirm that school sign-in finished. Please sign in to your school account again.',
+    '학교 로그인이 풀렸어요. 다시 로그인해 주세요.':
+        'You\'ve been signed out of your school. Please sign in again.',
     '로그아웃했거나 계정이 바뀌어서 학교 로그인이 풀렸어요. 학교 계정으로 다시 로그인해 주세요.':
         'You signed out or the account changed, so the school sign-in ended. Please sign in to your school account again.',
     '다른 로그인이 새로 시작되어 이전 로그인이 닫혔어요. 학교 계정으로 다시 로그인해 주세요.':
@@ -461,15 +460,15 @@ const Map<String, Map<String, String>> _translations = {
         'Titles, deadlines and submission status update from school. Events you complete manually stay complete even if school reports incomplete. Notes, categories and reminders are kept separately.',
     '과제': 'Assignment',
     '일정': 'Event',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        'Your ID and password are stored only in this device’s secure storage and are not synced to other devices. Auto login applies only to this device. Events imported from the LMS, your school account number and the connection status are synced with your Google account. Auto login may end LMS sign-ins on other devices or browsers and sign you out there.',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저에서는 LMS가 로그아웃될 수 있어요.':
+        'Your ID and password are stored only in this device’s secure storage and are not synced to other devices. Auto login applies only to this device. Events imported from the LMS, your school account number and the connection status are synced with your Google account. Auto login may sign you out of the LMS on other devices or browsers.',
     '퀴즈': 'Quiz',
     '강의': 'Lecture',
     '학교 제출 상태: {status}': 'School submission status: {status}',
     '학습 진도: {percent}%': 'Learning progress: {percent}%',
     '전공': 'Major',
-    '부선': 'Minor elective',
-    '자격': 'Certification',
+    '부전공선택': 'Minor elective',
+    '자격과목': 'Certification',
     '단국대학교': 'Dankook University',
     '전남대학교': 'Chonnam National University',
     '죽전캠퍼스': 'Jukjeon campus',
@@ -489,15 +488,15 @@ const Map<String, Map<String, String>> _translations = {
     '시간 확인이 필요해요': 'Check class times',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         'There is no time info to place on the timetable. Check the times with your university, then add the class manually.',
-    '전필': 'Required major',
+    '전공필수': 'Required major',
     '기초': 'Foundation',
     '{year}년도 {semester}': '{year} {semester}',
     '여름계절학기': 'Summer term',
     '겨울계절학기': 'Winter term',
     '이전 학기 더 보기': 'Earlier semesters',
     '다음 학기 더 보기': 'Later semesters',
-    '전심': 'Advanced major',
-    '전선': 'Major elective',
+    '전공심화': 'Advanced major',
+    '전공선택': 'Major elective',
     '교직': 'Teacher training',
     '교양': 'General education',
     '일반': 'General elective',
@@ -514,7 +513,7 @@ const Map<String, Map<String, String>> _translations = {
     'Google 계정 연결': 'Connect Google account',
     '학사일정 지원': 'Academic calendar available',
     '학사일정 준비 중': 'Academic calendar coming soon',
-    '시간표 연결': 'Timetable available',
+    '시간표 지원': 'Timetable supported',
     '시간표 준비 중': 'Timetable coming soon',
     'LMS 지원': 'LMS supported',
     'LMS 미지원': 'LMS not supported',
@@ -658,8 +657,7 @@ const Map<String, Map<String, String>> _translations = {
     '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.':
         'Could not read the timetable. Your saved timetable is safe.',
     '시간표는 Google Drive에 저장돼요.': 'Your timetable is saved to Google Drive.',
-    '시간표를 Google Drive에 맞추는 중이에요.':
-        'Your timetable is waiting to update on Google Drive.',
+    '시간표를 Google Drive에 저장하고 있어요.': 'Saving your timetable to Google Drive.',
     '아직 동기화되지 않은 시간표 변경이 남아 있어요. 다시 시도해 주세요.':
         'Some timetable changes have not synced yet. Please try again.',
     'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
@@ -669,8 +667,8 @@ const Map<String, Map<String, String>> _translations = {
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.':
         'Could not save the timetable. Please try again.',
     '이 수업과 회차별 변경을 삭제할까요?': 'Delete this class and its session changes?',
-    '{term}의 모든 수업과 회차별 변경을 삭제할까요?':
-        'Delete all classes and session changes in {term}?',
+    '{term} 수업을 모두 지울까요? 휴강과 수업 방식 변경도 함께 지워져요.':
+        'Delete all classes in {term}? Cancellations and class format changes will be deleted too.',
     '날씨 예보': 'Weather forecast',
     '장소 관리': 'Manage places',
     '자동 장소 추천': 'Suggest frequent places',
@@ -685,7 +683,7 @@ const Map<String, Map<String, String>> _translations = {
     '사용할 분류를 미리 설정하거나 기본 분류로 시작하세요.':
         'Customize your categories or start with the defaults.',
     '분류 설정하기': 'Manage categories',
-    '기본으로만 사용': 'Use defaults',
+    '기본 분류로 시작': 'Start with default categories',
     '새로운 기능': 'What\'s new',
     '대학교 학사일정': 'University calendar',
     '설정 보기': 'View settings',
@@ -713,7 +711,7 @@ const Map<String, Map<String, String>> _translations = {
     '업데이트를 확인하고 있어요': 'Checking for updates',
     '최신 백업을 복원하고 있어요.': 'Restoring the latest backup.',
     '안전하게 보관할 사본을 만들고 있어요.': 'Making a safe copy of your data.',
-    '일정을 Todo 형식으로 업데이트하고 있어요.': 'Updating your events to the Todo format.',
+    '일정을 새 버전에 맞게 바꾸고 있어요.': 'Updating your events for the new version.',
     '업데이트 결과를 확인하고 있어요.': 'Checking the update result.',
     '업데이트한 일정을 백업하고 있어요.': 'Backing up your updated events.',
     '업데이트를 마쳤어요.': 'The update is done.',
@@ -746,8 +744,8 @@ const Map<String, Map<String, String>> _translations = {
     'Siri 단축어 설정': 'Siri Shortcut Setup',
     '잠금화면 월간 캘린더': 'Lock Screen Calendar',
     '잠금화면 설정을 열지 못했어요.': 'Could not open Lock Screen settings.',
-    '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
-        'Add the Signal shortcut to use Daily commands with Siri.',
+    '시그널은 Siri로 Daily에 말하는 기능이에요. 시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
+        'Signal lets you talk to Daily through Siri. Add the Signal shortcut to use Daily commands with Siri.',
     '시그널 단축어 추가 화면을 열지 못했어요.': 'Could not open the Add Signal Shortcut screen.',
     'Siri 작업 기록': 'Siri Activity',
     'Siri 작업 상세': 'Siri Action Details',
@@ -782,10 +780,10 @@ const Map<String, Map<String, String>> _translations = {
     'D-day 보기': 'D-day events',
     '달력 열기': 'Open calendar',
     'Siri 작업': 'Siri action',
-    '일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.':
-        'Your event is saved. Alerts and syncing are on hold for now.',
-    '일정은 저장했어요. 연결되면 기기 간 맞추기를 다시 시도해요.':
-        'Your event is saved. Syncing will try again once you\'re connected.',
+    '일정은 저장했어요. 다른 기기에는 조금 뒤에 반영돼요.':
+        'Your event is saved. It will appear on your other devices a little later.',
+    '일정은 저장했어요. 연결되면 다른 기기에도 반영돼요.':
+        'Your event is saved. It will appear on your other devices once you\'re connected.',
     'Apple, Google, 동기화 및 계정 관리': 'Apple, Google, sync, and account management',
     '화면': 'Appearance',
     '테마': 'Theme',
@@ -900,9 +898,9 @@ const Map<String, Map<String, String>> _translations = {
         'Shows “Event” instead of event titles in the taskbar calendar. Applies only to this device.',
     '앱 잠금': 'App Lock',
     '앱을 다시 열 때 본인인지 확인해요.': 'Confirm it’s you when the app is reopened.',
-    'PIN 없이 잠금': 'Lock without PIN',
+    '화면만 가리기': 'Cover screen',
     'PIN 잠금': 'PIN lock',
-    '시스템 잠금 비밀번호': 'System authentication',
+    '기기 잠금': 'Device lock',
     '생체인식 잠금 해제': 'Biometric unlock',
     '분류': 'Categories',
     '분류 추가': 'Add category',
@@ -914,7 +912,7 @@ const Map<String, Map<String, String>> _translations = {
     '이전': 'Back',
     '다음': 'Next',
     'Apple로 계속': 'Continue with Apple',
-    '로컬로 시작': 'Continue Locally',
+    '계정 없이 시작': 'Start Without an Account',
     'Google 연결 중': 'Connecting Google',
     'Google로 계속': 'Continue with Google',
     '연결 취소': 'Cancel connection',
@@ -976,8 +974,8 @@ const Map<String, Map<String, String>> _translations = {
         'The template\'s category was deleted. Edit the template and try again.',
     '템플릿은 최대 367일 기간까지만 저장할 수 있어요. 기간을 줄여 주세요.':
         'Templates can span at most 367 days. Shorten the period.',
-    '이 날짜에는 템플릿 시간이 없어서 바로 추가하지 않았어요. 일정을 직접 추가해 주세요.':
-        'The template\'s time does not exist on this date, so it was not added. Add the event manually.',
+    '이 날짜에는 없는 시각이라 추가하지 못했어요. 시간을 직접 정해 주세요.':
+        'That time doesn\'t exist on this date, so the event wasn\'t added. Please set the time yourself.',
     '일정 알람을 쓸 수 없어서 바로 추가하지 않았어요. 알람 권한을 확인하거나 일정을 직접 추가해 주세요.':
         'The event alarm isn\'t available, so the event wasn\'t added. Check alarm permission or add the event manually.',
     '메모': 'Notes',
@@ -1052,13 +1050,13 @@ const Map<String, Map<String, String>> _translations = {
     '이 계정의 Google Drive에 일정, 설정, 시간표를 백업하고 다른 기기의 변경을 가져와요.':
         'Back up events, settings, and timetables to this account’s Google Drive, then retrieve changes from other devices.',
     '지금 동기화': 'Sync now',
-    'Google 로그인 기록이 없어요. 다시 연결하면 자동 동기화를 이어가요.':
-        'No Google sign-in record found. Reconnect to resume automatic sync.',
-    'Google로 로그인하면 Drive AppData 권한도 함께 승인해요.':
-        'Google sign-in also requests access to Drive AppData.',
+    'Google 연결이 끊겼어요. 다시 연결하면 동기화가 이어져요.':
+        'Google is disconnected. Reconnect to resume syncing.',
+    'Google로 로그인하면 백업에 필요한 Google Drive 권한도 함께 요청해요.':
+        'Google sign-in also asks for the Google Drive access needed for backup.',
     'Google 다시 연결': 'Reconnect Google',
     'Daily 계정 탈퇴': 'Delete Daily Account',
-    '로컬 데이터 초기화': 'Reset Local Data',
+    '이 기기 데이터 모두 지우기': 'Erase All Data on This Device',
     'Apple로 로그인됨': 'Signed in with Apple',
     'Apple 로그인': 'Apple Sign-In',
     'Daily 계정에 연결된 Apple 로그인이에요.':
@@ -1076,7 +1074,7 @@ const Map<String, Map<String, String>> _translations = {
     '백업 완료': 'Backup complete',
     '동기화 완료': 'Sync complete',
     '최신 상태': 'Up to date',
-    '다른 기기 변경 확인 준비 중': 'Preparing to check changes from other devices',
+    '다른 기기에서 바뀐 내용을 확인하고 있어요': 'Checking what changed on other devices',
     '동기화 완료 · 다른 기기 변경 복원':
         'Sync complete · restored changes from another device',
     'PIN 확인': 'Verify PIN',
@@ -1145,7 +1143,7 @@ const Map<String, Map<String, String>> _translations = {
     '오늘의 일정': 'Today\'s Events',
     '오늘 등록된 일정이 없어요.': 'You have no events today.',
     ' 외 {count}개 더 있어요.': ' and {count} more.',
-    '정시': 'At time of event',
+    '시작할 때': 'At start time',
     '{count}분 전': '{count} minutes before',
     '{count}일 전': '{count} days before',
     '{count}시간 전': '{count} hours before',
@@ -1153,9 +1151,8 @@ const Map<String, Map<String, String>> _translations = {
         'Shows today\'s events at the selected time each day.',
     'GitHub 페이지를 열지 못했어요.': 'Could not open the GitHub page.',
     '앱 잠금을 해제하려면 PIN을 입력해 주세요.': 'Enter your PIN to unlock the app.',
-    '이 기기에서는 시스템 잠금을 사용할 수 없어요.': 'System lock isn’t available on this device.',
-    '현재 PIN 없는 잠금 방식에서 변경을 계속할까요?':
-        'Continue changing from the current lock-without-PIN method?',
+    '이 기기에서는 기기 잠금을 사용할 수 없어요.': 'Device lock isn’t available on this device.',
+    '잠금 방식을 바꿀까요?': 'Change the lock method?',
     '기본 일정 알림': 'Default event reminders',
     '몇 분 전에 알릴까요?': 'How many minutes before?',
     '종일 일정 알림 시간': 'All-day reminder time',
@@ -1168,17 +1165,17 @@ const Map<String, Map<String, String>> _translations = {
     'Daily에서 완료한 과제는 알리지 않아요.':
         'Assignments you mark complete in Daily are not reminded.',
     '마감 몇 시간 전부터': 'Start how many hours before the due time',
-    '몇 시간 간격으로': 'Repeat every how many hours',
-    '모두 몇 번': 'Total number of reminders',
+    '알림 간격': 'Reminder interval',
+    '알림 횟수': 'Number of reminders',
     '마감 {h}시간 전': '{h}h before due',
     '줄이기': 'Decrease',
     '늘리기': 'Increase',
-    'D-day 기준 일수. 예: -7, 0': 'Days relative to D-day, e.g. -7, 0',
+    '며칠 전에 알릴까요? 예: 7': 'How many days before? e.g. 7',
     '{min}~{max} 사이의 숫자를 입력해 주세요': 'Enter a number from {min} to {max}',
     '앱 잠금 PIN 설정': 'Set App Lock PIN',
     '잠금 방식': 'Lock method',
-    '버전 {version} · 더블 클릭해서 GitHub 보기':
-        'Version {version} · Double-click to view GitHub',
+    '버전 {version} · 두 번 눌러 GitHub 열기':
+        'Version {version} · Double-tap to open GitHub',
     '이름': 'Name',
     '색상': 'Color',
     '"{category}" 분류를 삭제할까요?': 'Delete the “{category}” category?',
@@ -1191,10 +1188,10 @@ const Map<String, Map<String, String>> _translations = {
     '다른 분류로 옮기기': 'Move to another category',
     '일정도 모두 삭제': 'Delete the events too',
     '옮길 분류': 'Move to',
-    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
-        '{count} events that can\'t be deleted, such as LMS events, will stay as they are.',
-    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
-        '{count} events that can\'t be deleted, such as LMS events, will move to the selected category instead.',
+    'LMS 일정 {count}개는 지울 수 없어서 그대로 남겨요.':
+        '{count} LMS events can\'t be deleted, so they will stay as they are.',
+    'LMS 일정 {count}개는 지울 수 없어서 선택한 분류로 옮겨요.':
+        '{count} LMS events can\'t be deleted, so they will move to the selected category.',
     '닫기': 'Close',
     '입력한 내용을 버릴까요?': 'Discard what you entered?',
     '저장하지 않고 닫으면 입력한 내용이 사라져요.':
@@ -1207,8 +1204,8 @@ const Map<String, Map<String, String>> _translations = {
     '검색/필터': 'Search / Filter',
     '반복 종료': 'Repeat ends',
     '종료 없음': 'Never',
-    '날짜까지': 'On date',
-    '횟수만큼': 'After occurrences',
+    '날짜 정하기': 'Set end date',
+    '횟수 정하기': 'Set count',
     '반복 간격': 'Repeat interval',
     '몇 {unit}마다 반복할까요?': 'Repeat every how many {unit}?',
     '반복 간격 단위: 일': 'days',
@@ -1223,8 +1220,8 @@ const Map<String, Map<String, String>> _translations = {
         'The end date must be on or after the start date.',
     '종료 시간은 시작 시간보다 늦어야 해요.': 'The end time must be later than the start time.',
     '반복 간격은 1 이상이어야 해요.': 'The repeat interval must be at least 1.',
-    '반복 알람은 나중에 루틴 기능에서 쓸 수 있어요.':
-        'Repeating alarms will be available with routines later.',
+    '반복 일정에는 아직 알람을 쓸 수 없어요.':
+        'Alarms aren\'t available for repeating events yet.',
     '알람 지원 상태를 확인하고 있어요.': 'Checking alarm support.',
     '이 기기에서는 일정 알람을 쓸 수 없어요.': 'Event alarms are unavailable on this device.',
     '시스템 설정에서 Daily의 알람 권한을 허용해 주세요.':
@@ -1234,17 +1231,14 @@ const Map<String, Map<String, String>> _translations = {
     '{count} 이하의 숫자를 입력해 주세요.': 'Enter a number of {count} or less.',
     '반복 일정 수정': 'Edit Repeating Event',
     '반복 일정 이동': 'Move Repeating Event',
-    '이 반복 일정의 어느 범위를 이동할까요?':
-        'Which occurrences of this repeating event should be moved?',
+    '어떤 일정을 이동할까요?': 'Which events should be moved?',
     '반복 일정 삭제': 'Delete Repeating Event',
     '일정 삭제': 'Delete Event',
     '"{title}" 일정을 삭제할까요?': 'Delete “{title}”?',
-    '이 반복 일정의 어느 범위를 수정할까요?':
-        'Which occurrences of this repeating event should be edited?',
-    '이 반복 일정의 어느 범위를 삭제할까요?':
-        'Which occurrences of this repeating event should be deleted?',
+    '어떤 일정을 수정할까요?': 'Which events should be edited?',
+    '어떤 일정을 삭제할까요?': 'Which events should be deleted?',
     '이 일정만': 'Only This Event',
-    '이후 일정': 'This and Future Events',
+    '이 일정과 이후 일정': 'This and Future Events',
     '전체 반복': 'All Events',
     '전체 삭제': 'Delete All',
     '일정을 옮기는 중': 'Importing events',
@@ -1254,8 +1248,8 @@ const Map<String, Map<String, String>> _translations = {
         'Import finished. Added {imported}, skipped {skipped} duplicates, and {failed} could not be imported.',
     '읽지 못한 캘린더: {names}. 다시 가져오면 빠진 일정만 추가해요.':
         'Calendars that could not be read: {names}. Import again to add only what is missing.',
-    '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
-        '{count} events have a repeat rule that is not supported. They were imported once, and the original rule was kept.',
+    '일정 {count}개는 반복을 가져오지 못해 한 번만 추가했어요.':
+        '{count} events were added only once because their repeats couldn\'t be imported.',
     '캘린더 가져오기가 취소됐어요.': 'Calendar import was canceled.',
     '캘린더 권한 요청이 진행 중이에요.':
         'A calendar permission request is already in progress.',
@@ -1271,15 +1265,14 @@ const Map<String, Map<String, String>> _translations = {
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.':
         'Couldn\'t read the info from Google Calendar. Please try again.',
     '{title} 불러오기': 'Load {title}',
-    '잠금 상태에서는 화면을 볼 수 없어요.': 'You can\'t see the screen while Daily is locked.',
     '잠겨 있어요.': 'Daily is locked.',
     'PIN 입력': 'Enter PIN',
     'PIN으로 잠금 풀기': 'Unlock with PIN',
     '기기의 Face ID, Touch ID, 암호로 확인해요.':
         'Confirm with Face ID, Touch ID, or your device passcode.',
     '기기 잠금으로 풀기': 'Unlock with device lock',
-    'PIN을 계속 입력하거나 지운 뒤 다시 입력해 주세요.':
-        'Keep typing, or clear your PIN and enter it again.',
+    'PIN이 더 길면 이어서 입력하고, 틀렸으면 지우고 다시 입력해 주세요.':
+        'If your PIN is longer, keep typing. If it’s wrong, clear it and try again.',
     '보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.':
         'Couldn\'t check secure storage. Please enter it again.',
     'PIN 설정을 저장하지 못했어요. 다시 입력해 주세요.':
@@ -1330,17 +1323,17 @@ const Map<String, Map<String, String>> _translations = {
         'On Android, turn on notifications in Settings > Apps > Daily > Notifications.',
     '종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.':
         'All-day events use the all-day reminder time from Settings.',
-    '켜면 macOS 알림 권한을 묻고, 시작 시각에 알림을 보내요.':
-        'Asks for macOS notification permission and sends a notification at the start time.',
-    '켜면 알람 권한을 묻고, 정시 알림을 알람으로 바꿔요.':
-        'Asks for alarm permission and replaces the start-time notification with an alarm.',
-    '선택한 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.':
-        'Sends a macOS notification with sound and snooze at the selected time.',
-    '시작 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.':
-        'Sends a macOS notification with sound and snooze at the start time.',
+    '켜면 알림 권한을 묻고, 시작할 때 소리로 알려요.':
+        'Asks for notification permission and alerts you with sound at the start.',
+    '켜면 알람 권한을 묻고, 시작할 때 알림 대신 알람이 울려요.':
+        'Asks for alarm permission. An alarm will ring at the start instead of a notification.',
+    '선택한 시각에 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.':
+        'Alerts you with sound at the selected time. You can also snooze it.',
+    '시작할 때 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.':
+        'Alerts you with sound at the start. You can also snooze it.',
     '선택한 시각에 시스템 알람이 울려요.': 'A system alarm sounds at the selected time.',
-    '시작 시각 알림을 시스템 알람으로 바꿔요.':
-        'Replaces the start-time notification with a system alarm.',
+    '시작할 때 알림 대신 알람이 울려요.':
+        'An alarm rings at the start instead of a notification.',
     'Google Drive에 연결했어요.': 'Google Drive connected.',
     'Google Drive와 동기화 중 · 저장된 일정을 쓸 수 있어요.':
         'Syncing with Google Drive · Saved events are available.',
@@ -1351,7 +1344,7 @@ const Map<String, Map<String, String>> _translations = {
     '중단된 데이터 업데이트를 확인해야 해요. 기존 파일은 그대로 두었어요.':
         'An interrupted data update needs a check. Your existing files are kept.',
     '업데이트를 완료하지 못했어요.': 'Couldn\'t finish the update.',
-    '일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.':
+    '일정 변경은 저장했어요. 알림이나 다른 기기 반영을 일부 마치지 못했어요.':
         'Your event change is saved. Some follow-up steps, like alerts and syncing, didn\'t finish.',
     'Apple 로그인은 iPhone, iPad, macOS에서 쓸 수 있어요.':
         'Apple sign-in works on iPhone, iPad, and macOS.',
@@ -1365,14 +1358,14 @@ const Map<String, Map<String, String>> _translations = {
         'Apple sign-in didn\'t work. Please check your Apple ID and internet connection.',
     'Apple 로그인 결과가 올바르지 않아요. 다시 시도해 주세요.':
         'The Apple sign-in result wasn\'t valid. Please try again.',
-    'Apple 로그인을 처리하지 못했어요. 앱의 Sign in with Apple 권한을 확인해 주세요.':
-        'We couldn\'t process Apple sign-in. Please check the app\'s Sign in with Apple permission.',
+    'Apple 로그인을 마치지 못했어요. 다시 시도해 주세요.':
+        'We couldn\'t complete Apple sign-in. Please try again.',
     '지금은 Apple 로그인 창을 열 수 없어요. 앱을 다시 열고 시도해 주세요.':
         'We can\'t open Apple sign-in right now. Please reopen the app and try again.',
     'Apple 로그인 정보를 처리하지 못했어요. 다시 시도해 주세요.':
         'We couldn\'t process the Apple sign-in info. Please try again.',
-    'Apple 로그인을 완료하지 못했어요. SideStore 등으로 다시 서명한 IPA에서는 Sign in with Apple 권한이 빠질 수 있어요. 이럴 땐 Google로 계속하거나 TestFlight/App Store 앱에서 Apple 로그인을 써 주세요.':
-        'We couldn\'t finish Apple sign-in. An IPA re-signed with SideStore or similar tools can lose the Sign in with Apple permission. In that case, use Continue with Google, or sign in with Apple in the TestFlight or App Store app.',
+    'Apple로 로그인하지 못했어요. 잠시 후 다시 시도하거나 Google로 계속해 주세요.':
+        'We couldn\'t sign you in with Apple. Try again in a moment, or continue with Google.',
     'Apple 로그인을 완료하지 못했어요. 다시 시도해 주세요.':
         'We couldn\'t finish Apple sign-in. Please try again.',
     '처리하지 못했어요. 잠시 후 다시 시도해 주세요.':
@@ -1381,20 +1374,18 @@ const Map<String, Map<String, String>> _translations = {
         'Could not update the morning briefing notification. Check notification permission and try again.',
     '네트워크 연결을 확인한 뒤 다시 시도해 주세요.':
         'Check your network connection and try again.',
-    'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.':
-        'The Google Drive connection has ended. Please connect again.',
+    'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.':
+        'Google Drive is disconnected. Please connect again.',
     'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.':
         'Google Drive needs more permission. Connect again and allow access.',
     'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.':
         'There are too many Google Drive requests. Please try again shortly.',
     'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.':
         'Google Drive is temporarily unstable. Try again shortly.',
-    'PIN 없음': 'No PIN',
-    '시스템': 'System',
     'PIN은 4자리 이상이어야 해요.': 'Your PIN needs at least 4 digits.',
     'PIN이 일치하지 않아요. 다시 입력해 주세요.':
         'The PINs don\'t match. Please enter it again.',
-    '마지막 성공: {time}': 'Last success: {time}',
+    '마지막 동기화: {time}': 'Last synced: {time}',
     '새 일정에 알림을 자동으로 추가하지 않아요.':
         'Do not add reminders automatically to new events.',
     'Apple 캘린더': 'Apple Calendar',
@@ -1441,11 +1432,11 @@ const Map<String, Map<String, String>> _translations = {
     '{count}년마다': 'Every {count} year(s)',
     '{count}번마다': 'Every {count} time(s)',
     'Daily 개선 참여': 'Help Improve Daily',
-    'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.':
-        'Delete the Daily account connections and merge information for Apple and Google, the Google Drive AppData backup, and all events and settings on this device, then return to the start screen. Future iCloud data will also be deleted here. This action cannot be undone.',
+    '연결된 계정, Google Drive 백업, 이 기기의 일정과 설정이 모두 지워져요. 되돌릴 수 없어요.':
+        'Your connected accounts, Google Drive backup, and all events and settings on this device will be deleted. This can\'t be undone.',
     'Daily를 어떻게\n시작할까요?': 'How would you like to\nstart Daily?',
-    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.':
-        'Disconnect the Google account? You can keep or delete the Google Drive AppData backup.',
+    'Google 계정 연결을 해제할까요? Google Drive 백업은 그대로 두거나 함께 삭제할 수 있어요.':
+        'Disconnect the Google account? You can keep or delete the Google Drive backup.',
     '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.':
         'Events from your school LMS, your university settings, the timetable screen and event templates stay hidden until you connect the same account again. They are not deleted.',
     '이 기기에 보관 중인 시간표가 있어요. 전에 연결한 Google 계정을 다시 연결하면 보여요.':
@@ -1462,9 +1453,9 @@ const Map<String, Map<String, String>> _translations = {
     '가져올 캘린더를 선택하면 일정과 기존 분류 색상을 Daily에 복사해요.':
         'Select calendars to copy their events and existing category colors into Daily.',
     '개인정보 및 잠금': 'Privacy & Lock',
-    '개인정보 및 지원': 'Privacy & Support',
-    'Google 계정을 연결해야 일정이 백업되고 기기 간에 맞춰져요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
-        'Connect a Google account to back up your events and sync across devices, or start without an account on this device only.',
+    '기타': 'Other',
+    'Google 계정을 연결해야 일정이 백업되고 다른 기기에서도 똑같이 보여요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
+        'Connect a Google account to back up your events and see them on your other devices, or start without an account on this device only.',
     'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
         'Google Drive is not connected, so your current events are not backed up. Signing out deletes the events and settings on this device, and anything not backed up cannot be recovered.',
     "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
@@ -1475,7 +1466,7 @@ const Map<String, Map<String, String>> _translations = {
         'You can request or change permissions later in Settings.',
     '기록부터 완료까지': 'From capture to completion',
     '나중에': 'Later',
-    '더 완벽한 Daily를\n함께 만들어요.': 'Help us make Daily\neven better.',
+    'Daily를 더 좋게 만드는 데\n참여할까요?': 'Would you like to help\nmake Daily better?',
     '동의하면 사용 흐름과 성능 문제를 익명으로 살펴봐요. 더 빠르고 안정적인 Daily를 만드는 데 써요.':
         'With your consent, we look at usage flow and performance problems anonymously. This helps make Daily faster and more reliable.',
     '마지막 단계': 'Final step',
@@ -1507,8 +1498,8 @@ const Map<String, Map<String, String>> _translations = {
     '월간, 주간, 일간 보기': 'Month, week, and day views',
     '이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요.':
         'Delete all events and settings on this device, then return to the start screen.',
-    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive AppData의 백업은 삭제하지 않아요.':
-        'Delete events, settings, and sign-in information on this device, then return to the start screen. The Google Drive AppData backup will remain.',
+    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive 백업은 삭제하지 않아요.':
+        'Delete events, settings, and sign-in information on this device, then return to the start screen. The Google Drive backup will remain.',
     '익명 분석 데이터와 앱 잠금을 관리해요.': 'Manage anonymous analytics data and app lock.',
     '익명 분석 허용': 'Allow Anonymous Analytics',
     '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않아요. 언제든 설정에서 바꿀 수 있어요.':
@@ -1519,15 +1510,15 @@ const Map<String, Map<String, String>> _translations = {
     '일정과 할 일': 'Events and to-dos',
     '일정과 할 일을 한곳에서 보고, 필요한 순간에만 알림을 받으세요.':
         'See events and to-dos in one place and get notified only when needed.',
-    '일정을 불러오지 못했어요.': 'Could not load events.',
+    '일정을 불러오지 못했어요. 다시 시도해 주세요.': 'Could not load events. Please try again.',
     '지원 기기에서 선택 사용': 'Optional on supported devices',
     '표시 옵션': 'Display Options',
     '필요한 순간 놓치지 않기': 'Never miss what matters',
     '한눈에 보는 일정': 'Your schedule at a glance',
-    '화면 및 달력': 'Display & Calendar',
-    '화면 및 일정': 'Display & Schedule',
+    '화면과 달력': 'Display & Calendar',
+    '보기': 'View',
     '화면과 기능 사용': 'Screens and feature usage',
-    '저장된 정보로 재로그인': 'Sign in again with saved login',
+    '저장된 정보로 다시 로그인': 'Sign in again with saved login',
     '비밀번호 표시': 'Show password',
     '비밀번호 숨기기': 'Hide password',
     '제보 내용이 너무 길어요. 내용을 줄여 다시 시도해 주세요.':
@@ -1567,7 +1558,8 @@ const Map<String, Map<String, String>> _translations = {
     '추가': 'Add',
     '대학 1개': '1 university',
     '대학 {count}개': '{count} universities',
-    '소속을 확인하지 못해 이름으로 나눴어요': 'Affiliation unconfirmed, grouped by name',
+    '단과대 정보가 없어 학과 이름으로 묶었어요':
+        'No college information, grouped by department name',
     '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.':
         'Sets how times look in the calendar, events, widgets, and morning briefing.',
     '이 기기 자동 로그인': 'Auto login on this device',
@@ -1578,11 +1570,11 @@ const Map<String, Map<String, String>> _translations = {
     '이전 위젯 작업의 반복 일정을 찾지 못했어요. 새로 고친 위젯에서 다시 선택해 주세요.':
         'Couldn\'t find the repeat for that earlier widget action. Please choose again in the refreshed widget.',
     '일정이 바뀌었어요. 다시 확인해 주세요.': 'The event was changed. Please check it again.',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 다시 로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
         'Auto login is paused. Check your password or extra verification, then tap “Sign in again with saved login” or save your login again.',
     '저장하고 연결': 'Save and connect',
     '전체': 'All',
-    '전체 주관': 'All hosts',
+    '전체 학과': 'All departments',
     '전체 지역': 'All regions',
     '제목·마감·제출 상태는 학교에서 새로 가져와요. Daily의 메모·분류·알림·완료 표시는 따로 보관돼요.':
         'Title, deadline and submission status are updated from school. Daily keeps your notes, category, reminders and completion mark separately.',
@@ -1632,8 +1624,8 @@ const Map<String, Map<String, String>> _translations = {
         'Couldn\'t check your Google Drive connection. Please connect again.',
     'Google Drive 연결 화면을 열지 못했어요. 앱을 다시 열고 연결 버튼을 눌러 주세요.':
         'Couldn\'t open the Google Drive connection screen. Reopen the app and tap Connect.',
-    'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.':
-        'Couldn\'t finish connecting Google Drive. Please try again.',
+    'Google Drive에 연결하지 못했어요. 다시 시도해 주세요.':
+        'Couldn\'t connect to Google Drive. Please try again.',
     'Google Drive 연결을 마치지 못했어요. 다시 연결해 주세요.':
         'Couldn\'t finish connecting Google Drive. Please connect again.',
     'Google Drive 연결을 취소했어요.': 'You canceled the Google Drive connection.',
@@ -1714,7 +1706,7 @@ const Map<String, Map<String, String>> _translations = {
         'Some files changed at the same time. Please sync again.',
     '로그인한 Google 계정과 Drive 권한을 허용한 계정이 달라요. 같은 계정으로 다시 연결해 주세요.':
         'The Google account you signed in with differs from the one that allowed Drive access. Connect again with the same account.',
-    '로컬 데이터 초기화가 끝났어요.': 'Local data has been reset.',
+    '이 기기 데이터를 모두 지웠어요.': 'All data on this device has been erased.',
     '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.':
         'Some changes aren\'t synced yet. Please try again.',
     '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.':
@@ -1737,16 +1729,16 @@ const Map<String, Map<String, String>> _translations = {
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         'You can unlock with Face ID or Touch ID instead of the PIN.',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': 'No biometrics are available on this device.',
-    'Apple 계정 연결을 해제할까요? iCloud 저장 기능은 아직 제공되지 않아 저장 내용 초기화는 사용할 수 없어요.':
-        'Disconnect your Apple account? iCloud storage is not available yet, so deleting saved data is not available.',
+    'Apple 계정 연결을 끊을까요? 이 기기의 일정은 그대로예요.':
+        'Disconnect your Apple account? The events on this device will stay as they are.',
     'iCloud 저장 기능이 추가되면 사용할 수 있어요.': 'Available once iCloud storage is added.',
     'D-day 표시가 켜진 일정에 적용해요.': 'Applies to events with D-day display turned on.',
     'PIN을 4자리 이상 입력해 주세요.': 'Enter a PIN with at least 4 digits.',
   },
   'ja': {
+    '다른 앱으로 나가면 화면을 가려요.': 'ほかのアプリに切り替えると画面を隠します。',
     '앱을 열 때 {method}으로 확인해요.': 'アプリを開くときに{method}で確認します。',
-    '앱을 열 때 {method}로 확인해요.': 'アプリを開くときに{method}で確認します。',
-    '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.': 'システムのロックでDailyのアプリロックをオンにします。',
+    '기기 잠금으로 Daily 앱 잠금을 켜요.': '端末のロックでDailyのアプリロックをオンにします。',
     'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.':
         'Touch IDまたはApple WatchをDailyのPINロックに使用します。',
     'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.': 'DailyのPINロックに生体認証での解除を使用します。',
@@ -1826,8 +1818,7 @@ const Map<String, Map<String, String>> _translations = {
         '連携している学校アカウントとは別のアカウントでログインしました。連携しているアカウントでログインしてください。',
     '이 학교의 로그인 방식은 앱에서 자동으로 처리할 수 없어요. 학교 로그인 화면에서 직접 로그인해 주세요.':
         'この学校のログイン方法はアプリでは自動で処理できません。学校のログイン画面で自分でログインしてください。',
-    '이 학교 계정 정보는 앱에서 쓸 수 없는 값이에요. 학교를 다시 선택해 로그인해 주세요.':
-        'この学校アカウントの情報はアプリで使えない値です。学校を選び直してログインしてください。',
+    '학교 정보가 맞지 않아요. 학교를 다시 선택해 주세요.': '学校の情報が合いません。学校を選び直してください。',
     '이 컴퓨터에는 로그인 화면을 보여 줄 구성 요소가 없어요. 필요한 구성 요소를 설치한 뒤 다시 열어 주세요.':
         'このパソコンにはログイン画面を表示するための部品がありません。必要な部品をインストールしてからもう一度開いてください。',
     '앱이 열 수 없는 학교 페이지라서 불러오지 않았어요. 같은 일이 계속되면 문의해 주세요.':
@@ -1836,10 +1827,9 @@ const Map<String, Map<String, String>> _translations = {
         '自動ログインを一時停止しました。パスワードと追加確認を確かめてから、ログイン情報をもう一度保存してください。',
     '이전에 학교에서 받아 주지 않은 로그인 정보라서 자동 로그인을 하지 않았어요. 로그인 정보를 고쳐 다시 저장해 주세요.':
         '以前に学校から受け付けられなかったログイン情報のため、自動ログインを行いませんでした。修正してもう一度保存してください。',
-    '학교에서 로그인이 끝났다는 확인을 받지 못했어요. 학교 계정으로 다시 로그인해 주세요.':
-        '学校からログイン完了の確認を受け取れませんでした。学校アカウントでもう一度ログインしてください。',
-    '학교 로그인이 이미 끝난 상태예요. 학교 계정으로 다시 로그인해 주세요.':
-        '学校のログインはすでに終了しています。学校アカウントでもう一度ログインしてください。',
+    '학교 로그인이 완료됐는지 확인하지 못했어요. 학교 계정으로 다시 로그인해 주세요.':
+        '学校のログインが完了したか確認できませんでした。学校アカウントでもう一度ログインしてください。',
+    '학교 로그인이 풀렸어요. 다시 로그인해 주세요.': '学校のログインが解除されました。もう一度ログインしてください。',
     '로그아웃했거나 계정이 바뀌어서 학교 로그인이 풀렸어요. 학교 계정으로 다시 로그인해 주세요.':
         'ログアウトしたかアカウントが変わったため、学校のログインが解除されました。学校アカウントでもう一度ログインしてください。',
     '다른 로그인이 새로 시작되어 이전 로그인이 닫혔어요. 학교 계정으로 다시 로그인해 주세요.':
@@ -1941,15 +1931,15 @@ const Map<String, Map<String, String>> _translations = {
         'タイトル・締切・提出状態は学校から更新されます。手動で完了にした予定は、学校側で未完了でも未完了に戻りません。メモ・カテゴリ・通知は別途保持されます。',
     '과제': '課題',
     '일정': '予定',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        'IDとパスワードはこの端末の安全な保存領域にのみ保存され、他の端末には同期されません。自動ログインはこの端末にのみ適用されます。LMSから取り込んだ予定、学校のアカウント番号、接続状態はGoogleアカウントで同期されます。自動ログインすると、他の端末やブラウザのLMSログインが終了し、ログアウトされる場合があります。',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저에서는 LMS가 로그아웃될 수 있어요.':
+        'IDとパスワードはこの端末の安全な保存領域にのみ保存され、他の端末には同期されません。自動ログインはこの端末にのみ適用されます。LMSから取り込んだ予定、学校のアカウント番号、接続状態はGoogleアカウントで同期されます。自動ログインすると、他の端末やブラウザではLMSからログアウトされる場合があります。',
     '퀴즈': '小テスト',
     '강의': '講義',
     '학교 제출 상태: {status}': '大学での提出状況：{status}',
     '학습 진도: {percent}%': '学習進捗：{percent}%',
     '전공': '専攻',
-    '부선': '副専攻選択',
-    '자격': '資格',
+    '부전공선택': '副専攻選択',
+    '자격과목': '資格',
     '단국대학교': '檀国大学校',
     '전남대학교': '全南大学校',
     '죽전캠퍼스': '竹田キャンパス',
@@ -1968,15 +1958,15 @@ const Map<String, Map<String, String>> _translations = {
     '시간 확인이 필요해요': '授業時間の確認が必要です',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         '時間割に入れられる時間情報がありません。大学で時間を確認してから手動で追加してください。',
-    '전필': '専攻必修',
+    '전공필수': '専攻必修',
     '기초': '基礎',
     '{year}년도 {semester}': '{year}年度 {semester}',
     '여름계절학기': '夏学期',
     '겨울계절학기': '冬学期',
     '이전 학기 더 보기': '以前の学期を表示',
     '다음 학기 더 보기': '以降の学期を表示',
-    '전심': '専攻深化',
-    '전선': '専攻選択',
+    '전공심화': '専攻深化',
+    '전공선택': '専攻選択',
     '교직': '教職',
     '교양': '教養',
     '일반': '一般',
@@ -1993,7 +1983,7 @@ const Map<String, Map<String, String>> _translations = {
     'Google 계정 연결': 'Googleアカウントを連携',
     '학사일정 지원': '学事日程に対応',
     '학사일정 준비 중': '学事日程は準備中',
-    '시간표 연결': '時間割に対応',
+    '시간표 지원': '時間割に対応',
     '시간표 준비 중': '時間割は準備中',
     'LMS 지원': 'LMSに対応',
     'LMS 미지원': 'LMS非対応',
@@ -2124,7 +2114,7 @@ const Map<String, Map<String, String>> _translations = {
     '꼭 입력해 주세요.': '必ず入力してください。',
     '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.': '時間割を読み込めませんでした。保存済みの時間割はそのままです。',
     '시간표는 Google Drive에 저장돼요.': '時間割はGoogle Driveに保存されます。',
-    '시간표를 Google Drive에 맞추는 중이에요.': '時間割をGoogle Driveに反映する準備中です。',
+    '시간표를 Google Drive에 저장하고 있어요.': '時間割をGoogle Driveに保存しています。',
     '아직 동기화되지 않은 시간표 변경이 남아 있어요. 다시 시도해 주세요.':
         'まだ同期されていない時間割の変更があります。もう一度お試しください。',
     'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
@@ -2132,7 +2122,8 @@ const Map<String, Map<String, String>> _translations = {
     '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.': '同期中に時間割が変更されました。もう一度同期してください。',
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.': '時間割を保存できませんでした。もう一度お試しください。',
     '이 수업과 회차별 변경을 삭제할까요?': 'この授業と各回の変更を削除しますか？',
-    '{term}의 모든 수업과 회차별 변경을 삭제할까요?': '{term}の授業と各回の変更をすべて削除しますか？',
+    '{term} 수업을 모두 지울까요? 휴강과 수업 방식 변경도 함께 지워져요.':
+        '{term}の授業をすべて削除しますか？休講と授業方式の変更も一緒に削除されます。',
     '날씨 예보': '天気予報',
     '장소 관리': '場所を管理',
     '자동 장소 추천': 'よく使う場所を提案',
@@ -2145,7 +2136,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정 분류 설정': '予定のカテゴリを設定',
     '사용할 분류를 미리 설정하거나 기본 분류로 시작하세요.': 'カテゴリを設定するか、標準のカテゴリで始められます。',
     '분류 설정하기': 'カテゴリを設定する',
-    '기본으로만 사용': '標準のまま使う',
+    '기본 분류로 시작': '標準の分類で始める',
     '새로운 기능': '新機能',
     '대학교 학사일정': '大学の学事日程',
     '설정 보기': '設定を見る',
@@ -2169,7 +2160,7 @@ const Map<String, Map<String, String>> _translations = {
     '업데이트를 확인하고 있어요': 'アップデートを確認しています',
     '최신 백업을 복원하고 있어요.': '最新のバックアップを復元しています。',
     '안전하게 보관할 사본을 만들고 있어요.': '安全に保管するコピーを作成しています。',
-    '일정을 Todo 형식으로 업데이트하고 있어요.': '予定をTodo形式に更新しています。',
+    '일정을 새 버전에 맞게 바꾸고 있어요.': '予定を新しいバージョンに合わせて更新しています。',
     '업데이트 결과를 확인하고 있어요.': '更新の結果を確認しています。',
     '업데이트한 일정을 백업하고 있어요.': '更新した予定をバックアップしています。',
     '업데이트를 마쳤어요.': '更新が完了しました。',
@@ -2197,8 +2188,8 @@ const Map<String, Map<String, String>> _translations = {
     'Siri 단축어 설정': 'Siriショートカット設定',
     '잠금화면 월간 캘린더': 'ロック画面カレンダー',
     '잠금화면 설정을 열지 못했어요.': 'ロック画面の設定を開けませんでした。',
-    '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
-        'Signalショートカットを追加して、SiriからDailyの操作を使います。',
+    '시그널은 Siri로 Daily에 말하는 기능이에요. 시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
+        'SignalはSiriを通じてDailyに話しかける機能です。Signalショートカットを追加して、SiriからDailyの操作を使います。',
     '시그널 단축어 추가 화면을 열지 못했어요.': 'Signalショートカットの追加画面を開けませんでした。',
     'Siri 작업 기록': 'Siriアクティビティ',
     'Siri 작업 상세': 'Siri操作の詳細',
@@ -2232,8 +2223,8 @@ const Map<String, Map<String, String>> _translations = {
     'D-day 보기': 'D-day予定',
     '달력 열기': 'カレンダーを開く',
     'Siri 작업': 'Siri操作',
-    '일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.': '予定は保存しました。通知と同期は一時的に保留されています。',
-    '일정은 저장했어요. 연결되면 기기 간 맞추기를 다시 시도해요.': '予定は保存しました。接続されると同期を再試行します。',
+    '일정은 저장했어요. 다른 기기에는 조금 뒤에 반영돼요.': '予定は保存しました。ほかの端末には少し後で反映されます。',
+    '일정은 저장했어요. 연결되면 다른 기기에도 반영돼요.': '予定は保存しました。接続されるとほかの端末にも反映されます。',
     '화면': '画面',
     '테마': 'テーマ',
     '자동': '自動',
@@ -2335,9 +2326,9 @@ const Map<String, Map<String, String>> _translations = {
     '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
         'タスクバーのカレンダーに予定のタイトルの代わりに「予定」と表示します。この端末にのみ適用されます。',
     '앱 잠금': 'アプリロック',
-    'PIN 없이 잠금': 'PINなしロック',
+    '화면만 가리기': '画面を隠す',
     'PIN 잠금': 'PINロック',
-    '시스템 잠금 비밀번호': 'システム認証',
+    '기기 잠금': '端末のロック',
     '생체인식 잠금 해제': '生体認証でロック解除',
     '분류': 'カテゴリ',
     '분류 추가': 'カテゴリを追加',
@@ -2345,7 +2336,7 @@ const Map<String, Map<String, String>> _translations = {
     '이전': '戻る',
     '다음': '次へ',
     'Apple로 계속': 'Appleで続ける',
-    '로컬로 시작': 'ローカルで始める',
+    '계정 없이 시작': 'アカウントなしで始める',
     'Google 연결 중': 'Googleに接続中',
     'Google로 계속': 'Googleで続ける',
     '연결 취소': '接続をキャンセル',
@@ -2402,8 +2393,8 @@ const Map<String, Map<String, String>> _translations = {
         'テンプレートのカテゴリが削除されました。テンプレートを編集してからもう一度お試しください。',
     '템플릿은 최대 367일 기간까지만 저장할 수 있어요. 기간을 줄여 주세요.':
         'テンプレートに保存できる期間は最大367日です。期間を短くしてください。',
-    '이 날짜에는 템플릿 시간이 없어서 바로 추가하지 않았어요. 일정을 직접 추가해 주세요.':
-        'この日付にはテンプレートの時刻が存在しないため、追加しませんでした。予定を手動で追加してください。',
+    '이 날짜에는 없는 시각이라 추가하지 못했어요. 시간을 직접 정해 주세요.':
+        'この日付には存在しない時刻のため、追加できませんでした。時間を直接指定してください。',
     '일정 알람을 쓸 수 없어서 바로 추가하지 않았어요. 알람 권한을 확인하거나 일정을 직접 추가해 주세요.':
         '予定アラームを使用できないため追加しませんでした。アラームの権限を確認するか、予定を直接追加してください。',
     '메모': 'メモ',
@@ -2474,13 +2465,13 @@ const Map<String, Map<String, String>> _translations = {
     '이 계정의 Google Drive에 일정, 설정, 시간표를 백업하고 다른 기기의 변경을 가져와요.':
         'このアカウントのGoogle Driveに予定・設定・時間割をバックアップしてから、ほかの端末の変更を取得します。',
     '지금 동기화': '今すぐ同期',
-    'Google 로그인 기록이 없어요. 다시 연결하면 자동 동기화를 이어가요.':
-        'Googleのログイン情報がありません。再接続すると、自動同期を再開します。',
-    'Google로 로그인하면 Drive AppData 권한도 함께 승인해요.':
-        'Googleログイン時にDrive AppDataへのアクセスも許可します。',
+    'Google 연결이 끊겼어요. 다시 연결하면 동기화가 이어져요.':
+        'Googleとの接続が切れました。もう一度接続すると同期を再開します。',
+    'Google로 로그인하면 백업에 필요한 Google Drive 권한도 함께 요청해요.':
+        'Googleでログインすると、バックアップに必要なGoogle Driveの権限も一緒に確認します。',
     'Google 다시 연결': 'Googleに再接続',
     'Daily 계정 탈퇴': 'Dailyアカウントを削除',
-    '로컬 데이터 초기화': 'ローカルデータを初期化',
+    '이 기기 데이터 모두 지우기': 'この端末のデータをすべて削除',
     'Apple로 로그인됨': 'Appleでサインイン済み',
     'Apple 로그인': 'Appleサインイン',
     'Daily 계정에 연결된 Apple 로그인이에요.': 'Dailyアカウントに連携されたAppleサインインです。',
@@ -2495,7 +2486,7 @@ const Map<String, Map<String, String>> _translations = {
     '백업 완료': 'バックアップ完了',
     '동기화 완료': '同期完了',
     '최신 상태': '最新の状態',
-    '다른 기기 변경 확인 준비 중': 'ほかの端末の変更確認を準備中',
+    '다른 기기에서 바뀐 내용을 확인하고 있어요': 'ほかの端末で変わった内容を確認しています',
     '동기화 완료 · 다른 기기 변경 복원': '同期完了・ほかの端末の変更を復元',
     'PIN 확인': 'PIN確認',
     '계속': '続ける',
@@ -2560,12 +2551,12 @@ const Map<String, Map<String, String>> _translations = {
     '오늘의 일정': '今日の予定',
     '오늘 등록된 일정이 없어요.': '今日の予定はありません。',
     ' 외 {count}개 더 있어요.': ' ほか{count}件があります。',
-    '정시': '予定時刻',
+    '시작할 때': '開始時',
     '{count}분 전': '{count}分前',
     '{count}일 전': '{count}日前',
     '{count}시간 전': '{count}時間前',
     '앱 잠금을 해제하려면 PIN을 입력해 주세요.': 'アプリのロック解除用PINを入力してください。',
-    '이 기기에서는 시스템 잠금을 사용할 수 없어요.': 'この端末ではシステムのロックを使えません。',
+    '이 기기에서는 기기 잠금을 사용할 수 없어요.': 'この端末では端末のロックを使えません。',
     '기본 일정 알림': '予定のデフォルト通知',
     '몇 분 전에 알릴까요?': '何分前に通知しますか？',
     '종일 일정 알림 시간': '終日予定の通知時刻',
@@ -2577,16 +2568,16 @@ const Map<String, Map<String, String>> _translations = {
     '과제 마감 알림': '課題の締切通知',
     'Daily에서 완료한 과제는 알리지 않아요.': 'Dailyで完了にした課題は通知しません。',
     '마감 몇 시간 전부터': '締切の何時間前から',
-    '몇 시간 간격으로': '何時間おきに',
-    '모두 몇 번': '合計何回',
+    '알림 간격': '通知の間隔',
+    '알림 횟수': '通知の回数',
     '마감 {h}시간 전': '締切{h}時間前',
     '줄이기': '減らす',
     '늘리기': '増やす',
-    'D-day 기준 일수. 예: -7, 0': 'D-day基準の日数。例：-7、0',
+    '며칠 전에 알릴까요? 예: 7': '何日前に通知しますか？例：7',
     '{min}~{max} 사이의 숫자를 입력해 주세요': '{min}〜{max}の数値を入力してください',
     '앱 잠금 PIN 설정': 'アプリロックPINを設定',
     '잠금 방식': 'ロック方式',
-    '버전 {version} · 더블 클릭해서 GitHub 보기': 'バージョン {version} · ダブルクリックでGitHubを表示',
+    '버전 {version} · 두 번 눌러 GitHub 열기': 'バージョン {version} · 2回押してGitHubを開く',
     '이름': '名前',
     '색상': '色',
     '"{category}" 분류를 삭제할까요?': '「{category}」カテゴリを削除しますか？',
@@ -2599,10 +2590,9 @@ const Map<String, Map<String, String>> _translations = {
     '다른 분류로 옮기기': '別のカテゴリに移動',
     '일정도 모두 삭제': '予定もすべて削除',
     '옮길 분류': '移動先のカテゴリ',
-    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
-        'LMSの予定など削除できない予定{count}件は削除せず、そのまま残します。',
-    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
-        'LMSの予定など削除できない予定{count}件は削除せず、移動先のカテゴリに移動します。',
+    'LMS 일정 {count}개는 지울 수 없어서 그대로 남겨요.': 'LMSの予定{count}件は削除できないため、そのまま残します。',
+    'LMS 일정 {count}개는 지울 수 없어서 선택한 분류로 옮겨요.':
+        'LMSの予定{count}件は削除できないため、選択した分類に移動します。',
     '닫기': '閉じる',
     '입력한 내용을 버릴까요?': '入力した内容を破棄しますか？',
     '저장하지 않고 닫으면 입력한 내용이 사라져요.': '保存せずに閉じると、入力した内容が失われます。',
@@ -2614,8 +2604,8 @@ const Map<String, Map<String, String>> _translations = {
     '검색/필터': '検索／フィルタ',
     '반복 종료': '繰り返し終了',
     '종료 없음': '終了なし',
-    '날짜까지': '指定日まで',
-    '횟수만큼': '回数を指定',
+    '날짜 정하기': '日付を指定',
+    '횟수 정하기': '回数を指定',
     '반복 간격': '繰り返し間隔',
     '몇 {unit}마다 반복할까요?': '何{unit}ごとに繰り返しますか？',
     '반복 간격 단위: 일': '日',
@@ -2629,20 +2619,20 @@ const Map<String, Map<String, String>> _translations = {
     '종료일은 시작일과 같거나 이후여야 해요.': '終了日は開始日以降にしてください。',
     '종료 시간은 시작 시간보다 늦어야 해요.': '終了時刻は開始時刻より後にしてください。',
     '반복 간격은 1 이상이어야 해요.': '繰り返し間隔は1以上にしてください。',
-    '반복 알람은 나중에 루틴 기능에서 쓸 수 있어요.': '繰り返しアラームは今後ルーティン機能で利用できます。',
+    '반복 일정에는 아직 알람을 쓸 수 없어요.': '繰り返しの予定ではまだアラームを使えません。',
     '알람 지원 상태를 확인하고 있어요.': 'アラーム対応状況を確認しています。',
     '이 기기에서는 일정 알람을 쓸 수 없어요.': 'この端末では予定アラームを利用できません。',
     '시스템 설정에서 Daily의 알람 권한을 허용해 주세요.': 'システム設定でDailyのアラーム権限を許可してください。',
     '반복 일정 수정': '繰り返し予定を編集',
     '반복 일정 이동': '繰り返し予定を移動',
-    '이 반복 일정의 어느 범위를 이동할까요?': 'この繰り返し予定のどの範囲を移動しますか？',
+    '어떤 일정을 이동할까요?': 'どの予定を移動しますか？',
     '반복 일정 삭제': '繰り返し予定を削除',
     '일정 삭제': '予定を削除',
     '"{title}" 일정을 삭제할까요?': '「{title}」を削除しますか？',
-    '이 반복 일정의 어느 범위를 수정할까요?': 'この繰り返し予定のどの範囲を編集しますか？',
-    '이 반복 일정의 어느 범위를 삭제할까요?': 'この繰り返し予定のどの範囲を削除しますか？',
+    '어떤 일정을 수정할까요?': 'どの予定を編集しますか？',
+    '어떤 일정을 삭제할까요?': 'どの予定を削除しますか？',
     '이 일정만': 'この予定のみ',
-    '이후 일정': 'これ以降の予定',
+    '이 일정과 이후 일정': 'この予定とこれ以降の予定',
     '전체 반복': 'すべての予定',
     '전체 삭제': 'すべて削除',
     '일정을 옮기는 중': '予定を読み込み中',
@@ -2652,8 +2642,8 @@ const Map<String, Map<String, String>> _translations = {
         '読み込みが完了しました。{imported}件を追加し、{skipped}件は重複のためスキップしました。{failed}件は読み込めませんでした。',
     '읽지 못한 캘린더: {names}. 다시 가져오면 빠진 일정만 추가해요.':
         '読み込めなかったカレンダー: {names}。もう一度読み込むと、足りない予定だけを追加します。',
-    '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
-        '{count}件の予定には未対応の繰り返し条件があります。1回だけ読み込み、元のルールはそのまま保存しました。',
+    '일정 {count}개는 반복을 가져오지 못해 한 번만 추가했어요.':
+        '予定{count}件は繰り返しを読み込めなかったため、1回だけ追加しました。',
     '캘린더 가져오기가 취소됐어요.': 'カレンダーの読み込みがキャンセルされました。',
     '캘린더 권한 요청이 진행 중이에요.': 'カレンダーの権限をリクエスト中です。',
     '캘린더 가져오기를 시작하지 못했어요.': 'カレンダーの読み込みを開始できませんでした。',
@@ -2666,7 +2656,6 @@ const Map<String, Map<String, String>> _translations = {
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.':
         'Googleカレンダーから受け取った情報を読み取れませんでした。もう一度お試しください。',
     '{title} 불러오기': '{title}を読み込む',
-    '잠금 상태에서는 화면을 볼 수 없어요.': 'ロック中は画面を表示できません。',
     '잠겨 있어요.': 'ロックされています。',
     'PIN 입력': 'PINを入力',
     'PIN으로 잠금 풀기': 'PINでロック解除',
@@ -2718,11 +2707,12 @@ const Map<String, Map<String, String>> _translations = {
     '달력과 일정 목록에 D-day를 함께 보여 줘요.': 'カレンダーと予定一覧にD-dayを表示します。',
     '매일 정한 시간에 오늘 일정을 알려줘요.': '毎日指定した時刻に今日の予定をお知らせします。',
     'GitHub 페이지를 열지 못했어요.': 'GitHubのページを開けませんでした。',
-    '현재 PIN 없는 잠금 방식에서 변경을 계속할까요?': '現在のPINなしロックから変更を続けますか？',
+    '잠금 방식을 바꿀까요?': 'ロック方式を変更しますか？',
     '0 이상의 숫자를 입력해 주세요.': '0以上の数値を入力してください。',
     '{count} 이상의 숫자를 입력해 주세요.': '{count}以上の数値を入力してください。',
     '{count} 이하의 숫자를 입력해 주세요.': '{count}以下の数値を入力してください。',
-    'PIN을 계속 입력하거나 지운 뒤 다시 입력해 주세요.': 'そのまま入力するか、消してからもう一度入力してください。',
+    'PIN이 더 길면 이어서 입력하고, 틀렸으면 지우고 다시 입력해 주세요.':
+        'PINがもっと長い場合は続けて入力し、間違えた場合は消してから入力し直してください。',
     'Touch ID 또는 Apple Watch로 Daily PIN 잠금을 풀어요.':
         'Touch IDまたはApple WatchでDaily PINのロックを解除します。',
     '생체인식으로 Daily PIN 잠금을 풀어요.': '生体認証でDaily PINのロックを解除します。',
@@ -2731,12 +2721,14 @@ const Map<String, Map<String, String>> _translations = {
     'Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜 주세요.':
         'Androidでは、設定 > アプリ > Daily > 通知で許可をオンにしてください。',
     '종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.': '終日予定は設定の終日通知時刻に合わせてお知らせします。',
-    '켜면 macOS 알림 권한을 묻고, 시작 시각에 알림을 보내요.': 'オンにするとmacOSの通知権限を確認し、開始時刻に通知を送ります。',
-    '켜면 알람 권한을 묻고, 정시 알림을 알람으로 바꿔요.': 'オンにするとアラーム権限を確認し、開始時刻の通知をアラームに置き換えます。',
-    '선택한 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.': '選択した時刻に音と再通知付きのmacOS通知を送ります。',
-    '시작 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.': '開始時刻に音と再通知付きのmacOS通知を送ります。',
+    '켜면 알림 권한을 묻고, 시작할 때 소리로 알려요.': 'オンにすると通知の権限を確認し、開始時に音でお知らせします。',
+    '켜면 알람 권한을 묻고, 시작할 때 알림 대신 알람이 울려요.':
+        'オンにするとアラーム権限を確認し、開始時に通知の代わりにアラームが鳴ります。',
+    '선택한 시각에 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.':
+        '選択した時刻に音でお知らせします。後でもう一度鳴らすこともできます。',
+    '시작할 때 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.': '開始時に音でお知らせします。後でもう一度鳴らすこともできます。',
     '선택한 시각에 시스템 알람이 울려요.': '選択した時刻にシステムアラームが鳴ります。',
-    '시작 시각 알림을 시스템 알람으로 바꿔요.': '開始時刻の通知をシステムアラームに置き換えます。',
+    '시작할 때 알림 대신 알람이 울려요.': '開始時に通知の代わりにアラームが鳴ります。',
     'Google Drive에 연결했어요.': 'Google Driveに接続しました。',
     'Google Drive와 동기화 중 · 저장된 일정을 쓸 수 있어요.':
         'Google Driveと同期中・保存済みの予定は利用できます。',
@@ -2746,7 +2738,7 @@ const Map<String, Map<String, String>> _translations = {
     '중단된 데이터 업데이트를 확인해야 해요. 기존 파일은 그대로 두었어요.':
         '中断されたデータ更新の確認が必要です。既存のファイルはそのまま残しています。',
     '업데이트를 완료하지 못했어요.': '更新を完了できませんでした。',
-    '일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.':
+    '일정 변경은 저장했어요. 알림이나 다른 기기 반영을 일부 마치지 못했어요.':
         '予定の変更は保存しました。通知や同期の一部が完了しませんでした。',
     'Apple 로그인은 iPhone, iPad, macOS에서 쓸 수 있어요.':
         'AppleサインインはiPhone、iPad、macOSで使えます。',
@@ -2760,32 +2752,29 @@ const Map<String, Map<String, String>> _translations = {
         'Appleサインインに失敗しました。Apple IDの状態とインターネット接続を確認してください。',
     'Apple 로그인 결과가 올바르지 않아요. 다시 시도해 주세요.':
         'Appleサインインの結果が正しくありません。もう一度お試しください。',
-    'Apple 로그인을 처리하지 못했어요. 앱의 Sign in with Apple 권한을 확인해 주세요.':
-        'Appleサインインを処理できませんでした。アプリのSign in with Appleの権限を確認してください。',
+    'Apple 로그인을 마치지 못했어요. 다시 시도해 주세요.': 'Appleサインインを終えられませんでした。もう一度お試しください。',
     '지금은 Apple 로그인 창을 열 수 없어요. 앱을 다시 열고 시도해 주세요.':
         '今はAppleサインインを開けません。アプリを開き直してもう一度お試しください。',
     'Apple 로그인 정보를 처리하지 못했어요. 다시 시도해 주세요.':
         'Appleサインインの情報を処理できませんでした。もう一度お試しください。',
-    'Apple 로그인을 완료하지 못했어요. SideStore 등으로 다시 서명한 IPA에서는 Sign in with Apple 권한이 빠질 수 있어요. 이럴 땐 Google로 계속하거나 TestFlight/App Store 앱에서 Apple 로그인을 써 주세요.':
-        'Appleサインインを完了できませんでした。SideStoreなどで再署名したIPAでは、Sign in with Appleの権限がなくなることがあります。その場合は、Googleで続けるか、TestFlightまたはApp StoreのアプリでAppleサインインをお使いください。',
+    'Apple로 로그인하지 못했어요. 잠시 후 다시 시도하거나 Google로 계속해 주세요.':
+        'Appleでログインできませんでした。しばらくしてからもう一度試すか、Googleで続けてください。',
     'Apple 로그인을 완료하지 못했어요. 다시 시도해 주세요.': 'Appleサインインを完了できませんでした。もう一度お試しください。',
     '처리하지 못했어요. 잠시 후 다시 시도해 주세요.': '処理できませんでした。しばらくしてからもう一度お試しください。',
     '아침 브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.':
         '朝のブリーフィング通知を更新できませんでした。通知の許可を確認してから再試行してください。',
     '네트워크 연결을 확인한 뒤 다시 시도해 주세요.': 'ネットワーク接続を確認して再試行してください。',
-    'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.':
-        'Google Driveとの接続の期限が切れました。もう一度接続してください。',
+    'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.':
+        'Google Driveとの接続が切れました。もう一度接続してください。',
     'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.':
         'Google Driveの権限が足りません。もう一度接続して、権限を許可してください。',
     'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.':
         'Google Driveへのリクエストが多すぎます。しばらくしてからもう一度お試しください。',
     'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.':
         'Google Driveの応答が不安定です。しばらくしてから再試行してください。',
-    'PIN 없음': 'PINなし',
-    '시스템': 'システム',
     'PIN은 4자리 이상이어야 해요.': 'PINは4桁以上にしてください。',
     'PIN이 일치하지 않아요. 다시 입력해 주세요.': 'PINが一致しません。もう一度入力してください。',
-    '마지막 성공: {time}': '最終成功：{time}',
+    '마지막 동기화: {time}': '最終同期：{time}',
     '새 일정에 알림을 자동으로 추가하지 않아요.': '新しい予定に通知を自動追加しません。',
     'Apple 캘린더': 'Appleカレンダー',
     'Samsung 캘린더': 'Samsungカレンダー',
@@ -2829,11 +2818,11 @@ const Map<String, Map<String, String>> _translations = {
     '{count}년마다': '{count}年ごと',
     '{count}번마다': '{count}回ごと',
     'Daily 개선 참여': 'Dailyの改善に協力',
-    'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.':
-        'DailyアカウントのApple／Google連携・統合情報、Google Drive AppDataのバックアップ、この端末のすべての予定と設定を削除し、開始画面に戻ります。今後iCloud保存データもこの経路で削除されます。この操作は取り消せません。',
+    '연결된 계정, Google Drive 백업, 이 기기의 일정과 설정이 모두 지워져요. 되돌릴 수 없어요.':
+        '連携したアカウント、Google Driveのバックアップ、この端末の予定と設定がすべて削除されます。元に戻せません。',
     'Daily를 어떻게\n시작할까요?': 'Dailyをどのように\n始めますか？',
-    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.':
-        'Googleアカウントの連携を解除しますか？Google Drive AppDataのバックアップは保持または削除できます。',
+    'Google 계정 연결을 해제할까요? Google Drive 백업은 그대로 두거나 함께 삭제할 수 있어요.':
+        'Googleアカウントの連携を解除しますか？Google Driveのバックアップは保持または削除できます。',
     '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.':
         '学校のLMSから取り込んだ予定、大学の設定、時間割の画面、予定テンプレートは、同じアカウントをもう一度連携するまで表示されません。削除はされません。',
     '이 기기에 보관 중인 시간표가 있어요. 전에 연결한 Google 계정을 다시 연결하면 보여요.':
@@ -2850,9 +2839,9 @@ const Map<String, Map<String, String>> _translations = {
     '가져올 캘린더를 선택하면 일정과 기존 분류 색상을 Daily에 복사해요.':
         '読み込むカレンダーを選ぶと、予定と既存のカテゴリの色をDailyにコピーします。',
     '개인정보 및 잠금': 'プライバシーとロック',
-    '개인정보 및 지원': 'プライバシーとサポート',
-    'Google 계정을 연결해야 일정이 백업되고 기기 간에 맞춰져요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
-        '予定のバックアップと端末間の同期には、Googleアカウントの連携が必要です。アカウントなしでこの端末だけで始めることもできます。',
+    '기타': 'その他',
+    'Google 계정을 연결해야 일정이 백업되고 다른 기기에서도 똑같이 보여요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
+        'Googleアカウントを連携すると、予定がバックアップされ、ほかの端末でも同じように表示されます。アカウントなしでこの端末だけで始めることもできます。',
     'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
         'Google Driveに連携していないため、今の予定はバックアップされません。ログアウトするとこの端末の予定と設定が削除され、バックアップしていない内容は元に戻せません。',
     "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
@@ -2861,7 +2850,7 @@ const Map<String, Map<String, String>> _translations = {
     '권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.': '権限は後で設定から再度要求または変更できます。',
     '기록부터 완료까지': '記録から完了まで',
     '나중에': '後で',
-    '더 완벽한 Daily를\n함께 만들어요.': 'より良いDailyを\n一緒に作りましょう。',
+    'Daily를 더 좋게 만드는 데\n참여할까요?': 'Dailyをより良くするために\n参加しますか？',
     '동의하면 사용 흐름과 성능 문제를 익명으로 살펴봐요. 더 빠르고 안정적인 Daily를 만드는 데 써요.':
         '同意いただくと、利用の流れと性能の問題を匿名で確認します。Dailyをより速く安定させるために使います。',
     '마지막 단계': '最後のステップ',
@@ -2888,8 +2877,8 @@ const Map<String, Map<String, String>> _translations = {
     '오류 종류와 걸리는 시간': 'エラーの種類と所要時間',
     '월간, 주간, 일간 보기': '月・週・日表示',
     '이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요.': 'この端末のすべての予定と設定を削除し、開始画面に戻ります。',
-    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive AppData의 백업은 삭제하지 않아요.':
-        'この端末の予定、設定、ログイン情報を削除して開始画面に戻ります。Google Drive AppDataのバックアップは削除しません。',
+    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive 백업은 삭제하지 않아요.':
+        'この端末の予定、設定、ログイン情報を削除して開始画面に戻ります。Google Driveのバックアップは削除しません。',
     '익명 분석 데이터와 앱 잠금을 관리해요.': '匿名分析データとアプリロックを管理します。',
     '익명 분석 허용': '匿名分析を許可',
     '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않아요. 언제든 설정에서 바꿀 수 있어요.':
@@ -2899,15 +2888,15 @@ const Map<String, Map<String, String>> _translations = {
         '予定通知と朝のブリーフィングには通知権限が必要です。対応端末では予定ごとのアラームも利用できます。',
     '일정과 할 일': '予定とTodo',
     '일정과 할 일을 한곳에서 보고, 필요한 순간에만 알림을 받으세요.': '予定とTodoを一か所で確認し、必要なときだけ通知を受け取れます。',
-    '일정을 불러오지 못했어요.': '予定を読み込めませんでした。',
+    '일정을 불러오지 못했어요. 다시 시도해 주세요.': '予定を読み込めませんでした。もう一度お試しください。',
     '지원 기기에서 선택 사용': '対応端末で任意に使用',
     '표시 옵션': '表示オプション',
     '필요한 순간 놓치지 않기': '必要な瞬間を逃さない',
     '한눈에 보는 일정': '予定をひと目で確認',
-    '화면 및 달력': '表示とカレンダー',
-    '화면 및 일정': '表示と予定',
+    '화면과 달력': '表示とカレンダー',
+    '보기': '表示',
     '화면과 기능 사용': '画面と機能の利用',
-    '저장된 정보로 재로그인': '保存した情報で再ログイン',
+    '저장된 정보로 다시 로그인': '保存した情報で再ログイン',
     '비밀번호 표시': 'パスワードを表示',
     '비밀번호 숨기기': 'パスワードを隠す',
     '제보 내용이 너무 길어요. 내용을 줄여 다시 시도해 주세요.': '報告内容が長すぎます。内容を短くしてもう一度お試しください。',
@@ -2944,7 +2933,7 @@ const Map<String, Map<String, String>> _translations = {
     '추가': '追加',
     '대학 1개': '大学1校',
     '대학 {count}개': '大学{count}校',
-    '소속을 확인하지 못해 이름으로 나눴어요': '所属を確認できず、名称で分類しました',
+    '단과대 정보가 없어 학과 이름으로 묶었어요': '学部の情報がないため、学科名でまとめました',
     '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.':
         'カレンダー、予定、ウィジェット、朝のブリーフィングでの時刻の表示方式を設定します。',
     '이 기기 자동 로그인': 'この端末で自動ログイン',
@@ -2954,11 +2943,11 @@ const Map<String, Map<String, String>> _translations = {
     '이전 위젯 작업의 반복 일정을 찾지 못했어요. 새로 고친 위젯에서 다시 선택해 주세요.':
         '以前のウィジェット操作の繰り返し予定が見つかりませんでした。更新したウィジェットでもう一度選んでください。',
     '일정이 바뀌었어요. 다시 확인해 주세요.': '予定が変更されました。もう一度ご確認ください。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 다시 로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
         '自動ログインを一時停止しました。パスワードや追加認証を確認し、「保存した情報で再ログイン」を押すか、ログイン情報を保存し直してください。',
     '저장하고 연결': '保存して接続',
     '전체': 'すべて',
-    '전체 주관': 'すべての主管',
+    '전체 학과': 'すべての学科',
     '전체 지역': 'すべての地域',
     '제목·마감·제출 상태는 학교에서 새로 가져와요. Daily의 메모·분류·알림·완료 표시는 따로 보관돼요.':
         'タイトル・締切・提出状態は学校から更新されます。Dailyのメモ・カテゴリ・通知・完了表示は別に保持されます。',
@@ -3003,8 +2992,8 @@ const Map<String, Map<String, String>> _translations = {
         'Google Driveの連携情報を確認できませんでした。もう一度連携してください。',
     'Google Drive 연결 화면을 열지 못했어요. 앱을 다시 열고 연결 버튼을 눌러 주세요.':
         'Google Driveの連携画面を開けませんでした。アプリを開き直して、連携ボタンを押してください。',
-    'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.':
-        'Google Driveの連携を完了できませんでした。もう一度お試しください。',
+    'Google Drive에 연결하지 못했어요. 다시 시도해 주세요.':
+        'Google Driveに接続できませんでした。もう一度お試しください。',
     'Google Drive 연결을 마치지 못했어요. 다시 연결해 주세요.':
         'Google Driveの連携を完了できませんでした。もう一度連携してください。',
     'Google Drive 연결을 취소했어요.': 'Google Driveの連携をキャンセルしました。',
@@ -3077,7 +3066,7 @@ const Map<String, Map<String, String>> _translations = {
     '동시에 변경된 파일이 있어요. 다시 동기화해 주세요.': '同時に変更されたファイルがあります。もう一度同期してください。',
     '로그인한 Google 계정과 Drive 권한을 허용한 계정이 달라요. 같은 계정으로 다시 연결해 주세요.':
         'ログインしたGoogleアカウントと、Driveの権限を許可したアカウントが違います。同じアカウントで、もう一度連携してください。',
-    '로컬 데이터 초기화가 끝났어요.': 'ローカルデータの初期化が完了しました。',
+    '이 기기 데이터를 모두 지웠어요.': 'この端末のデータをすべて削除しました。',
     '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.': 'まだ同期されていない変更があります。もう一度お試しください。',
     '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.':
         'まだ同期されていない予定テンプレートの変更があります。もう一度お試しください。',
@@ -3096,16 +3085,16 @@ const Map<String, Map<String, String>> _translations = {
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         'PINの代わりにFace IDまたはTouch IDでロックを解除できます。',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': 'この端末で使える生体認証がありません。',
-    'Apple 계정 연결을 해제할까요? iCloud 저장 기능은 아직 제공되지 않아 저장 내용 초기화는 사용할 수 없어요.':
-        'Appleアカウントの連携を解除しますか？iCloud保存機能はまだ提供されていないため、保存内容の削除は使えません。',
+    'Apple 계정 연결을 끊을까요? 이 기기의 일정은 그대로예요.':
+        'Appleアカウントの連携を解除しますか？この端末の予定はそのまま残ります。',
     'iCloud 저장 기능이 추가되면 사용할 수 있어요.': 'iCloud保存機能が追加されると使えます。',
     'D-day 표시가 켜진 일정에 적용해요.': 'D-day表示をオンにした予定に適用されます。',
     'PIN을 4자리 이상 입력해 주세요.': '4桁以上のPINを入力してください。',
   },
   'zh_Hant': {
+    '다른 앱으로 나가면 화면을 가려요.': '切換到其他 App 時會遮住畫面。',
     '앱을 열 때 {method}으로 확인해요.': '開啟 App 時以{method}確認。',
-    '앱을 열 때 {method}로 확인해요.': '開啟 App 時以{method}確認。',
-    '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.': '使用系統鎖定開啟 Daily App 鎖定。',
+    '기기 잠금으로 Daily 앱 잠금을 켜요.': '使用裝置鎖定開啟 Daily App 鎖定。',
     'Touch ID 또는 Apple Watch를 Daily PIN 잠금에 사용해요.':
         '將 Touch ID 或 Apple Watch 用於 Daily PIN 鎖定。',
     'Daily PIN 잠금에 생체인식 잠금 해제를 사용해요.': '將生物辨識解鎖用於 Daily PIN 鎖定。',
@@ -3181,8 +3170,7 @@ const Map<String, Map<String, String>> _translations = {
         '您登入的學校帳號與已連結的帳號不同。請使用已連結的帳號登入。',
     '이 학교의 로그인 방식은 앱에서 자동으로 처리할 수 없어요. 학교 로그인 화면에서 직접 로그인해 주세요.':
         '此學校的登入方式無法由 App 自動處理。請在學校登入畫面親自登入。',
-    '이 학교 계정 정보는 앱에서 쓸 수 없는 값이에요. 학교를 다시 선택해 로그인해 주세요.':
-        '此學校帳號資料無法在 App 中使用。請重新選擇學校後登入。',
+    '학교 정보가 맞지 않아요. 학교를 다시 선택해 주세요.': '學校資料不符。請重新選擇學校。',
     '이 컴퓨터에는 로그인 화면을 보여 줄 구성 요소가 없어요. 필요한 구성 요소를 설치한 뒤 다시 열어 주세요.':
         '這部電腦缺少顯示登入畫面所需的元件。請安裝後再重新開啟。',
     '앱이 열 수 없는 학교 페이지라서 불러오지 않았어요. 같은 일이 계속되면 문의해 주세요.':
@@ -3191,9 +3179,8 @@ const Map<String, Map<String, String>> _translations = {
         '已暫停自動登入。請確認密碼與額外確認後，重新儲存登入資料。',
     '이전에 학교에서 받아 주지 않은 로그인 정보라서 자동 로그인을 하지 않았어요. 로그인 정보를 고쳐 다시 저장해 주세요.':
         '這組登入資料先前未被學校接受，因此沒有自動登入。請修改後重新儲存。',
-    '학교에서 로그인이 끝났다는 확인을 받지 못했어요. 학교 계정으로 다시 로그인해 주세요.':
-        '未收到學校的登入完成確認。請重新登入學校帳號。',
-    '학교 로그인이 이미 끝난 상태예요. 학교 계정으로 다시 로그인해 주세요.': '學校登入已經結束。請重新登入學校帳號。',
+    '학교 로그인이 완료됐는지 확인하지 못했어요. 학교 계정으로 다시 로그인해 주세요.': '無法確認學校登入是否完成。請重新登入學校帳號。',
+    '학교 로그인이 풀렸어요. 다시 로그인해 주세요.': '學校登入已失效。請重新登入。',
     '로그아웃했거나 계정이 바뀌어서 학교 로그인이 풀렸어요. 학교 계정으로 다시 로그인해 주세요.':
         '因為已登出或帳號變更，學校登入已失效。請重新登入學校帳號。',
     '다른 로그인이 새로 시작되어 이전 로그인이 닫혔어요. 학교 계정으로 다시 로그인해 주세요.':
@@ -3287,15 +3274,15 @@ const Map<String, Map<String, String>> _translations = {
         '標題、期限和提交狀態會從學校更新。手動完成的行程不會因學校的未完成狀態而變更。備註、分類和提醒會分別保留。',
     '과제': '作業',
     '일정': '行程',
-    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저의 LMS 로그인이 끝나 로그아웃될 수 있어요.':
-        '帳號與密碼只會儲存在此裝置的安全儲存空間，不會同步到其他裝置。自動登入僅適用於此裝置。從 LMS 匯入的行程、學校帳號編號和連線狀態會透過 Google 帳號同步。自動登入時，其他裝置或瀏覽器上的 LMS 登入可能會結束並登出。',
+    '아이디·비밀번호는 이 기기의 보안 저장소에만 저장돼요. 다른 기기로 동기화되지 않아요. 자동 로그인은 이 기기에만 적용돼요. LMS에서 가져온 일정과 학교 계정 번호, 연결 여부는 Google 계정으로 동기화돼요. 자동 로그인하면 다른 기기나 브라우저에서는 LMS가 로그아웃될 수 있어요.':
+        '帳號與密碼只會儲存在此裝置的安全儲存空間，不會同步到其他裝置。自動登入僅適用於此裝置。從 LMS 匯入的行程、學校帳號編號和連線狀態會透過 Google 帳號同步。自動登入時，其他裝置或瀏覽器上的 LMS 可能會登出。',
     '퀴즈': '測驗',
     '강의': '課程',
     '학교 제출 상태: {status}': '學校繳交狀態：{status}',
     '학습 진도: {percent}%': '學習進度：{percent}%',
     '전공': '專業',
-    '부선': '輔系選修',
-    '자격': '資格',
+    '부전공선택': '輔系選修',
+    '자격과목': '資格',
     '단국대학교': '檀國大學',
     '전남대학교': '全南大學',
     '죽전캠퍼스': '竹田校區',
@@ -3313,15 +3300,15 @@ const Map<String, Map<String, String>> _translations = {
     '시간 확인이 필요해요': '需要確認上課時間',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         '沒有可排入課表的時間資訊。請向學校確認時間後手動新增。',
-    '전필': '必修專業',
+    '전공필수': '必修專業',
     '기초': '基礎',
     '{year}년도 {semester}': '{year}年 {semester}',
     '여름계절학기': '夏季學期',
     '겨울계절학기': '冬季學期',
     '이전 학기 더 보기': '顯示更早學期',
     '다음 학기 더 보기': '顯示後續學期',
-    '전심': '專業深化',
-    '전선': '專業選修',
+    '전공심화': '專業深化',
+    '전공선택': '專業選修',
     '교직': '師資培育',
     '교양': '通識',
     '일반': '一般選修',
@@ -3338,7 +3325,7 @@ const Map<String, Map<String, String>> _translations = {
     'Google 계정 연결': '連結 Google 帳號',
     '학사일정 지원': '支援校務行事曆',
     '학사일정 준비 중': '校務行事曆準備中',
-    '시간표 연결': '支援課表',
+    '시간표 지원': '支援課表',
     '시간표 준비 중': '課表準備中',
     'LMS 지원': '支援 LMS',
     'LMS 미지원': '不支援 LMS',
@@ -3465,14 +3452,15 @@ const Map<String, Map<String, String>> _translations = {
     '꼭 입력해 주세요.': '請務必填寫。',
     '시간표를 읽지 못했어요. 저장된 시간표는 그대로 있어요.': '無法讀取課表。已儲存的課表都還在。',
     '시간표는 Google Drive에 저장돼요.': '課表會儲存到 Google Drive。',
-    '시간표를 Google Drive에 맞추는 중이에요.': '課表正在等待更新到 Google Drive。',
+    '시간표를 Google Drive에 저장하고 있어요.': '正在將課表儲存到 Google Drive。',
     '아직 동기화되지 않은 시간표 변경이 남아 있어요. 다시 시도해 주세요.': '仍有尚未同步的課表變更，請再試一次。',
     'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
         'Google Drive 的課表資料已損毀，或格式不支援。現有資料會保留。',
     '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.': '同步期間課表有其他變更，請重新同步。',
     '시간표를 저장하지 못했어요. 다시 시도해 주세요.': '無法儲存課表，請再試一次。',
     '이 수업과 회차별 변경을 삭제할까요?': '要刪除此課程及各次授課變更嗎？',
-    '{term}의 모든 수업과 회차별 변경을 삭제할까요?': '要刪除{term}的所有課程及授課變更嗎？',
+    '{term} 수업을 모두 지울까요? 휴강과 수업 방식 변경도 함께 지워져요.':
+        '要刪除{term}的所有課程嗎？停課與授課方式變更也會一併刪除。',
     '날씨 예보': '天氣預報',
     '장소 관리': '管理地點',
     '자동 장소 추천': '推薦常用地點',
@@ -3485,7 +3473,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정 분류 설정': '設定行程分類',
     '사용할 분류를 미리 설정하거나 기본 분류로 시작하세요.': '自訂分類或使用預設分類開始。',
     '분류 설정하기': '管理分類',
-    '기본으로만 사용': '使用預設分類',
+    '기본 분류로 시작': '使用預設分類開始',
     '새로운 기능': '新功能',
     '대학교 학사일정': '校務行事曆',
     '설정 보기': '查看設定',
@@ -3507,7 +3495,7 @@ const Map<String, Map<String, String>> _translations = {
     '업데이트를 확인하고 있어요': '正在檢查更新',
     '최신 백업을 복원하고 있어요.': '正在還原最新備份。',
     '안전하게 보관할 사본을 만들고 있어요.': '正在建立安全的備份副本。',
-    '일정을 Todo 형식으로 업데이트하고 있어요.': '正在將行程更新為待辦格式。',
+    '일정을 새 버전에 맞게 바꾸고 있어요.': '正在依新版本更新行程。',
     '업데이트 결과를 확인하고 있어요.': '正在確認更新結果。',
     '업데이트한 일정을 백업하고 있어요.': '正在備份更新後的行程。',
     '업데이트를 마쳤어요.': '更新完成了。',
@@ -3534,8 +3522,8 @@ const Map<String, Map<String, String>> _translations = {
     'Siri 단축어 설정': 'Siri 捷徑設定',
     '잠금화면 월간 캘린더': '鎖定畫面月曆',
     '잠금화면 설정을 열지 못했어요.': '無法開啟鎖定畫面設定。',
-    '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
-        '加入 Signal 捷徑，以便透過 Siri 使用 Daily 指令。',
+    '시그널은 Siri로 Daily에 말하는 기능이에요. 시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.':
+        'Signal 是透過 Siri 對 Daily 說話的功能。加入 Signal 捷徑，以便透過 Siri 使用 Daily 指令。',
     '시그널 단축어 추가 화면을 열지 못했어요.': '無法開啟「加入 Signal 捷徑」畫面。',
     'Siri 작업 기록': 'Siri 操作記錄',
     'Siri 작업 상세': 'Siri 操作詳細',
@@ -3568,8 +3556,8 @@ const Map<String, Map<String, String>> _translations = {
     'D-day 보기': 'D-day 行程',
     '달력 열기': '開啟行事曆',
     'Siri 작업': 'Siri 操作',
-    '일정은 저장했어요. 알림과 기기 간 맞추기는 잠시 미뤄졌어요.': '行程已儲存。提醒與同步暫時延後。',
-    '일정은 저장했어요. 연결되면 기기 간 맞추기를 다시 시도해요.': '行程已儲存。連線後會再次嘗試同步。',
+    '일정은 저장했어요. 다른 기기에는 조금 뒤에 반영돼요.': '行程已儲存。稍後會更新到其他裝置。',
+    '일정은 저장했어요. 연결되면 다른 기기에도 반영돼요.': '行程已儲存。連線後會更新到其他裝置。',
     '화면': '顯示',
     '테마': '主題',
     '자동': '自動',
@@ -3669,9 +3657,9 @@ const Map<String, Map<String, String>> _translations = {
     '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
         '工作列日曆會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
     '앱 잠금': 'App 鎖定',
-    'PIN 없이 잠금': '無 PIN 鎖定',
+    '화면만 가리기': '僅遮住畫面',
     'PIN 잠금': 'PIN 鎖定',
-    '시스템 잠금 비밀번호': '系統驗證',
+    '기기 잠금': '裝置鎖定',
     '생체인식 잠금 해제': '生物辨識解鎖',
     '분류': '分類',
     '분류 추가': '新增分類',
@@ -3679,7 +3667,7 @@ const Map<String, Map<String, String>> _translations = {
     '이전': '上一步',
     '다음': '下一步',
     'Apple로 계속': '使用 Apple 繼續',
-    '로컬로 시작': '在本機開始',
+    '계정 없이 시작': '不使用帳號開始',
     'Google 연결 중': '正在連接 Google',
     'Google로 계속': '使用 Google 繼續',
     '연결 취소': '取消連接',
@@ -3732,8 +3720,7 @@ const Map<String, Map<String, String>> _translations = {
         '無法將行程加入假日分類。請編輯範本並重新選擇分類。',
     '템플릿의 분류가 삭제됐어요. 템플릿을 수정한 뒤 다시 시도해 주세요.': '範本的分類已被刪除。請編輯範本後再試一次。',
     '템플릿은 최대 367일 기간까지만 저장할 수 있어요. 기간을 줄여 주세요.': '範本最多只能儲存 367 天的期間。請縮短期間。',
-    '이 날짜에는 템플릿 시간이 없어서 바로 추가하지 않았어요. 일정을 직접 추가해 주세요.':
-        '此日期不存在範本的時間，因此未新增。請手動新增行程。',
+    '이 날짜에는 없는 시각이라 추가하지 못했어요. 시간을 직접 정해 주세요.': '此日期沒有這個時間，因此無法新增。請自行設定時間。',
     '일정 알람을 쓸 수 없어서 바로 추가하지 않았어요. 알람 권한을 확인하거나 일정을 직접 추가해 주세요.':
         '無法使用行程鬧鐘，因此未新增行程。請確認鬧鐘權限，或直接新增行程。',
     '메모': '備註',
@@ -3803,13 +3790,12 @@ const Map<String, Map<String, String>> _translations = {
     '이 계정의 Google Drive에 일정, 설정, 시간표를 백업하고 다른 기기의 변경을 가져와요.':
         '將行程、設定和課表備份至此帳號的 Google Drive，再取得其他裝置的變更。',
     '지금 동기화': '立即同步',
-    'Google 로그인 기록이 없어요. 다시 연결하면 자동 동기화를 이어가요.':
-        '找不到 Google 登入紀錄。重新連接後會繼續自動同步。',
-    'Google로 로그인하면 Drive AppData 권한도 함께 승인해요.':
-        '使用 Google 登入時也會要求 Drive AppData 存取權限。',
+    'Google 연결이 끊겼어요. 다시 연결하면 동기화가 이어져요.': 'Google 連線已中斷。重新連線後會繼續同步。',
+    'Google로 로그인하면 백업에 필요한 Google Drive 권한도 함께 요청해요.':
+        '使用 Google 登入時，也會要求備份所需的 Google Drive 權限。',
     'Google 다시 연결': '重新連結 Google',
     'Daily 계정 탈퇴': '刪除 Daily 帳號',
-    '로컬 데이터 초기화': '重設本機資料',
+    '이 기기 데이터 모두 지우기': '刪除此裝置的所有資料',
     'Apple로 로그인됨': '已使用 Apple 登入',
     'Apple 로그인': 'Apple 登入',
     'Daily 계정에 연결된 Apple 로그인이에요.': '此 Apple 登入已連結至 Daily 帳號。',
@@ -3824,7 +3810,7 @@ const Map<String, Map<String, String>> _translations = {
     '백업 완료': '備份完成',
     '동기화 완료': '同步完成',
     '최신 상태': '已是最新狀態',
-    '다른 기기 변경 확인 준비 중': '正在準備檢查其他裝置的變更',
+    '다른 기기에서 바뀐 내용을 확인하고 있어요': '正在檢查其他裝置上的變更',
     '동기화 완료 · 다른 기기 변경 복원': '同步完成・已還原其他裝置的變更',
     'PIN 확인': '驗證 PIN',
     '계속': '繼續',
@@ -3888,12 +3874,12 @@ const Map<String, Map<String, String>> _translations = {
     '오늘의 일정': '今日行程',
     '오늘 등록된 일정이 없어요.': '今天沒有行程。',
     ' 외 {count}개 더 있어요.': '，另有 {count} 個。',
-    '정시': '準時',
+    '시작할 때': '開始時',
     '{count}분 전': '{count} 分鐘前',
     '{count}일 전': '{count} 天前',
     '{count}시간 전': '{count} 小時前',
     '앱 잠금을 해제하려면 PIN을 입력해 주세요.': '輸入 PIN 以解除 App 鎖定。',
-    '이 기기에서는 시스템 잠금을 사용할 수 없어요.': '此裝置無法使用系統鎖定。',
+    '이 기기에서는 기기 잠금을 사용할 수 없어요.': '此裝置無法使用裝置鎖定。',
     '기본 일정 알림': '預設行程提醒',
     '몇 분 전에 알릴까요?': '要提前幾分鐘提醒？',
     '종일 일정 알림 시간': '全天行程提醒時間',
@@ -3905,16 +3891,16 @@ const Map<String, Map<String, String>> _translations = {
     '과제 마감 알림': '作業截止提醒',
     'Daily에서 완료한 과제는 알리지 않아요.': '在 Daily 中標記為完成的作業不會提醒。',
     '마감 몇 시간 전부터': '截止前幾小時開始',
-    '몇 시간 간격으로': '每隔幾小時',
-    '모두 몇 번': '共提醒幾次',
+    '알림 간격': '提醒間隔',
+    '알림 횟수': '提醒次數',
     '마감 {h}시간 전': '截止前 {h} 小時',
     '줄이기': '減少',
     '늘리기': '增加',
-    'D-day 기준 일수. 예: -7, 0': '相對 D-day 的天數，例如 -7、0',
+    '며칠 전에 알릴까요? 예: 7': '要提前幾天提醒？例如 7',
     '{min}~{max} 사이의 숫자를 입력해 주세요': '請輸入 {min} 到 {max} 之間的數字',
     '앱 잠금 PIN 설정': '設定 App 鎖定 PIN',
     '잠금 방식': '鎖定方式',
-    '버전 {version} · 더블 클릭해서 GitHub 보기': '版本 {version} · 按兩下以查看 GitHub',
+    '버전 {version} · 두 번 눌러 GitHub 열기': '版本 {version} · 按兩下開啟 GitHub',
     '이름': '名稱',
     '색상': '顏色',
     '"{category}" 분류를 삭제할까요?': '要刪除「{category}」分類嗎？',
@@ -3925,10 +3911,8 @@ const Map<String, Map<String, String>> _translations = {
     '다른 분류로 옮기기': '移到其他分類',
     '일정도 모두 삭제': '一併刪除行程',
     '옮길 분류': '移至分類',
-    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.':
-        'LMS 行程等 {count} 個無法刪除的行程不會刪除，將維持原狀。',
-    'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
-        'LMS 行程等 {count} 個無法刪除的行程不會刪除，將移至所選分類。',
+    'LMS 일정 {count}개는 지울 수 없어서 그대로 남겨요.': '{count} 個 LMS 行程無法刪除，將維持原狀。',
+    'LMS 일정 {count}개는 지울 수 없어서 선택한 분류로 옮겨요.': '{count} 個 LMS 行程無法刪除，將移至所選分類。',
     '닫기': '關閉',
     '입력한 내용을 버릴까요?': '要捨棄輸入的內容嗎？',
     '저장하지 않고 닫으면 입력한 내용이 사라져요.': '如果不儲存就關閉，輸入的內容會消失。',
@@ -3940,8 +3924,8 @@ const Map<String, Map<String, String>> _translations = {
     '검색/필터': '搜尋／篩選',
     '반복 종료': '重複結束',
     '종료 없음': '永不',
-    '날짜까지': '到指定日期',
-    '횟수만큼': '指定次數',
+    '날짜 정하기': '指定日期',
+    '횟수 정하기': '指定次數',
     '반복 간격': '重複間隔',
     '몇 {unit}마다 반복할까요?': '每幾{unit}重複一次？',
     '반복 간격 단위: 일': '天',
@@ -3955,20 +3939,20 @@ const Map<String, Map<String, String>> _translations = {
     '종료일은 시작일과 같거나 이후여야 해요.': '結束日期必須等於或晚於開始日期。',
     '종료 시간은 시작 시간보다 늦어야 해요.': '結束時間必須晚於開始時間。',
     '반복 간격은 1 이상이어야 해요.': '重複間隔必須至少為 1。',
-    '반복 알람은 나중에 루틴 기능에서 쓸 수 있어요.': '重複鬧鐘將於日後的例行功能中提供。',
+    '반복 일정에는 아직 알람을 쓸 수 없어요.': '重複行程目前還不能使用鬧鐘。',
     '알람 지원 상태를 확인하고 있어요.': '正在檢查鬧鐘支援狀態。',
     '이 기기에서는 일정 알람을 쓸 수 없어요.': '此裝置無法使用行程鬧鐘。',
     '시스템 설정에서 Daily의 알람 권한을 허용해 주세요.': '請在系統設定中允許 Daily 使用鬧鐘。',
     '반복 일정 수정': '編輯重複行程',
     '반복 일정 이동': '移動重複行程',
-    '이 반복 일정의 어느 범위를 이동할까요?': '要移動此重複行程的哪個範圍？',
+    '어떤 일정을 이동할까요?': '要移動哪些行程？',
     '반복 일정 삭제': '刪除重複行程',
     '일정 삭제': '刪除行程',
     '"{title}" 일정을 삭제할까요?': '要刪除「{title}」嗎？',
-    '이 반복 일정의 어느 범위를 수정할까요?': '要編輯此重複行程的哪個範圍？',
-    '이 반복 일정의 어느 범위를 삭제할까요?': '要刪除此重複行程的哪個範圍？',
+    '어떤 일정을 수정할까요?': '要編輯哪些行程？',
+    '어떤 일정을 삭제할까요?': '要刪除哪些行程？',
     '이 일정만': '僅此行程',
-    '이후 일정': '此行程及之後',
+    '이 일정과 이후 일정': '此行程及之後的行程',
     '전체 반복': '所有行程',
     '전체 삭제': '全部刪除',
     '일정을 옮기는 중': '正在匯入行程',
@@ -3978,8 +3962,7 @@ const Map<String, Map<String, String>> _translations = {
         '匯入完成。已新增 {imported} 個，{skipped} 個重複已略過，{failed} 個無法匯入。',
     '읽지 못한 캘린더: {names}. 다시 가져오면 빠진 일정만 추가해요.':
         '無法讀取的行事曆：{names}。再次匯入時只會新增缺少的行程。',
-    '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.':
-        '{count} 個行程的重複條件尚不支援。已只匯入一次，並保留原始規則。',
+    '일정 {count}개는 반복을 가져오지 못해 한 번만 추가했어요.': '{count} 個行程無法匯入重複設定，因此只新增了一次。',
     '캘린더 가져오기가 취소됐어요.': '已取消匯入行事曆。',
     '캘린더 권한 요청이 진행 중이에요.': '正在要求行事曆權限。',
     '캘린더 가져오기를 시작하지 못했어요.': '無法開始匯入行事曆。',
@@ -3991,7 +3974,6 @@ const Map<String, Map<String, String>> _translations = {
         'Google 日曆沒有回應。請檢查網路連線後再試一次。',
     'Google 캘린더에서 받은 정보를 읽지 못했어요. 다시 시도해 주세요.': '無法讀取 Google 日曆傳來的資訊。請再試一次。',
     '{title} 불러오기': '載入 {title}',
-    '잠금 상태에서는 화면을 볼 수 없어요.': '鎖定時無法查看畫面。',
     '잠겨 있어요.': '目前已鎖定。',
     'PIN 입력': '輸入 PIN',
     'PIN으로 잠금 풀기': '使用 PIN 解鎖',
@@ -4040,11 +4022,12 @@ const Map<String, Map<String, String>> _translations = {
     '달력과 일정 목록에 D-day를 함께 보여 줘요.': '在行事曆與行程列表中顯示 D-day。',
     '매일 정한 시간에 오늘 일정을 알려줘요.': '每天在指定時間顯示今日行程。',
     'GitHub 페이지를 열지 못했어요.': '無法開啟 GitHub 頁面。',
-    '현재 PIN 없는 잠금 방식에서 변경을 계속할까요?': '要繼續從目前的無 PIN 鎖定方式變更嗎？',
+    '잠금 방식을 바꿀까요?': '要變更鎖定方式嗎？',
     '0 이상의 숫자를 입력해 주세요.': '請輸入大於或等於 0 的數字。',
     '{count} 이상의 숫자를 입력해 주세요.': '請輸入大於或等於 {count} 的數字。',
     '{count} 이하의 숫자를 입력해 주세요.': '請輸入小於或等於 {count} 的數字。',
-    'PIN을 계속 입력하거나 지운 뒤 다시 입력해 주세요.': '請繼續輸入，或清除後再輸入一次。',
+    'PIN이 더 길면 이어서 입력하고, 틀렸으면 지우고 다시 입력해 주세요.':
+        '如果 PIN 更長，請繼續輸入；如果輸入錯誤，請清除後重新輸入。',
     'Touch ID 또는 Apple Watch로 Daily PIN 잠금을 풀어요.':
         '使用 Touch ID 或 Apple Watch 解除 Daily PIN 鎖定。',
     '생체인식으로 Daily PIN 잠금을 풀어요.': '使用生物辨識解除 Daily PIN 鎖定。',
@@ -4053,12 +4036,12 @@ const Map<String, Map<String, String>> _translations = {
     'Android에서는 시스템 설정 > 앱 > Daily > 알림에서 허용을 켜 주세요.':
         '在 Android 上，請到「設定 > 應用程式 > Daily > 通知」開啟允許。',
     '종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.': '全天行程會依照設定中的全天提醒時間通知。',
-    '켜면 macOS 알림 권한을 묻고, 시작 시각에 알림을 보내요.': '開啟後會詢問 macOS 通知權限，並在開始時間傳送通知。',
-    '켜면 알람 권한을 묻고, 정시 알림을 알람으로 바꿔요.': '開啟後會詢問鬧鐘權限，並以鬧鐘取代開始時間通知。',
-    '선택한 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.': '在選定時間傳送具備聲音與稍後提醒的 macOS 通知。',
-    '시작 시각에 소리와 다시 알림이 있는 macOS 알림을 보내요.': '在開始時間傳送具備聲音與稍後提醒的 macOS 通知。',
+    '켜면 알림 권한을 묻고, 시작할 때 소리로 알려요.': '開啟後會詢問通知權限，並在開始時以聲音提醒。',
+    '켜면 알람 권한을 묻고, 시작할 때 알림 대신 알람이 울려요.': '開啟後會詢問鬧鐘權限，開始時會以鬧鐘代替通知。',
+    '선택한 시각에 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.': '在選定時間以聲音提醒，也可以稍後再次提醒。',
+    '시작할 때 소리로 알려요. 나중에 다시 울리게 할 수도 있어요.': '開始時以聲音提醒，也可以稍後再次提醒。',
     '선택한 시각에 시스템 알람이 울려요.': '系統鬧鐘會在選定時間響起。',
-    '시작 시각 알림을 시스템 알람으로 바꿔요.': '以系統鬧鐘取代開始時間通知。',
+    '시작할 때 알림 대신 알람이 울려요.': '開始時會以鬧鐘代替通知。',
     'Google Drive에 연결했어요.': 'Google Drive 連線完成。',
     'Google Drive와 동기화 중 · 저장된 일정을 쓸 수 있어요.':
         '正在與 Google Drive 同步 · 可使用已儲存的行程。',
@@ -4067,7 +4050,7 @@ const Map<String, Map<String, String>> _translations = {
     '데이터를 업데이트하지 못했어요. 기존 데이터는 그대로예요.': '無法更新資料。現有資料沒有變動。',
     '중단된 데이터 업데이트를 확인해야 해요. 기존 파일은 그대로 두었어요.': '需要確認被中斷的資料更新。現有檔案都已保留。',
     '업데이트를 완료하지 못했어요.': '無法完成更新。',
-    '일정 변경은 저장했어요. 알림과 기기 간 맞추기를 일부 마치지 못했어요.': '行程變更已儲存。部分後續處理（如提醒與同步）尚未完成。',
+    '일정 변경은 저장했어요. 알림이나 다른 기기 반영을 일부 마치지 못했어요.': '行程變更已儲存。部分後續處理（如提醒與同步）尚未完成。',
     'Apple 로그인은 iPhone, iPad, macOS에서 쓸 수 있어요.':
         'Apple 登入可在 iPhone、iPad 和 macOS 上使用。',
     '이 기기에서는 Apple 로그인을 쓸 수 없어요. Apple ID 설정과 앱 권한을 확인해 주세요.':
@@ -4078,28 +4061,25 @@ const Map<String, Map<String, String>> _translations = {
     'Apple 로그인에 실패했어요. Apple ID 상태와 인터넷 연결을 확인해 주세요.':
         'Apple 登入失敗。請確認 Apple ID 狀態和網路連線。',
     'Apple 로그인 결과가 올바르지 않아요. 다시 시도해 주세요.': 'Apple 登入的結果不正確。請再試一次。',
-    'Apple 로그인을 처리하지 못했어요. 앱의 Sign in with Apple 권한을 확인해 주세요.':
-        '無法處理 Apple 登入。請確認 App 的 Sign in with Apple 權限。',
+    'Apple 로그인을 마치지 못했어요. 다시 시도해 주세요.': 'Apple 登入未能完成。請再試一次。',
     '지금은 Apple 로그인 창을 열 수 없어요. 앱을 다시 열고 시도해 주세요.':
         '目前無法開啟 Apple 登入。請重新開啟 App 後再試。',
     'Apple 로그인 정보를 처리하지 못했어요. 다시 시도해 주세요.': '無法處理 Apple 登入資訊。請再試一次。',
-    'Apple 로그인을 완료하지 못했어요. SideStore 등으로 다시 서명한 IPA에서는 Sign in with Apple 권한이 빠질 수 있어요. 이럴 땐 Google로 계속하거나 TestFlight/App Store 앱에서 Apple 로그인을 써 주세요.':
-        '無法完成 Apple 登入。用 SideStore 等重新簽署的 IPA，可能會失去 Sign in with Apple 權限。這時請改用 Google 繼續，或在 TestFlight 或 App Store 的 App 使用 Apple 登入。',
+    'Apple로 로그인하지 못했어요. 잠시 후 다시 시도하거나 Google로 계속해 주세요.':
+        '無法使用 Apple 登入。請稍後再試，或使用 Google 繼續。',
     'Apple 로그인을 완료하지 못했어요. 다시 시도해 주세요.': '無法完成 Apple 登入。請再試一次。',
     '처리하지 못했어요. 잠시 후 다시 시도해 주세요.': '無法完成，請稍後再試一次。',
     '아침 브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.':
         '無法更新晨間摘要通知，請確認通知權限後再試。',
     '네트워크 연결을 확인한 뒤 다시 시도해 주세요.': '請檢查網路連線後再試。',
-    'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.': 'Google Drive 連線已過期，請重新連線。',
+    'Google Drive 연결이 끊겼어요. 다시 연결해 주세요.': 'Google Drive 連線已中斷。請重新連線。',
     'Google Drive 권한이 부족해요. 다시 연결해서 권한을 허용해 주세요.':
         'Google Drive 權限不足。請重新連線並允許存取。',
     'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.': 'Google Drive 的要求太多了，請稍後再試。',
     'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.': 'Google Drive 回應不穩定，請稍後再試。',
-    'PIN 없음': '無 PIN',
-    '시스템': '系統',
     'PIN은 4자리 이상이어야 해요.': 'PIN 至少需要 4 位數。',
     'PIN이 일치하지 않아요. 다시 입력해 주세요.': 'PIN 不一致。請再輸入一次。',
-    '마지막 성공: {time}': '上次成功：{time}',
+    '마지막 동기화: {time}': '上次同步：{time}',
     '새 일정에 알림을 자동으로 추가하지 않아요.': '不會自動為新行程加入提醒。',
     'Apple 캘린더': 'Apple 行事曆',
     'Samsung 캘린더': 'Samsung 行事曆',
@@ -4143,11 +4123,11 @@ const Map<String, Map<String, String>> _translations = {
     '{count}년마다': '每 {count} 年',
     '{count}번마다': '每 {count} 次',
     'Daily 개선 참여': '協助改善 Daily',
-    'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.':
-        '刪除 Daily 帳號的 Apple／Google 連結與合併資訊、Google Drive AppData 備份，以及此裝置上的所有行程與設定，然後返回開始畫面。未來 iCloud 儲存資料也會透過此路徑一併刪除。此操作無法復原。',
+    '연결된 계정, Google Drive 백업, 이 기기의 일정과 설정이 모두 지워져요. 되돌릴 수 없어요.':
+        '已連結的帳號、Google Drive 備份，以及此裝置上的行程與設定都會刪除。此操作無法復原。',
     'Daily를 어떻게\n시작할까요?': '要如何\n開始使用 Daily？',
-    'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.':
-        '要中斷 Google 帳號連結嗎？您可以保留或一併刪除 Google Drive AppData 備份。',
+    'Google 계정 연결을 해제할까요? Google Drive 백업은 그대로 두거나 함께 삭제할 수 있어요.':
+        '要中斷 Google 帳號連結嗎？您可以保留或一併刪除 Google Drive 備份。',
     '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.':
         '從學校 LMS 匯入的行程、大學設定、課表畫面和行程範本，在重新連結同一個帳號之前不會顯示，但不會被刪除。',
     '이 기기에 보관 중인 시간표가 있어요. 전에 연결한 Google 계정을 다시 연결하면 보여요.':
@@ -4164,9 +4144,9 @@ const Map<String, Map<String, String>> _translations = {
     '가져올 캘린더를 선택하면 일정과 기존 분류 색상을 Daily에 복사해요.':
         '選取要匯入的行事曆後，會將行程與既有分類顏色複製到 Daily。',
     '개인정보 및 잠금': '隱私與鎖定',
-    '개인정보 및 지원': '隱私與支援',
-    'Google 계정을 연결해야 일정이 백업되고 기기 간에 맞춰져요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
-        '連結 Google 帳號後，才能備份行程並在裝置間同步。也可以不使用帳號，僅在此裝置開始。',
+    '기타': '其他',
+    'Google 계정을 연결해야 일정이 백업되고 다른 기기에서도 똑같이 보여요. 계정 없이 이 기기에서만 시작할 수도 있어요.':
+        '連結 Google 帳號後，行程會備份，並在其他裝置上顯示相同內容。也可以不使用帳號，僅在此裝置開始。',
     'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
         '尚未連結 Google Drive，因此目前的行程不會備份。登出後會刪除此裝置上的行程與設定，未備份的內容無法復原。',
     "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
@@ -4175,7 +4155,7 @@ const Map<String, Map<String, String>> _translations = {
     '권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.': '稍後可在「設定」中再次要求或變更權限。',
     '기록부터 완료까지': '從記錄到完成',
     '나중에': '稍後',
-    '더 완벽한 Daily를\n함께 만들어요.': '一起讓 Daily\n變得更完善。',
+    'Daily를 더 좋게 만드는 데\n참여할까요?': '要一起讓 Daily\n變得更好嗎？',
     '동의하면 사용 흐름과 성능 문제를 익명으로 살펴봐요. 더 빠르고 안정적인 Daily를 만드는 데 써요.':
         '若您同意，我們會匿名查看使用流程與效能問題，用來讓 Daily 更快速、更穩定。',
     '마지막 단계': '最後一步',
@@ -4202,8 +4182,8 @@ const Map<String, Map<String, String>> _translations = {
     '오류 종류와 걸리는 시간': '錯誤類型與所需時間',
     '월간, 주간, 일간 보기': '月、週、日檢視',
     '이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요.': '刪除此裝置上的所有行程與設定，然後返回開始畫面。',
-    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive AppData의 백업은 삭제하지 않아요.':
-        '刪除此裝置上的行程、設定與登入資訊，然後返回開始畫面。Google Drive AppData 備份不會刪除。',
+    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive 백업은 삭제하지 않아요.':
+        '刪除此裝置上的行程、設定與登入資訊，然後返回開始畫面。Google Drive 備份不會刪除。',
     '익명 분석 데이터와 앱 잠금을 관리해요.': '管理匿名分析資料與 App 鎖定。',
     '익명 분석 허용': '允許匿名分析',
     '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않아요. 언제든 설정에서 바꿀 수 있어요.':
@@ -4213,15 +4193,15 @@ const Map<String, Map<String, String>> _translations = {
         '行程提醒與晨間摘要需要通知權限。支援的裝置也可使用個別行程鬧鐘。',
     '일정과 할 일': '行程與待辦事項',
     '일정과 할 일을 한곳에서 보고, 필요한 순간에만 알림을 받으세요.': '在同一處查看行程與待辦事項，並只在需要時接收通知。',
-    '일정을 불러오지 못했어요.': '無法載入行程。',
+    '일정을 불러오지 못했어요. 다시 시도해 주세요.': '無法載入行程。請再試一次。',
     '지원 기기에서 선택 사용': '可在支援的裝置選用',
     '표시 옵션': '顯示選項',
     '필요한 순간 놓치지 않기': '不錯過重要時刻',
     '한눈에 보는 일정': '一眼掌握行程',
-    '화면 및 달력': '顯示與行事曆',
-    '화면 및 일정': '顯示與行程',
+    '화면과 달력': '顯示與行事曆',
+    '보기': '顯示',
     '화면과 기능 사용': '畫面與功能使用',
-    '저장된 정보로 재로그인': '以已儲存的資訊重新登入',
+    '저장된 정보로 다시 로그인': '以已儲存的資訊重新登入',
     '비밀번호 표시': '顯示密碼',
     '비밀번호 숨기기': '隱藏密碼',
     '제보 내용이 너무 길어요. 내용을 줄여 다시 시도해 주세요.': '回報內容過長，請縮短後再試一次。',
@@ -4258,7 +4238,7 @@ const Map<String, Map<String, String>> _translations = {
     '추가': '新增',
     '대학 1개': '1 所大學',
     '대학 {count}개': '{count} 所大學',
-    '소속을 확인하지 못해 이름으로 나눴어요': '無法確認所屬，已依名稱分類',
+    '단과대 정보가 없어 학과 이름으로 묶었어요': '沒有學院資料，已依系所名稱分組',
     '달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.': '設定日曆、行程、小工具和早晨簡報中的時間顯示方式。',
     '이 기기 자동 로그인': '此裝置自動登入',
     '이 기기 자동 로그인 설정': '此裝置自動登入設定',
@@ -4267,11 +4247,11 @@ const Map<String, Map<String, String>> _translations = {
     '이전 위젯 작업의 반복 일정을 찾지 못했어요. 새로 고친 위젯에서 다시 선택해 주세요.':
         '找不到先前小工具操作的重複行程。請在重新整理後的小工具再選一次。',
     '일정이 바뀌었어요. 다시 확인해 주세요.': '行程已變更。請再確認一次。',
-    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 재로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
+    '자동 로그인을 잠시 멈췄어요. 비밀번호와 추가 확인 단계를 살펴본 뒤 ‘저장된 정보로 다시 로그인’을 누르거나 로그인 정보를 다시 저장해 주세요.':
         '自動登入已暫停。請確認密碼或額外驗證後，按「以已儲存的資訊重新登入」，或再次儲存登入資訊。',
     '저장하고 연결': '儲存並連線',
     '전체': '全部',
-    '전체 주관': '全部開課單位',
+    '전체 학과': '全部系所',
     '전체 지역': '全部地區',
     '제목·마감·제출 상태는 학교에서 새로 가져와요. Daily의 메모·분류·알림·완료 표시는 따로 보관돼요.':
         '標題、期限與提交狀態會由學校更新。Daily 的備註、分類、提醒與完成標記會另外保留。',
@@ -4313,7 +4293,7 @@ const Map<String, Map<String, String>> _translations = {
         '無法確認 Google Drive 的連結資訊。請重新連結。',
     'Google Drive 연결 화면을 열지 못했어요. 앱을 다시 열고 연결 버튼을 눌러 주세요.':
         '無法開啟 Google Drive 連結畫面。請重新開啟 App，再點選連結按鈕。',
-    'Google Drive 연결을 마치지 못했어요. 다시 시도해 주세요.': '無法完成 Google Drive 的連結。請再試一次。',
+    'Google Drive에 연결하지 못했어요. 다시 시도해 주세요.': '無法連線到 Google Drive。請再試一次。',
     'Google Drive 연결을 마치지 못했어요. 다시 연결해 주세요.': '無法完成 Google Drive 的連結。請重新連結。',
     'Google Drive 연결을 취소했어요.': '已取消 Google Drive 的連結。',
     'Google Drive 연결을 취소했어요. 이 창을 닫고 Daily로 돌아가 주세요.':
@@ -4376,7 +4356,7 @@ const Map<String, Map<String, String>> _translations = {
     '동시에 변경된 파일이 있어요. 다시 동기화해 주세요.': '有檔案同時被變更。請再同步一次。',
     '로그인한 Google 계정과 Drive 권한을 허용한 계정이 달라요. 같은 계정으로 다시 연결해 주세요.':
         '登入的 Google 帳號與允許 Drive 權限的帳號不同。請用同一個帳號重新連結。',
-    '로컬 데이터 초기화가 끝났어요.': '本機資料已重設。',
+    '이 기기 데이터를 모두 지웠어요.': '已刪除此裝置的所有資料。',
     '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.': '還有尚未同步的變更。請再試一次。',
     '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.': '還有尚未同步的行程範本變更。請再試一次。',
     '아직 동기화되지 않은 잊모기 변경이 남아 있어요. 다시 시도해 주세요.': '還有尚未同步的Imogi變更。請再試一次。',
@@ -4391,8 +4371,7 @@ const Map<String, Map<String, String>> _translations = {
     'PIN 대신 Face ID 또는 Touch ID로 잠금을 해제할 수 있어요.':
         '可用 Face ID 或 Touch ID 代替 PIN 解鎖。',
     '이 기기에서 쓸 수 있는 생체인식이 없어요.': '此裝置沒有可用的生物辨識。',
-    'Apple 계정 연결을 해제할까요? iCloud 저장 기능은 아직 제공되지 않아 저장 내용 초기화는 사용할 수 없어요.':
-        '要解除 Apple 帳號連結嗎？iCloud 儲存功能尚未提供，因此無法刪除儲存資料。',
+    'Apple 계정 연결을 끊을까요? 이 기기의 일정은 그대로예요.': '要中斷 Apple 帳號連結嗎？此裝置上的行程會維持不變。',
     'iCloud 저장 기능이 추가되면 사용할 수 있어요.': 'iCloud 儲存功能推出後即可使用。',
     'D-day 표시가 켜진 일정에 적용해요.': '套用於已開啟 D-day 顯示的行程。',
     'PIN을 4자리 이상 입력해 주세요.': '請輸入至少 4 位數的 PIN。',

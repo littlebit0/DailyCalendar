@@ -174,8 +174,7 @@ class AppleSignInService {
         'Apple 로그인에 실패했어요. Apple ID 상태와 인터넷 연결을 확인해 주세요.',
       AuthorizationErrorCode.invalidResponse =>
         'Apple 로그인 결과가 올바르지 않아요. 다시 시도해 주세요.',
-      AuthorizationErrorCode.notHandled =>
-        'Apple 로그인을 처리하지 못했어요. 앱의 Sign in with Apple 권한을 확인해 주세요.',
+      AuthorizationErrorCode.notHandled => 'Apple 로그인을 마치지 못했어요. 다시 시도해 주세요.',
       AuthorizationErrorCode.notInteractive =>
         '지금은 Apple 로그인 창을 열 수 없어요. 앱을 다시 열고 시도해 주세요.',
       AuthorizationErrorCode.credentialImport ||
@@ -183,7 +182,7 @@ class AppleSignInService {
         'Apple 로그인 정보를 처리하지 못했어요. 다시 시도해 주세요.',
       AuthorizationErrorCode.matchedExcludedCredential ||
       AuthorizationErrorCode.unknown =>
-        'Apple 로그인을 완료하지 못했어요. SideStore 등으로 다시 서명한 IPA에서는 Sign in with Apple 권한이 빠질 수 있어요. 이럴 땐 Google로 계속하거나 TestFlight/App Store 앱에서 Apple 로그인을 써 주세요.',
+        'Apple로 로그인하지 못했어요. 잠시 후 다시 시도하거나 Google로 계속해 주세요.',
       AuthorizationErrorCode.canceled => 'Apple 로그인을 취소했어요.',
     };
   }

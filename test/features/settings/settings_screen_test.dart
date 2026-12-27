@@ -86,9 +86,9 @@ void main() {
           find.byWidgetPredicate(
             (widget) =>
                 widget is Text &&
-                (widget.data == '버전 2.7.1 (1) · 더블 클릭해서 GitHub 보기' ||
+                (widget.data == '버전 2.7.1 (1) · 두 번 눌러 GitHub 열기' ||
                     widget.semanticsLabel ==
-                        '버전 2.7.1 (1) · 더블 클릭해서 GitHub 보기'),
+                        '버전 2.7.1 (1) · 두 번 눌러 GitHub 열기'),
           ),
           findsOneWidget,
         );
@@ -994,7 +994,8 @@ void main() {
     expect(find.byIcon(Icons.notifications_outlined), findsOneWidget);
     expect(find.byIcon(Icons.account_circle_outlined), findsOneWidget);
     expect(find.byKey(const ValueKey('siri-shortcut-setup')), findsOneWidget);
-    const siriDescription = '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.';
+    const siriDescription =
+        '시그널은 Siri로 Daily에 말하는 기능이에요. 시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.';
     final responsiveDescription = find.byWidgetPredicate(
       (widget) => widget is Text && widget.semanticsLabel == siriDescription,
     );

@@ -324,7 +324,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final pageTitle = switch (widget._destination) {
       _SettingsDestination.notifications => context.tr('알림 설정'),
       _SettingsDestination.account => context.tr('계정 설정'),
-      _SettingsDestination.appearance => context.tr('화면 및 달력'),
+      _SettingsDestination.appearance => context.tr('화면과 달력'),
       _SettingsDestination.privacy => context.tr('개인정보 및 잠금'),
       _SettingsDestination.categories => context.tr('분류 설정'),
       _SettingsDestination.about => context.tr('앱 정보 및 지원'),
@@ -461,7 +461,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 ? null
                                 : _SettingsDescription(
                                     context.tr(
-                                      '시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.',
+                                      '시그널은 Siri로 Daily에 말하는 기능이에요. 시그널 단축어를 추가하고 Siri에서 Daily 명령을 사용해요.',
                                     ),
                                   ),
                             trailing: split
@@ -500,7 +500,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     _SettingsSection(
                       flat: split,
-                      title: context.tr('화면 및 일정'),
+                      title: context.tr('보기'),
                       children: [
                         ListTile(
                           key: const ValueKey('design-settings-navigation'),
@@ -534,7 +534,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           leading: const _SettingsLeadingIcon(
                             Icons.display_settings_outlined,
                           ),
-                          title: Text(context.tr('화면 및 달력')),
+                          title: Text(context.tr('화면과 달력')),
                           subtitle: split
                               ? null
                               : _SettingsDescription(
@@ -619,7 +619,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
                     _SettingsSection(
                       flat: split,
-                      title: context.tr('개인정보 및 지원'),
+                      title: context.tr('기타'),
                       children: [
                         ListTile(
                           key: const ValueKey('privacy-settings-navigation'),
@@ -839,13 +839,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             changedFrom: settings,
                           ),
                           onCustom: () async {
-                            final value = await showSettingsNumberDialog(
-                              context: context,
-                              title: context.tr('D-day 알림 직접 입력'),
-                              label: context.tr('D-day 기준 일수. 예: -7, 0'),
-                              initialValue: -7,
-                              range: customDdayOffsetRange,
-                            );
+                            final value = await showDdayOffsetDialog(context);
                             if (value != null) {
                               final offsets = {
                                 ...settings.dDayReminderOffsets,
@@ -1293,20 +1287,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           value: settings.appLockEnabled,
                           title: Text(context.tr('앱 잠금')),
                           subtitle: _SettingsDescription(
-                            settings.appLockEnabled
-                                ? context.tr(
-                                    // The Korean particle depends on the name before it.
-                                    settings.appLockMethod ==
-                                            AppLockMethod.system
-                                        ? '앱을 열 때 {method}로 확인해요.'
-                                        : '앱을 열 때 {method}으로 확인해요.',
+                            !settings.appLockEnabled
+                                ? context.tr('앱을 다시 열 때 본인인지 확인해요.')
+                                : settings.appLockMethod == AppLockMethod.noPin
+                                ? context.tr('다른 앱으로 나가면 화면을 가려요.')
+                                : context.tr(
+                                    '앱을 열 때 {method}으로 확인해요.',
                                     args: {
                                       'method': context.l10n.lockMethodName(
                                         settings.appLockMethod,
                                       ),
                                     },
-                                  )
-                                : context.tr('앱을 다시 열 때 본인인지 확인해요.'),
+                                  ),
                           ),
                           onChanged: (value) => _runSettingChange(
                             () => value
@@ -1892,11 +1884,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('Apple 연동 해지')),
-        content: Text(
-          context.tr(
-            'Apple 계정 연결을 해제할까요? iCloud 저장 기능은 아직 제공되지 않아 저장 내용 초기화는 사용할 수 없어요.',
-          ),
-        ),
+        content: Text(context.tr('Apple 계정 연결을 끊을까요? 이 기기의 일정은 그대로예요.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -2153,14 +2141,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         if (_deviceAuthenticationAvailable) {
           return AppLockPrivacyService().duringConfigurationAuthentication(
             () => BiometricAuthService().authenticate(
-              localizedReason: context.tr('시스템 잠금 방식으로 Daily 앱 잠금을 켜요.'),
+              localizedReason: context.tr('기기 잠금으로 Daily 앱 잠금을 켜요.'),
               allowDeviceCredentials: true,
             ),
           );
         }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.tr('이 기기에서는 시스템 잠금을 사용할 수 없어요.'))),
+            SnackBar(content: Text(context.tr('이 기기에서는 기기 잠금을 사용할 수 없어요.'))),
           );
         }
         return false;
@@ -2250,7 +2238,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               context: context,
               builder: (context) => AlertDialog(
                 title: Text(context.tr('잠금 방식 변경')),
-                content: Text(context.tr('현재 PIN 없는 잠금 방식에서 변경을 계속할까요?')),
+                content: Text(context.tr('잠금 방식을 바꿀까요?')),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(false),
@@ -2960,7 +2948,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         content: Text(
           [
             context.tr(
-              'Google 계정 연결을 해제할까요? Google Drive AppData 백업은 그대로 두거나 함께 삭제할 수 있어요.',
+              'Google 계정 연결을 해제할까요? Google Drive 백업은 그대로 두거나 함께 삭제할 수 있어요.',
             ),
             context.tr(
               '학교 LMS에서 가져온 일정, 대학 설정, 시간표 화면, 일정 템플릿은 같은 계정을 다시 연결할 때까지 보이지 않아요. 지워지지는 않아요.',
@@ -3047,7 +3035,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           child: Text(
             hasGoogleAccount
                 ? context.tr(
-                    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive AppData의 백업은 삭제하지 않아요.',
+                    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive 백업은 삭제하지 않아요.',
                   )
                 : [
                     context.tr(
@@ -3135,10 +3123,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Future<void> _deleteAccount() async {
     final dailyAccount = _dailyAccount;
     final hasDailyAccount = dailyAccount?.hasProviders ?? false;
-    final title = context.tr(hasDailyAccount ? 'Daily 계정 탈퇴' : '로컬 데이터 초기화');
+    final title = context.tr(
+      hasDailyAccount ? 'Daily 계정 탈퇴' : '이 기기 데이터 모두 지우기',
+    );
     final content = hasDailyAccount
         ? context.tr(
-            'Daily 계정의 Apple/Google 연결 및 병합 정보, Google Drive AppData 백업, 이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요. 향후 iCloud 저장 데이터도 이 경로에서 함께 삭제돼요. 이 작업은 되돌릴 수 없어요.',
+            '연결된 계정, Google Drive 백업, 이 기기의 일정과 설정이 모두 지워져요. 되돌릴 수 없어요.',
           )
         : context.tr('이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요.');
 
@@ -3243,7 +3233,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (lower.contains('invalid_grant') ||
         lower.contains('invalid_token') ||
         text.contains('HTTP 401')) {
-      return context.tr('Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.');
+      return context.tr('Google Drive 연결이 끊겼어요. 다시 연결해 주세요.');
     }
     if (lower.contains('permission') ||
         lower.contains('insufficient') ||
@@ -3450,11 +3440,7 @@ class _AppLockMethodSlider extends StatelessWidget {
         key: const ValueKey('app-lock-method-slider'),
         values: AppLockMethod.values,
         selected: method,
-        labelFor: (method) => switch (method) {
-          AppLockMethod.noPin => context.tr('PIN 없음'),
-          AppLockMethod.appPin => context.tr('PIN 잠금'),
-          AppLockMethod.system => context.tr('시스템'),
-        },
+        labelFor: context.l10n.lockMethodName,
         enabledFor: (method) =>
             method != AppLockMethod.system || systemAuthenticationAvailable,
         onChanged: onChanged,
@@ -4275,7 +4261,7 @@ class _AppVersionTile extends StatelessWidget {
             ),
             subtitle: _SettingsDescription(
               context.tr(
-                '버전 {version} · 더블 클릭해서 GitHub 보기',
+                '버전 {version} · 두 번 눌러 GitHub 열기',
                 args: {'version': versionLabel},
               ),
             ),
@@ -4619,8 +4605,8 @@ class _CategoryDeletionDialogState extends State<_CategoryDeletionDialog> {
               Text(
                 context.tr(
                   widget.targets.isEmpty
-                      ? 'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 그대로 남겨요.'
-                      : 'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.',
+                      ? 'LMS 일정 {count}개는 지울 수 없어서 그대로 남겨요.'
+                      : 'LMS 일정 {count}개는 지울 수 없어서 선택한 분류로 옮겨요.',
                   args: {'count': widget.protected},
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
@@ -4812,8 +4798,8 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
                     '이 계정의 Google Drive에 일정, 설정, 시간표를 백업하고 다른 기기의 변경을 가져와요.',
                   )
                 : linked
-                ? context.tr('Google 로그인 기록이 없어요. 다시 연결하면 자동 동기화를 이어가요.')
-                : context.tr('Google로 로그인하면 Drive AppData 권한도 함께 승인해요.'),
+                ? context.tr('Google 연결이 끊겼어요. 다시 연결하면 동기화가 이어져요.')
+                : context.tr('Google로 로그인하면 백업에 필요한 Google Drive 권한도 함께 요청해요.'),
           ),
         ),
         _SettingsActionButton(
@@ -4851,7 +4837,9 @@ class _GoogleDriveSyncSettings extends StatelessWidget {
         _SettingsActionButton(
           onPressed: busy ? null : onDeleteDailyAccount,
           icon: Icons.person_remove_outlined,
-          label: context.tr(hasDailyAccount ? 'Daily 계정 탈퇴' : '로컬 데이터 초기화'),
+          label: context.tr(
+            hasDailyAccount ? 'Daily 계정 탈퇴' : '이 기기 데이터 모두 지우기',
+          ),
           destructive: true,
         ),
         if (message.isNotEmpty) ...[
@@ -5114,7 +5102,7 @@ class _SyncStatusTile extends StatelessWidget {
         final subtitle = [
           if (lastSyncedAt != null)
             context.tr(
-              '마지막 성공: {time}',
+              '마지막 동기화: {time}',
               args: {'time': _formatDateTime(context, lastSyncedAt)},
             ),
           if (message.isNotEmpty) message,
@@ -5153,9 +5141,24 @@ Future<EventCategory?> _showCategoryDialog(
 @visibleForTesting
 const customReminderMinutesRange = (min: 0, max: 40320);
 
-/// Custom D-day reminder: up to a year before or after the day (#914).
+/// Custom D-day reminder: up to a year before the day (#914).
 @visibleForTesting
-const customDdayOffsetRange = (min: -365, max: 365);
+const customDdayDaysBeforeRange = (min: 0, max: 365);
+
+/// Asks how many days before the day to remind and returns the stored offset,
+/// which is negative. A typed minus sign ("-7") means the same as "7".
+@visibleForTesting
+Future<int?> showDdayOffsetDialog(BuildContext context) async {
+  final days = await showSettingsNumberDialog(
+    context: context,
+    title: context.tr('D-day 알림 직접 입력'),
+    label: context.tr('며칠 전에 알릴까요? 예: 7'),
+    initialValue: 7,
+    range: customDdayDaysBeforeRange,
+    ignoreSign: true,
+  );
+  return days == null ? null : -days;
+}
 
 /// Asks for a whole number inside [range]. Anything else keeps the dialog open
 /// with an error instead of closing as if the entry had been cancelled.
@@ -5166,6 +5169,7 @@ Future<int?> showSettingsNumberDialog({
   required String label,
   required int initialValue,
   required ({int min, int max}) range,
+  bool ignoreSign = false,
 }) async {
   return showDialog<int>(
     context: context,
@@ -5174,6 +5178,7 @@ Future<int?> showSettingsNumberDialog({
       label: label,
       initialValue: initialValue,
       range: range,
+      ignoreSign: ignoreSign,
     ),
   );
 }
@@ -5300,12 +5305,14 @@ class _NumberDialog extends StatefulWidget {
     required this.label,
     required this.initialValue,
     required this.range,
+    required this.ignoreSign,
   });
 
   final String title;
   final String label;
   final int initialValue;
   final ({int min, int max}) range;
+  final bool ignoreSign;
 
   @override
   State<_NumberDialog> createState() => _NumberDialogState();
@@ -5322,7 +5329,8 @@ class _NumberDialogState extends State<_NumberDialog> {
   }
 
   void _apply() {
-    final value = int.tryParse(_controller.text.trim());
+    final typed = int.tryParse(_controller.text.trim());
+    final value = widget.ignoreSign ? typed?.abs() : typed;
     final range = widget.range;
     if (value == null || value < range.min || value > range.max) {
       setState(() {
@@ -5358,10 +5366,7 @@ class _NumberDialogState extends State<_NumberDialog> {
         child: TextField(
           controller: _controller,
           autofocus: true,
-          // The plain iOS number pad has no minus key.
-          keyboardType: TextInputType.numberWithOptions(
-            signed: widget.range.min < 0,
-          ),
+          keyboardType: TextInputType.number,
           onSubmitted: (_) => _apply(),
           decoration: InputDecoration(
             labelText: widget.label,
@@ -5395,7 +5400,7 @@ class _NumberDialogState extends State<_NumberDialog> {
 
 String _minutesLabel(BuildContext context, int minutes) {
   if (minutes == 0) {
-    return context.tr('정시');
+    return context.tr('시작할 때');
   }
   if (minutes < 60) {
     return context.tr('{count}분 전', args: {'count': minutes});

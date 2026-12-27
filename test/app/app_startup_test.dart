@@ -544,9 +544,7 @@ void main() {
       final sync = FakeSync(
         startupCompletion: completion.future,
         startErrors: [
-          const GoogleDriveAuthException(
-            'Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.',
-          ),
+          const GoogleDriveAuthException('Google Drive 연결이 끊겼어요. 다시 연결해 주세요.'),
         ],
       );
       await tester.pumpWidget(
@@ -569,10 +567,7 @@ void main() {
       completion.complete();
       await tester.pump();
       await tester.pump();
-      expect(
-        find.text('Google Drive 연결 시간이 지났어요. 다시 연결해 주세요.'),
-        findsOneWidget,
-      );
+      expect(find.text('Google Drive 연결이 끊겼어요. 다시 연결해 주세요.'), findsOneWidget);
       expect(find.text('다시 시도'), findsOneWidget);
       expect(sync.startCalls, 1);
       await tester.pumpWidget(const SizedBox.shrink());

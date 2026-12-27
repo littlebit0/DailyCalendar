@@ -249,7 +249,7 @@ void main() {
     );
   });
 
-  for (final scope in ['이 일정만', '이후 일정']) {
+  for (final scope in ['이 일정만', '이 일정과 이후 일정']) {
     testWidgets('a failed reminder after moving "$scope" is retried later', (
       tester,
     ) async {

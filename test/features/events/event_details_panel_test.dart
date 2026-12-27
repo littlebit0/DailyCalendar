@@ -1429,7 +1429,7 @@ void main() {
       WidgetTester tester,
       CalendarEvent source,
       CalendarEvent shown, {
-      String scope = '이후 일정',
+      String scope = '이 일정과 이후 일정',
     }) async {
       final repository = await _pumpPanel(tester, event: source, shown: shown);
       await tester.tap(find.byKey(ValueKey('event-delete-${source.id}')));

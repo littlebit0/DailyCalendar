@@ -211,7 +211,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
           );
           if (mounted) _advance();
         },
-        secondaryLabel: context.tr('기본으로만 사용'),
+        secondaryLabel: context.tr('기본 분류로 시작'),
         onSecondary: _advance,
         content: DailyDesignTokens.of(context) != null
             ? _DesignedCategories(
@@ -356,9 +356,9 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         kicker: context.tr('마지막 단계'),
         title: context.tr('Daily를 어떻게\n시작할까요?'),
         description: context.tr(
-          'Google 계정을 연결해야 일정이 백업되고 기기 간에 맞춰져요. 계정 없이 이 기기에서만 시작할 수도 있어요.',
+          'Google 계정을 연결해야 일정이 백업되고 다른 기기에서도 똑같이 보여요. 계정 없이 이 기기에서만 시작할 수도 있어요.',
         ),
-        primaryLabel: context.tr('로컬로 시작'),
+        primaryLabel: context.tr('계정 없이 시작'),
         primaryIcon: Icons.calendar_today_outlined,
         onPrimary: _busy ? null : _startLocal,
         busy: _busyAction == _WelcomeAction.local,

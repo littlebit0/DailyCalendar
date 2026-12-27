@@ -53,7 +53,7 @@ Future<void> createEventFromTemplate(
   final draft = template.validDraftOn(date, category);
   if (draft == null) {
     throw const EventTemplateUnavailable(
-      '이 날짜에는 템플릿 시간이 없어서 바로 추가하지 않았어요. 일정을 직접 추가해 주세요.',
+      '이 날짜에는 없는 시각이라 추가하지 못했어요. 시간을 직접 정해 주세요.',
     );
   }
   await ref.read(eventCommandServiceProvider).create(draft);

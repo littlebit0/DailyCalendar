@@ -1393,7 +1393,7 @@ class LocalNotificationService
   String _minutesLabel(int minutes, [AppLocalizations? localizations]) {
     final l10n = localizations ?? _localizations(_settingsRepository.load());
     if (minutes == 0) {
-      return l10n.text('정시');
+      return l10n.text('시작할 때');
     }
     if (minutes < 60) {
       return l10n.text('{count}분 전', args: {'count': minutes});

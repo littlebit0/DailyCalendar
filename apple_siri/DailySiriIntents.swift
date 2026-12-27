@@ -638,7 +638,7 @@ private enum DailySiriText {
 
   static var databaseUnavailable: String {
     return switch language {
-    case .korean: "Daily 캘린더 데이터를 사용할 수 없습니다. Daily를 한 번 연 후 다시 시도해 주세요."
+    case .korean: "Daily 캘린더 데이터를 사용할 수 없어요. Daily를 한 번 연 후 다시 시도해 주세요."
     case .english: "Daily calendar data is unavailable. Open Daily once and try again."
     case .japanese: "Dailyのカレンダーデータを利用できません。Dailyを一度開いてから、もう一度お試しください。"
     case .traditionalChinese: "無法使用 Daily 行事曆資料。請先開啟一次 Daily，然後再試一次。"
@@ -646,14 +646,14 @@ private enum DailySiriText {
   }
 
   static var lmsOriginalReadOnly: String { localized(
-    "학교에서 받은 일정은 Siri에서 변경하거나 삭제할 수 없습니다. 개인 메모·분류·알림은 Daily에서 수정해 주세요.",
+    "학교에서 받은 일정은 Siri에서 변경하거나 삭제할 수 없어요. 개인 메모·분류·알림은 Daily에서 수정해 주세요.",
     "School events cannot be changed or deleted with Siri. Edit personal notes, categories and reminders in Daily.",
     "大学から取得した予定はSiriで変更・削除できません。個人のメモ・分類・通知はDailyで編集してください。",
     "無法透過 Siri 變更或刪除學校行程。請在 Daily 編輯個人備註、分類及提醒。"
   ) }
 
   static var updateRequired: String { localized(
-    "새 버전이 나왔습니다. 업데이트하기 전까지 Siri에서 일정을 추가·변경·삭제할 수 없습니다. 일정 조회는 계속 사용할 수 있습니다.",
+    "새 버전이 나왔어요. 업데이트하기 전까지 Siri에서 일정을 추가·변경·삭제할 수 없어요. 일정 조회는 계속 쓸 수 있어요.",
     "A new version is available. Until you update, Siri cannot add, change or delete events. You can still look up events.",
     "新しいバージョンがあります。アップデートするまでSiriで予定の追加・変更・削除はできません。予定の確認は引き続き利用できます。",
     "已有新版本。更新前無法透過 Siri 新增、變更或刪除行程，但仍可查詢行程。"
@@ -668,7 +668,7 @@ private enum DailySiriText {
 
   static var eventNotFound: String {
     switch language {
-    case .korean: "Daily에서 일치하는 일정을 찾지 못했습니다."
+    case .korean: "Daily에서 일치하는 일정을 찾지 못했어요."
     case .english: "I couldn't find a matching event in Daily."
     case .japanese: "Dailyで一致する予定が見つかりませんでした。"
     case .traditionalChinese: "在 Daily 中找不到符合的行程。"
@@ -683,7 +683,7 @@ private enum DailySiriText {
   ) }
 
   static var occurrenceRequired: String { localized(
-    "반복 일정입니다. 바꿀 회차를 선택하거나 범위를 '전체 반복'으로 지정해 주세요.",
+    "반복 일정이에요. 바꿀 회차를 선택하거나 범위를 '전체 반복'으로 지정해 주세요.",
     "This event repeats. Choose the occurrence to change, or set the scope to the entire series.",
     "繰り返しの予定です。変更する回を選ぶか、範囲を「繰り返し全体」にしてください。",
     "這是重複行程。請選擇要變更的那一次，或將範圍設為整個重複行程。"
@@ -691,7 +691,7 @@ private enum DailySiriText {
 
   static var ambiguousEvent: String {
     switch language {
-    case .korean: "일치하는 일정이 여러 개 있습니다. 더 구체적인 제목을 사용해 주세요."
+    case .korean: "일치하는 일정이 여러 개 있어요. 더 구체적인 제목을 사용해 주세요."
     case .english: "There is more than one matching event. Please use a more specific title."
     case .japanese: "一致する予定が複数あります。より具体的なタイトルを指定してください。"
     case .traditionalChinese: "有多個符合的行程。請使用更明確的標題。"
@@ -700,7 +700,7 @@ private enum DailySiriText {
 
   static var invalidTime: String {
     switch language {
-    case .korean: "종료 시각은 시작 시각보다 이후여야 합니다."
+    case .korean: "종료 시각은 시작 시각보다 이후여야 해요."
     case .english: "The end time must be later than the start time."
     case .japanese: "終了時刻は開始時刻より後に設定してください。"
     case .traditionalChinese: "結束時間必須晚於開始時間。"
@@ -718,10 +718,10 @@ private enum DailySiriText {
 
   static var commandConfirmation: String {
     switch language {
-    case .korean: "이 명령을 실행할까요?"
-    case .english: "Would you like to run this command?"
-    case .japanese: "このコマンドを実行しますか？"
-    case .traditionalChinese: "要執行這個指令嗎？"
+    case .korean: "이대로 할까요?"
+    case .english: "Shall I go ahead with this?"
+    case .japanese: "このまま進めますか？"
+    case .traditionalChinese: "要這樣進行嗎？"
     }
   }
 
@@ -800,7 +800,7 @@ private enum DailySiriText {
   static var categoryRequest: String {
     let labels = DailySiriPreferences.usableCategories.map(\.label).joined(separator: listSeparator)
     return switch language {
-    case .korean: "일정 분류를 말해 주세요. 사용할 수 있는 분류는 \(labels)입니다."
+    case .korean: "일정 분류를 말해 주세요. 쓸 수 있는 분류는 \(copula(labels))."
     case .english: "Tell me the event category. Available categories are \(labels)."
     case .japanese: "予定の分類を話してください。利用できる分類は\(labels)です。"
     case .traditionalChinese: "請說出行程分類。可用分類為\(labels)。"
@@ -894,7 +894,7 @@ private enum DailySiriText {
   static func added(_ event: DailySiriEvent) -> String {
     let value = spokenDetailedEvent(event)
     return switch language {
-    case .korean: "Daily에 \(value) 일정을 추가했습니다."
+    case .korean: "Daily에 \(value) 일정을 추가했어요."
     case .english: "Added \(value) to Daily."
     case .japanese: "Dailyに\(value)の予定を追加しました。"
     case .traditionalChinese: "已將\(value)新增至 Daily。"
@@ -903,7 +903,7 @@ private enum DailySiriText {
 
   static func updated(_ title: String) -> String {
     switch language {
-    case .korean: "Daily에서 \(title) 일정을 수정했습니다."
+    case .korean: "Daily에서 \(title) 일정을 수정했어요."
     case .english: "Updated \(title) in Daily."
     case .japanese: "Dailyで\(title)の予定を変更しました。"
     case .traditionalChinese: "已在 Daily 中修改「\(title)」。"
@@ -927,7 +927,7 @@ private enum DailySiriText {
 
   static func deleted(_ title: String) -> String {
     switch language {
-    case .korean: "Daily에서 \(title) 일정을 삭제했습니다."
+    case .korean: "Daily에서 \(title) 일정을 삭제했어요."
     case .english: "Deleted \(title) from Daily."
     case .japanese: "Dailyから\(title)の予定を削除しました。"
     case .traditionalChinese: "已從 Daily 刪除「\(title)」。"
@@ -937,7 +937,7 @@ private enum DailySiriText {
   static func nextEvent(_ event: DailySiriEvent?) -> String {
     guard let event else {
       switch language {
-      case .korean: return "예정된 다음 일정이 없습니다."
+      case .korean: return "예정된 다음 일정이 없어요."
       case .english: return "There are no upcoming events in Daily."
       case .japanese: return "Dailyに今後の予定はありません。"
       case .traditionalChinese: return "Daily 中沒有接下來的行程。"
@@ -945,7 +945,7 @@ private enum DailySiriText {
     }
     let value = spokenDetailedEvent(event)
     switch language {
-    case .korean: return "다음 일정은 \(value)입니다."
+    case .korean: return "다음 일정은 \(copula(value))."
     case .english: return "Your next event is \(value)."
     case .japanese: return "次の予定は\(value)です。"
     case .traditionalChinese: return "下一個行程是\(value)。"
@@ -954,7 +954,7 @@ private enum DailySiriText {
 
   static var noSearchResults: String {
     switch language {
-    case .korean: "일치하는 일정을 찾지 못했습니다."
+    case .korean: "일치하는 일정을 찾지 못했어요."
     case .english: "No matching events were found in Daily."
     case .japanese: "Dailyで一致する予定が見つかりませんでした。"
     case .traditionalChinese: "在 Daily 中找不到符合的行程。"
@@ -963,7 +963,7 @@ private enum DailySiriText {
 
   static var noDdayEvents: String {
     switch language {
-    case .korean: "등록된 D-day 일정이 없습니다."
+    case .korean: "등록된 D-day 일정이 없어요."
     case .english: "There are no D-day events in Daily."
     case .japanese: "Dailyに登録されたD-dayの予定はありません。"
     case .traditionalChinese: "Daily 中沒有已登錄的 D-day 行程。"
@@ -1032,13 +1032,12 @@ private enum DailySiriText {
     }
   }
 
-  static func noEvents(_ label: String) -> String {
-    switch language {
-    case .korean: "\(label) Daily 일정이 없습니다."
-    case .english: "There are no events in Daily for \(label)."
-    case .japanese: "\(label)のDailyの予定はありません。"
-    case .traditionalChinese: "Daily 在\(label)沒有行程。"
-    }
+  /// [text] with the Korean "is" that fits its last letter: "회의예요" but
+  /// "수업이에요". Text that does not end in Hangul takes "예요".
+  private static func copula(_ text: String) -> String {
+    guard let last = text.unicodeScalars.last, (0xAC00...0xD7A3).contains(last.value),
+          (last.value - 0xAC00) % 28 != 0 else { return text + "예요" }
+    return text + "이에요"
   }
 
   static func scheduleSummary(
@@ -1047,14 +1046,14 @@ private enum DailySiriText {
   ) -> String {
     let holidays = events.filter(\.isHoliday)
     let schedules = events.filter { !$0.isHoliday }
+    let koreanSubject = Calendar.current.isDateInToday(date) ? "오늘은" : "이날은"
     var lines = [scheduleIntroduction(date)]
 
     if !holidays.isEmpty {
       let titles = holidays.map(\.title).joined(separator: listSeparator)
       switch language {
       case .korean:
-        let subject = Calendar.current.isDateInToday(date) ? "오늘은" : "이날은"
-        lines.append("\(subject) 공휴일로 \(titles)입니다.")
+        lines.append("\(koreanSubject) \(titles), 공휴일이에요.")
       case .english: lines.append("The public holiday is \(titles).")
       case .japanese: lines.append("この日の祝日は\(titles)です。")
       case .traditionalChinese: lines.append("這天的國定假日是\(titles)。")
@@ -1063,7 +1062,7 @@ private enum DailySiriText {
 
     if schedules.isEmpty {
       switch language {
-      case .korean: lines.append("등록된 일정은 없습니다.")
+      case .korean: lines.append(holidays.isEmpty ? "\(koreanSubject) 일정이 없어요." : "등록된 일정은 없어요.")
       case .english: lines.append("There are no other events.")
       case .japanese: lines.append("ほかに登録された予定はありません。")
       case .traditionalChinese: lines.append("沒有其他已登錄的行程。")
@@ -1092,7 +1091,7 @@ private enum DailySiriText {
       let descriptor = Calendar.current.isDateInToday(date)
         ? "오늘 일정"
         : Calendar.current.isDateInTomorrow(date) ? "내일 일정" : "일정"
-      return "\(formatter.string(from: date)) \(descriptor)입니다."
+      return "\(formatter.string(from: date)) \(descriptor)이에요."
     case .english:
       formatter.dateFormat = "EEEE, MMMM d, yyyy"
       return "Here is your schedule for \(formatter.string(from: date))."
@@ -1118,7 +1117,7 @@ private enum DailySiriText {
         : "\(spokenDate(event.startAt))~\(spokenDate(inclusiveEnd))"
       switch language {
       case .korean:
-        return "\(followsHoliday ? "또한 " : "")\(range) 종일 \(event.title) 일정이 있습니다."
+        return "\(followsHoliday ? "또한 " : "")\(range) 종일 \(event.title) 일정이 있어요."
       case .english:
         return "\(followsHoliday ? "Also, " : "")\(event.title) is an all-day event on \(range)."
       case .japanese:
@@ -1130,7 +1129,7 @@ private enum DailySiriText {
     let range = "\(spokenTime(event.startAt))~\(spokenTime(event.endAt))"
     switch language {
     case .korean:
-      return "\(followsHoliday ? "또한 " : "")\(range)에 \(event.title) 일정이 있습니다."
+      return "\(followsHoliday ? "또한 " : "")\(range)에 \(event.title) 일정이 있어요."
     case .english:
       return "\(followsHoliday ? "Also, " : "")\(event.title) is scheduled from \(range)."
     case .japanese:
@@ -1173,7 +1172,7 @@ private enum DailySiriText {
     let remaining = events.count - min(events.count, 5)
     guard remaining > 0 else { return shown + sentenceTerminator }
     switch language {
-    case .korean: return "\(shown), 그 외 \(remaining)개가 더 있습니다."
+    case .korean: return "\(shown), 그 외 \(remaining)개가 더 있어요."
     case .english: return "\(shown), and \(remaining) more."
     case .japanese: return "\(shown)、ほかに\(remaining)件あります。"
     case .traditionalChinese: return "\(shown)，另外還有 \(remaining) 個。"

@@ -262,7 +262,7 @@ Future<RecurringDragScope?> _showCalendarRecurringDragScopeDialog(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(context.tr('반복 일정 이동')),
-      content: Text(context.tr('이 반복 일정의 어느 범위를 이동할까요?')),
+      content: Text(context.tr('어떤 일정을 이동할까요?')),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -275,7 +275,7 @@ Future<RecurringDragScope?> _showCalendarRecurringDragScopeDialog(
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(RecurringDragScope.future),
-          child: Text(context.tr('이후 일정')),
+          child: Text(context.tr('이 일정과 이후 일정')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(RecurringDragScope.all),
