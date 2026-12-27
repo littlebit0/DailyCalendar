@@ -43,6 +43,12 @@ Iterable<String> detachedOccurrenceIds(
   }
 }
 
+/// ID of the single day that an '이후 일정' change to the series [movedId] split
+/// off because the clock change shifted it (#1504). It follows from the series
+/// alone, so that a sync finds the day when the series was replaced.
+String shiftedDayId(String movedId) =>
+    const Uuid().v5(Namespace.url.value, 'daily:recurrence-shifted:$movedId');
+
 String _id(String kind, String seriesId, String localStart, int number) =>
     const Uuid().v5(
       Namespace.url.value,
