@@ -1199,6 +1199,10 @@
 - Optimized Mac profile/AOT build and canonical ~/Applications/Daily Test.app in-place update complete. Identity/version/team/keychain entitlements/signatures and every source-built-installed academic/timetable/logo hash verified. Backup /private/tmp/daily-test-before-issues-89-90-20261012.tar.gz; generated launchable build bundle unregistered/removed. Data/accounts/production preserved, no other-platform update. User authorized restart/existing-account measurement and it is done: Dart launch→first calendar frame25.717ms; local data60.119ms; account restore40.245ms; Drive1939.641ms, complete by2006.172ms, idle/no error/last success present. LMS184.275ms returned but fallback with prior success: not live LMS refresh success. Academic phase absent/unverified, no real Drive failure/recovery exercised. UI access timed out. No native before comparison or OS launch latency claim. Evidence work/issues-89-90-20261012/live/measurement-receipt.json; app left running canonical path. No new login/account change.
 - Evidence work/issues-89-90-20261012/{REPORT.md,verification-receipt.json,install-receipt.json,tests.log,app-recheck.log,baseline-auth.log,mac-build.log}. Shared category persistence/startup changes require other-platform/device acceptance before release. No git commit/push, release or GitHub close performed.
 
+## #1478 Siri 종일 반복의 종료일 — 2026-12-25
+
+- Swift의 종일 회차도 앱처럼 날짜 수로 끝을 구한다. `DailySiriCalendar.days`와 `shift`를 쓰고, 초 단위 길이를 더하지 않는다. iPhone 배경화면도 이 결과를 쓴다.
+
 ## Mac LMS password English input — updated 2026-10-12
 
 - User identifies prior missing-key symptom as Korean input/composition and explicitly requests English-fixed password typing. This is user-confirmed context, not independent reproduction of missing physical keys. Existing visiblePassword/obscured text did not constrain the Mac IME; do not claim those Flutter flags force English.
@@ -1242,6 +1246,11 @@
 - Changed only credential dialog: keep text fields stable instead of rebuilding whole popup for each keystroke; save-button listens to both controllers. Explicit password keyboard, no smart punctuation, inline prediction or IME learning; password remains obscured and untrimmed. Username next action retained. These changes are input stabilization, not proof that Mac native missing-key bug or live SSO failure is resolved.
 - Added synthetic incremental letters/digits/special characters/Korean/whitespace test through actual dialog → mocked secure store → fake login driver.27 unique relevant tests pass (combined26pass/1 UI fixture focus failure; narrow2 UI tests then passed). Changed-scope analyzer clean. School form selectors/doLogin rechecked through anonymous HTTPS only, no authentication or token retained. Live Mac typing, real Keychain and SSO success remain unverified.
 - User later confirms input was English and BOTH typing and login became normal. Recovery predates patch live acceptance; root cause unresolved and no claim patch caused recovery. User authorized fake input/cancel; observed existing app, attempted configure while automatic sync busy, then observed calendar; no fake string entered, credentials saved or login initiated. Stopped after user confirms normal login. Mac profile/AOT build and canonical in-place update verified; unchanged identity/team/keychain entitlements and source-built-installed assets/signatures; generated duplicate removed, no launch/restart. Evidence `work/lms-password-input-fix-20261012/`; backup `/private/tmp/daily-test-before-lms-password-input-fix-20261012.tar.gz`.
+
+## #1496 자정에 서머타임이 시작되는 지역 — 2026-12-25
+
+- 산티아고·아바나·베이루트에서는 서머타임 첫날이 01:00에 시작한다. Swift에서 날짜 차이는 `DailySiriCalendar.days`로 세고, 하루의 시작에 날짜를 더한 뒤에는 `startOfDay`로 다시 맞춘다.
+- `tool/tests/test_wallpaper_model.py`가 macOS CI에서 배경화면 모델을 검사한다. Linux에서는 CoreGraphics가 없어 건너뛴다.
 
 ## Device-only LMS automatic login — Mac updated 2026-10-12
 
