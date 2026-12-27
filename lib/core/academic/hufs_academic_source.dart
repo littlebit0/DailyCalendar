@@ -26,7 +26,11 @@ class HufsAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
-      for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
+      for (final event in parse(
+        utf8.decode(response.bodyBytes),
+        selected,
+        allowUnpublished: selected == year,
+      )) {
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
           events[event.sourceId] = event;
@@ -39,7 +43,13 @@ class HufsAcademicSource implements AcademicSource {
     return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }
 
-  static List<AcademicEvent> parse(String body, int academicYear) {
+  /// [allowUnpublished] accepts a [academicYear] page that lists all twelve months
+  /// without a single event, as shown for a year not entered yet.
+  static List<AcademicEvent> parse(
+    String body,
+    int academicYear, {
+    bool allowUnpublished = false,
+  }) {
     final d = html.parse(body);
     if (d.querySelector('#year')?.attributes['value'] != '$academicYear') {
       throw const FormatException('Unexpected HUFS year');
@@ -109,7 +119,7 @@ class HufsAcademicSource implements AcademicSource {
         );
       }
     }
-    if (months.length != 12 || events.isEmpty) {
+    if (months.length != 12 || (events.isEmpty && !allowUnpublished)) {
       throw const FormatException('Incomplete HUFS calendar');
     }
     return events.values.toList();

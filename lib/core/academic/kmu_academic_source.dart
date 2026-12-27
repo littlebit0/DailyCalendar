@@ -32,7 +32,11 @@ class KmuAcademicSource implements AcademicSource {
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
       events.addAll(
-        parse(utf8.decode(response.bodyBytes), selectedYear).where(
+        parse(
+          utf8.decode(response.bodyBytes),
+          selectedYear,
+          allowUnpublished: selectedYear == year,
+        ).where(
           (e) =>
               e.start.isBefore(DateTime(year + 1)) &&
               e.end.isAfter(DateTime(year)),
@@ -45,12 +49,28 @@ class KmuAcademicSource implements AcademicSource {
     return events..sort((a, b) => a.start.compareTo(b.start));
   }
 
-  static List<AcademicEvent> parse(String body, int academicYear) {
+  /// [allowUnpublished] accepts a year whose months hold no events, missing
+  /// from the year list or not (observed missing for 2027 on 2026-12-28).
+  static List<AcademicEvent> parse(
+    String body,
+    int academicYear, {
+    bool allowUnpublished = false,
+  }) {
     final document = html.parse(body);
-    if (document
-            .querySelector('select[name=parm_doc_year] option[selected]')
-            ?.attributes['value'] !=
-        '$academicYear') {
+    final years = document.querySelectorAll(
+      'select[name=parm_doc_year] option',
+    );
+    final selected = years
+        .where((e) => e.attributes.containsKey('selected'))
+        .firstOrNull
+        ?.attributes['value'];
+    final listed = {for (final option in years) option.attributes['value']};
+    final unlisted =
+        allowUnpublished &&
+        selected == null &&
+        listed.contains('${academicYear - 1}') &&
+        !listed.contains('$academicYear');
+    if (selected != '$academicYear' && !unlisted) {
       throw const FormatException('Unexpected KMU year');
     }
     final months = <int>{};
@@ -123,7 +143,8 @@ class KmuAcademicSource implements AcademicSource {
         }
       }
     }
-    if (months.length != 12 || events.isEmpty) {
+    if (months.length != 12 ||
+        (unlisted ? events.isNotEmpty : events.isEmpty && !allowUnpublished)) {
       throw const FormatException('Incomplete KMU calendar');
     }
     return withoutRepeatedRows(events);

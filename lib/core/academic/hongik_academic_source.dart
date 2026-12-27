@@ -17,7 +17,7 @@ class HongikAcademicSource implements AcademicSource {
   Uri get website => Uri.parse(_page);
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
-    final events = <String, AcademicEvent>{};
+    final pages = <List<AcademicEvent>>[];
     // Each feed runs to February of the next year; ranges that begin in
     // December and continue into [year] appear only in the previous feed.
     for (final selected in [year - 1, year]) {
@@ -42,30 +42,41 @@ class HongikAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 25));
       checkAcademicResponse(response);
-      for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
-        final carried =
-            selected == year || event.start.isBefore(DateTime(year));
-        if (carried &&
-            event.start.isBefore(DateTime(year + 1)) &&
-            event.end.isAfter(DateTime(year))) {
-          events[event.sourceId] = event;
-        }
-      }
+      pages.add(
+        parse(
+          utf8.decode(response.bodyBytes),
+          selected,
+          allowUnpublished: selected == year,
+        ),
+      );
     }
+    final events = joinAcademicPages(pages.first, pages.last, year);
     if (events.isEmpty) {
       throw const FormatException('No published Hongik calendar');
     }
-    return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
+    return events;
   }
 
   /// Every row of the [year] feed, which spans into next year.
-  static List<AcademicEvent> parse(String body, int year) {
+  /// [allowUnpublished] returns no events when the server answers with the
+  /// year before instead (observed for 2027 on 2026-12-28).
+  static List<AcademicEvent> parse(
+    String body,
+    int year, {
+    bool allowUnpublished = false,
+  }) {
     final data = jsonDecode(body);
     if (data is! Map || data['result'] != 'Y' || data['data'] is! List) {
       throw const FormatException('Invalid Hongik calendar');
     }
+    final rows = data['data'] as List;
+    if (allowUnpublished &&
+        rows.isNotEmpty &&
+        rows.every((row) => row is Map && row['YEAR'] == '${year - 1}')) {
+      return const [];
+    }
     final events = <String, AcademicEvent>{};
-    for (final row in data['data'] as List) {
+    for (final row in rows) {
       if (row is! Map ||
           row['YEAR'] != '$year' ||
           row['TITLE'] is! String ||

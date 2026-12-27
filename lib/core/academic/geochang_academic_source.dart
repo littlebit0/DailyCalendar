@@ -43,7 +43,21 @@ class GeochangAcademicSource implements SupplementedAcademicSource {
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
     supplementMissing = false;
-    final events = parseAnnual(await _read(website), year, website.toString());
+    final page = await _read(website);
+    if (_showsYear(page, year - 1) && !_showsYear(page, year)) {
+      // [year] is not published yet (observed for 2027 on 2026-12-28); the page
+      // still shown lists its winter, January and February.
+      final events = parseAnnual(
+        page,
+        year - 1,
+        website.toString(),
+      ).where((e) => e.end.isAfter(DateTime(year))).toList();
+      if (events.isEmpty) {
+        throw const FormatException('Empty Geochang calendar');
+      }
+      return events..sort((a, b) => a.start.compareTo(b.start));
+    }
+    final events = parseAnnual(page, year, website.toString());
     final home = await _read(_home);
     for (final (month, link) in selectHomeMonths(home, year).indexed) {
       events.addAll(
@@ -124,11 +138,14 @@ class GeochangAcademicSource implements SupplementedAcademicSource {
     return (start, last);
   }
 
+  static bool _showsYear(String body, int year) => html
+      .parse(body)
+      .querySelectorAll('h3.content_h3')
+      .any((e) => _clean(e.text) == '$year년');
+
   static List<AcademicEvent> parseAnnual(String body, int year, String url) {
     final doc = html.parse(body);
-    if (!doc
-        .querySelectorAll('h3.content_h3')
-        .any((e) => _clean(e.text) == '$year년')) {
+    if (!_showsYear(body, year)) {
       throw const FormatException('Wrong Geochang academic year');
     }
     final tables = doc.querySelectorAll('table.tbl_st');

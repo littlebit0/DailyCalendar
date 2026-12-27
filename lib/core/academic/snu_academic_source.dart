@@ -23,13 +23,16 @@ class SnuAcademicSource implements AcademicSource {
     final events = <AcademicEvent>[];
     // Fetch sequentially: January/February belongs to the preceding academic
     // year. Each page must identify its year so a fallback cannot look complete.
+    var previous = '';
     for (final academicYear in [year - 1, year]) {
+      if (academicYear == year && isLatestYear(previous)) break;
       final response = await _client
           .get(website.replace(queryParameters: {'year': '$academicYear'}))
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
+      previous = utf8.decode(response.bodyBytes);
       events.addAll(
-        parse(utf8.decode(response.bodyBytes), academicYear).where(
+        parse(previous, academicYear).where(
           (event) =>
               event.start.isBefore(DateTime(year + 1)) &&
               event.end.isAfter(DateTime(year)),
@@ -40,6 +43,14 @@ class SnuAcademicSource implements AcademicSource {
       throw const FormatException('No published SNU academic calendar');
     }
     return events..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  /// Whether a year page has an empty link to the next academic year, which is
+  /// then not published; the server answers it with an error page (observed
+  /// for 2027 on 2026-12-28).
+  static bool isLatestYear(String body) {
+    final next = html.parse(body).querySelector('.this-year .nextyear');
+    return next != null && next.text.trim().isEmpty && next.children.isEmpty;
   }
 
   static final _graduateOnly = RegExp(r'^(?!.*(?:학부|대학/)).*대학원');

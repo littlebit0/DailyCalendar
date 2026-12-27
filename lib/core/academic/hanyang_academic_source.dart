@@ -50,6 +50,7 @@ class HanyangAcademicSource implements AcademicSource {
         utf8.decode(response.bodyBytes),
         selected,
         url: website.toString(),
+        allowUnpublished: selected == year,
       )) {
         // Seoul's feed also lists rows for ERICA, which publishes its own feed.
         if (!erica && event.title.contains('(ERICA)')) continue;
@@ -65,10 +66,13 @@ class HanyangAcademicSource implements AcademicSource {
     return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }
 
+  /// [allowUnpublished] accepts a year whose months carry no `events`, as the
+  /// feed answers for a year not entered yet (ERICA 2027 on 2026-12-28).
   static List<AcademicEvent> parse(
     String body,
     int year, {
     required String url,
+    bool allowUnpublished = false,
   }) {
     final root = jsonDecode(body);
     if (root is! Map || root['status'] != true || root['data'] is! String) {
@@ -92,9 +96,10 @@ class HanyangAcademicSource implements AcademicSource {
     }
 
     for (final section in data) {
-      if (section is! Map ||
-          section['month'] is! int ||
-          section['events'] is! List) {
+      final rows = section is! Map
+          ? null
+          : section['events'] ?? (allowUnpublished ? const <Object>[] : null);
+      if (section is! Map || section['month'] is! int || rows is! List) {
         throw const FormatException('Unexpected Hanyang month');
       }
       final month = section['month'] as int;
@@ -102,7 +107,7 @@ class HanyangAcademicSource implements AcademicSource {
         throw const FormatException('Invalid Hanyang month');
       }
       final expectedYear = month < 2 ? year + 1 : year;
-      for (final row in section['events'] as List) {
+      for (final row in rows) {
         if (row is! Map ||
             row['allDay'] != 'true' ||
             row['subject'] is! String) {
@@ -132,7 +137,7 @@ class HanyangAcademicSource implements AcademicSource {
         );
       }
     }
-    if (result.isEmpty) {
+    if (result.isEmpty && !allowUnpublished) {
       throw const FormatException('Empty Hanyang academic year');
     }
     return result;
