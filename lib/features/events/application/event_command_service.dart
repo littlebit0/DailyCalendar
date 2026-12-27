@@ -690,11 +690,7 @@ class EventCommandService {
       // that occurrence is merged with it as with any '이후 일정'. The shifted
       // day only gets an ID of its own.
       if (scope == RecurringMoveScope.onlyThis) return;
-      final id = await _detachedId(
-        movedId,
-        occurrence.startAt,
-        next: false,
-      );
+      final id = shiftedDayId(movedId);
       final day = shiftedDay;
       if (day == null) {
         // A repeated request finds the day it stored before.
@@ -1098,7 +1094,10 @@ class EventCommandService {
     if (legacy == null) return id;
     final old = await _repository.findById(legacy);
     final current = await _repository.findById(id);
-    if (current == null) return legacy;
+    if (current == null) {
+      // A compacted deletion of the newer event does not bring the older back.
+      return (await _deletedIds()).contains(id) ? id : legacy;
+    }
     return old != null && old.createdAt.isAfter(current.createdAt)
         ? legacy
         : id;
