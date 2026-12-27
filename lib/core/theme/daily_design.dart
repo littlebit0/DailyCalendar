@@ -19,6 +19,7 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     required this.sub,
     required this.dim,
     required this.line,
+    this.markRadius = 16,
   });
 
   static DailyDesignTokens? of(BuildContext context) =>
@@ -31,6 +32,8 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     (DailyDesign.classic, _) => null,
     (DailyDesign.line, Brightness.light) => _lineLight,
     (DailyDesign.line, Brightness.dark) => _lineDark,
+    (DailyDesign.twoPane, Brightness.light) => _twoPaneLight,
+    (DailyDesign.twoPane, Brightness.dark) => _twoPaneDark,
   };
 
   static const _lineLight = DailyDesignTokens(
@@ -65,6 +68,40 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     line: Color(0xff2f2f34),
   );
 
+  static const _twoPaneLight = DailyDesignTokens(
+    design: DailyDesign.twoPane,
+    accent: Color(0xff14161a),
+    onAccent: Colors.white,
+    soft: Color(0xffeceef2),
+    field: Color(0xfff2f3f7),
+    hero: Color(0xff14161a),
+    background: Colors.white,
+    group: Color(0xfff2f3f7),
+    surface: Colors.white,
+    ink: Color(0xff14161a),
+    sub: Color(0xff5b5f69),
+    dim: Color(0xff6b6f7a),
+    line: Color(0xffe3e4ea),
+    markRadius: 8,
+  );
+
+  static const _twoPaneDark = DailyDesignTokens(
+    design: DailyDesign.twoPane,
+    accent: Color(0xfff5f5f7),
+    onAccent: Color(0xff14161a),
+    soft: Color(0xff3a3a40),
+    field: Color(0xff3a3a40),
+    hero: Color(0xff1c1c1e),
+    background: Colors.black,
+    group: Color(0xff1c1c1e),
+    surface: Color(0xff2a2a2e),
+    ink: Color(0xfff5f5f7),
+    sub: Color(0xffb4b6c0),
+    dim: Color(0xff9a9da8),
+    line: Color(0xff3c3c42),
+    markRadius: 8,
+  );
+
   final DailyDesign design;
   final Color accent;
   final Color onAccent;
@@ -78,6 +115,9 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
   final Color sub;
   final Color dim;
   final Color line;
+
+  /// Corner radius of the mark on today's date.
+  final double markRadius;
 
   @override
   DailyDesignTokens copyWith() => this;

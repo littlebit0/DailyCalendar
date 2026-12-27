@@ -112,7 +112,8 @@ enum AppThemeMode {
 /// Appearance the user picks in the settings. Only finished designs are here.
 enum DailyDesign {
   classic('기본'),
-  line('노선');
+  line('노선'),
+  twoPane('두 단');
 
   const DailyDesign(this.label);
 

@@ -1,0 +1,186 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/daily_design.dart';
+
+/// A calendar with a day list that stays below it. Pulling the list up folds
+/// the calendar: the whole of it, then [compact], then the week in [strip].
+class DesignTwoPane extends StatefulWidget {
+  const DesignTwoPane({
+    super.key,
+    required this.calendar,
+    this.compact,
+    this.compactHeight = 0,
+    required this.strip,
+    required this.stripHeight,
+    required this.panelBuilder,
+  });
+
+  final Widget calendar;
+
+  /// Null where the calendar has no middle height, such as an hour schedule.
+  final Widget? compact;
+  final double compactHeight;
+  final Widget strip;
+  final double stripHeight;
+
+  /// [onHandleTap] opens the list one step further, or closes it at the top.
+  final Widget Function(
+    BuildContext context,
+    ScrollController controller,
+    VoidCallback onHandleTap,
+  )
+  panelBuilder;
+
+  @override
+  State<DesignTwoPane> createState() => DesignTwoPaneState();
+}
+
+enum _Stage { calendar, compact, strip }
+
+class DesignTwoPaneState extends State<DesignTwoPane>
+    with SingleTickerProviderStateMixin {
+  final _sheet = DraggableScrollableController();
+
+  // The sheet's own animation ends with the list it was started on, which is
+  // replaced when the date changes.
+  late final AnimationController _motion;
+  _Stage _stage = _Stage.calendar;
+  Map<_Stage, double> _sizes = const {};
+
+  /// Kept while equal: the sheet snaps, and stops moving, for a new list.
+  List<double> _snapSizes = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _sheet.addListener(_followSheet);
+    _motion = AnimationController.unbounded(vsync: this);
+    _motion.addListener(() {
+      if (_sheet.isAttached) _sheet.jumpTo(_motion.value);
+    });
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    _sheet.dispose();
+    super.dispose();
+  }
+
+  void _followSheet() {
+    if (!_sheet.isAttached || _sizes.isEmpty) return;
+    final nearest = _sizes.entries.reduce(
+      (a, b) => (a.value - _sheet.size).abs() <= (b.value - _sheet.size).abs()
+          ? a
+          : b,
+    );
+    if (nearest.key != _stage) setState(() => _stage = nearest.key);
+  }
+
+  void _show(_Stage stage) {
+    final size = _sizes[stage];
+    if (size == null || !_sheet.isAttached) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _sheet.jumpTo(size);
+      return;
+    }
+    _motion.value = _sheet.size;
+    _motion.animateTo(
+      size,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// Opens the list for a date picked in the whole calendar.
+  void openList() {
+    if (_stage != _Stage.calendar) return;
+    _show(_sizes.containsKey(_Stage.compact) ? _Stage.compact : _Stage.strip);
+  }
+
+  void _step() {
+    final stages = _sizes.keys.toList();
+    _show(stages[(stages.indexOf(_stage) + 1) % stages.length]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context)!;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final height = box.maxHeight;
+        // The handle and one line with the date and the add button.
+        final peek = 72.0.clamp(0.0, height);
+        final half = height - widget.compactHeight;
+        final list = (height - widget.stripHeight).clamp(peek, height);
+        _sizes = {
+          _Stage.calendar: peek / height,
+          if (widget.compact != null && half > peek + 60 && half < list)
+            _Stage.compact: half / height,
+          _Stage.strip: list / height,
+        };
+        final snapSizes = [?_sizes[_Stage.compact]];
+        if (!listEquals(snapSizes, _snapSizes)) _snapSizes = snapSizes;
+        return Stack(
+          children: [
+            Positioned.fill(
+              bottom: peek,
+              child: AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 150),
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey(_stage),
+                  child: switch (_stage) {
+                    _Stage.calendar => widget.calendar,
+                    _Stage.compact => Align(
+                      alignment: Alignment.topCenter,
+                      child: SizedBox(
+                        height: widget.compactHeight,
+                        child: widget.compact,
+                      ),
+                    ),
+                    _Stage.strip => Align(
+                      alignment: Alignment.topCenter,
+                      child: SizedBox(
+                        height: widget.stripHeight,
+                        child: widget.strip,
+                      ),
+                    ),
+                  },
+                ),
+              ),
+            ),
+            DraggableScrollableSheet(
+              controller: _sheet,
+              initialChildSize: _sizes[_Stage.calendar]!,
+              minChildSize: _sizes[_Stage.calendar]!,
+              maxChildSize: _sizes[_Stage.strip]!,
+              snap: true,
+              snapSizes: _snapSizes,
+              builder: (context, controller) => Listener(
+                onPointerDown: (_) => _motion.stop(),
+                child: Material(
+                  key: const ValueKey('design-day-panel'),
+                  color: tokens.group,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: widget.panelBuilder(context, controller, _step),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

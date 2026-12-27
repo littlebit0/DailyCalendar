@@ -246,6 +246,7 @@ class _DesignChoice extends StatelessWidget {
                 context.tr(switch (design) {
                   DailyDesign.classic => '지금까지 쓰던 화면',
                   DailyDesign.line => '기간은 가는 선',
+                  DailyDesign.twoPane => '달력과 하루 목록',
                 }),
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -321,7 +322,9 @@ class _PreviewPainter extends CustomPainter {
       box(10, 22, 34, 12, Colors.white, 3);
       top = 58;
     }
-    final height = (size.height - 34 - top) / 4;
+    final twoPane = design == DailyDesign.twoPane;
+    final pane = twoPane ? size.height - 80 : size.height;
+    final height = ((twoPane ? pane : size.height - 34) - top) / 4;
     final column = (size.width - 16) / 7;
     for (var week = 0; week < 4; week++) {
       final y = top + week * height;
@@ -330,6 +333,16 @@ class _PreviewPainter extends CustomPainter {
         box(8 + day * column + 2, y + 1, 5, 4, ink.withValues(alpha: 0.6), 1);
       }
       final color = _events[week];
+      if (twoPane) {
+        for (var day = week; day < 7; day += 2) {
+          canvas.drawCircle(
+            Offset(8 + day * column + 4.5, y + 8),
+            1.5,
+            fill..color = _events[(day + week) % 4],
+          );
+        }
+        continue;
+      }
       if (classic) {
         box(8 + column, y + 7, column * 3, 5, color.withValues(alpha: 0.4), 2);
       } else {
@@ -350,6 +363,31 @@ class _PreviewPainter extends CustomPainter {
       );
     }
     final accent = tokens?.accent ?? DailyUi.primary;
+    if (twoPane) {
+      box(0, pane, size.width, 90, tokens!.group, 12);
+      box(size.width / 2 - 8, pane + 4, 16, 2, tokens.dim, 1);
+      box(10, pane + 11, 26, 7, ink, 2);
+      canvas.drawCircle(
+        Offset(size.width - 15, pane + 15),
+        6,
+        fill..color = accent,
+      );
+      for (var row = 0; row < 2; row++) {
+        box(10, pane + 26 + row * 12, 2, 8, _events[row + 1], 1);
+        box(
+          16,
+          pane + 28 + row * 12,
+          54 - row * 14,
+          4,
+          ink.withValues(alpha: 0.7),
+          2,
+        );
+      }
+      box(8, size.height - 26, size.width - 16, 18, tokens.surface, 9);
+      box(size.width / 2 - 22, size.height - 24, 44, 14, tokens.soft, 7);
+      box(size.width / 2 - 7, size.height - 24, 14, 14, accent, 7);
+      return;
+    }
     if (classic) {
       box(size.width / 2 - 44, size.height - 24, 88, 14, line, 7);
       box(size.width / 2 - 14, size.height - 23, 14, 12, accent, 6);

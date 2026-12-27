@@ -20,6 +20,7 @@ import '../../../core/theme/event_completion_style.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../events/domain/calendar_event.dart';
+import '../../events/presentation/design_event_row.dart';
 import '../../events/presentation/event_completion_action.dart';
 import 'calendar_event_drag_layer.dart';
 
@@ -32,6 +33,13 @@ double calendarMinimumWeekHeight({required bool compact, bool line = false}) =>
 /// Whether the grid draws the line design: flat weeks separated by thin rules,
 /// one-day events as chips and longer ones as lines.
 bool calendarUsesLineGrid(BuildContext context) =>
+    switch (DailyDesignTokens.of(context)?.design) {
+      DailyDesign.line || DailyDesign.twoPane => true,
+      _ => false,
+    };
+
+/// Whether an event of several days is a thin line instead of a filled bar.
+bool calendarDrawsLastingLines(BuildContext context) =>
     DailyDesignTokens.of(context)?.design == DailyDesign.line;
 
 const _weekSpacing = 4.0;
@@ -1900,7 +1908,9 @@ class _DayNumber extends StatelessWidget {
             height: size,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(
+                DailyDesignTokens.of(context)?.markRadius ?? size / 2,
+              ),
               color: line ? colorScheme.primary : const Color(0xff2563eb),
             ),
             child: line ? FittedBox(child: child) : child,
@@ -2102,7 +2112,16 @@ class _EventSpanFlag extends StatelessWidget {
         !startsHere ||
         !endsHere ||
         calendarDayDifference(segmentEnd, segmentStart) > 0;
-    final flag = line && lasting
+    final twoPane =
+        DailyDesignTokens.of(context)?.design == DailyDesign.twoPane;
+    final flag = twoPane && !lasting
+        ? _MarkedEventTitle(
+            title: '$prefix$title$suffix',
+            color: color,
+            completed: event.completed,
+            compact: compact || dense,
+          )
+        : line && lasting && !twoPane
         ? LastingEventLine(
             title: '$prefix$title$suffix',
             color: color,
@@ -2114,7 +2133,13 @@ class _EventSpanFlag extends StatelessWidget {
         : DecoratedBox(
             decoration: BoxDecoration(
               color: backgroundColor,
-              borderRadius: BorderRadius.circular(line && !compact ? 6 : 5),
+              // A bar is cut straight where it goes on in another week.
+              borderRadius: twoPane
+                  ? BorderRadius.horizontal(
+                      left: Radius.circular(startsHere ? 8 : 0),
+                      right: Radius.circular(endsHere ? 8 : 0),
+                    )
+                  : BorderRadius.circular(line && !compact ? 6 : 5),
             ),
             child: Padding(
               padding: EdgeInsets.symmetric(
@@ -2492,6 +2517,51 @@ class _MonthFlagMetrics {
     final lanes = ((usableHeight + gap) / (height + gap)).floor();
     return math.max(1, math.min(maxFlags, lanes));
   }
+}
+
+/// An event of one day in the two-pane design: a bar in its color before a
+/// title in the text color.
+class _MarkedEventTitle extends StatelessWidget {
+  const _MarkedEventTitle({
+    required this.title,
+    required this.color,
+    required this.completed,
+    required this.compact,
+  });
+
+  final String title;
+  final Color color;
+  final bool completed;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const SizedBox(width: 1),
+      Container(
+        width: 3,
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+      SizedBox(width: compact ? 3 : 5),
+      Expanded(
+        child: Text(
+          title,
+          maxLines: 1,
+          softWrap: false,
+          overflow: compact ? TextOverflow.clip : TextOverflow.ellipsis,
+          style: designTitleStyle(context, completed: completed).copyWith(
+            fontSize: compact ? 11 : 13,
+            height: 1.2,
+            letterSpacing: compact ? -0.55 : -0.5,
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// An event of several days in the line design: a dot where it starts, its

@@ -531,7 +531,7 @@ class _ScheduleDayHeader extends StatelessWidget {
           height: 27,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(tokens.markRadius),
             color: today ? tokens.accent : null,
           ),
           child: FittedBox(
@@ -818,7 +818,7 @@ class _AllDayEventChip extends StatelessWidget {
       completed: event.completed,
       categoryAlpha: 0.17,
     );
-    if (DailyDesignTokens.of(context) != null && isLastingEvent(event)) {
+    if (calendarDrawsLastingLines(context) && isLastingEvent(event)) {
       return SizedBox(
         height: height,
         child: LastingEventLine(
