@@ -249,6 +249,7 @@ class DesignQuickView extends ConsumerWidget {
             ),
             event: event,
             minHeight: 54,
+            leadingIsDate: dated,
             leading: dated
                 ? DateFormat.MEd(locale).format(day)
                 : event.allDay || event.startAt.isBefore(day)

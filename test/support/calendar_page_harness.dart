@@ -185,6 +185,9 @@ class MemoryEventRepository extends Fake implements EventRepository {
   /// Writes of an event listed here wait for its completer.
   final held = <String, Completer<void>>{};
 
+  /// Reads that go on after this day fail.
+  DateTime? failsAfter;
+
   CalendarEvent operator [](String id) => _events[id]!;
   Future<void> close() => _changes.close();
 
@@ -198,6 +201,9 @@ class MemoryEventRepository extends Fake implements EventRepository {
     DateTime start,
     DateTime end,
   ) async* {
+    if (failsAfter case final day? when end.isAfter(day)) {
+      throw StateError('read');
+    }
     yield _inRange(start, end);
     await for (final _ in _changes.stream) {
       yield _inRange(start, end);

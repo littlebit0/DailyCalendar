@@ -60,6 +60,47 @@ void main() {
     },
   );
 
+  testWidgets('the redesigned keypad fits a low window', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 540);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({
+      'onboardingCompleted': true,
+      'appLockEnabled': true,
+      'dailyDesign': 'line',
+    });
+    final settingsRepository = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+      secureStorage: MemorySecureStorage(),
+    );
+    await settingsRepository.saveAppLockPin('1350');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          universityRegionsFromAsset(),
+          settingsRepositoryProvider.overrideWithValue(settingsRepository),
+          notificationServiceProvider.overrideWithValue(FakeNotification()),
+          syncServiceProvider.overrideWithValue(FakeSync()),
+          eventRepositoryProvider.overrideWithValue(FakeEventRepository()),
+          googleDriveAuthServiceProvider.overrideWithValue(
+            FakeGoogleDriveAuthService(account: null),
+          ),
+        ],
+        child: const DailyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byIcon(Icons.backspace_outlined)).bottom,
+      lessThan(540),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('PIN legacy length write failure keeps lock and permits retry', (
     tester,
   ) async {

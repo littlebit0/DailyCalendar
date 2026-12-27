@@ -192,6 +192,7 @@ class DesignEventRow extends StatelessWidget {
     this.completable = true,
     this.large = false,
     this.leading,
+    this.leadingIsDate = false,
   });
 
   final CalendarEvent event;
@@ -211,6 +212,9 @@ class DesignEventRow extends StatelessWidget {
 
   /// Replaces the time in a column before the title.
   final String? leading;
+
+  /// [leading] tells the day, so the line below the title keeps the time.
+  final bool leadingIsDate;
 
   @override
   Widget build(BuildContext context) {
@@ -292,7 +296,8 @@ class DesignEventRow extends StatelessWidget {
                         event,
                         alwaysCategory: alwaysCategory,
                         besideTime:
-                            leading != null || marked && this.circleFirst,
+                            leading != null && !leadingIsDate ||
+                            marked && this.circleFirst,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
