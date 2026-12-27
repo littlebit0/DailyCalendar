@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('CAU complete public campus catalogs load without unresolved times', () {
-    for (final (campus, count) in [('seoul', 2408), ('davinci', 1589)]) {
+    for (final (campus, count) in [('seoul', 2489), ('davinci', 1643)]) {
       final dataset = UniversityDataset.fromJson(
         jsonDecode(
           File('assets/timetable/cau-$campus-2026-2.json').readAsStringSync(),

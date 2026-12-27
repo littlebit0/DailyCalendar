@@ -12,9 +12,9 @@ void main() {
       ))
         ...dataset.courses,
     ];
-    // 36 CAU courses keep the trailing space they were published with.
+    // 38 CAU courses keep the trailing space they were published with.
     final spaced = courses.where((c) => c.title != c.title.trim()).toList();
-    expect(spaced, hasLength(36));
+    expect(spaced, hasLength(38));
     for (final course in spaced) {
       expect(course.queryRank(course.title.trim()), 0, reason: course.title);
     }

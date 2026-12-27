@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1488 중앙대 폐강 표시 강좌 반영 — 2026-12-28
+
+- 도구 수정은 PR 1678로 끝났고, 학교 공개 목록을 다시 받아 빠져 있던 135개(서울 81, 다빈치 54)를 넣었다. 같은 조회에서 바뀐 담당교수 18개·강의실 6개 강좌도 새 값이다.
+- `import_cau.py`는 비고의 학생 휴학 줄(학생 이름·학번)을 넣지 않는다. 시각이 `null(null:null~null:null)`뿐이면 시간 미정이다.
+- `mportal.cau.ac.kr`의 robots.txt는 전체 차단이다. 2026-11-23 사용자 지시에 따라 1초 간격으로 직접 조회했다.
+- 미확인: 앱 검색 화면.
+
 ## 문구 60개 개선 — 2026-12-27
 
 - 기준은 `docs/design/redesign/copy-changes.md`이고 바꾼 목록은 `docs/COPY_TONE_CHANGES.md`·`docs/COPY_TONE_NATIVE_CHANGES.md` 끝에 있다. 5·6·49번처럼 이미 일부 고쳐진 항목은 남은 부분만 바꿨고, 46·48·54·55번은 앱에 문구가 없어 건너뛰었다.
