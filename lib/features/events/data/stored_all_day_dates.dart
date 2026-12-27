@@ -1,3 +1,5 @@
+import '../../../core/calendar_import/imported_recurrence.dart';
+
 const _hour = 3600;
 const _day = 24 * _hour;
 
@@ -24,10 +26,14 @@ AllDayDates storedAllDayDates(
   if (otherSide) offset = _otherSide(offset) ?? offset;
 
   // The offset [value] is a midnight at. Daylight saving may have moved it by
-  // up to an hour since the start.
+  // up to an hour since the start, but only if some zone did that between the
+  // two: a stored 23:00 is otherwise a time, not a midnight elsewhere.
   int? midnightOffset(DateTime value) {
     final drift = (-_seconds(value) - offset + _day ~/ 2) % _day - _day ~/ 2;
-    return drift.abs() <= _hour && drift % (_hour ~/ 2) == 0
+    return drift == 0 ||
+            drift.abs() <= _hour &&
+                drift % (_hour ~/ 2) == 0 &&
+                _someZoneMoved(start, offset, value, offset + drift)
         ? offset + drift
         : null;
   }
@@ -70,6 +76,27 @@ int _startOffset(DateTime start) {
 int? _otherSide(int offset) {
   final other = offset > 0 ? offset - _day : offset + _day;
   return other >= -12 * _hour && other <= 14 * _hour ? other : null;
+}
+
+bool _someZoneMoved(DateTime from, int offset, DateTime to, int newOffset) {
+  final start = _withinZoneData(from);
+  final end = _withinZoneData(to);
+  return knownTimeZones.any((zone) {
+    // A day that skips 00:00 starts at the change itself: look before it too.
+    bool uses(int time, int seconds) =>
+        zone.timeZone(time).offset.inSeconds == seconds ||
+        zone.timeZone(time - 1).offset.inSeconds == seconds;
+    return uses(start, offset) && uses(end, newOffset);
+  });
+}
+
+/// The zone data ends in 2037. Weekdays, and so the rules, repeat in 28 years.
+int _withinZoneData(DateTime value) {
+  const cycle = 10227 * _day * 1000;
+  final last = DateTime.utc(2037).millisecondsSinceEpoch;
+  var time = value.millisecondsSinceEpoch;
+  if (time >= last) time -= ((time - last) ~/ cycle + 1) * cycle;
+  return time;
 }
 
 int _seconds(DateTime value) => value.millisecondsSinceEpoch ~/ 1000;

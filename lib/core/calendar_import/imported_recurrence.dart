@@ -22,6 +22,8 @@ final Map<String, tz.Location> _zones = () {
   return {...tz.timeZoneDatabase.locations};
 }();
 
+Iterable<tz.Location> get knownTimeZones => _zones.values;
+
 /// The source calendar's zone, or null when it is missing or unknown.
 tz.Location? calendarImportZone(String? id) => id == null ? null : _zones[id];
 

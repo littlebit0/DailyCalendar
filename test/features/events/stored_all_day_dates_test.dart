@@ -1,3 +1,4 @@
+import 'package:daily/core/calendar_import/imported_recurrence.dart';
 import 'package:daily/features/events/data/stored_all_day_dates.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -19,7 +20,7 @@ void main() {
 
   test('a date saved in any time zone is read back as that date', () {
     var checked = 0;
-    for (final zone in tz.timeZoneDatabase.locations.values) {
+    for (final zone in knownTimeZones) {
       // A research station, and the only zone that moves its clock two hours.
       if (zone.name == 'Antarctica/Troll') continue;
       for (var day = 1; day <= 366; day += 3) {
@@ -63,6 +64,18 @@ void main() {
     }
   });
 
+  test('daylight saving after 2037 is known too', () {
+    // The zone data ends there, so these midnights are written out.
+    final start = DateTime.utc(2045, 3, 1).toLocal();
+    final read = storedAllDayDates(
+      start,
+      start.add(const Duration(days: 1)),
+      DateTime.utc(2045, 6, 30, 23).toLocal(),
+    );
+    expect(read.start, DateTime(2045, 3));
+    expect(read.until, DateTime(2045, 7));
+  });
+
   test(
     'a start with a time, as Siri stored it, keeps the date it has here',
     () {
@@ -85,7 +98,9 @@ void main() {
     final start = DateTime(2026, 12, 25);
     for (final time in [
       DateTime(2026, 12, 27, 15),
+      DateTime(2026, 12, 27, 1),
       DateTime(2026, 12, 27, 22),
+      DateTime(2026, 12, 27, 23),
       DateTime(2026, 12, 27, 23, 59, 59),
     ]) {
       final read = storedAllDayDates(start, time, time);

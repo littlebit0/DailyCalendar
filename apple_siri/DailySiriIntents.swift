@@ -211,6 +211,8 @@ enum DailySiriCalendar {
     return date == calendar.startOfDay(for: date) ? calendar.startOfDay(for: shifted) : shifted
   }
 
+  private static let knownZones = TimeZone.knownTimeZoneIdentifiers.compactMap { TimeZone(identifier: $0) }
+
   /// The dates of an all-day row, as midnights here (#1350). The row holds the
   /// midnight of the zone it was saved in. Keep in step with
   /// `storedAllDayDates` in stored_all_day_dates.dart, which explains the rule.
@@ -232,7 +234,15 @@ enum DailySiriCalendar {
       ? calendar.timeZone.secondsFromGMT(for: start) : (ahead < 14 * 3600 ? ahead : ahead - day)
     func midnightOffset(_ value: Date) -> Int? {
       let drift = positive(-seconds(value) - offset + day / 2) - day / 2
-      return abs(drift) <= 3600 && drift % 1800 == 0 ? offset + drift : nil
+      if drift == 0 { return offset }
+      // Only daylight saving moves it; a stored 23:00 is otherwise a time.
+      // A day that skips 00:00 starts at the change itself: look before it too.
+      func uses(_ zone: TimeZone, _ offset: Int, at date: Date) -> Bool {
+        zone.secondsFromGMT(for: date) == offset || zone.secondsFromGMT(for: date.addingTimeInterval(-1)) == offset
+      }
+      return abs(drift) <= 3600 && drift % 1800 == 0 && knownZones.contains {
+        uses($0, offset, at: start) && uses($0, offset + drift, at: value)
+      } ? offset + drift : nil
     }
     if !startsHere, seconds(end) - seconds(start) < day - 3600 || midnightOffset(end) == nil {
       return (start, end, until)

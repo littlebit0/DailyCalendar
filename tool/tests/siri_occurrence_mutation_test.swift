@@ -740,6 +740,11 @@ do {
   let afternoon = try add("zone afternoon", day(12, 25).addingTimeInterval(14 * 3600), day(12, 26))
   if try shown(afternoon, 12, 22...28) != [25] { fatalError("all-day start with a time") }
   try sql("DELETE FROM event_records WHERE id='\(afternoon)'")
+  let late = try add("zone late end", day(12, 25), day(12, 27).addingTimeInterval(23 * 3600))
+  guard try DailySiriDatabase.events(withIDs: [late]).first?.endAt == day(12, 27).addingTimeInterval(23 * 3600) else {
+    fatalError("all-day end with a time")
+  }
+  try sql("DELETE FROM event_records WHERE id='\(late)'")
 }
 print("Siri all-day time zone checks passed")
 // The schema page is intact, so preparing succeeds and only stepping reports the
