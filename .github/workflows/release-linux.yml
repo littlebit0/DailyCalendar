@@ -107,6 +107,8 @@ jobs:
           flutter analyze --no-pub
           flutter test --no-pub
           python3 -m unittest discover -s test/linux -v
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - name: Build release
         env:
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
