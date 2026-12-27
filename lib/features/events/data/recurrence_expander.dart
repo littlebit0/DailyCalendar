@@ -337,6 +337,10 @@ extension _DetailedRecurrence on RecurrenceExpander {
       last = start;
       if (rule.count == null && rule.until == null) break;
     }
+    // The calendar ran out before the count did.
+    if (rule.until == null && rule.count != null && generated < rule.count!) {
+      return _lastDate;
+    }
     return calendarEventEndForStart(event, last ?? event.startAt);
   }
 

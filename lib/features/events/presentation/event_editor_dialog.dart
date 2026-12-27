@@ -109,6 +109,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   /// Set while the all-day switch hides an end time of midnight, whose stored
   /// end date is the day after the last day the event covers.
   var _hidesMidnightEnd = false;
+
+  /// An imported end can lie seconds after the minute the time field shows, so
+  /// 00:00 is then not midnight. Picking a time clears it.
+  var _endHasSeconds = false;
   EventCategory? _category;
   bool _categoryChanged = false;
   late List<int> _reminders;
@@ -183,6 +187,17 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _endTime = hasTimes
         ? TimeOfDay.fromDateTime(event.endAt)
         : const TimeOfDay(hour: 10, minute: 0);
+    _endHasSeconds =
+        hasTimes &&
+        event.endAt.isAfter(
+          DateTime(
+            event.endAt.year,
+            event.endAt.month,
+            event.endAt.day,
+            event.endAt.hour,
+            event.endAt.minute,
+          ),
+        );
     _allDay = event?.allDay ?? widget.initialAllDay ?? false;
     final usableCategories = _usableCategories;
     _category = event == null
@@ -217,7 +232,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     unawaited(_loadAlarmState());
   }
 
-  /// Everything the user can change here, to tell whether closing loses it.
+  /// Everything the user can change here, to tell whether closing loses it. A
+  /// field that is hidden and not saved counts as untouched.
   List<Object?> _input() => [
     _titleController.text,
     _memoController.text,
@@ -226,16 +242,15 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _weatherController.text,
     _startDate,
     _endDate,
-    _startTime,
-    _endTime,
+    _allDay ? null : _startTime,
+    _allDay ? null : _endTime,
     _allDay,
     _category?.id,
     _reminders.join(','),
     _frequency,
-    _recurrenceInterval,
-    _recurrenceEndMode,
-    _recurrenceUntil,
-    _recurrenceCount,
+    _savedInterval,
+    _savedUntil,
+    _savedCount,
     _showDday,
     _showOvernightOnFollowingDays,
     _alarmEnabled,
@@ -244,7 +259,24 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     _alarmCustomTimes.join(','),
   ];
 
-  bool _hasChanges() => !listEquals(_input(), _initialInput);
+  int get _savedInterval =>
+      _frequency == RecurrenceFrequency.none ? 1 : _recurrenceInterval;
+
+  DateTime? get _savedUntil =>
+      _frequency == RecurrenceFrequency.none ||
+          _recurrenceEndMode != _RecurrenceEndMode.until
+      ? null
+      : _recurrenceUntil;
+
+  int? get _savedCount =>
+      _frequency == RecurrenceFrequency.none ||
+          _recurrenceEndMode != _RecurrenceEndMode.count
+      ? null
+      : _recurrenceCount;
+
+  // What a failed save brought back is not stored yet.
+  bool _hasChanges() =>
+      widget.failedDraft != null || !listEquals(_input(), _initialInput);
 
   @override
   void dispose() {
@@ -1054,6 +1086,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     if (value) {
       _hidesMidnightEnd =
           _endTime == const TimeOfDay(hour: 0, minute: 0) &&
+          !_endHasSeconds &&
           _endDate.isAfter(_startDate);
     }
     if (_hidesMidnightEnd) {
@@ -1118,7 +1151,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     final picked = await _showTimePicker(_endTime);
     if (picked != null) {
       _clearValidation();
-      setState(() => _endTime = picked);
+      setState(() {
+        _endTime = picked;
+        _endHasSeconds = false;
+      });
     }
   }
 
@@ -1289,19 +1325,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             ? widget.event?.recurrence.rawRule
             : null,
         frequency: _frequency,
-        interval: _frequency == RecurrenceFrequency.none
-            ? 1
-            : _recurrenceInterval,
-        until:
-            _frequency == RecurrenceFrequency.none ||
-                _recurrenceEndMode != _RecurrenceEndMode.until
-            ? null
-            : _recurrenceUntil,
-        count:
-            _frequency == RecurrenceFrequency.none ||
-                _recurrenceEndMode != _RecurrenceEndMode.count
-            ? null
-            : _recurrenceCount,
+        interval: _savedInterval,
+        until: _savedUntil,
+        count: _savedCount,
       ),
       showDday: _showDday,
       showOvernightOnFollowingDays: _showOvernightOnFollowingDays,

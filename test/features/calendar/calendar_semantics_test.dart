@@ -59,6 +59,34 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  for (final next in [false, true]) {
+    testWidgets('an overnight event counts where it is shown, '
+        'following days: $next', (tester) async {
+      final handle = tester.ensureSemantics();
+      final start = DateTime(2026, 9, 16, 23);
+      await CalendarPageHarness.pump(
+        tester,
+        size: const Size(393, 852),
+        view: CalendarViewMode.month,
+        date: DateTime(2026, 9, 10),
+        events: [
+          pageEvent('야간 근무', start).copyWith(
+            endAt: start.add(const Duration(hours: 8)),
+            showOvernightOnFollowingDays: next,
+          ),
+        ],
+        configure: (settings) => settings.copyWith(showLunarDates: false),
+      );
+      expect(find.bySemanticsLabel('9월 16일 수요일, 일정 1개'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('9월 17일 목요일, ${next ? '일정 1개' : '일정 없음'}'),
+        findsOneWidget,
+      );
+      handle.dispose();
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
+
   testWidgets('the same day of the next month sounds different', (
     tester,
   ) async {
@@ -138,7 +166,8 @@ void main() {
         : DateTime(
             today.year,
             today.month,
-            today.day + DateTime.wednesday - today.weekday,
+            // The week shown starts on Sunday.
+            today.day + DateTime.wednesday - today.weekday % 7,
           );
     final node = tester.getSemantics(
       find.bySemanticsLabel(RegExp('^${name(other)}')),

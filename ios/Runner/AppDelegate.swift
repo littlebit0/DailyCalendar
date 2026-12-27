@@ -397,16 +397,17 @@ private final class DailyCalendarImport {
     guard !selected.isEmpty else { return [] }
     var values: [[String: Any]] = []
     let items = eventsInChunks(calendars: selected)
-    for (item, sourceId) in zip(items, sourceIds(items)) {
+    for (item, previousSourceId) in zip(items, previousSourceIds(items)) {
       let event = item.first
       var value: [String: Any] = [
-        "sourceId": sourceId,
+        "sourceId": item.sourceId,
         "calendarId": event.calendar.calendarIdentifier,
         "title": event.title ?? "",
         "startMilliseconds": Int64(event.startDate.timeIntervalSince1970 * 1000),
         "endMilliseconds": Int64(event.endDate.timeIntervalSince1970 * 1000),
         "allDay": event.isAllDay,
       ]
+      if let previousSourceId = previousSourceId { value["previousSourceId"] = previousSourceId }
       if let notes = event.notes, !notes.isEmpty { value["memo"] = notes }
       if let location = event.location, !location.isEmpty { value["location"] = location }
       if let url = event.url?.absoluteString { value["url"] = url }
@@ -500,6 +501,10 @@ private final class DailyCalendarImport {
     let id: String
     let movedFrom: Date?
     var occurrences = OccurrenceRuns()
+
+    /// Named by the occurrence alone: EventKit may give a moved occurrence the
+    /// id of its series, and what else is in the calendar must not change it.
+    var sourceId: String { movedFrom.map { "\(id)#\(milliseconds($0))" } ?? id }
   }
 
   static func milliseconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
@@ -518,27 +523,26 @@ private final class DailyCalendarImport {
       let itemId = id(item)
       guard !itemId.isEmpty else { continue }
       let original = movedFrom(item)
-      let key = original.map { "\(itemId)#\(milliseconds($0))" } ?? itemId
+      let imported = ImportedItem(first: item, id: itemId, movedFrom: original)
       let index: Int
-      if let known = seen[key] {
+      if let known = seen[imported.sourceId] {
         index = known
       } else {
         index = collected.count
-        seen[key] = index
-        collected.append(ImportedItem(first: item, id: itemId, movedFrom: original))
+        seen[imported.sourceId] = index
+        collected.append(imported)
       }
       collected[index].occurrences.append(milliseconds(start(item)))
     }
   }
 
-  /// The id each item is imported under. A moved occurrence keeps its own id, as
-  /// before, unless EventKit gives it the id of its series.
-  static func sourceIds<Item>(_ items: [ImportedItem<Item>]) -> [String] {
-    var uses: [String: Int] = [:]
-    for item in items { uses[item.id, default: 0] += 1 }
+  /// The id a moved occurrence had before #1420, when only the earliest item of an
+  /// EventKit id was imported and under that id. Nil for all others. [items] are
+  /// oldest first; a moved occurrence can come before its series.
+  static func previousSourceIds<Item>(_ items: [ImportedItem<Item>]) -> [String?] {
+    var used = Set<String>()
     return items.map { item in
-      guard let original = item.movedFrom, uses[item.id] != 1 else { return item.id }
-      return "\(item.id)#\(milliseconds(original))"
+      used.insert(item.id).inserted && item.movedFrom != nil ? item.id : nil
     }
   }
   // END FIRST OCCURRENCES
@@ -934,6 +938,26 @@ struct DailyAlarmPlan {
   }
 }
 
+/// What the app remembers about the alarms it scheduled.
+enum DailyAlarmRecords {
+  static let idsPrefix = "daily.alarm.ids."
+  static let fingerprintPrefix = "daily.alarm.source."
+
+  /// Cancels [alarms] and then removes every record (#1424). The records stay
+  /// while an alarm is left, so it can still be found and cancelled.
+  static func cancelAll(_ alarms: [UUID], cancel: (UUID) throws -> Void, in defaults: UserDefaults) {
+    var cancelled = true
+    for id in alarms {
+      do { try cancel(id) } catch { cancelled = false }
+    }
+    guard cancelled else { return }
+    for key in defaults.dictionaryRepresentation().keys
+    where key.hasPrefix(idsPrefix) || key.hasPrefix(fingerprintPrefix) {
+      defaults.removeObject(forKey: key)
+    }
+  }
+}
+
 private final class DailyAlarmKit {
   static let channelName = "daily/alarm_kit"
 
@@ -1112,11 +1136,9 @@ private final class DailyAlarmKit {
     return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 
-  private static let fingerprintKeyPrefix = "daily.alarm.source."
+  private static func fingerprintKey(_ id: UUID) -> String { DailyAlarmRecords.fingerprintPrefix + id.uuidString }
 
-  private static func fingerprintKey(_ id: UUID) -> String { fingerprintKeyPrefix + id.uuidString }
-
-  private static func idsKey(_ eventID: String) -> String { "daily.alarm.ids.\(eventID)" }
+  private static func idsKey(_ eventID: String) -> String { DailyAlarmRecords.idsPrefix + eventID }
 
   /// The per-time alarm IDs of an event (the legacy event-id UUID is implied).
   private static func storedIDs(for eventID: String) -> Set<UUID> {
@@ -1157,18 +1179,11 @@ private final class DailyAlarmKit {
       return
     }
     do {
-      var cancelled = true
-      for alarm in try AlarmManager.shared.alarms {
-        do { try AlarmManager.shared.cancel(id: alarm.id) } catch { cancelled = false }
-      }
-      // The records of the cancelled alarms go with them (#1424). They stay
-      // while an alarm is left, so it can still be found and cancelled.
-      if cancelled {
-        for key in UserDefaults.standard.dictionaryRepresentation().keys
-        where key.hasPrefix(idsKey("")) || key.hasPrefix(fingerprintKeyPrefix) {
-          UserDefaults.standard.removeObject(forKey: key)
-        }
-      }
+      DailyAlarmRecords.cancelAll(
+        try AlarmManager.shared.alarms.map(\.id),
+        cancel: { try AlarmManager.shared.cancel(id: $0) },
+        in: .standard
+      )
       result(nil)
     } catch {
       result(FlutterError(code: "alarm_cancel_failed", message: error.localizedDescription, details: nil))

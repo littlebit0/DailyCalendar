@@ -493,6 +493,7 @@ const _maxMergeGapMinutes = 60;
 /// Joins meetings of one day that the school data split at recesses: same
 /// course, classroom and lecture mode with less than an hour between them.
 /// Overlapping meetings merge too, keeping the later end.
+/// An exam stays its own block, since a tap opens and edits that exam alone.
 List<_TimetableBlock> _mergeContinuousOccurrences(
   List<ClassOccurrence> occurrences,
 ) {
@@ -507,7 +508,7 @@ List<_TimetableBlock> _mergeContinuousOccurrences(
   final open = <String, int>{};
   for (final item in sorted) {
     final key =
-        '${item.course.id}\u0000${item.meeting.classroom}\u0000${item.mode.name}';
+        '${item.course.id}\u0000${item.meeting.classroom}\u0000${item.mode.name}\u0000${item.examKey ?? ''}';
     final index = open[key];
     final previous = index == null ? null : result[index];
     if (previous != null &&
