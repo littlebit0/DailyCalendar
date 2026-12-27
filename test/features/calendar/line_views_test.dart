@@ -533,6 +533,16 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '일정 추가'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
+    // The clock stays readable over the light editor.
+    final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+      find
+          .ancestor(
+            of: find.byType(TextField).first,
+            matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+          )
+          .first,
+    );
+    expect(region.value, SystemUiOverlayStyle.dark);
 
     await tester.enterText(find.byType(TextField).first, '산책');
     await tester.tap(find.widgetWithText(TextButton, '저장'));

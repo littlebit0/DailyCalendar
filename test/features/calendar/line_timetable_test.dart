@@ -92,6 +92,43 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('a class added outside the term shows its week', (tester) async {
+    final page = await open(tester, withClass: false);
+    final store = page.container.read(timetableStoreProvider);
+    final today = DateTime.now();
+    await store.setTermPeriod(
+      store.activeYear,
+      store.activeSemester,
+      TimetablePeriod(
+        start: DateTime(today.year, today.month, today.day + 30),
+        end: DateTime(today.year, today.month, today.day + 90),
+      ),
+    );
+    await store.save(
+      TimetableClass(
+        id: 'db',
+        title: '데이터베이스',
+        academicYear: store.activeYear,
+        semester: store.activeSemester,
+        meetings: const [
+          ClassMeeting(id: 'm', weekday: 2, startMinute: 600, endMinute: 690),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('이번 주'));
+    await tester.pumpAndSettle();
+    expect(find.text('데이터베이스'), findsNothing);
+
+    await tester.tap(find.byTooltip('수업 추가'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('class-title')), '운영체제');
+    await tester.tap(find.byKey(const ValueKey('class-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('데이터베이스'), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('without a school the page keeps its title and settings', (
     tester,
   ) async {

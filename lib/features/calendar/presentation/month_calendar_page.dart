@@ -104,6 +104,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   /// one.
   var _daySheetSurfaceKey = GlobalKey();
   final _calendarDragSurfaceKey = GlobalKey();
+  // New for each visit: the page of the last one may still be fading out.
+  var _timetableKey = GlobalKey<TimetablePageState>();
   final _eventSidebarSurfaceKey = GlobalKey();
   final _daySheetRevealsCalendar = ValueNotifier(false);
   final _bottomBarUiState = ValueNotifier(const _BottomBarUiState());
@@ -275,11 +277,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         _timetableSelected &&
         timetableAvailable(settings.academicProfile);
 
-    void addToPage() => unawaited(
-      ownTimetable
-          ? showClassEditor(context, ref.read(timetableStoreProvider))
-          : openNewEventEditor(context, ref, selectedDate, settings),
-    );
+    void addToPage() => ownTimetable
+        ? _timetableKey.currentState?.addClass()
+        : unawaited(openNewEventEditor(context, ref, selectedDate, settings));
 
     // The redesigned timetable has its own title and buttons.
     final header = _CalendarHeader(
@@ -394,10 +394,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                   child: _imogiSelected
                                       ? const ImogiPage(key: ValueKey<int>(-2))
                                       : _timetableSelected
-                                      ? const UpdateRequiredGate(
-                                          key: ValueKey<int>(-1),
+                                      ? UpdateRequiredGate(
+                                          key: const ValueKey<int>(-1),
                                           child: AcademicFeatureGate(
-                                            child: TimetablePage(),
+                                            child: TimetablePage(
+                                              key: _timetableKey,
+                                            ),
                                           ),
                                         )
                                       : _AndroidTabletCalendarFrame(
@@ -1457,6 +1459,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         _dismissDaySheet();
         _markBottomAction(action);
         setState(() {
+          if (!_timetableSelected) _timetableKey = GlobalKey();
           _timetableSelected = true;
           _quickAccessSelected = false;
         });
