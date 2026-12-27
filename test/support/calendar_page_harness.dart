@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
+import 'package:daily/core/time/calendar_clock.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
@@ -40,6 +41,7 @@ class CalendarPageHarness {
     EdgeInsets safeArea = EdgeInsets.zero,
     double textScale = 1,
     bool dark = false,
+    CalendarNow now = DateTime.now,
   }) async {
     debugDefaultTargetPlatformOverride = platform;
     tester.view.devicePixelRatio = 1;
@@ -102,7 +104,7 @@ class CalendarPageHarness {
               viewPadding: safeArea,
               textScaler: TextScaler.linear(textScale),
             ),
-            child: child!,
+            child: CalendarClockScope(now: now, child: child!),
           ),
           home: const MonthCalendarPage(),
         ),

@@ -86,7 +86,8 @@ class CalendarWeekStrip extends ConsumerWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             final width = box.maxWidth / 7;
-            final head = 46 * MediaQuery.textScalerOf(context).scale(1);
+            // The circle keeps its size; only the weekday follows the text size.
+            final head = 30 + 1.35 * MediaQuery.textScalerOf(context).scale(12);
             return Stack(
               children: [
                 Row(

@@ -110,41 +110,8 @@ class DesignQuickView extends ConsumerWidget {
                         child: days.isEmpty
                             ? _empty(context)
                             : LayoutBuilder(
-                                builder: (context, box) {
-                                  final past = query.trim().isEmpty
-                                      ? _pastDays(days, today, box.maxHeight)
-                                      : const <DateTime>[];
-                                  final rest = days.keys
-                                      .skip(past.length)
-                                      .toList();
-                                  return CustomScrollView(
-                                    key: const ValueKey('quick-view-list'),
-                                    primary: false,
-                                    center: past.isEmpty ? null : _todayKey,
-                                    slivers: [
-                                      if (past.isNotEmpty)
-                                        // Before the center, slivers grow upward.
-                                        _days(context, days, [
-                                          ...past.reversed,
-                                        ]),
-                                      _days(
-                                        context,
-                                        days,
-                                        rest,
-                                        key: _todayKey,
-                                      ),
-                                      SliverPadding(
-                                        padding: EdgeInsets.only(
-                                          bottom:
-                                              MediaQuery.paddingOf(
-                                                context,
-                                              ).bottom +
-                                              16,
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                },
+                                builder: (context, box) =>
+                                    _list(context, days, today, box.maxHeight),
                               ),
                       ),
                     ],
@@ -156,24 +123,53 @@ class DesignQuickView extends ConsumerWidget {
     );
   }
 
-  /// Days before [today] that wait above the first screen. Fewer of them do
-  /// when the days left cannot fill [height].
-  List<DateTime> _pastDays(
+  /// Opens at [today], with the earlier days above it. Near the end of the
+  /// month the days left may not fill [height]: then it opens at its end.
+  Widget _list(
+    BuildContext context,
     Map<DateTime, List<CalendarEvent>> days,
     DateTime today,
     double height,
   ) {
-    final past = days.keys.where((day) => day.isBefore(today)).toList();
-    double heightOf(DateTime day) =>
-        17.0 + math.max(48, 52 * days[day]!.length);
-    var filled = days.keys
-        .skip(past.length)
-        .map(heightOf)
-        .fold(0.0, (a, b) => a + b);
-    while (past.isNotEmpty && filled < height) {
-      filled += heightOf(past.removeLast());
-    }
-    return past;
+    // Rows with long titles are taller than this.
+    double heightOf(Iterable<DateTime> some) => some.fold(
+      0,
+      (sum, day) => sum + 17 + math.max(48, 52 * days[day]!.length),
+    );
+    final past = query.trim().isEmpty
+        ? days.keys.where((day) => day.isBefore(today)).toList()
+        : const <DateTime>[];
+    final rest = days.keys.skip(past.length).toList();
+    final atEnd =
+        past.isNotEmpty &&
+        heightOf(rest) < height * 0.75 &&
+        heightOf(days.keys) > height;
+    final atToday =
+        !atEnd && past.isNotEmpty && heightOf(rest) >= height * 0.75;
+    final end = SliverPadding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.paddingOf(context).bottom + 16,
+      ),
+    );
+    return CustomScrollView(
+      key: ValueKey('quick-view-list-$atEnd-$atToday'),
+      primary: false,
+      reverse: atEnd,
+      center: atToday ? _todayKey : null,
+      slivers: atEnd
+          ? [end, _days(context, days, days.keys.toList().reversed.toList())]
+          : [
+              // Before the center, slivers grow upward.
+              if (atToday) _days(context, days, past.reversed.toList()),
+              _days(
+                context,
+                days,
+                atToday ? rest : days.keys.toList(),
+                key: _todayKey,
+              ),
+              end,
+            ],
+    );
   }
 
   Widget _empty(BuildContext context) => Center(

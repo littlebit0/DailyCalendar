@@ -40,6 +40,7 @@ void main() {
     double textScale = 1,
     Size size = const Size(402, 874),
     List<CalendarEvent>? items,
+    DateTime Function() now = DateTime.now,
   }) => CalendarPageHarness.pump(
     tester,
     events: items ?? events,
@@ -47,6 +48,7 @@ void main() {
     view: view,
     date: day,
     textScale: textScale,
+    now: now,
     safeArea: const EdgeInsets.only(top: 59, bottom: 34),
     configure: (settings) => settings.copyWith(
       design: DailyDesign.line,
@@ -172,6 +174,36 @@ void main() {
     expect(saved.where((event) => event.completed).single.title, '회의');
     await CalendarPageHarness.dispose(tester);
   });
+
+  testWidgets('a small text size fits the strip', (tester) async {
+    await pump(tester, CalendarViewMode.day, textScale: 0.8);
+    expect(tester.takeException(), isNull);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  // [date, first row in view, row above the first screen]
+  for (final (date, shown, hidden) in [
+    (28, '일정 30', '일정 1'),
+    (10, '일정 10', '일정 9'),
+    (1, '일정 1', null),
+  ]) {
+    testWidgets('the quick view opens at June $date', (tester) async {
+      await pump(
+        tester,
+        CalendarViewMode.day,
+        now: () => at(date, 12),
+        items: [for (var i = 1; i <= 30; i++) pageEvent('일정 $i', at(i, 9))],
+      );
+      await tester.tap(find.bySemanticsLabel('빠른 보기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(shown).hitTestable(), findsOneWidget);
+      if (hidden != null) {
+        expect(find.text(hidden).hitTestable(), findsNothing);
+      }
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
 
   for (final view in CalendarViewMode.values) {
     for (final layout in WeekDayLayoutMode.values) {
