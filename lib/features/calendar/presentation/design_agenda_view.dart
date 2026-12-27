@@ -141,6 +141,12 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _view = null;
+  }
+
+  @override
   void didUpdateWidget(covariant DesignAgendaView oldWidget) {
     super.didUpdateWidget(oldWidget);
     final date = widget.selectedDate;
@@ -474,7 +480,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
 
   Widget _months(DateTime shown, double rowHeight) => QuickMonthPageView(
     month: DateTime(shown.year, shown.month),
-    onMonthChanged: widget.onMonthChanged,
+    onMonthChanged: (month) => widget.onMonthChanged(month),
     pageBuilder: (_, month) => Align(
       alignment: Alignment.topCenter,
       child: _month(month, shown, rowHeight),
@@ -627,11 +633,34 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
     );
   }
 
+  /// The view as last built, and what it was built from. The page above builds
+  /// again for much that the list does not show (#1871); callbacks are read when
+  /// they are called.
+  Widget? _view;
+  Object? _viewInputs;
+
   @override
   Widget build(BuildContext context) {
-    final settings = widget.settings;
     final range = CalendarRange(_first, DateTime(_last.year, _last.month + 1));
     final read = ref.watch(eventsInRangeProvider(range));
+    final inputs = (
+      widget.month,
+      widget.selectedDate,
+      widget.settings,
+      widget.searchQuery,
+      widget.calendar,
+      widget.headerFoldExtent,
+      widget.todayLimit,
+      widget.externalEventDragActive,
+      (range, read, _start, _todayOpen),
+    );
+    if (inputs != _viewInputs) _view = null;
+    _viewInputs = inputs;
+    return _view ??= _buildView(range, read);
+  }
+
+  Widget _buildView(CalendarRange range, AsyncValue<List<CalendarEvent>> read) {
+    final settings = widget.settings;
     _loading = !read.hasValue;
     final stored = read.value ?? _events;
     if (stored == null) {
@@ -677,9 +706,10 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
             externalEventDragActive: widget.externalEventDragActive,
             onEventDropped: (drag, date, index) =>
                 handleCalendarEventDrop(context, ref, drag, date, index),
-            onEventDragStateChanged: widget.onEventDragStateChanged,
-            onEventDragInteractionStateChanged:
-                widget.onEventDragInteractionStateChanged,
+            onEventDragStateChanged: (active) =>
+                widget.onEventDragStateChanged(active),
+            onEventDragInteractionStateChanged: (active) =>
+                widget.onEventDragInteractionStateChanged(active),
             onDateSelected: _openDay,
             layout: (context, panel, pills) => switch (widget.calendar) {
               AgendaCalendar.above => Column(

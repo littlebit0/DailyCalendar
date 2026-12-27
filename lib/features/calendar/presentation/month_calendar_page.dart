@@ -244,10 +244,32 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         windowSize.height >= 560;
     // A view that slides out keeps its pane, so each view has its own keys.
     final paneView = twoPane ? viewMode : null;
+    final onMonth =
+        viewMode == CalendarViewMode.month &&
+        !_quickAccessSelected &&
+        !_timetableSelected &&
+        !_imogiSelected;
+    if (onMonth) {
+      // The month that was left is shown again only if it is still the same,
+      // with its day list closed; else it opens as new.
+      if (!_onMonth &&
+          (month != _keptMonth ||
+              agenda && selectedDate != _keptDate ||
+              !(_monthPaneKeys.$1.currentState?.closed ?? true))) {
+        _monthGeneration++;
+        _monthPaneKeys = (GlobalKey(), GlobalKey());
+      }
+      _keptMonth = month;
+      _keptDate = selectedDate;
+    }
+    _onMonth = onMonth;
     if (paneView != _paneView) {
       _paneView = paneView;
-      _twoPaneKey = GlobalKey();
-      _dayPaneSurfaceKey = GlobalKey();
+      final keys = paneView == CalendarViewMode.month
+          ? _monthPaneKeys
+          : (GlobalKey<DesignTwoPaneState>(), GlobalKey());
+      _twoPaneKey = keys.$1;
+      _dayPaneSurfaceKey = keys.$2;
     }
     // A short or wide window keeps its height for the calendar.
     final topScreen =
@@ -378,6 +400,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                           _quickAccessSelected,
                                           viewMode,
                                         ),
+                                  keep: onMonth ? _monthGeneration : null,
                                   child: _imogiSelected
                                       ? const ImogiPage(key: ValueKey<int>(-2))
                                       : _timetableSelected
@@ -781,6 +804,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   CalendarViewMode? _paneView;
   var _twoPaneKey = GlobalKey<DesignTwoPaneState>();
   var _dayPaneSurfaceKey = GlobalKey();
+
+  /// The month stays while other pages are shown (#1871).
+  var _onMonth = false;
+  var _monthGeneration = 0;
+  DateTime? _keptMonth;
+  DateTime? _keptDate;
+  var _monthPaneKeys = (GlobalKey<DesignTwoPaneState>(), GlobalKey());
 
   /// Adds the day list that stays below the calendar of the two-pane design.
   Widget _withDayPane({
@@ -1821,10 +1851,19 @@ class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
   }
 }
 
+/// Slides between the pages, told apart by the key of [child]. A page with a
+/// [keep] token is hidden instead of removed when it leaves, and comes back as
+/// it was while the token is the same: building the month again takes several
+/// frames (#1871).
 class _OrderedCalendarSwitcher extends StatefulWidget {
-  const _OrderedCalendarSwitcher({required this.order, required this.child});
+  const _OrderedCalendarSwitcher({
+    required this.order,
+    required this.child,
+    this.keep,
+  });
 
   final int order;
+  final Object? keep;
   final Widget child;
 
   @override
@@ -1832,50 +1871,175 @@ class _OrderedCalendarSwitcher extends StatefulWidget {
       _OrderedCalendarSwitcherState();
 }
 
-class _OrderedCalendarSwitcherState extends State<_OrderedCalendarSwitcher> {
+class _SwitcherPage {
+  _SwitcherPage(this.id, _OrderedCalendarSwitcher widget, this.controller)
+    : order = widget.order,
+      keep = widget.keep,
+      child = widget.child,
+      animation = CurvedAnimation(
+        parent: controller,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+
+  final int id;
+
+  /// A page can change its place when the window changes its layout.
+  int order;
+  final Object? keep;
+  final AnimationController controller;
+  final CurvedAnimation animation;
+
+  /// What the page last showed; a hidden page is not told of changes.
+  Widget child;
+  var hidden = false;
+  var scrolling = false;
+
+  void dispose() {
+    animation.dispose();
+    controller.dispose();
+  }
+}
+
+class _OrderedCalendarSwitcherState extends State<_OrderedCalendarSwitcher>
+    with TickerProviderStateMixin {
   var _direction = 1;
+  var _nextId = 0;
+
+  /// The page shown is the last one.
+  final _pages = <_SwitcherPage>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _pages.add(_newPage()..controller.value = 1);
+  }
+
+  @override
+  void dispose() {
+    for (final page in _pages) {
+      page.dispose();
+    }
+    super.dispose();
+  }
+
+  _SwitcherPage _newPage() {
+    final page = _SwitcherPage(
+      _nextId++,
+      widget,
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 260),
+        reverseDuration: const Duration(milliseconds: 220),
+      ),
+    );
+    page.controller.addStatusListener((status) {
+      if (status != AnimationStatus.dismissed || page == _pages.last) return;
+      setState(() {
+        // A page that stops in the middle of a scroll would go on with it.
+        if (page.keep != null &&
+            !page.scrolling &&
+            page.child.key != _pages.last.child.key) {
+          page.hidden = true;
+        } else {
+          _remove(page);
+        }
+      });
+    });
+    return page;
+  }
+
+  void _remove(_SwitcherPage page) {
+    _pages.remove(page);
+    // Its animation is still telling its listeners, or the tree is still using
+    // it in this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => page.dispose());
+  }
 
   @override
   void didUpdateWidget(covariant _OrderedCalendarSwitcher oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.order != oldWidget.order) {
-      _direction = widget.order > oldWidget.order ? 1 : -1;
+    final last = _pages.last;
+    final key = widget.child.key;
+    if (key == last.child.key) {
+      last
+        ..child = widget.child
+        ..order = widget.order;
+      return;
     }
+    _direction = widget.order > last.order ? 1 : -1;
+    for (final page in [..._pages]) {
+      if (page.hidden && page.child.key == key && page.keep != widget.keep) {
+        _remove(page);
+      }
+    }
+    final index = _pages.indexWhere(
+      (page) => page.child.key == key && page.keep == widget.keep,
+    );
+    final next = index < 0 ? _newPage() : _pages.removeAt(index);
+    _pages.add(
+      next
+        ..child = widget.child
+        ..order = widget.order
+        ..hidden = false,
+    );
+    last.controller.reverse();
+    next.controller.forward();
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentKey = widget.child.key;
     return ClipRect(
-      child: AnimatedSwitcher(
+      child: Stack(
         key: const ValueKey('calendar-content-switcher'),
-        duration: const Duration(milliseconds: 260),
-        reverseDuration: const Duration(milliseconds: 220),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        layoutBuilder: (currentChild, previousChildren) => Stack(
-          fit: StackFit.expand,
-          children: [...previousChildren, ?currentChild],
-        ),
-        transitionBuilder: (child, animation) {
-          final entering = child.key == currentKey;
-          final offset = Offset(
-            (entering ? _direction : -_direction).toDouble(),
-            0,
-          );
-          return SlideTransition(
-            position: animation.drive(Tween(begin: offset, end: Offset.zero)),
+        fit: StackFit.expand,
+        children: [for (final page in _pages) _slide(page)],
+      ),
+    );
+  }
+
+  Widget _slide(_SwitcherPage page) {
+    final entering = page == _pages.last;
+    return Offstage(
+      key: ValueKey('calendar-page-${page.id}'),
+      offstage: page.hidden,
+      child: TickerMode(
+        enabled: !page.hidden,
+        child: ExcludeFocus(
+          excluding: page.hidden,
+          child: SlideTransition(
+            position: page.animation.drive(
+              Tween(
+                begin: Offset(
+                  (entering ? _direction : -_direction).toDouble(),
+                  0,
+                ),
+                end: Offset.zero,
+              ),
+            ),
             // Moving the layer must not repaint the complete quick-view or
             // timetable surface at every display tick (120/144 Hz on desktop).
             child: RepaintBoundary(
-              key: child.key,
+              key: page.child.key,
               // Showing or hiding the day sidebar changes the width: only the
               // arriving page takes the new one.
-              child: _KeepSizeWhileLeaving(leaving: !entering, child: child),
+              child: _KeepSizeWhileLeaving(
+                leaving: !entering,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification is ScrollStartNotification) {
+                      page.scrolling = true;
+                    } else if (notification is ScrollEndNotification) {
+                      page.scrolling = false;
+                    }
+                    return false;
+                  },
+                  child: page.child,
+                ),
+              ),
             ),
-          );
-        },
-        child: widget.child,
+          ),
+        ),
       ),
     );
   }

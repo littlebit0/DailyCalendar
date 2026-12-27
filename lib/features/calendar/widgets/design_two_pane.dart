@@ -93,6 +93,8 @@ class DesignTwoPaneState extends State<DesignTwoPane>
     );
   }
 
+  bool get closed => _stage == _Stage.calendar;
+
   /// Opens the list for a date picked in the whole calendar.
   void openList() {
     if (_stage != _Stage.calendar) return;
