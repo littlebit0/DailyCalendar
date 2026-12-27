@@ -2,6 +2,7 @@ import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -162,34 +163,131 @@ void main() {
     });
   }
 
-  testWidgets('an event held at the edge reaches a hidden week', (
+  for (final still in [true, false]) {
+    testWidgets('an event held at the edge reaches a hidden week, '
+        'finger still: $still', (tester) async {
+      final (size, safeArea) = sizes.first;
+      final page = await pump(
+        tester,
+        size: size,
+        safeArea: safeArea,
+        perDay: 1,
+      );
+      final gesture = await liftEvent(
+        tester,
+        tester.getCenter(
+          inside(
+            week(DateTime(2026, 8, 9)),
+            (widget) => widget is CalendarEventDraggable,
+          ).first,
+        ),
+      );
+      final area = tester.getRect(scroll);
+      await gesture.moveTo(Offset(area.center.dx, area.bottom - 4));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final target = tester.getCenter(
+        find.byKey(const ValueKey('day-cell-2026-8-31')),
+      );
+      expect(area.contains(target), isTrue);
+      if (!still) {
+        await gesture.moveTo(target);
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        page.events['8/9-0'].startAt,
+        still ? DateTime(2026, 9, 2, 8) : DateTime(2026, 8, 31, 8),
+      );
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
+
+  testWidgets('a date range held at the edge ends under the finger', (
     tester,
   ) async {
     final (size, safeArea) = sizes.first;
-    final page = await pump(tester, size: size, safeArea: safeArea, perDay: 1);
-    final gesture = await liftEvent(
-      tester,
-      tester.getCenter(
-        inside(
-          week(DateTime(2026, 8, 9)),
-          (widget) => widget is CalendarEventDraggable,
-        ).first,
-      ),
-    );
+    await pump(tester, size: size, safeArea: safeArea, perDay: 0);
+    Finder cell(int day) => find.byKey(ValueKey('day-cell-2026-8-$day'));
+    final gesture = await tester.startGesture(tester.getCenter(cell(4)));
+    await tester.pump(const Duration(milliseconds: 600));
     final area = tester.getRect(scroll);
-    await gesture.moveTo(Offset(area.center.dx, area.bottom - 4));
+    final edge = Offset(tester.getCenter(cell(4)).dx, area.bottom - 4);
+    await gesture.moveTo(edge);
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    final target = tester.getCenter(
-      find.byKey(const ValueKey('day-cell-2026-8-31')),
-    );
-    expect(area.contains(target), isTrue);
-    await gesture.moveTo(target);
-    await tester.pump();
+    // Sunday 30 August starts the last week, whose Tuesday is in September.
+    final under = [
+      for (final day in [11, 18, 25])
+        if (tester.getRect(cell(day)).contains(edge)) DateTime(2026, 8, day),
+      if (tester
+          .getRect(find.byKey(const ValueKey('day-cell-2026-9-1')))
+          .contains(edge))
+        DateTime(2026, 9),
+    ].single;
+    expect(under, DateTime(2026, 9));
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(page.events['8/9-0'].startAt, DateTime(2026, 8, 31, 8));
+    final editor = tester.widget<EventEditorDialog>(
+      find.byType(EventEditorDialog),
+    );
+    expect(editor.initialDate, DateTime(2026, 8, 4));
+    expect(editor.initialEndDate, under);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  void expectWeekShown(WidgetTester tester, DateTime first) {
+    final list = tester.getRect(
+      find.byKey(const ValueKey('continuous-month-scroll')),
+    );
+    final row = tester.getRect(week(first));
+    expect(row.top, greaterThanOrEqualTo(list.top - 2));
+    expect(row.bottom, lessThanOrEqualTo(list.bottom + 2));
+  }
+
+  testWidgets('a vertical calendar shows the selected week at first, when '
+      'another date is chosen, and after turning the phone', (tester) async {
+    final page = await pump(
+      tester,
+      size: const Size(667, 375),
+      mode: MonthNavigationMode.vertical,
+      selected: 30,
+    );
+    expectWeekShown(tester, DateTime(2026, 8, 30));
+
+    void choose(DateTime day) {
+      page.container.read(visibleMonthProvider.notifier).state = DateTime(
+        day.year,
+        day.month,
+      );
+      page.container.read(selectedDateProvider.notifier).state = day;
+    }
+
+    for (final (day, first) in [
+      (DateTime(2026, 8, 3), DateTime(2026, 8, 2)),
+      (DateTime(2026, 9, 29), DateTime(2026, 9, 27)),
+      (DateTime(2026, 8, 30), DateTime(2026, 8, 30)),
+    ]) {
+      choose(day);
+      await tester.pumpAndSettle();
+      expectWeekShown(tester, first);
+      expect(
+        page.container.read(visibleMonthProvider),
+        DateTime(day.year, day.month),
+      );
+    }
+
+    tester.view.physicalSize = const Size(375, 667);
+    await tester.pumpAndSettle();
+    final list = find.byKey(const ValueKey('continuous-month-scroll'));
+    final controller = tester.widget<ListView>(list).controller!;
+    expect(controller.offset % tester.getSize(list).height, closeTo(0, 0.01));
+    tester.view.physicalSize = const Size(667, 375);
+    await tester.pumpAndSettle();
+    expectWeekShown(tester, DateTime(2026, 8, 30));
     await CalendarPageHarness.dispose(tester);
   });
 

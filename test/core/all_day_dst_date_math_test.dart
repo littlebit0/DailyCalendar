@@ -210,6 +210,16 @@ class _Repository extends Fake implements EventRepository {
 
   @override
   Future<void> save(CalendarEvent event) async => stored = event;
+
+  @override
+  Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
+    Iterable<CalendarEvent> remoteEvents, {
+    required RestoredEventResolver resolve,
+  }) async {
+    final previous = stored;
+    stored = resolve(previous, remoteEvents.single);
+    return [EventRestoreMutation(previous: previous, current: stored)];
+  }
 }
 
 class _Sync implements SyncService {

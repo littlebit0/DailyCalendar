@@ -1,11 +1,14 @@
 import 'dart:io';
 
 import 'package:daily/core/calendar/calendar_event_movement.dart';
+import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/core/widgets/calendar_widget_service.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 /// Issue #1492. CI runs this under zones whose daylight saving starts at
 /// midnight, where 00:00 does not exist once a year. Elsewhere it guards the
@@ -35,6 +38,8 @@ CalendarEvent _event(
 );
 
 void main() {
+  setUpAll(initializeDateFormatting);
+
   final days = [
     for (
       var day = DateTime.utc(2024);
@@ -104,5 +109,26 @@ void main() {
     final moved = shiftCalendarEventToDate(early, DateTime(2026, 9, 9));
     expect(moved.startAt, DateTime(2026, 9, 9, 0, 30));
     expect(moved.endAt, DateTime(2026, 9, 9, 2));
+  });
+
+  test('the Lock Screen widget stops showing an event at midnight (#1421)', () {
+    final settings = AppSettings(language: AppLanguage.korean);
+    for (final day in days) {
+      final date = DateTime(day.year, day.month, day.day);
+      final next = DateTime(day.year, day.month, day.day + 1);
+      final snapshot = CalendarWidgetSnapshotBuilder.build(
+        now: date,
+        settings: settings,
+        gridStart: date,
+        monthEvents: [_event('all-day', date, next, allDay: true)],
+        allEvents: const [],
+      );
+      final event = (snapshot['scheduleEvents'] as List).cast<Map>().single;
+      expect(
+        event['displayEndAt'],
+        next.millisecondsSinceEpoch,
+        reason: '$date',
+      );
+    }
   });
 }

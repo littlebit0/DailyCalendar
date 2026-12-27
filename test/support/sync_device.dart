@@ -35,6 +35,7 @@ class SyncDevice {
       httpClient: MockClient(drive.handle),
       changeSyncDelay: const Duration(days: 1),
       automaticRetryDelays: const [],
+      onEventsChanged: () async => widgetRefreshes++,
     );
   }
 
@@ -73,6 +74,7 @@ class SyncDevice {
   final AppDatabase database;
   final DriftEventRepository repository;
   final SettingsRepository settings;
+  int widgetRefreshes = 0;
   late final EventCommandService commands;
   late final GoogleDriveSyncService service;
 
@@ -102,14 +104,18 @@ class SyncDevice {
       commands.setCompleted(await occurrence(id, day), true);
 
   /// '이 일정만' delete.
-  Future<void> deleteOnly(String id, DateTime day) => _change(
-    id,
-    (rule) => rule.copyWith(excludedDates: [...rule.excludedDates, day]),
-  );
+  Future<void> deleteOnly(String id, DateTime day) async =>
+      commands.deleteRecurringOccurrence(
+        await occurrence(id, day),
+        scope: RecurringMoveScope.onlyThis,
+      );
 
   /// '이후 일정' delete.
-  Future<void> deleteFrom(String id, DateTime day) =>
-      endAfter(id, DateTime(day.year, day.month, day.day - 1));
+  Future<void> deleteFrom(String id, DateTime day) async =>
+      commands.deleteRecurringOccurrence(
+        await occurrence(id, day),
+        scope: RecurringMoveScope.future,
+      );
 
   Future<void> endAfter(String id, DateTime until) =>
       _change(id, (rule) => rule.copyWith(until: until, clearCount: true));

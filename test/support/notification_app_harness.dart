@@ -167,7 +167,8 @@ class RecordingNotifications
   Future<void> cancelMorningBriefing() => _record('briefing off');
 }
 
-class RecordingAlarms extends UnsupportedAlarmService {
+class RecordingAlarms extends UnsupportedAlarmService
+    implements ReconciliableAlarmService {
   RecordingAlarms(this.calls);
 
   final List<String> calls;
@@ -187,6 +188,10 @@ class RecordingAlarms extends UnsupportedAlarmService {
   @override
   Future<void> scheduleEventAlarm(CalendarEvent event) async =>
       calls.add('alarm ${event.id}');
+
+  @override
+  Future<void> reconcileEventAlarm(CalendarEvent event) async =>
+      calls.add('reconcile alarm ${event.id}');
 }
 
 class MemoryEventRepository implements EventRepository {
@@ -203,6 +208,18 @@ class MemoryEventRepository implements EventRepository {
 
   @override
   Future<void> save(CalendarEvent event) async => events[event.id] = event;
+
+  @override
+  Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
+    Iterable<CalendarEvent> remoteEvents, {
+    required RestoredEventResolver resolve,
+  }) async => [
+    for (final event in remoteEvents)
+      EventRestoreMutation(
+        previous: events[event.id],
+        current: events[event.id] = resolve(events[event.id], event),
+      ),
+  ];
 
   @override
   Future<List<CalendarEvent>> pendingSyncEvents() async {

@@ -125,8 +125,9 @@ void main() {
       ),
       DateTime(2026, 10, 12, 10),
     );
-    // Rules whose later periods never match end at the start occurrence
-    // instead of walking past the representable date range.
+    // Rules whose later periods never match do not walk past the representable
+    // date range: an end date gives the start occurrence, an unreached count
+    // the last date there is.
     for (final interval in [1, 2]) {
       for (final rule in [
         RecurrenceRule(
@@ -146,7 +147,9 @@ void main() {
       ]) {
         expect(
           expander.lastPlannedEnd(event(rule)),
-          DateTime(2026, 10, 5, 10),
+          rule.count == null
+              ? DateTime(2026, 10, 5, 10)
+              : DateTime(9999, 12, 31),
           reason: 'interval $interval, count ${rule.count}',
         );
       }
