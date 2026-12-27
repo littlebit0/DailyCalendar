@@ -9,6 +9,7 @@ import '../../../core/alarms/alarm_service.dart';
 import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/localization/twelve_hour_material_localizations.dart';
+import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/widgets/close_own_route.dart';
 import '../../../core/widgets/unsaved_changes_scope.dart';
@@ -313,106 +314,102 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             ? null
             : context.tr(eventSaveFailureMessage));
 
+    final tokens = DailyDesignTokens.of(context);
+    final fullScreen =
+        tokens != null &&
+        !DailyUi.isDesktop &&
+        windowClass == DailyWindowClass.compact;
     final editorTheme = Theme.of(context).copyWith(
-      inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
-        filled: true,
-        fillColor: DailyUi.groupedSurface(context),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: DailyUi.separator(context)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: DailyUi.separator(context)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: DailyUi.accent(context), width: 1.5),
-        ),
-      ),
+      inputDecorationTheme: tokens != null
+          // The card around the fields is their frame.
+          ? const InputDecorationTheme(
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 8),
+            )
+          : Theme.of(context).inputDecorationTheme.copyWith(
+              filled: true,
+              fillColor: DailyUi.groupedSurface(context),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: DailyUi.separator(context)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: DailyUi.separator(context)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: DailyUi.accent(context),
+                  width: 1.5,
+                ),
+              ),
+            ),
     );
 
-    final dialog = AlertDialog(
-      backgroundColor: DailyUi.pageBackground(context),
-      surfaceTintColor: Colors.transparent,
-      shape: DailyUi.popupShape(context),
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: DailyUi.isDesktop
-            ? 40
-            : androidTablet
-            ? 28
-            : 14,
-        vertical: DailyUi.isDesktop ? 32 : 18,
-      ),
-      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-      contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-      title: Row(
-        children: [
-          const DailySettingsIcon(icon: Icons.event_note_outlined),
-          const SizedBox(width: 10),
-          Text(
-            context.tr(
-              widget.templateMode
-                  ? '템플릿 수정'
-                  : widget.event == null
-                  ? '일정 추가'
-                  : '일정 수정',
-            ),
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0,
-            ),
+    final title = context.tr(
+      widget.templateMode
+          ? '템플릿 수정'
+          : widget.event == null
+          ? '일정 추가'
+          : '일정 수정',
+    );
+    final form = Theme(
+      data: editorTheme,
+      child: SizedBox(
+        width: fullScreen ? double.infinity : editorWidth,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: fullScreen ? double.infinity : contentMaxHeight,
           ),
-        ],
-      ),
-      content: Theme(
-        data: editorTheme,
-        child: SizedBox(
-          width: editorWidth,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: contentMaxHeight),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (message != null) ...[
-                  _DialogValidationMessage(message: message),
-                  const SizedBox(height: 12),
-                ],
-                Flexible(
-                  child: SingleChildScrollView(
-                    controller: _scrollController,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Inside the scroll view so many templates never push
-                        // the form out of the bounded dialog height.
-                        if (_showsQuickAdd) ...[
-                          _QuickAddTemplates(
-                            templates: widget.templates,
-                            busy: _quickAdding,
-                            onSelected: _quickAdd,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (message != null) ...[
+                _DialogValidationMessage(message: message),
+                const SizedBox(height: 12),
+              ],
+              Flexible(
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Inside the scroll view so many templates never push
+                      // the form out of the bounded dialog height.
+                      if (_showsQuickAdd) ...[
+                        _QuickAddTemplates(
+                          templates: widget.templates,
+                          busy: _quickAdding,
+                          onSelected: _quickAdd,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (_isLms) ...[
+                        Text(
+                          widget.event!.title,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          context.tr(
+                            '제목·마감·제출 상태는 학교에서 새로 가져와요. Daily의 메모·분류·알림·완료 표시는 따로 보관돼요.',
                           ),
-                          const SizedBox(height: 12),
-                        ],
-                        if (_isLms) ...[
-                          Text(
-                            widget.event!.title,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            context.tr(
-                              '제목·마감·제출 상태는 학교에서 새로 가져와요. Daily의 메모·분류·알림·완료 표시는 따로 보관돼요.',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        if (!_isLms) ...[
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (!_isLms) ...[
+                        _group(context, [
                           TextField(
                             controller: _titleController,
                             focusNode: _titleFocusNode,
+                            style: tokens == null
+                                ? null
+                                : const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.5,
+                                  ),
                             decoration: InputDecoration(
                               labelText: context.tr('제목'),
                               prefixIcon: const Icon(Icons.title_rounded),
@@ -433,7 +430,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                               }
                             },
                           ),
-                          const SizedBox(height: 12),
+                        ]),
+                        const SizedBox(height: 12),
+                        _group(context, [
                           if (widget.templateMode)
                             _buildTemplateSpan(context)
                           else
@@ -492,7 +491,10 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             title: Text(context.tr('종일')),
                             contentPadding: EdgeInsets.zero,
                           ),
-                        ],
+                        ]),
+                        if (tokens != null) const SizedBox(height: 12),
+                      ],
+                      _group(context, [
                         DropdownButtonFormField<EventCategory>(
                           onTap: _dismissInput,
                           key: ValueKey(_selectedCategory?.id),
@@ -567,7 +569,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                               ),
                               for (final minutes in _reminderOptions())
                                 FilterChip(
-                                  label: Text(_label(minutes)),
+                                  label: Text(
+                                    eventReminderLabel(context, minutes),
+                                  ),
                                   selected: _reminders.contains(minutes),
                                   onSelected: (selected) =>
                                       _toggleReminder(minutes, selected),
@@ -634,7 +638,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                                 .map(
                                   (frequency) => DropdownMenuItem(
                                     value: frequency,
-                                    child: Text(_frequencyLabel(frequency)),
+                                    child: Text(
+                                      eventFrequencyLabel(context, frequency),
+                                    ),
                                   ),
                                 )
                                 .toList(),
@@ -658,7 +664,11 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                                   child: _LabeledPickerButton(
                                     label: context.tr('반복 간격'),
                                     icon: Icons.repeat,
-                                    value: _recurrenceIntervalLabel(),
+                                    value: eventIntervalLabel(
+                                      context,
+                                      _frequency,
+                                      _recurrenceInterval,
+                                    ),
                                     onPressed: _pickRecurrenceInterval,
                                   ),
                                 ),
@@ -788,7 +798,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             ),
                             contentPadding: EdgeInsets.zero,
                           ),
-                        const SizedBox(height: 12),
+                      ]),
+                      const SizedBox(height: 12),
+                      _group(context, [
                         if (!_isLms) ...[
                           if (widget.frequentPlaces != null &&
                               widget.loadPlaceEvents != null)
@@ -841,79 +853,169 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                             prefixIcon: const Icon(Icons.notes_rounded),
                           ),
                         ),
+                      ]),
+                      if (fullScreen && _canSaveTemplate) ...[
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: _quickAdding ? null : _saveAsTemplate,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: tokens.soft,
+                            foregroundColor: tokens.ink,
+                            minimumSize: const Size.fromHeight(48),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: Text(context.tr('템플릿으로 저장')),
+                        ),
                       ],
+                      if (fullScreen) const SizedBox(height: 24),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final dialog = fullScreen
+        ? Dialog.fullscreen(
+            backgroundColor: tokens.group,
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  _DesignedEditorBar(
+                    title: title,
+                    onCancel: _quickAdding
+                        ? null
+                        : () => closeEditor(context, hasChanges: _hasChanges()),
+                    onSave: _quickAdding ? null : _submit,
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Align(alignment: Alignment.topCenter, child: form),
                     ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : AlertDialog(
+            backgroundColor: tokens?.group ?? DailyUi.pageBackground(context),
+            surfaceTintColor: Colors.transparent,
+            shape: DailyUi.popupShape(context),
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: DailyUi.isDesktop
+                  ? 40
+                  : androidTablet
+                  ? 28
+                  : 14,
+              vertical: DailyUi.isDesktop ? 32 : 18,
+            ),
+            titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+            contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+            title: Row(
+              children: [
+                const DailySettingsIcon(icon: Icons.event_note_outlined),
+                const SizedBox(width: 10),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0,
                   ),
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-      actions: [
-        // One row: AlertDialog stacks actions vertically once they overflow,
-        // which wasted the bottom of the editor on phones.
-        Row(
-          children: [
-            // The template button takes the leftover width and shortens its
-            // label first; cancel and save keep their full size.
-            Expanded(
-              child: _canSaveTemplate
-                  ? Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton.icon(
-                        onPressed: _quickAdding ? null : _saveAsTemplate,
-                        icon: const Icon(Icons.bookmark_add_outlined, size: 19),
-                        label: Text(
-                          context.tr('템플릿으로 저장'),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
+            content: form,
+            actions: [
+              // One row: AlertDialog stacks actions vertically once they overflow,
+              // which wasted the bottom of the editor on phones.
+              Row(
+                children: [
+                  // The template button takes the leftover width and shortens its
+                  // label first; cancel and save keep their full size.
+                  Expanded(
+                    child: _canSaveTemplate
+                        ? Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              onPressed: _quickAdding ? null : _saveAsTemplate,
+                              icon: const Icon(
+                                Icons.bookmark_add_outlined,
+                                size: 19,
+                              ),
+                              label: Text(
+                                context.tr('템플릿으로 저장'),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                              ),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: _quickAdding
+                        ? null
+                        : () => closeEditor(context, hasChanges: _hasChanges()),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(64, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: _quickAdding
-                  ? null
-                  : () => closeEditor(context, hasChanges: _hasChanges()),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(64, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                    ),
+                    child: Text(context.tr('취소')),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: _quickAdding ? null : _submit,
+                    icon: const Icon(Icons.check_rounded, size: 19),
+                    label: Text(context.tr('저장')),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: DailyUi.accent(context),
+                      foregroundColor: DailyUi.onAccent(context),
+                      minimumSize: const Size(72, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              child: Text(context.tr('취소')),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.icon(
-              onPressed: _quickAdding ? null : _submit,
-              icon: const Icon(Icons.check_rounded, size: 19),
-              label: Text(context.tr('저장')),
-              style: FilledButton.styleFrom(
-                backgroundColor: DailyUi.accent(context),
-                foregroundColor: DailyUi.onAccent(context),
-                minimumSize: const Size(72, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+            ],
+          );
     // Closing while a template saves would look like a cancelled add.
     return UnsavedChangesScope(
       saving: _quickAdding,
       hasChanges: _hasChanges,
       child: dialog,
+    );
+  }
+
+  /// Fields that belong together: a card in a redesigned editor.
+  Widget _group(BuildContext context, List<Widget> children) {
+    final tokens = DailyDesignTokens.of(context);
+    final column = Column(mainAxisSize: MainAxisSize.min, children: children);
+    if (tokens == null) return column;
+    return Material(
+      color: tokens.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: column,
+      ),
     );
   }
 
@@ -930,25 +1032,6 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       values.remove(minutes);
     }
     setState(() => _reminders = normalizeReminderMinutes(values));
-  }
-
-  String _label(int? minutes) {
-    if (minutes == null) {
-      return context.tr('없음');
-    }
-    if (minutes == 0) {
-      return context.tr('시작할 때');
-    }
-    if (minutes < 60) {
-      return context.tr('{count}분 전', args: {'count': minutes});
-    }
-    if (minutes % 1440 == 0) {
-      return context.tr('{count}일 전', args: {'count': minutes ~/ 1440});
-    }
-    if (minutes % 60 == 0) {
-      return context.tr('{count}시간 전', args: {'count': minutes ~/ 60});
-    }
-    return context.tr('{count}분 전', args: {'count': minutes});
   }
 
   Future<void> _pickCustomReminder() async {
@@ -1521,7 +1604,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
             children: [
               for (final minutes in options)
                 FilterChip(
-                  label: Text(_label(minutes)),
+                  label: Text(eventReminderLabel(context, minutes)),
                   selected: _alarmMinutes.contains(minutes),
                   onSelected: (selected) =>
                       _toggleAlarmMinutes(minutes, selected),
@@ -1698,32 +1781,125 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   }
 
   String _formatDate(DateTime date) {
-    return DateFormat.yMMMMd(
-      Localizations.localeOf(context).toLanguageTag(),
-    ).format(date);
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    // The redesigned fields are half a card wide: the present year is left out.
+    final short =
+        DailyDesignTokens.of(context) != null &&
+        date.year == DateTime.now().year;
+    return (short ? DateFormat.MMMEd(locale) : DateFormat.yMMMMd(locale))
+        .format(date);
   }
 
   String _frequencyUnitLabel() => frequencyUnitLabel(context.l10n, _frequency);
+}
 
-  String _frequencyLabel(RecurrenceFrequency frequency) {
-    return switch (frequency) {
-      RecurrenceFrequency.none => context.tr('반복 없음'),
-      RecurrenceFrequency.daily => context.tr('매일'),
-      RecurrenceFrequency.weekly => context.tr('매주'),
-      RecurrenceFrequency.monthly => context.tr('매월'),
-      RecurrenceFrequency.yearly => context.tr('매년'),
-    };
+String eventReminderLabel(BuildContext context, int minutes) {
+  if (minutes == 0) {
+    return context.tr('시작할 때');
   }
+  if (minutes < 60) {
+    return context.tr('{count}분 전', args: {'count': minutes});
+  }
+  if (minutes % 1440 == 0) {
+    return context.tr('{count}일 전', args: {'count': minutes ~/ 1440});
+  }
+  if (minutes % 60 == 0) {
+    return context.tr('{count}시간 전', args: {'count': minutes ~/ 60});
+  }
+  return context.tr('{count}분 전', args: {'count': minutes});
+}
 
-  String _recurrenceIntervalLabel() {
-    final key = switch (_frequency) {
-      RecurrenceFrequency.daily => '{count}일마다',
-      RecurrenceFrequency.weekly => '{count}주마다',
-      RecurrenceFrequency.monthly => '{count}개월마다',
-      RecurrenceFrequency.yearly => '{count}년마다',
-      RecurrenceFrequency.none => '{count}번마다',
-    };
-    return context.tr(key, args: {'count': _recurrenceInterval});
+/// How often the event repeats, such as "2주마다".
+String eventIntervalLabel(
+  BuildContext context,
+  RecurrenceFrequency frequency,
+  int interval,
+) {
+  final key = switch (frequency) {
+    RecurrenceFrequency.daily => '{count}일마다',
+    RecurrenceFrequency.weekly => '{count}주마다',
+    RecurrenceFrequency.monthly => '{count}개월마다',
+    RecurrenceFrequency.yearly => '{count}년마다',
+    RecurrenceFrequency.none => '{count}번마다',
+  };
+  return context.tr(key, args: {'count': interval});
+}
+
+String eventFrequencyLabel(
+  BuildContext context,
+  RecurrenceFrequency frequency, [
+  int interval = 1,
+]) {
+  if (interval > 1 && frequency != RecurrenceFrequency.none) {
+    return eventIntervalLabel(context, frequency, interval);
+  }
+  return switch (frequency) {
+    RecurrenceFrequency.none => context.tr('반복 없음'),
+    RecurrenceFrequency.daily => context.tr('매일'),
+    RecurrenceFrequency.weekly => context.tr('매주'),
+    RecurrenceFrequency.monthly => context.tr('매월'),
+    RecurrenceFrequency.yearly => context.tr('매년'),
+  };
+}
+
+/// Cancel, title and save across the top of the full-screen editor.
+class _DesignedEditorBar extends StatelessWidget {
+  const _DesignedEditorBar({
+    required this.title,
+    required this.onCancel,
+    required this.onSave,
+  });
+
+  final String title;
+  final VoidCallback? onCancel;
+  final VoidCallback? onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = DailyDesignTokens.of(context)!.ink;
+    final style = TextButton.styleFrom(
+      foregroundColor: ink,
+      minimumSize: const Size(64, 48),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: Row(
+        children: [
+          TextButton(
+            onPressed: onCancel,
+            style: style,
+            child: Text(
+              context.tr('취소'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w400),
+            ),
+          ),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onSave,
+            style: style,
+            child: Text(
+              context.tr('저장'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1801,7 +1977,9 @@ class _LabeledPickerButton extends StatelessWidget {
             ),
             label: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
             style: FilledButton.styleFrom(
-              backgroundColor: DailyUi.elevatedSurface(context),
+              backgroundColor:
+                  DailyDesignTokens.of(context)?.field ??
+                  DailyUi.elevatedSurface(context),
               foregroundColor: Theme.of(context).colorScheme.onSurface,
               minimumSize: const Size.fromHeight(43),
               shape: RoundedRectangleBorder(

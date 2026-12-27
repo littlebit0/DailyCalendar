@@ -47,6 +47,29 @@ class EventDraft {
                  : <int>[reminderMinutesBefore]),
        );
 
+  /// The stored values of [event], for saving it as a template.
+  EventDraft.fromEvent(CalendarEvent event)
+    : this(
+        title: event.title,
+        startAt: event.startAt,
+        endAt: event.endAt,
+        memo: event.memo,
+        location: event.location,
+        url: event.url,
+        weather: event.weather,
+        allDay: event.allDay,
+        category: event.category,
+        colorValue: event.colorValue,
+        reminderMinutesBeforeList: event.reminderMinutesBeforeList,
+        recurrence: event.recurrence,
+        showDday: event.showDday,
+        alarmEnabled: event.alarmEnabled,
+        allDayAlarmMinutes: event.allDayAlarmMinutes,
+        alarmMinutesBeforeList: event.alarmMinutesBeforeList,
+        alarmCustomAtList: event.alarmCustomAtList,
+        showOvernightOnFollowingDays: event.showOvernightOnFollowingDays,
+      );
+
   final String title;
   final String? memo;
   final String? location;
@@ -184,7 +207,9 @@ class EventDraft {
                   : <int>[reminderMinutesBefore]);
     // A legacy single-trigger change replaces the list; otherwise keep it.
     final keepAlarmLists =
-        alarmMinutesBefore == null && alarmCustomAt == null && !clearAlarmCustomAt;
+        alarmMinutesBefore == null &&
+        alarmCustomAt == null &&
+        !clearAlarmCustomAt;
     final alarmListsChanged =
         alarmMinutesBeforeList != null || alarmCustomAtList != null;
     return EventDraft(

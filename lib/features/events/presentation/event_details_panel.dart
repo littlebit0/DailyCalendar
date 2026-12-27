@@ -17,11 +17,13 @@ import '../../../core/calendar/event_time_label.dart';
 import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_span.dart';
+import '../../../core/calendar/korean_lunar_calendar.dart';
 import '../../../core/maps/map_launcher.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/event_completion_style.dart';
 import '../../../core/theme/calendar_date_color.dart';
+import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/time/calendar_clock.dart';
@@ -35,6 +37,7 @@ import 'event_editor_dialog.dart';
 import 'event_save_failure.dart';
 import 'event_template_actions.dart';
 import 'lms_event_status.dart';
+import 'design_event_row.dart';
 import 'event_completion_action.dart';
 import '../../timetable/data/timetable_store.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
@@ -232,6 +235,19 @@ class EventDetailsPanel extends ConsumerWidget {
         const SizedBox(height: 12),
       ],
     );
+    if (DailyDesignTokens.of(context) case final tokens?) {
+      return _buildDesigned(
+        context,
+        ref,
+        tokens,
+        settings,
+        dayEvents,
+        loading:
+            !liveEventsAsync.hasValue &&
+            !liveEventsAsync.hasError &&
+            events.isEmpty,
+      );
+    }
     final list = dayEvents.isEmpty
         ? ListView(
             controller: scrollController,
@@ -324,6 +340,348 @@ class EventDetailsPanel extends ConsumerWidget {
     );
   }
 
+  /// The redesigned day: date, one line about the day, lasting events with
+  /// their progress, then the day's own events.
+  Widget _buildDesigned(
+    BuildContext context,
+    WidgetRef ref,
+    DailyDesignTokens tokens,
+    AppSettings settings,
+    List<CalendarEvent> dayEvents, {
+    required bool loading,
+  }) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final sheet = scrollController != null;
+    final lasting = dayEvents.where(isLastingEvent).toList();
+    final own = dayEvents.where((event) => !isLastingEvent(event)).toList();
+    final dropped = onEventDropped;
+    // The list leaves lasting events out; the drop counts them.
+    CalendarEventDropCallback? indexed(List<CalendarEvent> shown) =>
+        dropped == null
+        ? null
+        : (drag, target, index) => dropped(
+            drag,
+            target,
+            dropIndexAmongAll(dayEvents, shown, drag.event, index),
+          );
+    void open(CalendarEvent event) {
+      if (openTimetableProjection(context, ref, event)) return;
+      unawaited(
+        _openEventDetails(
+          context,
+          ref,
+          event,
+          settings.categories,
+          settings.defaultReminderMinutesList,
+        ),
+      );
+    }
+
+    void add() => unawaited(
+      _addEvent(
+        context,
+        ref,
+        settings.categories,
+        settings.defaultReminderMinutesList,
+      ),
+    );
+    final weather = WeatherScope.of(context)?.forDate(date);
+    final temperatures = [
+      if (weather?.low != null) '${weather!.low!.round()}°',
+      if (weather?.high != null) '${weather!.high!.round()}°',
+    ].join(' / ');
+    final lunar = settings.showLunarDates
+        ? const KoreanLunarCalendar().fromSolar(date)
+        : null;
+    final summary = [
+      if (DateUtils.isSameDay(date, CalendarClock.todayOf(context)))
+        context.tr('오늘'),
+      if (lunar != null)
+        context.tr('음력 {date}', args: {'date': lunar.shortLabel}),
+      if (weather != null)
+        '${conditionLabel(context, weather.condition)} $temperatures'.trim(),
+    ].join(' · ');
+    // The day view already names the day in its header and has the add button.
+    final titled = sheet || !colorWeekdayOnly;
+    final header = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (sheet)
+            Center(
+              child: Container(
+                key: const ValueKey('day-sheet-drag-handle'),
+                width: 36,
+                height: 5,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: tokens.dim.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (titled)
+                      Text(
+                        '${designDateLabel(context, date)} '
+                        '${DateFormat.EEEE(locale).format(date)}',
+                        key: const ValueKey('event-details-date-label'),
+                        style: TextStyle(
+                          fontSize: 24,
+                          height: 1.25,
+                          letterSpacing: -0.7,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.ink,
+                        ),
+                      ),
+                    if (summary.isNotEmpty)
+                      Text(summary, style: designMetaStyle(context)),
+                  ],
+                ),
+              ),
+              if (titled)
+                IconButton(
+                  key: const ValueKey('day-add-event'),
+                  tooltip: context.tr('일정 추가'),
+                  onPressed: add,
+                  style: IconButton.styleFrom(
+                    backgroundColor: tokens.soft,
+                    foregroundColor: tokens.ink,
+                    fixedSize: const Size.square(44),
+                    shape: const CircleBorder(),
+                  ),
+                  icon: const Icon(Icons.add),
+                ),
+            ],
+          ),
+          if (lasting.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  context.tr('이어지는 일정'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.sub,
+                  ),
+                ),
+              ),
+            ),
+            for (final event in lasting)
+              CalendarEventDraggable(
+                key: ValueKey('event-drag-${event.occurrenceId ?? event.id}'),
+                event: event,
+                grabbedDateAt: (_) => date,
+                enabled: dropped != null,
+                onDragStateChanged: onEventDragStateChanged,
+                onDragInteractionStateChanged:
+                    onEventDragInteractionStateChanged,
+                onDragGlobalPositionChanged: onEventDragGlobalPositionChanged,
+                compactFeedbackListenable: compactDragFeedbackListenable,
+                feedbackSpecListenable: dragFeedbackSpecListenable,
+                origin: dragOrigin,
+                child: DesignLastingProgress(
+                  event: event,
+                  day: date,
+                  onTap: () => open(event),
+                ),
+              ),
+          ],
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+    // Holidays stay first and done events last, whatever the order says.
+    final orderable = own
+        .where((event) => !event.holiday && !event.completed)
+        .toList();
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    // The circles of the rows are 8 wider than what they draw.
+    final padding = EdgeInsets.fromLTRB(8, sheet ? 16 : 8, 8, 16 + bottom);
+    final list = own.isEmpty
+        ? ListView(
+            controller: scrollController,
+            physics: scrollPhysics ?? const AlwaysScrollableScrollPhysics(),
+            padding: padding,
+            children: [
+              header,
+              if (loading)
+                const Center(
+                  key: ValueKey('event-details-loading'),
+                  child: CircularProgressIndicator.adaptive(),
+                )
+              else if (lasting.isEmpty)
+                _DesignedEmptyDay(tokens: tokens, onAdd: add),
+            ],
+          )
+        : _DraggableEventList(
+            header: header,
+            padding: padding,
+            date: date,
+            events: own,
+            scrollController: scrollController,
+            scrollPhysics: scrollPhysics,
+            onEventDropped: indexed(own),
+            onEventDragStateChanged: onEventDragStateChanged,
+            onEventDragInteractionStateChanged:
+                onEventDragInteractionStateChanged,
+            onEventDragGlobalPositionChanged: onEventDragGlobalPositionChanged,
+            compactDragFeedbackListenable: compactDragFeedbackListenable,
+            dragFeedbackSpecListenable: dragFeedbackSpecListenable,
+            dragOrigin: dragOrigin,
+            itemBuilder: (context, event) => DesignEventRow(
+              event: event,
+              tapKey: ValueKey('event-open-${event.id}'),
+              circleFirst: true,
+              alwaysCategory: true,
+              minHeight: 56,
+              onTap: () => open(event),
+              trailing: event.readOnly
+                  ? null
+                  : PopupMenuButton<VoidCallback>(
+                      key: ValueKey('event-menu-${event.id}'),
+                      tooltip: context.tr('더 보기'),
+                      icon: Icon(Icons.more_horiz, color: tokens.sub),
+                      onSelected: (action) => action(),
+                      itemBuilder: (_) => [
+                        _menuItem(
+                          context,
+                          'event-edit-${event.id}',
+                          Icons.edit_outlined,
+                          '수정',
+                          () => unawaited(
+                            _editEvent(
+                              context,
+                              ref,
+                              event,
+                              settings.categories,
+                              settings.defaultReminderMinutesList,
+                            ),
+                          ),
+                        ),
+                        if (dropped != null &&
+                            orderable.length > 1 &&
+                            orderable.contains(event))
+                          _menuItem(
+                            context,
+                            'event-reorder-${event.id}',
+                            Icons.drag_indicator,
+                            '순서 바꾸기',
+                            () => unawaited(
+                              _showReorderSheet(
+                                context,
+                                dayEvents,
+                                orderable,
+                                dropped,
+                              ),
+                            ),
+                          ),
+                        if (event.lms == null) ...[
+                          _menuItem(
+                            context,
+                            'event-template-${event.id}',
+                            Icons.content_copy_outlined,
+                            '템플릿으로 저장',
+                            () =>
+                                unawaited(_saveAsTemplate(context, ref, event)),
+                          ),
+                          _menuItem(
+                            context,
+                            'event-delete-${event.id}',
+                            Icons.delete_outline,
+                            '삭제',
+                            () => unawaited(_deleteEvent(context, ref, event)),
+                            danger: true,
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
+          );
+    final panel = Material(
+      color: sheet ? tokens.surface : tokens.background,
+      child: list,
+    );
+    if (dropped == null) return panel;
+    return CalendarEventDateDropTarget(
+      key: const ValueKey('event-details-date-drop-target'),
+      date: date,
+      onEventDropped: dropped,
+      child: panel,
+    );
+  }
+
+  PopupMenuItem<VoidCallback> _menuItem(
+    BuildContext context,
+    String key,
+    IconData icon,
+    String label,
+    VoidCallback action, {
+    bool danger = false,
+  }) {
+    final color = danger
+        ? Theme.of(context).colorScheme.error
+        : Theme.of(context).colorScheme.onSurface;
+    return PopupMenuItem(
+      key: ValueKey(key),
+      value: action,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(context.tr(label), style: TextStyle(color: color)),
+          ),
+          const SizedBox(width: 24),
+          Icon(icon, size: 22, color: color),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showReorderSheet(
+    BuildContext context,
+    List<CalendarEvent> all,
+    List<CalendarEvent> events,
+    CalendarEventDropCallback onDropped,
+  ) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => _ReorderSheet(
+      date: date,
+      all: all,
+      events: events,
+      onDropped: onDropped,
+    ),
+  );
+
+  Future<void> _saveAsTemplate(
+    BuildContext context,
+    WidgetRef ref,
+    CalendarEvent event,
+  ) async {
+    String? failure;
+    try {
+      await saveDraftAsTemplate(context, ref, EventDraft.fromEvent(event));
+    } on EventTemplateUnavailable catch (error) {
+      failure = error.message;
+    } on Object {
+      failure = '템플릿을 저장하지 못했어요. 다시 시도해 주세요.';
+    }
+    if (failure != null && context.mounted) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(context.tr(failure))));
+    }
+  }
+
   Future<void> _openEventDetails(
     BuildContext context,
     WidgetRef ref,
@@ -396,6 +754,7 @@ class EventDetailsPanel extends ConsumerWidget {
     var quickAdded = false;
     Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
       context: context,
+      useSafeArea: DailyDesignTokens.of(context) == null,
       builder: (_) => EventEditorDialog(
         failedDraft: failed,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
@@ -471,6 +830,7 @@ class EventDetailsPanel extends ConsumerWidget {
     );
     Future<EventDraft?> openEditor([EventDraft? failed]) => showDialog(
       context: context,
+      useSafeArea: DailyDesignTokens.of(context) == null,
       builder: (_) => EventEditorDialog(
         failedDraft: failed,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
@@ -693,6 +1053,214 @@ class EventDetailsPanel extends ConsumerWidget {
   }
 }
 
+/// Where a drop at [index] of the [shown] rows lands among [all] events of the
+/// day. Both indexes leave the dragged event out.
+@visibleForTesting
+int dropIndexAmongAll(
+  List<CalendarEvent> all,
+  List<CalendarEvent> shown,
+  CalendarEvent dragged,
+  int index,
+) {
+  final key = calendarEventOrderKey(dragged);
+  List<String> rest(List<CalendarEvent> events) => [
+    for (final event in events)
+      if (calendarEventOrderKey(event) != key) calendarEventOrderKey(event),
+  ];
+  final shownKeys = rest(shown);
+  final allKeys = rest(all);
+  if (shownKeys.isEmpty) return allKeys.length;
+  return index < shownKeys.length
+      ? allKeys.indexOf(shownKeys[index])
+      : allKeys.indexOf(shownKeys.last) + 1;
+}
+
+class _DesignedEmptyDay extends StatelessWidget {
+  const _DesignedEmptyDay({required this.tokens, required this.onAdd});
+
+  final DailyDesignTokens tokens;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+    child: Column(
+      children: [
+        Icon(Icons.event_outlined, size: 48, color: tokens.dim),
+        const SizedBox(height: 12),
+        Text(
+          context.tr('일정이 없어요.'),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: tokens.ink,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          context.tr('이 날짜에 할 일을 적어 두세요.'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 15, color: tokens.sub),
+        ),
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: onAdd,
+          style: FilledButton.styleFrom(
+            backgroundColor: tokens.soft,
+            foregroundColor: tokens.ink,
+            minimumSize: const Size(160, 48),
+            shape: const StadiumBorder(),
+          ),
+          child: Text(context.tr('일정 추가')),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Orders one day's open events with a handle; a long press on the day list
+/// does the same.
+class _ReorderSheet extends StatefulWidget {
+  const _ReorderSheet({
+    required this.date,
+    required this.all,
+    required this.events,
+    required this.onDropped,
+  });
+
+  final DateTime date;
+
+  /// The whole day in its present order; [events] are the ones to order.
+  final List<CalendarEvent> all;
+  final List<CalendarEvent> events;
+  final CalendarEventDropCallback onDropped;
+
+  @override
+  State<_ReorderSheet> createState() => _ReorderSheetState();
+}
+
+class _ReorderSheetState extends State<_ReorderSheet> {
+  late final _all = [...widget.all];
+  late final _events = [...widget.events];
+  bool _saving = false;
+  bool _failed = false;
+
+  Future<void> _move(int from, int to) async {
+    if (_saving || from == to) return;
+    final all = [..._all];
+    final events = [..._events];
+    final event = _events[from];
+    final index = dropIndexAmongAll(_all, _events, event, to);
+    setState(() {
+      _saving = true;
+      _failed = false;
+      _events.insert(to, _events.removeAt(from));
+      _all
+        ..remove(event)
+        ..insert(index, event);
+    });
+    try {
+      await performCalendarEventDrop(
+        event,
+        () => widget.onDropped(
+          CalendarEventDragPayload(event, grabbedDate: widget.date),
+          widget.date,
+          index,
+        ),
+      );
+    } catch (error, stack) {
+      debugPrint('Reordering the day failed: $error\n$stack');
+      // The calendar went back to the saved order, so the sheet does too.
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _all.setAll(0, all);
+          _events.setAll(0, events);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.tr('순서 바꾸기'),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    context.tr(
+                      _failed
+                          ? '순서를 저장하지 못했어요. 다시 시도해 주세요.'
+                          : '오른쪽 손잡이를 끌어 순서를 바꿔요.',
+                    ),
+                    style: _failed
+                        ? designMetaStyle(
+                            context,
+                          ).copyWith(color: Theme.of(context).colorScheme.error)
+                        : designMetaStyle(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: ReorderableListView.builder(
+              shrinkWrap: true,
+              buildDefaultDragHandles: false,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              itemCount: _events.length,
+              onReorderItem: (from, to) => unawaited(_move(from, to)),
+              itemBuilder: (context, index) => DesignEventRow(
+                key: ValueKey(
+                  'reorder-row-${calendarEventOrderKey(_events[index])}',
+                ),
+                event: _events[index],
+                circleFirst: true,
+                completable: false,
+                minHeight: 60,
+                onTap: null,
+                trailing: ReorderableDragStartListener(
+                  index: index,
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Icon(
+                      Icons.drag_indicator,
+                      semanticLabel: context.tr('순서 바꾸기'),
+                      color: DailyUi.secondaryText(context),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _DraggableEventList extends StatefulWidget {
   const _DraggableEventList({
     required this.date,
@@ -708,6 +1276,7 @@ class _DraggableEventList extends StatefulWidget {
     required this.dragOrigin,
     required this.itemBuilder,
     this.header,
+    this.padding,
   });
 
   final DateTime date;
@@ -724,6 +1293,7 @@ class _DraggableEventList extends StatefulWidget {
   final CalendarEventDragOrigin dragOrigin;
   final Widget Function(BuildContext context, CalendarEvent event) itemBuilder;
   final Widget? header;
+  final EdgeInsets? padding;
 
   @override
   State<_DraggableEventList> createState() => _DraggableEventListState();
@@ -832,9 +1402,9 @@ class _DraggableEventListState extends State<_DraggableEventList> {
     return ListView(
       controller: widget.scrollController,
       physics: widget.scrollPhysics ?? const AlwaysScrollableScrollPhysics(),
-      padding: widget.header == null
-          ? EdgeInsets.zero
-          : const EdgeInsets.all(16),
+      padding:
+          widget.padding ??
+          (widget.header == null ? EdgeInsets.zero : const EdgeInsets.all(16)),
       children: [if (widget.header != null) widget.header!, ...children],
     );
   }
@@ -1431,6 +2001,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
     final onEdit = widget.onEdit;
     final onDelete = widget.onDelete;
     final color = Color(event.colorValue);
+    final tokens = DailyDesignTokens.of(context);
+    final locale = Localizations.localeOf(context).toLanguageTag();
     final canChangeCompletion =
         !event.readOnly && !event.systemEvent && !event.holiday;
     Widget content(ScrollController? controller) => SingleChildScrollView(
@@ -1441,79 +2013,118 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 5,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(3),
+          if (tokens != null)
+            _DesignedDetailHead(
+              event: event,
+              category: category,
+              busy: _updatingCompletion,
+              onEdit: onEdit,
+              onDelete: onDelete,
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 5,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.l10n.eventTitle(
-                        event.title,
-                        holiday: event.holiday,
-                      ),
-                      style: calendarEventCompletionStyle(
-                        context,
-                        Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        context.l10n.eventTitle(
+                          event.title,
+                          holiday: event.holiday,
                         ),
-                        completed: event.completed,
-                        eventColor: color,
+                        style: calendarEventCompletionStyle(
+                          context,
+                          Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                          completed: event.completed,
+                          eventColor: color,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      context.l10n.categoryName(
-                        id: category.id,
-                        label: category.label,
+                      const SizedBox(height: 4),
+                      Text(
+                        context.l10n.categoryName(
+                          id: category.id,
+                          label: category.label,
+                        ),
+                        style: calendarEventCompletionStyle(
+                          context,
+                          Theme.of(context).textTheme.labelMedium,
+                          completed: false,
+                          eventColor: color,
+                        ),
                       ),
-                      style: calendarEventCompletionStyle(
-                        context,
-                        Theme.of(context).textTheme.labelMedium,
-                        completed: false,
-                        eventColor: color,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           if (event.lms != null) LmsEventStatus(metadata: event.lms!),
           const SizedBox(height: 18),
           ...[
-            CheckboxListTile(
-              key: ValueKey(
-                'event-detail-todo-${widget.event.occurrenceId ?? widget.event.id}',
+            if (tokens == null) ...[
+              CheckboxListTile(
+                key: ValueKey(
+                  'event-detail-todo-${widget.event.occurrenceId ?? widget.event.id}',
+                ),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(
+                  context.tr(event.lms == null ? '완료' : 'Daily 완료 표시'),
+                ),
+                value: _completed,
+                onChanged: !canChangeCompletion || _updatingCompletion
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          unawaited(_setCompleted(value));
+                        }
+                      },
               ),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(context.tr(event.lms == null ? '완료' : 'Daily 완료 표시')),
-              value: _completed,
-              onChanged: !canChangeCompletion || _updatingCompletion
-                  ? null
-                  : (value) {
-                      if (value != null) {
-                        unawaited(_setCompleted(value));
-                      }
-                    },
-            ),
-            const Divider(height: 8),
+              const Divider(height: 8),
+            ],
             _DetailRow(
               icon: Icons.schedule_outlined,
               label: context.tr('시간'),
               value: _formatTimeLabel(context, event),
             ),
+            if (tokens != null && event.reminderMinutesBeforeList.isNotEmpty)
+              _DetailRow(
+                icon: Icons.notifications_outlined,
+                label: context.tr('알림'),
+                value: [
+                  for (final minutes in event.reminderMinutesBeforeList)
+                    eventReminderLabel(context, minutes),
+                ].join(', '),
+              ),
+            if (tokens != null && event.recurrence.isRepeating)
+              _DetailRow(
+                icon: Icons.repeat_rounded,
+                label: context.tr('반복'),
+                value: [
+                  eventFrequencyLabel(
+                    context,
+                    event.recurrence.frequency,
+                    event.recurrence.interval,
+                  ),
+                  if (event.recurrence.until case final until?)
+                    context.tr(
+                      '{date}까지',
+                      args: {'date': DateFormat.yMMMd(locale).format(until)},
+                    ),
+                ].join(' · '),
+              ),
             if (event.alarmEnabled)
               _DetailRow(
                 icon: Icons.alarm_outlined,
@@ -1589,7 +2200,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                   CalendarClock.todayOf(context),
                 ),
               ),
-            if ((event.location?.trim().isEmpty ?? true) &&
+            if (tokens == null &&
+                (event.location?.trim().isEmpty ?? true) &&
                 (event.weather?.trim().isEmpty ?? true) &&
                 (event.url?.trim().isEmpty ?? true) &&
                 (event.memo?.trim().isEmpty ?? true) &&
@@ -1603,7 +2215,35 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
                 ),
               ),
           ],
-          if (onEdit != null || onDelete != null) ...[
+          if (tokens != null && canChangeCompletion)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: FilledButton.icon(
+                key: ValueKey(
+                  'event-detail-todo-${widget.event.occurrenceId ?? widget.event.id}',
+                ),
+                onPressed: _updatingCompletion
+                    ? null
+                    : () => unawaited(_setCompleted(!_completed)),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                  shape: const StadiumBorder(),
+                  backgroundColor: _completed ? tokens.soft : tokens.accent,
+                  foregroundColor: _completed ? tokens.ink : tokens.onAccent,
+                ),
+                icon: Icon(_completed ? Icons.undo : Icons.check),
+                label: Text(
+                  context.tr(
+                    _completed
+                        ? '미완료로 되돌리기'
+                        : event.lms == null
+                        ? '완료'
+                        : 'Daily 완료 표시',
+                  ),
+                ),
+              ),
+            ),
+          if (tokens == null && (onEdit != null || onDelete != null)) ...[
             const Divider(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -1688,7 +2328,8 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
         context,
         event,
         DateFormat.yMMMMd(Localizations.localeOf(context).toLanguageTag()),
-        showsSingleDate: true,
+        // The redesigned sheet names the day under the title.
+        showsSingleDate: DailyDesignTokens.of(context) == null,
       );
 
   String _formatAlarmLabel(BuildContext context, CalendarEvent event) {
@@ -1698,12 +2339,11 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
         fireTimes.single == event.startAt) {
       return context.tr('시작 시각 · 중지 또는 10분 후 다시 알림');
     }
-    final locale = context.l10n.locale.toLanguageTag();
     String label(DateTime fireAt) {
       final time = eventTimeLabel(context, fireAt);
       return DateUtils.isSameDay(fireAt, event.startAt)
           ? time
-          : '${DateFormat.MMMd(locale).format(fireAt)} $time';
+          : '${designDateLabel(context, fireAt)} $time';
     }
 
     return context.tr(
@@ -1819,6 +2459,121 @@ Future<void> _showOpenFailure(BuildContext context, String message) =>
         ],
       ),
     );
+
+/// Category, edit and more, then the title and the date in one line.
+class _DesignedDetailHead extends StatelessWidget {
+  const _DesignedDetailHead({
+    required this.event,
+    required this.category,
+    required this.busy,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final CalendarEvent event;
+  final EventCategory category;
+
+  /// A running completion decides which event this is.
+  final bool busy;
+  final ValueChanged<CalendarEvent>? onEdit;
+  final ValueChanged<CalendarEvent>? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(event.colorValue);
+    final background = calendarEventBackgroundColor(
+      context,
+      color,
+      completed: false,
+      categoryAlpha: 0.16,
+    );
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final edit = onEdit;
+    final delete = onDelete;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: ShapeDecoration(
+                      color: background,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(
+                      context.l10n.categoryName(
+                        id: category.id,
+                        label: category.label,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: calendarEventCompletionStyle(
+                        context,
+                        const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        completed: false,
+                        eventColor: color,
+                        backgroundColor: background,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (edit != null)
+                IconButton(
+                  tooltip: context.tr('수정'),
+                  onPressed: busy ? null : () => edit(event),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              if (delete != null)
+                IconButton(
+                  tooltip: context.tr('삭제'),
+                  onPressed: busy ? null : () => delete(event),
+                  icon: const Icon(Icons.delete_outline),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          context.l10n.eventTitle(event.title, holiday: event.holiday),
+          style: designTitleStyle(context, completed: event.completed).copyWith(
+            fontSize: 28,
+            height: 1.2,
+            letterSpacing: -0.8,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          [
+            (event.startAt.year == CalendarClock.todayOf(context).year
+                    ? DateFormat.MMMMEEEEd(locale)
+                    : DateFormat.yMMMMEEEEd(locale))
+                .format(event.startAt),
+            if (DateUtils.isSameDay(
+              event.startAt,
+              CalendarClock.todayOf(context),
+            ))
+              context.tr('오늘'),
+          ].join(' · '),
+          style: designMetaStyle(context).copyWith(fontSize: 15),
+        ),
+      ],
+    );
+  }
+}
 
 class _DetailRow extends StatelessWidget {
   const _DetailRow({

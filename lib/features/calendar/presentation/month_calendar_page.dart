@@ -2681,7 +2681,7 @@ class _CalendarHeader extends ConsumerWidget {
         ref,
         label: label,
         locale: locale,
-        fullDay: fullDayLabel,
+        fullDay: viewMode == CalendarViewMode.day && !quickAccessSelected,
         actions: [
           if (!pageSelected) ...[
             TextButton(
@@ -2798,12 +2798,18 @@ class _CalendarHeader extends ConsumerWidget {
             monthNavigationMode == MonthNavigationMode.vertical);
     final (main, detail) = season
         ? (null, '${month.year}')
+        : quickAccessSelected
+        ? (context.tr('빠른 보기'), '')
         : wholeLabel
         ? (null, label)
         : fullDay
         ? (
             DateFormat.MMMd(locale).format(selectedDate),
-            DateFormat.EEEE(locale).format(selectedDate),
+            [
+              if (selectedDate.year != CalendarClock.todayOf(context).year)
+                '${selectedDate.year}',
+              DateFormat.EEEE(locale).format(selectedDate),
+            ].join(' · '),
           )
         : (DateFormat.MMMM(locale).format(month), '${month.year}');
     final bar = Builder(

@@ -6,6 +6,29 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/lms/lms_models.dart';
 import '../../../core/localization/app_localizations.dart';
 
+/// The school's kind and status of an LMS event for one-line lists.
+List<String> lmsShortStatus(BuildContext context, LmsEventMetadata metadata) {
+  final type = context.tr(switch (metadata.activityType) {
+    'assignment' => '과제',
+    'quiz' => '퀴즈',
+    'lecture' => '강의',
+    _ => '일정',
+  });
+  return [
+    'LMS $type',
+    ?metadata.submissionStatus,
+    if (metadata.progressPercent != null)
+      context.tr(
+        '학습 {percent}%',
+        args: {
+          'percent': NumberFormat.decimalPattern(
+            context.l10n.locale.toLanguageTag(),
+          ).format(metadata.progressPercent),
+        },
+      ),
+  ];
+}
+
 /// One line of LMS status for an event, e.g. `과제 · 미제출 · 최근 확인: 12/11 14:30`.
 ///
 /// Connection, re-login and partial-learning notices are not repeated per

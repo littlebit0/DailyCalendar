@@ -14,6 +14,7 @@ import '../../../core/calendar/event_time_label.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/settings/app_settings.dart';
+import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
 import '../../../core/update/update_required_view.dart';
@@ -25,6 +26,7 @@ import '../../events/presentation/event_details_panel.dart';
 import '../application/calendar_day_events.dart';
 import 'calendar_load_error.dart';
 import 'calendar_page_navigation.dart';
+import 'design_quick_view.dart';
 
 int quickTodoColumnCountForPlatform(TargetPlatform platform, double width) {
   if (platform == TargetPlatform.iOS) {
@@ -118,6 +120,13 @@ class CalendarQuickView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (DailyDesignTokens.of(context) != null) {
+      return DesignQuickView(
+        settings: settings,
+        query: query,
+        month: currentMonth,
+      );
+    }
     final range = calendarMonthRange(currentMonth, settings.weekStartsOnMonday);
     final eventsAsync = ref.watch(eventsInRangeProvider(range));
 
