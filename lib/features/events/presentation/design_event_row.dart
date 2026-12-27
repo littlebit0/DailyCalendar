@@ -155,6 +155,7 @@ class DesignEventRow extends StatelessWidget {
     this.alwaysCategory = false,
     this.trailing,
     this.minHeight = 48,
+    this.completable = true,
   });
 
   final CalendarEvent event;
@@ -165,9 +166,13 @@ class DesignEventRow extends StatelessWidget {
   final Widget? trailing;
   final double minHeight;
 
+  /// False where the row does not follow the saved event.
+  final bool completable;
+
   @override
   Widget build(BuildContext context) {
-    final canComplete = !event.readOnly && !event.holiday && !event.systemEvent;
+    final canComplete =
+        completable && !event.readOnly && !event.holiday && !event.systemEvent;
     return Row(
       children: [
         if (circleFirst)

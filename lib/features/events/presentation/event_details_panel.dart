@@ -1213,6 +1213,7 @@ class _ReorderSheetState extends State<_ReorderSheet> {
                 ),
                 event: _events[index],
                 circleFirst: true,
+                completable: false,
                 minHeight: 60,
                 onTap: null,
                 trailing: ReorderableDragStartListener(
