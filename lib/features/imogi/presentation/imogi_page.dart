@@ -142,6 +142,9 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
       key: ValueKey('imogi-item-${item.id}'),
       contentPadding: EdgeInsets.zero,
       leading: Checkbox(
+        shape: DailyDesignTokens.of(context) == null
+            ? null
+            : const CircleBorder(),
         value: item.completed,
         semanticLabel: context.tr(item.completed ? '미완료로 되돌리기' : '완료'),
         onChanged: (value) =>

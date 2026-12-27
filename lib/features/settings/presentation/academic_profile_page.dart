@@ -877,6 +877,14 @@ class _AcademicProfilePageState extends ConsumerState<AcademicProfilePage> {
 }
 
 /// Availability follows the saved school rather than a global SMU assumption.
+/// Whether the timetable page opens for [profile].
+bool timetableAvailable(AcademicProfile? profile) =>
+    profile?.timetableSupported == true ||
+    (profile?.timetableCampus != null &&
+        UniversitySupportPolicy.suspendedTimetableUniversities.contains(
+          profile!.timetableUniversity,
+        ));
+
 class AcademicFeatureGate extends ConsumerWidget {
   const AcademicFeatureGate({
     super.key,
@@ -890,10 +898,7 @@ class AcademicFeatureGate extends ConsumerWidget {
     final profile = ref.watch(appSettingsProvider).academicProfile;
     if (calendar
         ? ref.watch(academicSourceIdProvider) != null
-        : profile?.timetableSupported == true ||
-              (profile?.timetableCampus != null &&
-                  UniversitySupportPolicy.suspendedTimetableUniversities
-                      .contains(profile!.timetableUniversity))) {
+        : timetableAvailable(profile)) {
       return child;
     }
     final settings = ref.watch(settingsRepositoryProvider);

@@ -354,6 +354,44 @@ class DailyGroupedSection extends StatelessWidget {
   }
 }
 
+/// Form fields that belong together: a card in a redesigned editor, a plain
+/// column in the classic one.
+class DailyFieldGroup extends StatelessWidget {
+  const DailyFieldGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context);
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: tokens == null
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.stretch,
+      children: children,
+    );
+    if (tokens == null) return column;
+    return Material(
+      color: tokens.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        // The card is the frame of its fields.
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            inputDecorationTheme: const InputDecorationTheme(
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 8),
+            ),
+          ),
+          child: column,
+        ),
+      ),
+    );
+  }
+}
+
 class DailySettingsIcon extends StatelessWidget {
   const DailySettingsIcon({
     required this.icon,

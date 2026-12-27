@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/semantics.dart';
 
@@ -321,11 +322,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
         windowClass == DailyWindowClass.compact;
     final editorTheme = Theme.of(context).copyWith(
       inputDecorationTheme: tokens != null
-          // The card around the fields is their frame.
-          ? const InputDecorationTheme(
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 8),
-            )
+          ? null
           : Theme.of(context).inputDecorationTheme.copyWith(
               filled: true,
               fillColor: DailyUi.groupedSurface(context),
@@ -399,247 +396,146 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                         const SizedBox(height: 12),
                       ],
                       if (!_isLms) ...[
-                        _group(context, [
-                          TextField(
-                            controller: _titleController,
-                            focusNode: _titleFocusNode,
-                            style: tokens == null
-                                ? null
-                                : const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.5,
-                                  ),
-                            decoration: InputDecoration(
-                              labelText: context.tr('제목'),
-                              prefixIcon: const Icon(Icons.title_rounded),
-                              errorText:
-                                  _validationTarget == _ValidationTarget.title
-                                  ? context.tr('제목을 입력해 주세요.')
-                                  : null,
-                            ),
-                            autofocus: false,
-                            onTapOutside: (_) => _dismissInput(),
-                            textInputAction: TextInputAction.next,
-                            onChanged: (_) {
-                              if (_validationTarget == null ||
-                                  _validationTarget ==
-                                          _ValidationTarget.title &&
-                                      _titleController.text.trim().isNotEmpty) {
-                                _clearValidation();
-                              }
-                            },
-                          ),
-                        ]),
-                        const SizedBox(height: 12),
-                        _group(context, [
-                          if (widget.templateMode)
-                            _buildTemplateSpan(context)
-                          else
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _LabeledPickerButton(
-                                    label: context.tr('시작일'),
-                                    icon: Icons.calendar_today_outlined,
-                                    value: startDateLabel,
-                                    onPressed: _pickStartDate,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _LabeledPickerButton(
-                                    label: context.tr('종료일'),
-                                    icon: Icons.event_available_outlined,
-                                    value: endDateLabel,
-                                    onPressed: _pickEndDate,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          if (!_allDay) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _LabeledPickerButton(
-                                    label: context.tr('시작 시간'),
-                                    icon: Icons.schedule,
-                                    value: startTimeLabel,
-                                    onPressed: _pickStartTime,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _LabeledPickerButton(
-                                    label: context.tr('종료 시간'),
-                                    icon: Icons.schedule,
-                                    value: endTimeLabel,
-                                    onPressed: _pickEndTime,
-                                  ),
-                                ),
-                              ],
+                        DailyFieldGroup(
+                          children: [
+                            TextField(
+                              controller: _titleController,
+                              focusNode: _titleFocusNode,
+                              style: tokens == null
+                                  ? null
+                                  : const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.5,
+                                    ),
+                              decoration: InputDecoration(
+                                labelText: context.tr('제목'),
+                                prefixIcon: const Icon(Icons.title_rounded),
+                                errorText:
+                                    _validationTarget == _ValidationTarget.title
+                                    ? context.tr('제목을 입력해 주세요.')
+                                    : null,
+                              ),
+                              autofocus: false,
+                              onTapOutside: (_) => _dismissInput(),
+                              textInputAction: TextInputAction.next,
+                              onChanged: (_) {
+                                if (_validationTarget == null ||
+                                    _validationTarget ==
+                                            _ValidationTarget.title &&
+                                        _titleController.text
+                                            .trim()
+                                            .isNotEmpty) {
+                                  _clearValidation();
+                                }
+                              },
                             ),
                           ],
-                          const SizedBox(height: 8),
-                          SwitchListTile(
-                            value: _allDay,
-                            onChanged: (value) {
-                              _clearValidation();
-                              setState(() => _setAllDay(value));
-                            },
-                            title: Text(context.tr('종일')),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ]),
-                        if (tokens != null) const SizedBox(height: 12),
-                      ],
-                      _group(context, [
-                        DropdownButtonFormField<EventCategory>(
-                          onTap: _dismissInput,
-                          key: ValueKey(_selectedCategory?.id),
-                          initialValue: _selectedCategory,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: context.tr('분류'),
-                            errorText: _selectedCategory == null
-                                ? context.tr('기존 분류가 없어요. 분류를 다시 선택해 주세요.')
-                                : null,
-                            prefixIcon: const Icon(Icons.category_outlined),
-                          ),
-                          items: _usableCategories
-                              .map(
-                                (category) => DropdownMenuItem(
-                                  value: category,
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 10,
-                                        height: 10,
-                                        decoration: BoxDecoration(
-                                          color: Color(category.colorValue),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          context.l10n.categoryName(
-                                            id: category.id,
-                                            label: category.label,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (value) {
-                            if (value != null) {
-                              _clearValidation();
-                              setState(() {
-                                _category = value;
-                                _categoryChanged = true;
-                              });
-                            }
-                          },
                         ),
                         const SizedBox(height: 12),
-                        InputDecorator(
-                          decoration: InputDecoration(
-                            labelText: context.tr('알림'),
-                            prefixIcon: const Icon(
-                              Icons.notifications_outlined,
-                            ),
-                          ),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              FilterChip(
-                                label: Text(context.tr('없음')),
-                                selected: _reminders.isEmpty,
-                                onSelected: (_) {
-                                  _clearValidation();
-                                  setState(() => _reminders = const <int>[]);
-                                },
-                              ),
-                              for (final minutes in _reminderOptions())
-                                FilterChip(
-                                  label: Text(
-                                    eventReminderLabel(context, minutes),
+                        DailyFieldGroup(
+                          children: [
+                            if (widget.templateMode)
+                              _buildTemplateSpan(context)
+                            else
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _LabeledPickerButton(
+                                      label: context.tr('시작일'),
+                                      icon: Icons.calendar_today_outlined,
+                                      value: startDateLabel,
+                                      onPressed: _pickStartDate,
+                                    ),
                                   ),
-                                  selected: _reminders.contains(minutes),
-                                  onSelected: (selected) =>
-                                      _toggleReminder(minutes, selected),
-                                ),
-                              IconButton.outlined(
-                                tooltip: context.tr('알림 직접 입력'),
-                                onPressed: _pickCustomReminder,
-                                icon: const Icon(Icons.edit_outlined),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _LabeledPickerButton(
+                                      label: context.tr('종료일'),
+                                      icon: Icons.event_available_outlined,
+                                      value: endDateLabel,
+                                      onPressed: _pickEndDate,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            if (!_allDay) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _LabeledPickerButton(
+                                      label: context.tr('시작 시간'),
+                                      icon: Icons.schedule,
+                                      value: startTimeLabel,
+                                      onPressed: _pickStartTime,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _LabeledPickerButton(
+                                      label: context.tr('종료 시간'),
+                                      icon: Icons.schedule,
+                                      value: endTimeLabel,
+                                      onPressed: _pickEndTime,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
-                          ),
-                        ),
-                        if (_allDay)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                context.tr('종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.'),
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
+                            const SizedBox(height: 8),
+                            SwitchListTile(
+                              value: _allDay,
+                              onChanged: (value) {
+                                _clearValidation();
+                                setState(() => _setAllDay(value));
+                              },
+                              title: Text(context.tr('종일')),
+                              contentPadding: EdgeInsets.zero,
                             ),
-                          ),
-                        const SizedBox(height: 8),
-                        SwitchListTile(
-                          value:
-                              _frequency == RecurrenceFrequency.none &&
-                              _alarmEnabled,
-                          onChanged:
-                              _frequency != RecurrenceFrequency.none ||
-                                  (!_alarmEnabled && !_alarmCanBeEnabled)
-                              ? null
-                              : _toggleAlarm,
-                          title: Text(context.tr('일정 알람')),
-                          subtitle: Text(_alarmSubtitle),
-                          contentPadding: EdgeInsets.zero,
+                          ],
                         ),
-                        if (_alarmEnabled &&
-                            _allDay &&
-                            _frequency == RecurrenceFrequency.none) ...[
-                          const SizedBox(height: 4),
-                          _LabeledPickerButton(
-                            label: context.tr('종일 일정 알람 시각'),
-                            icon: Icons.alarm,
-                            value: _formatTime(_allDayAlarmTime),
-                            onPressed: _pickAllDayAlarmTime,
-                          ),
-                        ],
-                        if (_alarmEnabled &&
-                            _frequency == RecurrenceFrequency.none) ...[
-                          const SizedBox(height: 8),
-                          _buildAlarmTimeSelector(context),
-                        ],
-                        const SizedBox(height: 12),
-                        if (!_isLms && !widget.templateMode) ...[
-                          DropdownButtonFormField<RecurrenceFrequency>(
+                        if (tokens != null) const SizedBox(height: 12),
+                      ],
+                      DailyFieldGroup(
+                        children: [
+                          DropdownButtonFormField<EventCategory>(
                             onTap: _dismissInput,
-                            initialValue: _frequency,
+                            key: ValueKey(_selectedCategory?.id),
+                            initialValue: _selectedCategory,
+                            isExpanded: true,
                             decoration: InputDecoration(
-                              labelText: context.tr('반복'),
-                              prefixIcon: const Icon(Icons.repeat_rounded),
+                              labelText: context.tr('분류'),
+                              errorText: _selectedCategory == null
+                                  ? context.tr('기존 분류가 없어요. 분류를 다시 선택해 주세요.')
+                                  : null,
+                              prefixIcon: const Icon(Icons.category_outlined),
                             ),
-                            items: RecurrenceFrequency.values
+                            items: _usableCategories
                                 .map(
-                                  (frequency) => DropdownMenuItem(
-                                    value: frequency,
-                                    child: Text(
-                                      eventFrequencyLabel(context, frequency),
+                                  (category) => DropdownMenuItem(
+                                    value: category,
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 10,
+                                          height: 10,
+                                          decoration: BoxDecoration(
+                                            color: Color(category.colorValue),
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            context.l10n.categoryName(
+                                              id: category.id,
+                                              label: category.label,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 )
@@ -648,212 +544,327 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                               if (value != null) {
                                 _clearValidation();
                                 setState(() {
-                                  // The switch and the save already ignore
-                                  // the alarm while repeating; keep the choice
-                                  // so switching back restores it.
-                                  _frequency = value;
+                                  _category = value;
+                                  _categoryChanged = true;
                                 });
                               }
                             },
                           ),
-                          if (_frequency != RecurrenceFrequency.none) ...[
-                            const SizedBox(height: 8),
-                            Row(
+                          const SizedBox(height: 12),
+                          InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: context.tr('알림'),
+                              prefixIcon: const Icon(
+                                Icons.notifications_outlined,
+                              ),
+                            ),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Expanded(
-                                  child: _LabeledPickerButton(
-                                    label: context.tr('반복 간격'),
-                                    icon: Icons.repeat,
-                                    value: eventIntervalLabel(
-                                      context,
-                                      _frequency,
-                                      _recurrenceInterval,
-                                    ),
-                                    onPressed: _pickRecurrenceInterval,
-                                  ),
+                                FilterChip(
+                                  label: Text(context.tr('없음')),
+                                  selected: _reminders.isEmpty,
+                                  onSelected: (_) {
+                                    _clearValidation();
+                                    setState(() => _reminders = const <int>[]);
+                                  },
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child:
-                                      DropdownButtonFormField<
-                                        _RecurrenceEndMode
-                                      >(
-                                        onTap: _dismissInput,
-                                        initialValue: _recurrenceEndMode,
-                                        decoration: InputDecoration(
-                                          labelText: context.tr('반복 종료'),
-                                        ),
-                                        items: [
-                                          DropdownMenuItem(
-                                            value: _RecurrenceEndMode.never,
-                                            child: Text(context.tr('종료 없음')),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: _RecurrenceEndMode.until,
-                                            child: Text(context.tr('날짜 정하기')),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: _RecurrenceEndMode.count,
-                                            child: Text(context.tr('횟수 정하기')),
-                                          ),
-                                        ],
-                                        onChanged: (value) {
-                                          if (value == null) {
-                                            return;
-                                          }
-                                          _clearValidation();
-                                          setState(() {
-                                            _recurrenceEndMode = value;
-                                            if (value ==
-                                                    _RecurrenceEndMode.until &&
-                                                _recurrenceUntil == null) {
-                                              _recurrenceUntil =
-                                                  _endDate.isBefore(_startDate)
-                                                  ? _startDate
-                                                  : _endDate;
-                                            }
-                                            if (value ==
-                                                    _RecurrenceEndMode.count &&
-                                                _recurrenceCount == null) {
-                                              _recurrenceCount = 10;
-                                            }
-                                          });
-                                        },
-                                      ),
+                                for (final minutes in _reminderOptions())
+                                  FilterChip(
+                                    label: Text(
+                                      eventReminderLabel(context, minutes),
+                                    ),
+                                    selected: _reminders.contains(minutes),
+                                    onSelected: (selected) =>
+                                        _toggleReminder(minutes, selected),
+                                  ),
+                                IconButton.outlined(
+                                  tooltip: context.tr('알림 직접 입력'),
+                                  onPressed: _pickCustomReminder,
+                                  icon: const Icon(Icons.edit_outlined),
                                 ),
                               ],
                             ),
-                            if (_recurrenceEndMode ==
-                                _RecurrenceEndMode.until) ...[
-                              const SizedBox(height: 8),
-                              _LabeledPickerButton(
-                                label: context.tr('반복 종료일'),
-                                icon: Icons.event_busy_outlined,
-                                value: _formatDate(
-                                  _recurrenceUntil ?? _endDate,
+                          ),
+                          if (_allDay)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  context.tr('종일 일정은 설정의 종일 알림 시간에 맞춰 알려 드려요.'),
+                                  style: Theme.of(context).textTheme.labelSmall,
                                 ),
-                                onPressed: _pickRecurrenceUntil,
                               ),
-                            ],
-                            if (_recurrenceEndMode ==
-                                _RecurrenceEndMode.count) ...[
-                              const SizedBox(height: 8),
-                              _LabeledPickerButton(
-                                label: context.tr('반복 횟수'),
-                                icon: Icons.format_list_numbered,
-                                value: context.tr(
-                                  '{count}회',
-                                  args: {'count': _recurrenceCount ?? 10},
-                                ),
-                                onPressed: _pickRecurrenceCount,
-                              ),
-                            ],
+                            ),
+                          const SizedBox(height: 8),
+                          SwitchListTile(
+                            value:
+                                _frequency == RecurrenceFrequency.none &&
+                                _alarmEnabled,
+                            onChanged:
+                                _frequency != RecurrenceFrequency.none ||
+                                    (!_alarmEnabled && !_alarmCanBeEnabled)
+                                ? null
+                                : _toggleAlarm,
+                            title: Text(context.tr('일정 알람')),
+                            subtitle: Text(_alarmSubtitle),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          if (_alarmEnabled &&
+                              _allDay &&
+                              _frequency == RecurrenceFrequency.none) ...[
+                            const SizedBox(height: 4),
+                            _LabeledPickerButton(
+                              label: context.tr('종일 일정 알람 시각'),
+                              icon: Icons.alarm,
+                              value: _formatTime(_allDayAlarmTime),
+                              onPressed: _pickAllDayAlarmTime,
+                            ),
+                          ],
+                          if (_alarmEnabled &&
+                              _frequency == RecurrenceFrequency.none) ...[
+                            const SizedBox(height: 8),
+                            _buildAlarmTimeSelector(context),
                           ],
                           const SizedBox(height: 12),
-                        ],
-                        SwitchListTile(
-                          value: _showDday,
-                          onChanged: (value) {
-                            _clearValidation();
-                            setState(() => _showDday = value);
-                          },
-                          title: Text(context.tr('D-day 표시')),
-                          subtitle: Text(
-                            context.tr('달력과 일정 목록에 D-day를 함께 보여 줘요.'),
-                          ),
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        if (!_isLms &&
-                            calendarEventEndsAfterStartDay(
-                              allDay: _allDay,
-                              startAt: DateTime(
-                                _startDate.year,
-                                _startDate.month,
-                                _startDate.day,
-                                _startTime.hour,
-                                _startTime.minute,
+                          if (!_isLms && !widget.templateMode) ...[
+                            DropdownButtonFormField<RecurrenceFrequency>(
+                              onTap: _dismissInput,
+                              initialValue: _frequency,
+                              decoration: InputDecoration(
+                                labelText: context.tr('반복'),
+                                prefixIcon: const Icon(Icons.repeat_rounded),
                               ),
-                              endAt: DateTime(
-                                _endDate.year,
-                                _endDate.month,
-                                _endDate.day,
-                                _endTime.hour,
-                                _endTime.minute,
+                              items: RecurrenceFrequency.values
+                                  .map(
+                                    (frequency) => DropdownMenuItem(
+                                      value: frequency,
+                                      child: Text(
+                                        eventFrequencyLabel(context, frequency),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  _clearValidation();
+                                  setState(() {
+                                    // The switch and the save already ignore
+                                    // the alarm while repeating; keep the choice
+                                    // so switching back restores it.
+                                    _frequency = value;
+                                  });
+                                }
+                              },
+                            ),
+                            if (_frequency != RecurrenceFrequency.none) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _LabeledPickerButton(
+                                      label: context.tr('반복 간격'),
+                                      icon: Icons.repeat,
+                                      value: eventIntervalLabel(
+                                        context,
+                                        _frequency,
+                                        _recurrenceInterval,
+                                      ),
+                                      onPressed: _pickRecurrenceInterval,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child:
+                                        DropdownButtonFormField<
+                                          _RecurrenceEndMode
+                                        >(
+                                          onTap: _dismissInput,
+                                          initialValue: _recurrenceEndMode,
+                                          decoration: InputDecoration(
+                                            labelText: context.tr('반복 종료'),
+                                          ),
+                                          items: [
+                                            DropdownMenuItem(
+                                              value: _RecurrenceEndMode.never,
+                                              child: Text(context.tr('종료 없음')),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: _RecurrenceEndMode.until,
+                                              child: Text(context.tr('날짜 정하기')),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: _RecurrenceEndMode.count,
+                                              child: Text(context.tr('횟수 정하기')),
+                                            ),
+                                          ],
+                                          onChanged: (value) {
+                                            if (value == null) {
+                                              return;
+                                            }
+                                            _clearValidation();
+                                            setState(() {
+                                              _recurrenceEndMode = value;
+                                              if (value ==
+                                                      _RecurrenceEndMode
+                                                          .until &&
+                                                  _recurrenceUntil == null) {
+                                                _recurrenceUntil =
+                                                    _endDate.isBefore(
+                                                      _startDate,
+                                                    )
+                                                    ? _startDate
+                                                    : _endDate;
+                                              }
+                                              if (value ==
+                                                      _RecurrenceEndMode
+                                                          .count &&
+                                                  _recurrenceCount == null) {
+                                                _recurrenceCount = 10;
+                                              }
+                                            });
+                                          },
+                                        ),
+                                  ),
+                                ],
                               ),
-                            ))
+                              if (_recurrenceEndMode ==
+                                  _RecurrenceEndMode.until) ...[
+                                const SizedBox(height: 8),
+                                _LabeledPickerButton(
+                                  label: context.tr('반복 종료일'),
+                                  icon: Icons.event_busy_outlined,
+                                  value: _formatDate(
+                                    _recurrenceUntil ?? _endDate,
+                                  ),
+                                  onPressed: _pickRecurrenceUntil,
+                                ),
+                              ],
+                              if (_recurrenceEndMode ==
+                                  _RecurrenceEndMode.count) ...[
+                                const SizedBox(height: 8),
+                                _LabeledPickerButton(
+                                  label: context.tr('반복 횟수'),
+                                  icon: Icons.format_list_numbered,
+                                  value: context.tr(
+                                    '{count}회',
+                                    args: {'count': _recurrenceCount ?? 10},
+                                  ),
+                                  onPressed: _pickRecurrenceCount,
+                                ),
+                              ],
+                            ],
+                            const SizedBox(height: 12),
+                          ],
                           SwitchListTile(
-                            key: const ValueKey('overnight-following-days'),
-                            value: _showOvernightOnFollowingDays,
+                            value: _showDday,
                             onChanged: (value) {
                               _clearValidation();
-                              setState(
-                                () => _showOvernightOnFollowingDays = value,
-                              );
+                              setState(() => _showDday = value);
                             },
-                            title: Text(context.tr('다음 날에도 표시')),
+                            title: Text(context.tr('D-day 표시')),
                             subtitle: Text(
-                              context.tr(
-                                '월간 캘린더와 목록에서 이 일정이 걸친 날짜마다 보여 줘요. 끄면 시작 날짜에만 보여 주고, 스케줄 보기는 바뀌지 않아요.',
-                              ),
+                              context.tr('달력과 일정 목록에 D-day를 함께 보여 줘요.'),
                             ),
                             contentPadding: EdgeInsets.zero,
                           ),
-                      ]),
-                      const SizedBox(height: 12),
-                      _group(context, [
-                        if (!_isLms) ...[
-                          if (widget.frequentPlaces != null &&
-                              widget.loadPlaceEvents != null)
-                            FrequentPlacesField(
-                              store: widget.frequentPlaces!,
-                              loadEvents: widget.loadPlaceEvents!,
-                              controller: _locationController,
-                            )
-                          else
-                            TextField(
-                              controller: _locationController,
-                              onTapOutside: (_) => _dismissInput(),
-                              decoration: InputDecoration(
-                                labelText: context.tr('장소'),
-                                prefixIcon: const Icon(
-                                  Icons.location_on_outlined,
+                          if (!_isLms &&
+                              calendarEventEndsAfterStartDay(
+                                allDay: _allDay,
+                                startAt: DateTime(
+                                  _startDate.year,
+                                  _startDate.month,
+                                  _startDate.day,
+                                  _startTime.hour,
+                                  _startTime.minute,
+                                ),
+                                endAt: DateTime(
+                                  _endDate.year,
+                                  _endDate.month,
+                                  _endDate.day,
+                                  _endTime.hour,
+                                  _endTime.minute,
+                                ),
+                              ))
+                            SwitchListTile(
+                              key: const ValueKey('overnight-following-days'),
+                              value: _showOvernightOnFollowingDays,
+                              onChanged: (value) {
+                                _clearValidation();
+                                setState(
+                                  () => _showOvernightOnFollowingDays = value,
+                                );
+                              },
+                              title: Text(context.tr('다음 날에도 표시')),
+                              subtitle: Text(
+                                context.tr(
+                                  '월간 캘린더와 목록에서 이 일정이 걸친 날짜마다 보여 줘요. 끄면 시작 날짜에만 보여 주고, 스케줄 보기는 바뀌지 않아요.',
                                 ),
                               ),
+                              contentPadding: EdgeInsets.zero,
                             ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _urlController,
-                            onTapOutside: (_) => _dismissInput(),
-                            decoration: InputDecoration(
-                              labelText: context.tr('URL / 링크'),
-                              prefixIcon: const Icon(Icons.link_rounded),
-                            ),
-                            keyboardType: TextInputType.url,
-                          ),
-                          const SizedBox(height: 12),
-                          if (!widget.templateMode) ...[
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      DailyFieldGroup(
+                        children: [
+                          if (!_isLms) ...[
+                            if (widget.frequentPlaces != null &&
+                                widget.loadPlaceEvents != null)
+                              FrequentPlacesField(
+                                store: widget.frequentPlaces!,
+                                loadEvents: widget.loadPlaceEvents!,
+                                controller: _locationController,
+                              )
+                            else
+                              TextField(
+                                controller: _locationController,
+                                onTapOutside: (_) => _dismissInput(),
+                                decoration: InputDecoration(
+                                  labelText: context.tr('장소'),
+                                  prefixIcon: const Icon(
+                                    Icons.location_on_outlined,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
                             TextField(
-                              controller: _weatherController,
+                              controller: _urlController,
                               onTapOutside: (_) => _dismissInput(),
                               decoration: InputDecoration(
-                                labelText: context.tr('날씨'),
-                                hintText: context.tr('예: 흐림'),
-                                prefixIcon: const Icon(Icons.cloud_outlined),
+                                labelText: context.tr('URL / 링크'),
+                                prefixIcon: const Icon(Icons.link_rounded),
                               ),
+                              keyboardType: TextInputType.url,
                             ),
                             const SizedBox(height: 12),
+                            if (!widget.templateMode) ...[
+                              TextField(
+                                controller: _weatherController,
+                                onTapOutside: (_) => _dismissInput(),
+                                decoration: InputDecoration(
+                                  labelText: context.tr('날씨'),
+                                  hintText: context.tr('예: 흐림'),
+                                  prefixIcon: const Icon(Icons.cloud_outlined),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
                           ],
-                        ],
-                        TextField(
-                          controller: _memoController,
-                          onTapOutside: (_) => _dismissInput(),
-                          maxLines: 3,
-                          decoration: InputDecoration(
-                            labelText: context.tr('메모'),
-                            prefixIcon: const Icon(Icons.notes_rounded),
+                          TextField(
+                            controller: _memoController,
+                            onTapOutside: (_) => _dismissInput(),
+                            maxLines: 3,
+                            decoration: InputDecoration(
+                              labelText: context.tr('메모'),
+                              prefixIcon: const Icon(Icons.notes_rounded),
+                            ),
                           ),
-                        ),
-                      ]),
+                        ],
+                      ),
                       if (fullScreen && _canSaveTemplate) ...[
                         const SizedBox(height: 16),
                         FilledButton(
@@ -881,24 +892,34 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     final dialog = fullScreen
         ? Dialog.fullscreen(
             backgroundColor: tokens.group,
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  _DesignedEditorBar(
-                    title: title,
-                    onCancel: _quickAdding
-                        ? null
-                        : () => closeEditor(context, hasChanges: _hasChanges()),
-                    onSave: _quickAdding ? null : _submit,
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Align(alignment: Alignment.topCenter, child: form),
+            // The season picture below asks for a light status bar.
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: Theme.of(context).brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    _DesignedEditorBar(
+                      title: title,
+                      onCancel: _quickAdding
+                          ? null
+                          : () =>
+                                closeEditor(context, hasChanges: _hasChanges()),
+                      onSave: _quickAdding ? null : _submit,
                     ),
-                  ),
-                ],
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: form,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           )
@@ -1001,21 +1022,6 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       saving: _quickAdding,
       hasChanges: _hasChanges,
       child: dialog,
-    );
-  }
-
-  /// Fields that belong together: a card in a redesigned editor.
-  Widget _group(BuildContext context, List<Widget> children) {
-    final tokens = DailyDesignTokens.of(context);
-    final column = Column(mainAxisSize: MainAxisSize.min, children: children);
-    if (tokens == null) return column;
-    return Material(
-      color: tokens.surface,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: column,
-      ),
     );
   }
 
