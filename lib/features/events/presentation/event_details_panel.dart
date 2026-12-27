@@ -550,20 +550,15 @@ class EventDetailsPanel extends ConsumerWidget {
       return;
     }
 
-    try {
-      await commandService.editRecurringOccurrence(
-        occurrence: event,
-        draft: draft,
-        scope: switch (scope) {
-          _RecurringChangeScope.onlyThis => RecurringEditScope.onlyThis,
-          _RecurringChangeScope.future => RecurringEditScope.future,
-          _RecurringChangeScope.all => RecurringEditScope.all,
-        },
-      );
-    } on StateError {
-      // The recurring edits report a changed occurrence this way.
-      throw const EventEditTargetGone();
-    }
+    await commandService.editRecurringOccurrence(
+      occurrence: event,
+      draft: draft,
+      scope: switch (scope) {
+        _RecurringChangeScope.onlyThis => RecurringEditScope.onlyThis,
+        _RecurringChangeScope.future => RecurringEditScope.future,
+        _RecurringChangeScope.all => RecurringEditScope.all,
+      },
+    );
   }
 
   static const _deleteFailure = '일정을 삭제하지 못했어요. 다시 시도해 주세요.';

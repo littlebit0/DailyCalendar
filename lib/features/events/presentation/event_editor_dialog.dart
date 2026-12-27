@@ -274,7 +274,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
       ? null
       : _recurrenceCount;
 
-  bool _hasChanges() => !listEquals(_input(), _initialInput);
+  // What a failed save brought back is not stored yet.
+  bool _hasChanges() =>
+      widget.failedDraft != null || !listEquals(_input(), _initialInput);
 
   @override
   void dispose() {

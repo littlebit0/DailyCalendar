@@ -5007,9 +5007,6 @@ Future<CalendarEvent?> _saveCalendarDrop(
     return await move();
   } on EventEditTargetGone {
     _showDropTargetChanged(ref);
-  } on StateError {
-    // The recurring moves report a changed occurrence this way.
-    _showDropTargetChanged(ref);
   } on Object {
     if (ref.context.mounted) {
       EventChangeNotice.of(ref.context).show('일정을 옮기지 못했어요. 다시 시도해 주세요.');
