@@ -40,7 +40,7 @@ class SharedStoreConfigurationTest(unittest.TestCase):
                 self.assertNotIn('DAILY_SHARED_STORE_NAMESPACE', config)
 
     def test_every_app_group_path_and_signal_is_namespaced(self):
-        for name in ('apple_widgets/DailyWidgets.swift', 'apple_siri/DailySiriIntents.swift', 'macos/Runner/MainFlutterWindow.swift'):
+        for name in ('apple_widgets/DailyWidgets.swift', 'apple_siri/DailySiriIntents.swift', 'apple_widgets/DailyAppleWidgets.swift'):
             text = (ROOT / name).read_text()
             calls = text.count('FileManager.default.containerURL(')
             wrapped = len(re.findall(r'(?:dailySharedStoreDirectory|DailySharedStore\.directory)\(FileManager\.default\.containerURL\(', text))
@@ -48,7 +48,7 @@ class SharedStoreConfigurationTest(unittest.TestCase):
             self.assertEqual(calls, wrapped, name)
         widget = (ROOT / 'apple_widgets/DailyWidgets.swift').read_text()
         siri = (ROOT / 'apple_siri/DailySiriIntents.swift').read_text()
-        app = (ROOT / 'macos/Runner/MainFlutterWindow.swift').read_text()
+        app = (ROOT / 'apple_widgets/DailyAppleWidgets.swift').read_text()
         self.assertIn('dailySharedStoreNotificationName(\n  "com.littlebit0.daily.widgetTodoActionsChanged"', widget)
         self.assertIn('DailySharedStore.notificationName("com.littlebit0.daily.widgetTodoActionsChanged")', app)
         self.assertIn('DailySharedStore.notificationName(\n    "com.littlebit0.daily.siri.events-changed"', siri)
@@ -66,8 +66,8 @@ class SharedStoreIsolationTest(unittest.TestCase):
         siri_block = siri.split('// BEGIN DAILY SHARED STORE NAMESPACE', 1)[1].split('// END DAILY SHARED STORE NAMESPACE', 1)[0]
         self.assertIn(lookup, siri_block)
         siri_block = siri_block.replace(lookup, 'ProcessInfo.processInfo.environment["DAILY_TEST_NAMESPACE"]')
-        app = (ROOT / 'macos/Runner/MainFlutterWindow.swift').read_text()
-        app_store = '  private static func containerURL() throws -> URL {' + app.split('  private static func containerURL() throws -> URL {', 1)[1].split('\n}\n\nprivate final class DailySiriLogsBridge', 1)[0]
+        app = (ROOT / 'apple_widgets/DailyAppleWidgets.swift').read_text()
+        app_store = '  private static func containerURL() throws -> URL {' + app.split('  private static func containerURL() throws -> URL {', 1)[1].rsplit('\n}\n', 1)[0]
         app_store = app_store.replace('FileManager.default.containerURL(\n      forSecurityApplicationGroupIdentifier: appGroup\n    )', 'Optional(testDirectory)')
         harness = '''import Foundation
 let testDirectory = URL(fileURLWithPath: CommandLine.arguments[1])
