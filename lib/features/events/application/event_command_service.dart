@@ -735,33 +735,36 @@ class EventCommandService {
     final stored = await _repository.findById(occurrence.id);
     final endedBySplit = stored != null && await _endedBySplit(stored);
     _requireWritable();
-    await _settingsRepository.stageEventFollowUp(
-      occurrence.id,
-      _uuid.v4(),
-      (stored ?? occurrence).reminderMinutesBeforeList,
-    );
-    _requireWritable();
-    await _repository.mergeRestoredEventsAtomically(
-      [occurrence],
-      resolve: (latest, _) {
-        _requireWritable();
-        if (latest == null ||
-            latest.isDeleted ||
-            !calendarEventCanMove(latest) ||
-            !latest.recurrence.isRepeating ||
-            !_isCurrentOwner(latest)) {
-          throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
-        }
-        saved = applyRecurringEventDraft(
-          latest: latest,
-          occurrence: occurrence,
-          draft: draft,
-          scope: scope,
-          endedBySplit: endedBySplit,
-        ).copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending');
-        return saved!;
-      },
-    );
+    // Journaled before the write and serialized with replay, as in [delete].
+    await _serializeRecurringEffects(() async {
+      await _settingsRepository.stageEventFollowUp(
+        occurrence.id,
+        _uuid.v4(),
+        (stored ?? occurrence).reminderMinutesBeforeList,
+      );
+      _requireWritable();
+      await _repository.mergeRestoredEventsAtomically(
+        [occurrence],
+        resolve: (latest, _) {
+          _requireWritable();
+          if (latest == null ||
+              latest.isDeleted ||
+              !calendarEventCanMove(latest) ||
+              !latest.recurrence.isRepeating ||
+              !_isCurrentOwner(latest)) {
+            throw StateError('반복 일정이 변경되었습니다. 다시 확인해 주세요.');
+          }
+          saved = applyRecurringEventDraft(
+            latest: latest,
+            occurrence: occurrence,
+            draft: draft,
+            scope: scope,
+            endedBySplit: endedBySplit,
+          ).copyWith(updatedAt: _nextChange(latest), syncStatus: 'pending');
+          return saved!;
+        },
+      );
+    });
     await _askForPermissions(saved!);
     return RecurringMoveResult(
       saved!,

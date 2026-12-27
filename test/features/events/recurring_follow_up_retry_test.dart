@@ -1,7 +1,9 @@
 import 'package:daily/core/calendar/recurring_event_edit.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
+import 'package:daily/features/events/data/drift_event_repository.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_draft.dart';
+import 'package:daily/features/events/domain/event_repository.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,6 +19,31 @@ class _FailingNotifications extends RecordingNotifications {
   }) async {
     if (fail) throw StateError('notifications unavailable');
     await super.cancelEventReminder(id);
+  }
+}
+
+class _TitleNotifications extends RecordingNotifications {
+  final titles = <String>[];
+
+  @override
+  Future<void> scheduleEventReminder(
+    CalendarEvent event, {
+    bool allowImmediate = false,
+  }) async => titles.add(event.title);
+}
+
+class _PausingRepository extends DriftEventRepository {
+  _PausingRepository(super.database);
+
+  Future<void> Function()? beforeMerge;
+
+  @override
+  Future<List<EventRestoreMutation>> mergeRestoredEventsAtomically(
+    Iterable<CalendarEvent> remoteEvents, {
+    required RestoredEventResolver resolve,
+  }) async {
+    await beforeMerge?.call();
+    return super.mergeRestoredEventsAtomically(remoteEvents, resolve: resolve);
   }
 }
 
@@ -95,4 +122,36 @@ void main() {
       expect(await h.repository.allEventsForSync(), hasLength(rows.length));
     });
   }
+
+  test('a retry that overlaps an edit does not use up its record', () async {
+    final h = await EventCommandHarness.create();
+    final repository = _PausingRepository(h.database);
+    final notifications = _TitleNotifications();
+    final commands = EventCommandService(
+      repository: repository,
+      settingsRepository: h.settings,
+      notificationService: notifications,
+      syncService: h.sync,
+    );
+    await repository.save(
+      harnessEvent(
+        'series',
+        first,
+        recurrence: const RecurrenceRule(
+          frequency: RecurrenceFrequency.daily,
+          count: 5,
+        ),
+      ),
+    );
+    final occurrence = await h.occurrence('series', day);
+    late Future<bool> retry;
+    repository.beforeMerge = () async {
+      retry = commands.retryPendingFollowUps();
+      await pumpEventQueue();
+    };
+    await changes['edit all']!(commands, occurrence);
+    expect(await retry, isTrue);
+    expect(notifications.titles.last, 'edited');
+    expect(h.settings.pendingEventFollowUps(), isEmpty);
+  });
 }
