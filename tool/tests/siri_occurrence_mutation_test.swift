@@ -4,8 +4,8 @@ let dailySQLiteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 let testURL = URL(fileURLWithPath: CommandLine.arguments[1])
 var deviceCalendarID: Calendar.Identifier?
 var deviceCalendar: Calendar { deviceCalendarID.map { Calendar(identifier: $0) } ?? Calendar.current }
+enum DailySiriError: Error { case databaseUnavailable, eventNotFound, ambiguousEvent, occurrenceRequired, invalidTime, invalidReminder, lmsOriginalReadOnly, updateRequired }
 struct DailySiriCategory { let id: String; var label = "label"; let colorValue: Int64; var locked = false }
-enum DailySiriError: Error { case databaseUnavailable, eventNotFound, ambiguousEvent, occurrenceRequired, invalidTime, lmsOriginalReadOnly, updateRequired }
 enum DailySiriUpdateRequirement { static var isActive = false }
 enum DailySiriText {
   static func recurrenceScope(title: String, start: Date, entireSeries: Bool) -> String { "scope" }
@@ -505,6 +505,32 @@ do {
   testHolidays = []
 }
 print("Siri next event checks passed")
+
+// #1558: a reminder out of range is refused, and one the app stored survives an edit.
+do {
+  let at = Date(timeIntervalSince1970: 1900000000)
+  func add(_ minutes: Int?) throws -> DailySiriEvent {
+    try DailySiriDatabase.add(title: "reminder", startAt: at, endAt: at.addingTimeInterval(3600), allDay: false,
+      category: DailySiriCategory(id: "basic", colorValue: 1), location: nil, memo: nil, reminderMinutesBefore: minutes)
+  }
+  func refused(_ operation: () throws -> Void) {
+    do { try operation(); fatalError("reminder must be refused") }
+    catch DailySiriError.invalidReminder {} catch { fatalError("unexpected error: \(error)") }
+  }
+  let rows = try DailySiriDatabase.events(from: at, to: at.addingTimeInterval(1)).count
+  for minutes in [-1, Int(Int32.max) + 1, Int.max] { refused { _ = try add(minutes) } }
+  verify(try DailySiriDatabase.events(from: at, to: at.addingTimeInterval(1)).count == rows)
+  let event = try add(Int(Int32.max))
+  refused {
+    _ = try DailySiriDatabase.update(id: event.id, newTitle: nil, newStartAt: nil, newEndAt: nil, reminderMinutesBefore: -1)
+  }
+  let long = 3_000_000_000
+  try sql("UPDATE event_records SET reminder_minutes_before=\(long), reminder_minutes_before_list='[\(long)]' WHERE id='\(event.id)'")
+  _ = try DailySiriDatabase.update(id: event.id, newTitle: "renamed", newStartAt: nil, newEndAt: nil)
+  let saved = try DailySiriDatabase.events(withIDs: [event.id]).first!
+  assert(saved.title == "renamed" && saved.reminderMinutesBefore == [long])
+}
+print("Siri reminder range checks passed")
 
 // #1534: the category is stored the way the app stores it, so that an imported
 // one keeps its id and name.
