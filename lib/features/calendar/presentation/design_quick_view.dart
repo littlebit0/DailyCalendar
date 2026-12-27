@@ -20,6 +20,7 @@ import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_week_strip.dart';
+import '../widgets/edge_pull.dart';
 import '../widgets/semester_rail.dart';
 import 'calendar_load_error.dart';
 import 'calendar_quick_view.dart';
@@ -83,19 +84,30 @@ class DesignQuickView extends ConsumerWidget {
     final tokens = DailyDesignTokens.of(context);
     final today = CalendarClock.todayOf(context);
     // The scroll design counts from today: this week, the next, then the rest.
-    final upcoming =
+    bool counts(DateTime month) =>
         tokens.design == DailyDesign.scroll &&
         query.trim().isEmpty &&
         month.year == today.year &&
         month.month == today.month;
+    final upcoming = counts(month);
     final nextWeekEnd = calendarDayAfter(
       calendarWeekRange(today, settings.weekStartsOnMonday).end,
       7,
     );
-    var range = calendarMonthRange(month, settings.weekStartsOnMonday);
-    if (upcoming && range.end.isBefore(nextWeekEnd)) {
-      range = CalendarRange(range.start, nextWeekEnd);
+    CalendarRange rangeOf(DateTime month) {
+      final range = calendarMonthRange(month, settings.weekStartsOnMonday);
+      return counts(month) && range.end.isBefore(nextWeekEnd)
+          ? CalendarRange(range.start, nextWeekEnd)
+          : range;
     }
+
+    final range = rangeOf(month);
+    // The month a pull leads to is read ahead, so that it slides in filled.
+    void readBeside(int direction) => ref.read(
+      eventsInRangeProvider(
+        rangeOf(DateTime(month.year, month.month + direction)),
+      ),
+    );
     final locale = Localizations.localeOf(context).toLanguageTag();
     return ColoredBox(
       color: tokens.background,
@@ -112,7 +124,13 @@ class DesignQuickView extends ConsumerWidget {
                 query,
               );
               if (upcoming) {
-                return _upcoming(context, visible, today, nextWeekEnd);
+                return _upcoming(
+                  context,
+                  visible,
+                  today,
+                  nextWeekEnd,
+                  readBeside,
+                );
               }
               final monthDays = DateUtils.getDaysInMonth(
                 month.year,
@@ -163,23 +181,31 @@ class DesignQuickView extends ConsumerWidget {
                         ),
                       ),
                       Expanded(
-                        child: days.isEmpty && bands.isEmpty
-                            ? _empty(context)
-                            : BesideSemesterRail(
-                                firstDay: railStart,
-                                dayCount: railDays,
-                                events: [for (final band in bands) band.event],
-                                builder: (context, _) => days.isEmpty
-                                    ? _empty(context)
-                                    : LayoutBuilder(
-                                        builder: (context, box) => _list(
-                                          context,
-                                          days,
-                                          today,
-                                          box.maxHeight,
+                        child: EdgePull(
+                          period: EdgePullPeriod.month(month),
+                          onEdgeReached: readBeside,
+                          builder: (context, pull) =>
+                              days.isEmpty && bands.isEmpty
+                              ? _empty(context, pull)
+                              : BesideSemesterRail(
+                                  firstDay: railStart,
+                                  dayCount: railDays,
+                                  events: [
+                                    for (final band in bands) band.event,
+                                  ],
+                                  builder: (context, _) => days.isEmpty
+                                      ? _empty(context, pull)
+                                      : LayoutBuilder(
+                                          builder: (context, box) => _list(
+                                            context,
+                                            days,
+                                            today,
+                                            box.maxHeight,
+                                            pull,
+                                          ),
                                         ),
-                                      ),
-                              ),
+                                ),
+                        ),
                       ),
                     ],
                   ),
@@ -195,6 +221,7 @@ class DesignQuickView extends ConsumerWidget {
     List<CalendarEvent> events,
     DateTime today,
     DateTime nextWeekEnd,
+    ValueChanged<int> onEdgeReached,
   ) {
     final tokens = DailyDesignTokens.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
@@ -318,7 +345,13 @@ class DesignQuickView extends ConsumerWidget {
       for (final day in past.keys)
         for (final event in past[day]!) row(day, event, dated: true),
     ].reversed.toList();
-    if (coming.isEmpty && earlier.isEmpty) return _empty(context);
+    if (coming.isEmpty && earlier.isEmpty) {
+      return EdgePull(
+        period: EdgePullPeriod.month(month),
+        onEdgeReached: onEdgeReached,
+        builder: _empty,
+      );
+    }
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -333,30 +366,34 @@ class DesignQuickView extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: CustomScrollView(
-                primary: false,
-                // With nothing ahead, the list starts at the earlier events.
-                center: coming.isEmpty ? null : _todayKey,
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.only(left: 16, right: 8),
-                    sliver: SliverList.list(
-                      children: coming.isEmpty
-                          ? earlier.reversed.toList()
-                          : earlier,
+              child: EdgePull(
+                period: EdgePullPeriod.month(month),
+                onEdgeReached: onEdgeReached,
+                builder: (context, pull) => CustomScrollView(
+                  primary: false,
+                  controller: pull?.controller,
+                  physics: pull?.physics(),
+                  // With nothing ahead, the list starts at the earlier events.
+                  center: coming.isEmpty ? null : _todayKey,
+                  slivers: [
+                    if (pull != null) SliverToBoxAdapter(child: pull.start),
+                    SliverPadding(
+                      padding: const EdgeInsets.only(left: 16, right: 8),
+                      sliver: SliverList.list(
+                        children: coming.isEmpty
+                            ? earlier.reversed.toList()
+                            : earlier,
+                      ),
                     ),
-                  ),
-                  SliverPadding(
-                    key: _todayKey,
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      0,
-                      8,
-                      MediaQuery.paddingOf(context).bottom + 16,
+                    SliverPadding(
+                      key: _todayKey,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                      sliver: SliverList.list(children: coming),
                     ),
-                    sliver: SliverList.list(children: coming),
-                  ),
-                ],
+                    if (pull != null) SliverToBoxAdapter(child: pull.end),
+                    _bottomSpace(context),
+                  ],
+                ),
               ),
             ),
           ],
@@ -372,6 +409,7 @@ class DesignQuickView extends ConsumerWidget {
     Map<DateTime, List<CalendarEvent>> days,
     DateTime today,
     double height,
+    EdgePullParts? pull,
   ) {
     // Rows with long titles are taller than this.
     double heightOf(Iterable<DateTime> some) => some.fold(
@@ -388,19 +426,25 @@ class DesignQuickView extends ConsumerWidget {
         heightOf(days.keys) > height;
     final atToday =
         !atEnd && past.isNotEmpty && heightOf(rest) >= height * 0.75;
-    final end = SliverPadding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.paddingOf(context).bottom + 16,
-      ),
-    );
+    final bottom = _bottomSpace(context);
+    final start = [if (pull != null) SliverToBoxAdapter(child: pull.start)];
+    final end = [if (pull != null) SliverToBoxAdapter(child: pull.end)];
     return CustomScrollView(
       key: ValueKey('quick-view-list-$atEnd-$atToday'),
       primary: false,
+      controller: pull?.controller,
+      physics: pull?.physics(),
       reverse: atEnd,
       center: atToday ? _todayKey : null,
       slivers: atEnd
-          ? [end, _days(context, days, days.keys.toList().reversed.toList())]
+          ? [
+              bottom,
+              ...end,
+              _days(context, days, days.keys.toList().reversed.toList()),
+              ...start,
+            ]
           : [
+              ...start,
               // Before the center, slivers grow upward.
               if (atToday) _days(context, days, past.reversed.toList()),
               _days(
@@ -409,12 +453,41 @@ class DesignQuickView extends ConsumerWidget {
                 atToday ? rest : days.keys.toList(),
                 key: _todayKey,
               ),
-              end,
+              ...end,
+              bottom,
             ],
     );
   }
 
-  Widget _empty(BuildContext context) => Center(
+  Widget _bottomSpace(BuildContext context) => SliverPadding(
+    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
+  );
+
+  Widget _empty(BuildContext context, [EdgePullParts? pull]) {
+    final message = _noEvents(context);
+    if (pull == null) return message;
+    // Nothing to scroll, but it can be pulled.
+    return CustomScrollView(
+      primary: false,
+      controller: pull.controller,
+      physics: pull.physics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Column(
+            children: [
+              pull.start,
+              Expanded(child: message),
+              pull.end,
+              SizedBox(height: MediaQuery.paddingOf(context).bottom + 16),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _noEvents(BuildContext context) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [

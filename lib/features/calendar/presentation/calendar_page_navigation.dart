@@ -362,6 +362,18 @@ mixin CalendarPageNavigation<T extends StatefulWidget> on State<T> {
     _navigateFromTrackpad(direction);
   }
 
+  /// Shows the page beside the current one at once and reports it. The lists
+  /// in the pages slide themselves (#1883).
+  void jumpByPage(int direction) {
+    _mouseWheelNavigation.reset();
+    _settleCommitRevision += 1;
+    currentPage += direction;
+    controller.jumpToPage(currentPage);
+    final delta = currentPage - reportedPage;
+    reportedPage = currentPage;
+    reportPageDelta(delta);
+  }
+
   void _navigateFromTrackpad(int direction) {
     final now = DateTime.now();
     final lastMoveAt = _lastTrackpadMoveAt;

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_details_panel.dart';
+import '../widgets/edge_pull.dart';
 import 'calendar_page_navigation.dart';
 
 Future<void> showQuickEventDetails(BuildContext context, CalendarEvent event) {
@@ -41,6 +42,15 @@ class _QuickMonthPageViewState extends State<QuickMonthPageView> {
   late final DateTime _anchorMonth;
   late final PageController _controller;
   final _wheelNavigation = MouseWheelPageNavigation();
+  late final _edgePull = EdgePullController(
+    currentPage: () => _currentPage,
+    jump: (direction) {
+      _wheelNavigation.reset();
+      _currentPage += direction;
+      _controller.jumpToPage(_currentPage);
+      widget.onMonthChanged(_monthForPage(_currentPage));
+    },
+  );
   int _currentPage = _initialPage;
   bool _applyingExternalMonth = false;
   int _externalRevision = 0;
@@ -86,12 +96,14 @@ class _QuickMonthPageViewState extends State<QuickMonthPageView> {
 
   @override
   void dispose() {
+    _edgePull.dispose();
     _wheelNavigation.reset();
     _controller.dispose();
     super.dispose();
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
+    if (_edgePull.handleWheel(event)) return;
     final delta = primaryPointerPageNavigationDelta(context, event);
     if (delta == null || !_controller.hasClients) return;
     final scroll = event as PointerScrollEvent;
@@ -143,7 +155,14 @@ class _QuickMonthPageViewState extends State<QuickMonthPageView> {
       itemBuilder: (context, index) => Listener(
         behavior: HitTestBehavior.opaque,
         onPointerSignal: _handlePointerSignal,
-        child: widget.pageBuilder(context, _monthForPage(index)),
+        child: EdgePullPage(
+          controller: _edgePull,
+          page: index,
+          child: Builder(
+            builder: (context) =>
+                widget.pageBuilder(context, _monthForPage(index)),
+          ),
+        ),
       ),
     ),
   );

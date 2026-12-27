@@ -309,8 +309,11 @@ void main() {
         final region = find.byKey(
           const ValueKey('quick-view-pointer-navigation'),
         );
+        // The wheel rests between two turns.
+        var turned = Duration.zero;
         Future<void> wheel(Offset delta) => tester.sendEventToBinding(
           PointerScrollEvent(
+            timeStamp: turned += const Duration(seconds: 1),
             kind: PointerDeviceKind.mouse,
             position: tester.getCenter(region),
             scrollDelta: delta,
@@ -414,10 +417,8 @@ void main() {
         if (platform == TargetPlatform.macOS) {
           await wheel(const Offset(0, 1));
         } else {
+          // Past the end of the list comes the next month (#1883).
           await tester.drag(list, const Offset(0, -160));
-          await tester.pumpAndSettle();
-          expect(container.read(visibleMonthProvider), DateTime(2101, 9));
-          await tester.fling(region, const Offset(-260, 0), 1000);
         }
         await tester.pumpAndSettle();
         expect(container.read(visibleMonthProvider), DateTime(2101, 10));

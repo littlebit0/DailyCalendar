@@ -27,6 +27,7 @@ import '../../timetable/presentation/timetable_schedule.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_event_drag_layer.dart';
 import '../widgets/calendar_week_strip.dart';
+import '../widgets/edge_pull.dart';
 import '../widgets/schedule_timeline_view.dart';
 import '../widgets/semester_rail.dart';
 import 'calendar_drop_handler.dart';
@@ -157,11 +158,21 @@ class _DatePageView extends StatefulWidget {
 class _DatePageViewState extends State<_DatePageView>
     with CalendarPageNavigation<_DatePageView> {
   late final DateTime _anchorDate;
+  late final _edgePull = EdgePullController(
+    currentPage: () => currentPage,
+    jump: jumpByPage,
+  );
 
   @override
   void initState() {
     super.initState();
     _anchorDate = calendarDateOnly(widget.selectedDate);
+  }
+
+  @override
+  void dispose() {
+    _edgePull.dispose();
+    super.dispose();
   }
 
   @override
@@ -200,7 +211,13 @@ class _DatePageViewState extends State<_DatePageView>
                 _anchorDate,
                 pageOffset * widget.daysPerPage,
               );
-        return widget.pageBuilder(context, pageDate);
+        return EdgePullPage(
+          controller: _edgePull,
+          page: index,
+          child: Builder(
+            builder: (context) => widget.pageBuilder(context, pageDate),
+          ),
+        );
       },
     );
   }
@@ -210,6 +227,7 @@ class _DatePageViewState extends State<_DatePageView>
 
   @override
   void handlePointerSignal(PointerSignalEvent event) {
+    if (_edgePull.handleWheel(event)) return;
     navigateFromPointerDelta(
       event,
       pointerPageNavigationDelta(
