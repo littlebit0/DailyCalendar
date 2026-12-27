@@ -1,11 +1,13 @@
 import 'package:daily/core/calendar/recurring_event_edit.dart';
 import 'package:daily/core/sync/event_merge.dart';
+import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/core/sync/sync_version.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_draft.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 import '../../support/event_command_harness.dart';
 import '../../support/fake_app_data_drive.dart';
@@ -88,6 +90,25 @@ void main() {
     await settle([c, a, b]);
     await expectSettled([a, b, c], month, ['1 운동*', '2 운동*', '3 운동*', '4 운동']);
   });
+
+  test(
+    'widgets show the merged days also when the upload then fails',
+    () async {
+      await a.deleteOnly('series', day(2));
+      await a.upload();
+      await b.deleteOnly('series', day(3));
+      final before = b.widgetRefreshes;
+      // Only the upload of the merged event fails.
+      drive.intercept = (request) =>
+          request.method == 'GET' ? null : http.Response('', 503);
+      await expectLater(
+        b.service.syncPendingChangesNow(),
+        throwsA(isA<GoogleDriveSyncException>()),
+      );
+      expect(await b.shown(month), ['1 운동', '4 운동']);
+      expect(b.widgetRefreshes, greaterThan(before));
+    },
+  );
 
   test('an undone completion shows one open event', () async {
     await a.complete('series', day(2));

@@ -1,13 +1,18 @@
 import 'package:daily/core/calendar/recurring_event_edit.dart';
+import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_draft.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/event_command_harness.dart';
+import '../../support/fake_app_data_drive.dart';
+import '../../support/sync_device.dart';
 
 /// #1440: making a completed event repeat keeps only its own day completed.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final day = DateTime(2027, 1, 4, 9);
   DateTime week(int index, [int hour = 9]) =>
       DateTime(2027, 1, 4 + 7 * index, hour);
@@ -102,6 +107,69 @@ void main() {
     await edit(harness, rule: weekly.copyWith(count: 1));
     expect(await harness.titlesOn(week(0)), ['운동*']);
     expect(await harness.repository.search('운동'), hasLength(1));
+  });
+
+  test('a very long series is not expanded', () {
+    final latest = harnessEvent('event', day).copyWith(completed: true);
+    final split = splitCompletedDay(
+      latest,
+      latest.copyWith(
+        recurrence: const RecurrenceRule(
+          frequency: RecurrenceFrequency.daily,
+          count: 1000000000,
+        ),
+      ),
+    );
+    expect(split, isNotNull);
+  });
+
+  test('two devices that chose other times keep one completed day', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final drive = FakeAppDataDrive();
+    final a = await SyncDevice.create('A', drive);
+    final b = await SyncDevice.create('B', drive);
+    await a.commands.save(
+      harnessEvent('event', day, title: '운동').copyWith(completed: true),
+    );
+    await settle([a, b]);
+    for (final (device, hour) in [(a, 15), (b, 18)]) {
+      final draft = EventDraft(
+        title: '운동',
+        startAt: week(0, hour),
+        endAt: week(0, hour + 1),
+        recurrence: weekly.copyWith(count: 3),
+      );
+      await device.commands.save(
+        draft.applyTo(await device.event('event')),
+        editDraft: draft,
+      );
+    }
+    await settle([a, b]);
+    await expectSettled([a, b], day, ['4 운동*', '11 운동', '18 운동']);
+    expect((await a.occurrence('event', week(1))).startAt, week(1, 18));
+  });
+
+  test('an editor opened before the event repeated saves nothing', () async {
+    final harness = await stored();
+    final stale = (await harness.repository.findById('event'))!;
+    await edit(harness, rule: weekly);
+    final series = (await harness.repository.findById('event'))!;
+    for (final rule in [const RecurrenceRule(), weekly]) {
+      final draft = EventDraft(
+        title: '필라테스',
+        startAt: day,
+        endAt: day.add(const Duration(hours: 1)),
+        recurrence: rule,
+      );
+      await expectLater(
+        harness.commands.save(draft.applyTo(stale), editDraft: draft),
+        throwsA(isA<EventEditTargetGone>()),
+      );
+    }
+    expect(await harness.titlesOn(week(0)), ['운동*']);
+    expect(await harness.titlesOn(week(1)), ['운동']);
+    final kept = (await harness.repository.findById('event'))!;
+    expect(kept.recurrence.excludedDates, series.recurrence.excludedDates);
   });
 
   test('an open event repeats open, as one row', () async {

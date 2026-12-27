@@ -3,9 +3,12 @@ import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_draft.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/event_command_harness.dart';
+import '../../support/fake_app_data_drive.dart';
+import '../../support/sync_device.dart';
 
 /// #1504: an occurrence that daylight saving shows an hour later must not move
 /// the series when its time was left alone. CI also runs this file in
@@ -182,4 +185,56 @@ void main() {
     );
     expect(await starts(h), [at(12), at(13), at(14)]);
   });
+
+  for (final aFirst in [true, false]) {
+    test("'이후 일정' on one device and '이 일정만' on another show no later day "
+        'twice, A first: $aFirst', () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final drive = FakeAppDataDrive();
+      final a = await SyncDevice.create('A', drive);
+      final b = await SyncDevice.create('B', drive);
+      await a.commands.save(
+        harnessEvent(
+          'series',
+          at(12),
+          title: '운동',
+          recurrence: const RecurrenceRule(
+            frequency: RecurrenceFrequency.daily,
+            count: 5,
+          ),
+        ),
+      );
+      await settle([a, b]);
+      Future<void> change(
+        SyncDevice device,
+        String title,
+        RecurringEditScope scope,
+      ) async {
+        final occurrence = await device.occurrence('series', at(14));
+        await device.commands.editRecurringOccurrence(
+          occurrence: occurrence,
+          draft: EventDraft(
+            title: title,
+            startAt: occurrence.startAt,
+            endAt: occurrence.endAt,
+            recurrence: occurrence.recurrence,
+          ),
+          scope: scope,
+        );
+      }
+
+      Future<void> future() => change(a, '병원', RecurringEditScope.future);
+      Future<void> only() => change(b, '휴식', RecurringEditScope.onlyThis);
+      await (aFirst ? future() : only());
+      await (aFirst ? only() : future());
+      await settle([a, b]);
+      await expectSettled(
+        [a, b],
+        DateTime(2027, 3),
+        aFirst
+            ? ['12 운동', '13 운동', if (hasGap) '14 병원', '14 휴식', '15 운동', '16 운동']
+            : ['12 운동', '13 운동', '14 병원', '15 병원', '16 병원'],
+      );
+    });
+  }
 }

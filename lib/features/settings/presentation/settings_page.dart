@@ -1090,11 +1090,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인해요. 일정 내용과 계정 정보는 보내지 않아요.',
                                   ),
                                 ),
-                                onChanged: (value) => _runSettingChange(() async {
-                                  if (!await errorReports.setEnabled(value)) {
-                                    throw StateError('Opt-out was not saved');
-                                  }
-                                }),
+                                onChanged: (value) => _runSettingChange(
+                                  () async {
+                                    if (!await errorReports.setEnabled(value)) {
+                                      throw StateError('Opt-out was not saved');
+                                    }
+                                  },
+                                ),
                               ),
                         ),
                       ],
@@ -2580,6 +2582,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         return;
       }
       final cleared = await clearLeftoverDeviceSecrets(container);
+      // Cancelled meanwhile, perhaps for another account: save nothing.
+      if (!_isCurrentGoogleDriveConnectAttempt(attempt)) {
+        return;
+      }
       await settingsRepository.saveGoogleAccount(
         GoogleAccount(email: account.email, displayName: account.displayName),
       );

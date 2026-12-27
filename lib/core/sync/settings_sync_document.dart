@@ -1,5 +1,6 @@
 import '../settings/app_settings.dart';
 import 'sync_version.dart';
+import 'synced_document.dart';
 
 /// LWW registers per scalar setting, category property, visibility and day order.
 /// Null timestamps are legacy values, not fabricated migration/upload times.
@@ -39,9 +40,12 @@ class SettingsSyncValue {
   }
 }
 
-class SettingsSyncDocument {
+class SettingsSyncDocument implements SyncedDocument {
   const SettingsSyncDocument([this.fields = const {}]);
   final Map<String, SettingsSyncValue> fields;
+
+  @override
+  bool get isEmpty => fields.isEmpty;
 
   factory SettingsSyncDocument.fromJson(Map<String, Object?> json) =>
       SettingsSyncDocument(
@@ -60,6 +64,7 @@ class SettingsSyncDocument {
         ),
       );
 
+  @override
   Map<String, Object?> toJson() =>
       fields.map((key, value) => MapEntry(key, value.toJson()));
 
@@ -75,6 +80,7 @@ class SettingsSyncDocument {
     return SettingsSyncDocument(next);
   }
 
+  @override
   SettingsSyncDocument merge(SettingsSyncDocument remote) {
     final merged = Map<String, SettingsSyncValue>.from(fields);
     for (final entry in remote.fields.entries) {
@@ -115,6 +121,7 @@ class SettingsSyncDocument {
     return expandSyncSettings(flat);
   }
 
+  @override
   bool sameAs(SettingsSyncDocument other) =>
       canonicalSyncJson(toJson()) == canonicalSyncJson(other.toJson());
 }

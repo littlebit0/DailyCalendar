@@ -1,3 +1,4 @@
+import '../../../core/calendar/recurring_event_edit.dart';
 import 'calendar_event.dart';
 import '../../../core/lms/lms_models.dart';
 import '../data/recurrence_expander.dart';
@@ -50,6 +51,9 @@ bool canCompactDeletedEvent(CalendarEvent event, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   var end = event.endAt;
   if (event.recurrence.isRepeating) {
+    // Its occurrences left it, nobody deleted it. The sync still needs that
+    // schedule when another device changed the series (#1347, #1501).
+    if (!seriesHasOccurrence(event)) return false;
     final until = event.recurrence.until;
     final count = event.recurrence.count;
     // An unbounded deleted series still has future planned dates.
@@ -66,7 +70,12 @@ abstract interface class EventSyncMaintenance {
     List<EventDeletion> deletions, {
     required RestoredEventResolver resolve,
   });
-  Future<List<EventDeletion>> deletionRecords({bool pendingOnly = false});
+
+  /// [ids] limits the result to those events.
+  Future<List<EventDeletion>> deletionRecords({
+    bool pendingOnly = false,
+    Set<String>? ids,
+  });
 
   /// [EventRepository.mergeRestoredEventsAtomically] for imports: in the same
   /// transaction, an event whose row is gone but whose deletion record remains

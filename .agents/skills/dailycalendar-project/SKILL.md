@@ -25,7 +25,7 @@ This is the `daily` Flutter/Dart package, not a SwiftUI application. `lib/main.d
 | Drive sync and authorization | `lib/core/sync/google_drive_sync_service.dart`, `lib/core/sync/google_drive_auth_service.dart` |
 | School connection and data import | `lib/core/lms/`, `lib/features/settings/presentation/lms_login_page.dart`, `lms_settings_page.dart` in the same directory |
 | Timetable, academic calendar, notifications, widgets | `lib/features/timetable/`, `lib/core/academic/`, `lib/core/notifications/`, `lib/core/widgets/` |
-| Native bridges and extensions | `ios/Runner/`, `macos/Runner/`, `android/app/`, `windows/runner/`, `linux/runner/`, `apple_widgets/`, `apple_siri/` |
+| Native bridges and extensions | `ios/Runner/`, `macos/Runner/`, `android/app/`, `windows/runner/`, `linux/runner/`, `apple_widgets/`, `apple_siri/`, `apple_lms/` |
 
 Trace UI → provider → service/command → repository/native bridge → resulting refresh before changing behavior. Use provider overrides, in-memory databases and injected fakes already present in `test/`. Preserve scheduling, widget refresh, owner checks and sync side effects when changing event writes.
 

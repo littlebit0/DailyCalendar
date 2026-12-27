@@ -104,7 +104,7 @@ void main() {
     putDeletion('kept', _edited.subtract(const Duration(days: 1)));
     putDeletion('gone', _edited.add(const Duration(days: 1)));
 
-    await service.restoreNow();
+    await service.checkForRemoteChangesNow();
 
     expect((await events.findById('kept'))?.isDeleted, isFalse);
     expect(await events.findById('gone'), isNull);
@@ -182,7 +182,7 @@ void main() {
       ),
     );
 
-    await service.restoreNow();
+    await service.checkForRemoteChangesNow();
 
     // Stored, so that the upload survives an app that closes before it.
     final kept = (await events.findById('event'))!;
