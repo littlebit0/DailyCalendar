@@ -723,6 +723,11 @@
 - 끌기 중 달력 넘기기의 좌우 끝은 페이지가 아니라 달력 영역(`_calendarDragSurfaceKey`) 기준이고, 옆 목록 안에서는 넘기기를 취소해요.
 - 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
 
+## #1491 휴대전화 가로 화면에서 월간 달력이 겹치지 않게 함 — 2026-12-25
+
+- 월간 달력의 한 주는 `calendarMinimumWeekHeight`보다 낮아지지 않아요. 좌우 넘김은 iPhone·Android에서 `month-grid-scroll`로, 상하 넘김은 한 달의 높이(`itemExtent`)로 늘려요. 막대·"+N" 크기를 바꾸면 `_MonthFlagMetrics.minimumRowHeight`도 맞춰야 해요.
+- 네 플랫폼이 같은 Dart 코드를 써요. 실제 기기 확인은 남아 있어요.
+
 ## High-effort issues #98 / #173 / #174 / #176 / #177 / #188 / #111 — 2026-10-17
 
 - User asked to process the issues needing high reasoning effort; #113/#201/#205 were already implemented and committed in 06a79148 (third_party secure-storage overrides), so not reworked. NO commit/push, NO issue closure, NO app launch. Dot stays suspended; university expansion STOPPED.
@@ -761,6 +766,12 @@
 
 - 단축어·시그널에서 직접 고른 종일 끝 날짜는 마지막 날로 읽는다(`DailySiriDatabase.allDayEnd(including:)`). 말한 문장과 시스템 언어 모델이 준 끝은 이미 다음 날 0시이므로 다시 더하지 않는다.
 - 이미 저장된 일정은 바꾸지 않는다. 남은 실기 확인: 단축어 앱에서 추가·수정.
+
+## #1534 Siri가 고른 분류 — 2026-12-25
+
+- Siri는 분류를 저장할 때 앱과 같은 `sync_timestamp_details.categoryIdentity`도 쓴다. `import_…`, `academic_…` ID는 앱이 바꾸지 않고 그대로 읽는다.
+- `DriftEventRepository(savedCategories:)`가 ID만 있는 행의 이름을 설정에서 채운다. 이미 `custom_…`으로 잘못 저장된 일정은 화면에서만 원래 분류로 보이고, 동기화용 읽기(`allEventsForSync`, `pendingSyncEvents`)는 저장된 값을 그대로 돌려준다. 저장할 때 바로잡힌다.
+- 실제 iPhone·Mac의 Siri로는 확인하지 못했다.
 
 ## #160 LMS ID label and Apple Password AutoFill — 2026-10-19 (PR #325)
 
