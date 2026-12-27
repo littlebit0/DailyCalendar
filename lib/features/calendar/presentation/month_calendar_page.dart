@@ -253,6 +253,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         !_imogiSelected &&
         !ownPane &&
         windowSize.height >= 560;
+    // A view that slides out keeps its pane, so each view has its own keys.
+    final paneView = twoPane ? viewMode : null;
+    if (paneView != _paneView) {
+      _paneView = paneView;
+      _twoPaneKey = GlobalKey();
+      _dayPaneSurfaceKey = GlobalKey();
+    }
     // A short or wide window keeps its height for the calendar.
     final topScreen =
         redesigned &&
@@ -738,8 +745,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     );
   }
 
-  final _twoPaneKey = GlobalKey<DesignTwoPaneState>();
-  final _dayPaneSurfaceKey = GlobalKey();
+  CalendarViewMode? _paneView;
+  var _twoPaneKey = GlobalKey<DesignTwoPaneState>();
+  var _dayPaneSurfaceKey = GlobalKey();
 
   /// Adds the day list that stays below the calendar of the two-pane design.
   Widget _withDayPane({
@@ -768,6 +776,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       onDateSelected: _openDateFromSideBar,
       onEventDropped: dropped,
     );
+    final surfaceKey = _dayPaneSurfaceKey;
     return DesignTwoPane(
       key: _twoPaneKey,
       calendar: child,
@@ -789,7 +798,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       ),
       stripHeight: CalendarCompactMonth.weekHeight,
       panelBuilder: (context, controller, onHandleTap) => KeyedSubtree(
-        key: _dayPaneSurfaceKey,
+        key: surfaceKey,
         child: eventsAsync.hasError && !eventsAsync.hasValue
             ? ListView(
                 controller: controller,
