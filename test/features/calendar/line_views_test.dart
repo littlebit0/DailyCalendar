@@ -47,7 +47,7 @@ void main() {
     double textScale = 1,
     Size size = const Size(402, 874),
     List<CalendarEvent>? items,
-    DateTime Function() now = DateTime.now,
+    DateTime Function()? now,
   }) => CalendarPageHarness.pump(
     tester,
     events: items ?? events,
@@ -55,7 +55,8 @@ void main() {
     view: view,
     date: day,
     textScale: textScale,
-    now: now,
+    // The dates of this year leave the year out.
+    now: now ?? () => at(17, 8),
     safeArea: const EdgeInsets.only(top: 59, bottom: 34),
     configure: (settings) => settings.copyWith(
       design: DailyDesign.line,
@@ -220,6 +221,19 @@ void main() {
   testWidgets('the day view names the month', (tester) async {
     await pump(tester, CalendarViewMode.day);
     expect(find.textContaining('6월 17일'), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a day of another year names the year', (tester) async {
+    await pump(
+      tester,
+      CalendarViewMode.day,
+      now: () => DateTime(2027, 6, 17, 9),
+    );
+    expect(find.textContaining('2026'), findsWidgets);
+    await tester.tap(find.text('회의'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2026년 6월 17일'), findsOneWidget);
     await CalendarPageHarness.dispose(tester);
   });
 
