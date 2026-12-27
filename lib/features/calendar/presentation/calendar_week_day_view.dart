@@ -14,6 +14,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/calendar_date_color.dart';
 import '../../../core/theme/event_completion_style.dart';
+import '../../../core/theme/daily_design.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/weather/weather_widgets.dart';
@@ -29,6 +30,7 @@ import '../widgets/calendar_week_strip.dart';
 import '../widgets/schedule_timeline_view.dart';
 import 'calendar_drop_handler.dart';
 import 'calendar_load_error.dart';
+import 'calendar_month_view.dart' show openNewEventEditor;
 import 'calendar_page_navigation.dart';
 import 'calendar_quick_view.dart';
 
@@ -104,8 +106,23 @@ class WeekPageView extends StatelessWidget {
           settings: settings,
           searchQuery: searchQuery,
           onDateSelected: (date) => onDateSelected(date, const []),
+          bordered: !_inPane(context),
         ),
-        Expanded(child: pages),
+        Expanded(
+          child: _inPane(context)
+              ? _DayPane(
+                  header: _WeekPaneTitle(
+                    range: calendarWeekRange(
+                      selectedDate,
+                      settings.weekStartsOnMonday,
+                    ),
+                    selectedDate: selectedDate,
+                    settings: settings,
+                  ),
+                  child: pages,
+                )
+              : pages,
+        ),
       ],
     );
   }
@@ -402,8 +419,17 @@ class DayPageView extends StatelessWidget {
           searchQuery: searchQuery,
           markSelected: true,
           onDateSelected: onDateSelected,
+          bordered:
+              !_inPane(context) ||
+              settings.weekDayLayoutMode == WeekDayLayoutMode.schedule,
         ),
-        Expanded(child: pages),
+        Expanded(
+          child:
+              _inPane(context) &&
+                  settings.weekDayLayoutMode == WeekDayLayoutMode.list
+              ? _DayPane(child: pages)
+              : pages,
+        ),
       ],
     );
   }
@@ -1417,3 +1443,96 @@ Map<String, VoidCallback> debugGatedClassActions(
   WidgetRef ref,
   Map<String, VoidCallback> actions,
 ) => _gatedClassActions(context, ref, actions);
+
+bool _inPane(BuildContext context) =>
+    DailyDesignTokens.of(context)?.design == DailyDesign.twoPane;
+
+/// The list of the two-pane week and day views, rounded below the week.
+class _DayPane extends StatelessWidget {
+  const _DayPane({required this.child, this.header});
+
+  final Widget? header;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    key: const ValueKey('design-day-panel'),
+    color: DailyDesignTokens.of(context)!.group,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        ?header,
+        Expanded(child: child),
+      ],
+    ),
+  );
+}
+
+class _WeekPaneTitle extends ConsumerWidget {
+  const _WeekPaneTitle({
+    required this.range,
+    required this.selectedDate,
+    required this.settings,
+  });
+
+  final CalendarRange range;
+  final DateTime selectedDate;
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = DailyDesignTokens.of(context)!;
+    final today = CalendarClock.todayOf(context);
+    final thisWeek = !today.isBefore(range.start) && today.isBefore(range.end);
+    final days =
+        '${designDateLabel(context, range.start)} – '
+        '${designDateLabel(context, calendarDayAfter(range.start, 6))}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 10, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: thisWeek ? context.tr('이번 주') : days,
+                children: [
+                  if (thisWeek)
+                    TextSpan(
+                      text: '  $days',
+                      style: designMetaStyle(
+                        context,
+                      ).copyWith(fontSize: 15, fontWeight: FontWeight.w400),
+                    ),
+                ],
+              ),
+              style: TextStyle(
+                fontSize: 22,
+                height: 1.2,
+                letterSpacing: -0.7,
+                fontWeight: FontWeight.w700,
+                color: tokens.ink,
+              ),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('week-add-event'),
+            tooltip: context.tr('일정 추가'),
+            onPressed: () => unawaited(
+              openNewEventEditor(context, ref, selectedDate, settings),
+            ),
+            style: IconButton.styleFrom(
+              backgroundColor: tokens.accent,
+              foregroundColor: tokens.onAccent,
+              fixedSize: const Size.square(44),
+              shape: const CircleBorder(),
+            ),
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
+    );
+  }
+}

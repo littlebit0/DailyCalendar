@@ -7,6 +7,7 @@ import '../../../core/calendar/event_time_label.dart';
 import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
@@ -47,14 +48,23 @@ String designEventMeta(
   BuildContext context,
   CalendarEvent event, {
   bool alwaysCategory = false,
+  bool besideTime = false,
 }) {
   if (event.holiday) return context.tr('공휴일');
   final lms = event.lms;
   final location = event.location?.trim() ?? '';
+  final timed = !event.allDay && lms?.dueAt == null && !isLastingEvent(event);
   return [
     if (event.showDday)
       calendarDdayLabel(event.startAt, CalendarClock.todayOf(context)),
-    if (lms?.dueAt != null)
+    // The start is already in the column before the title.
+    if (besideTime && timed) ...[
+      if (event.endAt.isAfter(event.startAt))
+        context.tr(
+          '{date}까지',
+          args: {'date': eventTimeLabel(context, event.endAt)},
+        ),
+    ] else if (lms?.dueAt != null)
       context.tr(
         '{time} 마감',
         args: {'time': eventTimeLabel(context, event.startAt)},
@@ -65,9 +75,9 @@ String designEventMeta(
         args: {'date': designDateLabel(context, eventLastDay(event))},
       ),
       context.tr('{count}일', args: {'count': eventDayCount(event)}),
-    ] else if (event.allDay)
-      context.tr('종일')
-    else if (event.endAt.isAfter(event.startAt))
+    ] else if (event.allDay) ...[
+      if (!besideTime) context.tr('종일'),
+    ] else if (event.endAt.isAfter(event.startAt))
       '${eventTimeLabel(context, event.startAt)} – '
           '${eventTimeLabel(context, event.endAt)}'
     else
@@ -191,8 +201,27 @@ class DesignEventRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final canComplete =
         completable && !event.readOnly && !event.holiday && !event.systemEvent;
+    final tokens = DailyDesignTokens.of(context);
+    // The two-pane design marks a row with a bar, after its time in a day list.
+    final marked = tokens?.design == DailyDesign.twoPane;
+    final circleFirst = this.circleFirst && !marked;
     return Row(
       children: [
+        if (marked) ...[
+          if (this.circleFirst)
+            _RowTime(event: event)
+          else
+            const SizedBox(width: 2),
+          Container(
+            width: 3,
+            height: 38,
+            margin: const EdgeInsets.only(right: 10),
+            decoration: BoxDecoration(
+              color: Color(event.colorValue),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ],
         if (circleFirst)
           canComplete
               ? DesignCompletionCircle(
@@ -242,6 +271,7 @@ class DesignEventRow extends StatelessWidget {
                         context,
                         event,
                         alwaysCategory: alwaysCategory,
+                        besideTime: marked && this.circleFirst,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -260,6 +290,40 @@ class DesignEventRow extends StatelessWidget {
           ),
         ?trailing,
       ],
+    );
+  }
+}
+
+/// When an event starts, in a column before its row.
+class _RowTime extends StatelessWidget {
+  const _RowTime({required this.event});
+
+  final CalendarEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = event.allDay
+        ? context.tr('종일')
+        : eventTimeLabel(context, event.startAt);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
+      child: SizedBox(
+        width: MediaQuery.textScalerOf(context).scale(44).clamp(44, 70),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 15,
+              letterSpacing: -0.3,
+              fontWeight: FontWeight.w600,
+              color: DailyUi.secondaryText(context),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
