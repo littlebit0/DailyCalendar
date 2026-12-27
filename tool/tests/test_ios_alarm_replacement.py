@@ -12,9 +12,11 @@ class IosAlarmReplacementTest(unittest.TestCase):
     def test_production_plan(self):
         source = (ROOT / 'ios/Runner/AppDelegate.swift').read_text()
         plan = source.split('struct DailyAlarmPlan {', 1)[1].split('\nprivate final class DailyAlarmKit {', 1)[0]
+        metadata = (ROOT / 'apple_widgets/DailyAlarmMetadata.swift').read_text()
+        records = metadata.split('// BEGIN ALARM RECORDS\n', 1)[1].split('// END ALARM RECORDS', 1)[0]
         with tempfile.TemporaryDirectory() as d:
             main = Path(d) / 'test.swift'
-            main.write_text((ROOT / 'tool/tests/ios_alarm_replacement_test.swift').read_text() + '\nstruct DailyAlarmPlan {' + plan)
+            main.write_text((ROOT / 'tool/tests/ios_alarm_replacement_test.swift').read_text() + '\nstruct DailyAlarmPlan {' + plan + records)
             executable = Path(d) / 'test'
             compiled = subprocess.run(['swiftc', '-parse-as-library', str(main), '-o', str(executable)], capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)

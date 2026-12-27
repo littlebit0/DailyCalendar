@@ -2,6 +2,7 @@ import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/widgets/calendar_widget_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
+import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -111,6 +112,35 @@ void main() {
 
     expect(snapshot['todayEvents'], isEmpty);
     expect(snapshot['ddays'], isEmpty);
+  });
+
+  test('marks only events that have a system alarm (#1351)', () {
+    final now = DateTime(2026, 7, 28);
+    final event = _event(id: 'plain', title: '일정', startAt: now);
+    final events = [
+      event,
+      event.copyWith(id: 'alarm', alarmEnabled: true),
+      event.copyWith(
+        id: 'series',
+        alarmEnabled: true,
+        recurrence: const RecurrenceRule(frequency: RecurrenceFrequency.daily),
+      ),
+    ];
+
+    final snapshot = CalendarWidgetSnapshotBuilder.build(
+      now: now,
+      settings: AppSettings(language: AppLanguage.korean),
+      gridStart: DateTime(2026, 6, 28),
+      monthEvents: events,
+      allEvents: events,
+    );
+
+    final today = (snapshot['todayEvents']! as List)
+        .cast<Map<String, Object?>>();
+    expect(
+      {for (final row in today) row['eventId']: row['alarm']},
+      {'plain': null, 'alarm': true, 'series': null},
+    );
   });
 
   test('lists holidays first in day lists (#1300)', () {

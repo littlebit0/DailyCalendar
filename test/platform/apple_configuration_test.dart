@@ -84,7 +84,10 @@ void main() {
       expect(source, contains('.environment(\\.colorScheme, colorScheme)'));
       expect(source, contains('themeIdentity'));
       expect(source, isNot(contains('.background(background)')));
-      expect(source, contains('WidgetCenter.shared.reloadAllTimelines()'));
+      final completion = await _readNormalized(
+        'apple_widgets/DailyWidgetCompletion.swift',
+      );
+      expect(completion, contains('WidgetCenter.shared.reloadAllTimelines()'));
       expect(source, isNot(contains('reloadTimelines(ofKind:')));
       expect(source, contains('static let today = "DailyTodayWidget"'));
       expect(source, contains('static let calendar = "DailyMonthWidget"'));
@@ -110,10 +113,7 @@ void main() {
         source,
         isNot(contains('private struct DailyToggleTodoIntent: AppIntent')),
       );
-      expect(
-        source,
-        contains('Button(\n        intent: DailyToggleTodoIntent'),
-      );
+      expect(source, contains('Button(\n      intent: DailyToggleTodoIntent'));
       expect(
         source,
         contains('DailyTodoToggle(event: event, text: entry.snapshot.text)'),
@@ -138,8 +138,8 @@ void main() {
         expect(projectFile, contains('DailyEventPalette.swift in Sources'));
       }
       expect(source, isNot(contains('VStack(spacing: 1.5)')));
-      expect(source, contains('snapshot["generatedAt"]'));
-      expect(source, contains('notifyApp()'));
+      expect(completion, contains('snapshot["generatedAt"]'));
+      expect(completion, contains('notifyApp()'));
     },
   );
 
@@ -169,6 +169,30 @@ void main() {
       );
     }
   });
+
+  test(
+    'the iOS app and its widget compile the completion code (#1351)',
+    () async {
+      // The system runs DailyCompleteAlarmEventIntent in the app's process only
+      // when the app target has it too.
+      const entry = '/* DailyWidgetCompletion.swift in Sources */,';
+      final ios = await _readNormalized('ios/Runner.xcodeproj/project.pbxproj');
+      for (final phase in [
+        '97C146EA1CF9000F007C117D',
+        '0FCFB176D089B4F4D60A7BA1',
+      ]) {
+        final sources = RegExp(
+          '$phase /\\* Sources \\*/ = \\{.*?files = \\((.*?)\\);',
+          dotAll: true,
+        ).firstMatch(ios)!.group(1)!;
+        expect(entry.allMatches(sources), hasLength(1), reason: phase);
+      }
+      final macos = await _readNormalized(
+        'macos/Runner.xcodeproj/project.pbxproj',
+      );
+      expect(entry.allMatches(macos), hasLength(1));
+    },
+  );
 
   test('both Apple apps compile the shared native code once (#1425)', () async {
     const shared = {

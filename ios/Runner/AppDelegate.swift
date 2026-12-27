@@ -682,26 +682,6 @@ struct DailyAlarmPlan {
   }
 }
 
-/// What the app remembers about the alarms it scheduled.
-enum DailyAlarmRecords {
-  static let idsPrefix = "daily.alarm.ids."
-  static let fingerprintPrefix = "daily.alarm.source."
-
-  /// Cancels [alarms] and then removes every record (#1424). The records stay
-  /// while an alarm is left, so it can still be found and cancelled.
-  static func cancelAll(_ alarms: [UUID], cancel: (UUID) throws -> Void, in defaults: UserDefaults) {
-    var cancelled = true
-    for id in alarms {
-      do { try cancel(id) } catch { cancelled = false }
-    }
-    guard cancelled else { return }
-    for key in defaults.dictionaryRepresentation().keys
-    where key.hasPrefix(idsPrefix) || key.hasPrefix(fingerprintPrefix) {
-      defaults.removeObject(forKey: key)
-    }
-  }
-}
-
 private final class DailyAlarmKit {
   static let channelName = "daily/alarm_kit"
 
@@ -787,11 +767,11 @@ private final class DailyAlarmKit {
           fireTimes: fireTimes,
           reconcile: reconcile,
           existing: Set(try AlarmManager.shared.alarms.map(\.id)),
-          stored: storedIDs(for: eventID),
+          stored: DailyAlarmRecords.storedIDs(for: eventID, in: .standard),
           now: Date(),
-          alarmID: alarmID(for:),
+          alarmID: DailyAlarmRecords.alarmID(for:),
           fingerprint: { sourceFingerprint($0, title, memo, snoozeMinutes) },
-          storedFingerprint: { UserDefaults.standard.string(forKey: fingerprintKey($0)) }
+          storedFingerprint: { UserDefaults.standard.string(forKey: DailyAlarmRecords.fingerprintKey($0)) }
         )
         let scheduled = try await plan.apply(
           schedule: { alarm in
@@ -799,13 +779,13 @@ private final class DailyAlarmKit {
               id: alarm.id,
               configuration: configuration(title: title, memo: visibleMemo, snoozeMinutes: snoozeMinutes, language: language, fireDate: alarm.fireDate)
             )
-            UserDefaults.standard.set(alarm.fingerprint, forKey: fingerprintKey(alarm.id))
+            UserDefaults.standard.set(alarm.fingerprint, forKey: DailyAlarmRecords.fingerprintKey(alarm.id))
           },
           cancel: { id in
             try? AlarmManager.shared.cancel(id: id)
-            UserDefaults.standard.removeObject(forKey: fingerprintKey(id))
+            UserDefaults.standard.removeObject(forKey: DailyAlarmRecords.fingerprintKey(id))
           },
-          store: { setStoredIDs($0, for: eventID) }
+          store: { DailyAlarmRecords.setStoredIDs($0, for: eventID, in: .standard) }
         )
         result(!scheduled.isEmpty)
       } catch {
@@ -880,23 +860,6 @@ private final class DailyAlarmKit {
     return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 
-  private static func fingerprintKey(_ id: UUID) -> String { DailyAlarmRecords.fingerprintPrefix + id.uuidString }
-
-  private static func idsKey(_ eventID: String) -> String { DailyAlarmRecords.idsPrefix + eventID }
-
-  /// The per-time alarm IDs of an event (the legacy event-id UUID is implied).
-  private static func storedIDs(for eventID: String) -> Set<UUID> {
-    Set((UserDefaults.standard.stringArray(forKey: idsKey(eventID)) ?? []).compactMap(UUID.init(uuidString:)))
-  }
-
-  private static func setStoredIDs(_ ids: Set<UUID>, for eventID: String) {
-    if ids.isEmpty {
-      UserDefaults.standard.removeObject(forKey: idsKey(eventID))
-    } else {
-      UserDefaults.standard.set(ids.map(\.uuidString).sorted(), forKey: idsKey(eventID))
-    }
-  }
-
   private static func cancel(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard #available(iOS 26.0, *) else {
       result(nil)
@@ -908,12 +871,11 @@ private final class DailyAlarmKit {
       result(FlutterError(code: "bad_arguments", message: "일정 알람을 찾지 못했어요.", details: nil))
       return
     }
-    // AlarmKit removes completed one-shot alarms, so an absent ID is already cancelled.
-    for id in storedIDs(for: eventID).union([alarmID(for: eventID)]) {
-      try? AlarmManager.shared.cancel(id: id)
-      UserDefaults.standard.removeObject(forKey: fingerprintKey(id))
-    }
-    setStoredIDs([], for: eventID)
+    DailyAlarmRecords.cancel(
+      eventID: eventID,
+      cancel: { try AlarmManager.shared.cancel(id: $0) },
+      in: .standard
+    )
     result(nil)
   }
 
@@ -948,21 +910,6 @@ private final class DailyAlarmKit {
     if let value = value as? Int { return value }
     if let value = value as? NSNumber { return value.intValue }
     return nil
-  }
-
-  private static func alarmID(for eventID: String) -> UUID {
-    if let id = UUID(uuidString: eventID) {
-      return id
-    }
-    var bytes = Array(SHA256.hash(data: Data(eventID.utf8)).prefix(16))
-    bytes[6] = (bytes[6] & 0x0f) | 0x50
-    bytes[8] = (bytes[8] & 0x3f) | 0x80
-    return UUID(uuid: (
-      bytes[0], bytes[1], bytes[2], bytes[3],
-      bytes[4], bytes[5], bytes[6], bytes[7],
-      bytes[8], bytes[9], bytes[10], bytes[11],
-      bytes[12], bytes[13], bytes[14], bytes[15]
-    ))
   }
 
   private static func int64Value(_ value: Any?) -> Int64? {
