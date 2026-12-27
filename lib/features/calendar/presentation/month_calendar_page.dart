@@ -229,6 +229,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         ? settings.calendarTopScreen
         : CalendarTopScreen.off;
 
+    final ownTimetable =
+        redesigned &&
+        _timetableSelected &&
+        timetableAvailable(settings.academicProfile);
+
     final page = Scaffold(
       key: _scaffoldKey,
       body: Listener(
@@ -246,31 +251,33 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
             children: [
               Column(
                 children: [
-                  _CalendarHeader(
-                    desktop: desktop,
-                    topScreen: topScreen,
-                    month: month,
-                    selectedDate: selectedDate,
-                    viewMode: viewMode,
-                    monthNavigationMode: settings.monthNavigationMode,
-                    searchQuery: searchQuery,
-                    searchOpen: _searchOpen,
-                    quickAccessSelected: _quickAccessSelected,
-                    timetableSelected: _timetableSelected,
-                    imogiSelected: _imogiSelected,
-                    onSearchPressed: _toggleSearch,
-                    onTimetablePressed: () =>
-                        _selectBottomAction(_BottomCenterAction.timetable),
-                    onImogiPressed: () =>
-                        _selectBottomAction(_BottomCenterAction.imogi),
-                    onQuickAccessPressed: () {
-                      _timetableSelected = false;
-                      _imogiSelected = false;
-                      _closeSearch();
-                      setState(() => _quickAccessSelected = true);
-                    },
-                    onCalendarViewSelected: _selectCalendarView,
-                  ),
+                  // The redesigned timetable has its own title and buttons.
+                  if (!ownTimetable)
+                    _CalendarHeader(
+                      desktop: desktop,
+                      topScreen: topScreen,
+                      month: month,
+                      selectedDate: selectedDate,
+                      viewMode: viewMode,
+                      monthNavigationMode: settings.monthNavigationMode,
+                      searchQuery: searchQuery,
+                      searchOpen: _searchOpen,
+                      quickAccessSelected: _quickAccessSelected,
+                      timetableSelected: _timetableSelected,
+                      imogiSelected: _imogiSelected,
+                      onSearchPressed: _toggleSearch,
+                      onTimetablePressed: () =>
+                          _selectBottomAction(_BottomCenterAction.timetable),
+                      onImogiPressed: () =>
+                          _selectBottomAction(_BottomCenterAction.imogi),
+                      onQuickAccessPressed: () {
+                        _timetableSelected = false;
+                        _imogiSelected = false;
+                        _closeSearch();
+                        setState(() => _quickAccessSelected = true);
+                      },
+                      onCalendarViewSelected: _selectCalendarView,
+                    ),
                   Expanded(
                     child: _WithoutTopInset(
                       child: Row(
@@ -519,7 +526,15 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                       CalendarLineBarItem.day,
                                   },
                             onSelected: _selectLineBarItem,
-                            onAdd: _timetableSelected || _imogiSelected
+                            addLabel: ownTimetable ? '수업 추가' : '일정 추가',
+                            onAdd: ownTimetable
+                                ? () => unawaited(
+                                    showClassEditor(
+                                      context,
+                                      ref.read(timetableStoreProvider),
+                                    ),
+                                  )
+                                : _timetableSelected || _imogiSelected
                                 ? null
                                 : () => unawaited(
                                     openNewEventEditor(

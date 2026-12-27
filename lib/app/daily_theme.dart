@@ -94,6 +94,13 @@ class DailyTheme {
         backgroundColor: tokens.surface,
         shape: popupShape,
       ),
+      appBarTheme: base.appBarTheme.copyWith(
+        titleTextStyle: base.textTheme.titleMedium?.copyWith(
+          color: tokens.ink,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       listTileTheme: ListTileThemeData(
         textColor: tokens.ink,
         iconColor: tokens.sub,

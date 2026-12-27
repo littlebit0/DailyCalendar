@@ -17,6 +17,7 @@ class CalendarLineBar extends StatefulWidget {
     required this.selected,
     required this.onSelected,
     this.onAdd,
+    this.addLabel = '일정 추가',
   });
 
   final CalendarLineBarItem selected;
@@ -24,6 +25,7 @@ class CalendarLineBar extends StatefulWidget {
 
   /// Null on pages that have their own add button.
   final VoidCallback? onAdd;
+  final String addLabel;
 
   @override
   State<CalendarLineBar> createState() => _CalendarLineBarState();
@@ -131,7 +133,7 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
                     ),
                     child: IconButton.filled(
                       key: const ValueKey('calendar-add-event'),
-                      tooltip: context.tr('일정 추가'),
+                      tooltip: context.tr(widget.addLabel),
                       onPressed: widget.onAdd,
                       style: IconButton.styleFrom(
                         backgroundColor: tokens.accent,

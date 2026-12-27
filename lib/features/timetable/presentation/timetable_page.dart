@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/widgets/close_own_route.dart';
@@ -60,6 +61,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final store = ref.watch(timetableStoreProvider);
     final settings = ref.watch(appSettingsProvider);
     final theme = Theme.of(context);
+    final tokens = DailyUi.isDesktop ? null : DailyDesignTokens.of(context);
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
@@ -80,7 +82,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           (course) => course.meetings.any((meeting) => meeting.date != null),
         );
         // A weekly template cannot represent different dated sessions accurately.
-        final showWeekChanges = _showWeekChanges || hasDatedMeetings;
+        final showWeekChanges =
+            _showWeekChanges ||
+            hasDatedMeetings ||
+            // The redesigned page always shows a week of the term.
+            (tokens != null && store.activePeriod != null);
         final lastDay = [
           for (final course in courses) ...[
             for (final meeting in course.meetings) meeting.weekday,
@@ -111,6 +117,22 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                       course.defaultMode,
                     ),
               ];
+        void search() => _add(
+          store,
+          () => Navigator.of(context, rootNavigator: true).push<void>(
+            MaterialPageRoute(
+              builder: (_) => UniversityCoursePage(
+                store: store,
+                loadCatalog: widget.loadCatalog,
+                university:
+                    settings.academicProfile?.timetableUniversity ?? 'smu',
+                universityName:
+                    settings.academicProfile?.displayName ?? '상명대학교',
+                initialCampus: settings.academicProfile?.timetableCampus,
+              ),
+            ),
+          ),
+        );
         final untimedCourses = [
           for (final course in courses)
             if (course.meetings.isEmpty) course,
@@ -147,188 +169,178 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                 final content = Column(
                   key: const ValueKey('timetable-page'),
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 2, 8, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                TextButton.icon(
-                                  key: const ValueKey('timetable-term-picker'),
-                                  style: TextButton.styleFrom(
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: const Size(0, 32),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  onPressed: () => _term(context, store),
-                                  icon: const Icon(Icons.expand_more, size: 16),
-                                  iconAlignment: IconAlignment.end,
-                                  label: Text(
-                                    timetableTermLabel(
-                                      context,
-                                      store.activeYear,
-                                      store.activeSemester,
+                    if (tokens != null)
+                      ..._designedHeader(
+                        context,
+                        tokens,
+                        store,
+                        monday: monday,
+                        lastDay: days.last,
+                        showWeek: showWeekChanges,
+                        onSearch: search,
+                      )
+                    else ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 8, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TextButton.icon(
+                                    key: const ValueKey(
+                                      'timetable-term-picker',
                                     ),
+                                    style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: const Size(0, 32),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: () => _term(context, store),
+                                    icon: const Icon(
+                                      Icons.expand_more,
+                                      size: 16,
+                                    ),
+                                    iconAlignment: IconAlignment.end,
+                                    label: Text(
+                                      timetableTermLabel(
+                                        context,
+                                        store.activeYear,
+                                        store.activeSemester,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  Text(
+                                    store.activeName ?? context.tr('내 시간표'),
+                                    key: const ValueKey('timetable-name'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  store.activeName ?? context.tr('내 시간표'),
-                                  key: const ValueKey('timetable-name'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          IconButton.filledTonal(
-                            key: const ValueKey('timetable-search'),
-                            tooltip: context.tr('강의 검색'),
-                            onPressed: store.loadError != null
-                                ? null
-                                : () => _add(
-                                    store,
-                                    () =>
-                                        Navigator.of(
-                                          context,
-                                          rootNavigator: true,
-                                        ).push<void>(
-                                          MaterialPageRoute(
-                                            builder: (_) => UniversityCoursePage(
-                                              store: store,
-                                              loadCatalog: widget.loadCatalog,
-                                              university:
-                                                  settings
-                                                      .academicProfile
-                                                      ?.timetableUniversity ??
-                                                  'smu',
-                                              universityName:
-                                                  settings
-                                                      .academicProfile
-                                                      ?.displayName ??
-                                                  '상명대학교',
-                                              initialCampus: settings
-                                                  .academicProfile
-                                                  ?.timetableCampus,
-                                            ),
-                                          ),
-                                        ),
-                                  ),
-                            icon: const Icon(Icons.search),
-                          ),
-                          IconButton(
-                            key: const ValueKey('timetable-add'),
-                            tooltip: context.tr('직접 추가'),
-                            onPressed: store.loadError != null
-                                ? null
-                                : () => _add(
-                                    store,
-                                    () => showClassEditor(context, store),
-                                  ),
-                            icon: const Icon(Icons.add),
-                          ),
-                          IconButton(
-                            key: const ValueKey('timetable-menu'),
-                            tooltip: context.tr('시간표 설정'),
-                            onPressed: () => _openSettings(context),
-                            icon: const Icon(Icons.settings_outlined),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            TextButton.icon(
-                              key: const ValueKey('timetable-period'),
+                            IconButton.filledTonal(
+                              key: const ValueKey('timetable-search'),
+                              tooltip: context.tr('강의 검색'),
                               onPressed: store.loadError != null
                                   ? null
-                                  : () => _openSettings(context),
-                              icon: const Icon(Icons.date_range, size: 18),
-                              label: Text(
-                                store.activePeriod != null
-                                    ? context.tr(
-                                        '학기 기간: {period}',
-                                        args: {
-                                          'period': timetablePeriodLabel(
-                                            context,
-                                            store.activePeriod!,
-                                          ),
-                                        },
-                                      )
-                                    : '${context.tr('학기 기간 설정')} · ${context.tr('기간을 설정하면 주·일간 일정에 수업이 보여요.')}',
-                                style: theme.textTheme.bodySmall,
-                              ),
+                                  : search,
+                              icon: const Icon(Icons.search),
                             ),
-                            if (!hasDatedMeetings)
-                              TextButton.icon(
-                                key: const ValueKey('timetable-week-toggle'),
-                                onPressed: () => setState(() {
-                                  _showWeekChanges = !_showWeekChanges;
-                                  if (_showWeekChanges) _alignWeek(store);
-                                }),
-                                icon: Icon(
-                                  _showWeekChanges
-                                      ? Icons.calendar_view_week_outlined
-                                      : Icons.event_repeat_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  context.tr(
-                                    _showWeekChanges ? '기본 시간표' : '주간 변경',
-                                  ),
-                                ),
-                              ),
+                            IconButton(
+                              key: const ValueKey('timetable-add'),
+                              tooltip: context.tr('직접 추가'),
+                              onPressed: store.loadError != null
+                                  ? null
+                                  : () => _add(
+                                      store,
+                                      () => showClassEditor(context, store),
+                                    ),
+                              icon: const Icon(Icons.add),
+                            ),
+                            IconButton(
+                              key: const ValueKey('timetable-menu'),
+                              tooltip: context.tr('시간표 설정'),
+                              onPressed: () => _openSettings(context),
+                              icon: const Icon(Icons.settings_outlined),
+                            ),
                           ],
                         ),
                       ),
-                    ),
-                    if (showWeekChanges)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          IconButton(
-                            tooltip: context.tr('이전 주'),
-                            onPressed: () => _moveWeek(-7),
-                            icon: const Icon(Icons.chevron_left),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              TextButton.icon(
+                                key: const ValueKey('timetable-period'),
+                                onPressed: store.loadError != null
+                                    ? null
+                                    : () => _openSettings(context),
+                                icon: const Icon(Icons.date_range, size: 18),
+                                label: Text(
+                                  store.activePeriod != null
+                                      ? context.tr(
+                                          '학기 기간: {period}',
+                                          args: {
+                                            'period': timetablePeriodLabel(
+                                              context,
+                                              store.activePeriod!,
+                                            ),
+                                          },
+                                        )
+                                      : '${context.tr('학기 기간 설정')} · ${context.tr('기간을 설정하면 주·일간 일정에 수업이 보여요.')}',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ),
+                              if (!hasDatedMeetings)
+                                TextButton.icon(
+                                  key: const ValueKey('timetable-week-toggle'),
+                                  onPressed: () => setState(() {
+                                    _showWeekChanges = !_showWeekChanges;
+                                    if (_showWeekChanges) _alignWeek(store);
+                                  }),
+                                  icon: Icon(
+                                    _showWeekChanges
+                                        ? Icons.calendar_view_week_outlined
+                                        : Icons.event_repeat_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    context.tr(
+                                      _showWeekChanges ? '기본 시간표' : '주간 변경',
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                          Flexible(
-                            child: TextButton(
-                              onPressed: _pickWeek,
-                              child: Text(
-                                [
-                                  '${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(monday)} – ${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(days.last)}',
-                                  ?_weekText(context, store, monday),
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (showWeekChanges)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            IconButton(
+                              tooltip: context.tr('이전 주'),
+                              onPressed: () => _moveWeek(-7),
+                              icon: const Icon(Icons.chevron_left),
+                            ),
+                            Flexible(
+                              child: TextButton(
+                                onPressed: _pickWeek,
+                                child: Text(
+                                  [
+                                    '${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(monday)} – ${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(days.last)}',
+                                    ?_weekText(context, store, monday),
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: context.tr('다음 주'),
-                            onPressed: () => _moveWeek(7),
-                            icon: const Icon(Icons.chevron_right),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                setState(() => _date = DateTime.now()),
-                            child: Text(context.tr('이번 주')),
-                          ),
-                        ],
-                      ),
+                            IconButton(
+                              tooltip: context.tr('다음 주'),
+                              onPressed: () => _moveWeek(7),
+                              icon: const Icon(Icons.chevron_right),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  setState(() => _date = DateTime.now()),
+                              child: Text(context.tr('이번 주')),
+                            ),
+                          ],
+                        ),
+                    ],
                     Expanded(
                       child: _MinGridHeight(
                         // Day names above at least 200 of class cells.
@@ -343,50 +355,60 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                     ),
                                   ),
                                 )
+                              : tokens != null && courses.isEmpty
+                              ? _DesignedEmptyTimetable(
+                                  onSearch: search,
+                                  onAdd: () => _add(
+                                    store,
+                                    () => showClassEditor(context, store),
+                                  ),
+                                )
                               : grid(),
                         ),
                       ),
                     ),
                     if (untimedCourses.isNotEmpty)
                       _UntimedCourses(
+                        wide: tokens != null,
                         courses: untimedCourses,
                         onTap: (course) =>
                             showTimetableClassDetails(context, store, course),
                       ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        children: [
-                          Text(
-                            context.tr(
-                              '수업 {count}개',
-                              args: {'count': courses.length},
-                            ),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
+                    if (tokens == null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
                               context.tr(
-                                showWeekChanges
-                                    ? '수업을 눌러 그날의 강의 방식이나 휴강을 바꿔요.'
-                                    : store.hasPendingSync
-                                    ? '시간표를 Google Drive에 맞추는 중이에요.'
-                                    : '시간표는 Google Drive에 저장돼요.',
+                                '수업 {count}개',
+                                args: {'count': courses.length},
                               ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                context.tr(
+                                  showWeekChanges
+                                      ? '수업을 눌러 그날의 강의 방식이나 휴강을 바꿔요.'
+                                      : store.hasPendingSync
+                                      ? '시간표를 Google Drive에 맞추는 중이에요.'
+                                      : '시간표는 Google Drive에 저장돼요.',
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 );
                 // A very short window must still allow reaching every control,
@@ -411,6 +433,148 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         );
       },
     );
+  }
+
+  /// The term as the title, its two actions, and the shown week below.
+  List<Widget> _designedHeader(
+    BuildContext context,
+    DailyDesignTokens tokens,
+    TimetableStore store, {
+    required DateTime monday,
+    required DateTime lastDay,
+    required bool showWeek,
+    required VoidCallback onSearch,
+  }) {
+    final failed = store.loadError != null;
+    String day(DateTime date) => '${date.month}.${date.day}';
+    final weekStyle = TextButton.styleFrom(
+      foregroundColor: tokens.ink,
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      textStyle: Theme.of(
+        context,
+      ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+    );
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Semantics(
+                  header: true,
+                  child: TextButton.icon(
+                    key: const ValueKey('timetable-term-picker'),
+                    onPressed: () => _term(context, store),
+                    style: TextButton.styleFrom(
+                      foregroundColor: tokens.ink,
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    iconAlignment: IconAlignment.end,
+                    icon: const Icon(Icons.expand_more_rounded, size: 24),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        timetableTermLabel(
+                          context,
+                          store.activeYear,
+                          store.activeSemester,
+                        ),
+                        style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.8,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('timetable-search'),
+              tooltip: context.tr('강의 검색'),
+              onPressed: failed ? null : onSearch,
+              icon: const Icon(Icons.search_rounded),
+            ),
+            IconButton(
+              key: const ValueKey('timetable-menu'),
+              tooltip: context.tr('시간표 설정'),
+              onPressed: () => _openSettings(context),
+              icon: const Icon(Icons.settings_outlined),
+            ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 16, 4),
+        child: Row(
+          children: showWeek
+              ? [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: context.tr('이전 주'),
+                          onPressed: () => _moveWeek(-7),
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                        Flexible(
+                          child: TextButton(
+                            onPressed: _pickWeek,
+                            style: weekStyle,
+                            child: Text(
+                              [
+                                ?_weekText(context, store, monday),
+                                '${day(monday)} – ${day(lastDay)}',
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: context.tr('다음 주'),
+                          onPressed: () => _moveWeek(7),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: () => setState(() => _date = DateTime.now()),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: tokens.soft,
+                      foregroundColor: tokens.ink,
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(context.tr('이번 주')),
+                  ),
+                ]
+              : [
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: TextButton.icon(
+                      key: const ValueKey('timetable-period'),
+                      onPressed: failed ? null : () => _openSettings(context),
+                      style: weekStyle,
+                      icon: const Icon(Icons.date_range_outlined, size: 20),
+                      label: Text(
+                        context.tr('학기 기간 설정'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+        ),
+      ),
+    ];
   }
 
   /// The term week shown, from its first day inside the saved term.
@@ -564,16 +728,79 @@ class _RenderMinGridHeight extends RenderProxyBox {
   double computeMaxIntrinsicHeight(double width) => _height;
 }
 
+class _DesignedEmptyTimetable extends StatelessWidget {
+  const _DesignedEmptyTimetable({required this.onSearch, required this.onAdd});
+
+  final VoidCallback onSearch;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context)!;
+    Widget button(
+      IconData icon,
+      String label,
+      VoidCallback onPressed, {
+      required bool primary,
+    }) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: FilledButton.icon(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: primary ? tokens.accent : tokens.soft,
+          foregroundColor: primary ? tokens.onAccent : tokens.ink,
+          minimumSize: const Size(280, 50),
+          shape: const StadiumBorder(),
+        ),
+        icon: Icon(icon, size: 20),
+        label: Text(context.tr(label)),
+      ),
+    );
+    return Center(
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            Icon(Icons.school_outlined, size: 48, color: tokens.sub),
+            const SizedBox(height: 14),
+            Text(
+              context.tr('아직 수업이 없어요.'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              context.tr('학교 시간표에서 고르거나 직접 추가하세요.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15, color: tokens.sub),
+            ),
+            const SizedBox(height: 14),
+            button(Icons.search_rounded, '강의 검색', onSearch, primary: true),
+            button(Icons.add_rounded, '직접 추가', onAdd, primary: false),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Courses the school publishes without weekday or time, shown under the grid.
 class _UntimedCourses extends StatelessWidget {
-  const _UntimedCourses({required this.courses, required this.onTap});
+  const _UntimedCourses({
+    required this.courses,
+    required this.onTap,
+    this.wide = false,
+  });
+
+  /// Starts at the page edge instead of centering below the grid.
+  final bool wide;
   final List<TimetableClass> courses;
   final ValueChanged<TimetableClass> onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
+    return Container(
+      width: wide ? double.infinity : null,
       key: const ValueKey('timetable-untimed'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Column(
@@ -1322,8 +1549,13 @@ class _ClassEditorState extends State<_ClassEditor> {
     child: _content(context),
   );
 
-  Widget _content(BuildContext context) => Scaffold(
+  Widget _content(BuildContext context) =>
+      _scaffold(context, DailyDesignTokens.of(context));
+
+  Widget _scaffold(BuildContext context, DailyDesignTokens? tokens) => Scaffold(
+    backgroundColor: tokens?.group,
     appBar: AppBar(
+      backgroundColor: tokens?.group,
       leading: IconButton(
         tooltip: context.tr('닫기'),
         onPressed: _busy
@@ -1341,6 +1573,15 @@ class _ClassEditorState extends State<_ClassEditor> {
             onPressed: _busy ? null : _delete,
             icon: const Icon(Icons.delete_outline),
           ),
+        if (tokens != null)
+          TextButton(
+            key: const ValueKey('class-save'),
+            onPressed: _busy ? null : _submit,
+            child: Text(
+              context.tr('저장'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+          ),
       ],
     ),
     body: Center(
@@ -1353,96 +1594,126 @@ class _ClassEditorState extends State<_ClassEditor> {
             primary: true,
             padding: const EdgeInsets.all(20),
             children: [
-              TextFormField(
-                key: const ValueKey('class-title'),
-                controller: _title,
-                decoration: InputDecoration(labelText: context.tr('과목명')),
-                validator: (s) => s == null || s.trim().isEmpty
-                    ? context.tr('꼭 입력해 주세요.')
-                    : null,
-              ),
-              TextFormField(
-                controller: _professor,
-                decoration: InputDecoration(labelText: context.tr('교수명')),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<LectureMode>(
-                initialValue: _mode,
-                decoration: InputDecoration(labelText: context.tr('기본 강의 방식')),
-                items: [
-                  for (final m in LectureMode.values.where(
-                    (m) => m != LectureMode.cancelled && m != LectureMode.exam,
-                  ))
-                    DropdownMenuItem(
-                      value: m,
-                      child: Text(context.tr(lectureModeLabel(m))),
-                    ),
-                ],
-                onChanged: (m) => _mode = m!,
-              ),
-              const SizedBox(height: 16),
-              for (var i = 0; i < _meetings.length; i++)
-                Card(
-                  child: ListTile(
-                    title: Text(
-                      '${_meetings[i].date ?? _weekday(context, _meetings[i].weekday)} ${_time(_meetings[i].startMinute)} – ${_time(_meetings[i].endMinute)}',
-                    ),
-                    subtitle: Text(
-                      _meetings[i].roomLabel.isEmpty
-                          ? context.tr('강의실 미지정')
-                          : _meetings[i].roomLabel,
-                    ),
-                    onTap: _busy ? null : () => _meeting(i),
-                    trailing: _meetings.length > 1
-                        ? IconButton(
-                            tooltip: context.tr('삭제'),
-                            onPressed: _busy
-                                ? null
-                                : () => setState(() => _meetings.removeAt(i)),
-                            icon: const Icon(Icons.remove_circle_outline),
-                          )
-                        : const Icon(Icons.edit_outlined),
-                  ),
-                ),
-              TextButton.icon(
-                onPressed: _busy ? null : () => _meeting(null),
-                icon: const Icon(Icons.add),
-                label: Text(context.tr('수업 시간 추가')),
-              ),
-              TextFormField(
-                controller: _note,
-                maxLines: 3,
-                decoration: InputDecoration(labelText: context.tr('메모')),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
+              DailyFieldGroup(
                 children: [
-                  for (final c in {...timetableCourseColors, _color})
-                    MergeSemantics(
-                      child: Semantics(
-                        selected: c == _color,
-                        child: IconButton(
-                          tooltip:
-                              '${context.tr('색상')} #${(c & 0xffffff).toRadixString(16).padLeft(6, '0')}',
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() => _color = c),
-                          icon: Icon(
-                            c == _color ? Icons.check_circle : Icons.circle,
-                            color: Color(c),
-                          ),
+                  TextFormField(
+                    key: const ValueKey('class-title'),
+                    controller: _title,
+                    decoration: InputDecoration(labelText: context.tr('과목명')),
+                    validator: (s) => s == null || s.trim().isEmpty
+                        ? context.tr('꼭 입력해 주세요.')
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: _professor,
+                    decoration: InputDecoration(labelText: context.tr('교수명')),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              DailyFieldGroup(
+                children: [
+                  DropdownButtonFormField<LectureMode>(
+                    initialValue: _mode,
+                    decoration: InputDecoration(
+                      labelText: context.tr('기본 강의 방식'),
+                    ),
+                    items: [
+                      for (final m in LectureMode.values.where(
+                        (m) =>
+                            m != LectureMode.cancelled && m != LectureMode.exam,
+                      ))
+                        DropdownMenuItem(
+                          value: m,
+                          child: Text(context.tr(lectureModeLabel(m))),
                         ),
+                    ],
+                    onChanged: (m) => _mode = m!,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              DailyFieldGroup(
+                children: [
+                  for (var i = 0; i < _meetings.length; i++)
+                    Card(
+                      elevation: tokens == null ? null : 0,
+                      color: tokens?.field,
+
+                      child: ListTile(
+                        title: Text(
+                          '${_meetings[i].date ?? _weekday(context, _meetings[i].weekday)} ${_time(_meetings[i].startMinute)} – ${_time(_meetings[i].endMinute)}',
+                        ),
+                        subtitle: Text(
+                          _meetings[i].roomLabel.isEmpty
+                              ? context.tr('강의실 미지정')
+                              : _meetings[i].roomLabel,
+                        ),
+                        onTap: _busy ? null : () => _meeting(i),
+                        trailing: _meetings.length > 1
+                            ? IconButton(
+                                tooltip: context.tr('삭제'),
+                                onPressed: _busy
+                                    ? null
+                                    : () =>
+                                          setState(() => _meetings.removeAt(i)),
+                                icon: const Icon(Icons.remove_circle_outline),
+                              )
+                            : const Icon(Icons.edit_outlined),
                       ),
                     ),
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _meeting(null),
+                    icon: const Icon(Icons.add),
+                    label: Text(context.tr('수업 시간 추가')),
+                  ),
                 ],
               ),
-              const SizedBox(height: 20),
-              FilledButton(
-                key: const ValueKey('class-save'),
-                onPressed: _busy ? null : _submit,
-                child: Text(context.tr('저장')),
+              if (tokens != null) const SizedBox(height: 16),
+              DailyFieldGroup(
+                children: [
+                  TextFormField(
+                    controller: _note,
+                    maxLines: 3,
+                    decoration: InputDecoration(labelText: context.tr('메모')),
+                  ),
+                ],
               ),
+              const SizedBox(height: 16),
+              DailyFieldGroup(
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final c in {...timetableCourseColors, _color})
+                        MergeSemantics(
+                          child: Semantics(
+                            selected: c == _color,
+                            child: IconButton(
+                              tooltip:
+                                  '${context.tr('색상')} #${(c & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() => _color = c),
+                              icon: Icon(
+                                c == _color ? Icons.check_circle : Icons.circle,
+                                color: Color(c),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              if (tokens == null) ...[
+                const SizedBox(height: 20),
+                FilledButton(
+                  key: const ValueKey('class-save'),
+                  onPressed: _busy ? null : _submit,
+                  child: Text(context.tr('저장')),
+                ),
+              ],
             ],
           ),
         ),
