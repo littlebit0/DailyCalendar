@@ -186,9 +186,16 @@ void main() {
     expect(await starts(h), [at(12), at(13), at(14)]);
   });
 
-  for (final aFirst in [true, false]) {
-    test("'이후 일정' on one device and '이 일정만' on another show no later day "
-        'twice, A first: $aFirst', () async {
+  for (final (aFirst, aSyncsFirst, changedLater) in [
+    (true, true, false),
+    (true, false, false),
+    (false, true, false),
+    (false, false, false),
+    (true, true, true),
+  ]) {
+    test("'이후 일정' on one device and '이 일정만' on another show no day twice, "
+        'A first: $aFirst, A syncs first: $aSyncsFirst, '
+        'split day changed later: $changedLater', () async {
       FlutterSecureStorage.setMockInitialValues({});
       final drive = FakeAppDataDrive();
       final a = await SyncDevice.create('A', drive);
@@ -227,12 +234,28 @@ void main() {
       Future<void> only() => change(b, '휴식', RecurringEditScope.onlyThis);
       await (aFirst ? future() : only());
       await (aFirst ? only() : future());
-      await settle([a, b]);
+      final split = (await a.repository.allEventsForSync())
+          .where((event) => event.title == '병원' && event.startAt == at(14))
+          .where((event) => !event.recurrence.isRepeating)
+          .firstOrNull;
+      expect(split != null, hasGap);
+      if (changedLater && split != null) {
+        await a.commands.save(split.copyWith(title: '검진'));
+      }
+      await settle(aSyncsFirst ? [a, b] : [b, a]);
       await expectSettled(
         [a, b],
         DateTime(2027, 3),
         aFirst
-            ? ['12 운동', '13 운동', if (hasGap) '14 병원', '14 휴식', '15 운동', '16 운동']
+            ? [
+                '12 운동',
+                '13 운동',
+                // A change made after the other device's stays as its own event.
+                if (changedLater && hasGap) '14 검진',
+                '14 휴식',
+                '15 운동',
+                '16 운동',
+              ]
             : ['12 운동', '13 운동', '14 병원', '15 병원', '16 병원'],
       );
     });

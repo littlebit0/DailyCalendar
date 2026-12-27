@@ -63,6 +63,24 @@ void main() {
     expect(await rows(), 2);
   });
 
+  test('undoing a purged completion does not touch an older one', () async {
+    await storeSeries();
+    final occurrence = await harness.occurrence('series', day);
+    await storeSeries(excluded: [date(day)]);
+    await store(done(day).copyWith(title: '병원'));
+    final shared = done(day, id: detachedOccurrenceId('series', day));
+    await store(
+      shared.copyWith(deletedAt: shared.updatedAt, syncStatus: 'synced'),
+    );
+    await harness.repository.compactDeletedEvents(DateTime(2030));
+    expect(await harness.repository.findById(shared.id), isNull);
+    await expectLater(
+      harness.commands.setCompleted(occurrence, false),
+      throwsStateError,
+    );
+    expect(await harness.titlesOn(day), ['병원*']);
+  });
+
   for (final (name, id) in [
     ('older', legacyCompletionId('series', day)),
     ('shared', detachedOccurrenceId('series', day)),
