@@ -129,6 +129,29 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('a canceled edit or delete leaves the event open', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      design: DailyDesign.line,
+      view: CalendarViewMode.week,
+      layout: WeekDayLayoutMode.schedule,
+      wide: false,
+    );
+    await tapEvent(tester, find.textContaining('회의').first);
+    for (final action in ['수정', '삭제']) {
+      await tester.tap(
+        find.descendant(of: details, matching: find.byTooltip(action)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+      expect(details, findsOneWidget, reason: action);
+    }
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('a deleted event does not stay open', (tester) async {
     final harness = await pump(
       tester,
