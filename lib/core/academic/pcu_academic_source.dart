@@ -14,9 +14,9 @@ class PcuAcademicSource implements AcademicSource {
   Uri get website => Uri.https('www.pcu.ac.kr', '/kor/30/schedules/CAT072');
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
-    final events = <AcademicEvent>[];
-    // Each page lists January to the next February; the previous year's page
-    // alone carries December rows that continue into [year].
+    final pages = <List<AcademicEvent>>[];
+    // Pages list March to the next February, so January and February of [year]
+    // are on the previous year's page.
     for (final selected in [year - 1, year]) {
       if (selected == year) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -33,45 +33,63 @@ class PcuAcademicSource implements AcademicSource {
       if (response.statusCode != 200 || response.bodyBytes.length > 20000000) {
         throw const FormatException('PCU calendar unavailable');
       }
-      for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
-        if (event.start.year == selected &&
-            event.start.isBefore(DateTime(year + 1)) &&
-            event.end.isAfter(DateTime(year))) {
-          events.add(event);
-        }
-      }
+      pages.add(
+        parse(
+          utf8.decode(response.bodyBytes),
+          selected,
+          allowUnpublished: selected == year,
+        ),
+      );
     }
+    final events = joinAcademicPages(pages.first, pages.last, year);
     if (events.isEmpty) {
       throw const FormatException('No published PCU calendar');
     }
-    return events..sort((a, b) => a.start.compareTo(b.start));
+    return events;
   }
 
-  /// Every published row of the [year] page, January to the next February.
-  static List<AcademicEvent> parse(String body, int year) {
+  /// Every published row of the [year] page: March to the next February, or
+  /// from January as published until late 2026. [allowUnpublished] accepts a
+  /// year whose months hold no events, missing from the year list or not
+  /// (observed missing for 2028 on 2026-12-28).
+  static List<AcademicEvent> parse(
+    String body,
+    int year, {
+    bool allowUnpublished = false,
+  }) {
     final document = html.parse(body);
-    if (document
-            .querySelector('#years_sel option[selected]')
-            ?.attributes['value'] !=
-        '$year') {
+    final years = document.querySelectorAll('#years_sel option');
+    final selected = years
+        .where((e) => e.attributes.containsKey('selected'))
+        .firstOrNull
+        ?.attributes['value'];
+    final listed = {for (final option in years) option.attributes['value']};
+    final unlisted =
+        allowUnpublished &&
+        selected == null &&
+        listed.contains('${year - 1}') &&
+        !listed.contains('$year');
+    if (selected != '$year' && !unlisted) {
       throw const FormatException('Unexpected PCU calendar year');
     }
     final months = document.querySelectorAll('#school_cal > ol > li');
-    if (months.length != 14) {
+    if (months.length != 12 && months.length != 14) {
       throw const FormatException('Incomplete PCU calendar');
     }
     final url = Uri.https('www.pcu.ac.kr', '/kor/30/schedules/CAT072', {
       'year': '$year',
     }).toString();
     final events = <String, AcademicEvent>{};
-    for (var index = 0; index < months.length; index++) {
+    final offset = months.length == 12 ? 2 : 0;
+    for (final (i, section) in months.indexed) {
+      final index = i + offset;
       final month = index % 12 + 1;
-      final label = months[index].querySelector('.month_tt')?.nodes.first.text;
+      final label = section.querySelector('.month_tt')?.nodes.first.text;
       if (label?.trim() != '$month월') {
         throw const FormatException('Unexpected PCU month');
       }
       final monthYear = index >= 12 ? year + 1 : year;
-      for (final row in months[index].querySelectorAll('.txts > ol > li')) {
+      for (final row in section.querySelectorAll('.txts > ol > li')) {
         final text = row.querySelector('strong')?.text.trim() ?? '';
         final range = RegExp(
           r'^(\d{2})-(\d{2})(?:~(\d{2})-(\d{2}))?일$',
@@ -119,7 +137,7 @@ class PcuAcademicSource implements AcademicSource {
         }
       }
     }
-    if (events.isEmpty) {
+    if (unlisted ? events.isNotEmpty : events.isEmpty && !allowUnpublished) {
       throw const FormatException('Incomplete PCU calendar');
     }
     return events.values.toList();

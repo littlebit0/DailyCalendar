@@ -47,7 +47,12 @@ class DonggukAcademicSource implements AcademicSource {
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
       events.addAll(
-        parse(utf8.decode(response.bodyBytes), pageYear, wise: wise).where(
+        parse(
+          utf8.decode(response.bodyBytes),
+          pageYear,
+          wise: wise,
+          allowUnpublished: !wise && pageYear == year,
+        ).where(
           (e) =>
               e.start.isBefore(DateTime(year + 1)) &&
               e.end.isAfter(DateTime(year)),
@@ -66,10 +71,13 @@ class DonggukAcademicSource implements AcademicSource {
     return unique.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }
 
+  /// [allowUnpublished] returns no events for a Seoul page that shows only its
+  /// "no schedule" notice (observed for 2028 on 2026-12-28).
   static List<AcademicEvent> parse(
     String body,
     int pageYear, {
     bool wise = false,
+    bool allowUnpublished = false,
   }) {
     final document = html.parse(body);
     final heading = document
@@ -99,9 +107,13 @@ class DonggukAcademicSource implements AcademicSource {
       return academicDate(y, m, d);
     }
 
-    for (final row in document.querySelectorAll(
-      '.schedule table.tbl tbody > tr',
-    )) {
+    final rows = document.querySelectorAll('.schedule table.tbl tbody > tr');
+    if (allowUnpublished &&
+        rows.length == 1 &&
+        rows.single.text.trim() == '등록된 일정이 없습니다.') {
+      return const [];
+    }
+    for (final row in rows) {
       final header = row.querySelector('th');
       final cells = row.querySelectorAll('td');
       if (header == null || cells.length != 2) {

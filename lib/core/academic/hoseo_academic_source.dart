@@ -69,10 +69,26 @@ class HoseoAcademicSource implements SupplementedAcademicSource {
       ),
     );
     final revised = selectRevision(revisions, year);
-    final events = revised == null
-        ? parseAnnual(utf8.decode(await _get(website)), year)
-        : await _revision(revised, year);
-    events.addAll(await previousYearEvents(revisions, year));
+    final events = <AcademicEvent>[];
+    if (revised != null) {
+      events.addAll(await _revision(revised, year));
+      events.addAll(await previousYearEvents(revisions, year));
+    } else {
+      final page = utf8.decode(await _get(website));
+      if (_showsYear(page, year - 1) && !_showsYear(page, year)) {
+        // [year] is not published yet (observed for 2027 on 2026-12-28); the
+        // year still shown runs through March of [year].
+        final previous = selectRevision(revisions, year - 1);
+        events.addAll(
+          previous == null
+              ? parseAnnual(page, year - 1)
+              : await _revision(previous, year - 1),
+        );
+      } else {
+        events.addAll(parseAnnual(page, year));
+        events.addAll(await previousYearEvents(revisions, year));
+      }
+    }
     final unique = <String, AcademicEvent>{};
     for (final e in events) {
       if (e.start.isBefore(DateTime(year + 1)) &&
@@ -419,11 +435,14 @@ class HoseoAcademicSource implements SupplementedAcademicSource {
     return result;
   }
 
+  static bool _showsYear(String body, int year) => html
+      .parse(body)
+      .querySelectorAll('h3')
+      .any((e) => _clean(e.text) == '$year학년도 학사일정');
+
   static List<AcademicEvent> parseAnnual(String body, int year) {
     final doc = html.parse(body);
-    if (!doc
-        .querySelectorAll('h3')
-        .any((e) => _clean(e.text) == '$year학년도 학사일정')) {
+    if (!_showsYear(body, year)) {
       throw const FormatException('Wrong Hoseo annual year');
     }
     final months = doc.querySelectorAll('#academic_scd01 > ul > li');

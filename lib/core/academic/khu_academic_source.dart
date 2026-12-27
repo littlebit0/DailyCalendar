@@ -46,6 +46,18 @@ class KhuAcademicSource implements AcademicSource {
     return urls.single.replace(scheme: 'https');
   }
 
+  /// Whether the menu of published years ends at the year before [year]
+  /// (observed for 2027 on 2026-12-28).
+  static bool _isUnpublished(String index, int year) {
+    final labels = html
+        .parse(index)
+        .querySelectorAll('a[href]')
+        .map((e) => clean(e.text))
+        .where((label) => label.contains('학사일정'));
+    return labels.contains('${year - 1}학년도 학사일정') &&
+        !labels.any((label) => label.contains('$year'));
+  }
+
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
     if (year < firstAcademicYear) {
@@ -59,6 +71,7 @@ class KhuAcademicSource implements AcademicSource {
       year,
       if (year - 1 >= firstAcademicYear) year - 1,
     ]) {
+      if (academicYear == year && _isUnpublished(index, year)) continue;
       final url = _link(index, website, '$academicYear학년도 학사일정');
       String body = index;
       if (url != website) {

@@ -47,7 +47,11 @@ class SunmoonAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 25));
       checkAcademicResponse(response);
-      for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
+      for (final event in parse(
+        utf8.decode(response.bodyBytes),
+        selected,
+        allowUnpublished: selected == year,
+      )) {
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
           _add(events, event);
@@ -69,7 +73,13 @@ class SunmoonAcademicSource implements AcademicSource {
     events[event.sourceId] = event;
   }
 
-  static List<AcademicEvent> parse(String body, int academicYear) {
+  /// [allowUnpublished] accepts a [academicYear] page that lists all twelve months
+  /// without a single event, as shown for a year not entered yet.
+  static List<AcademicEvent> parse(
+    String body,
+    int academicYear, {
+    bool allowUnpublished = false,
+  }) {
     final doc = html.parse(body);
     if (doc.querySelector('h4[in-data]')?.attributes['in-data'] !=
         '$academicYear') {
@@ -143,7 +153,7 @@ class SunmoonAcademicSource implements AcademicSource {
         }
       }
     }
-    if (months.length != 12 || events.isEmpty) {
+    if (months.length != 12 || (events.isEmpty && !allowUnpublished)) {
       throw const FormatException('Incomplete Sunmoon calendar');
     }
     return events.values.toList();

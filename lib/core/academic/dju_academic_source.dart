@@ -45,7 +45,13 @@ class DjuAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 25));
       checkAcademicResponse(response);
-      records.addAll(parse(utf8.decode(response.bodyBytes), selected));
+      records.addAll(
+        parse(
+          utf8.decode(response.bodyBytes),
+          selected,
+          allowUnpublished: selected == year,
+        ),
+      );
     }
     // Same IDs as earlier versions: start date and title. Only rows sharing
     // both but ending differently also carry their final day.
@@ -81,8 +87,13 @@ class DjuAcademicSource implements AcademicSource {
 
   /// Every distinct published row of one academic year. The page repeats all
   /// twelve month tables for mobile, and periods crossing a month boundary
-  /// appear under both months.
-  static List<AcademicCalendarRecord> parse(String body, int academicYear) {
+  /// appear under both months. [allowUnpublished] accepts twelve months
+  /// without a single event, for a year not entered yet.
+  static List<AcademicCalendarRecord> parse(
+    String body,
+    int academicYear, {
+    bool allowUnpublished = false,
+  }) {
     final document = html.parse(body);
     if (document.querySelector('h4[in-data]')?.attributes['in-data'] !=
         '$academicYear') {
@@ -145,7 +156,7 @@ class DjuAcademicSource implements AcademicSource {
             (title: title, start: start, last: last);
       }
     }
-    if (months.length != 12 || records.isEmpty) {
+    if (months.length != 12 || (records.isEmpty && !allowUnpublished)) {
       throw const FormatException('Incomplete DJU calendar');
     }
     return records.values.toList();

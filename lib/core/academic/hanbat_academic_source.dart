@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 
 import 'academic_source.dart';
@@ -38,6 +39,13 @@ class HanbatAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
+      if (selectedYear == year && response.bodyBytes.isEmpty) {
+        final page = await _client
+            .get(website)
+            .timeout(const Duration(seconds: 20));
+        checkAcademicResponse(page);
+        if (isUnpublished(utf8.decode(page.bodyBytes), year)) continue;
+      }
       for (final event in parse(
         utf8.decode(response.bodyBytes),
         selectedYear,
@@ -58,6 +66,18 @@ class HanbatAcademicSource implements AcademicSource {
       throw const FormatException('Empty Hanbat calendar');
     }
     return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  /// Whether the calendar page's year list ends at the year before [year]. The
+  /// feed answers such a year with an empty body, which alone could also be a
+  /// failure (observed for 2027 on 2026-12-28).
+  static bool isUnpublished(String page, int year) {
+    final listed = {
+      for (final option
+          in html.parse(page).querySelectorAll('#selectYear option'))
+        option.attributes['value'],
+    };
+    return listed.contains('${year - 1}') && !listed.contains('$year');
   }
 
   static List<AcademicEvent> parse(String body, int academicYear) {

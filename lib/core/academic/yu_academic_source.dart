@@ -23,7 +23,11 @@ class YuAcademicSource implements AcademicSource {
           .get(website.replace(queryParameters: {'srYear': '$selected'}))
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
-      for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
+      for (final event in parse(
+        utf8.decode(response.bodyBytes),
+        selected,
+        allowUnpublished: selected == year,
+      )) {
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
           events[event.sourceId] = event;
@@ -36,7 +40,13 @@ class YuAcademicSource implements AcademicSource {
     return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }
 
-  static List<AcademicEvent> parse(String body, int year) {
+  /// [allowUnpublished] accepts an empty `calData` for a year not entered yet
+  /// (observed for 2030 on 2026-12-28).
+  static List<AcademicEvent> parse(
+    String body,
+    int year, {
+    bool allowUnpublished = false,
+  }) {
     final scripts = html
         .parse(body)
         .querySelectorAll('script')
@@ -51,7 +61,7 @@ class YuAcademicSource implements AcademicSource {
       dotAll: true,
     ).firstMatch(scripts.single.text);
     final decoded = match == null ? null : jsonDecode(match[1]!);
-    if (decoded is! List || decoded.isEmpty) {
+    if (decoded is! List || (decoded.isEmpty && !allowUnpublished)) {
       throw const FormatException('Incomplete YU calendar');
     }
     DateTime date(Object? value) {

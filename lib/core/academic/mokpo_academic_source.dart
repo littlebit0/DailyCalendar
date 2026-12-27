@@ -17,6 +17,7 @@ class MokpoAcademicSource implements AcademicSource {
   @override
   Future<List<AcademicEvent>> fetch(int year) async {
     final events = <String, AcademicEvent>{};
+    var firstSemesterEmpty = false;
     for (final (selectedYear, semester) in [
       (year - 1, 2),
       (year, 1),
@@ -41,11 +42,18 @@ class MokpoAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
-      for (final event in parse(
+      final published = parse(
         utf8.decode(response.bodyBytes),
         selectedYear,
         semester,
-      )) {
+        allowUnpublished: selectedYear == year,
+      );
+      if (semester == 1) {
+        firstSemesterEmpty = published.isEmpty;
+      } else if (firstSemesterEmpty && published.isNotEmpty) {
+        throw const FormatException('Missing Mokpo first semester');
+      }
+      for (final event in published) {
         if (!event.start.isBefore(DateTime(year + 1)) ||
             !event.end.isAfter(DateTime(year))) {
           continue;
@@ -64,11 +72,14 @@ class MokpoAcademicSource implements AcademicSource {
     return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }
 
+  /// [allowUnpublished] accepts a semester that lists its six months without a
+  /// single event (observed for 2028 on 2026-12-28).
   static List<AcademicEvent> parse(
     String body,
     int academicYear,
-    int semester,
-  ) {
+    int semester, {
+    bool allowUnpublished = false,
+  }) {
     final document = html.parse(body);
     if (![1, 2].contains(semester) ||
         document.querySelector('input[name="year"]')?.attributes['value'] !=
@@ -149,7 +160,7 @@ class MokpoAcademicSource implements AcademicSource {
         if (!isRepeatedRow(events[sourceId], event)) events[sourceId] = event;
       }
     }
-    if (months.length != 6 || events.isEmpty) {
+    if (months.length != 6 || (events.isEmpty && !allowUnpublished)) {
       throw const FormatException('Incomplete Mokpo semester');
     }
     return events.values.toList();

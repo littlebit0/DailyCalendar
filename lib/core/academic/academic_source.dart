@@ -85,6 +85,29 @@ void addByStartAndTitle(
   events[event.sourceId] = event;
 }
 
+/// Events of [year] from two yearly pages that may both list its January and
+/// February. The [previous] page supplies those only while [current] does not,
+/// so rows the school reworded in the new page are not kept twice.
+List<AcademicEvent> joinAcademicPages(
+  List<AcademicEvent> previous,
+  List<AcademicEvent> current,
+  int year,
+) {
+  final first = DateTime(year);
+  final listsWinter = current.any(
+    (e) => !e.start.isBefore(first) && e.start.isBefore(DateTime(year, 3)),
+  );
+  final events = {
+    for (final e in previous)
+      if (!listsWinter || e.start.isBefore(first)) e.sourceId: e,
+    for (final e in current) e.sourceId: e,
+  };
+  return [
+    for (final e in events.values)
+      if (e.start.isBefore(DateTime(year + 1)) && e.end.isAfter(first)) e,
+  ]..sort((a, b) => a.start.compareTo(b.start));
+}
+
 /// One published date range; [last] is the inclusive final day.
 typedef AcademicCalendarRecord = ({
   String title,

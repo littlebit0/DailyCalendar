@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:html/dom.dart' show Document;
 import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 import 'academic_source.dart';
@@ -34,7 +35,11 @@ class KonyangAcademicSource implements AcademicSource {
           )
           .timeout(const Duration(seconds: 25));
       checkAcademicResponse(response);
-      for (final event in parse(utf8.decode(response.bodyBytes), selected)) {
+      for (final event in parse(
+        utf8.decode(response.bodyBytes),
+        selected,
+        allowUnpublished: selected == year,
+      )) {
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
           events[event.sourceId] = event;
@@ -48,8 +53,15 @@ class KonyangAcademicSource implements AcademicSource {
   }
 
   /// Parses the academic year starting in March of [selected].
-  static List<AcademicEvent> parse(String body, int selected) {
+  /// [allowUnpublished] returns no events for a year page whose table is empty
+  /// (observed for 2028 on 2026-12-28).
+  static List<AcademicEvent> parse(
+    String body,
+    int selected, {
+    bool allowUnpublished = false,
+  }) {
     final document = html.parse(body);
+    if (allowUnpublished && _isUnpublished(document, selected)) return const [];
     if (document
             .querySelector('#prev_schdule option[selected]')
             ?.attributes['value'] !=
@@ -123,6 +135,16 @@ class KonyangAcademicSource implements AcademicSource {
       throw const FormatException('Incomplete Konyang calendar');
     }
     return events.values.toList();
+  }
+
+  static bool _isUnpublished(Document document, int selected) {
+    final years = document.querySelectorAll('#prev_schdule option');
+    final listed = {for (final option in years) option.attributes['value']};
+    return document.querySelector('.schdule_title p')?.text.trim() ==
+            '$selected학년도 일정' &&
+        listed.contains('${selected - 1}-03-01') &&
+        document.querySelector('table tbody') != null &&
+        document.querySelector('table tbody tr') == null;
   }
 
   static String _pageUrl(int selected) => Uri.https(

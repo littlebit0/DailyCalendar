@@ -30,6 +30,7 @@ class BuAcademicSource implements AcademicSource {
       for (final event in parse(
         utf8.decode(response.bodyBytes),
         requestedYear,
+        allowUnpublished: requestedYear == year,
       )) {
         if (event.start.isBefore(DateTime(year + 1)) &&
             event.end.isAfter(DateTime(year))) {
@@ -43,10 +44,16 @@ class BuAcademicSource implements AcademicSource {
     return events.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }
 
-  static List<AcademicEvent> parse(String body, int year) {
+  /// [allowUnpublished] accepts the feed's `{}`, its answer for a year without
+  /// any row (observed for 2030 on 2026-12-28).
+  static List<AcademicEvent> parse(
+    String body,
+    int year, {
+    bool allowUnpublished = false,
+  }) {
     final decoded = jsonDecode(body);
     if (decoded is! Map ||
-        decoded.isEmpty ||
+        (decoded.isEmpty && !allowUnpublished) ||
         decoded.keys.any((key) => !RegExp(r'^\d+$').hasMatch(key.toString()))) {
       throw const FormatException('Invalid BU calendar response');
     }

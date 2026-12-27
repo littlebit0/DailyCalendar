@@ -30,7 +30,11 @@ class SkkuAcademicSource implements AcademicSource {
           .timeout(const Duration(seconds: 20));
       checkAcademicResponse(response);
       events.addAll(
-        parse(utf8.decode(response.bodyBytes), academicYear).where(
+        parse(
+          utf8.decode(response.bodyBytes),
+          academicYear,
+          allowUnpublished: academicYear == year,
+        ).where(
           (e) =>
               e.start.isBefore(DateTime(year + 1)) &&
               e.end.isAfter(DateTime(year)) &&
@@ -42,8 +46,31 @@ class SkkuAcademicSource implements AcademicSource {
     return events..sort((a, b) => a.start.compareTo(b.start));
   }
 
-  static List<AcademicEvent> parse(String body, int academicYear) {
+  /// [allowUnpublished] returns no events for a year missing from the page's
+  /// year list; the server then shows the latest year instead (observed for
+  /// 2028 on 2026-12-28).
+  static List<AcademicEvent> parse(
+    String body,
+    int academicYear, {
+    bool allowUnpublished = false,
+  }) {
     final document = html.parse(body);
+    if (allowUnpublished &&
+        document
+                .querySelector('input[name=bachelor_year]')
+                ?.attributes['value'] ==
+            '${academicYear - 1}') {
+      final listed = {
+        for (final option in document.querySelectorAll('#tab_select option'))
+          Uri.tryParse(
+            option.attributes['value'] ?? '',
+          )?.queryParameters['srBachelorYear'],
+      };
+      if (listed.contains('${academicYear - 1}') &&
+          !listed.contains('$academicYear')) {
+        return const [];
+      }
+    }
     if (document
             .querySelector('input[name=bachelor_year]')
             ?.attributes['value'] !=
@@ -52,12 +79,18 @@ class SkkuAcademicSource implements AcademicSource {
     }
     final text = document.querySelector('textarea[name=articleText]')?.text;
     final decoded = text == null ? null : jsonDecode(text);
-    if (decoded is! Map || decoded.length != 10) {
+    // Up to 2026 December also holds January and February; from 2027 they are
+    // months of their own.
+    final months = [
+      for (var month = 3; month <= 12; month++) month,
+      if (decoded is Map && decoded.length == 12) ...[1, 2],
+    ];
+    if (decoded is! Map || decoded.length != months.length) {
       throw const FormatException('Incomplete SKKU annual calendar');
     }
     final events = <AcademicEvent>[];
     final occurrences = <String, int>{};
-    for (var month = 3; month <= 12; month++) {
+    for (final month in months) {
       final group = decoded['bachelor_$month'];
       if (group is! List || group.length != 1 || group.single is! Map) {
         throw const FormatException('Invalid SKKU month');
