@@ -548,7 +548,8 @@
 ## #1351 위젯에서 완료하면 시스템 알람도 취소 — 2026-12-25
 
 - Android 위젯은 `DailyAlarmScheduler.cancel`, macOS 위젯은 `alarmIdentifiers`로 그 일정의 알람 요청을 지웁니다. macOS 알람 식별자(`daily-event-alarm-`, `dailyAlarmEventId`)는 `MainFlutterWindow.swift`와 `DailyWidgets.swift`가 같아야 합니다.
-- iOS는 바꾸지 않았습니다. AlarmKit 알람을 위젯 확장에서 취소할 수 있는지 기기에서 확인하지 못했습니다. 지금은 앱이 완료를 적용할 때 취소합니다.
+- iOS 위젯은 알람이 있는 일정(스냅샷 행의 `alarm: true`)을 완료할 때만 `DailyCompleteAlarmEventIntent`를 씁니다. AlarmKit 알람은 앱의 것이라, Apple 문서대로 앱 프로세스에서 실행되는 `LiveActivityIntent`로 앱을 화면에 띄우지 않고 취소합니다. 그래서 `apple_widgets/DailyWidgetCompletion.swift`는 위젯 확장과 iOS 앱 대상이 모두 컴파일해야 합니다. 알람 번호 기록은 `DailyAlarmMetadata.swift`의 `DailyAlarmRecords`가 맡습니다.
+- 이 인텐트가 위젯 프로세스에서 실행되면 알람 번호 기록을 읽지 못해 완료만 대기열에 남고, 알람은 앱이 완료를 적용할 때 취소됩니다. 실제 iPhone에서 앱을 강제 종료한 뒤의 동작은 확인하지 못했습니다.
 - 완료가 남지 않은 일정은 `restoreRemindersAfterWidgetCompletions`가 알림과 함께 알람도 되돌립니다.
 
 ## #695 잊모기 (dateless quick to-do tab) — 2026-11-05

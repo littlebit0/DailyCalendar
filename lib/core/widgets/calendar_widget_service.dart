@@ -636,6 +636,9 @@ class CalendarWidgetSnapshotBuilder {
       'allDay': event.allDay,
       'completed': event.completed,
       'holiday': event.holiday,
+      // Only non-repeating events have system alarms. The iOS widget completes
+      // these through the app, which owns the alarm (#1351).
+      if (event.alarmEnabled && !event.isRecurring) 'alarm': true,
     };
   }
 

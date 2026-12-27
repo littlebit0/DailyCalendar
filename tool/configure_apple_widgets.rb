@@ -51,6 +51,7 @@ def configure_project(
   widget_group ||= project.main_group.new_group('DailyWidgets', '../apple_widgets')
   swift_file = file_reference(widget_group, 'DailyWidgets.swift')
   palette_file = file_reference(widget_group, 'DailyEventPalette.swift')
+  completion_file = file_reference(widget_group, 'DailyWidgetCompletion.swift')
   app_store_file = file_reference(widget_group, 'DailyAppleWidgets.swift')
   alarm_metadata_file = platform == :ios \
     ? file_reference(widget_group, 'DailyAlarmMetadata.swift') \
@@ -82,8 +83,10 @@ def configure_project(
     widget.source_build_phase.add_file_reference(swift_file)
   end
   [widget, (host if platform == :ios)].compact.each do |target|
-    unless target.source_build_phase.files_references.include?(palette_file)
-      target.source_build_phase.add_file_reference(palette_file)
+    [palette_file, completion_file].each do |file|
+      unless target.source_build_phase.files_references.include?(file)
+        target.source_build_phase.add_file_reference(file)
+      end
     end
   end
   unless host.source_build_phase.files_references.include?(app_store_file)

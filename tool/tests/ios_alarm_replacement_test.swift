@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 // Fake AlarmKit state: the production plan runs against it with an injected
@@ -84,10 +85,37 @@ func checkCancelAll() {
   check(defaults.string(forKey: "daily.other") == "kept", "other settings stay after a failure")
 }
 
+/// Completing an event from the widget cancels that event's alarms only (#1351).
+func checkCancelEvent() {
+  let suite = "daily.alarm.records.test.\(UUID().uuidString)"
+  let defaults = UserDefaults(suiteName: suite)!
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let (first, second, other) = (UUID(), UUID(), UUID())
+  DailyAlarmRecords.setStoredIDs([first, second], for: "done", in: defaults)
+  DailyAlarmRecords.setStoredIDs([other], for: "other", in: defaults)
+  for id in [first, second, other] {
+    defaults.set("1000|a", forKey: DailyAlarmRecords.fingerprintKey(id))
+  }
+
+  var cancelled = Set<UUID>()
+  DailyAlarmRecords.cancel(eventID: "done", cancel: {
+    cancelled.insert($0)
+    // AlarmKit throws for an alarm that has already fired.
+    if $0 == first { throw FakeAlarms.Failure() }
+  }, in: defaults)
+
+  check(cancelled == [first, second, DailyAlarmRecords.alarmID(for: "done")], "every alarm of the event, 4.1.0 included")
+  check(DailyAlarmRecords.storedIDs(for: "done", in: defaults).isEmpty, "the event's IDs are forgotten")
+  check(defaults.string(forKey: DailyAlarmRecords.fingerprintKey(second)) == nil, "its fingerprints are forgotten")
+  check(DailyAlarmRecords.storedIDs(for: "other", in: defaults) == [other], "another event keeps its alarm")
+  check(defaults.string(forKey: DailyAlarmRecords.fingerprintKey(other)) != nil, "and its fingerprint")
+}
+
 @main
 struct Main {
   static func main() async {
     checkCancelAll()
+    checkCancelEvent()
     let fake = FakeAlarms()
     await fake.run([1000], text: "a")
     check(fake.fingerprints == ["1000|a"], "first schedule")

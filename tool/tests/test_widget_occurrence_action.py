@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def shared_store_block():
     """Production namespace helper (#388); the namespace comes from DAILY_TEST_NAMESPACE."""
-    widget = (ROOT / 'apple_widgets/DailyWidgets.swift').read_text()
+    widget = (ROOT / 'apple_widgets/DailyWidgetCompletion.swift').read_text()
     block = widget.split('// BEGIN DAILY SHARED STORE NAMESPACE', 1)[1].split('// END DAILY SHARED STORE NAMESPACE', 1)[0]
     lookup = '(Bundle.main.object(forInfoDictionaryKey: "DailySharedStoreNamespace") as? String)'
     assert lookup in block
@@ -18,9 +18,9 @@ def shared_store_block():
 class WidgetOccurrenceActionTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_selected_occurrence_only(self):
-        source = (ROOT / 'apple_widgets/DailyWidgets.swift').read_text()
-        store = source.split('private enum DailyWidgetTodoActionStore {', 1)[1].split('\n@available(iOS 17.0, macOS 14.0, *)\nstruct DailyToggleTodoIntent', 1)[0]
-        store = 'private enum DailyWidgetTodoActionStore {' + store
+        source = (ROOT / 'apple_widgets/DailyWidgetCompletion.swift').read_text()
+        store = source.split('enum DailyWidgetTodoActionStore {', 1)[1].split('\n#if os(iOS)\n/// Completes an event', 1)[0]
+        store = 'enum DailyWidgetTodoActionStore {' + store
         store = store.replace('FileManager.default.containerURL(\n      forSecurityApplicationGroupIdentifier: appGroup\n    )', 'Optional(testDirectory)')
         store = store[:store.index('  private static func notifyApp()')] + '  private static func notifyApp() {}\n}\n'
         harness = '''import Foundation
@@ -66,8 +66,8 @@ print("widget occurrence checks passed")
 class WidgetQueueConcurrencyTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_acknowledge_never_drops_concurrent_appends(self):
-        widget = (ROOT / 'apple_widgets/DailyWidgets.swift').read_text()
-        store = 'private enum DailyWidgetTodoActionStore {' + widget.split('private enum DailyWidgetTodoActionStore {', 1)[1].split('\n@available(iOS 17.0, macOS 14.0, *)\nstruct DailyToggleTodoIntent', 1)[0]
+        widget = (ROOT / 'apple_widgets/DailyWidgetCompletion.swift').read_text()
+        store = 'enum DailyWidgetTodoActionStore {' + widget.split('enum DailyWidgetTodoActionStore {', 1)[1].split('\n#if os(iOS)\n/// Completes an event', 1)[0]
         store = store.replace('FileManager.default.containerURL(\n      forSecurityApplicationGroupIdentifier: appGroup\n    )', 'Optional(testDirectory)')
         store = store[:store.index('  private static func notifyApp()')] + '  private static func notifyApp() {}\n}\n'
         # The production app-side lock/read/write helpers (iOS and macOS share them).
@@ -126,7 +126,7 @@ if mode == "append" {
 
     def test_widget_rewrites_the_snapshot_inside_the_queue_lock(self):
         # #920: a toggle's snapshot read-modify-write must not interleave with the app's write.
-        widget = (ROOT / 'apple_widgets/DailyWidgets.swift').read_text()
+        widget = (ROOT / 'apple_widgets/DailyWidgetCompletion.swift').read_text()
         append = widget.split('  static func append(eventId: String', 1)[1].split('  private static func withTodoActionsLock', 1)[0]
         locked = append.split('    try withTodoActionsLock(in: containerURL) {\n', 1)[1].split('\n    }\n', 1)[0]
         self.assertIn('try updateSnapshot(', locked)
@@ -173,8 +173,8 @@ enum App {
 
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_unreadable_queue_is_set_aside_not_erased(self):
-        widget = (ROOT / 'apple_widgets/DailyWidgets.swift').read_text()
-        store = 'private enum DailyWidgetTodoActionStore {' + widget.split('private enum DailyWidgetTodoActionStore {', 1)[1].split('\n@available(iOS 17.0, macOS 14.0, *)\nstruct DailyToggleTodoIntent', 1)[0]
+        widget = (ROOT / 'apple_widgets/DailyWidgetCompletion.swift').read_text()
+        store = 'enum DailyWidgetTodoActionStore {' + widget.split('enum DailyWidgetTodoActionStore {', 1)[1].split('\n#if os(iOS)\n/// Completes an event', 1)[0]
         store = store.replace('FileManager.default.containerURL(\n      forSecurityApplicationGroupIdentifier: appGroup\n    )', 'Optional(testDirectory)')
         store = store[:store.index('  private static func notifyApp()')] + '  private static func notifyApp() {}\n}\n'
         harness = '''import Foundation

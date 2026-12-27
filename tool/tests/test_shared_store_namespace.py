@@ -40,13 +40,13 @@ class SharedStoreConfigurationTest(unittest.TestCase):
                 self.assertNotIn('DAILY_SHARED_STORE_NAMESPACE', config)
 
     def test_every_app_group_path_and_signal_is_namespaced(self):
-        for name in ('apple_widgets/DailyWidgets.swift', 'apple_siri/DailySiriIntents.swift', 'apple_widgets/DailyAppleWidgets.swift'):
+        for name in ('apple_widgets/DailyWidgets.swift', 'apple_widgets/DailyWidgetCompletion.swift', 'apple_siri/DailySiriIntents.swift', 'apple_widgets/DailyAppleWidgets.swift'):
             text = (ROOT / name).read_text()
             calls = text.count('FileManager.default.containerURL(')
             wrapped = len(re.findall(r'(?:dailySharedStoreDirectory|DailySharedStore\.directory)\(FileManager\.default\.containerURL\(', text))
             self.assertGreater(calls, 0, name)
             self.assertEqual(calls, wrapped, name)
-        widget = (ROOT / 'apple_widgets/DailyWidgets.swift').read_text()
+        widget = (ROOT / 'apple_widgets/DailyWidgetCompletion.swift').read_text()
         siri = (ROOT / 'apple_siri/DailySiriIntents.swift').read_text()
         app = (ROOT / 'apple_widgets/DailyAppleWidgets.swift').read_text()
         self.assertIn('dailySharedStoreNotificationName(\n  "com.littlebit0.daily.widgetTodoActionsChanged"', widget)
@@ -57,8 +57,8 @@ class SharedStoreConfigurationTest(unittest.TestCase):
 class SharedStoreIsolationTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_alternating_builds_keep_snapshots_and_queues_apart(self):
-        widget = (ROOT / 'apple_widgets/DailyWidgets.swift').read_text()
-        store = 'private enum DailyWidgetTodoActionStore {' + widget.split('private enum DailyWidgetTodoActionStore {', 1)[1].split('\n@available(iOS 17.0, macOS 14.0, *)\nstruct DailyToggleTodoIntent', 1)[0]
+        widget = (ROOT / 'apple_widgets/DailyWidgetCompletion.swift').read_text()
+        store = 'enum DailyWidgetTodoActionStore {' + widget.split('enum DailyWidgetTodoActionStore {', 1)[1].split('\n#if os(iOS)\n/// Completes an event', 1)[0]
         store = store.replace('FileManager.default.containerURL(\n      forSecurityApplicationGroupIdentifier: appGroup\n    )', 'Optional(testDirectory)')
         store = store[:store.index('  private static func notifyApp()')] + '  private static func notifyApp() {}\n}\n'
         siri = (ROOT / 'apple_siri/DailySiriIntents.swift').read_text()

@@ -7,6 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SWIFT = (ROOT / "apple_widgets/DailyWidgets.swift").read_text()
+COMPLETION = (ROOT / "apple_widgets/DailyWidgetCompletion.swift").read_text()
 
 
 def between(start, end):
@@ -19,7 +20,7 @@ def snapshot_model():
     loader = between("struct DailyWidgetSnapshot: Codable {", "struct DailyWidgetEntry: TimelineEntry {")
     assert loader.count(container) == 2
     lookup = '(Bundle.main.object(forInfoDictionaryKey: "DailySharedStoreNamespace") as? String)'
-    store = between("// BEGIN DAILY SHARED STORE NAMESPACE", "// END DAILY SHARED STORE NAMESPACE")
+    store = COMPLETION.split("// BEGIN DAILY SHARED STORE NAMESPACE", 1)[1].split("// END DAILY SHARED STORE NAMESPACE", 1)[0]
     assert lookup in store
     return "\n".join([
         "import Foundation",
@@ -27,7 +28,7 @@ def snapshot_model():
         'let snapshotFileName = "snapshot.json"',
         store.replace(lookup, "Optional<String>.none"),
         between("// BEGIN WIDGET TEXT", "// END WIDGET TEXT"),
-        between("struct DailyWidgetEvent: Codable, Identifiable {", "private enum DailyWidgetTodoActionStore {"),
+        between("struct DailyWidgetEvent: Codable, Identifiable {", "@available(iOS 17.0, macOS 14.0, *)\nstruct DailyToggleTodoIntent"),
         between("struct DailyWidgetDay: Codable, Identifiable {", "private struct DailyWidgetEventSpan"),
         between("struct DailyWidgetDday: Codable, Identifiable {", "// BEGIN WIDGET WEEKDAY COLUMNS"),
         loader.replace(container, "Optional(testDirectory)"),
