@@ -2056,7 +2056,9 @@ class SettingsRepository {
   /// input (#1344). A failure is tried again at the next start.
   Future<void> deleteLegacyGeminiApiKey() async {
     if (_preferences.getBool(_geminiKeyDeletedKey) ?? false) return;
-    await _deleteSecureStorageKey(_geminiKey);
+    // Not _deleteSecureStorageKey: it hides a missing entitlement, and the key
+    // would then be marked deleted while it is still stored.
+    await _secureStorage.delete(key: _geminiKey);
     await _preferences.setBool(_geminiKeyDeletedKey, true);
   }
 

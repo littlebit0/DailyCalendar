@@ -53,11 +53,20 @@ void main() {
 
   test('the Gemini API key of an earlier version is deleted once', () async {
     storage.values['geminiApiKey'] = 'old';
-    storage.failure = PlatformException(code: 'Exception encountered');
-    await expectLater(
-      repository.deleteLegacyGeminiApiKey(),
-      throwsA(isA<PlatformException>()),
-    );
+    for (final failure in [
+      PlatformException(code: 'Exception encountered'),
+      PlatformException(
+        code: 'Unexpected security result code',
+        message: "A required entitlement isn't present.",
+        details: -34018,
+      ),
+    ]) {
+      storage.failure = failure;
+      await expectLater(
+        repository.deleteLegacyGeminiApiKey(),
+        throwsA(isA<PlatformException>()),
+      );
+    }
 
     // Still there, so the next start tries again.
     storage.failure = null;
