@@ -965,6 +965,11 @@
 - Live Console: uploaded codes350/331/301, local upload key matches current Console SHA256424c0bb7...947029. User-provided certificates.zip deployment certificate Play SHA1=2F:31:F0:38:6F:37:D6:93:4E:10:C2:A3:8D:73:8D:49:98:E1:62:5A; OAuth registration status unverified. Production access blocked:9opted-in vs12/14consecutive days. FGS declaration incomplete; existing data safety covers name/email/calendar but not new analytics/performance categories. Policy publicURL works but baseline3.5.0/LMS disclosure need update. See dist/google-play/4.0.0/submission-checklist.md for concrete draft/remaining acceptance.
 - No upload/declaration saving/submission/publication/OAuth changes/installation/launch/commit/push. University work remains STOPPED. Browser initial tab download wait stalled; fresh same-browser tab restored read access. SDK/JDK existing, no global settings or license acceptance changes.
 
+## #1402 연구 보관 폴더를 저장소에서 뺌 — 2026-12-25
+
+`tool/research-archive`(1,918개)를 저장소에서 뺐습니다. 앱·CI·테스트·문서가 쓰지 않는 기록용 폴더였습니다.
+필요하면 `git archive 8ef632f4a638 tool/research-archive`로 원본을 꺼냅니다. 꺼낸 스크립트는 실행하지 않습니다.
+
 ## #1406 시간표 테스트의 증거 파일을 한 번만 읽음 — 2026-12-25
 
 성균관대 19개·경희대 1개·한국기술교육대 테스트가 반복문 안에서 같은 증거 파일을 다시 읽지 않습니다. 단언과 기대값은 그대로입니다.
