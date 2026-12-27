@@ -1777,9 +1777,13 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   }
 
   String _formatDate(DateTime date) {
-    return DateFormat.yMMMMd(
-      Localizations.localeOf(context).toLanguageTag(),
-    ).format(date);
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    // The redesigned fields are half a card wide: the present year is left out.
+    final short =
+        DailyDesignTokens.of(context) != null &&
+        date.year == DateTime.now().year;
+    return (short ? DateFormat.MMMEd(locale) : DateFormat.yMMMMd(locale))
+        .format(date);
   }
 
   String _frequencyUnitLabel() => frequencyUnitLabel(context.l10n, _frequency);
