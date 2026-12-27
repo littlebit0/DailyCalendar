@@ -1395,7 +1395,10 @@ class GoogleDriveSyncService implements SyncService {
               deletions,
               resolve: resolve,
             );
-      final settled = await _settleContestedSplits(events);
+      final settled = [
+        ...await _settleContestedSplits(events),
+        ...await _deleteLeftShiftedDays(events),
+      ];
       keptLocalEventIds.addAll(settled.map((item) => item.current.id));
       return [...merged, ...settled];
     });
@@ -2456,6 +2459,48 @@ class GoogleDriveSyncService implements SyncService {
       );
     }
     return mutations;
+  }
+
+  /// Deletes the day split off with an '이후 일정' series (#1504) once a newer
+  /// '이 일정만' change of the same occurrence replaced that series. The two can
+  /// arrive in separate syncs, so every stored event is compared.
+  Future<List<EventRestoreMutation>> _deleteLeftShiftedDays(
+    List<CalendarEvent> arrived,
+  ) async {
+    // Both have a name-based (version 5) ID.
+    if (!arrived.any((event) => event.id.length == 36 && event.id[14] == '5')) {
+      return const [];
+    }
+    final stored = {
+      for (final event in await _eventRepository.allEventsForSync())
+        event.id: event,
+    };
+    final left = <CalendarEvent>[];
+    for (final event in stored.values) {
+      if (event.isDeleted || event.recurrence.isRepeating) continue;
+      final day = stored[shiftedDayId(event.id)];
+      final changedAt = eventChangedAt(event);
+      // The day was made together with the series, and one changed later stays.
+      if (day == null ||
+          day.isDeleted ||
+          day.createdAt.isAtSameMomentAs(event.createdAt) ||
+          !changedAt.isAfter(eventChangedAt(day))) {
+        continue;
+      }
+      left.add(
+        day.copyWith(
+          deletedAt: changedAt,
+          updatedAt: changedAt,
+          syncStatus: 'pending_delete',
+        ),
+      );
+    }
+    return left.isEmpty
+        ? const []
+        : _eventRepository.mergeRestoredEventsAtomically(
+            left,
+            resolve: (_, deleted) => deleted,
+          );
   }
 
   /// [mergeEventVersions] for the [remote] versions about to be merged, with
