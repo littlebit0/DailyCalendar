@@ -1,5 +1,6 @@
 // Daily v2 일정 파일 해석. 기준: lib/core/sync/google_drive_sync_service.dart (_eventToJson/_eventFromJson).
 import { fromDayNumber, occurrenceStartDays, parseDetails, toDayNumber, type Recurrence } from './recurrence.js';
+import { fromWallMs, toWallMs } from './timezone.js';
 
 export const EVENT_FILE_PREFIX = 'daily-sync-v2-event-';
 export const EVENT_FILE_SUFFIX = '.json';
@@ -16,6 +17,8 @@ export interface DailyEvent {
   category: string;
   completed: boolean;
   recurrence: Recurrence;
+  /** LMS에서 가져온 일정. 학교·계정 식별 값은 내보내지 않는다. */
+  isLms: boolean;
   updatedAt: string;
 }
 
@@ -58,6 +61,11 @@ function dateOnly(v: unknown): string | null {
   return isDate(d) ? d : null;
 }
 
+/** 옛 앱이 lms 정보를 빠뜨리고 저장해도 ID로 알 수 있다. */
+export function isLmsEvent(e: Json): boolean {
+  return asObj(e.lms) !== null || (str(e.id)?.startsWith('lms:') ?? false);
+}
+
 /** 파일 하나를 해석한다. 읽을 수 없는 형식이면 null(건너뜀, 덮어쓰지 않음). */
 export function decodeEventFile(fileName: string, raw: unknown): EventEntry | null {
   const id = eventIdFromFileName(fileName);
@@ -85,10 +93,14 @@ export function decodeEventFile(fileName: string, raw: unknown): EventEntry | nu
 
   const freq = str(e.recurrenceFrequency);
   const frequency = (['daily', 'weekly', 'monthly', 'yearly'] as const).find((f) => f === freq) ?? 'none';
-  const excluded = Array.isArray(e.recurrenceExcludedDatesOnly)
-    ? (e.recurrenceExcludedDatesOnly as unknown[]).map(dateOnly).filter((d): d is string => d !== null)
-    : [];
-  const untilDate = 'recurrenceUntilDate' in e ? dateOnly(e.recurrenceUntilDate) : dateOnly(e.recurrenceUntil);
+  // 날짜 전용 필드가 없는 옛 파일은 시각으로 두고, 펼칠 때 사용자 시간대의 날짜로 바꾼다.
+  const excluded = (Array.isArray(e.recurrenceExcludedDatesOnly)
+    ? e.recurrenceExcludedDatesOnly.map(dateOnly)
+    : Array.isArray(e.recurrenceExcludedDates)
+      ? e.recurrenceExcludedDates.map(instant)
+      : []
+  ).filter((d): d is string => d !== null);
+  const until = 'recurrenceUntilDate' in e ? dateOnly(e.recurrenceUntilDate) : instant(e.recurrenceUntil);
 
   const event: DailyEvent = {
     id: eventId,
@@ -103,12 +115,13 @@ export function decodeEventFile(fileName: string, raw: unknown): EventEntry | nu
     recurrence: {
       frequency,
       interval: typeof e.recurrenceInterval === 'number' && e.recurrenceInterval > 0 ? e.recurrenceInterval : 1,
-      until: untilDate,
+      until,
       count: typeof e.recurrenceCount === 'number' ? e.recurrenceCount : null,
       anchorDay: typeof e.recurrenceAnchorDay === 'number' ? e.recurrenceAnchorDay : null,
       excludedDates: excluded,
       details: parseDetails(e.recurrenceDetails),
     },
+    isLms: isLmsEvent(e),
     updatedAt: new Date(updatedAt).toISOString(),
   };
   return { id: eventId, deleted: deletedAt !== null, event: deletedAt !== null ? null : event, changedAtMs };
@@ -130,25 +143,44 @@ export interface Occurrence {
 
 const DAY_MS = 86_400_000;
 
-/** [from, to) 구간(YYYY-MM-DD, 사용자 시간대 기준 날짜)과 겹치는 발생분. */
-export function occurrencesInRange(event: DailyEvent, from: string, to: string, tzOffsetMinutes = 0): Occurrence[] {
-  const dayOf = (iso: string): number =>
-    toDayNumber(event.allDay ? iso : new Date(Date.parse(iso) + tzOffsetMinutes * 60_000).toISOString().slice(0, 10));
+/** [from, to) 구간(YYYY-MM-DD, timeZone의 날짜)과 겹치는 발생분. */
+export function occurrencesInRange(event: DailyEvent, from: string, to: string, timeZone: string): Occurrence[] {
+  const wallMs = (iso: string): number => toWallMs(Date.parse(iso), timeZone);
+  const dayOf = (v: string): number => (v.length === 10 ? toDayNumber(v) : Math.floor(wallMs(v) / DAY_MS));
   const startDay = dayOf(event.start);
-  // 종일 end는 배타적이라 마지막 날은 하루 앞이다.
-  const spanDays = Math.max(0, dayOf(event.end) - startDay - (event.allDay ? 1 : 0));
+  const length = Date.parse(event.end) - Date.parse(event.start);
   const occurrenceOn = (day: number): Occurrence => {
-    const shift = (v: string): string =>
-      event.allDay
-        ? fromDayNumber(toDayNumber(v) + day - startDay)
-        : new Date(Date.parse(v) + (day - startDay) * DAY_MS).toISOString();
-    return { event, start: shift(event.start), end: shift(event.end) };
+    if (day === startDay) return { event, start: event.start, end: event.end };
+    if (event.allDay) {
+      return { event, start: fromDayNumber(day), end: fromDayNumber(toDayNumber(event.end) + day - startDay) };
+    }
+    // 앱처럼 현지 시작 시각과 실제 길이를 지킨다.
+    const start = fromWallMs(wallMs(event.start) + (day - startDay) * DAY_MS, timeZone);
+    return { event, start: new Date(start).toISOString(), end: new Date(start + length).toISOString() };
+  };
+  /** 걸치는 마지막 날. 종일 end와 자정에 끝나는 시각 일정의 다음 날은 들어가지 않는다. */
+  const lastDayOf = (o: Occurrence): number => {
+    if (o.end <= o.start) return dayOf(o.start);
+    return event.allDay ? toDayNumber(o.end) - 1 : Math.floor((wallMs(o.end) - 1) / DAY_MS);
   };
 
-  const fromDay = toDayNumber(from) - spanDays;
+  const fromDay = toDayNumber(from);
   const toDay = toDayNumber(to);
-  if (event.recurrence.frequency === 'none') {
-    return startDay >= fromDay && startDay < toDay ? [occurrenceOn(startDay)] : [];
-  }
-  return Array.from(occurrenceStartDays(startDay, event.recurrence, fromDay, toDay), occurrenceOn);
+  const r = event.recurrence;
+  // 하루 더 앞에서 시작해, 서머타임으로 끝나는 날이 밀린 회차도 아래에서 걸러 낸다.
+  const firstDay = fromDay - Math.max(0, Math.ceil(length / DAY_MS)) - 1;
+  const days =
+    r.frequency === 'none'
+      ? [startDay]
+      : occurrenceStartDays(
+          startDay,
+          {
+            ...r,
+            until: r.until && fromDayNumber(dayOf(r.until)),
+            excludedDates: r.excludedDates.map((d) => fromDayNumber(dayOf(d))),
+          },
+          firstDay,
+          toDay,
+        );
+  return Array.from(days, occurrenceOn).filter((o) => dayOf(o.start) < toDay && lastDayOf(o) >= fromDay);
 }

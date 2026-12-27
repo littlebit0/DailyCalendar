@@ -5,13 +5,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/sync/settings_sync_document.dart';
 import '../../../core/sync/sync_version.dart';
+import '../../../core/sync/synced_document.dart';
 import '../domain/event_template.dart';
 
 /// Local cache and outbox for the event template Drive document.
 ///
 /// Templates belong to the signed-in Google account: each account (and the
 /// signed-out state) keeps its own bucket, so switching accounts never shows,
-/// uploads or merges another account's templates. Inside a bucket every
+/// uploads or merges another account's templates. Only the signed-out bucket
+/// is merged into the next linked account, as events and imogi are (#1538).
+/// Inside a bucket every
 /// template is one last-writer-wins register (`template/<id>`, null = deleted)
 /// plus one register for the list order.
 ///
@@ -20,7 +23,7 @@ import '../domain/event_template.dart';
 /// know when renaming or starring a template; the copy restores the alarm
 /// list and following-day choice they dropped (#821). Older apps only read
 /// `template/` registers and keep the copy untouched.
-class EventTemplateStore extends ChangeNotifier {
+class EventTemplateStore extends ChangeNotifier implements SyncedDocumentStore {
   EventTemplateStore(
     this._preferences, {
     required String? Function() readOwner,
@@ -39,6 +42,7 @@ class EventTemplateStore extends ChangeNotifier {
   final String? Function() _readOwner;
   final Future<String> Function() _deviceId;
   final DateTime Function() _now;
+  @override
   final localRevisionNotifier = ValueNotifier<int>(0);
   Future<void> _tail = Future.value();
 
@@ -72,15 +76,57 @@ class EventTemplateStore extends ChangeNotifier {
     );
   }
 
+  @override
   SettingsSyncDocument syncDocument() => _bucket(_readAll(), _owner).document;
 
+  /// Why the stored templates of the current account cannot be read; null when
+  /// they can. They stay as they are and must not be synced.
+  @override
+  Object? get loadError {
+    try {
+      syncDocument();
+      return null;
+    } on Object catch (error) {
+      return error;
+    }
+  }
+
+  /// Unreadable templates count as pending: they are not known to be on Drive.
+  @override
   bool get hasPendingSync {
     try {
       return _bucket(_readAll(), _owner).pending;
     } on Object {
-      return false;
+      return true;
     }
   }
+
+  /// Whether a bucket other than the current account's holds a change that
+  /// Drive does not have. [clearLocal] deletes those buckets too.
+  bool get hasPendingSyncElsewhere {
+    try {
+      final all = _readAll();
+      return (all['owners'] as Map).keys.any(
+        (owner) => owner != _owner && _bucket(all, owner as String).pending,
+      );
+    } on Object {
+      return true;
+    }
+  }
+
+  /// Moves the templates made without a Google account into the linked one.
+  /// One write merges them, marks them for upload and empties the signed-out
+  /// bucket, so they are neither lost nor given to a second account.
+  Future<void> adoptSignedOut() => _enqueue(() async {
+    final owner = _owner;
+    if (owner.isEmpty) return;
+    final all = _readAll();
+    final signedOut = _bucket(all, '').document;
+    if (signedOut.fields.isEmpty) return;
+    final account = _bucket(all, owner).document;
+    (all['owners'] as Map<String, Object?>).remove('');
+    await _write(all, owner, account.merge(signedOut), pending: true);
+  });
 
   /// Ordered templates of the current account; empty when data is unreadable.
   List<EventTemplate> get templates {
@@ -249,11 +295,13 @@ class EventTemplateStore extends ChangeNotifier {
     localRevisionNotifier.value++;
   });
 
+  @override
   Future<void> mergeSyncDocument(
     SettingsSyncDocument remote, {
     VoidCallback? validateSession,
   }) => _mergeAndPersist(remote, validateSession);
 
+  @override
   Future<void> acknowledgeSyncDocument(
     SettingsSyncDocument uploaded, {
     VoidCallback? validateSession,
@@ -275,6 +323,7 @@ class EventTemplateStore extends ChangeNotifier {
 
   /// Marks the current account's templates for upload because Drive has no
   /// template file. An empty or unreadable bucket is left alone.
+  @override
   Future<void> markMissingFromDrive({VoidCallback? validateSession}) =>
       _enqueue(() async {
         validateSession?.call();

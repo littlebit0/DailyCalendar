@@ -116,7 +116,10 @@ void main() {
         source,
         contains('Button(\n        intent: DailyToggleTodoIntent'),
       );
-      expect(source, contains('DailyTodoToggle(event: event, text: entry.snapshot.text)'));
+      expect(
+        source,
+        contains('DailyTodoToggle(event: event, text: entry.snapshot.text)'),
+      );
       expect(source, contains('.dailyTodoCompletion('));
       // Month labels share the palette they already resolved with the
       // completion modifier instead of solving the same contrast twice.
@@ -150,34 +153,76 @@ void main() {
   });
 
   test('Apple runners receive live widget Todo action signals', () async {
-    final sources = await Future.wait([
-      _readNormalized('ios/Runner/AppDelegate.swift'),
-      _readNormalized('macos/Runner/MainFlutterWindow.swift'),
-    ]);
+    final source = await _readNormalized(
+      'apple_widgets/DailyAppleWidgets.swift',
+    );
+    expect(source, contains('todoActionsChanged'));
+    expect(source, contains('widgetTodoActionsChanged'));
+    expect(source, contains('WidgetCenter.shared.reloadAllTimelines()'));
+    expect(source, isNot(contains('reloadTimelines(ofKind:')));
+    for (final path in [
+      'ios/Runner/AppDelegate.swift',
+      'macos/Runner/MainFlutterWindow.swift',
+    ]) {
+      expect(
+        await _readNormalized(path),
+        contains('DailyAppleWidgets.register(with: '),
+        reason: path,
+      );
+    }
+  });
 
-    for (final source in sources) {
-      expect(source, contains('todoActionsChanged'));
-      expect(source, contains('widgetTodoActionsChanged'));
-      expect(source, contains('WidgetCenter.shared.reloadAllTimelines()'));
-      expect(source, isNot(contains('reloadTimelines(ofKind:')));
+  test('both Apple apps compile the shared native code once (#1425)', () async {
+    const shared = {
+      'DailyAppleWidgets': 'apple_widgets',
+      'DailySiriLogsBridge': 'apple_siri',
+      'DailySiriEventChangesBridge': 'apple_siri',
+      'DailyLmsCookieStore': 'apple_lms',
+    };
+    const files = {
+      'apple_widgets': 'DailyAppleWidgets.swift',
+      'apple_siri': 'DailySiriBridges.swift',
+      'apple_lms': 'DailyLmsCookieStore.swift',
+    };
+    const runners = {
+      'ios': ('97C146EA1CF9000F007C117D', 'AppDelegate.swift'),
+      'macos': ('33CC10E92044A3C60003C045', 'MainFlutterWindow.swift'),
+    };
+    for (final MapEntry(key: platform, value: (phase, runner))
+        in runners.entries) {
+      final project = await _readNormalized(
+        '$platform/Runner.xcodeproj/project.pbxproj',
+      );
+      final appSources = RegExp(
+        '$phase /\\* Sources \\*/ = \\{.*?files = \\((.*?)\\);',
+        dotAll: true,
+      ).firstMatch(project)!.group(1)!;
+      for (final file in files.values) {
+        final entry = '/* $file in Sources */,';
+        expect(entry.allMatches(appSources), hasLength(1), reason: platform);
+        // Only the app compiles it, not the widget extension.
+        expect(entry.allMatches(project), hasLength(1), reason: platform);
+      }
+      final source = await _readNormalized('$platform/Runner/$runner');
+      for (final name in shared.keys) {
+        expect(source, isNot(contains('class $name ')), reason: platform);
+        expect(source, contains(name), reason: platform);
+      }
+    }
+    for (final MapEntry(key: name, value: folder) in shared.entries) {
+      expect(
+        await _readNormalized('$folder/${files[folder]}'),
+        contains('\nfinal class $name {'),
+      );
     }
   });
 
   test(
-    'Signal bridge answers from its own request, not shared history',
+    'Signal answers from its own request, not shared history',
     () async {
       final source = await _readNormalized('apple_siri/DailySiriIntents.swift');
-      final bridgeStart = source.indexOf('private func runAvailableSignal(');
-      final bridgeEnd = source.indexOf('private func speak(', bridgeStart);
-      expect(bridgeStart, isNonNegative);
-      expect(bridgeEnd, greaterThan(bridgeStart));
-      final bridge = source.substring(bridgeStart, bridgeEnd);
-
       // The history is redacted for LMS reads and shared with concurrent Siri
-      // requests, so the in-app answer must come from this intent's execution.
-      expect(bridge, contains('let message = try await intent.execute()'));
-      expect(bridge, contains('error as? DailySignalExecutionFailed'));
-      expect(bridge, isNot(contains('DailySiriLogStore')));
+      // requests, so the answer must come from this intent's execution.
       expect(source, contains('let message = try await execute()'));
       expect(
         source,
@@ -295,7 +340,7 @@ void main() {
       );
       expect(script, isNot(contains('APP_VERSION')));
       final release = await _readNormalized(
-        '.github/workflows/release-apple.yml',
+        '.github/workflows/build-apple.yml',
       );
       expect(release, contains('PlugIns/DailyWidgets.appex/Info.plist'));
       expect(
@@ -473,11 +518,7 @@ void main() {
     final usageKeys = RegExp(
       r'<key>(NS\w+UsageDescription)</key>',
     ).allMatches(plist).map((match) => match.group(1)!).toSet();
-    expect(usageKeys, {
-      'NSLocationUsageDescription',
-      'NSMicrophoneUsageDescription',
-      'NSSpeechRecognitionUsageDescription',
-    });
+    expect(usageKeys, {'NSLocationUsageDescription'});
     expect(project, contains('InfoPlist.strings in Resources'));
 
     final entry = RegExp(r'^"(\w+)" = "(.+)";$', multiLine: true);
@@ -502,18 +543,26 @@ void main() {
         reason: '$key must not reuse one language for another',
       );
     }
+  });
 
-    // The wording matches the iOS prompts for the same permission.
-    for (final language in languages) {
-      final ios = await _readNormalized(
-        'ios/Runner/$language.lproj/InfoPlist.strings',
-      );
-      for (final key in [
-        'NSMicrophoneUsageDescription',
-        'NSSpeechRecognitionUsageDescription',
-      ]) {
-        expect(ios, contains('"$key" = "${texts[language]![key]}";'));
-      }
+  test('no microphone or speech recognition is declared (#1344)', () async {
+    for (final path in [
+      'ios/Runner/Info.plist',
+      'macos/Runner/Info.plist',
+      'macos/Runner/Release.entitlements',
+      'macos/Runner/DebugProfile.entitlements',
+      for (final platform in ['ios', 'macos'])
+        for (final language in ['en', 'ko', 'ja', 'zh-Hant'])
+          '$platform/Runner/$language.lproj/InfoPlist.strings',
+    ]) {
+      final text = await _readNormalized(path);
+      expect(text, isNot(contains('NSMicrophone')), reason: path);
+      expect(text, isNot(contains('NSSpeechRecognition')), reason: path);
+      expect(text, isNot(contains('audio-input')), reason: path);
     }
+    // Code that records must not come back without the declarations.
+    final siri = await _readNormalized('apple_siri/DailySiriIntents.swift');
+    expect(siri, isNot(contains('AVAudio')));
+    expect(siri, isNot(contains('SFSpeech')));
   });
 }

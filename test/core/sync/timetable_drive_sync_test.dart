@@ -12,6 +12,7 @@ import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/events/data/app_database.dart';
 import 'package:daily/features/events/data/drift_event_repository.dart';
+import 'package:daily/features/events/data/event_template_store.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_template.dart';
@@ -26,7 +27,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/full_restore.dart';
+
 const _timetableFile = 'daily-sync-v2-timetable.json';
+const _templatesFile = 'daily-sync-v2-templates.json';
 
 /// A change cursor Drive no longer takes.
 const _rejectedCursor = 'rejected';
@@ -74,7 +78,7 @@ void main() {
         );
         expect(drive.writes, ['daily-sync-v2-settings.json']);
         final target = await _Device.create(drive);
-        await target.service.restoreNow();
+        await target.service.checkForRemoteChangesNow();
         expect(target.settings.load().academicProfile, cheonan);
         expect(target.settings.load().academicProfile!.lmsUserId, 'student-42');
         expect(
@@ -96,7 +100,7 @@ void main() {
           expectedGoogleEmail: source.auth.email,
         );
         await source.service.syncPendingChangesNow();
-        await target.service.restoreNow();
+        await target.service.restoreAll(target.settings);
         expect(target.settings.load().academicProfile, other);
         expect(
           target.settings.load().academicProfile!.timetableSupported,
@@ -106,6 +110,40 @@ void main() {
       },
     );
   }
+
+  test('a course added from older school data does not block sync', () async {
+    final drive = _TimetableDrive();
+    final pc = await _Device.create(drive);
+    final phone = await _Device.create(drive);
+    TimetableClass course(String id, {bool period = false, String note = ''}) =>
+        TimetableClass.fromJson({
+          ..._course(id).toJson(),
+          'sourceId': 'src',
+          'sourceType': 'universityDataset',
+          'note': note,
+          if (period)
+            'period': {'startDate': '2026-09-01', 'endDate': '2026-10-20'},
+        });
+    await pc.store.save(course('pc', period: true));
+    await pc.service.syncPendingChangesNow();
+    await phone.store.save(course('phone', note: '메모'));
+    await phone.store.save(_course('another'));
+
+    await phone.service.syncPendingChangesNow(restoreAfterBackup: true);
+    await phone.service.backupNow();
+    await phone.service.restoreAll(phone.settings);
+    await pc.service.checkForRemoteChangesNow();
+
+    for (final device in [pc, phone]) {
+      final classes = {
+        for (final item in device.store.classes) item.title: item,
+      };
+      expect(classes.keys, containsAll(['phone', 'another']));
+      expect(classes['phone']!.period, isNotNull);
+      expect(classes['phone']!.note, '메모');
+      expect(device.store.hasPendingSync, isFalse);
+    }
+  });
 
   test(
     'a saved cursor cannot strand a preexisting academic profile on a new client',
@@ -319,7 +357,7 @@ void main() {
       );
       await source.service.syncPendingChangesNow();
       final target = await _Device.create(drive);
-      await target.service.restoreNow();
+      await target.service.checkForRemoteChangesNow();
       await target.settings.save(
         target.settings.load().copyWith(clearAcademicProfile: true),
       );
@@ -346,7 +384,7 @@ void main() {
       );
       // Even an explicit full restore still respects the deletion's newer LWW
       // revision instead of interpreting null as missing configuration.
-      await target.service.restoreNow();
+      await target.service.restoreAll(target.settings);
       expect(target.settings.load().academicProfile, isNull);
     },
   );
@@ -405,7 +443,7 @@ void main() {
       expect(await target.events.allEventsForSync(), isEmpty);
       drive.writes.clear();
 
-      await target.service.syncNow();
+      await target.service.syncPendingChangesNow(restoreAfterBackup: true);
 
       expect(target.settings.load().academicProfile, profile);
       expect(target.settings.load().academicProfile!.lmsUserId, 'student-42');
@@ -424,7 +462,7 @@ void main() {
         drive.files.map((id, file) => MapEntry(id, jsonEncode(file.data))),
         uploadedBefore,
       );
-      await target.service.syncNow();
+      await target.service.syncPendingChangesNow(restoreAfterBackup: true);
       expect(await target.events.allEventsForSync(), hasLength(1));
       expect(drive.writes, isEmpty);
 
@@ -451,7 +489,7 @@ void main() {
         ),
       );
       drive.writes.clear();
-      await target.service.syncNow();
+      await target.service.syncPendingChangesNow(restoreAfterBackup: true);
       final reconciled = (await target.events.allEventsForSync()).single;
       expect(reconciled.id, event.id);
       expect(reconciled.completed, isFalse);
@@ -475,7 +513,7 @@ void main() {
         ),
       );
       await source.service.syncPendingChangesNow();
-      await target.service.syncNow();
+      await target.service.syncPendingChangesNow(restoreAfterBackup: true);
       final manualRestored = (await target.events.allEventsForSync()).single;
       expect(manualRestored.completed, isTrue);
       expect(manualRestored.lms, manual);
@@ -596,7 +634,7 @@ void main() {
       );
 
       final target = await _Device.create(drive);
-      await target.service.restoreNow();
+      await target.service.checkForRemoteChangesNow();
       final course = target.store.classes.single;
       expect(course.exams['meeting/2026-10-19']?.classroom, '대강당');
       expect(
@@ -707,7 +745,7 @@ void main() {
       await source.service.syncPendingChangesNow();
       final target = await _Device.create(drive);
       await target.store.selectTerm(2024, '여름');
-      await target.service.restoreNow();
+      await target.service.checkForRemoteChangesNow();
       expect(target.store.activeYear, 2024);
       expect(target.store.activeSemester, '여름');
       drive.writes.clear();
@@ -770,7 +808,7 @@ void main() {
       ); // Drive AppData envelope is unchanged.
       expect((payload['document'] as Map)['schemaVersion'], 2);
       final target = await _Device.create(drive);
-      await target.service.restoreNow();
+      await target.service.checkForRemoteChangesNow();
       expect(target.store.classes.single.meetings.single.date, '2026-06-23');
       final days = [
         DateTime(2026, 6, 23),
@@ -832,7 +870,7 @@ void main() {
       });
       final target = await _Device.create(drive);
       await target.store.selectTerm(2025, '1');
-      await target.service.restoreNow();
+      await target.service.checkForRemoteChangesNow();
       expect(target.store.periodFor(2026, '2'), fall);
       expect(target.store.periodFor(2026, '겨울'), winter);
       expect(
@@ -885,7 +923,7 @@ void main() {
       await first.store.save(_course('removed'));
       await first.service.syncPendingChangesNow();
       final stale = await _Device.create(drive);
-      await stale.service.restoreNow();
+      await stale.service.checkForRemoteChangesNow();
       await first.store.remove('removed');
       await first.service.syncPendingChangesNow();
       await stale.store.save(_course('offline-addition'));
@@ -893,7 +931,7 @@ void main() {
       await stale.service.syncPendingChangesNow();
       expect(stale.store.classes.map((c) => c.id), ['offline-addition']);
       final fresh = await _Device.create(drive);
-      await fresh.service.restoreNow();
+      await fresh.service.checkForRemoteChangesNow();
       expect(fresh.store.classes.map((c) => c.id), ['offline-addition']);
       expect(await stale.service.hasPendingChanges(), isFalse);
     },
@@ -919,7 +957,7 @@ void main() {
       await device.service.syncPendingChangesNow();
       expect(device.store.hasPendingSync, isFalse);
       final fresh = await _Device.create(drive);
-      await fresh.service.restoreNow();
+      await fresh.service.checkForRemoteChangesNow();
       expect(fresh.store.classes.single.title, 'Latest edit');
     },
   );
@@ -930,7 +968,7 @@ void main() {
     await local.store.save(_course('shared'));
     await local.service.syncPendingChangesNow();
     final remote = await _Device.create(drive);
-    await remote.service.restoreNow();
+    await remote.service.checkForRemoteChangesNow();
     await remote.store.save(_course('remote-addition'));
     final concurrent = _envelope(remote.store.syncDocument());
     await local.store.save(_course('local-addition'));
@@ -970,9 +1008,11 @@ void main() {
         'document': {'schemaVersion': 999, 'classes': []},
       });
 
-      await expectLater(
-        device.service.checkForRemoteChangesNow(),
-        throwsA(isA<GoogleDriveSyncException>()),
+      // Only this document is left out (#1316).
+      await device.service.checkForRemoteChangesNow();
+      expect(
+        device.service.statusNotifier.value.message,
+        contains('Google Drive에서 읽을 수 없는 시간표 데이터는 건너뛰었어요'),
       );
       expect(jsonEncode(device.store.syncDocument().toJson()), before);
       expect(device.settings.driveChangePageToken(device.auth.email), token);
@@ -994,7 +1034,7 @@ void main() {
         downloading.complete();
         await release.future;
       };
-      final operation = target.service.restoreNow();
+      final operation = target.service.checkForRemoteChangesNow();
       final rejected = expectLater(
         operation,
         throwsA(isA<GoogleDriveAuthException>()),
@@ -1127,7 +1167,7 @@ void main() {
       expect(migrated.store.activeName, '기존 시간표');
       expect(await migrated.service.hasPendingChanges(), isFalse);
       final fresh = await _Device.create(drive);
-      await fresh.service.restoreNow();
+      await fresh.service.checkForRemoteChangesNow();
       expect(fresh.store.classes.map((c) => c.id).toSet(), {
         'remote',
         'legacy',
@@ -1177,7 +1217,7 @@ void main() {
       expect(await source.service.hasPendingChanges(), isFalse);
 
       final target = await _Device.create(drive);
-      await target.service.restoreNow();
+      await target.service.checkForRemoteChangesNow();
       final imogi = target.settings.imogiStore;
       expect(imogi.openCount, 2);
       expect(imogi.items.map((item) => item.title).toSet(), {
@@ -1222,18 +1262,7 @@ void main() {
 
   group('unreadable local document (#867)', () {
     Future<void> uploadEvent(_Device device, String id) async {
-      final event = CalendarEvent(
-        id: id,
-        title: id,
-        startAt: DateTime(2026, 9, 25, 9),
-        endAt: DateTime(2026, 9, 25, 10),
-        allDay: false,
-        category: EventCategory.basic,
-        colorValue: EventCategory.basic.colorValue,
-        createdAt: DateTime.utc(2026, 9, 25),
-        updatedAt: DateTime.utc(2026, 9, 25),
-        syncStatus: 'pending',
-      );
+      final event = _pendingEvent(id);
       await device.events.save(event);
       await device.service.queueEventUpsert(event);
       await device.service.syncPendingChangesNow();
@@ -1265,7 +1294,7 @@ void main() {
         drive.writes.clear();
 
         await uploadEvent(other, 'resume');
-        await device.service.syncOnResume();
+        await device.service.syncPendingChangesNow(restoreAfterBackup: true);
         expect(await device.events.findById('resume'), isNotNull);
         expect(device.service.statusNotifier.value.message, contains('건너뛰었어요'));
 
@@ -1342,6 +1371,90 @@ void main() {
     }
   });
 
+  group('unreadable local templates (#1320)', () {
+    const damaged = '{"version":1,"owners":"비밀 메모"}';
+    EventTemplate template(String id) => EventTemplate(
+      id: id,
+      name: id,
+      title: id,
+      startMinutes: 540,
+      endMinutes: 600,
+      categoryId: EventCategory.basic.id,
+    );
+    String? stored(_Device device) =>
+        device.preferences.getString(EventTemplateStore.storageKey);
+    Future<void> store(_Device device, String? raw) async => raw == null
+        ? await device.preferences.remove(EventTemplateStore.storageKey)
+        : await device.preferences.setString(
+            EventTemplateStore.storageKey,
+            raw,
+          );
+    List<String> names(_Device device) => [
+      for (final item in device.settings.eventTemplates.templates) item.name,
+    ];
+
+    /// The skip is told without the exception or any stored text.
+    void expectSkipped(_Device device) {
+      final status = device.service.statusNotifier.value;
+      expect(status.error, isNull);
+      expect(status.message, contains('읽을 수 없는 일정 템플릿 데이터는 건너뛰었어요'));
+      expect(status.message, isNot(contains('비밀')));
+      expect(status.message, isNot(contains('Exception')));
+      expect(stored(device), damaged);
+    }
+
+    for (final firstRestore in [true, false]) {
+      test('${firstRestore ? 'the first restore' : 'a remote change'} leaves '
+          'only the templates out', () async {
+        final drive = _TimetableDrive();
+        final other = await _Device.create(drive);
+        await other.settings.eventTemplates.save(template('first'));
+        await other.service.syncPendingChangesNow();
+        final device = await _Device.create(drive);
+        if (!firstRestore) {
+          await device.service.checkForRemoteChangesNow();
+          expect(names(device), ['first']);
+        }
+        final readable = stored(device);
+        await other.settings.eventTemplates.save(template('second'));
+        await other.settings.imogiStore.add('원격 잊모기');
+        await other.service.syncPendingChangesNow();
+        await store(device, damaged);
+        final templatesOnDrive = drive.payload(_templatesFile);
+
+        // Start, then coming back with changes of this device.
+        for (var run = 0; run < 2; run++) {
+          await device.service.checkForRemoteChangesNow();
+          expectSkipped(device);
+        }
+        expect(device.settings.imogiStore.items.single.title, '원격 잊모기');
+        await device.settings.save(
+          device.settings.load().copyWith(use24HourTime: false),
+        );
+        await device.store.save(_course('local-course'));
+        await device.settings.imogiStore.add('이 기기 잊모기');
+        await device.events.save(_pendingEvent('local-event'));
+        drive.writes.clear();
+        await device.service.syncPendingChangesNow(restoreAfterBackup: true);
+        expectSkipped(device);
+        expect(drive.writes.toSet(), {
+          'daily-sync-v2-event-local-event.json',
+          'daily-sync-v2-settings.json',
+          _timetableFile,
+          'daily-sync-v2-imogi.json',
+        });
+        expect(drive.payload(_templatesFile), templatesOnDrive);
+        // Logout still sees data that is not known to be on Drive.
+        expect(await device.service.hasPendingChanges(), isTrue);
+
+        await store(device, readable);
+        await device.service.syncPendingChangesNow(restoreAfterBackup: true);
+        expect(names(device), ['first', 'second']);
+        expect(await device.service.hasPendingChanges(), isFalse);
+      });
+    }
+  });
+
   test('event templates sync through their own Drive document', () async {
     const file = 'daily-sync-v2-templates.json';
     final drive = _TimetableDrive();
@@ -1362,7 +1475,7 @@ void main() {
     expect(source.settings.eventTemplates.hasPendingSync, isFalse);
 
     final target = await _Device.create(drive);
-    await target.service.restoreNow();
+    await target.service.checkForRemoteChangesNow();
     expect(
       target.settings.eventTemplates.templates.single.toJson(),
       template.toJson(),
@@ -1381,6 +1494,19 @@ void main() {
     expect(target.settings.eventTemplates.hasPendingSync, isFalse);
   });
 }
+
+CalendarEvent _pendingEvent(String id) => CalendarEvent(
+  id: id,
+  title: id,
+  startAt: DateTime(2026, 9, 25, 9),
+  endAt: DateTime(2026, 9, 25, 10),
+  allDay: false,
+  category: EventCategory.basic,
+  colorValue: EventCategory.basic.colorValue,
+  createdAt: DateTime.utc(2026, 9, 25),
+  updatedAt: DateTime.utc(2026, 9, 25),
+  syncStatus: 'pending',
+);
 
 Map<String, Object?> _envelope(TimetableSyncDocument document) => {
   'schemaVersion': 2,
@@ -1659,8 +1785,4 @@ class _Notifications implements NotificationService {
   }) async {}
   @override
   Future<void> cancelMorningBriefing() async {}
-  @override
-  Future<int> pendingNotificationCount() async => 0;
-  @override
-  Future<String> permissionSummary() async => '';
 }

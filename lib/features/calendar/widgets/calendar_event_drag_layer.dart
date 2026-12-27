@@ -85,7 +85,7 @@ Future<void> waitForCalendarEventDrop(CalendarEvent event) async {
   try {
     await pending;
   } on Object {
-    // The command layer reports the failure. The drag source still needs to
+    // The drop handler tells the user. The drag source still needs to
     // return to its original place after the failed drop completes.
   }
 }
@@ -197,8 +197,11 @@ class CalendarEventDraggable extends StatelessWidget {
                     _calendarEventDragKey(event)) {
               activeCalendarEventDrag.value = null;
             }
-            activeCalendarEventDragFeedbackSpec.value =
-                const CalendarEventDragFeedbackSpec.source();
+            // A slow save can end while the next event is being dragged.
+            if (activeCalendarEventDrag.value == null) {
+              activeCalendarEventDragFeedbackSpec.value =
+                  const CalendarEventDragFeedbackSpec.source();
+            }
             onDragStateChanged?.call(false);
           }
 

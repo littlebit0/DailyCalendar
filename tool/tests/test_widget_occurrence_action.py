@@ -33,13 +33,16 @@ let rows: [[String: Any]] = [(first, 1_792_026_000_000), (second, 1_792_112_400_
   ["id": $0.0, "eventId": "series", "completed": false, "allDay": false, "startAt": $0.1]
 }
 let url = testDirectory.appendingPathComponent(snapshotFileName)
-try JSONSerialization.data(withJSONObject: ["todayEvents": rows, "scheduleEvents": rows]).write(to: url)
+try JSONSerialization.data(withJSONObject: ["todayEvents": rows, "scheduleEvents": rows,
+  "nextMonth": ["month": "2026-11", "monthDays": [["date": "2026-10-15", "events": rows]]]]).write(to: url)
 try DailyWidgetTodoActionStore.append(eventId: "series", completed: true, occurrenceId: first)
 let snapshot = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
 let events = snapshot["todayEvents"] as! [[String: Any]]
 // The completed occurrence moves below the open one (#1270).
 assert(events[0]["id"] as? String == second && events[0]["completed"] as? Bool == false)
 assert(events[1]["id"] as? String == first && events[1]["completed"] as? Bool == true)
+let nextDays = (snapshot["nextMonth"] as! [String: Any])["monthDays"] as! [[String: Any]]
+assert((nextDays[0]["events"] as! [[String: Any]]).map { $0["completed"] as! Bool } == [true, false])
 let actions = try JSONSerialization.jsonObject(with: Data(contentsOf: testDirectory.appendingPathComponent(todoActionsFileName))) as! [[String: Any]]
 assert(actions[0]["eventId"] as? String == "series")
 assert(actions[0]["occurrenceId"] as? String == first)
@@ -68,12 +71,8 @@ class WidgetQueueConcurrencyTest(unittest.TestCase):
         store = store.replace('FileManager.default.containerURL(\n      forSecurityApplicationGroupIdentifier: appGroup\n    )', 'Optional(testDirectory)')
         store = store[:store.index('  private static func notifyApp()')] + '  private static func notifyApp() {}\n}\n'
         # The production app-side lock/read/write helpers (iOS and macOS share them).
-        app = {}
-        for name, marker_end in (('ios/Runner/AppDelegate.swift', '\n}\n\nprivate final class DailySiriLogsBridge'),
-                                 ('macos/Runner/MainFlutterWindow.swift', '\n}\n\nprivate final class DailySiriLogsBridge')):
-            text = (ROOT / name).read_text()
-            body = text.split('  /// Serializes read-modify-write', 1)[1].split(marker_end, 1)[0]
-            app[name] = '  /// Serializes read-modify-write' + body
+        text = (ROOT / 'apple_widgets/DailyAppleWidgets.swift').read_text()
+        app = '  /// Serializes read-modify-write' + text.split('  /// Serializes read-modify-write', 1)[1].rsplit('\n}\n', 1)[0]
         harness = '''import Foundation
 let testDirectory = URL(fileURLWithPath: CommandLine.arguments[1])
 let snapshotFileName = "snapshot.json"
@@ -104,7 +103,7 @@ if mode == "append" {
   }
   print(acknowledged.joined(separator: ","))
 }
-''' % app['ios/Runner/AppDelegate.swift']
+''' % app
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)
             (path / 'main.swift').write_text(harness.replace('import Foundation\n', 'import Foundation\n' + shared_store_block(), 1) + store)
@@ -146,32 +145,31 @@ enum App {
 %s
 }
 '''
-        for name in ('ios/Runner/AppDelegate.swift', 'macos/Runner/MainFlutterWindow.swift'):
-            text = (ROOT / name).read_text()
-            body = text.split('  /// The widget rewrites this file', 1)[1].split('\n\n  private static func loadTodoActions', 1)[0]
-            # The channel handler must not wait for that lock on the platform thread.
-            self.assertIn('snapshotQueue.async {\n          do {\n            try writeSnapshot(snapshot)', text, name)
-            with tempfile.TemporaryDirectory() as d:
-                path = Path(d)
-                (path / 'main.swift').write_text(
-                    harness % ('  /// The widget rewrites this file' + body.replace('private static func writeSnapshot', 'static func writeSnapshot'))
-                    + 'try App.writeSnapshot(["revision": 2])\n')
-                compiled = subprocess.run(['swiftc', str(path / 'main.swift'), '-o', str(path / 'test')], capture_output=True, text=True)
-                self.assertEqual(compiled.returncode, 0, compiled.stderr)
-                work = path / 'container'
-                work.mkdir()
-                snapshot = work / 'snapshot.json'
-                snapshot.write_text('{"revision": 1}')
-                with open(work / 'daily-widget-todo-actions.lock', 'w') as lock:
-                    fcntl.flock(lock, fcntl.LOCK_EX)
-                    app = subprocess.Popen([str(path / 'test'), str(work)], stderr=subprocess.PIPE, text=True)
-                    time.sleep(1)
-                    self.assertIsNone(app.poll(), name)
-                    self.assertEqual(snapshot.read_text(), '{"revision": 1}', name)
-                    fcntl.flock(lock, fcntl.LOCK_UN)
-                _, error = app.communicate(timeout=60)
-                self.assertEqual(app.returncode, 0, error)
-                self.assertEqual(snapshot.read_text(), '{"revision":2}', name)
+        text = (ROOT / 'apple_widgets/DailyAppleWidgets.swift').read_text()
+        body = text.split('  /// The widget rewrites this file', 1)[1].split('\n\n  private static func loadTodoActions', 1)[0]
+        # The channel handler must not wait for that lock on the platform thread.
+        self.assertIn('snapshotQueue.async {\n          do {\n            try writeSnapshot(snapshot)', text)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)
+            (path / 'main.swift').write_text(
+                harness % ('  /// The widget rewrites this file' + body.replace('private static func writeSnapshot', 'static func writeSnapshot'))
+                + 'try App.writeSnapshot(["revision": 2])\n')
+            compiled = subprocess.run(['swiftc', str(path / 'main.swift'), '-o', str(path / 'test')], capture_output=True, text=True)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            work = path / 'container'
+            work.mkdir()
+            snapshot = work / 'snapshot.json'
+            snapshot.write_text('{"revision": 1}')
+            with open(work / 'daily-widget-todo-actions.lock', 'w') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                app = subprocess.Popen([str(path / 'test'), str(work)], stderr=subprocess.PIPE, text=True)
+                time.sleep(1)
+                self.assertIsNone(app.poll())
+                self.assertEqual(snapshot.read_text(), '{"revision": 1}')
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            _, error = app.communicate(timeout=60)
+            self.assertEqual(app.returncode, 0, error)
+            self.assertEqual(snapshot.read_text(), '{"revision":2}')
 
     @unittest.skipUnless(shutil.which('swiftc'), 'Swift compiler required')
     def test_unreadable_queue_is_set_aside_not_erased(self):

@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 const BAD = 'daily-sync-v2-event-bad.json';
-const list = () => callTool('list_events', { from: '2026-12-22', to: '2026-12-23' });
+const list = () => callTool('list_events', { from: '2026-12-22', to: '2026-12-23', timeZone: 'Asia/Seoul' });
 
 describe('읽을 수 없는 일정 파일', () => {
   it.each([

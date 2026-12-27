@@ -36,8 +36,8 @@ void main() {
     title: '원래 제목',
     startAt: DateTime(2026, 11, 20, 10),
     endAt: DateTime(2026, 11, 20, 11),
-    category: EventCategory.other,
-    colorValue: EventCategory.other.colorValue,
+    category: EventCategory.basic,
+    colorValue: EventCategory.basic.colorValue,
     createdAt: DateTime(2026, 11, 1),
     updatedAt: DateTime(2026, 11, 1),
     deviceId: 'test',
@@ -129,8 +129,4 @@ class _Notifications implements NotificationService {
   }) async {}
   @override
   Future<void> cancelMorningBriefing() async {}
-  @override
-  Future<int> pendingNotificationCount() async => 0;
-  @override
-  Future<String> permissionSummary() async => 'test';
 }

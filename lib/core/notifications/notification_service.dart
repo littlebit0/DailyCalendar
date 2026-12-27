@@ -19,8 +19,11 @@ abstract interface class NotificationService {
   });
 
   Future<void> cancelMorningBriefing();
+}
 
-  Future<int> pendingNotificationCount();
-
-  Future<String> permissionSummary();
+/// A service that can ask for the system permission. The app asks only where
+/// the user turns reminders on, never at start (#1412).
+abstract interface class NotificationPermissionRequester {
+  /// Returns true when the permission was off and the user has just allowed it.
+  Future<bool> requestPermission();
 }

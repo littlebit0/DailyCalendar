@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show FileSystemException, IOException;
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -11,20 +12,25 @@ import '../../features/events/domain/alarm_triggers.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
 import '../../features/events/domain/event_repository.dart';
+import '../../features/events/domain/event_schedule.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import '../../features/events/domain/event_deletion.dart';
 import '../../features/imogi/data/imogi_store.dart';
 import '../../features/events/data/event_template_store.dart';
-import '../../features/timetable/data/timetable_store.dart';
 import '../../features/timetable/data/timetable_sync_document.dart';
+import 'event_merge.dart';
 import 'sync_version.dart';
 import 'settings_sync_document.dart';
+import 'synced_document.dart';
 import '../analytics/product_analytics.dart';
 import '../auth/account_removal.dart';
+import '../notifications/local_notification_service.dart'
+    show runNotificationReconciliation;
 import '../notifications/notification_service.dart';
 import '../alarms/alarm_service.dart';
 import '../settings/app_settings.dart';
 import '../academic/academic_profile.dart';
+import '../calendar/detached_occurrence_id.dart';
 import '../lms/lms_models.dart';
 import '../settings/settings_repository.dart';
 import 'google_drive_auth_service.dart';
@@ -97,9 +103,9 @@ class GoogleDriveSyncService implements SyncService {
       maxConcurrent: driveConcurrency,
       rateLimitRetryDelays: driveRateLimitRetryDelays,
     );
-    _timetableStore.localRevisionNotifier.addListener(_timetableChanged);
-    _imogiStore.localRevisionNotifier.addListener(_imogiChanged);
-    _templateStore.localRevisionNotifier.addListener(_templatesChanged);
+    for (final document in _documents) {
+      document.store.localRevisionNotifier.addListener(_documentEdited);
+    }
   }
 
   /// Event files are independent; a few parallel requests hide most of the
@@ -107,10 +113,6 @@ class GoogleDriveSyncService implements SyncService {
   static const defaultDriveConcurrency = 6;
   static const _legacySyncFileName = 'daily-sync-v1.json';
   static const _settingsFileName = 'daily-sync-v2-settings.json';
-  static const _timetableFileName = 'daily-sync-v2-timetable.json';
-  static const _imogiFileName = 'daily-sync-v2-imogi.json';
-  // Must not start with the event prefix, or it would be read as an event.
-  static const _templatesFileName = 'daily-sync-v2-templates.json';
   static const _eventFilePrefix = 'daily-sync-v2-event-';
   static const _eventFileSuffix = '.json';
   static const _v2FilePrefix = 'daily-sync-v2-';
@@ -127,35 +129,110 @@ class GoogleDriveSyncService implements SyncService {
   final NotificationService _notificationService;
   final AlarmService _alarmService;
   final SettingsRepository _settingsRepository;
-  TimetableStore get _timetableStore => _settingsRepository.timetableStore;
-  ImogiStore get _imogiStore => _settingsRepository.imogiStore;
-  EventTemplateStore get _templateStore => _settingsRepository.eventTemplates;
 
-  /// Timetable, event templates and imogi travel in the same "documents"
+  /// Timetable, imogi and event templates travel in the same "documents"
   /// requests (`includeTimetable`); each one uploads only what it owns.
+  /// A file name must not start with the event prefix, or the file would be
+  /// read as an event.
+  late final _documents = [
+    _DriveDocument(
+      label: '시간표',
+      fileName: 'daily-sync-v2-timetable.json',
+      type: 'timetable',
+      conflictMessage: '동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.',
+      pendingMessage: '아직 동기화되지 않은 시간표 변경이 남아 있어요. 다시 시도해 주세요.',
+      store: _settingsRepository.timetableStore,
+      empty: TimetableSyncDocument(),
+      decode: TimetableSyncDocument.fromJson,
+    ),
+    _DriveDocument(
+      label: '잊모기',
+      fileName: 'daily-sync-v2-imogi.json',
+      type: 'imogi',
+      conflictMessage: '동시에 변경된 잊모기가 있어요. 다시 동기화해 주세요.',
+      pendingMessage: '아직 동기화되지 않은 잊모기 변경이 남아 있어요. 다시 시도해 주세요.',
+      store: _settingsRepository.imogiStore,
+      empty: ImogiSyncDocument(),
+      decode: ImogiSyncDocument.fromJson,
+      countsAsRestored: false,
+    ),
+    _DriveDocument(
+      label: '일정 템플릿',
+      fileName: 'daily-sync-v2-templates.json',
+      type: 'eventTemplates',
+      conflictMessage: '동시에 변경된 일정 템플릿이 있어요. 다시 동기화해 주세요.',
+      pendingMessage: '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.',
+      store: _settingsRepository.eventTemplates,
+      empty: const SettingsSyncDocument(),
+      decode: (json) {
+        final document = SettingsSyncDocument.fromJson(json);
+        // Throws when a template in it cannot be read.
+        EventTemplateStore.materialize(document);
+        return document;
+      },
+    ),
+  ];
   bool get _documentsPending =>
-      _timetableStore.hasPendingSync ||
-      _templateStore.hasPendingSync ||
-      _imogiStore.hasPendingSync;
+      _documents.any((document) => document.store.hasPendingSync);
 
-  /// [_documentsPending] without a store whose saved value could not be read.
-  /// Such a store always reports pending, but a sync can never upload it.
-  bool get _uploadableDocumentsPending =>
-      _timetableStore.hasPendingSync && _timetableStore.loadError == null ||
-      _templateStore.hasPendingSync ||
-      _imogiStore.hasPendingSync && _imogiStore.loadError == null;
+  static const _settingsLabel = '설정';
+
+  /// Whether a document still has a change this run could have uploaded. Not
+  /// so when the saved value here or the file on Drive cannot be read: the
+  /// change stays pending, but does not fail the run.
+  bool _uploadPending(_DriveDocument document) =>
+      document.store.hasPendingSync &&
+      document.store.loadError == null &&
+      !_unreadableDriveDocuments.contains(document.label);
+  bool get _settingsUploadPending =>
+      _settingsRepository.hasPendingSettingsSync &&
+      !_unreadableDriveDocuments.contains(_settingsLabel);
+  bool get _uploadableDocumentsPending => _documents.any(_uploadPending);
 
   /// Stores the running sync left out because they could not be read.
   final _skippedUnreadableDocuments = <String>{};
+
+  /// Documents the running sync left out because their Drive file could not be
+  /// read. Neither side is changed; the rest of the run goes on.
+  final _unreadableDriveDocuments = <String>{};
   // A downloaded document was not merged, so the change cursor must stay.
   var _remoteMergeSkipped = false;
 
   /// An unreadable store is neither uploaded (it would overwrite Drive) nor
   /// merged with a download. The rest of the run goes on.
-  bool _skipUnreadable(Object? loadError, String label) {
-    if (loadError == null) return false;
-    _skippedUnreadableDocuments.add(label);
+  bool _skipUnreadable(_DriveDocument document) {
+    if (document.store.loadError == null) return false;
+    _skippedUnreadableDocuments.add(document.label);
     return true;
+  }
+
+  /// Downloads a document to merge here. When its file cannot be read the
+  /// change cursor stays, so the next check reads it again.
+  Future<T?> _downloadReadable<T>(
+    String label,
+    Future<T?> Function() download,
+  ) async {
+    try {
+      return await download();
+    } on _CorruptDocument {
+      _unreadableDriveDocuments.add(label);
+      _remoteMergeSkipped = true;
+      return null;
+    }
+  }
+
+  /// Uploads a document unless its Drive file cannot be read: overwriting
+  /// could lose what another device or app version stored there.
+  Future<void> _backupReadable(
+    String label,
+    Future<void> Function() backup,
+  ) async {
+    if (_unreadableDriveDocuments.contains(label)) return;
+    try {
+      await backup();
+    } on _CorruptDocument {
+      _unreadableDriveDocuments.add(label);
+    }
   }
 
   late final PacedHttpClient _httpClient;
@@ -164,6 +241,9 @@ class GoogleDriveSyncService implements SyncService {
   final int _driveConcurrency;
   final ProductAnalytics _analytics;
   final Future<void> Function()? _onEventsChanged;
+
+  /// A sync changed a stored event since the briefing was last scheduled.
+  bool _briefingOutdated = false;
   final DateTime Function() _now;
   EventSyncMaintenance? get _maintenance =>
       _eventRepository is EventSyncMaintenance
@@ -172,6 +252,9 @@ class GoogleDriveSyncService implements SyncService {
   RemoteEventFileCache? get _remoteFileCache =>
       _eventRepository is RemoteEventFileCache
       ? _eventRepository as RemoteEventFileCache
+      : null;
+  SeriesBaseStore? get _seriesBaseStore => _eventRepository is SeriesBaseStore
+      ? _eventRepository as SeriesBaseStore
       : null;
   Future<void>? _syncInFlight;
   int _sessionGeneration = 0;
@@ -191,8 +274,10 @@ class GoogleDriveSyncService implements SyncService {
       deletion.isVisibleToOwner(_lmsOwner);
   StreamSubscription<GoogleDriveAccount?>? _accountSubscription;
   Timer? _changeSyncTimer;
-  Timer? _automaticRetryTimer;
-  _SyncRequestKind? _automaticRetryKind;
+  // Each kind of sync has its own retries: one kind failing or using them up
+  // must not leave another without any (#1317).
+  final _automaticRetryTimers = <_SyncRequestKind, Timer>{};
+  final _automaticRetryCounts = <_SyncRequestKind, int>{};
   final _pendingSyncRequests = <_PendingSyncRequest>[];
   final _queuedEventIds = <String>{};
   final _syncStageDurationsMs = <AnalyticsSyncStage, int>{};
@@ -201,8 +286,6 @@ class GoogleDriveSyncService implements SyncService {
   // Above 0 while [whilePaused] runs.
   var _pauses = 0;
   var _started = false;
-  var _automaticRetryIndex = 0;
-  var _manualRestoreDepth = 0;
   // Drive IDs of the unreadable event files the running sync skipped.
   final _skippedCorruptEventFiles = <String>{};
   // Events the running sync could not back up because of such a file. They
@@ -296,40 +379,8 @@ class GoogleDriveSyncService implements SyncService {
     return Future.value();
   }
 
-  void _timetableChanged() {
-    if (_started && _timetableStore.hasPendingSync) _queueChangeSync();
-  }
-
-  void _imogiChanged() {
-    if (_started && _imogiStore.hasPendingSync) _queueChangeSync();
-  }
-
-  void _templatesChanged() {
-    if (_started && _templateStore.hasPendingSync) _queueChangeSync();
-  }
-
-  Future<void> syncNow({bool promptIfNecessary = false}) async {
-    final eventIds = await _takePendingEventIds();
-    await _enqueueSync(
-      _SyncRequestKind.backupThenDetectRemoteChanges,
-      initializeChangeToken: true,
-      promptIfNecessary: promptIfNecessary,
-      eventIds: eventIds,
-      includeSettings: _settingsRepository.hasPendingSettingsSync,
-      includeTimetable: _documentsPending,
-    );
-  }
-
-  Future<void> syncOnResume({bool promptIfNecessary = false}) async {
-    final eventIds = await _takePendingEventIds();
-    await _enqueueSync(
-      _SyncRequestKind.backupThenDetectRemoteChanges,
-      promptIfNecessary: promptIfNecessary,
-      eventIds: eventIds,
-      includeSettings: _settingsRepository.hasPendingSettingsSync,
-      includeTimetable: _documentsPending,
-      initializeChangeToken: true,
-    );
+  void _documentEdited() {
+    if (_started && _documentsPending) _queueChangeSync();
   }
 
   Future<void> checkForRemoteChangesNow({
@@ -367,30 +418,6 @@ class GoogleDriveSyncService implements SyncService {
     );
   }
 
-  Future<void> restoreNow({bool promptIfNecessary = false}) async {
-    _manualRestoreDepth += 1;
-    _changeSyncTimer?.cancel();
-    _changeSyncTimer = null;
-    var succeeded = false;
-    try {
-      await _enqueueSync(
-        _SyncRequestKind.restoreOnly,
-        promptIfNecessary: promptIfNecessary,
-        prioritize: true,
-      );
-      succeeded = true;
-    } finally {
-      _manualRestoreDepth -= 1;
-      if (succeeded &&
-          _manualRestoreDepth == 0 &&
-          (_queuedEventIds.isNotEmpty ||
-              _documentsPending ||
-              _settingsRepository.hasPendingSettingsSync)) {
-        _queueChangeSync();
-      }
-    }
-  }
-
   Future<void> syncPendingChangesNow({
     bool promptIfNecessary = false,
     bool restoreAfterBackup = false,
@@ -415,6 +442,9 @@ class GoogleDriveSyncService implements SyncService {
         includeSettings: includeSettings,
         includeTimetable: includeTimetable,
       );
+    } else {
+      // Everything a failed backup left behind has been sent since.
+      _resetAutomaticRetry(_SyncRequestKind.backupOnly);
     }
   }
 
@@ -474,7 +504,8 @@ class GoogleDriveSyncService implements SyncService {
   Future<bool> hasPendingChanges() async =>
       _backupRemovalUnfinished ||
       _documentsPending ||
-      await _eventsOrSettingsPending();
+      _settingsRepository.hasPendingSettingsSync ||
+      await _eventsPending();
 
   /// A withdrawal or unlinking began deleting the Drive backup and has not
   /// finished: Drive cannot be called up to date, and an upload would bring
@@ -494,17 +525,12 @@ class GoogleDriveSyncService implements SyncService {
     await _queueEventsMissingFromDrive(const {}, includeDeleted: true);
     await _queueDocumentsMissingFromDrive(
       settings: true,
-      timetable: true,
-      imogi: true,
-      templates: true,
+      documents: _documents,
     );
   }
 
   /// [except] holds event IDs that do not count.
-  Future<bool> _eventsOrSettingsPending({
-    Set<String> except = const {},
-  }) async =>
-      _settingsRepository.hasPendingSettingsSync ||
+  Future<bool> _eventsPending({Set<String> except = const {}}) async =>
       (await _eventRepository.pendingSyncEvents()).any(
         (event) => _canSyncEvent(event) && !except.contains(event.id),
       ) ||
@@ -539,10 +565,7 @@ class GoogleDriveSyncService implements SyncService {
   void _dropWaitingSyncs() {
     _changeSyncTimer?.cancel();
     _changeSyncTimer = null;
-    _automaticRetryTimer?.cancel();
-    _automaticRetryTimer = null;
-    _automaticRetryKind = null;
-    _automaticRetryIndex = 0;
+    _cancelAutomaticRetries();
     _queuedEventIds.clear();
     _cancelQueuedRequests();
   }
@@ -587,11 +610,8 @@ class GoogleDriveSyncService implements SyncService {
     _sessionGeneration++;
     _started = false;
     _changeSyncTimer?.cancel();
-    _automaticRetryTimer?.cancel();
     _changeSyncTimer = null;
-    _automaticRetryTimer = null;
-    _automaticRetryKind = null;
-    _automaticRetryIndex = 0;
+    _cancelAutomaticRetries();
     _queuedEventIds.clear();
     _cancelQueuedRequests();
     final inFlight = _syncInFlight;
@@ -606,12 +626,12 @@ class GoogleDriveSyncService implements SyncService {
 
   void dispose() {
     _sessionGeneration++;
-    _timetableStore.localRevisionNotifier.removeListener(_timetableChanged);
-    _imogiStore.localRevisionNotifier.removeListener(_imogiChanged);
-    _templateStore.localRevisionNotifier.removeListener(_templatesChanged);
+    for (final document in _documents) {
+      document.store.localRevisionNotifier.removeListener(_documentEdited);
+    }
     _cancelQueuedRequests();
     _changeSyncTimer?.cancel();
-    _automaticRetryTimer?.cancel();
+    _cancelAutomaticRetries();
     unawaited(_accountSubscription?.cancel());
     statusNotifier.dispose();
     settingsRevisionNotifier.dispose();
@@ -638,7 +658,6 @@ class GoogleDriveSyncService implements SyncService {
     bool includeSettings = false,
     bool includeTimetable = false,
     bool initializeChangeToken = false,
-    bool prioritize = false,
   }) {
     if (_syncBlocked) {
       const error = GoogleDriveSyncException('탈퇴나 연동 해지가 끝나지 않아 동기화를 멈췄어요.');
@@ -676,11 +695,7 @@ class GoogleDriveSyncService implements SyncService {
       initializeChangeToken: initializeChangeToken,
       completers: [completer],
     );
-    if (prioritize) {
-      _pendingSyncRequests.insert(0, request);
-    } else {
-      _pendingSyncRequests.add(request);
-    }
+    _pendingSyncRequests.add(request);
 
     if (_syncInFlight == null) {
       _startSyncDrain();
@@ -728,10 +743,6 @@ class GoogleDriveSyncService implements SyncService {
 
   void _queueChangeSync() {
     _changeSyncTimer?.cancel();
-    if (_manualRestoreDepth > 0) {
-      _changeSyncTimer = null;
-      return;
-    }
     _changeSyncTimer = Timer(_changeSyncDelay, _requestQueuedEventBackup);
   }
 
@@ -769,6 +780,7 @@ class GoogleDriveSyncService implements SyncService {
     _validateSyncSession = validateSession;
     final stopwatch = Stopwatch()..start();
     _skippedUnreadableDocuments.clear();
+    _unreadableDriveDocuments.clear();
     _syncStageDurationsMs.clear();
     _syncStage = null;
     _skippedCorruptEventFiles.clear();
@@ -788,8 +800,6 @@ class GoogleDriveSyncService implements SyncService {
     );
     final message = switch (request.kind) {
       _SyncRequestKind.backupOnly => '백업 중',
-      _SyncRequestKind.restoreOnly => '복원 중',
-      _SyncRequestKind.backupThenRestore => '동기화 중',
       _SyncRequestKind.detectRemoteChanges => '다른 기기 변경 확인 중',
       _SyncRequestKind.backupThenDetectRemoteChanges => '동기화 중',
     };
@@ -803,8 +813,6 @@ class GoogleDriveSyncService implements SyncService {
     try {
       var completionMessage = switch (request.kind) {
         _SyncRequestKind.backupOnly => '백업 완료',
-        _SyncRequestKind.restoreOnly => '복원 완료',
-        _SyncRequestKind.backupThenRestore => '동기화 완료',
         _SyncRequestKind.detectRemoteChanges => '최신 상태',
         _SyncRequestKind.backupThenDetectRemoteChanges => '동기화 완료',
       };
@@ -829,8 +837,7 @@ class GoogleDriveSyncService implements SyncService {
       }
       validateSession();
       final authenticatedEmail = identity.$3;
-      if (authenticatedEmail != null &&
-          linkedEmail != authenticatedEmail) {
+      if (authenticatedEmail != null && linkedEmail != authenticatedEmail) {
         throw const GoogleDriveAuthException('Google Drive 계정이 바뀌었어요.');
       }
 
@@ -848,47 +855,20 @@ class GoogleDriveSyncService implements SyncService {
               '다른 기기에 더 새로운 변경이 있어 일부 백업을 미뤘어요. 복원한 뒤 다시 백업해 주세요.',
             );
           }
-          if (request.includeSettings &&
-              _settingsRepository.hasPendingSettingsSync) {
+          if (request.includeSettings && _settingsUploadPending) {
             throw const GoogleDriveSyncException(
               '아직 합쳐지지 않은 설정 변경이 남아 있어요. 복원한 뒤 다시 백업해 주세요.',
             );
           }
-          if (request.includeTimetable &&
-              _timetableStore.hasPendingSync &&
-              _timetableStore.loadError == null) {
-            throw const GoogleDriveSyncException(
-              '아직 동기화되지 않은 시간표 변경이 남아 있어요. 다시 시도해 주세요.',
-            );
+          if (request.includeTimetable) {
+            final pending = _documents.where(_uploadPending).firstOrNull;
+            if (pending != null) {
+              throw GoogleDriveSyncException(
+                pending.pendingMessage,
+                retryable: true,
+              );
+            }
           }
-          if (request.includeTimetable &&
-              _imogiStore.hasPendingSync &&
-              _imogiStore.loadError == null) {
-            throw const GoogleDriveSyncException(
-              '아직 동기화되지 않은 잊모기 변경이 남아 있어요. 다시 시도해 주세요.',
-            );
-          }
-          if (request.includeTimetable && _templateStore.hasPendingSync) {
-            throw const GoogleDriveSyncException(
-              '아직 동기화되지 않은 일정 템플릿 변경이 남아 있어요. 다시 시도해 주세요.',
-            );
-          }
-          break;
-        case _SyncRequestKind.restoreOnly:
-          await _restore(headers);
-          break;
-        case _SyncRequestKind.backupThenRestore:
-          _enterSyncStage(AnalyticsSyncStage.backup);
-          final eventIds = request.eventIds;
-          if (eventIds != null && eventIds.isNotEmpty) {
-            await _backupQueuedEvents(headers, eventIds);
-          }
-          if (request.includeSettings) {
-            await _backupSettings(headers, _settingsRepository.load());
-          }
-          if (request.includeTimetable) await _backupDocuments(headers);
-          statusNotifier.value = statusNotifier.value.copyWith(message: '복원 중');
-          await _restore(headers);
           break;
         case _SyncRequestKind.detectRemoteChanges:
           final restored = await _detectAndRestoreExternalChanges(
@@ -909,7 +889,7 @@ class GoogleDriveSyncService implements SyncService {
             );
           }
           if (request.includeSettings) {
-            await _backupSettings(headers, _settingsRepository.load());
+            await _backupSettings(headers);
           }
           if (request.includeTimetable) await _backupDocuments(headers);
           statusNotifier.value = statusNotifier.value.copyWith(
@@ -932,7 +912,10 @@ class GoogleDriveSyncService implements SyncService {
           final remoteSettings =
               request.includeSettings &&
                   _settingsRepository.hasPendingSettingsSync
-              ? await _downloadRestorableSettings(headers)
+              ? await _downloadReadable(
+                  _settingsLabel,
+                  () => _downloadRestorableSettings(headers),
+                )
               : null;
           _enterSyncStage(AnalyticsSyncStage.apply);
           if (conflictEvents != null) {
@@ -950,8 +933,7 @@ class GoogleDriveSyncService implements SyncService {
           break;
       }
       validateSession();
-      if (request.kind == _SyncRequestKind.backupThenRestore ||
-          request.kind == _SyncRequestKind.backupThenDetectRemoteChanges) {
+      if (request.kind == _SyncRequestKind.backupThenDetectRemoteChanges) {
         _enterSyncStage(AnalyticsSyncStage.backup);
         final remaining = await _takePendingEventIds();
         final conflicts = await _backup(
@@ -962,10 +944,17 @@ class GoogleDriveSyncService implements SyncService {
         );
         if (conflicts > 0 ||
             _uploadableDocumentsPending ||
-            await _eventsOrSettingsPending(except: _corruptBackupEventIds)) {
+            _settingsUploadPending ||
+            await _eventsPending(except: _corruptBackupEventIds)) {
           throw const GoogleDriveSyncException(
             '아직 동기화되지 않은 변경이 남아 있어요. 다시 시도해 주세요.',
+            retryable: true,
           );
+        }
+        // Every synced row now equals its Drive file.
+        final account = _syncAccount;
+        if (account != null) {
+          await _seriesBaseStore?.addMissingSeriesBases(account);
         }
       }
       if (_skippedUnreadableDocuments.isNotEmpty) {
@@ -976,6 +965,10 @@ class GoogleDriveSyncService implements SyncService {
       if (_skippedCorruptEventFiles.isNotEmpty) {
         completionMessage =
             '$completionMessage · 읽을 수 없는 일정 파일 ${_skippedCorruptEventFiles.length}개는 건너뛰었어요';
+      }
+      if (_unreadableDriveDocuments.isNotEmpty) {
+        completionMessage =
+            '$completionMessage · Google Drive에서 읽을 수 없는 ${_unreadableDriveDocuments.join('·')} 데이터는 건너뛰었어요';
       }
       statusNotifier.value = statusNotifier.value.copyWith(
         syncing: false,
@@ -1052,6 +1045,29 @@ class GoogleDriveSyncService implements SyncService {
       rethrow;
     } finally {
       _validateSyncSession = null;
+      // Also after a later step failed: the events are stored by then.
+      if (generation == _sessionGeneration && identity == _accountIdentity) {
+        await _updateBriefing();
+      }
+    }
+  }
+
+  /// The briefing's text is written when it is scheduled, so events received in
+  /// this sync need a new one. Best effort: a failure does not fail the sync,
+  /// and the next one tries again.
+  Future<void> _updateBriefing() async {
+    if (!_briefingOutdated) return;
+    try {
+      final settings = _settingsRepository.load();
+      if (settings.morningBriefingEnabled) {
+        await _notificationService.scheduleMorningBriefing(
+          hour: settings.morningBriefingHour,
+          minute: settings.morningBriefingMinute,
+        );
+      }
+      _briefingOutdated = false;
+    } on Object {
+      // Kept as outdated.
     }
   }
 
@@ -1073,9 +1089,6 @@ class GoogleDriveSyncService implements SyncService {
   AnalyticsSyncOperation _analyticsOperation(_SyncRequestKind kind) {
     return switch (kind) {
       _SyncRequestKind.backupOnly => AnalyticsSyncOperation.backup,
-      _SyncRequestKind.restoreOnly => AnalyticsSyncOperation.restore,
-      _SyncRequestKind.backupThenRestore =>
-        AnalyticsSyncOperation.backupThenRestore,
       _SyncRequestKind.detectRemoteChanges =>
         AnalyticsSyncOperation.detectRemoteChanges,
       _SyncRequestKind.backupThenDetectRemoteChanges =>
@@ -1092,7 +1105,6 @@ class GoogleDriveSyncService implements SyncService {
         request.initializeChangeToken
             ? AnalyticsTrigger.startup
             : AnalyticsTrigger.automatic,
-      _ => AnalyticsTrigger.automatic,
     };
   }
 
@@ -1100,43 +1112,52 @@ class GoogleDriveSyncService implements SyncService {
     unawaited(_analytics.record(record).catchError((_) {}));
   }
 
-  void _resetAutomaticRetry(_SyncRequestKind completedKind) {
-    if (_automaticRetryKind != null && _automaticRetryKind != completedKind) {
+  void _cancelAutomaticRetries() {
+    for (final timer in _automaticRetryTimers.values) {
+      timer.cancel();
+    }
+    _automaticRetryTimers.clear();
+    _automaticRetryCounts.clear();
+  }
+
+  /// A sync of [kind] succeeded, so its failures are over. A waiting backup
+  /// retry stays: the backup may have been of other events than the ones that
+  /// failed, and a retry with nothing left to send uploads nothing.
+  void _resetAutomaticRetry(_SyncRequestKind kind) {
+    if (kind == _SyncRequestKind.backupOnly &&
+        _automaticRetryTimers[kind] != null) {
       return;
     }
-    _automaticRetryTimer?.cancel();
-    _automaticRetryTimer = null;
-    _automaticRetryKind = null;
-    _automaticRetryIndex = 0;
+    _automaticRetryTimers.remove(kind)?.cancel();
+    _automaticRetryCounts.remove(kind);
   }
 
   void _scheduleAutomaticRetry(_PendingSyncRequest request, Object error) {
+    final kind = request.kind;
+    final retries = _automaticRetryCounts[kind] ?? 0;
     if (_pauses > 0 ||
         request.promptIfNecessary ||
         !_isRetryableSyncError(error) ||
-        _automaticRetryTimer != null ||
-        _automaticRetryIndex >= _retryDelays.length) {
+        _automaticRetryTimers[kind] != null ||
+        retries >= _retryDelays.length) {
       return;
     }
-    _automaticRetryKind = request.kind;
-    final delay = _retryDelays[_automaticRetryIndex++];
+    _automaticRetryCounts[kind] = retries + 1;
+    final delay = _retryDelays[retries];
     // The first retry is attempt 2. The number travels with the request the
     // timer creates (through the zone), not through scheduler state that later,
     // unrelated requests of the same kind would also see.
-    final attempt = _automaticRetryIndex + 1;
-    _automaticRetryTimer = Timer(delay, () {
-      _automaticRetryTimer = null;
+    final attempt = retries + 2;
+    _automaticRetryTimers[kind] = Timer(delay, () {
+      _automaticRetryTimers.remove(kind);
       final retry = runZoned(
-        () => switch (request.kind) {
+        () => switch (kind) {
           _SyncRequestKind.backupOnly => syncPendingChangesNow(),
           _SyncRequestKind.detectRemoteChanges => checkForRemoteChangesNow(
             initializeChangeToken: request.initializeChangeToken,
           ),
-          _SyncRequestKind.backupThenDetectRemoteChanges => syncOnResume(),
-          _SyncRequestKind.backupThenRestore => syncPendingChangesNow(
-            restoreAfterBackup: true,
-          ),
-          _SyncRequestKind.restoreOnly => restoreNow(),
+          _SyncRequestKind.backupThenDetectRemoteChanges =>
+            syncPendingChangesNow(restoreAfterBackup: true),
         },
         zoneValues: {_retryAttemptKey: attempt},
       );
@@ -1144,48 +1165,23 @@ class GoogleDriveSyncService implements SyncService {
     });
   }
 
-  bool _isRetryableSyncError(Object error) {
-    if (error is TimeoutException) {
-      return true;
-    }
-    if (error is GoogleDriveAuthException) {
-      return error.timedOut;
-    }
-    final text = error.toString().toLowerCase();
-    return text.contains('network') ||
-        text.contains('socket') ||
-        text.contains('host lookup') ||
-        text.contains('시간이 초과') ||
-        text.contains('너무 오래 걸렸') ||
-        text.contains('연결이 느려서') ||
-        text.contains('요청이 너무 많') ||
-        text.contains('동시에 변경된') ||
-        text.contains('아직 동기화되지 않은') ||
-        text.contains('잠시 불안정해요');
-  }
+  /// Decided by what failed, never by its wording: a message can be reworded
+  /// or translated (#1321).
+  bool _isRetryableSyncError(Object error) => switch (error) {
+    GoogleDriveSyncException() => error.retryable,
+    GoogleDriveAuthException() => error.timedOut,
+    _ => isNetworkError(error),
+  };
 
-  String _syncErrorMessage(Object error) {
-    if (error is GoogleDriveAuthException) {
-      return error.message;
-    }
-    if (error is GoogleDriveSyncException) {
-      return error.message;
-    }
-    if (error is TimeoutException) {
-      return '네트워크 연결이 느려서 마치지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.';
-    }
-    final text = error.toString().trim();
-    if (text.isEmpty) {
-      return '동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.';
-    }
-    final lower = text.toLowerCase();
-    if (lower.contains('socketexception') ||
-        lower.contains('failed host lookup') ||
-        lower.contains('network')) {
-      return '네트워크 연결을 확인한 뒤 다시 시도해 주세요.';
-    }
-    return text;
-  }
+  /// For the user: never the text of an unknown error, which can hold the
+  /// request address and with it an event ID.
+  String _syncErrorMessage(Object error) => switch (error) {
+    GoogleDriveAuthException() => error.message,
+    GoogleDriveSyncException() => error.message,
+    TimeoutException() => '네트워크 연결이 느려서 마치지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
+    _ when isNetworkError(error) => '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+    _ => '동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+  };
 
   Future<int> _backup(
     Map<String, String> authHeaders, {
@@ -1198,32 +1194,32 @@ class GoogleDriveSyncService implements SyncService {
       conflicts = await _backupQueuedEvents(authHeaders, eventIds);
     }
     if (includeSettings) {
-      await _backupSettings(authHeaders, _settingsRepository.load());
+      await _backupSettings(authHeaders);
     }
     if (includeTimetable) await _backupDocuments(authHeaders);
     return conflicts;
   }
 
   Future<void> _backupDocuments(Map<String, String> headers) async {
-    if (_timetableStore.hasPendingSync &&
-        !_skipUnreadable(_timetableStore.loadError, '시간표')) {
-      await _backupTimetable(headers);
-    }
-    if (_templateStore.hasPendingSync) await _backupTemplates(headers);
-    if (_imogiStore.hasPendingSync &&
-        !_skipUnreadable(_imogiStore.loadError, '잊모기')) {
-      await _backupImogi(headers);
+    for (final document in _documents) {
+      if (document.store.hasPendingSync && !_skipUnreadable(document)) {
+        await _backupReadable(
+          document.label,
+          () => _backupDocument(headers, document),
+        );
+      }
     }
   }
 
   Future<void> _restore(Map<String, String> authHeaders) async {
     _enterSyncStage(AnalyticsSyncStage.download);
-    final remoteSettings = await _downloadRestorableSettings(authHeaders);
+    final remoteSettings = await _downloadReadable(
+      _settingsLabel,
+      () => _downloadRestorableSettings(authHeaders),
+    );
     final remoteFiles = await _listEventFiles(authHeaders);
     final remoteEvents = await _downloadEventFiles(authHeaders, remoteFiles);
-    final remoteTimetable = await _downloadRestorableTimetable(authHeaders);
-    final remoteImogi = await _downloadRestorableImogi(authHeaders);
-    final remoteTemplates = await _downloadRestorableTemplates(authHeaders);
+    final remoteDocuments = await _downloadDocuments(authHeaders, _documents);
     _validateSyncSession?.call();
     _enterSyncStage(AnalyticsSyncStage.apply);
     await _applyDownloadedEvents(remoteEvents);
@@ -1231,26 +1227,25 @@ class GoogleDriveSyncService implements SyncService {
       for (final file in remoteFiles) ?_eventIdFromFileName(file.name),
     });
     if (remoteSettings != null) await _applyDownloadedSettings(remoteSettings);
-    await _applyDownloadedTimetable(remoteTimetable);
-    await _applyDownloadedImogi(remoteImogi);
-    await _applyDownloadedTemplates(remoteTemplates);
+    await _applyDownloadedDocuments(remoteDocuments);
+    bool missing(Object? remote, String label) =>
+        remote == null && !_unreadableDriveDocuments.contains(label);
     await _queueDocumentsMissingFromDrive(
-      settings: remoteSettings == null,
-      timetable: remoteTimetable == null,
-      imogi: remoteImogi == null,
-      templates: remoteTemplates == null,
+      settings: missing(remoteSettings, _settingsLabel),
+      documents: _documents.where(
+        (document) => missing(remoteDocuments[document], document.label),
+      ),
     );
     await _refreshWidgets();
   }
 
   /// The document counterpart of [_queueEventsMissingFromDrive]. A flag is set
-  /// only when Drive listed no such file: a listing, download or decoding
-  /// failure throws before this point, so it never leads to an upload.
+  /// only when Drive listed no such file: a listing or download failure throws
+  /// before this point and an unreadable file is left out, so neither leads to
+  /// an upload.
   Future<void> _queueDocumentsMissingFromDrive({
     required bool settings,
-    required bool timetable,
-    required bool imogi,
-    required bool templates,
+    required Iterable<_DriveDocument> documents,
   }) async {
     final validate = _validateSyncSession;
     if (settings) {
@@ -1258,17 +1253,10 @@ class GoogleDriveSyncService implements SyncService {
         validateSession: validate,
       );
     }
-    if (timetable) {
-      await _timetableStore.markMissingFromDrive(validateSession: validate);
+    for (final document in documents) {
+      await document.store.markMissingFromDrive(validateSession: validate);
     }
-    if (imogi) {
-      await _imogiStore.markMissingFromDrive(validateSession: validate);
-    }
-    if (templates) {
-      await _templateStore.markMissingFromDrive(validateSession: validate);
-    }
-    if (_uploadableDocumentsPending ||
-        _settingsRepository.hasPendingSettingsSync) {
+    if (_uploadableDocumentsPending || _settingsUploadPending) {
       _queueChangeSync();
     }
   }
@@ -1317,8 +1305,18 @@ class GoogleDriveSyncService implements SyncService {
     _validateSyncSession?.call();
     final keptLocalEventIds = <String>{};
     final repairedMetadataIds = <String>{};
+    final combine = await _seriesMerger([
+      for (final record in records) ?record.event,
+    ]);
     CalendarEvent resolve(CalendarEvent? local, CalendarEvent remote) {
       _validateSyncSession?.call();
+      if (local != null) {
+        final merged = combine(local, remote);
+        if (!identical(merged, local) && !identical(merged, remote)) {
+          keptLocalEventIds.add(local.id);
+          return merged;
+        }
+      }
       if (local != null && _shouldKeepLocalEvent(local, remote)) {
         keptLocalEventIds.add(local.id);
         return local.copyWith(syncStatus: 'pending');
@@ -1337,6 +1335,7 @@ class GoogleDriveSyncService implements SyncService {
 
     final events = <CalendarEvent>[];
     final deletions = <EventDeletion>[];
+    final liveBefore = <String>{};
     final markers = {
       for (final item
           in await _maintenance?.deletionRecords() ?? <EventDeletion>[])
@@ -1346,24 +1345,20 @@ class GoogleDriveSyncService implements SyncService {
       final local = await _eventRepository.findById(record.id);
       _validateSyncSession?.call();
       if (local != null && !_canSyncEvent(local)) continue;
+      if (local != null && !local.isDeleted) liveBefore.add(local.id);
       final marker = markers[record.id];
       if (marker?.lmsOwnerId != null && !_canSyncDeletion(marker!)) continue;
       var event = record.event;
       if (event != null) {
-        if (event.lms == null && local?.lms != null) {
-          event = event.copyWith(lms: local!.lms);
+        // An older writer drops the fields it does not know (#819, #1577);
+        // keep this device's values and re-upload them.
+        final adopted = record.withLocalLegacyFields(local).event!;
+        if (!_sameEventSnapshot(adopted, event)) {
+          event = adopted;
           repairedMetadataIds.add(event.id);
         }
-        // A 4.1.0-or-older writer drops the per-event display choice and the
-        // alarm lists (#819); keep this device's values and re-upload them.
-        final adopted = record.withLocalLegacyFields(local).event!;
-        final repaired = event.copyWith(
-          showOvernightOnFollowingDays: adopted.showOvernightOnFollowingDays,
-          alarmMinutesBeforeList: adopted.alarmMinutesBeforeList,
-          alarmCustomAtList: adopted.alarmCustomAtList,
-        );
-        if (!_sameEventSnapshot(repaired, event)) {
-          event = repaired;
+        if (event.lms == null && local?.lms != null) {
+          event = event.copyWith(lms: local!.lms);
           repairedMetadataIds.add(event.id);
         }
         if (_canSyncEvent(event)) events.add(event);
@@ -1389,20 +1384,33 @@ class GoogleDriveSyncService implements SyncService {
         '이 기기의 저장 방식이 삭제 기록을 지원하지 않아요. 앱을 업데이트해 주세요.',
       );
     }
-    final mutations = _maintenance == null
-        ? await _eventRepository.mergeRestoredEventsAtomically(
-            events,
-            resolve: resolve,
-          )
-        : await _maintenance!.mergeSyncRecords(
-            events,
-            deletions,
-            resolve: resolve,
-          );
+    final mutations = await _mergeKeepingBases(events, () async {
+      final merged = _maintenance == null
+          ? await _eventRepository.mergeRestoredEventsAtomically(
+              events,
+              resolve: resolve,
+            )
+          : await _maintenance!.mergeSyncRecords(
+              events,
+              deletions,
+              resolve: resolve,
+            );
+      final settled = [
+        ...await _settleContestedSplits(events),
+        ...await _deleteLeftShiftedDays(events),
+      ];
+      keptLocalEventIds.addAll(settled.map((item) => item.current.id));
+      return [...merged, ...settled];
+    });
     if (keptLocalEventIds.isNotEmpty) {
       _queuedEventIds.addAll(keptLocalEventIds);
       _queueChangeSync();
     }
+    final eventsChanged = mutations.any(
+      (mutation) =>
+          mutation.previous == null ||
+          !_sameEventSnapshot(mutation.previous!, mutation.current),
+    );
     await _applyRestoredEventSideEffects(mutations);
     for (final deletion in deletions) {
       _validateSyncSession?.call();
@@ -1410,6 +1418,8 @@ class GoogleDriveSyncService implements SyncService {
       final current = await _eventRepository.findById(deletion.id);
       _validateSyncSession?.call();
       if (current != null && !current.isDeleted) continue;
+      // A deletion record stays on Drive; only its first arrival is a change.
+      if (liveBefore.contains(deletion.id)) _briefingOutdated = true;
       try {
         await _notificationService.cancelEventReminder(deletion.id);
         await _alarmService.cancelEventAlarm(deletion.id);
@@ -1417,12 +1427,7 @@ class GoogleDriveSyncService implements SyncService {
         /* Reconciled again when notification services initialize. */
       }
     }
-    return deletions.isNotEmpty ||
-        mutations.any(
-          (mutation) =>
-              mutation.previous == null ||
-              !_sameEventSnapshot(mutation.previous!, mutation.current),
-        );
+    return deletions.isNotEmpty || eventsChanged;
   }
 
   Future<bool> _detectAndRestoreExternalChanges(
@@ -1480,7 +1485,6 @@ class GoogleDriveSyncService implements SyncService {
 
     _DownloadedSettings? externalSettings;
     var didLookupSettings = false;
-    final academicProfile = _settingsRepository.load().academicProfile;
     final academicRegister = _settingsRepository
         .settingsSyncDocument()
         .fields['academicProfile'];
@@ -1492,34 +1496,22 @@ class GoogleDriveSyncService implements SyncService {
     final bootstrapDocuments = !_settingsRepository.driveDocumentsBootstrapped(
       accountEmail,
     );
-    final needsAcademicSettings =
-        bootstrapDocuments &&
-        _settingsRepository.dailyAccount()?.googleAccount != null &&
-        !explicitlyDeletedProfile &&
-        (academicProfile == null ||
-            academicProfile.lmsUserId == null ||
-            academicProfile.lmsIntegrationEnabled == null);
-    var needsTimetable = bootstrapDocuments;
-    var needsImogi = bootstrapDocuments;
-    var needsTemplates = bootstrapDocuments;
+    final changedNames = {
+      for (final change in dailyChanges.values) change.fileName,
+    };
+    final needed = _documents.where(
+      (document) =>
+          bootstrapDocuments || changedNames.contains(document.fileName),
+    );
     final externalEvents = <_DownloadedEvent>[];
     final eventIds = <String>{};
     for (final change in dailyChanges.values) {
-      if (change.fileName == _timetableFileName) {
-        needsTimetable = true;
-        continue;
-      }
-      if (change.fileName == _imogiFileName) {
-        needsImogi = true;
-        continue;
-      }
-      if (change.fileName == _templatesFileName) {
-        needsTemplates = true;
-        continue;
-      }
       if (change.fileName == _settingsFileName) {
         if (!didLookupSettings) {
-          externalSettings = await _downloadRestorableSettings(authHeaders);
+          externalSettings = await _downloadReadable(
+            _settingsLabel,
+            () => _downloadRestorableSettings(authHeaders),
+          );
           didLookupSettings = true;
         }
         continue;
@@ -1538,22 +1530,16 @@ class GoogleDriveSyncService implements SyncService {
       );
     }
     // Older clients can advance the cursor while omitting unknown LMS fields
-    // from the decoded local profile, even with a complete raw LWW register.
-    // Bootstrap incomplete academic settings once per account on this device,
-    // never an explicit profile deletion. This reads no event snapshots and adds
-    // no poll.
-    if (needsAcademicSettings && !didLookupSettings) {
-      externalSettings = await _downloadRestorableSettings(authHeaders);
+    // from the decoded local profile, and a first restore can leave settings it
+    // could not read. Never for an explicit profile deletion. This reads no
+    // event snapshots and adds no poll.
+    if (bootstrapDocuments && !explicitlyDeletedProfile && !didLookupSettings) {
+      externalSettings = await _downloadReadable(
+        _settingsLabel,
+        () => _downloadRestorableSettings(authHeaders),
+      );
     }
-    final externalTimetable = needsTimetable
-        ? await _downloadRestorableTimetable(authHeaders)
-        : null;
-    final externalImogi = needsImogi
-        ? await _downloadRestorableImogi(authHeaders)
-        : null;
-    final externalTemplates = needsTemplates
-        ? await _downloadRestorableTemplates(authHeaders)
-        : null;
+    final externalDocuments = await _downloadDocuments(authHeaders, needed);
 
     var restored = false;
     _validateSyncSession?.call();
@@ -1564,13 +1550,7 @@ class GoogleDriveSyncService implements SyncService {
     if (externalEvents.isNotEmpty) {
       restored = await _applyDownloadedEvents(externalEvents) || restored;
     }
-    if (needsTimetable) {
-      restored = await _applyDownloadedTimetable(externalTimetable) || restored;
-    }
-    if (needsImogi) await _applyDownloadedImogi(externalImogi);
-    if (needsTemplates) {
-      restored = await _applyDownloadedTemplates(externalTemplates) || restored;
-    }
+    restored = await _applyDownloadedDocuments(externalDocuments) || restored;
     if (restored) {
       await _refreshWidgets();
     }
@@ -1589,9 +1569,7 @@ class GoogleDriveSyncService implements SyncService {
 
   bool _isDailySyncFileName(String fileName) {
     return fileName == _settingsFileName ||
-        fileName == _timetableFileName ||
-        fileName == _imogiFileName ||
-        fileName == _templatesFileName ||
+        _documents.any((document) => document.fileName == fileName) ||
         _eventIdFromFileName(fileName) != null;
   }
 
@@ -1669,11 +1647,14 @@ class GoogleDriveSyncService implements SyncService {
     }
   }
 
-  Future<List<_DriveFile>> _listTimetableFiles(Map<String, String> headers) =>
-      _listFiles(headers, "name = '$_timetableFileName' and trashed = false");
-
-  Future<_DownloadedTimetable> _downloadTimetableFile(
+  Future<List<_DriveFile>> _listDocumentFiles(
     Map<String, String> headers,
+    _DriveDocument document,
+  ) => _listFiles(headers, "name = '${document.fileName}' and trashed = false");
+
+  Future<_DownloadedDocument> _downloadDocumentFile(
+    Map<String, String> headers,
+    _DriveDocument document,
     String fileId, {
     bool requireVersion = false,
   }) async {
@@ -1684,323 +1665,108 @@ class GoogleDriveSyncService implements SyncService {
     );
     try {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (data['schemaVersion'] != 2 || data['type'] != 'timetable') {
-        throw const FormatException('Unsupported timetable sync document');
-      }
-      return _DownloadedTimetable(
-        TimetableSyncDocument.fromJson(
-          Map<String, Object?>.from(data['document'] as Map),
-        ),
-        fileId,
-        etag,
-      );
-    } on FormatException {
-      throw const GoogleDriveSyncException(
-        'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
-      );
-    } on TypeError {
-      throw const GoogleDriveSyncException(
-        'Google Drive 시간표 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
-      );
-    }
-  }
-
-  Future<TimetableSyncDocument?> _downloadRestorableTimetable(
-    Map<String, String> headers,
-  ) async {
-    final files = await _listTimetableFiles(headers);
-    if (files.isEmpty) return null;
-    var merged = TimetableSyncDocument();
-    for (final file in files) {
-      merged = merged.merge(
-        (await _downloadTimetableFile(headers, file.id)).document,
-      );
-    }
-    return merged;
-  }
-
-  Future<bool> _applyDownloadedTimetable(TimetableSyncDocument? remote) async {
-    _validateSyncSession?.call();
-    var changed = false;
-    if (remote != null && _skipUnreadable(_timetableStore.loadError, '시간표')) {
-      _remoteMergeSkipped = true;
-    } else if (remote != null) {
-      final before = _timetableStore.syncDocument();
-      await _timetableStore.mergeSyncDocument(
-        remote,
-        validateSession: _validateSyncSession,
-      );
-      changed = !before.sameAs(_timetableStore.syncDocument());
-      _timetableChanged();
-    }
-    _validateSyncSession?.call();
-    return changed;
-  }
-
-  Future<void> _backupTimetable(Map<String, String> headers) async {
-    for (var attempt = 0; attempt < 4; attempt++) {
-      final files = await _listTimetableFiles(headers);
-      final remote = await _mapSequentially(
-        files,
-        (file) =>
-            _downloadTimetableFile(headers, file.id, requireVersion: true),
-      );
-      _validateSyncSession?.call();
-      var merged = _timetableStore.syncDocument();
-      for (final item in remote) {
-        merged = merged.merge(item.document);
-      }
-      final payload = jsonEncode({
-        'schemaVersion': 2,
-        'type': 'timetable',
-        'document': merged.toJson(),
-      });
-      try {
-        if (files.isEmpty) {
-          if (!merged.isEmpty) {
-            await _uploadJsonFile(
-              headers,
-              fileName: _timetableFileName,
-              jsonBody: payload,
-            );
-          }
-        } else {
-          for (final item in remote) {
-            if (item.document.sameAs(merged)) continue;
-            await _uploadJsonFile(
-              headers,
-              fileName: _timetableFileName,
-              fileId: item.fileId,
-              expectedEtag: item.etag,
-              jsonBody: payload,
-            );
-          }
-        }
-      } on _ConcurrentDriveWrite {
-        continue;
-      }
-      _validateSyncSession?.call();
-      await _timetableStore.acknowledgeSyncDocument(
-        merged,
-        validateSession: _validateSyncSession,
-      );
-      return;
-    }
-    throw const GoogleDriveSyncException('동시에 변경된 시간표가 있어요. 다시 동기화해 주세요.');
-  }
-
-  Future<List<_DriveFile>> _listImogiFiles(Map<String, String> headers) =>
-      _listFiles(headers, "name = '$_imogiFileName' and trashed = false");
-
-  Future<(ImogiSyncDocument, String, String?)> _downloadImogiFile(
-    Map<String, String> headers,
-    String fileId, {
-    bool requireVersion = false,
-  }) async {
-    final (response, etag) = await _downloadJson(
-      headers,
-      fileId,
-      requireVersion,
-    );
-    try {
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (data['schemaVersion'] != 2 || data['type'] != 'imogi') {
-        throw const FormatException('Unsupported imogi sync document');
+      if (data['schemaVersion'] != 2 || data['type'] != document.type) {
+        throw const FormatException('Unsupported sync document');
       }
       return (
-        ImogiSyncDocument.fromJson(
+        content: document.decode(
           Map<String, dynamic>.from(data['document'] as Map),
-        ),
-        fileId,
-        etag,
-      );
-    } on FormatException {
-      throw const GoogleDriveSyncException(
-        'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
-      );
-    } on TypeError {
-      throw const GoogleDriveSyncException(
-        'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
-      );
-    }
-  }
-
-  Future<ImogiSyncDocument?> _downloadRestorableImogi(
-    Map<String, String> headers,
-  ) async {
-    final files = await _listImogiFiles(headers);
-    if (files.isEmpty) return null;
-    var merged = ImogiSyncDocument();
-    for (final file in files) {
-      merged = merged.merge((await _downloadImogiFile(headers, file.id)).$1);
-    }
-    return merged;
-  }
-
-  /// Merges, never replaces: an item missing from Drive is kept locally.
-  Future<void> _applyDownloadedImogi(ImogiSyncDocument? remote) async {
-    _validateSyncSession?.call();
-    if (remote != null && _skipUnreadable(_imogiStore.loadError, '잊모기')) {
-      _remoteMergeSkipped = true;
-    } else if (remote != null) {
-      await _imogiStore.mergeSyncDocument(
-        remote,
-        validateSession: _validateSyncSession,
-      );
-      _imogiChanged();
-    }
-    _validateSyncSession?.call();
-  }
-
-  Future<void> _backupImogi(Map<String, String> headers) async {
-    for (var attempt = 0; attempt < 4; attempt++) {
-      final files = await _listImogiFiles(headers);
-      final remote = await _mapSequentially(
-        files,
-        (file) => _downloadImogiFile(headers, file.id, requireVersion: true),
-      );
-      _validateSyncSession?.call();
-      var merged = _imogiStore.syncDocument();
-      for (final item in remote) {
-        merged = merged.merge(item.$1);
-      }
-      final payload = jsonEncode({
-        'schemaVersion': 2,
-        'type': 'imogi',
-        'document': merged.toJson(),
-      });
-      try {
-        if (files.isEmpty) {
-          if (!merged.isEmpty) {
-            await _uploadJsonFile(
-              headers,
-              fileName: _imogiFileName,
-              jsonBody: payload,
-            );
-          }
-        } else {
-          for (final item in remote) {
-            if (item.$1.sameAs(merged)) continue;
-            await _uploadJsonFile(
-              headers,
-              fileName: _imogiFileName,
-              fileId: item.$2,
-              expectedEtag: item.$3,
-              jsonBody: payload,
-            );
-          }
-        }
-      } on _ConcurrentDriveWrite {
-        continue;
-      }
-      _validateSyncSession?.call();
-      await _imogiStore.acknowledgeSyncDocument(
-        merged,
-        validateSession: _validateSyncSession,
-      );
-      return;
-    }
-    throw const GoogleDriveSyncException('동시에 변경된 잊모기가 있어요. 다시 동기화해 주세요.');
-  }
-
-  Future<List<_DriveFile>> _listTemplateFiles(Map<String, String> headers) =>
-      _listFiles(headers, "name = '$_templatesFileName' and trashed = false");
-
-  Future<_DownloadedSettings> _downloadTemplateFile(
-    Map<String, String> headers,
-    String fileId, {
-    bool requireVersion = false,
-  }) async {
-    final (response, etag) = await _downloadJson(
-      headers,
-      fileId,
-      requireVersion,
-    );
-    try {
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (data['schemaVersion'] != 2 || data['type'] != 'eventTemplates') {
-        throw const FormatException('Unsupported template sync document');
-      }
-      return _DownloadedSettings(
-        document: SettingsSyncDocument.fromJson(
-          Map<String, Object?>.from(data['document'] as Map),
         ),
         fileId: fileId,
         etag: etag,
       );
-    } on FormatException {
-      throw const GoogleDriveSyncException(
-        'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
-      );
-    } on TypeError {
-      throw const GoogleDriveSyncException(
-        'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
-      );
+    } on Object {
+      // Decoding does no I/O, so anything it throws means an unreadable file.
+      throw _CorruptDocument(document.label);
     }
   }
 
-  Future<SettingsSyncDocument?> _downloadRestorableTemplates(
+  /// The Drive content of each of [documents]: null when Drive has no such
+  /// file or it cannot be read.
+  Future<Map<_DriveDocument, SyncedDocument?>> _downloadDocuments(
     Map<String, String> headers,
+    Iterable<_DriveDocument> documents,
+  ) async => {
+    for (final document in documents)
+      document: await _downloadReadable(document.label, () async {
+        final files = await _listDocumentFiles(headers, document);
+        if (files.isEmpty) return null;
+        var merged = document.empty;
+        for (final file in files) {
+          merged = merged.merge(
+            (await _downloadDocumentFile(headers, document, file.id)).content,
+          );
+        }
+        return merged;
+      }),
+  };
+
+  /// Merges, never replaces: a value missing from Drive is kept locally.
+  Future<bool> _applyDownloadedDocuments(
+    Map<_DriveDocument, SyncedDocument?> downloaded,
   ) async {
-    final files = await _listTemplateFiles(headers);
-    if (files.isEmpty) return null;
-    var merged = const SettingsSyncDocument();
-    for (final file in files) {
-      merged = merged.merge(
-        (await _downloadTemplateFile(headers, file.id)).document,
-      );
+    var restored = false;
+    for (final MapEntry(key: document, value: remote) in downloaded.entries) {
+      _validateSyncSession?.call();
+      final store = document.store;
+      if (remote != null && _skipUnreadable(document)) {
+        _remoteMergeSkipped = true;
+      } else if (remote != null) {
+        final before = store.syncDocument();
+        await store.mergeSyncDocument(
+          remote,
+          validateSession: _validateSyncSession,
+        );
+        if (document.countsAsRestored && !before.sameAs(store.syncDocument())) {
+          restored = true;
+        }
+        if (_started && store.hasPendingSync) _queueChangeSync();
+      }
+      _validateSyncSession?.call();
     }
-    return merged;
+    return restored;
   }
 
-  Future<bool> _applyDownloadedTemplates(SettingsSyncDocument? remote) async {
-    _validateSyncSession?.call();
-    var changed = false;
-    if (remote != null) {
-      final before = _templateStore.syncDocument();
-      await _templateStore.mergeSyncDocument(
-        remote,
-        validateSession: _validateSyncSession,
-      );
-      changed = !before.sameAs(_templateStore.syncDocument());
-      _templatesChanged();
-    }
-    _validateSyncSession?.call();
-    return changed;
-  }
-
-  Future<void> _backupTemplates(Map<String, String> headers) async {
+  Future<void> _backupDocument(
+    Map<String, String> headers,
+    _DriveDocument document,
+  ) async {
     for (var attempt = 0; attempt < 4; attempt++) {
-      final files = await _listTemplateFiles(headers);
+      final files = await _listDocumentFiles(headers, document);
       final remote = await _mapSequentially(
         files,
-        (file) => _downloadTemplateFile(headers, file.id, requireVersion: true),
+        (file) => _downloadDocumentFile(
+          headers,
+          document,
+          file.id,
+          requireVersion: true,
+        ),
       );
       _validateSyncSession?.call();
-      var merged = _templateStore.syncDocument();
+      var merged = document.store.syncDocument();
       for (final item in remote) {
-        merged = merged.merge(item.document);
+        merged = merged.merge(item.content);
       }
       final payload = jsonEncode({
         'schemaVersion': 2,
-        'type': 'eventTemplates',
+        'type': document.type,
         'document': merged.toJson(),
       });
       try {
         if (files.isEmpty) {
-          if (merged.fields.isNotEmpty) {
+          if (!merged.isEmpty) {
             await _uploadJsonFile(
               headers,
-              fileName: _templatesFileName,
+              fileName: document.fileName,
               jsonBody: payload,
             );
           }
         } else {
           for (final item in remote) {
-            if (item.document.sameAs(merged)) continue;
+            if (item.content.sameAs(merged)) continue;
             await _uploadJsonFile(
               headers,
-              fileName: _templatesFileName,
+              fileName: document.fileName,
               fileId: item.fileId,
               expectedEtag: item.etag,
               jsonBody: payload,
@@ -2011,19 +1777,19 @@ class GoogleDriveSyncService implements SyncService {
         continue;
       }
       _validateSyncSession?.call();
-      await _templateStore.acknowledgeSyncDocument(
+      await document.store.acknowledgeSyncDocument(
         merged,
         validateSession: _validateSyncSession,
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 일정 템플릿이 있어요. 다시 동기화해 주세요.');
+    throw GoogleDriveSyncException(document.conflictMessage, retryable: true);
   }
 
-  Future<void> _backupSettings(
-    Map<String, String> authHeaders,
-    AppSettings localSettings,
-  ) async {
+  Future<void> _backupSettings(Map<String, String> authHeaders) =>
+      _backupReadable(_settingsLabel, () => _uploadSettings(authHeaders));
+
+  Future<void> _uploadSettings(Map<String, String> authHeaders) async {
     for (var attempt = 0; attempt < 4; attempt++) {
       final files = await _listSettingsFiles(authHeaders);
       final remote = await _mapSequentially(
@@ -2076,7 +1842,10 @@ class GoogleDriveSyncService implements SyncService {
       );
       return;
     }
-    throw const GoogleDriveSyncException('동시에 변경된 설정이 있어요. 다시 동기화해 주세요.');
+    throw const GoogleDriveSyncException(
+      '동시에 변경된 설정이 있어요. 다시 동기화해 주세요.',
+      retryable: true,
+    );
   }
 
   Future<List<_DriveFile>> _listSettingsFiles(Map<String, String> headers) =>
@@ -2106,6 +1875,7 @@ class GoogleDriveSyncService implements SyncService {
     appLockEnabled: current.appLockEnabled,
     appLockBiometricsEnabled: current.appLockBiometricsEnabled,
     appLockMethod: current.appLockMethod,
+    widgetHideTitles: current.widgetHideTitles,
     language: current.language,
   );
 
@@ -2159,9 +1929,19 @@ class GoogleDriveSyncService implements SyncService {
     return winners.values.toList();
   }
 
+  /// One batch: planning the reminders reads the whole event list, and every
+  /// restored event is already stored.
   Future<void> _applyRestoredEventSideEffects(
     Iterable<EventRestoreMutation> mutations,
-  ) async {
+  ) => runNotificationReconciliation(() async {
+    // Deleted or changed while the ones before it were handled.
+    Future<CalendarEvent?> latest(CalendarEvent restored) async {
+      final event = await _eventRepository.findById(restored.id);
+      return event == null || event.isDeleted || !_canSyncEvent(event)
+          ? null
+          : event;
+    }
+
     for (final mutation in mutations) {
       _validateSyncSession?.call();
       final previous = mutation.previous;
@@ -2170,6 +1950,7 @@ class GoogleDriveSyncService implements SyncService {
       if (previous != null && _sameEventSnapshot(previous, current)) {
         continue;
       }
+      _briefingOutdated = true;
       try {
         await _notificationService.cancelEventReminder(
           current.id,
@@ -2178,13 +1959,15 @@ class GoogleDriveSyncService implements SyncService {
             current,
           ),
         );
+        final reminder = await latest(current);
         _validateSyncSession?.call();
-        if (current.deletedAt == null) {
-          await _notificationService.scheduleEventReminder(current);
+        if (reminder != null) {
+          await _notificationService.scheduleEventReminder(reminder);
         }
+        final alarm = await latest(current);
         _validateSyncSession?.call();
-        if (current.deletedAt == null) {
-          await _alarmService.scheduleEventAlarm(current);
+        if (alarm != null) {
+          await _alarmService.scheduleEventAlarm(alarm);
         } else {
           await _alarmService.cancelEventAlarm(current.id);
         }
@@ -2193,7 +1976,7 @@ class GoogleDriveSyncService implements SyncService {
         // reconciliation is retried when the app next initializes.
       }
     }
-  }
+  });
 
   Future<int> _backupQueuedEvents(
     Map<String, String> authHeaders,
@@ -2223,10 +2006,9 @@ class GoogleDriveSyncService implements SyncService {
       final id = _eventIdFromFileName(file.name);
       if (id != null) (remoteFilesById[id] ??= []).add(file);
     }
-    // `ids` is a set, so each event's read-compare-upload runs in exactly one
-    // task and never overlaps itself.
+    var mergedLocally = false;
     // `ids` is a set, so one event's read-compare-upload never overlaps itself.
-    final List<int> conflictCounts = await _mapConcurrently<String, int>(ids, (
+    final Future<List<int>> uploads = _mapConcurrently<String, int>(ids, (
       eventId,
     ) async {
       var files = List.of(remoteFilesById[eventId] ?? const <_DriveFile>[]);
@@ -2281,6 +2063,23 @@ class GoogleDriveSyncService implements SyncService {
             return 1;
           }
         }
+        // The older Drive file can hold days this device never received.
+        final uploading = candidate.event;
+        if (uploading != null && remote.isNotEmpty) {
+          final onDrive = [for (final item in remote) ?item.event];
+          final combine = await _seriesMerger(onDrive);
+          final additions = [
+            for (final event in onDrive)
+              if (!identical(combine(uploading, event), uploading)) event,
+          ];
+          if (additions.isNotEmpty) {
+            await _mergeIntoLocalEvents(additions, combine);
+            mergedLocally = true;
+            continue;
+          }
+          // Nothing to add, but the upload replaces the other end.
+          await _saveContestedSplits(onDrive);
+        }
         final json = candidate.deletion != null
             ? _encodeDeletionFile(candidate.deletion!)
             : _encodeEventFile(
@@ -2301,6 +2100,7 @@ class GoogleDriveSyncService implements SyncService {
             for (final item in remote) {
               // A file without the key that reads differently still needs it.
               if (item.compareTo(candidate) == 0 &&
+                  !item.restoredFields &&
                   (item.overnightDisplayKnown ||
                       candidate.event?.showOvernightOnFollowingDays != false &&
                           candidate.event?.hasMultipleAlarmTimes != true)) {
@@ -2334,8 +2134,18 @@ class GoogleDriveSyncService implements SyncService {
         }
         return 0;
       }
-      throw const GoogleDriveSyncException('동시에 변경된 일정이 있어요. 다시 동기화해 주세요.');
+      throw const GoogleDriveSyncException(
+        '동시에 변경된 일정이 있어요. 다시 동기화해 주세요.',
+        retryable: true,
+      );
     }, progressMessage: '백업 중');
+    final List<int> conflictCounts;
+    try {
+      conflictCounts = await uploads;
+    } finally {
+      // Days merged before another upload failed are already in the calendar.
+      if (mergedLocally) await _refreshWidgets();
+    }
     var conflictCount = 0;
     for (final count in conflictCounts) {
       conflictCount += count;
@@ -2450,13 +2260,302 @@ class GoogleDriveSyncService implements SyncService {
           : existing;
     }
 
-    if (_maintenance != null) {
-      await _maintenance!.mergeSyncRecords([event], [], resolve: resolve);
-    } else {
-      await _eventRepository.mergeRestoredEventsAtomically([
-        event,
-      ], resolve: resolve);
+    await _mergeKeepingBases(
+      [event],
+      () => _maintenance != null
+          ? _maintenance!.mergeSyncRecords([event], [], resolve: resolve)
+          : _eventRepository.mergeRestoredEventsAtomically([
+              event,
+            ], resolve: resolve),
+    );
+  }
+
+  /// Adds what [remote] versions have to this device's newer events before
+  /// those replace them on Drive.
+  Future<void> _mergeIntoLocalEvents(
+    List<CalendarEvent> remote,
+    _VersionMerger combine,
+  ) async {
+    final mutations = await _mergeKeepingBases(
+      remote,
+      () => _eventRepository.mergeRestoredEventsAtomically(
+        remote,
+        resolve: (local, remote) {
+          _validateSyncSession?.call();
+          // Deleted since it was read; the next backup handles the deletion.
+          if (local == null) {
+            throw const GoogleDriveSyncException(
+              '동시에 변경된 일정이 있어요. 다시 동기화해 주세요.',
+            );
+          }
+          final merged = combine(local, remote);
+          return identical(merged, remote) ? local : merged;
+        },
+      ),
+    );
+    await _applyRestoredEventSideEffects(mutations);
+  }
+
+  String? get _syncAccount =>
+      (_authService.currentAccount?.email ??
+              _settingsRepository.dailyAccount()?.googleAccount?.email)
+          ?.trim()
+          .toLowerCase();
+
+  /// Runs [merge], which brings the Drive versions [remote] into this device,
+  /// and records them as the versions both sides now have in common.
+  Future<T> _mergeKeepingBases<T>(
+    List<CalendarEvent> remote,
+    Future<T> Function() merge,
+  ) {
+    final store = _seriesBaseStore;
+    final account = _syncAccount;
+    if (store == null || account == null) return merge();
+    return store.atomically(() async {
+      await _saveContestedSplits(remote);
+      final result = await merge();
+      await store.saveSeriesBases(remote, account);
+      return result;
+    });
+  }
+
+  /// Remembers which series the merge of [remote] ends, or leaves open, before
+  /// the event that the other device detached from it is here. The two files can
+  /// come in separate syncs.
+  Future<void> _saveContestedSplits(List<CalendarEvent> remote) async {
+    final store = _seriesBaseStore;
+    final account = _syncAccount;
+    if (store == null || account == null) return;
+    final remoteById = {for (final event in remote) event.id: event};
+    final bases = await store.seriesBases(remoteById.keys, account);
+    for (final event in remote) {
+      final base = bases[event.id];
+      if (base == null) continue;
+      final local = await _eventRepository.findById(event.id);
+      if (local == null) continue;
+      final ends = contestedEnds(local, event, base);
+      if (ends == null) continue;
+      final ended = EventSchedule.of(ends.ended);
+      final next = occurrenceAfterEnd(base.schedule, ended)!;
+      final (id: detachedId, here: detached, there: arriving) =
+          await _detachedFrom(event.id, next, ended.startAt, remoteById);
+      // Drive also returns what this device uploaded itself.
+      if (arriving != null &&
+          (detached == null ||
+              !arriving.createdAt.isAtSameMomentAs(detached.createdAt))) {
+        continue;
+      }
+      // The device that ended the series made a new one. Anything else there
+      // came from the other device already.
+      final endedHere =
+          local.recurrence.until != null &&
+          local.recurrence.until == ends.ended.recurrence.until;
+      if (detached != null && detached.recurrence.isRepeating != endedHere) {
+        continue;
+      }
+      await store.saveContestedSplit((
+        seriesId: event.id,
+        detachedId: detachedId,
+        createdAt: detached?.createdAt,
+        ended: (schedule: ended, changedAt: eventChangedAt(ends.ended)),
+        open: (
+          schedule: EventSchedule.of(ends.open),
+          changedAt: eventChangedAt(ends.open),
+        ),
+      ), account);
     }
+  }
+
+  /// The event that the occurrence of [seriesId] starting at [next] was detached
+  /// as, on this device and among [remoteById]: the last one, when a changed
+  /// series brought several there (#1355). Every start time has its own numbers,
+  /// so the times the last ones were made tell which that is. Without one, the
+  /// ID it would get here now.
+  Future<({String id, CalendarEvent? here, CalendarEvent? there})>
+  _detachedFrom(
+    String seriesId,
+    DateTime next,
+    DateTime seriesStart,
+    Map<String, CalendarEvent> remoteById,
+  ) async {
+    var last = (
+      id: detachedOccurrenceId(seriesId, next),
+      here: null as CalendarEvent?,
+      there: null as CalendarEvent?,
+    );
+    Future<bool> purged(String id) async =>
+        (await _maintenance?.deletionRecords(ids: {id}) ?? const []).isNotEmpty;
+    DateTime? lastMade;
+    var found = false;
+    List<String> ids(int number) => detachedOccurrenceIds(
+      seriesId,
+      next,
+      seriesStart: seriesStart,
+      number: number,
+    ).toList();
+    final first = ids(1);
+    for (var start = 0; start < first.length; start++) {
+      var id = first[start];
+      ({String id, CalendarEvent? here, CalendarEvent? there})? used;
+      for (var number = 2; ; number++) {
+        final here = await _eventRepository.findById(id);
+        final there = remoteById[id];
+        if (here == null && there == null && !await purged(id)) break;
+        used = (id: id, here: here, there: there);
+        id = ids(number)[start];
+      }
+      if (used == null) continue;
+      final made = [?used.here?.createdAt, ?used.there?.createdAt]
+          .fold<DateTime?>(
+            null,
+            (last, time) => last == null || time.isAfter(last) ? time : last,
+          );
+      if (found &&
+          (made == null || lastMade != null && !made.isAfter(lastMade))) {
+        continue;
+      }
+      found = true;
+      lastMade = made;
+      last = used;
+    }
+    return last;
+  }
+
+  /// Chooses the end of a series again when the event the other device detached
+  /// from it is among [arrived].
+  Future<List<EventRestoreMutation>> _settleContestedSplits(
+    List<CalendarEvent> arrived,
+  ) async {
+    final store = _seriesBaseStore;
+    final account = _syncAccount;
+    if (store == null || account == null) return const [];
+    final mutations = <EventRestoreMutation>[];
+    final arrivedIds = {for (final event in arrived) event.id};
+    for (final split in await store.contestedSplits(account)) {
+      final ended = split.ended.schedule;
+      final (id: detachedId, here: detached, there: _) = await _detachedFrom(
+        split.seriesId,
+        occurrenceAfterEnd(split.open.schedule, ended)!,
+        ended.startAt,
+        const {},
+      );
+      if (!arrivedIds.contains(detachedId)) continue;
+      // Still the one the end was chosen for, whatever was changed in it.
+      if (detached == null ||
+          split.createdAt != null &&
+              detached.createdAt.isAtSameMomentAs(split.createdAt!)) {
+        continue;
+      }
+      await store.removeContestedSplit(split.detachedId);
+      final series = await _eventRepository.findById(split.seriesId);
+      final settled = series == null
+          ? null
+          : settleContestedSplit(series, split, detached);
+      if (settled == null) continue;
+      mutations.addAll(
+        await _eventRepository.mergeRestoredEventsAtomically([
+          settled,
+        ], resolve: (_, settled) => settled),
+      );
+    }
+    return mutations;
+  }
+
+  /// Deletes the day split off with an '이후 일정' series (#1504) once a newer
+  /// '이 일정만' change of the same occurrence replaced that series. The two can
+  /// arrive in separate syncs, so every stored event is compared.
+  Future<List<EventRestoreMutation>> _deleteLeftShiftedDays(
+    List<CalendarEvent> arrived,
+  ) async {
+    // Both have a name-based (version 5) ID.
+    if (!arrived.any((event) => event.id.length == 36 && event.id[14] == '5')) {
+      return const [];
+    }
+    final stored = {
+      for (final event in await _eventRepository.allEventsForSync())
+        event.id: event,
+    };
+    final left = <CalendarEvent>[];
+    for (final event in stored.values) {
+      if (event.isDeleted || event.recurrence.isRepeating) continue;
+      final day = stored[shiftedDayId(event.id)];
+      final changedAt = eventChangedAt(event);
+      // The day was made together with the series, and one changed later stays.
+      if (day == null ||
+          day.isDeleted ||
+          day.createdAt.isAtSameMomentAs(event.createdAt) ||
+          !changedAt.isAfter(eventChangedAt(day))) {
+        continue;
+      }
+      left.add(
+        day.copyWith(
+          deletedAt: changedAt,
+          updatedAt: changedAt,
+          syncStatus: 'pending_delete',
+        ),
+      );
+    }
+    return left.isEmpty
+        ? const []
+        : _eventRepository.mergeRestoredEventsAtomically(
+            left,
+            resolve: (_, deleted) => deleted,
+          );
+  }
+
+  /// [mergeEventVersions] for the [remote] versions about to be merged, with
+  /// what this device knows about their series.
+  Future<_VersionMerger> _seriesMerger(List<CalendarEvent> remote) async {
+    final store = _seriesBaseStore;
+    final account = _syncAccount;
+    if (store == null || account == null) return mergeEventVersions;
+    final bases = await store.seriesBases(
+      remote.map((event) => event.id),
+      account,
+    );
+    if (bases.isEmpty) return mergeEventVersions;
+    final remoteById = {for (final event in remote) event.id: event};
+    final singles = <(String, DateTime), DateTime>{};
+    for (final MapEntry(key: id, value: base) in bases.entries) {
+      for (final version in [
+        remoteById[id],
+        await _eventRepository.findById(id),
+      ]) {
+        if (version == null) continue;
+        final schedule = EventSchedule.of(version);
+        final next = occurrenceAfterEnd(base.schedule, schedule);
+        // Without that excluded day nothing was detached there.
+        if (next == null ||
+            !schedule.recurrence.excludedDates.any(
+              (day) =>
+                  day.year == next.year &&
+                  day.month == next.month &&
+                  day.day == next.day,
+            )) {
+          continue;
+        }
+        final (id: _, :here, :there) = await _detachedFrom(
+          id,
+          next,
+          schedule.startAt,
+          remoteById,
+        );
+        final latest = here == null || there == null
+            ? here ?? there
+            : compareEventVersions(here, there) >= 0
+            ? here
+            : there;
+        if (latest != null && !latest.recurrence.isRepeating) {
+          singles[(id, next)] = latest.createdAt;
+        }
+      }
+    }
+    return (a, b) => mergeEventVersions(
+      a,
+      b,
+      base: bases[a.id],
+      singleDetachedAt: (start) => singles[(a.id, start)],
+    );
   }
 
   bool _shouldKeepLocalEvent(
@@ -2644,6 +2743,10 @@ class GoogleDriveSyncService implements SyncService {
       overnightDisplayKnown: eventJson.containsKey(
         'showOvernightOnFollowingDays',
       ),
+      unknownFields: {
+        for (final key in _laterEventFields)
+          if (!eventJson.containsKey(key)) key,
+      },
       md5Checksum: md5Checksum,
     );
   }
@@ -2658,18 +2761,33 @@ class GoogleDriveSyncService implements SyncService {
       fileId,
       requireVersion,
     );
-    final decoded = jsonDecode(response.body) as Map<String, Object?>;
-    final settings = decoded['settings'];
-    if (settings is! Map) {
-      throw const GoogleDriveSyncException('Google Drive 설정 백업이 손상되었어요.');
+    try {
+      final decoded = jsonDecode(response.body) as Map<String, Object?>;
+      final settings = Map<String, Object?>.from(decoded['settings'] as Map);
+      final revisions = decoded['fieldRevisions'];
+      final document = revisions is Map
+          ? SettingsSyncDocument.fromJson(Map<String, Object?>.from(revisions))
+          : SettingsSyncDocument.legacy(
+              settings..remove('onboardingCompleted'),
+            );
+      // A value this version cannot apply, such as a school kind added later,
+      // must be found before anything is merged. One replaced here since then
+      // does not matter.
+      _settingsFromJson(
+        _settingsRepository
+            .settingsSyncDocument()
+            .merge(document)
+            .values(syncSettingsValues(_settingsRepository.load())),
+      );
+      return _DownloadedSettings(
+        document: document,
+        fileId: fileId,
+        etag: etag,
+      );
+    } on Object {
+      // Decoding does no I/O, so anything it throws means an unreadable file.
+      throw const _CorruptDocument(_settingsLabel);
     }
-    final revisions = decoded['fieldRevisions'];
-    final document = revisions is Map
-        ? SettingsSyncDocument.fromJson(Map<String, Object?>.from(revisions))
-        : SettingsSyncDocument.legacy(
-            Map<String, Object?>.from(settings)..remove('onboardingCompleted'),
-          );
-    return _DownloadedSettings(document: document, fileId: fileId, etag: etag);
   }
 
   Future<(http.Response, String?)> _downloadJson(
@@ -2704,7 +2822,10 @@ class GoogleDriveSyncService implements SyncService {
         return (body, etag);
       }
     }
-    throw const GoogleDriveSyncException('동시에 변경된 파일이 있어요. 다시 동기화해 주세요.');
+    throw const GoogleDriveSyncException(
+      '동시에 변경된 파일이 있어요. 다시 동기화해 주세요.',
+      retryable: true,
+    );
   }
 
   /// Returns Drive's `id` and `md5Checksum` for the stored file.
@@ -2819,12 +2940,13 @@ class GoogleDriveSyncService implements SyncService {
                 body.contains('ratelimitexceeded')))) {
       return const GoogleDriveSyncException(
         'Google Drive 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+        retryable: true,
       );
     }
     // A full Drive is also a 403, but reconnecting cannot free any space.
     if (body.contains('storagequotaexceeded')) {
       return const GoogleDriveSyncException(
-        'Google Drive 동기화를 마치지 못했어요. 잠시 후 다시 시도해 주세요.',
+        'Google Drive 저장 공간이 부족해요. 공간을 비운 뒤 다시 동기화해 주세요.',
       );
     }
     if (response.statusCode == 403 ||
@@ -2848,6 +2970,7 @@ class GoogleDriveSyncService implements SyncService {
     if (response.statusCode >= 500) {
       return const GoogleDriveSyncException(
         'Google Drive가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.',
+        retryable: true,
       );
     }
     return const GoogleDriveSyncException(
@@ -3251,13 +3374,25 @@ class GoogleDriveSyncService implements SyncService {
   }
 }
 
+/// Whether the connection failed, such as one closed before the response or a
+/// broken TLS handshake. A [FileSystemException] is about this device's files.
+bool isNetworkError(Object error) =>
+    error is http.ClientException ||
+    error is TimeoutException ||
+    error is IOException && error is! FileSystemException;
+
 class GoogleDriveSyncException implements Exception {
   const GoogleDriveSyncException(
     this.message, {
     this.reconnectRequired = false,
+    this.retryable = false,
   });
 
   final String message;
+
+  /// The same sync can succeed a little later without anyone doing anything,
+  /// for example after a server error or a simultaneous change.
+  final bool retryable;
 
   /// Drive rejected the saved authorization, so only a new login can help.
   final bool reconnectRequired;
@@ -3323,18 +3458,45 @@ class GoogleDriveSyncStatus {
 
 enum _SyncRequestKind {
   backupOnly,
-  restoreOnly,
-  backupThenRestore,
   detectRemoteChanges,
   backupThenDetectRemoteChanges,
 }
 
-class _DownloadedTimetable {
-  const _DownloadedTimetable(this.document, this.fileId, this.etag);
-  final TimetableSyncDocument document;
-  final String fileId;
-  final String? etag;
+/// What differs between the documents whose content is one Drive file each.
+class _DriveDocument {
+  const _DriveDocument({
+    required this.label,
+    required this.fileName,
+    required this.type,
+    required this.conflictMessage,
+    required this.pendingMessage,
+    required this.store,
+    required this.empty,
+    required this.decode,
+    this.countsAsRestored = true,
+  });
+
+  final String label;
+  final String fileName;
+  final String type;
+  final String conflictMessage;
+  final String pendingMessage;
+  final SyncedDocumentStore store;
+  final SyncedDocument empty;
+
+  /// Throws when the content cannot be read.
+  final SyncedDocument Function(Map<String, dynamic> json) decode;
+
+  /// Whether a change received from Drive is reported as restored and
+  /// refreshes the widgets. No widget shows imogi items.
+  final bool countsAsRestored;
 }
+
+typedef _DownloadedDocument = ({
+  SyncedDocument content,
+  String fileId,
+  String? etag,
+});
 
 class _DownloadedSettings {
   const _DownloadedSettings({required this.document, this.fileId, this.etag});
@@ -3374,6 +3536,72 @@ bool _sameLegacyAlarm(CalendarEvent left, CalendarEvent right) {
       seconds(left.alarmCustomAt) == seconds(right.alarmCustomAt);
 }
 
+/// Event fields the app always writes but its first versions did not know:
+/// `completed` came with 3.2.0, the others with 4.1.0. Absent means the writer
+/// did not know the value; null means it was cleared.
+const _laterEventFields = {
+  'recurrenceDetails',
+  'recurrenceAnchorDay',
+  'alarmMinutesBefore',
+  'alarmCustomAt',
+  'completed',
+};
+
+/// [remote] with [local]'s values for the [unknown] fields of its file, unless
+/// the older writer changed what they belong to (#1577).
+CalendarEvent _withLocalUnknownFields(
+  CalendarEvent remote,
+  CalendarEvent local,
+  Set<String> unknown,
+) {
+  if (unknown.isEmpty || remote.isDeleted) return remote;
+  // The later time below must not let it win over a deletion it loses to.
+  if (local.isDeleted && compareEventVersions(remote, local) < 0) return remote;
+  final theirs = remote.recurrence, ours = local.recurrence;
+  // SQLite keeps whole seconds.
+  int seconds(DateTime value) => value.millisecondsSinceEpoch ~/ 1000;
+  final sameRepeat =
+      theirs.frequency == ours.frequency &&
+      theirs.interval == ours.interval &&
+      seconds(remote.startAt) == seconds(local.startAt);
+  var kept = remote;
+  if (sameRepeat && unknown.contains('recurrenceDetails')) {
+    kept = kept.copyWith(
+      recurrence: RecurrenceRule.withDetailsJson(
+        kept.recurrence,
+        ours.detailsJson,
+      ),
+    );
+  }
+  if (sameRepeat && unknown.contains('recurrenceAnchorDay')) {
+    kept = kept.copyWith(
+      recurrence: kept.recurrence.copyWith(anchorDay: ours.anchorDay),
+    );
+  }
+  if (unknown.contains('alarmMinutesBefore') &&
+      unknown.contains('alarmCustomAt') &&
+      remote.alarmEnabled == local.alarmEnabled) {
+    kept = kept.copyWith(
+      alarmMinutesBefore: local.alarmMinutesBefore,
+      alarmCustomAt: local.alarmCustomAt,
+      alarmMinutesBeforeList: local.alarmMinutesBeforeList,
+      alarmCustomAtList: local.alarmCustomAtList,
+    );
+  }
+  if (unknown.contains('completed')) {
+    kept = kept.copyWith(completed: local.completed);
+  }
+  if (canonicalSyncJson(eventVersionValues(kept)) ==
+      canonicalSyncJson(eventVersionValues(remote))) {
+    return remote;
+  }
+  // Just after the older writer's edit, so every device takes this one over
+  // the file without the values.
+  return kept.copyWith(
+    updatedAt: eventChangedAt(remote).add(const Duration(microseconds: 1)),
+  );
+}
+
 class _DownloadedEvent {
   const _DownloadedEvent({
     this.event,
@@ -3382,6 +3610,8 @@ class _DownloadedEvent {
     this.etag,
     this.fileId,
     this.overnightDisplayKnown = true,
+    this.unknownFields = const {},
+    this.restoredFields = false,
     this.md5Checksum,
   });
 
@@ -3390,23 +3620,38 @@ class _DownloadedEvent {
   /// False when the Drive file has no `showOvernightOnFollowingDays` key.
   final bool overnightDisplayKnown;
 
-  /// This record with [local]'s following-day value and alarm lists when a
-  /// 4.1.0-or-older writer (no following-day key) dropped them.
+  /// The [_laterEventFields] the Drive file does not have.
+  final Set<String> unknownFields;
+
+  /// True when [event] has values the Drive file still lacks.
+  final bool restoredFields;
+
+  /// This record with [local]'s values for the fields an older writer dropped:
+  /// [unknownFields], and the following-day value and alarm lists of a
+  /// 4.1.0-or-older writer (no following-day key).
   _DownloadedEvent withLocalLegacyFields(CalendarEvent? local) {
     final remoteEvent = event;
-    if (overnightDisplayKnown || remoteEvent == null || local == null) {
+    if (remoteEvent == null ||
+        local == null ||
+        overnightDisplayKnown && unknownFields.isEmpty) {
       return this;
     }
-    var adopted = remoteEvent.copyWith(
-      showOvernightOnFollowingDays: local.showOvernightOnFollowingDays,
-    );
-    adopted = _withUnchangedLegacyAlarmLists(adopted, local) ?? adopted;
+    var adopted = _withLocalUnknownFields(remoteEvent, local, unknownFields);
+    final restored = !identical(adopted, remoteEvent);
+    if (!overnightDisplayKnown) {
+      adopted = adopted.copyWith(
+        showOvernightOnFollowingDays: local.showOvernightOnFollowingDays,
+      );
+      adopted = _withUnchangedLegacyAlarmLists(adopted, local) ?? adopted;
+    }
     return _DownloadedEvent(
       event: adopted,
       sourceDeviceId: sourceDeviceId,
       etag: etag,
       fileId: fileId,
-      overnightDisplayKnown: false,
+      overnightDisplayKnown: overnightDisplayKnown,
+      unknownFields: unknownFields,
+      restoredFields: restored,
       md5Checksum: md5Checksum,
     );
   }
@@ -3440,6 +3685,9 @@ class _DownloadedEvent {
   }
 }
 
+typedef _VersionMerger =
+    CalendarEvent Function(CalendarEvent local, CalendarEvent remote);
+
 class _ConcurrentDriveWrite implements Exception {
   const _ConcurrentDriveWrite();
 }
@@ -3447,6 +3695,14 @@ class _ConcurrentDriveWrite implements Exception {
 /// A Drive event file whose JSON or fields cannot be read.
 class _CorruptEventFile extends GoogleDriveSyncException {
   const _CorruptEventFile() : super('Google Drive 일정 백업이 손상되었어요.');
+}
+
+/// A Drive settings, timetable, imogi or template file that cannot be read.
+class _CorruptDocument extends GoogleDriveSyncException {
+  const _CorruptDocument(String label)
+    : super(
+        'Google Drive $label 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.',
+      );
 }
 
 /// Zone key carrying the attempt number of a request made by the retry timer.
@@ -3477,9 +3733,6 @@ class _PendingSyncRequest {
   bool canMerge(_SyncRequestKind nextKind, Set<String>? nextEventIds) {
     if (kind != nextKind) {
       return false;
-    }
-    if (kind == _SyncRequestKind.restoreOnly) {
-      return true;
     }
     return (eventIds == null) == (nextEventIds == null);
   }

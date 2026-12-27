@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Privacy and platform policy checks.
 POLICY_SUITES = [
     "test_flutter_build_folder",
+    "test_desktop_minimum_window_size",
     "test_inappwebview_android_keep_rules",
     "test_ios_location_privacy",
     "test_lms_cookie_read_policy",
@@ -34,6 +35,7 @@ POLICY_SUITES = [
     "test_package_info_privacy_manifest",
     "test_password_input_scope",
     "test_shared_store_namespace",
+    "test_siri_category_choice",
     "test_siri_lms_visibility",
     "test_wallpaper_shortcut",
     "test_windows_installer",
@@ -73,6 +75,7 @@ IMPORT_SUITES = [
     "test_tuk_import",
     "test_ulsan_view",
     "test_uos_import",
+    "test_yongin_import",
 ]
 
 # Per-university held-course period checks, found by name so that each
@@ -81,12 +84,15 @@ IMPORT_SUITES += sorted(
     path.stem for path in (ROOT / "tool" / "tests").glob("test_*_held_periods.py")
 )
 
-# Apple widget behaviour checks (compile Swift).
+# Apple widget and Siri behaviour checks (compile Swift).
 WIDGET_SUITES = [
     "test_mini_calendar_layout",
     "test_widget_unreadable_snapshot",
     "test_widget_timeline_plan",
     "test_apple_widget_text",
+    "test_siri_spoken_times",
+    "test_siri_korean_holidays",
+    "test_wallpaper_model",
 ]
 
 # Apple colour and credential storage checks (compile Swift).
@@ -106,15 +112,14 @@ SUITES = POLICY_SUITES + IMPORT_SUITES + WIDGET_SUITES + APPLE_SHARED_SUITES + A
 # entry (and add the suite above) once its input is available in CI. Tests in
 # other languages are listed by file name.
 EXCLUDED = {
-    "test_kangwon_research_import": "reads work/university-research, which is not in the repository (#939)",
-    "test_knu_import": "reads work/university-research, which is not in the repository (#939)",
-    "test_yongin_import": "needs the pdfplumber package, which CI does not install",
     "event_completion_raster_test.dart": "manual audit with real macOS fonts, see docs/ISSUE_81_COMPLETION_CONTRAST.md",
     "wallpaper_model_test.swift": "to be connected with RunnerTests (#1423)",
 }
 
 # Tests that may skip in CI, with the reason.
 ALLOWED_SKIPS = {
+    # Needs the pdfplumber package, which CI does not install.
+    "test_yongin_import.YonginImportTest.test_actual_pdf_room_text_survives_missing_grid_segments",
     # Needs a built app passed in DAILY_WALLPAPER_BUILT_APP.
     "test_wallpaper_shortcut.WallpaperShortcutTests.test_compiled_intents_match_workflow_and_include_signed_file",
 }

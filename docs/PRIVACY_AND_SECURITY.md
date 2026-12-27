@@ -36,8 +36,8 @@ before public distribution.
 - Linked Apple and Google account metadata is stored locally in secure app
   preferences to restore the user's chosen sign-in state. Daily does not yet
   operate a backend account-linking service.
-- Gemini API key, if used later, is stored through platform secure storage.
-  The AI UI is currently disabled and marked as in development.
+- The in-app AI and voice input is gone (#1344). A Gemini API key that an
+  earlier version stored is deleted from secure storage at the first start.
 
 ## Anonymous Usage Analytics
 

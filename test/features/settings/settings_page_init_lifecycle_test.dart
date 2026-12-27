@@ -28,8 +28,7 @@ void main() {
         .clearLocalesTestValue();
   });
 
-  Future<(_GatedKeySettingsRepository, _GatedGoogleDriveAuthService)>
-  pumpLauncher(
+  Future<(SettingsRepository, _GatedGoogleDriveAuthService)> pumpLauncher(
     WidgetTester tester, {
     Widget page = const SettingsPage(),
   }) async {
@@ -39,7 +38,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
     final preferences = await SharedPreferences.getInstance();
-    final repository = _GatedKeySettingsRepository(preferences: preferences);
+    final repository = SettingsRepository(preferences: preferences);
     final authService = _GatedGoogleDriveAuthService();
     await tester.pumpWidget(
       ProviderScope(
@@ -71,27 +70,10 @@ void main() {
     expect(find.byType(SettingsPage), findsNothing);
   }
 
-  testWidgets('closing settings while the AI key loads does not use ref', (
-    tester,
-  ) async {
-    final (repository, authService) = await pumpLauncher(tester);
-    authService.restoreGate.complete();
-    await openThenClose(tester);
-
-    repository.keyGate.complete('stored-key');
-    await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-    // Restoration still runs with the services captured while mounted.
-    expect(authService.restoreCalls, 1);
-    expect(repository.dailyAccount()?.googleAccount?.email, 'kept@example.com');
-  });
-
   testWidgets('closing settings while restoring the account still saves it', (
     tester,
   ) async {
     final (repository, authService) = await pumpLauncher(tester);
-    repository.keyGate.complete(null);
     await openThenClose(tester);
     expect(authService.restoreCalls, 1);
 
@@ -108,7 +90,6 @@ void main() {
     ) async {
       final (repository, authService) = await pumpLauncher(tester);
       tester.view.physicalSize = Size(width, 1400);
-      repository.keyGate.complete(null);
       authService.restoreGate.complete();
       await tester.tap(find.text('open settings'));
       await tester.pumpAndSettle();
@@ -139,7 +120,6 @@ void main() {
       tester,
       page: const SettingsPage.account(),
     );
-    repository.keyGate.complete('stored-key');
     authService.restoreGate.complete();
     await tester.tap(find.text('open settings'));
     await tester.pumpAndSettle();
@@ -156,15 +136,6 @@ void main() {
       findsWidgets,
     );
   });
-}
-
-class _GatedKeySettingsRepository extends SettingsRepository {
-  _GatedKeySettingsRepository({required super.preferences});
-
-  final keyGate = Completer<String?>();
-
-  @override
-  Future<String?> geminiApiKey() => keyGate.future;
 }
 
 class _GatedGoogleDriveAuthService extends GoogleDriveAuthService {

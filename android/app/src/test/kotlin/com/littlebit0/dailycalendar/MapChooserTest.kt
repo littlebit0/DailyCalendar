@@ -21,7 +21,7 @@ class MapChooserTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         return MainActivity.mapChooser(
             activity,
-            location,
+            "Open in Maps: $location",
             listOf("카카오맵", "네이버지도"),
             onSelected = { picked += it },
             onCancelled = { cancelled++ },
@@ -30,7 +30,7 @@ class MapChooserTest {
 
     @Test fun addressAndBothAppsAreShownAndTheChosenOneIsReported() {
         val dialog = show("서울 종로구 홍지문2길 20")
-        assertEquals("지도에서 열기: 서울 종로구 홍지문2길 20", shadowOf(dialog).title.toString())
+        assertEquals("Open in Maps: 서울 종로구 홍지문2길 20", shadowOf(dialog).title.toString())
         // Robolectric reports a dialog without a message as "".
         assertEquals("", shadowOf(dialog).message.toString())
         assertEquals(listOf("카카오맵", "네이버지도"), List(dialog.listView.count) { dialog.listView.getItemAtPosition(it) })

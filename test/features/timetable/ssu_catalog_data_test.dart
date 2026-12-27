@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../support/filled_weekdays.dart';
 import '../../support/source_fixture.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:daily/features/timetable/data/timetable_sync_document.dart';
@@ -74,6 +75,7 @@ void main() {
         }
         untimed++;
       }
+      undoFilledWeekdays(now, before);
       expect(now, before);
     }
     expect(confirmed, 139);
@@ -112,7 +114,7 @@ void main() {
         .where((c) => c.hasSchedulableMeetings)
         .toList();
     expect(selected, hasLength(2183));
-    expect(selected.fold<int>(0, (n, c) => n + c.meetings.length), 59046);
+    expect(selected.fold<int>(0, (n, c) => n + c.meetings.length), 59136);
     final baseline =
         jsonDecode(
               fixtureFile(
@@ -126,7 +128,7 @@ void main() {
         .toSet();
     selected.removeWhere((c) => !priorIds.contains(c.sourceId));
     expect(selected, hasLength(17));
-    expect(selected.fold<int>(0, (n, c) => n + c.meetings.length), 121);
+    expect(selected.fold<int>(0, (n, c) => n + c.meetings.length), 211);
     final writing = selected.singleWhere(
       (c) => c.sourceId.endsWith('/2150523201'),
     );
@@ -159,7 +161,9 @@ void main() {
       final next = selected.singleWhere((n) => n.sourceId == c.sourceId);
       expect(
         next.meetings.map((m) => m.toJson()).toList(),
-        c.meetings.map((m) => m.toJson()).toList(),
+        filledWeekdayCourses.contains(c.sourceId)
+            ? containsAll(c.meetings.map((m) => m.toJson()))
+            : c.meetings.map((m) => m.toJson()).toList(),
       );
     }
     for (final mode in [
@@ -189,16 +193,23 @@ void main() {
           original.meetings.map((m) => m.toJson()).toList(),
         );
         expect(c.note, original.note);
+        // 원문에 있는 요일로 더한 날(#1521)에는 계획서의 수업 방식이 없어 고른 방식을 쓴다.
+        final filled = filledWeekdayCourses.contains(c.sourceId);
         for (final m in c.meetings) {
-          expect(c.modeOn(m, DateTime.parse(m.date!)), LectureMode.inPerson);
+          expect(
+            c.modeOn(m, DateTime.parse(m.date!)),
+            filled && c.dayOverride(m, DateTime.parse(m.date!)) == null
+                ? mode
+                : LectureMode.inPerson,
+          );
         }
       }
       final restoredWriting = restored.singleWhere(
         (c) => c.sourceId!.endsWith('/2150523201'),
       );
-      expect(restoredWriting.note, contains('10월 5일'));
-      expect(restoredWriting.note, contains('12월 7일'));
-      expect(restoredWriting.note, contains('12월 16일'));
+      expect(restoredWriting.note, isNot(contains('10월 5일')));
+      expect(restoredWriting.note, isNot(contains('12월 7일')));
+      expect(restoredWriting.note, isNot(contains('12월 16일')));
       expect(restoredWriting.note, contains('수강대상'));
     }
   });

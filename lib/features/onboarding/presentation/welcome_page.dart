@@ -16,6 +16,8 @@ import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/theme/daily_ui.dart';
 import 'analytics_consent_page.dart';
 import '../feature_announcements.dart';
+import '../../settings/application/account_removal_service.dart';
+import '../../settings/application/device_cleanup.dart';
 import '../../settings/presentation/settings_page.dart';
 
 enum _WelcomeAction { apple, local, googleDrive, permissions, siri }
@@ -44,6 +46,22 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   bool get _busy => _busyAction != null;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showDeletedNotice());
+  }
+
+  void _showDeletedNotice() {
+    if (!mounted) return;
+    final notice = ref.read(accountDeletedNoticeProvider);
+    if (notice == null) return;
+    ref.read(accountDeletedNoticeProvider.notifier).state = null;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.tr(notice))));
+  }
+
   bool get _supportsAppleExperiences {
     return defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS;
@@ -69,6 +87,8 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   @override
   Widget build(BuildContext context) {
+    // A resumed withdrawal ends while this page is already open (#1427).
+    ref.listen(accountDeletedNoticeProvider, (_, _) => _showDeletedNotice());
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final showAppleSignIn = appleSignInService.isSupportedPlatform;
     final canCancelGoogleConnection =
@@ -419,16 +439,17 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
     });
     try {
       await ref.read(notificationServiceProvider).initialize();
-      await ref.read(alarmServiceProvider).requestAuthorization();
+      await ref.read(askForNotificationPermissionProvider)();
+      await ref
+          .read(alarmServiceProvider)
+          .requestAuthorization(openSettings: true);
       if (mounted) _advance();
     } on Object catch (error, stack) {
       _report(error, stack);
       if (mounted) {
         setState(() {
           _busyAction = null;
-          _message = context.tr(
-            '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.',
-          );
+          _message = context.tr('권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.');
         });
       }
     }
@@ -439,8 +460,13 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       _busyAction = _WelcomeAction.apple;
       _message = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final account = await ref.read(appleSignInServiceProvider).signIn();
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      final account = await container.read(appleSignInServiceProvider).signIn();
+      if (account != null && !cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       if (account == null) {
         if (mounted) {
           setState(() => _message = context.tr('Apple 로그인을 취소했어요.'));
@@ -497,6 +523,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
 
   Future<bool> _connectGoogleDriveAndRestore() async {
     final attempt = ++_googleDriveAttempt;
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final authService = ref.read(googleDriveAuthServiceProvider);
       final account = await authService.connectToDrive();
@@ -509,7 +536,12 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         }
         return false;
       }
-      await ref
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      // Cancelled meanwhile, perhaps for another account: save nothing.
+      if (!_isCurrentGoogleDriveAttempt(attempt)) {
+        return false;
+      }
+      await container
           .read(settingsRepositoryProvider)
           .saveGoogleAccount(
             GoogleAccount(
@@ -517,6 +549,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
               displayName: account.displayName,
             ),
           );
+      if (!cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
+      if (!mounted) return false;
 
       final syncService = ref.read(googleDriveSyncServiceProvider);
       await syncService.startListeningOnly(flushPendingChanges: false);

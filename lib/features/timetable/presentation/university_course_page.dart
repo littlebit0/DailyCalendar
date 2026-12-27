@@ -306,7 +306,7 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     _category = null;
   });
 
-  // Department lookup contains major courses for every supported school. A
+  // Department lookup contains the courses each department opens itself. A
   // college's own choice holds every course it opens, either as a mapped
   // college-hosted organization or under an unmapped raw label of its name.
   bool _matchesUnit(UniversityCourse course) =>
@@ -315,10 +315,10 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
               ? course.matchesOrganization(_organization!) ||
                     _opensUnderCollegeLabel(course, _organization!.college!)
               : course.matchesOrganization(_organization!) &&
-                    course.isMajorForOrganization(_organization!))) &&
+                    course.isListedForOrganization(_organization!))) &&
       (_sourceDepartment == null ||
           (course.departments.contains(_sourceDepartment) &&
-              course.isMajorForSourceDepartment(_sourceDepartment!)));
+              course.isListedForSourceDepartment(_sourceDepartment!)));
 
   static bool _opensUnderCollegeLabel(
     UniversityCourse course,
@@ -333,11 +333,11 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
       return course.classificationLabelsFor(unit.college);
     }
     if (_sourceDepartment case final String department) {
-      return course.majorClassificationLabelsForSourceDepartment(department);
+      return course.listedClassificationLabelsForSourceDepartment(department);
     }
     if (_organization case final CourseOrganization unit
         when !unit.isCollegeHosted) {
-      return course.majorClassificationLabelsForOrganization(unit);
+      return course.listedClassificationLabelsForOrganization(unit);
     }
     return course.classificationLabelsForOrganization(_organization);
   }
@@ -375,6 +375,33 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
         onSelected: (selected) => _selectOrganization(selected ? unit : null),
       ),
   ];
+
+  Widget _organizationTile({
+    required Key key,
+    required String title,
+    String? subtitle,
+    required bool initiallyExpanded,
+    required List<Widget> chips,
+  }) => ExpansionTile(
+    key: key,
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+          ),
+    initiallyExpanded: initiallyExpanded,
+    tilePadding: EdgeInsets.zero,
+    childrenPadding: const EdgeInsets.only(bottom: 12),
+    children: [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(spacing: 8, runSpacing: 6, children: chips),
+      ),
+    ],
+  );
 
   Widget _sourceChip(String label) => ChoiceChip(
     key: ValueKey('course-source-$label'),
@@ -427,6 +454,19 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
     final all = prepared.all;
     final organizationGroups = prepared.organizationGroups;
     final sourceDepartments = prepared.sourceDepartments;
+    // Items whose college no official source settles keep their published name
+    // and share one bundle under the colleges (#1395).
+    final otherChips = [
+      for (final group in organizationGroups.where((g) => g.title == null))
+        ..._organizationChips(group),
+      for (final label in sourceDepartments) _sourceChip(label),
+    ];
+    final topLevelChips = [
+      for (final group in organizationGroups.where(
+        (group) => group.title != null && _isTopLevel(group),
+      ))
+        ..._organizationChips(group),
+    ];
     final saved = widget.store.activeClasses;
     if (!listEquals(_conflictInputs, saved)) {
       _conflictInputs = List.of(saved);
@@ -701,15 +741,12 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         ],
                       ),
                       for (final notice
-                          in datasets
-                              .map((d) => d.sourceNotice)
-                              .where((n) => n.isNotEmpty)
-                              .toSet())
+                          in datasets.expand((d) => d.notices).toSet())
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             context.tr(notice),
-                            key: const ValueKey('course-source-notice'),
+                            key: ValueKey('course-source-notice-$notice'),
                             style: theme.textTheme.bodySmall,
                           ),
                         ),
@@ -732,11 +769,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                             ),
                             style: theme.textTheme.labelLarge,
                           ),
-                          // Units without a parent stand on their own: departments
-                          // with no published college, colleges that only run
-                          // their own courses, and source opening labels.
-                          if (organizationGroups.any(_isTopLevel) ||
-                              sourceDepartments.isNotEmpty)
+                          // Colleges that only run their own courses stand on their
+                          // own.
+                          if (topLevelChips.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: Align(
@@ -744,56 +779,38 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                                 child: Wrap(
                                   spacing: 8,
                                   runSpacing: 6,
-                                  children: [
-                                    for (final group
-                                        in organizationGroups.where(
-                                          _isTopLevel,
-                                        ))
-                                      ..._organizationChips(group),
-                                    for (final label in sourceDepartments)
-                                      _sourceChip(label),
-                                  ],
+                                  children: topLevelChips,
                                 ),
                               ),
                             ),
                           for (final group in organizationGroups.where(
                             (group) => !_isTopLevel(group),
                           ))
-                            ExpansionTile(
+                            _organizationTile(
                               key: ValueKey(
                                 'course-college-departments-${group.title}',
                               ),
-                              title: Text(group.title!),
+                              title: group.title!,
                               subtitle:
                                   group.departments.any(
                                     (unit) => unit.affiliationUnconfirmed,
                                   )
-                                  ? Text(context.tr('소속을 확인하지 못해 이름으로 나눴어요'))
+                                  ? context.tr('소속을 확인하지 못해 이름으로 나눴어요')
                                   : null,
-                              expansionAnimationStyle:
-                                  MediaQuery.disableAnimationsOf(context)
-                                  ? AnimationStyle.noAnimation
-                                  : const AnimationStyle(
-                                      duration: Duration(milliseconds: 180),
-                                      curve: Curves.easeOutCubic,
-                                    ),
                               initiallyExpanded:
                                   _organization != null &&
                                   _organization?.displayGroup == group.title,
-                              tilePadding: EdgeInsets.zero,
-                              childrenPadding: const EdgeInsets.only(
-                                bottom: 12,
-                              ),
-                              children: [
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: _organizationChips(group),
-                                  ),
-                                ),
-                              ],
+                              chips: _organizationChips(group),
+                            ),
+                          if (otherChips.isNotEmpty)
+                            _organizationTile(
+                              key: const ValueKey('course-other-departments'),
+                              title: context.tr('기타·공통'),
+                              initiallyExpanded:
+                                  _sourceDepartment != null ||
+                                  (_organization != null &&
+                                      _organization?.displayGroup == null),
+                              chips: otherChips,
                             ),
                         ] else
                           Text(context.tr('학교가 공개한 주관 학과 정보가 없어요.')),
@@ -852,7 +869,9 @@ class _UniversityCoursePanelState extends State<UniversityCoursePanel> {
                         : null,
                     itemBuilder: (context, index) {
                       final course = courses[index];
-                      final added = addedIds.contains(course.sourceId);
+                      final added =
+                          addedIds.contains(course.sourceId) ||
+                          course.sourceIdAliases.any(addedIds.contains);
                       final selected = _selected?.sourceId == course.sourceId;
                       return _CourseCard(
                         key: ValueKey('course-card-${course.sourceId}'),
@@ -1024,12 +1043,20 @@ class _CourseDetailsState extends State<_CourseDetails>
               style: theme.textTheme.bodySmall,
             ),
           ],
-          if (course.remarks.isNotEmpty) ...[
+          if (course.hasSchedulableMeetings) ...[
+            const SizedBox(height: 6),
+            Text(
+              context.tr('시험 기간 수업은 빠져 있을 수 있어요. 실제 수업일은 학교 안내를 확인하세요.'),
+              key: ValueKey('course-dates-notice-${course.sourceId}'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+          if (course.displayRemarks.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(context.tr('비고'), style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Text(
-              course.remarks,
+              course.displayRemarks,
               key: ValueKey('course-remarks-${course.sourceId}'),
               style: theme.textTheme.bodyMedium,
             ),
@@ -1355,7 +1382,7 @@ List<TimetableClass> _conflictingClasses(
 ) => saved
     .where(
       (existing) =>
-          existing.sourceId != course.sourceId &&
+          !course.isSavedAs(existing) &&
           existing.defaultMode != LectureMode.video &&
           existing.meetings.any(
             (meeting) => course.meetings.any(
@@ -1433,7 +1460,7 @@ class _PreparedCourses {
     final organizations = <String, CourseOrganization>{
       for (final course in all)
         for (final unit in course.offeringOrganizations)
-          if (unit.isCollegeHosted || course.isMajorForOrganization(unit))
+          if (unit.isCollegeHosted || course.isListedForOrganization(unit))
             '${unit.key}\u0000${unit.displayGroup}': unit,
     }.values.toList()..sort((a, b) => a.label.compareTo(b.label));
     colleges =
@@ -1470,7 +1497,7 @@ class _PreparedCourses {
             .expand(
               (course) => course.departments.where(
                 (label) =>
-                    course.isMajorForSourceDepartment(label) &&
+                    course.isListedForSourceDepartment(label) &&
                     !course.offeringOrganizations.any(
                       (unit) => unit.sourceLabel == label,
                     ),

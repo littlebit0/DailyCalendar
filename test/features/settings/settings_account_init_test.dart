@@ -14,20 +14,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _Settings extends SettingsRepository {
-  _Settings({required super.preferences, required this.keyFails});
-
-  final bool keyFails;
-
-  @override
-  Future<String?> geminiApiKey() async {
-    if (keyFails) {
-      throw StateError('secure storage unavailable');
-    }
-    return null;
-  }
-}
-
 class _Auth extends GoogleDriveAuthService {
   _Auth({this.restoreFails = false});
 
@@ -64,7 +50,6 @@ void main() {
 
   Future<_Auth> pump(
     WidgetTester tester, {
-    required bool keyFails,
     bool restoreFails = false,
     GoogleAccount? google,
     AppleAccount? apple,
@@ -72,9 +57,8 @@ void main() {
     tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final settings = _Settings(
+    final settings = SettingsRepository(
       preferences: await SharedPreferences.getInstance(),
-      keyFails: keyFails,
     );
     if (google != null) await settings.saveGoogleAccount(google);
     if (apple != null) await settings.saveAppleAccount(apple);
@@ -112,40 +96,8 @@ void main() {
         (widget.data == email || widget.semanticsLabel == email),
   );
 
-  testWidgets('key lookup failure keeps saved Google account and restore', (
-    tester,
-  ) async {
-    final auth = await pump(
-      tester,
-      keyFails: true,
-      google: const GoogleAccount(email: email),
-    );
-
-    expect(tester.takeException(), isNull);
-    expect(auth.restoreCalls, 1);
-    expect(emailText, findsWidgets);
-    expect(find.text('로그아웃'), findsOneWidget);
-  });
-
-  testWidgets('key lookup failure keeps saved Apple account connected', (
-    tester,
-  ) async {
-    await pump(
-      tester,
-      keyFails: true,
-      apple: const AppleAccount(userIdentifier: 'apple-user'),
-    );
-
-    expect(tester.takeException(), isNull);
-    expect(find.text('로그아웃'), findsOneWidget);
-  });
-
   testWidgets('missing key shows saved Google account', (tester) async {
-    final auth = await pump(
-      tester,
-      keyFails: false,
-      google: const GoogleAccount(email: email),
-    );
+    final auth = await pump(tester, google: const GoogleAccount(email: email));
 
     expect(auth.restoreCalls, 1);
     expect(emailText, findsWidgets);
@@ -155,7 +107,6 @@ void main() {
   testWidgets('Google restore failure keeps saved account', (tester) async {
     final auth = await pump(
       tester,
-      keyFails: false,
       restoreFails: true,
       google: const GoogleAccount(email: email),
     );
@@ -167,7 +118,7 @@ void main() {
   });
 
   testWidgets('no saved account stays disconnected', (tester) async {
-    await pump(tester, keyFails: true);
+    await pump(tester);
 
     expect(find.text('로그아웃'), findsNothing);
   });

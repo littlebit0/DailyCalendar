@@ -19,6 +19,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fake_app_data_drive.dart';
+import '../../support/full_restore.dart';
 
 const _a = 'a@example.com';
 const _b = 'b@example.com';
@@ -223,7 +224,10 @@ void main() {
           return fails ? http.Response('', 503) : null;
         };
 
-        await expectLater(connect(_a), throwsA(isA<Exception>()));
+        // A damaged document is left out of the run; Drive errors end it.
+        failure == 'damaged'
+            ? await connect(_a)
+            : await expectLater(connect(_a), throwsA(isA<Exception>()));
 
         expect(drive.files[id], before);
         expect(drive.writes, isEmpty);
@@ -304,7 +308,7 @@ void main() {
   });
 
   test(
-    'a manual restore queues the settings Drive does not have (#1318)',
+    'a full restore queues the settings Drive does not have (#1318)',
     () async {
       await connect(_a);
       await settings.save(
@@ -312,7 +316,7 @@ void main() {
       );
       await service.syncPendingChangesNow();
       drives[_a]!.files.clear();
-      await service.restoreNow();
+      await service.restoreAll(settings);
       expect(await service.hasPendingChanges(), isTrue);
       await service.syncPendingChangesNow();
       expect(drives[_a]!.names, {settingsDriveFile});

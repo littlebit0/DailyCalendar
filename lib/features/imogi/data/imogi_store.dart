@@ -6,12 +6,13 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/settings/preference_restore.dart';
 import '../../../core/sync/sync_version.dart';
+import '../../../core/sync/synced_document.dart';
 import '../../timetable/data/timetable_sync_document.dart';
 import '../domain/imogi_item.dart';
 
 /// The separate `daily-sync-v2-imogi.json` Drive document: one LWW register
 /// per item, where a null value is a deletion tombstone.
-class ImogiSyncDocument {
+class ImogiSyncDocument implements SyncedDocument {
   ImogiSyncDocument([Map<String, TimetableSyncValue> items = const {}])
     : items = Map.unmodifiable(items) {
     for (final entry in items.entries) {
@@ -28,6 +29,7 @@ class ImogiSyncDocument {
   static const schemaVersion = 1;
   final Map<String, TimetableSyncValue> items;
 
+  @override
   bool get isEmpty => items.isEmpty;
 
   factory ImogiSyncDocument.fromJson(Map<String, dynamic> json) {
@@ -44,14 +46,17 @@ class ImogiSyncDocument {
     );
   }
 
+  @override
   Map<String, Object?> toJson() => {
     'schemaVersion': schemaVersion,
     'items': items.map((key, value) => MapEntry(key, value.toJson())),
   };
 
+  @override
   bool sameAs(ImogiSyncDocument other) =>
       canonicalSyncJson(toJson()) == canonicalSyncJson(other.toJson());
 
+  @override
   ImogiSyncDocument merge(ImogiSyncDocument other) => ImogiSyncDocument({
     for (final key in {...items.keys, ...other.items.keys})
       key: switch ((items[key], other.items[key])) {
@@ -81,7 +86,7 @@ class ImogiSyncDocument {
 }
 
 /// Offline cache and outbox for the imogi Drive document.
-class ImogiStore extends ChangeNotifier {
+class ImogiStore extends ChangeNotifier implements SyncedDocumentStore {
   ImogiStore(this._preferences, {DateTime Function()? now, String? deviceId})
     : _now = now ?? DateTime.now,
       _injectedDeviceId = deviceId {
@@ -98,9 +103,11 @@ class ImogiStore extends ChangeNotifier {
   bool _pendingSync = false;
   int _generation = 0;
   Future<void> _tail = Future.value();
+  @override
   Object? loadError;
 
   /// Bumped only by local edits, so the sync service can queue an upload.
+  @override
   final localRevisionNotifier = ValueNotifier<int>(0);
 
   List<ImogiItem> get items => _items;
@@ -111,8 +118,10 @@ class ImogiStore extends ChangeNotifier {
   /// Computed from the stored items, so it can never drift from the list.
   int get openCount => _items.where((i) => !i.completed).length;
 
+  @override
   bool get hasPendingSync => loadError != null || _pendingSync;
 
+  @override
   ImogiSyncDocument syncDocument() {
     _requireReadable();
     return _document;
@@ -224,11 +233,13 @@ class ImogiStore extends ChangeNotifier {
         localRevisionNotifier.value++;
       });
 
+  @override
   Future<void> mergeSyncDocument(
     ImogiSyncDocument remote, {
     VoidCallback? validateSession,
   }) => _mergeAndPersist(remote, validateSession);
 
+  @override
   Future<void> acknowledgeSyncDocument(
     ImogiSyncDocument uploaded, {
     VoidCallback? validateSession,
@@ -250,6 +261,7 @@ class ImogiStore extends ChangeNotifier {
 
   /// Marks the saved items for upload because Drive has no imogi file.
   /// An empty or unreadable list is left alone.
+  @override
   Future<void> markMissingFromDrive({VoidCallback? validateSession}) =>
       _enqueue((validate) async {
         if (loadError != null || _document.isEmpty || _pendingSync) return;

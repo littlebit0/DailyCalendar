@@ -2,8 +2,8 @@ import '../localization/app_localizations.dart';
 import '../notifications/recoverable_notification_service.dart';
 import 'provider_retention.dart';
 import 'dart:async';
+import 'dart:ui' show Locale;
 
-import 'package:flutter/material.dart';
 import '../../features/imogi/data/imogi_store.dart';
 import '../../features/timetable/data/timetable_store.dart';
 import '../../features/timetable/data/timetable_period_defaults.dart';
@@ -11,10 +11,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
-import '../../features/chat/application/gemini_schedule_parser.dart';
-import '../../features/chat/application/hybrid_schedule_parser.dart';
-import '../../features/chat/application/rule_based_schedule_parser.dart';
-import '../../features/chat/domain/schedule_parser.dart';
 import '../../features/events/application/event_command_service.dart';
 import '../../features/events/data/app_database.dart';
 import '../../features/events/data/drift_event_repository.dart';
@@ -44,6 +40,7 @@ import '../settings/settings_repository.dart';
 import '../sync/google_drive_auth_service.dart';
 import '../sync/google_drive_sync_service.dart';
 import '../sync/sync_service.dart';
+import '../time/calendar_clock.dart';
 import '../widgets/calendar_widget_service.dart';
 import '../weather/weather_controller.dart';
 import '../weather/kma_weather_service.dart';
@@ -81,6 +78,9 @@ final preparedUpdateVersionProvider = Provider<ValueListenable<String?>>(
 final updateRequirementControllerProvider =
     Provider<UpdateRequirementController?>((ref) => null);
 
+/// The clock behind the calendar's "today"; tests replace it.
+final calendarNowProvider = Provider<CalendarNow>((ref) => DateTime.now);
+
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   throw UnimplementedError('settingsRepositoryProvider must be overridden');
 });
@@ -114,7 +114,11 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 });
 
 final eventRepositoryProvider = Provider<EventRepository>((ref) {
-  return DriftEventRepository(ref.watch(databaseProvider));
+  return DriftEventRepository(
+    ref.watch(databaseProvider),
+    savedCategories: () =>
+        ref.read(settingsRepositoryProvider).load().categories,
+  );
 });
 
 final visibleEventRepositoryProvider = Provider<EventRepository>((ref) {
@@ -163,6 +167,7 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
         settingsRepository: ref.watch(settingsRepositoryProvider),
         isEventVisible: presentation.isEventVisible,
         lmsVerifiedAt: () => presentation.verifiedAt,
+        holidayService: ref.watch(koreanHolidayServiceProvider),
       );
       ref.onDispose(service.dispose);
       return service;
@@ -170,7 +175,6 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
 
 /// Temporary source-compatibility alias for extensions that still reference
 /// the pre-parity provider name.
-final appleWidgetServiceProvider = calendarWidgetServiceProvider;
 
 final notificationServiceProvider = Provider<NotificationService>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);
@@ -183,12 +187,31 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
   );
 });
 
+/// Grows when the user allows notifications, so that the reminders the system
+/// refused until then are scheduled.
+final notificationPermissionGrantsProvider = StateProvider<int>((ref) => 0);
+
+/// Asks for the notification permission unless it is already on.
+final askForNotificationPermissionProvider = Provider<Future<void> Function()>(
+  (ref) => () async {
+    final service = ref.read(notificationServiceProvider);
+    if (service case final NotificationPermissionRequester requester) {
+      if (await requester.requestPermission()) {
+        ref.read(notificationPermissionGrantsProvider.notifier).state++;
+      }
+    }
+  },
+);
+
+/// The app language now, for text made outside a widget.
+Locale _appLocale(Ref ref) => resolvedLocaleForLanguage(
+  ref.read(settingsRepositoryProvider).load().language,
+  PlatformDispatcher.instance.locale,
+);
+
 final alarmServiceProvider = Provider<AlarmService>((ref) {
   return NativeAlarmService(
-    localeTag: () => resolvedLocaleForLanguage(
-      ref.read(settingsRepositoryProvider).load().language,
-      PlatformDispatcher.instance.locale,
-    ).toLanguageTag(),
+    localeTag: () => _appLocale(ref).toLanguageTag(),
     onAlarmScheduled: (event) async {
       final service = ref.read(notificationServiceProvider);
       if (service is RecoverableNotificationService) {
@@ -283,14 +306,19 @@ final eventCommandServiceProvider = Provider<EventCommandService>((ref) {
     onFollowUpFailure: () =>
         ref.read(eventFollowUpFailureProvider.notifier).state++,
     onEventsChanged: ref.watch(calendarWidgetServiceProvider).refresh,
+    askForNotificationPermission: ref.watch(
+      askForNotificationPermissionProvider,
+    ),
     blocked: () => ref.read(requiredUpdateVersionProvider).value != null,
   );
 });
 
 final calendarImportServiceProvider = Provider<CalendarImportService>((ref) {
+  String tr(String korean) => AppLocalizations(_appLocale(ref)).text(korean);
   return CalendarImportService(
-    nativeSource: NativeCalendarSource(),
+    nativeSource: NativeCalendarSource(tr: tr),
     googleSource: GoogleCalendarSource(
+      tr: tr,
       authService: ref.watch(googleDriveAuthServiceProvider),
     ),
     eventRepository: ref.watch(eventRepositoryProvider),
@@ -367,20 +395,6 @@ final lmsControllerProvider = ChangeNotifierProvider<LmsController>((ref) {
   return controller;
 });
 
-final scheduleParserProvider = Provider<ScheduleParser>((ref) {
-  final settingsRepository = ref.watch(settingsRepositoryProvider);
-  return HybridScheduleParser(
-    ruleBasedParser: RuleBasedScheduleParser(),
-    aiParser: GeminiScheduleParser(
-      settingsRepository,
-      modelName: defaultTargetPlatform == TargetPlatform.android
-          ? 'gemini-3.6-flash'
-          : 'gemini-2.0-flash',
-    ),
-    settingsRepository: settingsRepository,
-  );
-});
-
 final visibleMonthProvider = StateProvider<DateTime>((ref) {
   final now = DateTime.now();
   return DateTime(now.year, now.month);
@@ -450,19 +464,6 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             Error.throwWithStackTrace(error, stackTrace);
           });
     });
-
-final eventsForSelectedDateProvider = Provider<AsyncValue<List<CalendarEvent>>>(
-  (ref) {
-    final selected = ref.watch(selectedDateProvider);
-    final start = DateTime(selected.year, selected.month, selected.day);
-    final end = start.add(const Duration(days: 1));
-    return ref.watch(eventsInRangeProvider(CalendarRange(start, end)));
-  },
-);
-
-extension DateTimeRangeX on DateTimeRange {
-  CalendarRange toCalendarRange() => CalendarRange(start, end);
-}
 
 final timetablePeriodDefaultsProvider = FutureProvider<TimetablePeriodDefaults>(
   (ref) => TimetablePeriodDefaults.load(),

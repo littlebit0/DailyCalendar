@@ -840,7 +840,8 @@ void main() {
     );
     final gesture = await tester.startGesture(tester.getCenter(eventBlock));
     await tester.pump(const Duration(milliseconds: 400));
-    await gesture.moveBy(const Offset(0, 4.5 * 64));
+    // Released at 13:20, which a 15-minute snap would turn into 13:15.
+    await gesture.moveBy(const Offset(0, (4 + 20 / 60) * 64));
     await tester.pump(const Duration(milliseconds: 220));
     final movingPreview = find.byKey(
       ValueKey('schedule-event-${event.id}-${day.toIso8601String()}-preview'),

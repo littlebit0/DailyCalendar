@@ -143,5 +143,7 @@ class FakeGoogleAuth extends GoogleDriveAuthService {
   }) async =>
       email == null ? null : const {'Authorization': 'Bearer test-token'};
   @override
+  Future<bool> revokeAccess(Map<String, String> authorization) async => true;
+  @override
   Future<void> signOut() async => email = null;
 }

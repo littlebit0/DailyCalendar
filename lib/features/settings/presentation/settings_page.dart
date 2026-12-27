@@ -23,10 +23,8 @@ import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/security/app_lock_privacy_service.dart';
 import '../../../core/security/app_lock_text.dart';
 import '../../../core/siri/siri_shortcut_installer.dart';
-import '../../../core/lms/lms_controller.dart';
-import '../../../core/migration/todo_database_migration_service.dart';
 import '../../../core/settings/app_settings.dart';
-import '../../../core/settings/settings_repository.dart';
+import '../../../core/calendar/calendar_period_label.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/support/bug_report_service.dart';
 import '../../../core/support/unexpected_failure.dart';
@@ -37,10 +35,14 @@ import '../../events/presentation/event_templates_page.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/domain/event_category.dart';
 import '../application/account_removal_service.dart';
+import '../application/device_cleanup.dart';
+import 'bug_report_dialog.dart';
 import 'calendar_import_page.dart';
 import 'academic_management_page.dart';
 import 'academic_profile_page.dart';
 import 'category_color_picker.dart';
+import 'pin_dialogs.dart';
+import 'settings_dialog_title.dart';
 import 'siri_activity_log_page.dart';
 import 'weather_settings_page.dart';
 import '../../../core/weather/weather_strings.dart';
@@ -54,7 +56,6 @@ enum _SettingsDestination {
   appearance,
   privacy,
   categories,
-  ai,
   about,
 }
 
@@ -90,53 +91,14 @@ bool supportsAdjacentMonthDateSetting(TargetPlatform platform) {
       platform == TargetPlatform.linux;
 }
 
-/// Deletes what [SettingsRepository.resetAll] cannot reach: saved school
-/// logins and web sessions in secure storage, the Siri activity log file, and
-/// the copies that app updates made of [databaseFile].
-/// Returns false when something is left; the stored mark then makes the next
-/// app start without an account call this again.
-Future<bool> clearDeviceSecretsAndLogs(
-  SettingsRepository settings,
-  LmsController lms,
-  Future<File> Function() databaseFile,
-) async {
-  // Each store is tried on its own: one that fails must not keep the other
-  // from being deleted.
-  var cleared = true;
-  try {
-    await settings.setDeviceSecretCleanupPending(true);
-  } on Object {
-    cleared = false;
-  }
-  try {
-    await lms.forgetLocalSecrets();
-  } on Object {
-    cleared = false;
-  }
-  try {
-    await deleteDatabaseCopies(await databaseFile());
-  } on MissingPluginException {
-    // Without a folder for app files there is no copy either.
-  } on Object {
-    cleared = false;
-  }
-  if (defaultTargetPlatform == TargetPlatform.iOS ||
-      defaultTargetPlatform == TargetPlatform.macOS) {
-    try {
-      await clearSiriActivityLogs();
-    } on MissingPluginException {
-      // No Siri log handler in this build, so there is no log to delete.
-    } on Object {
-      cleared = false;
-    }
-  }
-  if (!cleared) return false;
-  try {
-    await settings.setDeviceSecretCleanupPending(false);
-    return true;
-  } on Object {
-    return false;
-  }
+Route<void>? _settingsRoute;
+
+/// Opens the settings, unless they are already open.
+void openSettingsPage(BuildContext context) {
+  if (_settingsRoute?.isActive ?? false) return;
+  final route = MaterialPageRoute<void>(builder: (_) => const SettingsPage());
+  _settingsRoute = route;
+  unawaited(Navigator.of(context).push(route));
 }
 
 class SettingsPage extends ConsumerStatefulWidget {
@@ -162,7 +124,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   static const _logoutAccountReserve = Duration(seconds: 3);
   static const _windowsSettingsPersistenceDelay = Duration(milliseconds: 240);
 
-  final _apiKeyController = TextEditingController();
   late final Future<_AppVersionInfo> _appVersionInfo;
   var _syncMessage = '';
   // The sync error shown in _syncMessage; a later successful sync clears it.
@@ -203,7 +164,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _SettingsDestination.appearance ||
         _SettingsDestination.privacy ||
         _SettingsDestination.categories ||
-        _SettingsDestination.ai ||
         _SettingsDestination.about => AnalyticsScreen.settings,
         null => AnalyticsScreen.settings,
       };
@@ -223,7 +183,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     // The saved account is local state, so it is shown before any provider
     // restoration or secure storage lookup finishes or fails.
     _dailyAccount = ref.read(settingsRepositoryProvider).dailyAccount();
-    Future.microtask(_loadGeminiApiKey);
     Future.microtask(() async {
       if (!mounted) return;
       // Capture services before the first await: ref is unusable once the
@@ -285,25 +244,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     });
   }
 
-  Future<void> _loadGeminiApiKey() async {
-    if (!mounted) return;
-    final settingsRepository = ref.read(settingsRepositoryProvider);
-    try {
-      final key = await settingsRepository.geminiApiKey();
-      if (mounted) {
-        _apiKeyController.text = key ?? '';
-      }
-    } on Object {
-      // A secure storage failure only leaves the key field empty; reopening
-      // the settings page reads it again. Account state does not depend on it.
-    }
-  }
-
   @override
   void dispose() {
     _driveSyncStatus.removeListener(_clearSyncErrorAfterLaterSuccess);
     _interruptedRemoval.removeListener(_reloadAccount);
-    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -378,7 +322,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _SettingsDestination.appearance => context.tr('화면 및 달력'),
       _SettingsDestination.privacy => context.tr('개인정보 및 잠금'),
       _SettingsDestination.categories => context.tr('분류 설정'),
-      _SettingsDestination.ai => context.tr('AI 설정'),
       _SettingsDestination.about => context.tr('앱 정보 및 지원'),
       null => context.tr('설정'),
     };
@@ -574,20 +517,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ),
                       const Divider(height: 1),
                       ListTile(
-                        key: const ValueKey('ai-settings-navigation'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const _SettingsLeadingIcon(
-                          Icons.auto_awesome_outlined,
-                        ),
-                        title: Text(context.tr('AI 설정')),
-                        subtitle: _SettingsDescription(
-                          context.tr('Daily의 AI 기능이 준비됐는지 확인해요.'),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => _openDestination(_SettingsDestination.ai),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
                         key: const ValueKey('about-settings-navigation'),
                         contentPadding: EdgeInsets.zero,
                         leading: const _SettingsLeadingIcon(
@@ -671,10 +600,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const Divider(height: 1),
                       _TimeFormatTile(
                         use24HourTime: settings.use24HourTime,
-                        onChanged: (value) => _saveSetting(
-                          settings.copyWith(use24HourTime: value),
-                          changedFrom: settings,
-                        ),
+                        onChanged: (value) async {
+                          if (!await _saveSetting(
+                            settings.copyWith(use24HourTime: value),
+                            changedFrom: settings,
+                          )) {
+                            return;
+                          }
+                          if (!settings.morningBriefingEnabled) return;
+                          // Scheduled briefings already hold the old times.
+                          final notifications = ref.read(
+                            notificationServiceProvider,
+                          );
+                          await _applyMorningBriefing(
+                            () => notifications.scheduleMorningBriefing(
+                              hour: settings.morningBriefingHour,
+                              minute: settings.morningBriefingMinute,
+                            ),
+                          );
+                        },
                       ),
                       const Divider(height: 1),
                       _AnimatedSettingsSwitchListTile(
@@ -700,14 +644,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           final notifications = ref.read(
                             notificationServiceProvider,
                           );
-                          await _applyMorningBriefing(
-                            () => value
-                                ? notifications.scheduleMorningBriefing(
-                                    hour: updated.morningBriefingHour,
-                                    minute: updated.morningBriefingMinute,
-                                  )
-                                : notifications.cancelMorningBriefing(),
+                          final askForPermission = ref.read(
+                            askForNotificationPermissionProvider,
                           );
+                          await _applyMorningBriefing(() async {
+                            if (!value) {
+                              return notifications.cancelMorningBriefing();
+                            }
+                            await askForPermission();
+                            await notifications.scheduleMorningBriefing(
+                              hour: updated.morningBriefingHour,
+                              minute: updated.morningBriefingMinute,
+                            );
+                          });
                         },
                       ),
                       if (settings.morningBriefingEnabled)
@@ -1142,8 +1091,42 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     '오류가 생기면 앱 버전, 기기 정보, 개인정보를 지운 오류 내용을 Google 로그인 계정으로 확인한 뒤 Daily 서버에 비공개로 저장해 개발자가 확인해요. 일정 내용과 계정 정보는 보내지 않아요.',
                                   ),
                                 ),
-                                onChanged: errorReports.setEnabled,
+                                onChanged: (value) => _runSettingChange(
+                                  () async {
+                                    if (!await errorReports.setEnabled(value)) {
+                                      throw StateError('Opt-out was not saved');
+                                    }
+                                  },
+                                ),
                               ),
+                        ),
+                      ],
+                      if (ref
+                          .watch(calendarWidgetServiceProvider)
+                          .isSupported) ...[
+                        const Divider(height: 1),
+                        _AnimatedSettingsSwitchListTile(
+                          tileKey: const ValueKey('widget-hide-titles-toggle'),
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const _SettingsLeadingIcon(
+                            Icons.visibility_off_outlined,
+                          ),
+                          value: settings.widgetHideTitles,
+                          title: Text(context.tr('위젯에서 제목 숨기기')),
+                          subtitle: _SettingsDescription(
+                            context.tr(
+                              defaultTargetPlatform == TargetPlatform.windows
+                                  ? '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.'
+                                  : '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.',
+                            ),
+                          ),
+                          onChanged: (value) => _runSettingChange(
+                            () => _save(
+                              settings.copyWith(widgetHideTitles: value),
+                              changedFrom: settings,
+                              backup: false,
+                            ),
+                          ),
                         ),
                       ],
                       const Divider(height: 1),
@@ -1169,7 +1152,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 )
                               : context.tr('앱을 다시 열 때 본인인지 확인해요.'),
                         ),
-                        onChanged: (value) => _runLockChange(
+                        onChanged: (value) => _runSettingChange(
                           () => value
                               ? _enableAppLock(settings)
                               : _disableAppLock(settings),
@@ -1181,7 +1164,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           method: settings.appLockMethod,
                           systemAuthenticationAvailable:
                               _deviceAuthenticationAvailable,
-                          onChanged: (method) => _runLockChange(
+                          onChanged: (method) => _runSettingChange(
                             () => _changeAppLockMethod(settings, method),
                           ),
                         ),
@@ -1204,7 +1187,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                   : context.tr('이 기기에서 쓸 수 있는 생체인식이 없어요.'),
                             ),
                             onChanged: _biometricAuthenticationAvailable
-                                ? (value) => _runLockChange(
+                                ? (value) => _runSettingChange(
                                     () => _changePinBiometricUnlock(
                                       settings,
                                       value,
@@ -1325,57 +1308,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           onPressed: () => _addCategory(settings),
                           icon: const Icon(Icons.add),
                           label: Text(context.tr('분류 추가')),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (widget._destination == _SettingsDestination.ai)
-                  _SettingsSection(
-                    title: 'AI',
-                    children: [
-                      Opacity(
-                        opacity: 0.45,
-                        child: IgnorePointer(
-                          child: Column(
-                            children: [
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const _SettingsLeadingIcon(
-                                  Icons.auto_awesome_outlined,
-                                ),
-                                title: Text(context.tr('AI 기능')),
-                                subtitle: _SettingsDescription(
-                                  context.tr('개발 중이에요.'),
-                                ),
-                              ),
-                              _AnimatedSettingsSwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: const _SettingsLeadingIcon(
-                                  Icons.psychology_outlined,
-                                ),
-                                value: settings.aiEnabled,
-                                title: Text(context.tr('Gemini 사용')),
-                                onChanged: (_) {},
-                              ),
-                              _AnimatedSettingsSwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: const _SettingsLeadingIcon(
-                                  Icons.shield_outlined,
-                                ),
-                                value: settings.blockSensitiveAi,
-                                title: Text(context.tr('민감 문장 AI 차단')),
-                                onChanged: (_) {},
-                              ),
-                              TextField(
-                                controller: _apiKeyController,
-                                obscureText: true,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.key_outlined),
-                                  labelText: context.tr('Gemini API 키'),
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                     ],
@@ -1607,7 +1539,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
     final draft = await showDialog<BugReportDraft>(
       context: context,
-      builder: (context) => _BugReportDialog(
+      builder: (context) => BugReportDialog(
         email: activeGoogle.email,
         initialDraft: _unsentBugReportDraft,
       ),
@@ -1699,8 +1631,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       _appleBusy = true;
       _appleMessage = context.tr('Apple 로그인 창을 여는 중이에요.');
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final account = await ref.read(appleSignInServiceProvider).signIn();
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      final account = await container.read(appleSignInServiceProvider).signIn();
+      if (account != null && !cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       if (!mounted) {
         return;
       }
@@ -1891,7 +1828,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   /// Runs a settings change from a control. On failure the control shows the
   /// stored value again and the user is told; returns whether it succeeded.
-  Future<bool> _runLockChange(Future<void> Function() change) async {
+  Future<bool> _runSettingChange(Future<void> Function() change) async {
     final windowsSaveRevision = _windowsSettingsSaveRevision;
     try {
       await change();
@@ -1916,7 +1853,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Future<bool> _saveSetting(
     AppSettings settings, {
     required AppSettings changedFrom,
-  }) => _runLockChange(() => _save(settings, changedFrom: changedFrom));
+  }) => _runSettingChange(() => _save(settings, changedFrom: changedFrom));
 
   Future<void> _applyMorningBriefing(Future<void> Function() change) async {
     try {
@@ -1996,7 +1933,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         // secure storage is a leftover (failed delete, restored keychain) the
         // user may not know. Always ask for a new one (#915).
         final repository = ref.read(settingsRepositoryProvider);
-        final pin = await _showPinSetupDialog(
+        final pin = await showPinSetupDialog(
           context: context,
           title: context.tr('앱 잠금 PIN 설정'),
         );
@@ -2126,7 +2063,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         if (!mounted) {
           return false;
         }
-        return await _showPinVerificationDialog(
+        return await showPinVerificationDialog(
               context: context,
               expectedLength: pinLength,
               verifier: repository.verifyAppLockPin,
@@ -2208,14 +2145,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (category == null) {
       return;
     }
-    await _updateLatestSettings(
-      (latest) => latest.copyWith(
-        categories: _normalizeCategories([
-          ...latest.categories.where((item) => item.id != category.id),
-          category,
-        ]),
+    final saved = await _runSettingChange(
+      () => _updateLatestSettings(
+        (latest) => latest.copyWith(
+          categories: _normalizeCategories([
+            ...latest.categories.where((item) => item.id != category.id),
+            category,
+          ]),
+        ),
       ),
     );
+    if (!saved || !mounted) return;
     _queueCategoryBackup();
   }
 
@@ -2243,10 +2183,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       } else {
         hidden.add(category.id);
       }
-      await _save(
+      final saved = await _saveSetting(
         settings.copyWith(hiddenCategoryIds: hidden.toList()),
         changedFrom: settings,
       );
+      if (!saved || !mounted) return;
       await ref.read(calendarWidgetServiceProvider).refresh();
       return;
     }
@@ -2257,7 +2198,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settingsNotifier = ref.read(appSettingsProvider.notifier);
     final backupService = ref.read(googleDriveSyncServiceProvider);
     final widgetService = ref.read(calendarWidgetServiceProvider);
-    await repository.setCategoryHidden(category.id, !visible);
+    final saved = await _runSettingChange(
+      () => repository.setCategoryHidden(category.id, !visible),
+    );
+    if (!saved) return;
     if (settingsNotifier.mounted) settingsNotifier.state = repository.load();
     unawaited(backupService.queueSettingsBackup().catchError((_) {}));
     await widgetService.refresh();
@@ -2354,12 +2298,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ]),
         );
     var found = false;
-    await _updateLatestSettings((latest) {
-      found = latest.categories.any((item) => item.id == category.id);
-      return replace(latest, updatedCategory);
-    });
+    final saved = await _runSettingChange(
+      () => _updateLatestSettings((latest) {
+        found = latest.categories.any((item) => item.id == category.id);
+        return replace(latest, updatedCategory);
+      }),
+    );
     // Deleted while the dialog was open: nothing to rename.
-    if (!found) return;
+    if (!saved || !found || !mounted) return;
     try {
       await ref
           .read(eventCommandServiceProvider)
@@ -2508,7 +2454,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       }
       return;
     }
-    await removeCategory();
+    // The events are done; an empty category can simply be deleted again.
+    await _runSettingChange(removeCategory);
   }
 
   Future<void> _deleteEmptyCategory(EventCategory category) async {
@@ -2543,7 +2490,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (confirmed != true) {
       return;
     }
-    await _categoryRemover(category)();
+    await _runSettingChange(_categoryRemover(category));
   }
 
   /// [replacement] received the events; it also becomes the LMS category
@@ -2620,6 +2567,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final appSettings = ref.read(appSettingsProvider.notifier);
     final authService = ref.read(googleDriveAuthServiceProvider);
     final syncService = ref.read(googleDriveSyncServiceProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
     final attempt = ++_googleDriveConnectAttempt;
     _activeGoogleDriveConnectAttempt = attempt;
     setState(() {
@@ -2634,9 +2582,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (account == null) {
         return;
       }
+      final cleared = await clearLeftoverDeviceSecrets(container);
+      // Cancelled meanwhile, perhaps for another account: save nothing.
+      if (!_isCurrentGoogleDriveConnectAttempt(attempt)) {
+        return;
+      }
       await settingsRepository.saveGoogleAccount(
         GoogleAccount(email: account.email, displayName: account.displayName),
       );
+      if (!cleared) {
+        container.read(leftoverDeviceSecretsProvider.notifier).state = true;
+      }
       appSettings.state = settingsRepository.load();
       if (mounted) {
         // The rejected connection was replaced by this login.
@@ -3007,9 +2963,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _appleAccount = null;
           _googleDriveAccount = null;
           _dailyAccount = null;
-          _syncMessage = hasDailyAccount
-              ? 'Daily 계정 탈퇴가 끝났어요.'
-              : '로컬 데이터 초기화가 끝났어요.';
         });
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
@@ -3047,7 +3000,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       await sync
           .syncPendingChangesNow(promptIfNecessary: false)
           .timeout(syncBudget);
-      return !await sync.hasPendingChanges();
+      return !await sync.hasPendingChanges() &&
+          !ref
+              .read(settingsRepositoryProvider)
+              .eventTemplates
+              .hasPendingSyncElsewhere;
     } on Object {
       return false;
     }
@@ -3063,7 +3020,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     final text = error.toString();
     final lower = text.toLowerCase();
-    if (lower.contains('socketexception') ||
+    if (isNetworkError(error) ||
+        lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
         lower.contains('network') ||
         lower.contains('timeoutexception')) {
@@ -3998,273 +3956,6 @@ class _SettingsDescription extends StatelessWidget {
   }
 }
 
-/// Rejects an edit that would make the whole report too large to send.
-class _BugReportBudgetFormatter extends TextInputFormatter {
-  const _BugReportBudgetFormatter(this.fits);
-
-  final bool Function(String text) fits;
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) => fits(newValue.text) ? newValue : oldValue;
-}
-
-class _BugReportDialog extends StatefulWidget {
-  const _BugReportDialog({required this.email, this.initialDraft});
-
-  final String email;
-  final BugReportDraft? initialDraft;
-
-  @override
-  State<_BugReportDialog> createState() => _BugReportDialogState();
-}
-
-class _BugReportDialogState extends State<_BugReportDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _reproductionController = TextEditingController();
-  final _expectedController = TextEditingController();
-  final _actualController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    final draft = widget.initialDraft;
-    if (draft != null) {
-      _titleController.text = draft.title;
-      _descriptionController.text = draft.description;
-      _reproductionController.text = draft.reproductionSteps;
-      _expectedController.text = draft.expectedBehavior;
-      _actualController.text = draft.actualBehavior;
-    }
-  }
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _descriptionController.dispose();
-    _reproductionController.dispose();
-    _expectedController.dispose();
-    _actualController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: DailyUi.pageBackground(context),
-      surfaceTintColor: Colors.transparent,
-      shape: DailyUi.popupShape(context),
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: DailyUi.isDesktop ? 40 : 14,
-        vertical: DailyUi.isDesktop ? 32 : 18,
-      ),
-      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-      contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-      title: Row(
-        children: [
-          const DailySettingsIcon(
-            icon: Icons.bug_report_outlined,
-            color: DailyUi.warning,
-          ),
-          const SizedBox(width: 10),
-          Text(
-            context.tr('버그 제보'),
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0,
-            ),
-          ),
-        ],
-      ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DailyInfoCallout(
-                  icon: Icons.lock_outline_rounded,
-                  title: context.tr('연락처 보호'),
-                  text: context.tr(
-                    'Google 계정 이메일 {email}을 제보 연락처로 수집해요. 이메일은 제보와 함께 Daily 서버에 비공개로 저장되고 90일 뒤 삭제돼요.',
-                    args: {'email': widget.email},
-                  ),
-                ),
-                const SizedBox(height: 8),
-                DailyInfoCallout(
-                  icon: Icons.public_outlined,
-                  color: DailyUi.warning,
-                  text: context.tr(
-                    '작성한 제보 내용은 공개되지 않고 Daily 서버에 비공개로 저장돼요. 로그인 정보·이메일·전화번호와 따옴표 안의 글은 저장 전에 가려져요.',
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _field(
-                  key: const ValueKey('bug-report-title'),
-                  controller: _titleController,
-                  label: context.tr('제목'),
-                  icon: Icons.title_rounded,
-                  maxLength: 120,
-                  autofocus: true,
-                ),
-                const SizedBox(height: 10),
-                _field(
-                  key: const ValueKey('bug-report-description'),
-                  controller: _descriptionController,
-                  label: context.tr('문제 설명'),
-                  icon: Icons.description_outlined,
-                  maxLength: 4000,
-                  minLines: 3,
-                  maxLines: 6,
-                ),
-                const SizedBox(height: 10),
-                _field(
-                  key: const ValueKey('bug-report-reproduction'),
-                  controller: _reproductionController,
-                  label: context.tr('재현 방법'),
-                  icon: Icons.format_list_numbered_rounded,
-                  maxLength: 4000,
-                  minLines: 3,
-                  maxLines: 6,
-                ),
-                const SizedBox(height: 10),
-                _field(
-                  key: const ValueKey('bug-report-expected'),
-                  controller: _expectedController,
-                  label: context.tr('예상 동작'),
-                  icon: Icons.check_circle_outline_rounded,
-                  maxLength: 2000,
-                  minLines: 2,
-                  maxLines: 4,
-                ),
-                const SizedBox(height: 10),
-                _field(
-                  key: const ValueKey('bug-report-actual'),
-                  controller: _actualController,
-                  label: context.tr('실제 동작'),
-                  icon: Icons.error_outline_rounded,
-                  maxLength: 2000,
-                  minLines: 2,
-                  maxLines: 4,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        OutlinedButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(88, 44),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          child: Text(context.tr('취소')),
-        ),
-        FilledButton.icon(
-          key: const ValueKey('submit-bug-report'),
-          onPressed: _submit,
-          icon: const Icon(Icons.send_outlined),
-          label: Text(context.tr('제보 보내기')),
-          style: FilledButton.styleFrom(
-            backgroundColor: DailyUi.primary,
-            foregroundColor: Colors.white,
-            minimumSize: const Size(150, 44),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  BugReportDraft _draftWith(TextEditingController changed, String text) {
-    String value(TextEditingController controller) =>
-        identical(controller, changed) ? text : controller.text;
-    return BugReportDraft(
-      title: value(_titleController),
-      description: value(_descriptionController),
-      reproductionSteps: value(_reproductionController),
-      expectedBehavior: value(_expectedController),
-      actualBehavior: value(_actualController),
-    );
-  }
-
-  bool Function(String) _fitsWith(TextEditingController controller) =>
-      (text) => bugReportDraftFits(_draftWith(controller, text));
-
-  Widget _field({
-    required Key key,
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-    required int maxLength,
-    int minLines = 1,
-    int maxLines = 1,
-    bool autofocus = false,
-  }) {
-    return TextFormField(
-      key: key,
-      controller: controller,
-      autofocus: autofocus,
-      minLines: minLines,
-      maxLines: maxLines,
-      maxLength: maxLength,
-      // The character limit alone cannot bound the request: a single emoji
-      // sequence is one character but dozens of bytes.
-      inputFormatters: [_BugReportBudgetFormatter(_fitsWith(controller))],
-      textInputAction: maxLines == 1
-          ? TextInputAction.next
-          : TextInputAction.newline,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon),
-        fillColor: DailyUi.groupedSurface(context),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: DailyUi.separator(context)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: DailyUi.separator(context)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: DailyUi.primary, width: 1.5),
-        ),
-      ),
-      validator: (value) => value == null || value.trim().isEmpty
-          ? context.tr('필수 입력 항목이에요.')
-          : null,
-    );
-  }
-
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-    Navigator.of(context).pop(
-      BugReportDraft(
-        title: _titleController.text,
-        description: _descriptionController.text,
-        reproductionSteps: _reproductionController.text,
-        expectedBehavior: _expectedController.text,
-        actualBehavior: _actualController.text,
-      ),
-    );
-  }
-}
-
 /// The package's own version and build number. A missing build number is shown
 /// as `unknown` instead of repeating the version as if it were one.
 @visibleForTesting
@@ -4495,7 +4186,7 @@ class _TimeFormatTile extends StatelessWidget {
     return _ResponsiveSettingsControlRow(
       icon: Icons.access_time_outlined,
       title: context.tr('시간 표시 방식'),
-      description: context.tr('시간 선택 화면의 기본 표시 방식을 정해요.'),
+      description: context.tr('달력, 일정, 위젯, 아침 브리핑에 시각을 표시하는 방식을 정해요.'),
       controlWidth: 116,
       optionCount: 2,
       control: _ThreeWayCapsule<bool>(
@@ -4559,7 +4250,7 @@ class _DdayOffsetsTile extends StatelessWidget {
                   children: [
                     for (final offset in options)
                       FilterChip(
-                        label: Text(_ddayLabel(offset)),
+                        label: Text(ddayOffsetLabel(offset)),
                         selected: selected.contains(offset),
                         onSelected: (checked) {
                           final next = {...selected};
@@ -5244,53 +4935,6 @@ Future<int?> showSettingsNumberDialog({
   );
 }
 
-Future<String?> _showPinSetupDialog({
-  required BuildContext context,
-  required String title,
-}) async {
-  return showDialog<String>(
-    context: context,
-    builder: (context) => _PinSetupDialog(title: title),
-  );
-}
-
-Future<bool?> _showPinVerificationDialog({
-  required BuildContext context,
-  required int? expectedLength,
-  required Future<bool> Function(String pin) verifier,
-}) {
-  return showDialog<bool>(
-    context: context,
-    builder: (context) => _PinVerificationDialog(
-      expectedLength: expectedLength,
-      verifier: verifier,
-    ),
-  );
-}
-
-Widget _settingsDialogTitle(
-  String title,
-  IconData icon, {
-  Color color = DailyUi.primary,
-}) {
-  return Row(
-    children: [
-      DailySettingsIcon(icon: icon, color: color),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0,
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
 class _CategoryDialog extends StatefulWidget {
   const _CategoryDialog({
     required this.initialCategory,
@@ -5330,7 +4974,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
-      title: _settingsDialogTitle(
+      title: settingsDialogTitle(
         context.tr(_editing ? '분류 수정' : '분류 추가'),
         _editing ? Icons.edit_outlined : Icons.add_rounded,
         color: DailyUi.purple,
@@ -5462,7 +5106,7 @@ class _NumberDialogState extends State<_NumberDialog> {
       backgroundColor: DailyUi.pageBackground(context),
       surfaceTintColor: Colors.transparent,
       shape: DailyUi.popupShape(context),
-      title: _settingsDialogTitle(
+      title: settingsDialogTitle(
         widget.title,
         Icons.numbers_rounded,
         color: DailyUi.success,
@@ -5506,328 +5150,6 @@ class _NumberDialogState extends State<_NumberDialog> {
   }
 }
 
-class _PinSetupDialog extends StatefulWidget {
-  const _PinSetupDialog({required this.title});
-
-  final String title;
-
-  @override
-  State<_PinSetupDialog> createState() => _PinSetupDialogState();
-}
-
-class _PinSetupDialogState extends State<_PinSetupDialog> {
-  var _pin = '';
-  String? _firstPin;
-  var _error = '';
-
-  bool get _confirming => _firstPin != null;
-
-  void _appendDigit(String digit) {
-    setState(() {
-      _pin += digit;
-      _error = '';
-    });
-  }
-
-  void _removeDigit() {
-    if (_pin.isEmpty) {
-      return;
-    }
-    setState(() {
-      _pin = _pin.substring(0, _pin.length - 1);
-      _error = '';
-    });
-  }
-
-  void _continue() {
-    if (!_confirming) {
-      if (_pin.length < 4) {
-        setState(() => _error = context.tr('PIN은 4자리 이상이어야 해요.'));
-        return;
-      }
-      setState(() {
-        _firstPin = _pin;
-        _pin = '';
-        _error = '';
-      });
-      return;
-    }
-    if (_pin != _firstPin) {
-      setState(() {
-        _pin = '';
-        _error = context.tr('PIN이 일치하지 않아요. 다시 입력해 주세요.');
-      });
-      return;
-    }
-    Navigator.of(context).pop(_pin);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: DailyUi.pageBackground(context),
-      surfaceTintColor: Colors.transparent,
-      shape: DailyUi.popupShape(context),
-      title: _settingsDialogTitle(
-        widget.title,
-        Icons.lock_outline_rounded,
-        color: DailyUi.success,
-      ),
-      content: SizedBox(
-        width: 300,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _confirming
-                  ? context.tr('PIN을 한 번 더 입력해 주세요.')
-                  : context.tr('PIN을 4자리 이상 입력해 주세요.'),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 18),
-            _PinEntryDots(filledCount: _pin.length, showOnlyFilled: true),
-            SizedBox(
-              height: 22,
-              child: Text(
-                _error,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-            _SecurePinKeypad(onDigit: _appendDigit, onBackspace: _removeDigit),
-          ],
-        ),
-      ),
-      actions: [
-        OutlinedButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.tr('취소')),
-        ),
-        FilledButton(
-          onPressed: _continue,
-          style: FilledButton.styleFrom(
-            backgroundColor: DailyUi.primary,
-            foregroundColor: Colors.white,
-          ),
-          child: Text(context.tr(_confirming ? '설정' : '다음')),
-        ),
-      ],
-    );
-  }
-}
-
-class _PinVerificationDialog extends StatefulWidget {
-  const _PinVerificationDialog({
-    required this.expectedLength,
-    required this.verifier,
-  });
-
-  final int? expectedLength;
-  final Future<bool> Function(String pin) verifier;
-
-  @override
-  State<_PinVerificationDialog> createState() => _PinVerificationDialogState();
-}
-
-class _PinVerificationDialogState extends State<_PinVerificationDialog> {
-  static const _legacyCheckDelay = Duration(milliseconds: 700);
-
-  Timer? _legacyTimer;
-  var _pin = '';
-  var _checking = false;
-  var _error = '';
-
-  @override
-  void dispose() {
-    _legacyTimer?.cancel();
-    super.dispose();
-  }
-
-  void _appendDigit(String digit) {
-    _legacyTimer?.cancel();
-    if (_checking ||
-        (widget.expectedLength != null &&
-            _pin.length >= widget.expectedLength!)) {
-      return;
-    }
-    setState(() {
-      _pin += digit;
-      _error = '';
-    });
-    if (widget.expectedLength != null && _pin.length == widget.expectedLength) {
-      unawaited(_verify());
-    } else if (widget.expectedLength == null && _pin.length >= 4) {
-      _legacyTimer = Timer(_legacyCheckDelay, () => unawaited(_verify()));
-    }
-  }
-
-  void _removeDigit() {
-    _legacyTimer?.cancel();
-    if (_checking || _pin.isEmpty) {
-      return;
-    }
-    setState(() {
-      _pin = _pin.substring(0, _pin.length - 1);
-      _error = '';
-    });
-  }
-
-  Future<void> _verify() async {
-    if (_checking || _pin.isEmpty) {
-      return;
-    }
-    final pin = _pin;
-    setState(() => _checking = true);
-    try {
-      final verified = await widget.verifier(pin);
-      if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
-      if (verified) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      setState(() {
-        _pin = '';
-        _error = context.tr('PIN이 일치하지 않아요.');
-      });
-    } on Object {
-      if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
-      setState(() {
-        _pin = '';
-        _error = context.tr('보안 저장소를 확인하지 못했어요. 다시 입력해 주세요.');
-      });
-    } finally {
-      if (mounted) setState(() => _checking = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: DailyUi.pageBackground(context),
-      surfaceTintColor: Colors.transparent,
-      shape: DailyUi.popupShape(context),
-      title: _settingsDialogTitle(
-        context.tr('PIN 확인'),
-        Icons.lock_open_rounded,
-        color: DailyUi.success,
-      ),
-      content: SizedBox(
-        width: 300,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(context.tr('앱 잠금을 해제하려면 PIN을 입력해 주세요.')),
-            const SizedBox(height: 18),
-            _PinEntryDots(
-              filledCount: _pin.length,
-              expectedCount: widget.expectedLength,
-            ),
-            SizedBox(
-              height: 22,
-              child: Text(
-                _error,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-            _SecurePinKeypad(
-              enabled: !_checking,
-              onDigit: _appendDigit,
-              onBackspace: _removeDigit,
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        OutlinedButton(
-          onPressed: _checking ? null : () => Navigator.of(context).pop(false),
-          child: Text(context.tr('취소')),
-        ),
-      ],
-    );
-  }
-}
-
-class _PinEntryDots extends StatelessWidget {
-  const _PinEntryDots({
-    required this.filledCount,
-    this.expectedCount,
-    this.showOnlyFilled = false,
-  });
-
-  final int filledCount;
-  final int? expectedCount;
-  final bool showOnlyFilled;
-
-  @override
-  Widget build(BuildContext context) {
-    final count = showOnlyFilled
-        ? filledCount
-        : expectedCount ?? (filledCount > 6 ? filledCount : 6);
-    return Wrap(
-      key: const ValueKey('pin-entry-dots'),
-      alignment: WrapAlignment.center,
-      spacing: 12,
-      runSpacing: 10,
-      children: List.generate(count, (index) {
-        final filled = index < filledCount;
-        return Container(
-          key: ValueKey('pin-entry-dot-$index'),
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: filled
-                ? Theme.of(context).colorScheme.primary
-                : Colors.transparent,
-            border: Border.all(color: Theme.of(context).colorScheme.outline),
-            shape: BoxShape.circle,
-          ),
-        );
-      }),
-    );
-  }
-}
-
-class _SecurePinKeypad extends StatelessWidget {
-  const _SecurePinKeypad({
-    required this.onDigit,
-    required this.onBackspace,
-    this.enabled = true,
-  });
-
-  final ValueChanged<String> onDigit;
-  final VoidCallback onBackspace;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
-    return GridView.count(
-      crossAxisCount: 3,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.45,
-      children: [
-        for (final digit in digits)
-          digit.isEmpty
-              ? const SizedBox.shrink()
-              : TextButton(
-                  onPressed: enabled ? () => onDigit(digit) : null,
-                  child: Text(
-                    digit,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-        IconButton(
-          tooltip: context.tr('한 자리 지우기'),
-          onPressed: enabled ? onBackspace : null,
-          icon: const Icon(Icons.backspace_outlined),
-        ),
-      ],
-    );
-  }
-}
-
 String _minutesLabel(BuildContext context, int minutes) {
   if (minutes == 0) {
     return context.tr('정시');
@@ -5842,13 +5164,6 @@ String _minutesLabel(BuildContext context, int minutes) {
     return context.tr('{count}시간 전', args: {'count': minutes ~/ 60});
   }
   return context.tr('{count}분 전', args: {'count': minutes});
-}
-
-String _ddayLabel(int offset) {
-  if (offset == 0) {
-    return 'D-day';
-  }
-  return offset < 0 ? 'D$offset' : 'D+$offset';
 }
 
 String _timeLabel(int hour, int minute, {required bool use24HourTime}) {

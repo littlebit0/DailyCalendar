@@ -161,7 +161,9 @@ void main() {
       {'값: {n}'},
     );
     expect(
-      translationKeysIn("context.tr(switch (s) { '여름' => '여름계절학기', _ => '기타' })"),
+      translationKeysIn(
+        "context.tr(switch (s) { '여름' => '여름계절학기', _ => '기타' })",
+      ),
       {'여름계절학기', '기타'},
     );
     expect(
@@ -221,10 +223,6 @@ void main() {
             .replaceAll(RegExp(r"'\s*\n\s*'"), ''),
           ))
         if (!match.group(1)!.contains(r'$')) match.group(1)!,
-      '일정을 이해하지 못했어요.',
-      '등록할 일정 내용을 입력해 주세요.',
-      'Gemini API 키가 아직 설정되지 않았어요.',
-      '제목과 날짜를 다시 알려 주세요.',
     };
     expect(keys.length, greaterThan(15));
     final problems = <String>[];
@@ -304,8 +302,10 @@ void main() {
       startsWith('The Google Drive connection for Windows is not'),
     );
     expect(
-      en.notice('Google Drive를 연결하는 중 문제가 생겼어요. (code / a (b))'),
-      'Something went wrong while connecting Google Drive. (code / a (b))',
+      en.notice(
+        'Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요. (code / a (b))',
+      ),
+      '${en.text('Google Drive 연결 설정이 맞지 않아요. 앱을 업데이트한 뒤 다시 시도해 주세요.')} (code / a (b))',
     );
     expect(en.notice('Already translated. (x)'), 'Already translated. (x)');
     final ko = AppLocalizations(const Locale('ko'));
@@ -319,10 +319,7 @@ void main() {
       AppLocalizations(const Locale('en')).text(title),
       'Remote & untimed courses',
     );
-    expect(
-      AppLocalizations(const Locale('ja')).text(title),
-      '遠隔・時間未定の講座',
-    );
+    expect(AppLocalizations(const Locale('ja')).text(title), '遠隔・時間未定の講座');
     expect(
       AppLocalizations(
         const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
@@ -339,8 +336,7 @@ void main() {
 
   test('English uses the singular only for a count of one', () {
     final en = AppLocalizations(const Locale('en'));
-    String at(String key, Object count) =>
-        en.text(key, args: {'count': count});
+    String at(String key, Object count) => en.text(key, args: {'count': count});
     expect(at('{count}일 전', 1), '1 day before');
     expect(at('{count}시간 전', 1), '1 hour before');
     expect(at('{count}분 전', 1), '1 minute before');
@@ -357,17 +353,15 @@ void main() {
     }
     // Other languages have no singular form.
     expect(
-      AppLocalizations(const Locale('ja')).text(
-        '{count}일 전',
-        args: {'count': 1},
-      ),
+      AppLocalizations(
+        const Locale('ja'),
+      ).text('{count}일 전', args: {'count': 1}),
       '1日前',
     );
     expect(
-      AppLocalizations(const Locale('ko')).text(
-        '{count}일 전',
-        args: {'count': 1},
-      ),
+      AppLocalizations(
+        const Locale('ko'),
+      ).text('{count}일 전', args: {'count': 1}),
       '1일 전',
     );
   });
@@ -401,7 +395,7 @@ void main() {
     expect(ja.text('선택한 학사 정보'), contains(ja.text('학사 정보')));
     expect(zh.text('선택한 학사 정보'), contains(zh.text('학사 정보')));
     // Course-offering units, not people who "supervise" (主管).
-    for (final key in ['전체 주관', '단과대 주관', '단과대·학과 선택', '단과대 직접 주관 과목', '학교가 공개한 주관 학과 정보가 없어요.']) {
+    for (final key in ['전체 주관', '단과대·학과 선택', '학교가 공개한 주관 학과 정보가 없어요.']) {
       expect(zh.text(key), isNot(contains('主管')), reason: key);
     }
   });

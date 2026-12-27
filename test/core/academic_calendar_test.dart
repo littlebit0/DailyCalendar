@@ -96,6 +96,7 @@ class Repository implements EventRepository, EventSyncMaintenance {
   @override
   Future<List<EventDeletion>> deletionRecords({
     bool pendingOnly = false,
+    Set<String>? ids,
   }) async => ledger;
   Set<String> fail = {};
   bool failCategoryUpdate = false;

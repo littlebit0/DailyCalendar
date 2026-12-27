@@ -13,7 +13,9 @@ import 'package:daily/core/notifications/notification_service.dart';
 import 'package:daily/core/sync/sync_service.dart';
 import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/settings_repository.dart';
-import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/presentation/calendar_drop_handler.dart';
+import 'package:daily/features/calendar/presentation/calendar_month_view.dart';
+import 'package:daily/features/calendar/presentation/calendar_week_day_view.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
@@ -1426,14 +1428,15 @@ void main() {
     Future<_SingleEventRepository> deleteFuture(
       WidgetTester tester,
       CalendarEvent source,
-      CalendarEvent shown,
-    ) async {
+      CalendarEvent shown, {
+      String scope = '이후 일정',
+    }) async {
       final repository = await _pumpPanel(tester, event: source, shown: shown);
       await tester.tap(find.byKey(ValueKey('event-delete-${source.id}')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '삭제'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('이후 일정'));
+      await tester.tap(find.text(scope));
       await tester.pumpAndSettle();
       return repository;
     }
@@ -1441,7 +1444,7 @@ void main() {
     testWidgets('on the first occurrence deletes the series', (tester) async {
       final repository = await deleteFuture(tester, base, occurrence(base, 17));
       expect(repository.deletes, 1);
-      expect(repository.event, same(base));
+      expect(repository.saved.single.recurrence, same(base.recurrence));
     });
 
     testWidgets('deletes the series when every earlier one was excluded', (
@@ -1458,7 +1461,7 @@ void main() {
         occurrence(source, 19),
       );
       expect(repository.deletes, 1);
-      expect(repository.event, same(source));
+      expect(repository.saved.single.recurrence, same(source.recurrence));
     });
 
     testWidgets('on a later occurrence only ends the series before it', (
@@ -1466,7 +1469,32 @@ void main() {
     ) async {
       final repository = await deleteFuture(tester, base, occurrence(base, 19));
       expect(repository.deletes, 0);
-      expect(repository.event.recurrence.until, DateTime(2026, 7, 18));
+      expect(repository.saved.single.recurrence.until, DateTime(2026, 7, 18));
+    });
+
+    testWidgets('"only this" deletes the series with its last occurrence '
+        '(#1501)', (tester) async {
+      for (final (excluded, deletes) in [(17, 1), (null, 0)]) {
+        final source = base.copyWith(
+          recurrence: base.recurrence.copyWith(
+            count: 2,
+            excludedDates: [if (excluded != null) DateTime(2026, 7, excluded)],
+          ),
+        );
+        final repository = await deleteFuture(
+          tester,
+          source,
+          occurrence(source, 18),
+          scope: '이 일정만',
+        );
+        expect(repository.deletes, deletes);
+        expect(repository.writes, 1);
+        expect(repository.saved.single.recurrence.excludedDates, [
+          if (excluded != null) DateTime(2026, 7, excluded),
+          DateTime(2026, 7, 18),
+        ]);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 
@@ -1888,6 +1916,7 @@ Future<_SingleEventRepository> _pumpPanel(
     settingsRepository: settingsRepository,
     notificationService: _NoopNotificationService(),
     syncService: _NoopSyncService(),
+    blocked: () => requiredUpdate?.value != null,
   );
 
   await tester.pumpWidget(
@@ -2035,7 +2064,7 @@ class _SingleEventRepository implements EventRepository {
   @override
   Future<CalendarEvent?> findById(String id) async {
     await lookupGate?.future;
-    return event;
+    return id == event.id ? event : null;
   }
 
   @override
@@ -2057,6 +2086,7 @@ class _SingleEventRepository implements EventRepository {
       final current = resolve(previous, incoming);
       resolved++;
       saved.add(current);
+      if (current.isDeleted && !(previous?.isDeleted ?? true)) deletes++;
       // A plain editor save now resolves against the stored row.
       if (previous != null &&
           !identical(previous, current) &&
@@ -2143,12 +2173,6 @@ class _NoopNotificationService implements NotificationService {
 
   @override
   Future<void> initialize() async {}
-
-  @override
-  Future<int> pendingNotificationCount() async => 0;
-
-  @override
-  Future<String> permissionSummary() async => '';
 
   @override
   Future<void> scheduleEventReminder(

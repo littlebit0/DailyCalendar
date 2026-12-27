@@ -17,103 +17,50 @@ env:
   RELEASE_TAG: ${{ inputs.tag }}
 
 jobs:
+  resolve:
+    uses: ./.github/workflows/resolve-release.yml
+    with:
+      tag: ${{ inputs.tag }}
+
   verify:
+    needs: resolve
     uses: ./.github/workflows/require-platform-builds.yml
     with:
       tag: ${{ inputs.tag }}
 
   linux:
-    needs: verify
-    # release-linux.yml declares contents: write on its publish job; a called
-    # workflow cannot hold more than its caller grants.
+    needs: [resolve, verify]
+    # release-linux.yml declares contents: write on its publish job and
+    # actions: read on its check; a called workflow cannot hold more than its
+    # caller grants, even for jobs that stage_only skips.
     permissions:
       contents: write
+      actions: read
     uses: ./.github/workflows/release-linux.yml
     with:
       tag: ${{ inputs.tag }}
+      sha: ${{ needs.resolve.outputs.sha }}
       revision: '1'
       stage_only: true
     secrets: inherit
 
-  ios:
-    name: iOS unsigned IPA
-    needs: verify
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: "3.44.0"
-          cache: true
-      - run: flutter pub get
-      - run: flutter build ios --release --no-codesign --no-pub
-      - name: Stage IPA
-        shell: bash
-        run: |
-          version="${RELEASE_TAG#v}"
-          mkdir -p dist Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/
-          /usr/bin/zip -qry "dist/daily-ios-${version}-unsigned.ipa" Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-ios
-          path: dist/*.ipa
-          if-no-files-found: error
-
-  macos:
-    name: macOS unsigned DMG
-    needs: verify
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: "3.44.0"
-          cache: true
-      - run: flutter pub get
-      - name: Disable signing for the unsigned DMG
-        shell: bash
-        run: |
-          ruby -pi -e '
-            gsub(%q{CODE_SIGN_IDENTITY = "Apple Development";}, %q{CODE_SIGN_IDENTITY = "-";})
-            gsub(%q{CODE_SIGN_STYLE = Automatic;}, %q{CODE_SIGN_STYLE = Manual;})
-            gsub(%r{DEVELOPMENT_TEAM = [A-Z0-9]+;}, %q{DEVELOPMENT_TEAM = "";})
-          ' macos/Runner.xcodeproj/project.pbxproj
-      - name: Configure supported macOS deployment target
-        run: |
-          printf 'MACOSX_DEPLOYMENT_TARGET = 14.0\n' > "$RUNNER_TEMP/daily-release.xcconfig"
-          echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/daily-release.xcconfig" >> "$GITHUB_ENV"
-      - name: Build macOS app
-        env:
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: flutter build macos --release --no-pub --dart-define=GOOGLE_DESKTOP_CLIENT_SECRET="$GOOGLE_DESKTOP_CLIENT_SECRET"
-      - name: Stage DMG
-        shell: bash
-        run: |
-          version="${RELEASE_TAG#v}"
-          mkdir -p dist dmg-root
-          cp -R build/macos/Build/Products/Release/Daily.app dmg-root/
-          hdiutil create -volname Daily -srcfolder dmg-root -ov -format UDZO "dist/daily-macos-${version}-unsigned.dmg"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-macos
-          path: dist/*.dmg
-          if-no-files-found: error
+  apple:
+    needs: [resolve, verify]
+    uses: ./.github/workflows/build-apple.yml
+    with:
+      sha: ${{ needs.resolve.outputs.sha }}
+      version: ${{ needs.resolve.outputs.version }}
+    secrets:
+      GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
 
   android:
     name: Android release APK
-    needs: verify
+    needs: [resolve, verify]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve.outputs.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -154,6 +101,8 @@ jobs:
       - run: flutter pub get
       - name: Check Android versionCode against pubspec version
         run: python3 tool/check_android_version_code.py
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - name: Build Android release APK
         run: >-
           flutter build apk --release --no-pub
@@ -195,12 +144,12 @@ jobs:
 
   windows:
     name: Windows release ZIP and installer
-    needs: verify
+    needs: [resolve, verify]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve.outputs.sha }}
       # windows-latest 이미지에 unzip이 없어 flutter-action의 SDK 압축 해제가 실패한다.
       - run: choco install unzip -y --no-progress
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -210,6 +159,8 @@ jobs:
           cache: true
       - run: flutter config --enable-windows-desktop
       - run: flutter pub get
+      # Drops timetable evidence the app never reads (#1385).
+      - run: dart tool/timetable/pack_release_assets.dart
       - name: Build Windows app
         shell: pwsh
         env:
@@ -246,7 +197,7 @@ jobs:
 
   publish:
     name: Stage complete GitHub release
-    needs: [ios, macos, android, windows, linux]
+    needs: [resolve, apple, android, windows, linux]
     runs-on: ubuntu-latest
     # Both release workflows replace files and SHA256SUMS of the same draft.
     concurrency:
@@ -256,7 +207,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
           pattern: '*'
@@ -289,6 +240,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: bash release-tools/tool/require_unpublished_release.sh "$REPO" "$RELEASE_TAG"
+      - name: Check that the tag still points to the built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILT_SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          current="$(gh api "repos/$REPO/commits/tags/$RELEASE_TAG" --jq .sha)"
+          if [[ "$current" != "$BUILT_SHA" ]]; then
+            echo "$RELEASE_TAG moved from $BUILT_SHA to $current during this run. Start the release again." >&2
+            exit 1
+          fi
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ inputs.tag }}
