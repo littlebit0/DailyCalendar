@@ -42,7 +42,8 @@ later in this document remain the historical 3.5.0 results.
     '이후 일정', or editing it into a single event, does not, and its end always
     stays. Giving the old series a later end by hand takes that day back out of
     the excluded ones, when the series that '이후 일정' made is still stored; a day
-    deleted or moved on its own stays excluded (#1355). A single event that the splitting device made of its own new series
+    deleted or moved on its own stays excluded (#1355). Joining the excluded days
+    does not put that day back when the other side excluded another one. A single event that the splitting device made of its own new series
     replaces nothing either; the times both were made tell. The two files can
     arrive in
     separate syncs, so a device that chose the end before the other's detached
