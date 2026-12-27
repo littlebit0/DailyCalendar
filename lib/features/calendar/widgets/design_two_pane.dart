@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/daily_design.dart';
@@ -101,6 +102,36 @@ class DesignTwoPaneState extends State<DesignTwoPane>
     _show(_sizes.containsKey(_Stage.compact) ? _Stage.compact : _Stage.strip);
   }
 
+  void _drag(DragUpdateDetails details, double height) {
+    if (!_sheet.isAttached) return;
+    _sheet.jumpTo(
+      (_sheet.size - details.primaryDelta! / height).clamp(
+        _sizes[_Stage.calendar]!,
+        _sizes[_Stage.strip]!,
+      ),
+    );
+  }
+
+  /// A fling goes on to the next stage, a slow drag ends at the nearest one.
+  void _endDrag(DragEndDetails details) {
+    if (!_sheet.isAttached) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final size = _sheet.size;
+    final ahead = velocity.abs() < kMinFlingVelocity
+        ? const <_Stage>[]
+        : [
+            for (final MapEntry(:key, :value) in _sizes.entries)
+              if (velocity > 0 ? value < size : value > size) key,
+          ];
+    _show(
+      ahead.isEmpty
+          ? _stage
+          : velocity > 0
+          ? ahead.last
+          : ahead.first,
+    );
+  }
+
   void _step() {
     final stages = _sizes.keys.toList();
     _show(stages[(stages.indexOf(_stage) + 1) % stages.length]);
@@ -176,7 +207,15 @@ class DesignTwoPaneState extends State<DesignTwoPane>
                     ),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: widget.panelBuilder(context, controller, _step),
+                  // The scrolling list moves the sheet for touch and
+                  // trackpads, but takes no mouse drags.
+                  child: GestureDetector(
+                    supportedDevices: const {PointerDeviceKind.mouse},
+                    excludeFromSemantics: true,
+                    onVerticalDragUpdate: (details) => _drag(details, height),
+                    onVerticalDragEnd: _endDrag,
+                    child: widget.panelBuilder(context, controller, _step),
+                  ),
                 ),
               ),
             ),
