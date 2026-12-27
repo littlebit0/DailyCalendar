@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 import 'package:daily/features/events/data/app_database.dart';
 import 'package:daily/features/events/data/drift_event_repository.dart';
@@ -6,6 +8,7 @@ import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -107,6 +110,54 @@ void main() {
     await repository.watchEventsInRange(rangeStart, rangeEnd).first;
     expect(expander.calls, 2);
   });
+
+  test(
+    'the mark of an upload keeps every event; an edit renews its own',
+    () async {
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      final repository = DriftEventRepository(database);
+      await repository.save(
+        _event(id: 'one', startAt: DateTime(2026, 7, 15, 9)),
+      );
+      await repository.save(
+        _event(
+          id: 'weekly',
+          startAt: DateTime(2026, 7, 6, 9),
+          recurrence: const RecurrenceRule(
+            frequency: RecurrenceFrequency.weekly,
+          ),
+        ),
+      );
+      final reads = StreamIterator(
+        repository.watchEventsInRange(DateTime(2026, 7), DateTime(2026, 8)),
+      );
+      addTearDown(reads.cancel);
+      await reads.moveNext();
+      final first = reads.current;
+      expect(first.length, greaterThan(4));
+
+      final weekly = (await repository.findById('weekly'))!;
+      await repository.mergeRestoredEventsAtomically([
+        weekly,
+      ], resolve: (existing, _) => existing!.copyWith(syncStatus: 'synced'));
+      await reads.moveNext();
+      expect(listEquals(reads.current, first), isTrue);
+      expect((await repository.findById('weekly'))!.syncStatus, 'synced');
+
+      await repository.save(
+        (await repository.findById('one'))!.copyWith(title: 'new title'),
+      );
+      await reads.moveNext();
+      for (final (index, event) in reads.current.indexed) {
+        expect(identical(event, first[index]), event.id != 'one');
+      }
+      expect(
+        reads.current.singleWhere((event) => event.id == 'one').title,
+        'new title',
+      );
+    },
+  );
 }
 
 CalendarEvent _event({

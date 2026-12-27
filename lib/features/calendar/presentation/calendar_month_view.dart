@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -59,8 +60,13 @@ class MonthPageView extends ConsumerStatefulWidget {
 }
 
 class _MonthPageViewState extends ConsumerState<MonthPageView>
-    with CalendarPageNavigation<MonthPageView> {
+    with SingleTickerProviderStateMixin, CalendarPageNavigation<MonthPageView> {
   static const _initialPage = calendarInitialPage;
+
+  /// Runs while a new view slides in. The months beside the one it opens on are
+  /// built after it, one a frame: three months in one frame held up the slide.
+  late final AnimationController _opening;
+  var _neighborsBuilt = 0;
 
   SmoothMouseWheelScrollController? _verticalController;
   double? _verticalItemExtent;
@@ -82,7 +88,42 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
   void initState() {
     super.initState();
     _anchorMonth = DateTime(widget.month.year, widget.month.month);
+    _opening =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 300),
+          )
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed) _buildNextNeighbor();
+          })
+          ..forward();
   }
+
+  void _buildNextNeighbor() {
+    if (!mounted || _neighborsBuilt == 2) return;
+    setState(() => _neighborsBuilt++);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _buildNextNeighbor());
+  }
+
+  /// A scroll shows them right away.
+  bool _buildNeighborsForScroll(ScrollStartNotification notification) {
+    if (notification.depth != 0 || _neighborsBuilt == 2) return false;
+    void build() {
+      if (mounted) setState(() => _neighborsBuilt = 2);
+    }
+
+    // The page can start a scroll itself while it is being built.
+    final binding = WidgetsBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback((_) => build());
+    } else {
+      build();
+    }
+    return false;
+  }
+
+  bool _waitsForOpening(int page) =>
+      page != _initialPage && _neighborsBuilt < (page > _initialPage ? 1 : 2);
 
   @override
   void didUpdateWidget(covariant MonthPageView oldWidget) {
@@ -126,13 +167,20 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
 
   @override
   void dispose() {
+    _opening.dispose();
     _verticalController?.dispose();
     _continuousRangeNotifier.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollStartNotification>(
+        onNotification: _buildNeighborsForScroll,
+        child: _buildMonths(context),
+      );
+
+  Widget _buildMonths(BuildContext context) {
     if (widget.settings.monthNavigationMode == MonthNavigationMode.vertical) {
       return Column(
         children: [
@@ -217,6 +265,9 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
                           parent: AlwaysScrollableScrollPhysics(),
                         ),
                         itemBuilder: (context, index) {
+                          if (_waitsForOpening(index)) {
+                            return const SizedBox.shrink();
+                          }
                           final pageMonth = _monthForPage(index);
                           return Column(
                             key: ValueKey(
@@ -272,19 +323,21 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
     }
     return buildCalendarPager(
       key: const ValueKey('month-pointer-navigation'),
-      pageBuilder: (context, index) => _CalendarMonthPage(
-        month: _monthForPage(index),
-        selectedDate: widget.selectedDate,
-        settings: widget.settings,
-        searchQuery: widget.searchQuery,
-        externalEventDragActive: widget.externalEventDragActive,
-        externalEventDragInteractionActive:
-            widget.externalEventDragInteractionActive,
-        onEventDragStateChanged: widget.onEventDragStateChanged,
-        onEventDragInteractionStateChanged:
-            widget.onEventDragInteractionStateChanged,
-        onDateSelected: widget.onDateSelected,
-      ),
+      pageBuilder: (context, index) => _waitsForOpening(index)
+          ? const SizedBox.shrink()
+          : _CalendarMonthPage(
+              month: _monthForPage(index),
+              selectedDate: widget.selectedDate,
+              settings: widget.settings,
+              searchQuery: widget.searchQuery,
+              externalEventDragActive: widget.externalEventDragActive,
+              externalEventDragInteractionActive:
+                  widget.externalEventDragInteractionActive,
+              onEventDragStateChanged: widget.onEventDragStateChanged,
+              onEventDragInteractionStateChanged:
+                  widget.onEventDragInteractionStateChanged,
+              onDateSelected: widget.onDateSelected,
+            ),
     );
   }
 

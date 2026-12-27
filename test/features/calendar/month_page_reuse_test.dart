@@ -4,6 +4,7 @@ import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
+import 'package:daily/features/calendar/presentation/calendar_month_view.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/calendar/widgets/calendar_month_grid.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
@@ -188,6 +189,70 @@ void main() {
     expect(find.byKey(const ValueKey('day-cell-2026-11-3')), findsOneWidget);
     await _unmount(tester);
   });
+
+  for (final mode in MonthNavigationMode.values) {
+    testWidgets('another month opens alone, then its neighbors: ${mode.name}', (
+      tester,
+    ) async {
+      final container = await _mount(tester);
+      container.read(appSettingsProvider.notifier).state = container
+          .read(appSettingsProvider)
+          .copyWith(monthNavigationMode: mode);
+      await tester.pumpAndSettle();
+      Set<int> months() => tester
+          .widgetList<CalendarMonthGrid>(
+            find.byType(CalendarMonthGrid, skipOffstage: false),
+          )
+          .map((grid) => grid.month.month)
+          .toSet();
+
+      await _show(tester, container, CalendarViewMode.week);
+      container.read(selectedDateProvider.notifier).state = DateTime(
+        2026,
+        11,
+        3,
+      );
+      container.read(visibleMonthProvider.notifier).state = DateTime(2026, 11);
+      await tester.pumpAndSettle();
+      container.read(calendarViewModeProvider.notifier).state =
+          CalendarViewMode.month;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(months(), {11});
+      await tester.pumpAndSettle();
+      expect(months(), {10, 11, 12});
+      await _unmount(tester);
+    });
+
+    testWidgets('a scroll while a month opens shows the next: ${mode.name}', (
+      tester,
+    ) async {
+      final container = await _mount(tester);
+      container.read(appSettingsProvider.notifier).state = container
+          .read(appSettingsProvider)
+          .copyWith(monthNavigationMode: mode);
+      await _show(tester, container, CalendarViewMode.week);
+      container.read(visibleMonthProvider.notifier).state = DateTime(2026, 11);
+      await tester.pumpAndSettle();
+      container.read(calendarViewModeProvider.notifier).state =
+          CalendarViewMode.month;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(MonthPageView)),
+      );
+      final away = mode == MonthNavigationMode.vertical
+          ? const Offset(0, -60)
+          : const Offset(-60, 0);
+      await gesture.moveBy(away);
+      await gesture.moveBy(away);
+      await tester.pump();
+      expect(_grid(tester, DateTime(2026, 12), skipOffstage: false), isNotNull);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      await _unmount(tester);
+    });
+  }
 
   testWidgets('picking a date builds only the weeks of the two dates', (
     tester,

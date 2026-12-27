@@ -447,6 +447,9 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             range.end,
             category: holidayCategory,
           );
+      // A write that changes nothing here, such as the mark of an upload, must
+      // not draw the calendar again.
+      List<CalendarEvent>? last;
       return ref
           .watch(eventRepositoryProvider)
           .watchEventsInRange(range.start, range.end)
@@ -455,7 +458,14 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             return [...events.where(lms.isEventVisible), ...holidays]
               ..sort((a, b) => a.startAt.compareTo(b.startAt));
           })
+          .where((events) {
+            if (listEquals(last, events)) return false;
+            last = events;
+            return true;
+          })
           .handleError((Object error, StackTrace stackTrace) {
+            // The same events must replace the error.
+            last = null;
             // The kind only: the text may quote event contents.
             debugPrint(
               'Calendar events could not be read: ${error.runtimeType} '
