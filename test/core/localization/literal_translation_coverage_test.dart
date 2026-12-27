@@ -367,7 +367,7 @@ void main() {
   });
 
   test('recurring scope prompts name the action without a particle slot', () {
-    const keys = ['이 반복 일정의 어느 범위를 수정할까요?', '이 반복 일정의 어느 범위를 삭제할까요?'];
+    const keys = ['어떤 일정을 수정할까요?', '어떤 일정을 삭제할까요?'];
     for (final code in ['en', 'ja']) {
       final strings = AppLocalizations(Locale(code));
       for (final key in keys) {
@@ -395,7 +395,7 @@ void main() {
     expect(ja.text('선택한 학사 정보'), contains(ja.text('학사 정보')));
     expect(zh.text('선택한 학사 정보'), contains(zh.text('학사 정보')));
     // Course-offering units, not people who "supervise" (主管).
-    for (final key in ['전체 주관', '단과대·학과 선택', '학교가 공개한 주관 학과 정보가 없어요.']) {
+    for (final key in ['전체 학과', '단과대·학과 선택', '학교가 공개한 주관 학과 정보가 없어요.']) {
       expect(zh.text(key), isNot(contains('主管')), reason: key);
     }
   });

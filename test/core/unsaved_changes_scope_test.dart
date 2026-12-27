@@ -176,8 +176,8 @@ void main() {
     }
 
     await pick('반복', '매주');
-    await pick('반복 종료', '횟수만큼');
-    await pick('반복 종료', '날짜까지');
+    await pick('반복 종료', '횟수 정하기');
+    await pick('반복 종료', '날짜 정하기');
     await back(tester);
     await tester.pumpAndSettle();
     expect(find.text('입력한 내용을 버릴까요?'), findsOneWidget);

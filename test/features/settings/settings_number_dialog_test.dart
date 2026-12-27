@@ -7,8 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   Future<List<int?>> open(
     WidgetTester tester, {
-    required ({int min, int max}) range,
-    required int initialValue,
+    Future<int?> Function(BuildContext context) show = showDdayOffsetDialog,
     Locale locale = const Locale('ko'),
   }) async {
     final results = <int?>[];
@@ -24,15 +23,7 @@ void main() {
         ],
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async => results.add(
-              await showSettingsNumberDialog(
-                context: context,
-                title: 'title',
-                label: 'label',
-                initialValue: initialValue,
-                range: range,
-              ),
-            ),
+            onPressed: () async => results.add(await show(context)),
             child: const Text('open'),
           ),
         ),
@@ -49,44 +40,50 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('D-day offsets accept a newly typed negative number', (
+  testWidgets('D-day days are asked as a positive number and stored negative', (
     tester,
   ) async {
-    final results = await open(
-      tester,
-      range: customDdayOffsetRange,
-      initialValue: -7,
-    );
-    // The plain number pad has no minus key on iOS.
+    final results = await open(tester);
+    expect(find.text('며칠 전에 알릴까요? 예: 7'), findsOneWidget);
     expect(
-      tester.widget<TextField>(find.byType(TextField)).keyboardType,
-      const TextInputType.numberWithOptions(signed: true),
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '7',
     );
 
-    await apply(tester, '-3');
+    await apply(tester, '3');
 
     expect(results, [-3]);
     expect(find.byType(AlertDialog), findsNothing);
   });
 
+  testWidgets('a typed minus sign means the same number of days before', (
+    tester,
+  ) async {
+    final results = await open(tester);
+    await apply(tester, '-3');
+    expect(results, [-3]);
+  });
+
+  testWidgets('D-day accepts the day itself', (tester) async {
+    final results = await open(tester);
+    await apply(tester, '0');
+    expect(results, [0]);
+  });
+
   testWidgets('invalid D-day entries keep the dialog open with an error', (
     tester,
   ) async {
-    final results = await open(
-      tester,
-      range: customDdayOffsetRange,
-      initialValue: -7,
-    );
+    final results = await open(tester);
 
     for (final invalid in ['abc', '', '99999999', '-366', '366', '1.5']) {
       await apply(tester, invalid);
       expect(find.byType(AlertDialog), findsOneWidget, reason: invalid);
-      expect(find.text('-365~365 사이의 숫자를 입력해 주세요'), findsOneWidget);
+      expect(find.text('0~365 사이의 숫자를 입력해 주세요'), findsOneWidget);
     }
     expect(results, isEmpty);
 
     await apply(tester, '365');
-    expect(results, [365]);
+    expect(results, [-365]);
   });
 
   testWidgets('reminder minutes reject negative and oversized values', (
@@ -94,13 +91,18 @@ void main() {
   ) async {
     final results = await open(
       tester,
-      range: customReminderMinutesRange,
-      initialValue: 10,
+      show: (context) => showSettingsNumberDialog(
+        context: context,
+        title: 'title',
+        label: 'label',
+        initialValue: 10,
+        range: customReminderMinutesRange,
+      ),
       locale: const Locale('en'),
     );
     expect(
       tester.widget<TextField>(find.byType(TextField)).keyboardType,
-      const TextInputType.numberWithOptions(),
+      TextInputType.number,
     );
 
     for (final invalid in ['-5', 'abc', '999999999999', '40321']) {
@@ -115,11 +117,7 @@ void main() {
   });
 
   testWidgets('cancel still returns nothing', (tester) async {
-    final results = await open(
-      tester,
-      range: customDdayOffsetRange,
-      initialValue: -7,
-    );
+    final results = await open(tester);
     await tester.tap(find.byType(OutlinedButton));
     await tester.pumpAndSettle();
     expect(results, [null]);

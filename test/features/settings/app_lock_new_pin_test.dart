@@ -145,13 +145,13 @@ void main() {
   ) async {
     final repository = await _openPrivacySettings(tester, lock: _pinLock());
 
-    await _tap(tester, 'PIN 없음');
+    await _tap(tester, '화면만 가리기');
     expect(find.text('PIN 확인'), findsOneWidget);
     await _tap(tester, '취소');
     expect(repository.load().appLockMethod, AppLockMethod.appPin);
     expect(await repository.verifyAppLockPin('13579'), isTrue);
 
-    await _tap(tester, 'PIN 없음');
+    await _tap(tester, '화면만 가리기');
     await _enterPin(tester, '13579');
     expect(repository.load().appLockEnabled, isTrue);
     expect(repository.load().appLockMethod, AppLockMethod.noPin);

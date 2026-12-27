@@ -268,7 +268,7 @@ class _CalendarImportPageState extends ConsumerState<CalendarImportPage> {
             ),
           if (result.unsupportedRecurrence > 0)
             context.tr(
-              '{count}개 일정은 지원하지 않는 반복 조건이 있어요. 한 번만 가져오고 원래 규칙은 그대로 저장했어요.',
+              '일정 {count}개는 반복을 가져오지 못해 한 번만 추가했어요.',
               args: {'count': result.unsupportedRecurrence},
             ),
         ].join('\n');

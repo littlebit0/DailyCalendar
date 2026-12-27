@@ -12,13 +12,13 @@ struct AppleWidgetTextTest {
 
     // Korean keeps the wording the widgets had before localization.
     let ko = Text(localeTag: "ko")
-    precondition(ko.noEventsToday == "오늘 일정이 없습니다")
+    precondition(ko.noEventsToday == "오늘 일정이 없어요")
     precondition(ko.noEventsTodayShort == "오늘 일정 없음")
-    precondition(ko.noRemainingEvents == "남은 일정이 없습니다")
+    precondition(ko.noRemainingEvents == "남은 일정이 없어요")
     precondition(ko.moreEvents(3) == "외 3개 일정" && ko.more(2) == "외 2개")
     precondition(ko.allDay == "종일" && ko.inProgress == "진행 중" && ko.events == "일정")
     precondition(ko.todayEvents == "오늘 일정" && ko.thisWeek == "이번 주 일정")
-    precondition(ko.refresh == "앱을 열어 일정을 갱신하세요")
+    precondition(ko.refresh == "앱을 열면 새 일정이 보여요")
     precondition(ko.snoozeAfter(10) == "10분 후 다시 알림" && ko.minutes(10) == "10분")
     precondition(ko.weekdayNames == ["일", "월", "화", "수", "목", "금", "토"])
 

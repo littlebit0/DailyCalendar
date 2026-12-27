@@ -53,7 +53,7 @@ void main() {
         ],
       );
       expect(find.textContaining('no such table'), findsNothing);
-      expect(find.text('일정을 불러오지 못했어요.'), findsWidgets);
+      expect(find.text('일정을 불러오지 못했어요. 다시 시도해 주세요.'), findsWidgets);
       expect(find.text('되살아난 일정'), findsNothing);
 
       broken = false;
@@ -61,7 +61,7 @@ void main() {
         await tester.tap(find.text('다시 시도').hitTestable().first);
         await tester.pumpAndSettle();
       }
-      expect(find.text('일정을 불러오지 못했어요.'), findsNothing);
+      expect(find.text('일정을 불러오지 못했어요. 다시 시도해 주세요.'), findsNothing);
       expect(find.textContaining('되살아난 일정'), findsWidgets);
     });
   }

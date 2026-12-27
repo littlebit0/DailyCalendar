@@ -374,7 +374,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                 showWeekChanges
                                     ? '수업을 눌러 그날의 강의 방식이나 휴강을 바꿔요.'
                                     : store.hasPendingSync
-                                    ? '시간표를 Google Drive에 맞추는 중이에요.'
+                                    ? '시간표를 Google Drive에 저장하고 있어요.'
                                     : '시간표는 Google Drive에 저장돼요.',
                               ),
                               maxLines: 2,
