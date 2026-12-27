@@ -565,6 +565,29 @@ class EventCommandService {
           : ended;
     }
 
+    // Whether [event], which has the ID of the occurrence, is what this request
+    // made before. A completion that was undone has that ID too (#1580).
+    bool isStored(CalendarEvent event) {
+      if (scope == RecurringMoveScope.future &&
+          (draft?.recurrence.isRepeating ?? true)) {
+        return event.recurrence.isRepeating;
+      }
+      return _sameContent(
+        event,
+        draft == null
+            ? shiftCalendarEventToStart(
+                event,
+                targetStart,
+              ).copyWith(recurrence: const RecurrenceRule())
+            : applyRecurringEventDraft(
+                latest: event,
+                occurrence: occurrence,
+                draft: draft,
+                scope: RecurringEditScope.onlyThis,
+              ),
+      );
+    }
+
     _requireWritable();
     // The ID is chosen and used in one transaction, and stable across retries:
     // once the occurrence left the series, its last ID is the one already stored.
@@ -624,7 +647,8 @@ class EventCommandService {
                 latest.isDeleted ||
                 latest.completed != occurrence.completed ||
                 !calendarEventCanMove(latest) ||
-                !_isCurrentOwner(latest)) {
+                !_isCurrentOwner(latest) ||
+                !isStored(latest)) {
               throw RecurringEditTargetGone('이미 처리된 반복 일정입니다. 다시 확인해 주세요.');
             }
             moved = latest;
@@ -1043,6 +1067,22 @@ class EventCommandService {
     };
   }
 
+  /// Whether both hold the same, apart from the completion and from what says
+  /// which event it is and when it was made.
+  bool _sameContent(CalendarEvent a, CalendarEvent b) =>
+      canonicalSyncJson(eventVersionValues(a)) ==
+      canonicalSyncJson(
+        eventVersionValues(
+          b.copyWith(
+            id: a.id,
+            completed: a.completed,
+            createdAt: a.createdAt,
+            updatedAt: a.updatedAt,
+            deviceId: a.deviceId,
+          ),
+        ),
+      );
+
   /// Whether the stored [series] still has the occurrence starting at [start].
   bool _isAvailable(CalendarEvent? series, DateTime start) =>
       series != null && !series.isDeleted && _hasOccurrenceAt(series, start);
@@ -1120,10 +1160,16 @@ class EventCommandService {
           event.isDeleted ||
           event.recurrence.isRepeating ||
           !event.completed ||
-          event.title != series.title ||
-          event.allDay != series.allDay ||
-          event.startAt != start ||
-          event.endAt != calendarEventEndForStart(series, start)) {
+          !_sameContent(
+            event,
+            series
+                .copyWith(
+                  recurrence: const RecurrenceRule(),
+                  startAt: start,
+                  endAt: calendarEventEndForStart(series, start),
+                )
+                .normalizeAllDayBounds(),
+          )) {
         return null;
       }
       old = event;
