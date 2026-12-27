@@ -185,8 +185,8 @@ class _BugReportDialogState extends State<BugReportDialog> {
           icon: const Icon(Icons.send_outlined),
           label: Text(context.tr('제보 보내기')),
           style: FilledButton.styleFrom(
-            backgroundColor: DailyUi.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: DailyUi.accent(context),
+            foregroundColor: DailyUi.onAccent(context),
             minimumSize: const Size(150, 44),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -249,7 +249,7 @@ class _BugReportDialogState extends State<BugReportDialog> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: DailyUi.primary, width: 1.5),
+          borderSide: BorderSide(color: DailyUi.accent(context), width: 1.5),
         ),
       ),
       validator: (value) => value == null || value.trim().isEmpty

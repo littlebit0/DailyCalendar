@@ -159,7 +159,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
                 width: 92,
                 height: 92,
                 decoration: BoxDecoration(
-                  color: DailyUi.primary.withValues(alpha: 0.11),
+                  color: DailyUi.accent(context).withValues(alpha: 0.11),
                   borderRadius: BorderRadius.circular(24),
                 ),
                 alignment: Alignment.center,

@@ -1877,6 +1877,8 @@ class GoogleDriveSyncService implements SyncService {
     appLockMethod: current.appLockMethod,
     widgetHideTitles: current.widgetHideTitles,
     language: current.language,
+    design: current.design,
+    calendarTopScreen: current.calendarTopScreen,
   );
 
   Future<bool> _applyDownloadedSettings(_DownloadedSettings remote) async {

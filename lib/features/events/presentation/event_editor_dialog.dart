@@ -327,7 +327,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: DailyUi.primary, width: 1.5),
+          borderSide: BorderSide(color: DailyUi.accent(context), width: 1.5),
         ),
       ),
     );
@@ -428,9 +428,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                               if (_validationTarget == null ||
                                   _validationTarget ==
                                           _ValidationTarget.title &&
-                                      _titleController.text
-                                          .trim()
-                                          .isNotEmpty) {
+                                      _titleController.text.trim().isNotEmpty) {
                                 _clearValidation();
                               }
                             },
@@ -439,27 +437,27 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                           if (widget.templateMode)
                             _buildTemplateSpan(context)
                           else
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _LabeledPickerButton(
-                                  label: context.tr('시작일'),
-                                  icon: Icons.calendar_today_outlined,
-                                  value: startDateLabel,
-                                  onPressed: _pickStartDate,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _LabeledPickerButton(
+                                    label: context.tr('시작일'),
+                                    icon: Icons.calendar_today_outlined,
+                                    value: startDateLabel,
+                                    onPressed: _pickStartDate,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _LabeledPickerButton(
-                                  label: context.tr('종료일'),
-                                  icon: Icons.event_available_outlined,
-                                  value: endDateLabel,
-                                  onPressed: _pickEndDate,
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _LabeledPickerButton(
+                                    label: context.tr('종료일'),
+                                    icon: Icons.event_available_outlined,
+                                    value: endDateLabel,
+                                    onPressed: _pickEndDate,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
                           if (!_allDay) ...[
                             const SizedBox(height: 8),
                             Row(
@@ -898,8 +896,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
               icon: const Icon(Icons.check_rounded, size: 19),
               label: Text(context.tr('저장')),
               style: FilledButton.styleFrom(
-                backgroundColor: DailyUi.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: DailyUi.accent(context),
+                foregroundColor: DailyUi.onAccent(context),
                 minimumSize: const Size(72, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: RoundedRectangleBorder(
@@ -1028,11 +1026,11 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
   }
 
   /// Templates carry no calendar date, only how many days an event spans.
-  int get _spanDays => DateTime.utc(
-    _endDate.year,
-    _endDate.month,
-    _endDate.day,
-  ).difference(DateTime.utc(_startDate.year, _startDate.month, _startDate.day)).inDays;
+  int get _spanDays => DateTime.utc(_endDate.year, _endDate.month, _endDate.day)
+      .difference(
+        DateTime.utc(_startDate.year, _startDate.month, _startDate.day),
+      )
+      .inDays;
 
   void _changeSpan(int delta) {
     final next = (_spanDays + delta).clamp(0, EventTemplate.maxDaySpan);
@@ -1705,8 +1703,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
     ).format(date);
   }
 
-  String _frequencyUnitLabel() =>
-      frequencyUnitLabel(context.l10n, _frequency);
+  String _frequencyUnitLabel() => frequencyUnitLabel(context.l10n, _frequency);
 
   String _frequencyLabel(RecurrenceFrequency frequency) {
     return switch (frequency) {

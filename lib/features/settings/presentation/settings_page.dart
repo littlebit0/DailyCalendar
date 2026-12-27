@@ -44,6 +44,7 @@ import 'category_color_picker.dart';
 import 'pin_dialogs.dart';
 import 'settings_dialog_title.dart';
 import 'siri_activity_log_page.dart';
+import 'design_settings_page.dart';
 import 'weather_settings_page.dart';
 import '../../../core/weather/weather_strings.dart';
 import '../../../core/widgets/lock_screen_wallpaper_service.dart';
@@ -441,6 +442,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   _SettingsSection(
                     title: context.tr('보기'),
                     children: [
+                      ListTile(
+                        key: const ValueKey('design-settings-navigation'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const _SettingsLeadingIcon(
+                          Icons.palette_outlined,
+                        ),
+                        title: Text(context.tr('디자인')),
+                        subtitle: _SettingsDescription(
+                          context.tr(settings.design.label),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const DesignSettingsPage(),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
                       ListTile(
                         key: const ValueKey('appearance-settings-navigation'),
                         contentPadding: EdgeInsets.zero,
@@ -4762,10 +4781,11 @@ class _SettingsActionButton extends StatelessWidget {
         (destructive
             ? DailyUi.destructive
             : filled
-            ? Colors.white
+            ? DailyUi.onAccent(context)
             : DailyUi.primaryForeground(context));
     final effectiveBackground =
-        backgroundColor ?? (filled ? DailyUi.primary : Colors.transparent);
+        backgroundColor ??
+        (filled ? DailyUi.accent(context) : Colors.transparent);
     final buttonIcon = busy
         ? SizedBox.square(
             dimension: 17,
@@ -5049,8 +5069,8 @@ class _CategoryDialogState extends State<_CategoryDialog> {
             Navigator.of(context).pop(nextCategory);
           },
           style: FilledButton.styleFrom(
-            backgroundColor: DailyUi.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: DailyUi.accent(context),
+            foregroundColor: DailyUi.onAccent(context),
           ),
           child: Text(context.tr(_editing ? '저장' : '추가')),
         ),
@@ -5148,8 +5168,8 @@ class _NumberDialogState extends State<_NumberDialog> {
         FilledButton(
           onPressed: _apply,
           style: FilledButton.styleFrom(
-            backgroundColor: DailyUi.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: DailyUi.accent(context),
+            foregroundColor: DailyUi.onAccent(context),
           ),
           child: Text(context.tr('적용')),
         ),

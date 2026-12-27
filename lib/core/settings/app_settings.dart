@@ -109,6 +109,34 @@ enum AppThemeMode {
   }
 }
 
+/// Appearance the user picks in the settings. Only finished designs are here.
+enum DailyDesign {
+  classic('기본'),
+  line('노선');
+
+  const DailyDesign(this.label);
+
+  final String label;
+
+  static DailyDesign fromName(String? name) => DailyDesign.values.firstWhere(
+    (design) => design.name == name,
+    orElse: () => DailyDesign.classic,
+  );
+}
+
+/// What a redesigned month calendar shows above the grid on a phone.
+enum CalendarTopScreen {
+  off,
+  season,
+  today;
+
+  static CalendarTopScreen fromName(String? name) =>
+      CalendarTopScreen.values.firstWhere(
+        (screen) => screen.name == name,
+        orElse: () => CalendarTopScreen.season,
+      );
+}
+
 enum MonthNavigationMode {
   horizontal('좌우 슬라이드'),
   vertical('상하 스크롤');
@@ -303,6 +331,8 @@ class AppSettings {
     this.widgetHideTitles = false,
     this.use24HourTime = true,
     this.themeMode = AppThemeMode.system,
+    this.design = DailyDesign.classic,
+    this.calendarTopScreen = CalendarTopScreen.season,
     this.monthNavigationMode = MonthNavigationMode.horizontal,
     this.language = AppLanguage.system,
     this.academicProfile,
@@ -358,6 +388,10 @@ class AppSettings {
   final bool widgetHideTitles;
   final bool use24HourTime;
   final AppThemeMode themeMode;
+
+  /// The design and its top screen stay on this device, like the language.
+  final DailyDesign design;
+  final CalendarTopScreen calendarTopScreen;
   final MonthNavigationMode monthNavigationMode;
   final AppLanguage language;
   final AcademicProfile? academicProfile;
@@ -397,6 +431,8 @@ class AppSettings {
     bool? widgetHideTitles,
     bool? use24HourTime,
     AppThemeMode? themeMode,
+    DailyDesign? design,
+    CalendarTopScreen? calendarTopScreen,
     MonthNavigationMode? monthNavigationMode,
     AppLanguage? language,
     AcademicProfile? academicProfile,
@@ -450,6 +486,8 @@ class AppSettings {
       widgetHideTitles: widgetHideTitles ?? this.widgetHideTitles,
       use24HourTime: use24HourTime ?? this.use24HourTime,
       themeMode: themeMode ?? this.themeMode,
+      design: design ?? this.design,
+      calendarTopScreen: calendarTopScreen ?? this.calendarTopScreen,
       monthNavigationMode: monthNavigationMode ?? this.monthNavigationMode,
       language: language ?? this.language,
       academicProfile: clearAcademicProfile

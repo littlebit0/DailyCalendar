@@ -136,7 +136,9 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
       return Column(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: EdgeInsets.symmetric(
+              horizontal: calendarUsesLineGrid(context) ? 0 : 10,
+            ),
             child: CalendarWeekdayHeader(
               weekStartsOnMonday: widget.settings.weekStartsOnMonday,
             ),
@@ -499,6 +501,7 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
       compact: calendarMonthGridIsCompact(context, _verticalViewport.width),
       week: (leadingDays + selected.day - 1) ~/ 7,
       weekCount: ((leadingDays + days) / 7).ceil(),
+      line: calendarUsesLineGrid(context),
     );
     final top = pageTop + label + week.top;
     final bottom = pageTop + label + week.bottom - _verticalViewport.height;
@@ -593,6 +596,7 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
       _MonthBoundaryLabel.heightOf(context) +
           calendarMinimumGridHeight(
             compact: calendarMonthGridIsCompact(context, constraints.maxWidth),
+            line: calendarUsesLineGrid(context),
           ),
     );
   }
@@ -866,8 +870,9 @@ Future<void> _openRangeEventEditor(
   DateTime start,
   DateTime end,
   List<EventCategory> categories,
-  List<int> defaultReminderMinutesList,
-) async {
+  List<int> defaultReminderMinutesList, {
+  bool allDay = true,
+}) async {
   if (blockedByRequiredUpdate(context, ref)) return;
   // The month page that owns [ref] can be removed while the editor is open.
   final container = ProviderScope.containerOf(context, listen: false);
@@ -907,8 +912,8 @@ Future<void> _openRangeEventEditor(
       },
       onSaveTemplate: templateOptions.onSaveTemplate,
       initialDate: start,
-      initialEndDate: end,
-      initialAllDay: true,
+      initialEndDate: allDay ? end : null,
+      initialAllDay: allDay,
       categories: categories,
       defaultReminderMinutesList: defaultReminderMinutesList,
       alarmService: alarmService,
@@ -946,6 +951,22 @@ Future<void> _openRangeEventEditor(
     );
   }
 }
+
+/// Opens the editor for a new event on [date].
+Future<void> openNewEventEditor(
+  BuildContext context,
+  WidgetRef ref,
+  DateTime date,
+  AppSettings settings,
+) => _openRangeEventEditor(
+  context,
+  ref,
+  date,
+  date,
+  settings.categories,
+  settings.defaultReminderMinutesList,
+  allDay: false,
+);
 
 @visibleForTesting
 Future<void> debugOpenRangeEventEditor(

@@ -706,6 +706,8 @@ class SettingsRepository {
   static const _widgetHideTitlesKey = 'widgetHideTitles';
   static const _use24HourTimeKey = 'use24HourTime';
   static const _themeModeKey = 'themeMode';
+  static const _designKey = 'dailyDesign';
+  static const _calendarTopScreenKey = 'calendarTopScreen';
   static const _monthNavigationModeKey = 'monthNavigationMode';
   static const _languageKey = 'language';
   static const _academicProfileKey = 'academicProfile.v1';
@@ -783,6 +785,10 @@ class SettingsRepository {
       widgetHideTitles: _preferences.getBool(_widgetHideTitlesKey) ?? false,
       use24HourTime: _preferences.getBool(_use24HourTimeKey) ?? true,
       themeMode: AppThemeMode.fromName(_preferences.getString(_themeModeKey)),
+      design: DailyDesign.fromName(_preferences.getString(_designKey)),
+      calendarTopScreen: CalendarTopScreen.fromName(
+        _preferences.getString(_calendarTopScreenKey),
+      ),
       monthNavigationMode: MonthNavigationMode.fromName(
         _preferences.getString(_monthNavigationModeKey),
       ),
@@ -1526,6 +1532,19 @@ class SettingsRepository {
         _preferences.setString(_themeModeKey, settings.themeMode.name),
       );
     }
+    if (baseline.design != settings.design &&
+        previous.design != settings.design) {
+      await _persist(_preferences.setString(_designKey, settings.design.name));
+    }
+    if (baseline.calendarTopScreen != settings.calendarTopScreen &&
+        previous.calendarTopScreen != settings.calendarTopScreen) {
+      await _persist(
+        _preferences.setString(
+          _calendarTopScreenKey,
+          settings.calendarTopScreen.name,
+        ),
+      );
+    }
     if (baseline.language != settings.language &&
         previous.language != settings.language) {
       await _persist(
@@ -2172,6 +2191,8 @@ class SettingsRepository {
     await _preferences.remove(_widgetHideTitlesKey);
     await _preferences.remove(_use24HourTimeKey);
     await _preferences.remove(_themeModeKey);
+    await _preferences.remove(_designKey);
+    await _preferences.remove(_calendarTopScreenKey);
     await _preferences.remove(_monthNavigationModeKey);
     await _preferences.remove(_languageKey);
     await _preferences.remove(_academicProfileKey);

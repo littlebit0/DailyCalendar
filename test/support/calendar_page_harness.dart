@@ -38,6 +38,8 @@ class CalendarPageHarness {
     DateTime? date,
     AppSettings Function(AppSettings settings)? configure,
     EdgeInsets safeArea = EdgeInsets.zero,
+    double textScale = 1,
+    bool dark = false,
   }) async {
     debugDefaultTargetPlatformOverride = platform;
     tester.view.devicePixelRatio = 1;
@@ -91,13 +93,15 @@ class CalendarPageHarness {
             GlobalCupertinoLocalizations.delegate,
           ],
           // The default ink needs a shader asset that quick local runs leave out.
-          theme: DailyTheme.light().copyWith(
-            splashFactory: InkRipple.splashFactory,
-          ),
+          theme: (dark ? DailyTheme.dark : DailyTheme.light)(
+            settings.load().design,
+          ).copyWith(splashFactory: InkRipple.splashFactory),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(padding: safeArea, viewPadding: safeArea),
+            data: MediaQuery.of(context).copyWith(
+              padding: safeArea,
+              viewPadding: safeArea,
+              textScaler: TextScaler.linear(textScale),
+            ),
             child: child!,
           ),
           home: const MonthCalendarPage(),

@@ -1,10 +1,116 @@
 import 'package:flutter/material.dart';
+import '../core/settings/app_settings.dart';
+import '../core/theme/daily_design.dart';
 import '../core/theme/daily_ui.dart';
 
 class DailyTheme {
   const DailyTheme._();
 
-  static ThemeData light() {
+  static ThemeData light([DailyDesign design = DailyDesign.classic]) =>
+      _withDesign(_classicLight(), design);
+
+  static ThemeData dark([DailyDesign design = DailyDesign.classic]) =>
+      _withDesign(_classicDark(), design);
+
+  /// [base] in the colors and shapes of a redesigned appearance.
+  static ThemeData _withDesign(ThemeData base, DailyDesign design) {
+    final tokens = DailyDesignTokens.forDesign(design, base.brightness);
+    if (tokens == null) return base;
+    final scheme = base.colorScheme.copyWith(
+      primary: tokens.accent,
+      onPrimary: tokens.onAccent,
+      primaryContainer: tokens.soft,
+      onPrimaryContainer: tokens.accent,
+      secondary: tokens.accent,
+      onSecondary: tokens.onAccent,
+      secondaryContainer: tokens.soft,
+      onSecondaryContainer: tokens.accent,
+      tertiary: tokens.accent,
+      onTertiary: tokens.onAccent,
+      tertiaryContainer: tokens.soft,
+      onTertiaryContainer: tokens.accent,
+      surface: tokens.background,
+      onSurface: tokens.ink,
+      onSurfaceVariant: tokens.sub,
+      outline: tokens.dim,
+      outlineVariant: tokens.line,
+      surfaceTint: Colors.transparent,
+      surfaceContainerLowest: tokens.background,
+      surfaceContainerLow: tokens.surface,
+      surfaceContainer: tokens.surface,
+      surfaceContainerHigh: tokens.surface,
+      surfaceContainerHighest: tokens.soft,
+    );
+    final popupShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(28),
+    );
+    OutlineInputBorder field(BorderSide side) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: side,
+    );
+    final buttonStyle = ButtonStyle(
+      shape: WidgetStateProperty.all(const StadiumBorder()),
+    );
+    return base.copyWith(
+      extensions: [tokens],
+      colorScheme: scheme,
+      scaffoldBackgroundColor: tokens.background,
+      canvasColor: tokens.surface,
+      cardColor: tokens.surface,
+      dividerColor: tokens.line,
+      dividerTheme: DividerThemeData(color: tokens.line),
+      textTheme: base.textTheme.apply(
+        bodyColor: tokens.ink,
+        displayColor: tokens.ink,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: tokens.surface,
+        shape: popupShape,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: tokens.surface,
+        modalBackgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: tokens.ink,
+        contentTextStyle: TextStyle(color: tokens.background),
+        actionTextColor: tokens.background,
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: popupShape,
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: tokens.surface,
+        shape: popupShape,
+      ),
+      listTileTheme: ListTileThemeData(
+        textColor: tokens.ink,
+        iconColor: tokens.sub,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: tokens.field,
+        border: field(BorderSide.none),
+        enabledBorder: field(BorderSide.none),
+        focusedBorder: field(BorderSide(color: tokens.accent, width: 1.5)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: buttonStyle),
+    );
+  }
+
+  static ThemeData _classicLight() {
     const background = Color(0xfffbfbfd);
     const text = Color(0xff1f2328);
     const border = Color(0xffd8dce3);
@@ -66,7 +172,7 @@ class DailyTheme {
     );
   }
 
-  static ThemeData dark() {
+  static ThemeData _classicDark() {
     const background = Color(0xff000000);
     const surfaceLowest = Color(0xff000000);
     const surfaceLow = Color(0xff050608);
