@@ -67,6 +67,8 @@ void main() {
       '완료한 일정 {count}개 보기',
       '{count}개 더 보기',
       '다가오는 일정 {count}개',
+      '{count}일째',
+      'LMS {count}개 미제출',
       '미완료 {count}개',
       '(+{count}일)',
       ' 외 {count}개 더 있어요.',

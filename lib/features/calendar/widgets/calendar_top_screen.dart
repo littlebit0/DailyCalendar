@@ -16,6 +16,7 @@ import '../../../core/time/calendar_clock.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../events/domain/calendar_event.dart';
 import '../application/calendar_day_events.dart';
+import 'semester_rail.dart';
 
 /// The picture or the today card above a redesigned month, drawn from the top
 /// edge of the screen. [toolbar] keeps the header's own buttons.
@@ -91,17 +92,36 @@ class CalendarTopScreenHeader extends StatelessWidget {
                             padding: const EdgeInsets.fromLTRB(18, 0, 18, 46),
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: FittedBox(
-                                child: Text(
-                                  title,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 46,
-                                    height: 1.1,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -1.8,
+                              child: Row(
+                                spacing: 12,
+                                children: [
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          tokens.design == DailyDesign.rail
+                                          ? 150
+                                          : 366,
+                                    ),
+                                    child: FittedBox(
+                                      child: Text(
+                                        title,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 46,
+                                          height: 1.1,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -1.8,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  if (tokens.design == DailyDesign.rail)
+                                    const Expanded(
+                                      child: SemesterProgress(
+                                        style: SemesterProgressStyle.picture,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),

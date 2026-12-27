@@ -24,6 +24,7 @@ import '../../events/presentation/event_template_actions.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_month_grid.dart';
+import '../widgets/semester_rail.dart';
 import 'calendar_drop_handler.dart';
 import 'calendar_load_error.dart';
 import 'calendar_page_navigation.dart';
@@ -140,8 +141,11 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
             padding: EdgeInsets.symmetric(
               horizontal: calendarUsesLineGrid(context) ? 0 : 10,
             ),
-            child: CalendarWeekdayHeader(
-              weekStartsOnMonday: widget.settings.weekStartsOnMonday,
+            child: LayoutBuilder(
+              builder: (context, box) => CalendarWeekdayHeader(
+                weekStartsOnMonday: widget.settings.weekStartsOnMonday,
+                gutter: SemesterScope.gutterOf(context, box.maxWidth),
+              ),
             ),
           ),
           Expanded(

@@ -23,6 +23,7 @@ import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../../events/presentation/event_completion_action.dart';
 import 'calendar_event_drag_layer.dart';
+import 'semester_rail.dart';
 
 /// Shortest week, with its spacing, whose date, one event bar and +N line do
 /// not cover each other.
@@ -236,6 +237,17 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     final maxFlags = _standardMaxFlagsForWidth(width);
     final colorScheme = Theme.of(context).colorScheme;
     final line = calendarUsesLineGrid(context);
+    final gutter = SemesterScope.gutterOf(context, width);
+    final bands = gutter == 0 ? const <CalendarEventSpan>[] : _semesterBands();
+    final events = withoutBands(widget.events, bands);
+    final onEventDropped = dropBesideRail(
+      widget.onEventDropped,
+      all: widget.events,
+      shown: events,
+      priority: widget.eventSortPriority,
+      categoryOrder: widget.categoryOrder,
+      manualEventOrders: widget.manualEventOrders,
+    );
 
     return Padding(
       padding: _gridMargin(compact, line),
@@ -260,11 +272,12 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
               if (widget.showWeekdayHeader)
                 CalendarWeekdayHeader(
                   weekStartsOnMonday: widget.weekStartsOnMonday,
+                  gutter: gutter,
                 ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, viewport) {
-                    _reportRangeHitTestBox(context);
+                    _reportRangeHitTestBox();
                     final minimumHeight =
                         _weeks.length *
                         calendarMinimumWeekHeight(compact: compact, line: line);
@@ -272,11 +285,11 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         canScroll && viewport.maxHeight < minimumHeight;
                     final constraints = scrolls
                         ? BoxConstraints.tightFor(
-                            width: viewport.maxWidth,
+                            width: viewport.maxWidth - gutter,
                             height: minimumHeight,
                           )
-                        : viewport;
-                    final grid = Listener(
+                        : viewport.deflate(EdgeInsets.only(left: gutter));
+                    final days = Listener(
                       onPointerDown: (event) {
                         if (!widget.enableRangeGestures) {
                           return;
@@ -437,7 +450,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                                     selectedRangeEnd:
                                         widget.externalRangeEnd ?? _rangeEnd,
                                     weekDays: week,
-                                    events: widget.events,
+                                    events: events,
                                     maxFlags: maxFlags,
                                     holidayDays: _holidayDays,
                                     holidayBackgroundEnabled:
@@ -454,7 +467,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                                     use24HourTime: widget.use24HourTime,
                                     compact: compact,
                                     onDateSelected: widget.onDateSelected,
-                                    onEventDropped: widget.onEventDropped,
+                                    onEventDropped: onEventDropped,
                                     draggedEvent: _draggingEvent,
                                     dragHoverDate: _dragHoverDate,
                                     dragHoverIndex: _dragHoverIndex,
@@ -475,6 +488,23 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         ),
                       ),
                     );
+                    final grid = gutter == 0
+                        ? days
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: gutter,
+                                child: SemesterRail(
+                                  bands: bands,
+                                  month: widget.month,
+                                  dayCount: _days.length,
+                                  wide: gutter > 60,
+                                ),
+                              ),
+                              Expanded(child: days),
+                            ],
+                          );
                     if (!scrolls) return grid;
                     if (!_scrollController.hasClients) {
                       WidgetsBinding.instance.addPostFrameCallback(
@@ -622,12 +652,29 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     });
   }
 
+  /// The rail's periods, cut to the days the grid shows.
+  List<CalendarEventSpan> _semesterBands() {
+    final first = widget.showAdjacentMonthDates
+        ? 0
+        : _days.indexWhere((day) => day.month == widget.month.month);
+    final count = widget.showAdjacentMonthDates
+        ? _days.length
+        : DateUtils.getDaysInMonth(widget.month.year, widget.month.month);
+    return [
+      for (final band in semesterBands(widget.events, _days[first], count))
+        band.copyWith(
+          startCol: band.startCol + first,
+          endCol: band.endCol + first,
+        ),
+    ];
+  }
+
   void _rebuildCalendarCache() {
     _rebuildDayCache();
     _holidayDays = _holidayDaysFor(widget.events);
   }
 
-  void _reportRangeHitTestBox(BuildContext context) {
+  void _reportRangeHitTestBox() {
     if (widget.onRangeHitTestBoxChanged == null) {
       return;
     }
@@ -635,7 +682,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
       if (!mounted) {
         return;
       }
-      final renderObject = context.findRenderObject();
+      final renderObject = _weeksKey.currentContext?.findRenderObject();
       final box = renderObject is RenderBox && renderObject.hasSize
           ? renderObject
           : null;
@@ -825,9 +872,16 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
 }
 
 class CalendarWeekdayHeader extends StatelessWidget {
-  const CalendarWeekdayHeader({super.key, required this.weekStartsOnMonday});
+  const CalendarWeekdayHeader({
+    super.key,
+    required this.weekStartsOnMonday,
+    this.gutter = 0,
+  });
 
   final bool weekStartsOnMonday;
+
+  /// Width before the first day.
+  final double gutter;
 
   @override
   Widget build(BuildContext context) {
@@ -841,7 +895,7 @@ class CalendarWeekdayHeader extends StatelessWidget {
     );
     return Padding(
       padding: calendarUsesLineGrid(context)
-          ? const EdgeInsets.fromLTRB(0, 2, 0, 3)
+          ? EdgeInsets.fromLTRB(gutter, 2, 0, 3)
           : const EdgeInsets.fromLTRB(0, 4, 0, 8),
       child: Row(
         children: labels
@@ -1095,7 +1149,15 @@ class _WeekRowState extends State<_WeekRow> {
                         day.month == widget.month.month)) &&
                 weather!.forDate(day) != null,
         ];
+        // The rail narrows the days, so the lunar date goes below the number.
+        final stackLunar =
+            widget.showLunarDates &&
+            widget.compact &&
+            DailyDesignTokens.of(context)?.design == DailyDesign.rail &&
+            constraints.maxWidth / 7 < 66 &&
+            constraints.maxHeight >= 90;
         var metrics = _MonthFlagMetrics.forLayout(
+          stackLunar: stackLunar,
           compact: widget.compact,
           rowHeight: constraints.maxHeight,
           maxFlags: widget.maxFlags,
@@ -1112,6 +1174,7 @@ class _WeekRowState extends State<_WeekRow> {
         if (weatherDays.contains(true) ||
             segments.any((segment) => segment.lane >= visibleLanes)) {
           metrics = _MonthFlagMetrics.forLayout(
+            stackLunar: stackLunar,
             compact: widget.compact,
             rowHeight: constraints.maxHeight,
             maxFlags: widget.maxFlags,
@@ -1230,6 +1293,7 @@ class _WeekRowState extends State<_WeekRow> {
                                 widget.holidayBackgroundEnabled,
                             holidayColorValue: widget.holidayColorValue,
                             showLunarDate: widget.showLunarDates,
+                            stackLunar: stackLunar,
                             showContent: showContent,
                             eventCount: widget.events
                                 .where((event) => _shownOnDay(event, day))
@@ -1710,6 +1774,7 @@ class _DayCellBackground extends StatelessWidget {
     required this.holidayBackgroundEnabled,
     required this.holidayColorValue,
     required this.showLunarDate,
+    this.stackLunar = false,
     required this.showContent,
     required this.eventCount,
     required this.onTap,
@@ -1725,6 +1790,9 @@ class _DayCellBackground extends StatelessWidget {
   final bool holidayBackgroundEnabled;
   final int holidayColorValue;
   final bool showLunarDate;
+
+  /// The lunar date is below the number instead of beside it.
+  final bool stackLunar;
   final bool showContent;
   final int eventCount;
   final VoidCallback? onTap;
@@ -1797,7 +1865,7 @@ class _DayCellBackground extends StatelessWidget {
                         today: today,
                         holiday: holiday,
                       ),
-                      if (lunar != null)
+                      if (lunar != null && !stackLunar)
                         // The gap gives way first in a cell narrower than it.
                         Flexible(
                           child: Container(
@@ -1827,6 +1895,25 @@ class _DayCellBackground extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (lunar != null && stackLunar)
+                    SizedBox(
+                      height: 13,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          lunar.shortLabel,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 11,
+                            height: 1.1,
+                            letterSpacing: -0.4,
+                            color: inMonth
+                                ? colorScheme.onSurfaceVariant
+                                : colorScheme.outline,
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
       ),
@@ -1875,7 +1962,7 @@ class _DayNumber extends StatelessWidget {
     final line = calendarUsesLineGrid(context);
     final size = line ? 26.0 : 21.0;
     final color = today
-        ? (line ? colorScheme.onPrimary : Colors.white)
+        ? DailyDesignTokens.of(context)?.onMark ?? Colors.white
         : !inMonth
         ? colorScheme.outline
         : holiday || day.weekday == DateTime.sunday
@@ -2120,7 +2207,7 @@ class _EventSpanFlag extends StatelessWidget {
             completed: event.completed,
             compact: compact || dense,
           )
-        : line && lasting && !twoPane
+        : lasting && calendarDrawsLastingLines(context)
         ? LastingEventLine(
             title: '$prefix$title$suffix',
             color: color,
@@ -2133,7 +2220,7 @@ class _EventSpanFlag extends StatelessWidget {
             decoration: BoxDecoration(
               color: backgroundColor,
               // A bar is cut straight where it goes on in another week.
-              borderRadius: twoPane
+              borderRadius: line && lasting
                   ? BorderRadius.horizontal(
                       left: Radius.circular(startsHere ? 8 : 0),
                       right: Radius.circular(endsHere ? 8 : 0),
@@ -2419,6 +2506,7 @@ class _MonthFlagMetrics {
   static const _tightHeight = 12.0;
   static const _tightGap = 1.0;
   static const _lineTop = 30.0;
+  static const _stackedTop = 43.0;
   static const _lineTightHeight = 14.0;
   static double _overflowHeight(bool compact, bool line) =>
       (compact ? 10 : 12) + (line ? 3 : 0);
@@ -2440,8 +2528,13 @@ class _MonthFlagMetrics {
     required int maxFlags,
     required bool reserveOverflow,
     bool line = false,
+    bool stackLunar = false,
   }) {
-    final top = line ? _lineTop : _top;
+    final top = stackLunar
+        ? _stackedTop
+        : line
+        ? _lineTop
+        : _top;
     var bottomReserve = compact ? 3.0 : 10.0;
     final overflowHeight = _overflowHeight(compact, line);
     final overflowGap = _overflowGap(compact);

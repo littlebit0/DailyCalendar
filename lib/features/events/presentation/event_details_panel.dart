@@ -19,6 +19,7 @@ import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/calendar/korean_lunar_calendar.dart';
 import '../../../core/maps/map_launcher.dart';
+import '../../../core/lms/coursemos_parser.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/event_completion_style.dart';
@@ -361,7 +362,14 @@ class EventDetailsPanel extends ConsumerWidget {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final sheet = scrollController != null;
     final lasting = dayEvents.where(isLastingEvent).toList();
-    final own = dayEvents.where((event) => !isLastingEvent(event)).toList();
+    final rail = tokens.design == DailyDesign.rail;
+    var own = dayEvents.where((event) => !isLastingEvent(event)).toList();
+    // The rail design keeps what the school gave apart from the rest.
+    final school = rail ? own.where(isSchoolEvent).toList() : own;
+    final personal = rail
+        ? own.where((event) => !isSchoolEvent(event)).toList()
+        : const <CalendarEvent>[];
+    own = [...school, ...personal];
     final dropped = onEventDropped;
     // The list leaves lasting events out; the drop counts them.
     CalendarEventDropCallback? indexed(List<CalendarEvent> shown) =>
@@ -512,7 +520,23 @@ class EventDetailsPanel extends ConsumerWidget {
                   ),
               ],
             ),
-          if (lasting.isNotEmpty && twoPane)
+          if (rail) ...[
+            if (split) ...[
+              for (final event in lasting) lastingEvent(event),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                key: const ValueKey('day-add-event'),
+                onPressed: add,
+                style: FilledButton.styleFrom(
+                  backgroundColor: tokens.accent,
+                  foregroundColor: tokens.onAccent,
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                icon: const Icon(Icons.add),
+                label: Text(context.tr('일정 추가')),
+              ),
+            ],
+          ] else if (lasting.isNotEmpty && twoPane)
             _LastingCard(
               tokens: tokens,
               events: lasting,
@@ -555,13 +579,18 @@ class EventDetailsPanel extends ConsumerWidget {
       8,
       16 + bottom,
     );
-    final list = own.isEmpty
+    Widget listOf(
+      List<CalendarEvent> own, {
+      required EdgeInsets padding,
+      Widget? header,
+      Widget? footer,
+    }) => own.isEmpty
         ? ListView(
             controller: scrollController,
             physics: scrollPhysics ?? const AlwaysScrollableScrollPhysics(),
             padding: padding,
             children: [
-              if (!split) header,
+              ?header,
               if (loading)
                 const Center(
                   key: ValueKey('event-details-loading'),
@@ -569,10 +598,13 @@ class EventDetailsPanel extends ConsumerWidget {
                 )
               else if (lasting.isEmpty)
                 _DesignedEmptyDay(tokens: tokens, onAdd: add),
+              ?footer,
             ],
           )
         : _DraggableEventList(
-            header: split ? null : header,
+            header: header,
+            footer: footer,
+            itemSpacing: rail ? 0 : null,
             padding: padding,
             date: date,
             events: own,
@@ -586,8 +618,11 @@ class EventDetailsPanel extends ConsumerWidget {
             compactDragFeedbackListenable: compactDragFeedbackListenable,
             dragFeedbackSpecListenable: dragFeedbackSpecListenable,
             dragOrigin: dragOrigin,
-            itemBuilder: (context, event) => _ruled(
-              scroll ? tokens.line : null,
+            itemBuilder: (context, event) => _framed(
+              context,
+              tokens,
+              event,
+              own,
               DesignEventRow(
                 event: event,
                 tapKey: ValueKey('event-open-${event.id}'),
@@ -661,6 +696,25 @@ class EventDetailsPanel extends ConsumerWidget {
               ),
             ),
           );
+    final progress = rail && !split && lasting.isNotEmpty
+        ? Container(
+            margin: const EdgeInsets.fromLTRB(6, 12, 6, 0),
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+            decoration: BoxDecoration(
+              color: tokens.surface,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              children: [for (final event in lasting) lastingEvent(event)],
+            ),
+          )
+        : null;
+    final list = listOf(
+      own,
+      padding: padding,
+      header: split ? null : header,
+      footer: progress,
+    );
     final panel = split
         ? Material(
             color: tokens.group,
@@ -674,23 +728,46 @@ class EventDetailsPanel extends ConsumerWidget {
                     child: header,
                   ),
                 ),
-                Expanded(
-                  flex: 11,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 16, 24, 16),
-                    child: Material(
-                      color: tokens.surface,
-                      borderRadius: BorderRadius.circular(20),
-                      clipBehavior: Clip.antiAlias,
-                      child: list,
+                if (rail)
+                  Expanded(
+                    flex: 20,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8, right: 16),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final events in [
+                            if (school.isNotEmpty) school,
+                            if (personal.isNotEmpty || school.isEmpty) personal,
+                          ])
+                            Expanded(
+                              child: listOf(
+                                events,
+                                padding: EdgeInsets.only(bottom: 16 + bottom),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    flex: 11,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 16, 24, 16),
+                      child: Material(
+                        color: tokens.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        clipBehavior: Clip.antiAlias,
+                        child: list,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           )
         : Material(
-            color: twoPane
+            color: twoPane || rail && (sheet || dayView)
                 ? tokens.group
                 : sheet
                 ? tokens.surface
@@ -706,16 +783,90 @@ class EventDetailsPanel extends ConsumerWidget {
     );
   }
 
-  /// [row] below a rule of [color], in line with the title above the list.
-  Widget _ruled(Color? color, Widget row) => color == null
-      ? row
-      : Container(
-          margin: const EdgeInsets.only(left: 8),
+  /// [row] as the design frames it: below a rule in line with the title above
+  /// the list, or as part of the card of its group among [events].
+  Widget _framed(
+    BuildContext context,
+    DailyDesignTokens tokens,
+    CalendarEvent event,
+    List<CalendarEvent> events,
+    Widget row,
+  ) {
+    if (tokens.design == DailyDesign.scroll) {
+      return Container(
+        margin: const EdgeInsets.only(left: 8),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: tokens.line)),
+        ),
+        child: row,
+      );
+    }
+    if (tokens.design != DailyDesign.rail) return row;
+    final school = isSchoolEvent(event);
+    final group = events.where((other) => isSchoolEvent(other) == school);
+    bool same(CalendarEvent? other) =>
+        other != null &&
+        calendarEventOrderKey(other) == calendarEventOrderKey(event);
+    final first = same(group.firstOrNull);
+    final unsent = group
+        .where(
+          (event) =>
+              !event.completed &&
+              CoursemosParser.parseAssignmentCompletion(
+                    event.lms?.submissionStatus ?? '',
+                  ) ==
+                  false,
+        )
+        .length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // A day without the school needs no names for its only card.
+        if (first && events.any(isSchoolEvent))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 5),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      context.tr(school ? '학교' : '개인'),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                if (school && unsent > 0)
+                  Text(
+                    context.tr('LMS {count}개 미제출', args: {'count': unsent}),
+                    style: designMetaStyle(
+                      context,
+                    ).copyWith(fontWeight: FontWeight.w600),
+                  ),
+              ],
+            ),
+          ),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: color)),
+            color: tokens.surface,
+            borderRadius: BorderRadius.vertical(
+              top: first ? const Radius.circular(16) : Radius.zero,
+              bottom: same(group.lastOrNull)
+                  ? const Radius.circular(16)
+                  : Radius.zero,
+            ),
           ),
           child: row,
-        );
+        ),
+      ],
+    );
+  }
 
   PopupMenuItem<VoidCallback> _menuItem(
     BuildContext context,
@@ -1153,7 +1304,6 @@ class EventDetailsPanel extends ConsumerWidget {
 
 /// Where a drop at [index] of the [shown] rows lands among [all] events of the
 /// day. Both indexes leave the dragged event out.
-@visibleForTesting
 int dropIndexAmongAll(
   List<CalendarEvent> all,
   List<CalendarEvent> shown,
@@ -1374,8 +1524,10 @@ class _DraggableEventList extends StatefulWidget {
     required this.dragOrigin,
     required this.itemBuilder,
     this.header,
+    this.footer,
     this.padding,
-  });
+    double? itemSpacing,
+  }) : itemSpacing = itemSpacing ?? 8;
 
   final DateTime date;
   final List<CalendarEvent> events;
@@ -1391,14 +1543,15 @@ class _DraggableEventList extends StatefulWidget {
   final CalendarEventDragOrigin dragOrigin;
   final Widget Function(BuildContext context, CalendarEvent event) itemBuilder;
   final Widget? header;
+  final Widget? footer;
   final EdgeInsets? padding;
+  final double itemSpacing;
 
   @override
   State<_DraggableEventList> createState() => _DraggableEventListState();
 }
 
 class _DraggableEventListState extends State<_DraggableEventList> {
-  static const _itemSpacing = 8.0;
   static const _reorderAnimationDuration = Duration(milliseconds: 180);
 
   final Map<String, GlobalKey> _itemMeasureKeys = {};
@@ -1503,7 +1656,7 @@ class _DraggableEventListState extends State<_DraggableEventList> {
       padding:
           widget.padding ??
           (widget.header == null ? EdgeInsets.zero : const EdgeInsets.all(16)),
-      children: [if (widget.header != null) widget.header!, ...children],
+      children: [?widget.header, ...children, ?widget.footer],
     );
   }
 
@@ -1515,7 +1668,7 @@ class _DraggableEventListState extends State<_DraggableEventList> {
     final eventKey = calendarEventOrderKey(event);
     final measureKey = _itemMeasureKeys.putIfAbsent(eventKey, GlobalKey.new);
     final entry = Padding(
-      padding: const EdgeInsets.only(bottom: _itemSpacing),
+      padding: EdgeInsets.only(bottom: widget.itemSpacing),
       child: _EventOrderDropTarget(
         key: ValueKey('event-order-drop-${event.occurrenceId ?? event.id}'),
         date: widget.date,
@@ -1589,7 +1742,7 @@ class _DraggableEventListState extends State<_DraggableEventList> {
         setState(() {
           _draggedEventKey = eventKey;
           _draggedEvent = event;
-          _draggedExtent = measuredHeight + _itemSpacing;
+          _draggedExtent = measuredHeight + widget.itemSpacing;
           _hoverInsertionIndex = sourceIndex.clamp(0, widget.events.length - 1);
           _eventDropAccepted = false;
         });

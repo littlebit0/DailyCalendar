@@ -16,19 +16,23 @@ class DailyTheme {
   static ThemeData _withDesign(ThemeData base, DailyDesign design) {
     final tokens = DailyDesignTokens.forDesign(design, base.brightness);
     if (tokens == null) return base;
+    // A text accent is lighter than the filled one on a dark background.
+    final onAccentText = tokens.accentText == tokens.accent
+        ? tokens.onAccent
+        : tokens.background;
     final scheme = base.colorScheme.copyWith(
-      primary: tokens.accent,
-      onPrimary: tokens.onAccent,
+      primary: tokens.accentText,
+      onPrimary: onAccentText,
       primaryContainer: tokens.soft,
-      onPrimaryContainer: tokens.accent,
-      secondary: tokens.accent,
-      onSecondary: tokens.onAccent,
+      onPrimaryContainer: tokens.accentText,
+      secondary: tokens.accentText,
+      onSecondary: onAccentText,
       secondaryContainer: tokens.soft,
-      onSecondaryContainer: tokens.accent,
-      tertiary: tokens.accent,
-      onTertiary: tokens.onAccent,
+      onSecondaryContainer: tokens.accentText,
+      tertiary: tokens.accentText,
+      onTertiary: onAccentText,
       tertiaryContainer: tokens.soft,
-      onTertiaryContainer: tokens.accent,
+      onTertiaryContainer: tokens.accentText,
       surface: tokens.background,
       onSurface: tokens.ink,
       onSurfaceVariant: tokens.sub,
@@ -110,7 +114,7 @@ class DailyTheme {
         fillColor: tokens.field,
         border: field(BorderSide.none),
         enabledBorder: field(BorderSide.none),
-        focusedBorder: field(BorderSide(color: tokens.accent, width: 1.5)),
+        focusedBorder: field(BorderSide(color: tokens.accentText, width: 1.5)),
       ),
       filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
       outlinedButtonTheme: OutlinedButtonThemeData(style: buttonStyle),

@@ -45,6 +45,7 @@ import '../widgets/calendar_month_grid.dart';
 import '../widgets/calendar_side_bar.dart';
 import '../widgets/calendar_top_screen.dart';
 import '../widgets/schedule_timeline_view.dart';
+import '../widgets/semester_rail.dart';
 import '../../imogi/presentation/imogi_page.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../../timetable/presentation/timetable_page.dart';
@@ -772,7 +773,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _closeSearch();
       },
-      child: page,
+      child: SemesterScope(child: page),
     );
   }
 
@@ -1124,9 +1125,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
           case CalendarViewMode.month:
             final compactMonth = MediaQuery.sizeOf(context).width < 720;
             final horizontalChrome = compactMonth ? 14.0 : 40.0;
+            final rail = SemesterScope.gutterOf(
+              _calendarDragSurfaceKey.currentContext!,
+              renderObject.size.width,
+            );
             final cellWidth = math.max(
               1,
-              (renderObject.size.width - horizontalChrome) / 7,
+              (renderObject.size.width - rail - horizontalChrome) / 7,
             );
             nextSpec = CalendarEventDragFeedbackSpec.target(
               style: CalendarEventDragFeedbackStyle.month,
@@ -3304,6 +3309,8 @@ class _CalendarHeader extends ConsumerWidget {
             ].join(' · '),
           )
         : (DateFormat.MMMM(locale).format(month), '${month.year}');
+    // No room beside the buttons for the semester.
+    final narrow = desktop && MediaQuery.sizeOf(context).width < 720;
     final titleSize = !desktop
         ? 34.0
         : switch (Theme.of(context).platform) {
@@ -3403,6 +3410,18 @@ class _CalendarHeader extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 6),
+              if (desktop &&
+                  design == DailyDesign.rail &&
+                  !pageSelected &&
+                  !narrow &&
+                  !calendarSideBarHasMonth(context))
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 260),
+                  child: const SemesterProgress(
+                    style: SemesterProgressStyle.chip,
+                    margin: EdgeInsets.only(right: 8),
+                  ),
+                ),
               if (season)
                 DecoratedBox(
                   decoration: BoxDecoration(
@@ -3419,14 +3438,32 @@ class _CalendarHeader extends ConsumerWidget {
         );
       },
     );
-    if (!onPicture) return bar;
+    final progress =
+        (!desktop || narrow) && design == DailyDesign.rail && !pageSelected;
+    if (!onPicture) {
+      return !progress
+          ? bar
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                bar,
+                SemesterProgress(
+                  style: narrow || MediaQuery.sizeOf(context).height < 560
+                      ? SemesterProgressStyle.thin
+                      : SemesterProgressStyle.line,
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                ),
+              ],
+            );
+    }
     // Pictures are dark in both themes, so their buttons are light.
     final tokens = DailyDesignTokens.forDesign(
       DailyDesignTokens.of(context)!.design,
       Brightness.dark,
     )!;
     final theme = Theme.of(context);
-    return ValueListenableBuilder<double>(
+    final picture = ValueListenableBuilder<double>(
       valueListenable: fold ?? const AlwaysStoppedAnimation(0),
       builder: (context, fold, toolbar) => CalendarTopScreenHeader(
         fold: fold,
@@ -3449,6 +3486,15 @@ class _CalendarHeader extends ConsumerWidget {
         ),
         child: bar,
       ),
+    );
+    if (!progress || season) return picture;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        picture,
+        const SemesterProgress(margin: EdgeInsets.fromLTRB(16, 8, 16, 4)),
+      ],
     );
   }
 

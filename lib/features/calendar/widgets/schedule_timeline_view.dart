@@ -200,6 +200,28 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
               ),
             ),
           ),
+        if (_splitsSchool(context, widget.days))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                const SizedBox(width: 54),
+                for (final title in ['학교', '개인'])
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        context.tr(title),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         if (showAllDayArea)
           _AllDayEventStrip(
             days: widget.days,
@@ -410,6 +432,11 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
     });
   }
 }
+
+/// The rail design shows a day as a column of the school and one of the user.
+bool _splitsSchool(BuildContext context, List<DateTime> days) =>
+    days.length == 1 &&
+    DailyDesignTokens.of(context)?.design == DailyDesign.rail;
 
 class _ScheduleDayHeader extends StatelessWidget {
   const _ScheduleDayHeader({
@@ -622,17 +649,29 @@ class _AllDayEventStrip extends StatelessWidget {
           ]
         : events;
     final orderedEvents = [...displayedEvents]..sort(eventComparator);
-    final segments = layoutCalendarEventLanes(
-      orderedEvents
-          .map(
-            (event) => CalendarEventSpan.fromEvent(
-              event,
-              days.first,
-              dayCount: days.length,
-            ),
-          )
-          .whereType<CalendarEventSpan>(),
-    );
+    final split = _splitsSchool(context, days);
+    final columns = split ? 2 : days.length;
+    List<CalendarEventSpan> lay(Iterable<CalendarEvent> events) =>
+        layoutCalendarEventLanes(
+          events
+              .map(
+                (event) => CalendarEventSpan.fromEvent(
+                  event,
+                  days.first,
+                  dayCount: days.length,
+                ),
+              )
+              .whereType<CalendarEventSpan>(),
+        );
+    final segments = !split
+        ? lay(orderedEvents)
+        : [
+            ...lay(orderedEvents.where(isSchoolEvent)),
+            for (final segment in lay(
+              orderedEvents.where((event) => !isSchoolEvent(event)),
+            ))
+              segment.copyWith(startCol: 1, endCol: 1),
+          ];
     final rowCount = segments.fold<int>(
       0,
       (current, segment) => math.max(current, segment.lane + 1),
@@ -672,7 +711,7 @@ class _AllDayEventStrip extends StatelessWidget {
               primary: false,
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final cellWidth = constraints.maxWidth / days.length;
+                  final cellWidth = constraints.maxWidth / columns;
                   DateTime dateAt(double x) =>
                       days[(x / cellWidth).floor().clamp(0, days.length - 1)];
                   return DragTarget<CalendarEventDragPayload>(
@@ -1132,13 +1171,25 @@ class _ScheduleTimeGrid extends StatelessWidget {
       categoryOrder: categoryOrder,
       completedLast: false,
     );
-    final originalLayouts = <int, List<_TimelineSegmentLayout>>{
-      for (var index = 0; index < days.length; index++)
+    final split = _splitsSchool(context, days);
+    final columns = split ? [days.single, days.single] : days;
+    // One entry per column.
+    Map<int, List<_TimelineSegmentLayout>> lay(List<CalendarEvent> events) => {
+      for (var index = 0; index < columns.length; index++)
         index: _layoutSegments(
-          _segmentsForDate(events, days[index], eventComparator),
+          _segmentsForDate(
+            split
+                ? events
+                      .where((event) => isSchoolEvent(event) == (index == 0))
+                      .toList()
+                : events,
+            columns[index],
+            eventComparator,
+          ),
           eventComparator,
         ),
     };
+    final originalLayouts = lay(events);
     final activeEvent = draggingEvent?.allDay == false ? draggingEvent : null;
     final projectedEvents = activeEvent == null
         ? events
@@ -1151,18 +1202,13 @@ class _ScheduleTimeGrid extends StatelessWidget {
           ];
     final projectedLayouts = activeEvent == null
         ? originalLayouts
-        : <int, List<_TimelineSegmentLayout>>{
-            for (var index = 0; index < days.length; index++)
-              index: _layoutSegments(
-                _segmentsForDate(projectedEvents, days[index], eventComparator),
-                eventComparator,
-              ),
-          };
+        : lay(projectedEvents);
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final contentWidth = math.max(1.0, constraints.maxWidth - gutterWidth);
         final dayWidth = contentWidth / days.length;
+        final columnWidth = contentWidth / columns.length;
         return SizedBox(
           height: 24 * _hourHeight,
           width: constraints.maxWidth,
@@ -1212,14 +1258,24 @@ class _ScheduleTimeGrid extends StatelessWidget {
                     onTap: () => onDateSelected(days[dayIndex]),
                   ),
                 ),
+              if (split)
+                Positioned(
+                  left: gutterWidth + columnWidth,
+                  top: 0,
+                  bottom: 0,
+                  child: VerticalDivider(
+                    width: 1,
+                    color: scheme.outlineVariant,
+                  ),
+                ),
               for (final entry in projectedLayouts.entries)
                 for (final layout in entry.value)
                   _buildEventBlock(
                     context,
                     layout,
-                    gutterWidth + dayWidth * entry.key,
-                    dayWidth,
-                    days[entry.key],
+                    gutterWidth + columnWidth * entry.key,
+                    columnWidth,
+                    columns[entry.key],
                     preview:
                         activeEvent != null &&
                         _sameDraggedEvent(layout.event, activeEvent),
@@ -1231,9 +1287,9 @@ class _ScheduleTimeGrid extends StatelessWidget {
                       _buildEventBlock(
                         context,
                         layout,
-                        gutterWidth + dayWidth * entry.key,
-                        dayWidth,
-                        days[entry.key],
+                        gutterWidth + columnWidth * entry.key,
+                        columnWidth,
+                        columns[entry.key],
                         hidden: true,
                       ),
               if (days.any(
@@ -1393,7 +1449,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
     if (DailyDesignTokens.of(context) case final tokens?) {
       return ColoredBox(
         key: const ValueKey('schedule-current-time-indicator'),
-        color: tokens.accent,
+        color: tokens.accentText,
         child: const SizedBox(height: 2),
       );
     }

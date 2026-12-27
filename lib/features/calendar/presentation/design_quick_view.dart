@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/calendar/calendar_event_movement.dart';
 import '../../../core/calendar/calendar_event_ordering.dart';
+import '../../../core/calendar/calendar_event_span.dart';
 import '../../../core/calendar/event_display_filter.dart';
 import '../../../core/calendar/event_time_label.dart';
 import '../../../core/di/app_providers.dart';
@@ -18,6 +19,7 @@ import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_week_strip.dart';
+import '../widgets/semester_rail.dart';
 import 'calendar_load_error.dart';
 import 'calendar_quick_view.dart';
 
@@ -111,7 +113,25 @@ class DesignQuickView extends ConsumerWidget {
               if (upcoming) {
                 return _upcoming(context, visible, today, nextWeekEnd);
               }
-              final days = quickViewDays(visible, month, settings);
+              final monthDays = DateUtils.getDaysInMonth(
+                month.year,
+                month.month,
+              );
+              // The rail shows what is still ahead in this month.
+              final first =
+                  month.year == today.year && month.month == today.month
+                  ? today.day
+                  : 1;
+              final railStart = DateTime(month.year, month.month, first);
+              final railDays = monthDays - first + 1;
+              final bands = tokens.design == DailyDesign.rail
+                  ? semesterBands(visible, railStart, railDays)
+                  : const <CalendarEventSpan>[];
+              final days = quickViewDays(
+                withoutBands(visible, bands),
+                month,
+                settings,
+              );
               final count = days.values.fold<int>(
                 0,
                 (sum, items) =>
@@ -139,9 +159,18 @@ class DesignQuickView extends ConsumerWidget {
                       Expanded(
                         child: days.isEmpty
                             ? _empty(context)
-                            : LayoutBuilder(
-                                builder: (context, box) =>
-                                    _list(context, days, today, box.maxHeight),
+                            : BesideSemesterRail(
+                                firstDay: railStart,
+                                dayCount: railDays,
+                                events: [for (final band in bands) band.event],
+                                builder: (context, _) => LayoutBuilder(
+                                  builder: (context, box) => _list(
+                                    context,
+                                    days,
+                                    today,
+                                    box.maxHeight,
+                                  ),
+                                ),
                               ),
                       ),
                     ],
