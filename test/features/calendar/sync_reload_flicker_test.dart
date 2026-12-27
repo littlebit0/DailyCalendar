@@ -32,6 +32,18 @@ class _CountingRepository extends Fake implements EventRepository {
   }
 }
 
+class _StreamRepository extends Fake implements EventRepository {
+  _StreamRepository(this.reads);
+
+  final StreamController<List<CalendarEvent>> reads;
+
+  @override
+  Stream<List<CalendarEvent>> watchEventsInRange(
+    DateTime start,
+    DateTime end,
+  ) => reads.stream;
+}
+
 class _Commands extends Fake implements EventCommandService {}
 
 class _NoSession extends LmsWebSession {
@@ -113,6 +125,50 @@ void main() {
         container.read(provider).value?.map((event) => event.id),
         contains('sync-flicker-event'),
       );
+    },
+  );
+
+  test(
+    'a write that shows the same reports nothing, but ends an error',
+    () async {
+      final settings = SettingsRepository(
+        preferences: await SharedPreferences.getInstance(),
+      );
+      final day = DateTime(2026, 7, 15);
+      final reads = StreamController<List<CalendarEvent>>();
+      addTearDown(reads.close);
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(settings),
+          appSettingsProvider.overrideWith((_) => settings.load()),
+          eventRepositoryProvider.overrideWithValue(_StreamRepository(reads)),
+        ],
+      );
+      addTearDown(container.dispose);
+      final provider = eventsInRangeProvider(
+        CalendarRange(day, day.add(const Duration(days: 1))),
+      );
+      final states = <AsyncValue<List<CalendarEvent>>>[];
+      container.listen(provider, (_, next) => states.add(next));
+      final event = _event(day);
+      reads.add([event]);
+      await container.read(provider.future);
+      states.clear();
+
+      reads.add([event]);
+      await pumpEventQueue();
+      expect(states, isEmpty);
+
+      reads.addError(StateError('read'));
+      await pumpEventQueue();
+      expect(container.read(provider).hasError, isTrue);
+      reads.add([event]);
+      await pumpEventQueue();
+      expect(container.read(provider).hasError, isFalse);
+
+      reads.add([event.copyWith(title: 'new title')]);
+      await pumpEventQueue();
+      expect(container.read(provider).value!.single.title, 'new title');
     },
   );
 

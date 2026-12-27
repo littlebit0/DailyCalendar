@@ -73,6 +73,18 @@ class DriftEventRepository
         table.endAt.isBiggerThanValue(rangeStart.subtract(margin));
   }
 
+  /// Whether two reads of a row show the same event: an upload changes only the
+  /// sync status, which no screen shows.
+  static bool _showsSame(EventRecord a, EventRecord b) =>
+      a == b.copyWith(syncStatus: a.syncStatus);
+
+  /// [EventCategory] compares ids only; its name comes from the settings.
+  static bool _sameCategory(EventCategory a, EventCategory b) =>
+      a.id == b.id &&
+      a.label == b.label &&
+      a.colorValue == b.colorValue &&
+      a.locked == b.locked;
+
   @override
   Stream<List<CalendarEvent>> watchEventsInRange(
     DateTime rangeStart,
@@ -92,13 +104,30 @@ class DriftEventRepository
       )
       ..orderBy([(table) => OrderingTerm.asc(table.startAt)]);
 
+    // A row that shows the same keeps its events: the calendar draws again only
+    // what holds another event.
+    var shown = <String, (EventRecord, CalendarEvent, List<CalendarEvent>)>{};
     return query.watch().map((records) {
-      final events =
-          _shown(records)
-              .expand((event) => _expander.expand(event, rangeStart, rangeEnd))
-              .toList()
-            ..sort((a, b) => a.startAt.compareTo(b.startAt));
-      return events;
+      final read = _shown(records);
+      final next =
+          <String, (EventRecord, CalendarEvent, List<CalendarEvent>)>{};
+      for (final (index, row) in records.indexed) {
+        final event = read[index];
+        final before = shown[row.id];
+        next[row.id] =
+            before != null &&
+                _showsSame(before.$1, row) &&
+                _sameCategory(before.$2.category, event.category)
+            ? before
+            : (
+                row,
+                event,
+                _expander.expand(event, rangeStart, rangeEnd).toList(),
+              );
+      }
+      shown = next;
+      return [for (final (_, _, events) in next.values) ...events]
+        ..sort((a, b) => a.startAt.compareTo(b.startAt));
     });
   }
 
