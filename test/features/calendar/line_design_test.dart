@@ -1,3 +1,4 @@
+import 'package:daily/app/daily_theme.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
@@ -71,6 +72,36 @@ void main() {
     await pump(tester, screen: CalendarTopScreen.off);
     expect(find.byType(CalendarTopScreenHeader), findsNothing);
     await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a long month name fits a narrow phone with large text', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DailyTheme.light(DailyDesign.line),
+        home: Align(
+          alignment: Alignment.topCenter,
+          child: CalendarTopScreenHeader(
+            screen: CalendarTopScreen.season,
+            month: DateTime(2026, 9),
+            toolbar: const SizedBox(height: 48),
+            title: 'September',
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getRect(find.text('September')).right,
+      lessThanOrEqualTo(360 - 18),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a short window has no top screen', (tester) async {
