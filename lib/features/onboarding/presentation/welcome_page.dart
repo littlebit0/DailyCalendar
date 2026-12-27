@@ -13,10 +13,12 @@ import '../../../core/siri/siri_shortcut_installer.dart';
 import '../../../core/support/error_report_service.dart';
 import '../../../core/support/unexpected_failure.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
+import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import 'analytics_consent_page.dart';
 import '../feature_announcements.dart';
 import '../../settings/application/account_removal_service.dart';
+import '../../events/domain/event_category.dart';
 import '../../settings/application/device_cleanup.dart';
 import '../../settings/presentation/settings_page.dart';
 
@@ -142,6 +144,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
       );
 
   Widget _buildWelcomePage(BuildContext context) {
+    final designed = DailyDesignTokens.of(context) != null;
     return Scaffold(
       body: DailyOnboardingFrame(
         step: _stepIndex,
@@ -154,23 +157,25 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         content: _content(
           top: 24,
           children: [
-            Center(
-              child: Container(
-                width: 92,
-                height: 92,
-                decoration: BoxDecoration(
-                  color: DailyUi.accent(context).withValues(alpha: 0.11),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.calendar_month_rounded,
-                  color: DailyUi.primaryForeground(context),
-                  size: 49,
+            if (!designed) ...[
+              Center(
+                child: Container(
+                  width: 92,
+                  height: 92,
+                  decoration: BoxDecoration(
+                    color: DailyUi.accent(context).withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.calendar_month_rounded,
+                    color: DailyUi.primaryForeground(context),
+                    size: 49,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 28),
+              const SizedBox(height: 28),
+            ],
             DailyFeatureCardPair(
               minHeight: 140,
               first: DailyFeatureCard(
@@ -208,18 +213,23 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         },
         secondaryLabel: context.tr('기본으로만 사용'),
         onSecondary: _advance,
-        content: Center(
-          child: Icon(
-            Icons.category_outlined,
-            size: 80,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
+        content: DailyDesignTokens.of(context) != null
+            ? _DesignedCategories(
+                categories: ref.watch(appSettingsProvider).categories,
+              )
+            : Center(
+                child: Icon(
+                  Icons.category_outlined,
+                  size: 80,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
       ),
     );
   }
 
   Widget _buildSiriPage(BuildContext context) {
+    final designed = DailyDesignTokens.of(context) != null;
     return Scaffold(
       body: DailyOnboardingFrame(
         step: _stepIndex,
@@ -236,23 +246,25 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
         content: _content(
           top: 22,
           children: [
-            Center(
-              child: Container(
-                width: 86,
-                height: 86,
-                decoration: BoxDecoration(
-                  color: DailyUi.purple.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: DailyUi.purple,
-                  size: 43,
+            if (!designed) ...[
+              Center(
+                child: Container(
+                  width: 86,
+                  height: 86,
+                  decoration: BoxDecoration(
+                    color: DailyUi.purple.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: DailyUi.purple,
+                    size: 43,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
+            ],
             DailyInfoCallout(
               icon: Icons.mic_none_rounded,
               color: DailyUi.purple,
@@ -701,6 +713,41 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
   }
 }
 
+/// The categories a new calendar starts with.
+class _DesignedCategories extends StatelessWidget {
+  const _DesignedCategories({required this.categories});
+
+  final List<EventCategory> categories;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = DailyDesignTokens.of(context)!;
+    return Column(
+      children: [
+        for (final category in categories)
+          Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: tokens.line)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.circle, size: 16, color: Color(category.colorValue)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    context.tr(category.label),
+                    style: const TextStyle(fontSize: 17),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _OnboardingAccountButton extends StatelessWidget {
   const _OnboardingAccountButton({
     required this.label,
@@ -735,9 +782,9 @@ class _OnboardingAccountButton extends StatelessWidget {
           disabledBackgroundColor: backgroundColor.withValues(alpha: 0.55),
           disabledForegroundColor: foregroundColor.withValues(alpha: 0.65),
           side: BorderSide(color: borderColor),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: DailyDesignTokens.of(context) == null
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))
+              : const StadiumBorder(),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
