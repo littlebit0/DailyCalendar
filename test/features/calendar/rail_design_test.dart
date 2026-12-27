@@ -159,7 +159,8 @@ void main() {
         of: find.byType(BottomSheet),
         matching: find.text('성적 정정'),
       ),
-      findsOneWidget,
+      // What comes next, and its own row.
+      findsNWidgets(2),
     );
     await CalendarPageHarness.dispose(tester);
   });
