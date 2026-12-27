@@ -6,6 +6,11 @@
 - `AppDelegate.swift`·`MainFlutterWindow.swift`는 메신저를 넘겨 등록만 한다. 앱 그룹 이름, 위젯 신호 방식(iOS Darwin, macOS Distributed), 창 찾기처럼 다른 부분은 공용 파일의 `#if os(...)`에 있다.
 - 미확인: Linux에서 작업해 Xcode 빌드는 CI로만 확인한다. 실기기의 위젯 완료·LMS 로그인·Siri 기록 화면은 확인하지 않았다.
 
+## #1424 부르는 화면이 없던 알림 권한 요약 삭제 — 2026-12-26
+
+- `NotificationService`의 `permissionSummary`와 `pendingNotificationCount`, 이것만 쓰던 Linux·macOS 코드를 지웠어요. 권한 확인은 `NotificationPermissionRequester`가 해요.
+- 새 테스트 대역은 두 함수를 구현하지 않아도 돼요. 미확인: macOS 빌드(CI로 확인).
+
 ## #1514 탈퇴·로그아웃·연동 해지·Google 연결을 끝까지 처리 — 2026-12-24
 
 - 처리 순서는 `AccountRemovalService`에 있고 화면은 창과 안내만 맡는다. 화면이 닫혀도 끝까지 간다.

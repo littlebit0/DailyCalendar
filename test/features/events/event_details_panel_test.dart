@@ -2173,12 +2173,6 @@ class _NoopNotificationService implements NotificationService {
   Future<void> initialize() async {}
 
   @override
-  Future<int> pendingNotificationCount() async => 0;
-
-  @override
-  Future<String> permissionSummary() async => '';
-
-  @override
   Future<void> scheduleEventReminder(
     CalendarEvent event, {
     bool allowImmediate = false,

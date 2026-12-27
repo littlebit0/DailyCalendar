@@ -12357,12 +12357,6 @@ class _FakeNotification implements NotificationService {
     required int hour,
     required int minute,
   }) async {}
-
-  @override
-  Future<int> pendingNotificationCount() async => scheduledEventIds.length;
-
-  @override
-  Future<String> permissionSummary() async => '테스트 권한 · 예약 0개';
 }
 
 class _FailingCancelAlarms extends _RecordingAlarms {
