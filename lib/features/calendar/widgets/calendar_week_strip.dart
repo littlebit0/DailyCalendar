@@ -426,10 +426,14 @@ class DesignLastingPills extends StatelessWidget {
     super.key,
     required this.events,
     required this.onTap,
+    required this.draggable,
   });
 
   final List<CalendarEvent> events;
   final ValueChanged<CalendarEvent> onTap;
+
+  /// Lets a long press move the event as it does in the lists.
+  final Widget Function(CalendarEvent event, Widget pill) draggable;
 
   @override
   Widget build(BuildContext context) => events.isEmpty
@@ -443,9 +447,9 @@ class DesignLastingPills extends StatelessWidget {
               for (final event in events)
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
-                  child: DesignLastingPill(
-                    event: event,
-                    onTap: () => onTap(event),
+                  child: draggable(
+                    event,
+                    DesignLastingPill(event: event, onTap: () => onTap(event)),
                   ),
                 ),
             ],
