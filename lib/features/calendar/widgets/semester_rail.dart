@@ -187,11 +187,7 @@ class BesideSemesterRail extends StatelessWidget {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.paddingOf(context).bottom + 4,
               ),
-              child: SemesterRail(
-                bands: bands,
-                month: firstDay,
-                lastDay: calendarDayAfter(firstDay, dayCount - 1),
-              ),
+              child: SemesterRail(bands: bands, month: firstDay),
             ),
           ),
         Expanded(
@@ -211,18 +207,14 @@ class SemesterRail extends StatelessWidget {
     super.key,
     required this.bands,
     required this.month,
-    this.lastDay,
     this.dayCount,
     this.wide = false,
   });
 
   final List<CalendarEventSpan> bands;
 
-  /// The month whose periods a tap lists.
+  /// The month whose periods a tap lists, with those of the shown days around.
   final DateTime month;
-
-  /// In a later month, a tap lists the periods up to that month.
-  final DateTime? lastDay;
 
   /// Days of the grid beside the rail, seven in a row: a band then reaches
   /// from its first to its last day. Null draws every band in full height.
@@ -250,7 +242,7 @@ class SemesterRail extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           key: const ValueKey('semester-rail'),
-          onTap: () => showSemesterPeriods(context, month, lastDay: lastDay),
+          onTap: () => _showPeriods(context),
           child: LayoutBuilder(
             builder: (context, box) {
               final rows = (dayCount ?? 7) / 7;
@@ -279,6 +271,23 @@ class SemesterRail extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  void _showPeriods(BuildContext context) {
+    var first = month;
+    var last = month;
+    for (final CalendarEventSpan(:event) in bands) {
+      final end = eventLastDay(event);
+      if (end.isBefore(DateTime(month.year, month.month)) &&
+          end.isBefore(first)) {
+        first = end;
+      }
+      if (!event.startAt.isBefore(DateTime(month.year, month.month + 1)) &&
+          event.startAt.isAfter(last)) {
+        last = event.startAt;
+      }
+    }
+    showSemesterPeriods(context, first, lastDay: last);
   }
 
   Widget _band(
