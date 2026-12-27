@@ -1,6 +1,6 @@
 # Google Drive Sync Setup
 
-The current version is in `pubspec.yaml`. iOS and macOS use the shared app bundle ID
+Current release baseline: `3.5.2`. iOS and macOS use the shared app bundle ID
 `com.littlebit0.daily`; their widget extensions use
 `com.littlebit0.daily.widgets`.
 
@@ -16,18 +16,19 @@ correctly until OAuth clients and scopes are configured.
   `appDataFolder`.
 - Event files are named `daily-sync-v2-event-{eventId}.json`. Non-secret app
   settings are stored separately in `daily-sync-v2-settings.json`.
-- Timetables are stored in `daily-sync-v2-timetable.json` under the same AppData
-  scope. It uses an outer v2 `type: timetable` envelope and an inner timetable
-  document with its own schema version.
+- Unreleased #74/#75 working-tree code adds `daily-sync-v2-timetable.json`
+  under the same AppData scope. It uses an outer v2 `type: timetable` envelope
+  and an inner timetable document with schema version 1. This addition is not
+  included in the published 3.5.2 artifacts.
 - Local events and remote events are merged by event ID and the newest
   `updatedAt` or `deletedAt` timestamp.
 - Deleted events are retained as tombstones so deletion can sync to other
   devices.
 - Settings now has a Google Drive sync section with connect, manual sync, and
   disconnect actions.
-- The manual action is one **Sync now** button: upload pending local changes,
-  check the saved Drive change cursor and merge only changed files, then flush
-  remaining local winners.
+- The unreleased manual action is one **Sync now** button: upload pending local
+  changes, wait 3 seconds only when local work was queued, check the saved Drive
+  change cursor and merge only changed files, then flush remaining local winners.
   A missing cursor first captures a baseline token and restores the initial snapshot.
   Repeated unchanged manual sync does not list/download all events again.
   Duplicate taps are disabled while the operation is active.

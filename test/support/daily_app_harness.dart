@@ -193,10 +193,8 @@ class FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   var deleteCloudBackupCalls = 0;
   var failDeleteCloudBackup = false;
   var startListeningOnlyCalls = 0;
-  var syncNowCalls = 0;
-  var syncOnResumeCalls = 0;
   var syncPendingChangesNowCalls = 0;
-  var restoreNowCalls = 0;
+  var checkForRemoteChangesNowCalls = 0;
   final backupPrompts = <bool>[];
   final restorePrompts = <bool>[];
   final restoreAfterBackupRequests = <bool>[];
@@ -212,16 +210,6 @@ class FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   }
 
   @override
-  Future<void> syncNow({bool promptIfNecessary = false}) async {
-    syncNowCalls += 1;
-  }
-
-  @override
-  Future<void> syncOnResume({bool promptIfNecessary = false}) async {
-    syncOnResumeCalls += 1;
-  }
-
-  @override
   Future<void> syncPendingChangesNow({
     bool promptIfNecessary = false,
     bool restoreAfterBackup = false,
@@ -233,8 +221,11 @@ class FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   }
 
   @override
-  Future<void> restoreNow({bool promptIfNecessary = false}) async {
-    restoreNowCalls += 1;
+  Future<void> checkForRemoteChangesNow({
+    bool promptIfNecessary = false,
+    bool initializeChangeToken = true,
+  }) async {
+    checkForRemoteChangesNowCalls += 1;
     restorePrompts.add(promptIfNecessary);
   }
 
@@ -309,12 +300,6 @@ class FakeNotification implements NotificationService {
     required int hour,
     required int minute,
   }) async {}
-
-  @override
-  Future<int> pendingNotificationCount() async => scheduledEventIds.length;
-
-  @override
-  Future<String> permissionSummary() async => '테스트 권한 · 예약 0개';
 }
 
 class RecordingAlarms extends UnsupportedAlarmService {

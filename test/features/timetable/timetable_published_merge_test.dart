@@ -8,15 +8,19 @@ final _period = TimetablePeriod.fromJson({
   'endDate': '2026-10-20',
 });
 
-ClassMeeting _tuesday(String id, {String? date, int start = 540}) =>
-    ClassMeeting(
-      id: id,
-      weekday: DateTime.tuesday,
-      startMinute: start,
-      endMinute: 600,
-      classroom: date == null ? '' : '101',
-      date: date,
-    );
+ClassMeeting _tuesday(
+  String id, {
+  String? date,
+  int start = 540,
+  String? room,
+}) => ClassMeeting(
+  id: id,
+  weekday: DateTime.tuesday,
+  startMinute: start,
+  endMinute: 600,
+  classroom: room ?? (date == null ? '102' : '101'),
+  date: date,
+);
 
 final _dates = [
   _tuesday('meeting-0', date: '2026-09-01'),
@@ -96,10 +100,165 @@ void main() {
       ),
     );
     expect(course.meetings.map((m) => m.date), ['2026-09-01', '2026-09-08']);
-    expect(course.meetings.first.classroom, '101');
+    expect(course.meetings.map((m) => m.classroom), ['102', '102']);
     expect(course.period!.toJson(), _period.toJson());
     expect(course.note, '메모');
     expect(course.overrides, {'meeting-1/2026-09-08': LectureMode.cancelled});
+  });
+
+  test('a classroom the user cleared later stays cleared', () {
+    final course = _merged(
+      _course(_dates, period: _period),
+      _course([_tuesday('meeting-0', room: '')]),
+    );
+    expect(course.meetings.map((m) => m.date), ['2026-09-01', '2026-09-08']);
+    expect(course.meetings.map((m) => m.classroom), ['', '']);
+  });
+
+  test('a class day set back to normal later stays normal', () {
+    final course = _merged(
+      _course(
+        _dates,
+        period: _period,
+        overrides: {'meeting-1/2026-09-08': LectureMode.cancelled},
+      ),
+      _course([_tuesday('meeting-0')]),
+    );
+    expect(course.meetings.map((m) => m.date), ['2026-09-01', '2026-09-08']);
+    expect(course.overrides, isEmpty);
+  });
+
+  test(
+    'an exam that replaced a weekly class day replaces the published one',
+    () {
+      const exam = ClassExam(
+        date: '2026-09-09',
+        startMinute: 600,
+        endMinute: 660,
+      );
+      final weekly = _course([_tuesday('meeting-0')]);
+      for (final (publishedDay, weeklyDay) in [(1, 2), (2, 1)]) {
+        final a = _document(
+          _course(_dates, period: _period),
+          publishedDay,
+          'pc',
+        );
+        final phone = _document(weekly, weeklyDay, 'phone');
+        final b = TimetableSyncDocument.records(
+          courses: phone.courses,
+          courseExams: {
+            timetableExamSyncKey(
+              timetableCourseSyncKey(weekly),
+              'meeting-0/2026-09-08',
+            ): TimetableSyncValue(
+              exam.toJson(),
+              DateTime.utc(2026, 9, 3),
+              'phone',
+            ),
+          },
+        );
+        final merged = a.merge(b);
+        expect(merged.sameAs(b.merge(a)), isTrue, reason: 'commutative');
+        expect(merged.merge(a).sameAs(merged), isTrue);
+        expect(merged.merge(b).sameAs(merged), isTrue);
+        final course = merged.materializeClasses().single;
+        expect(course.exams.keys, ['meeting-1/2026-09-08']);
+        expect(
+          course.modeOn(course.meetings.last, DateTime(2026, 9, 8)),
+          LectureMode.exam,
+        );
+      }
+    },
+  );
+
+  group('exams kept by a device with the weekly schedule', () {
+    const exam = ClassExam(
+      date: '2026-09-09',
+      startMinute: 600,
+      endMinute: 660,
+    );
+    final weekly = _course([_tuesday('meeting-0')]);
+    String key(String examKey) =>
+        timetableExamSyncKey(timetableCourseSyncKey(weekly), examKey);
+    TimetableSyncDocument phone(Map<String, (ClassExam?, int)> exams) =>
+        TimetableSyncDocument.records(
+          courses: _document(weekly, 1, 'phone').courses,
+          courseExams: {
+            for (final MapEntry(key: id, value: (value, day)) in exams.entries)
+              key(id): TimetableSyncValue(
+                value?.toJson(),
+                DateTime.utc(2026, 9, day),
+                'phone',
+              ),
+          },
+        );
+    final pc = _document(_course(_dates, period: _period), 2, 'pc');
+    Map<String, ClassExam> examsOf(TimetableSyncDocument document) =>
+        document.materializeClasses().single.exams;
+
+    test('an exam that replaces no class day stays as it is', () {
+      final standalone = phone({'/3f2b': (exam, 3)});
+      final merged = pc.merge(standalone);
+      expect(merged.sameAs(standalone.merge(pc)), isTrue);
+      expect(examsOf(merged).keys, ['/3f2b']);
+    });
+
+    test('an exam from before sync kept revisions is moved too', () {
+      final legacy = TimetableSyncDocument.records(
+        courses: _document(weekly, 1, 'phone').courses,
+        courseExams: {
+          key('meeting-0/2026-09-08'): TimetableSyncValue(
+            exam.toJson(),
+            null,
+            '',
+          ),
+        },
+      );
+      final moved = pc.merge(legacy);
+      expect(moved.sameAs(legacy.merge(pc)), isTrue);
+      expect(moved.merge(legacy).sameAs(moved), isTrue);
+      expect(moved.merge(pc).sameAs(moved), isTrue);
+      expect(
+        TimetableSyncDocument.fromJson(moved.toJson()).sameAs(moved),
+        isTrue,
+      );
+      expect(examsOf(moved).keys, ['meeting-1/2026-09-08']);
+      // No edit time is made up, so any real edit is later.
+      expect(moved.courseExams.values.map((e) => e.changedAt), [null, null]);
+      final removed = phone({'meeting-0/2026-09-08': (null, 4)});
+      expect(examsOf(moved.merge(removed)), isEmpty);
+      expect(examsOf(removed.merge(moved)), isEmpty);
+    });
+
+    test('an exam removed there after it was moved stays removed', () {
+      final moved = pc.merge(phone({'meeting-0/2026-09-08': (exam, 3)}));
+      expect(examsOf(moved).keys, ['meeting-1/2026-09-08']);
+      final removed = phone({'meeting-0/2026-09-08': (null, 4)});
+      final merged = moved.merge(removed);
+      expect(merged.sameAs(removed.merge(moved)), isTrue);
+      expect(merged.merge(removed).sameAs(merged), isTrue);
+      expect(examsOf(merged), isEmpty);
+      // Also when the removal reaches the published schedule first.
+      expect(examsOf(pc.merge(removed).merge(moved)), isEmpty);
+    });
+
+    test('an exam changed on the published day after the removal stays', () {
+      final moved = pc.merge(phone({'meeting-0/2026-09-08': (exam, 3)}));
+      final changed = TimetableSyncDocument.records(
+        courses: moved.courses,
+        courseExams: {
+          ...moved.courseExams,
+          key('meeting-1/2026-09-08'): TimetableSyncValue(
+            exam.toJson(),
+            DateTime.utc(2026, 9, 5),
+            'pc',
+          ),
+        },
+      );
+      final removed = phone({'meeting-0/2026-09-08': (null, 4)});
+      expect(examsOf(changed.merge(removed)).keys, ['meeting-1/2026-09-08']);
+      expect(examsOf(removed.merge(changed)).keys, ['meeting-1/2026-09-08']);
+    });
   });
 
   test('a later weekly course keeps a published period', () {

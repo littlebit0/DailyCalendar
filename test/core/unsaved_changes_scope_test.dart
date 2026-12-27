@@ -157,6 +157,40 @@ void main() {
     expect(find.byType(EventEditorDialog), findsNothing);
   });
 
+  testWidgets('what a turned off repeat leaves behind is no change', (
+    tester,
+  ) async {
+    await open(tester, showEvent);
+    Future<void> pick(String field, String value) async {
+      final menu = find.ancestor(
+        of: find.text(field),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is DropdownButtonFormField,
+        ),
+      );
+      await tester.ensureVisible(menu);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(value).last);
+      await tester.pumpAndSettle();
+    }
+
+    await pick('반복', '매주');
+    await pick('반복 종료', '횟수만큼');
+    await pick('반복 종료', '날짜까지');
+    await back(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('입력한 내용을 버릴까요?'), findsOneWidget);
+    await tester.tap(find.text('계속 편집'));
+    await tester.pumpAndSettle();
+
+    await pick('반복', '반복 없음');
+    await back(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('입력한 내용을 버릴까요?'), findsNothing);
+    expect(find.byType(EventEditorDialog), findsNothing);
+  });
+
   testWidgets('a removed or recolored class counts as a change', (
     tester,
   ) async {

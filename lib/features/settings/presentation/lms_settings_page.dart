@@ -107,6 +107,12 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
           .queueSettingsBackup()
           .catchError((_) {}),
     );
+    if (!value.enabled || current.lmsDueReminder.enabled) return;
+    try {
+      await ref.read(askForNotificationPermissionProvider)();
+    } on Object {
+      // The choice is kept; the reminders wait for the permission.
+    }
   }
 
   Future<void> _configureAutomaticLogin() async {
@@ -714,7 +720,10 @@ class _LmsDueReminderSection extends StatelessWidget {
         onPressed: current > min ? () => onSelected(current - 1) : null,
         icon: const Icon(Icons.remove_circle_outline),
       ),
-      SizedBox(width: 32, child: Text('$current', textAlign: TextAlign.center)),
+      SizedBox(
+        width: 32,
+        child: Text('$current', textAlign: TextAlign.center),
+      ),
       IconButton(
         tooltip: context.tr('늘리기'),
         onPressed: current < max ? () => onSelected(current + 1) : null,
@@ -730,7 +739,9 @@ class _LmsDueReminderSection extends StatelessWidget {
       children: [
         SwitchListTile(
           title: Text(context.tr('과제 마감 알림')),
-          subtitle: Text(context.tr('Daily에서 완료한 과제는 알리지 않아요.')),
+          subtitle: Text(
+            context.tr('Daily에서 완료한 과제는 알리지 않아요.'),
+          ),
           value: value.enabled,
           onChanged: (enabled) => onChanged(value.copyWith(enabled: enabled)),
         ),
@@ -769,9 +780,7 @@ class _LmsDueReminderSection extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     value.minutesBefore
-                        .map(
-                          (m) => context.tr('마감 {h}시간 전', args: {'h': m ~/ 60}),
-                        )
+                        .map((m) => context.tr('마감 {h}시간 전', args: {'h': m ~/ 60}))
                         .join(', '),
                   ),
                 ),

@@ -247,9 +247,6 @@ Map<String, String> get debugEnglishSingular => _englishSingular;
 
 const Map<String, Map<String, String>> _translations = {
   'en': {
-    '다른 기기 변경 복원': 'Restored changes from other devices',
-    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
-        "To keep your events, connect a Google account and back up first, or choose 'Disconnect Apple' instead of signing out.",
     '앱을 열 때 {method}으로 확인해요.': 'When you open the app: {method}',
     '앱을 열 때 {method}로 확인해요.': 'When you open the app: {method}',
     '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.':
@@ -266,6 +263,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정 검색': 'Search events',
     '동기화 실패': 'Sync failed',
     '다른 기기 변경 복원 완료': 'Restored changes from other devices',
+    '다른 기기 변경 복원': 'Restored changes from other devices',
     '읽을 수 없는 {names} 데이터는 건너뛰었어요': 'Skipped unreadable data: {names}',
     'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
         'Skipped unreadable data in Google Drive: {names}',
@@ -1036,7 +1034,6 @@ const Map<String, Map<String, String>> _translations = {
     '동기화 중': 'Syncing',
     '다른 기기 변경 확인 중': 'Checking changes from other devices',
     '백업 완료': 'Backup complete',
-    '복원 완료': 'Restore complete',
     '동기화 완료': 'Sync complete',
     '최신 상태': 'Up to date',
     '다른 기기 변경 확인 준비 중': 'Preparing to check changes from other devices',
@@ -1159,14 +1156,14 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         '{count} events that can\'t be deleted, such as LMS events, will move to the selected category instead.',
     '닫기': 'Close',
-    '빨강': 'Red',
-    '초록': 'Green',
-    '파랑': 'Blue',
     '입력한 내용을 버릴까요?': 'Discard what you entered?',
     '저장하지 않고 닫으면 입력한 내용이 사라져요.':
         'What you entered will be lost if you close without saving.',
     '계속 편집': 'Keep editing',
     '버리기': 'Discard',
+    '빨강': 'Red',
+    '초록': 'Green',
+    '파랑': 'Blue',
     '검색/필터': 'Search / Filter',
     '반복 종료': 'Repeat ends',
     '종료 없음': 'Never',
@@ -1430,6 +1427,8 @@ const Map<String, Map<String, String>> _translations = {
         'Connect a Google account to back up your events and sync across devices, or start without an account on this device only.',
     'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
         'Google Drive is not connected, so your current events are not backed up. Signing out deletes the events and settings on this device, and anything not backed up cannot be recovered.',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        "To keep your events, connect a Google account and back up first, or choose 'Disconnect Apple' instead of signing out.",
     '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.':
         'Could not complete permission setup. You can try again later in Settings.',
     '권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.':
@@ -1608,10 +1607,6 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 연결이 너무 오래 걸렸어요. 브라우저 창을 닫고 다시 시도해 주세요.':
         'Connecting to Google Drive took too long. Close the browser window and try again.',
     'Google Drive 일정 백업이 손상되었어요.': 'Your Google Drive event backup is damaged.',
-    'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Drive event template data is damaged or in an unsupported format. Your existing data is untouched.',
-    'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Drive Imogi data is damaged or in an unsupported format. Your existing data is untouched.',
     'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.':
         'Couldn\'t get change info for the Google Drive file. Your existing data wasn\'t overwritten.',
     'Google Drive에 연결됐어요. 이 창을 닫고 Daily로 돌아가 주세요.':
@@ -1709,9 +1704,6 @@ const Map<String, Map<String, String>> _translations = {
     'PIN을 4자리 이상 입력해 주세요.': 'Enter a PIN with at least 4 digits.',
   },
   'ja': {
-    '다른 기기 변경 복원': 'ほかの端末の変更を復元',
-    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
-        '予定を残すには、先にGoogleアカウントを連携してバックアップするか、ログアウトの代わりに「Apple連携を解除」を選んでください。',
     '앱을 열 때 {method}으로 확인해요.': 'アプリを開くときに{method}で確認します。',
     '앱을 열 때 {method}로 확인해요.': 'アプリを開くときに{method}で確認します。',
     '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.': 'システムのロックでDailyのアプリロックをオンにします。',
@@ -1725,6 +1717,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정 검색': '予定を検索',
     '동기화 실패': '同期に失敗しました',
     '다른 기기 변경 복원 완료': 'ほかの端末の変更を復元しました',
+    '다른 기기 변경 복원': 'ほかの端末の変更を復元',
     '읽을 수 없는 {names} 데이터는 건너뛰었어요': '読み取れない{names}のデータはスキップしました',
     'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
         'Google Driveで読み取れない{names}のデータはスキップしました',
@@ -2424,7 +2417,6 @@ const Map<String, Map<String, String>> _translations = {
     '동기화 중': '同期中',
     '다른 기기 변경 확인 중': 'ほかの端末の変更を確認中',
     '백업 완료': 'バックアップ完了',
-    '복원 완료': '復元完了',
     '동기화 완료': '同期完了',
     '최신 상태': '最新の状態',
     '다른 기기 변경 확인 준비 중': 'ほかの端末の変更確認を準備中',
@@ -2536,13 +2528,13 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         'LMSの予定など削除できない予定{count}件は削除せず、移動先のカテゴリに移動します。',
     '닫기': '閉じる',
-    '빨강': '赤',
-    '초록': '緑',
-    '파랑': '青',
     '입력한 내용을 버릴까요?': '入力した内容を破棄しますか？',
     '저장하지 않고 닫으면 입력한 내용이 사라져요.': '保存せずに閉じると、入力した内容が失われます。',
     '계속 편집': '編集を続ける',
     '버리기': '破棄',
+    '빨강': '赤',
+    '초록': '緑',
+    '파랑': '青',
     '검색/필터': '検索／フィルタ',
     '반복 종료': '繰り返し終了',
     '종료 없음': '終了なし',
@@ -2787,6 +2779,8 @@ const Map<String, Map<String, String>> _translations = {
         '予定のバックアップと端末間の同期には、Googleアカウントの連携が必要です。アカウントなしでこの端末だけで始めることもできます。',
     'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
         'Google Driveに連携していないため、今の予定はバックアップされません。ログアウトするとこの端末の予定と設定が削除され、バックアップしていない内容は元に戻せません。',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        '予定を残すには、先にGoogleアカウントを連携してバックアップするか、ログアウトの代わりに「Apple連携を解除」を選んでください。',
     '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.': '権限設定を完了できませんでした。後で設定から再試行できます。',
     '권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.': '権限は後で設定から再度要求または変更できます。',
     '기록부터 완료까지': '記録から完了まで',
@@ -2948,10 +2942,6 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 연결이 너무 오래 걸렸어요. 브라우저 창을 닫고 다시 시도해 주세요.':
         'Google Driveへの連携に時間がかかりすぎました。ブラウザを閉じて、もう一度お試しください。',
     'Google Drive 일정 백업이 손상되었어요.': 'Google Driveの予定バックアップが破損しています。',
-    'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Driveの予定テンプレートのデータが破損しているか、対応していない形式です。既存のデータはそのまま残っています。',
-    'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Driveの「イモギ」のデータが破損しているか、対応していない形式です。既存のデータはそのまま残っています。',
     'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.':
         'Google Driveのファイルの変更確認情報を取得できませんでした。既存のデータは上書きしていません。',
     'Google Drive에 연결됐어요. 이 창을 닫고 Daily로 돌아가 주세요.':
@@ -3037,9 +3027,6 @@ const Map<String, Map<String, String>> _translations = {
     'PIN을 4자리 이상 입력해 주세요.': '4桁以上のPINを入力してください。',
   },
   'zh_Hant': {
-    '다른 기기 변경 복원': '已還原其他裝置的變更',
-    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
-        '若要保留行程，請先連結 Google 帳號並備份，或改選「中斷 Apple 連結」而不要登出。',
     '앱을 열 때 {method}으로 확인해요.': '開啟 App 時以{method}確認。',
     '앱을 열 때 {method}로 확인해요.': '開啟 App 時以{method}確認。',
     '시스템 잠금 방식으로 Daily 앱 잠금을 켜요.': '使用系統鎖定開啟 Daily App 鎖定。',
@@ -3053,6 +3040,7 @@ const Map<String, Map<String, String>> _translations = {
     '일정 검색': '搜尋行程',
     '동기화 실패': '同步失敗',
     '다른 기기 변경 복원 완료': '已還原其他裝置的變更',
+    '다른 기기 변경 복원': '已還原其他裝置的變更',
     '읽을 수 없는 {names} 데이터는 건너뛰었어요': '已略過無法讀取的{names}資料',
     'Google Drive에서 읽을 수 없는 {names} 데이터는 건너뛰었어요':
         '已略過 Google Drive 中無法讀取的{names}資料',
@@ -3722,7 +3710,6 @@ const Map<String, Map<String, String>> _translations = {
     '동기화 중': '正在同步',
     '다른 기기 변경 확인 중': '正在檢查其他裝置的變更',
     '백업 완료': '備份完成',
-    '복원 완료': '還原完成',
     '동기화 완료': '同步完成',
     '최신 상태': '已是最新狀態',
     '다른 기기 변경 확인 준비 중': '正在準備檢查其他裝置的變更',
@@ -3831,13 +3818,13 @@ const Map<String, Map<String, String>> _translations = {
     'LMS 일정처럼 지울 수 없는 일정 {count}개는 삭제하지 않고 옮길 분류로 옮겨요.':
         'LMS 行程等 {count} 個無法刪除的行程不會刪除，將移至所選分類。',
     '닫기': '關閉',
-    '빨강': '紅色',
-    '초록': '綠色',
-    '파랑': '藍色',
     '입력한 내용을 버릴까요?': '要捨棄輸入的內容嗎？',
     '저장하지 않고 닫으면 입력한 내용이 사라져요.': '如果不儲存就關閉，輸入的內容會消失。',
     '계속 편집': '繼續編輯',
     '버리기': '捨棄',
+    '빨강': '紅色',
+    '초록': '綠色',
+    '파랑': '藍色',
     '검색/필터': '搜尋／篩選',
     '반복 종료': '重複結束',
     '종료 없음': '永不',
@@ -4070,6 +4057,8 @@ const Map<String, Map<String, String>> _translations = {
         '連結 Google 帳號後，才能備份行程並在裝置間同步。也可以不使用帳號，僅在此裝置開始。',
     'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.':
         '尚未連結 Google Drive，因此目前的行程不會備份。登出後會刪除此裝置上的行程與設定，未備份的內容無法復原。',
+    "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.":
+        '若要保留行程，請先連結 Google 帳號並備份，或改選「中斷 Apple 連結」而不要登出。',
     '권한 설정을 마치지 못했어요. 나중에 설정에서 다시 시도할 수 있어요.': '無法完成權限設定。稍後可在「設定」中重試。',
     '권한은 나중에 설정에서 다시 요청하거나 바꿀 수 있어요.': '稍後可在「設定」中再次要求或變更權限。',
     '기록부터 완료까지': '從記錄到完成',
@@ -4225,10 +4214,6 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 연결이 너무 오래 걸렸어요. 브라우저 창을 닫고 다시 시도해 주세요.':
         '連結 Google Drive 花了太久時間。請關閉瀏覽器視窗後再試一次。',
     'Google Drive 일정 백업이 손상되었어요.': 'Google Drive 的行程備份已損毀。',
-    'Google Drive 일정 템플릿 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Drive 的行程範本資料已損毀，或格式不受支援。現有資料會保持原樣。',
-    'Google Drive 잊모기 데이터가 손상되었거나 지원하지 않는 형식이에요. 기존 데이터는 그대로 남아 있어요.':
-        'Google Drive 的Imogi資料已損毀，或格式不受支援。現有資料會保持原樣。',
     'Google Drive 파일의 변경 확인 정보를 받지 못했어요. 기존 데이터는 덮어쓰지 않았어요.':
         '無法取得 Google Drive 檔案的變更確認資訊。現有資料未被覆寫。',
     'Google Drive에 연결됐어요. 이 창을 닫고 Daily로 돌아가 주세요.':

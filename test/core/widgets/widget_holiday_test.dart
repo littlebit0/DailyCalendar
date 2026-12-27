@@ -92,6 +92,16 @@ void main() {
     ]);
   });
 
+  test(
+    'next month keeps its holidays when the month changes (#1422)',
+    () async {
+      final next = (await refreshed())['nextMonth'] as Map;
+      expect(titles(day(next['monthDays'], '2027-01-01')['events']), ['신정']);
+      final hidden = (await refreshed(showHolidays: false))['nextMonth'] as Map;
+      expect(titles(day(hidden['monthDays'], '2027-01-01')['events']), isEmpty);
+    },
+  );
+
   test('the Lock Screen list keeps only the events that are left', () async {
     expect(titles((await refreshed())['scheduleEvents']), ['여행']);
   });

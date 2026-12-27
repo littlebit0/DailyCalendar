@@ -15,8 +15,8 @@ import '../core/auth/account_removal.dart';
 import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
 import '../core/security/app_lock_privacy_service.dart';
-import '../core/security/app_lock_text.dart';
 import '../core/notifications/event_schedule_reconciliation.dart';
+import '../core/security/app_lock_text.dart';
 import '../core/notifications/notification_settings_change.dart';
 import '../core/notifications/recoverable_notification_service.dart';
 import '../core/settings/app_settings.dart';
@@ -29,8 +29,8 @@ import '../features/onboarding/presentation/analytics_consent_page.dart';
 import '../features/onboarding/presentation/welcome_page.dart';
 import '../features/settings/presentation/academic_profile_page.dart';
 import '../features/settings/application/account_removal_service.dart';
+import '../features/settings/application/device_cleanup.dart';
 import '../features/settings/presentation/interrupted_removal_gate.dart';
-import '../features/settings/presentation/settings_page.dart';
 import '../features/onboarding/presentation/update_features_gate.dart';
 import '../core/weather/weather_widgets.dart';
 import '../core/widgets/calendar_widget_service.dart';
@@ -1414,7 +1414,10 @@ class _AppHomeState extends ConsumerState<_AppHome>
     try {
       final rawChanges = await _siriEventChangesChannel
           .invokeListMethod<Object?>('pendingChanges');
-      if (rawChanges == null || rawChanges.isEmpty) return;
+      if (rawChanges == null || rawChanges.isEmpty) {
+        if (_siriBriefingPending) await _updateBriefingAfterSiri(showFailure);
+        return;
+      }
       final changes = rawChanges
           .whereType<Map<Object?, Object?>>()
           .map(_PendingSiriEventChange.fromMap)
@@ -1452,14 +1455,11 @@ class _AppHomeState extends ConsumerState<_AppHome>
           }
         }
       }
-      final briefingUpdated = await _updateBriefingAfterSiri(showFailure);
+      await _updateBriefingAfterSiri(showFailure);
       await ref.read(calendarWidgetServiceProvider).refresh();
-      if (briefingUpdated) {
-        await _siriEventChangesChannel.invokeMethod<void>(
-          'acknowledgeChanges',
-          {'tokens': changes.map((change) => change.token).toList()},
-        );
-      }
+      await _siriEventChangesChannel.invokeMethod<void>('acknowledgeChanges', {
+        'tokens': changes.map((change) => change.token).toList(),
+      });
       try {
         await ref.read(googleDriveSyncServiceProvider).syncPendingChangesNow();
       } catch (error, stackTrace) {
@@ -1486,15 +1486,20 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
   }
 
+  /// A briefing that failed after a Siri change. It is retried on its own: the
+  /// change itself is done, and reading it again would show a due reminder
+  /// twice. A new start of the app rebuilds the briefing anyway.
+  var _siriBriefingPending = false;
+
   /// The briefing's text is written when it is scheduled, so one pass over the
-  /// changes needs one new briefing. False leaves the changes to be read again;
-  /// their Drive sync does not wait for that.
-  Future<bool> _updateBriefingAfterSiri(bool showFailure) async {
+  /// changes needs one new briefing.
+  Future<void> _updateBriefingAfterSiri(bool showFailure) async {
     final settings = ref.read(appSettingsProvider);
-    if (!settings.morningBriefingEnabled) return true;
+    _siriBriefingPending = settings.morningBriefingEnabled;
+    if (!_siriBriefingPending) return;
     try {
       await _applyBriefingSettings(settings);
-      return true;
+      _siriBriefingPending = false;
     } on Object catch (error, stackTrace) {
       debugPrint('Siri event briefing deferred: $error\n$stackTrace');
       if (showFailure && mounted) {
@@ -1506,7 +1511,6 @@ class _AppHomeState extends ConsumerState<_AppHome>
           ),
         );
       }
-      return false;
     }
   }
 
@@ -2005,19 +2009,18 @@ class _AppHomeState extends ConsumerState<_AppHome>
     AppSettings settings,
   ) async {
     if (!change.eventReminders) return;
-    try {
-      if (change.language && settings.morningBriefingEnabled) {
-        await _applyBriefingSettings(settings);
-      }
+    // The new values stay when a step fails; the next start rebuilds the
+    // schedule again.
+    if (change.language && settings.morningBriefingEnabled) {
+      await _attempt(() => _applyBriefingSettings(settings));
+    }
+    await _attempt(() async {
       // The settings can arrive in the middle of a Drive restore, before its
       // events are merged. Reconcile from the merged events, not a snapshot.
       await ref.read(googleDriveSyncServiceProvider).whenIdle();
       if (!mounted) return;
       await _reconcileAllEventSchedules();
-    } catch (error, stackTrace) {
-      // The new values stay; the next start rebuilds the schedule again.
-      debugPrint('Notification settings follow-up failed: $error\n$stackTrace');
-    }
+    });
   }
 
   Future<void> _applyBriefingSettings(AppSettings settings) {
@@ -2030,15 +2033,22 @@ class _AppHomeState extends ConsumerState<_AppHome>
         : notificationService.cancelMorningBriefing();
   }
 
-  /// Every step runs even when an earlier one fails: a refused permission or a
-  /// failed briefing must not leave the events without reminders.
-  ///
+  /// Runs one step of rebuilding the notifications. The next one runs even when
+  /// this fails: a refused permission or a failed briefing must not leave the
+  /// events without reminders.
+  Future<void> _attempt(Future<void> Function() step) async {
+    if (!mounted) return;
+    try {
+      await step();
+    } on Object catch (error, stackTrace) {
+      debugPrint('Local notification update failed: $error\n$stackTrace');
+    }
+  }
+
   /// Nothing here asks for a permission. Without one the reminders are
   /// scheduled as soon as the user allows it (#1412).
   Future<void> _startLocalNotificationServices() async {
-    await _attemptNotificationStep(
-      () => ref.read(notificationServiceProvider).initialize(),
-    );
+    await _attempt(() => ref.read(notificationServiceProvider).initialize());
     await _refillLocalNotifications();
     if (mounted) {
       await ref.read(eventCommandServiceProvider).retryPendingFollowUps();
@@ -2046,22 +2056,13 @@ class _AppHomeState extends ConsumerState<_AppHome>
   }
 
   Future<void> _refillLocalNotifications() async {
-    await _attemptNotificationStep(() async {
+    await _attempt(() async {
       final settings = ref.read(appSettingsProvider);
       if (settings.morningBriefingEnabled) {
         await _applyBriefingSettings(settings);
       }
     });
-    await _attemptNotificationStep(_reconcileAllEventSchedules);
-  }
-
-  Future<void> _attemptNotificationStep(Future<void> Function() step) async {
-    if (!mounted) return;
-    try {
-      await step();
-    } on Object catch (error, stackTrace) {
-      debugPrint('Local notification scheduling failed: $error\n$stackTrace');
-    }
+    await _attempt(_reconcileAllEventSchedules);
   }
 }
 

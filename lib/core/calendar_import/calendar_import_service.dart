@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import '../../features/events/application/event_command_service.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
+import '../../features/events/domain/event_deletion.dart';
 import '../../features/events/domain/event_repository.dart';
 import '../../features/events/domain/recurrence_rule.dart';
 import '../settings/settings_repository.dart';
@@ -133,7 +134,8 @@ class CalendarImportService {
     for (final external in events) {
       try {
         final id = externalEventId(external);
-        if (await _eventRepository.findById(id) != null) {
+        if (await _eventRepository.findById(id) != null ||
+            await _importedUnderPreviousId(external)) {
           skipped += 1;
           continue;
         }
@@ -282,12 +284,30 @@ class CalendarImportService {
     String calendarId,
   ) => '${provider.name}:$calendarId';
 
-  static String externalEventId(ExternalCalendarEvent event) {
+  /// Whether an earlier version imported [event], also when it was deleted since.
+  Future<bool> _importedUnderPreviousId(ExternalCalendarEvent event) async {
+    final sourceId = event.previousSourceId;
+    if (sourceId == null) return false;
+    final id = externalEventId(event, sourceId: sourceId);
+    final stored = await _eventRepository.findById(id);
+    // A series under that id is the one the occurrence was moved out of.
+    if (stored != null) return !stored.recurrence.isRepeating;
+    return switch (_eventRepository) {
+      final EventSyncMaintenance maintenance =>
+        (await maintenance.deletionRecords()).any((record) => record.id == id),
+      _ => false,
+    };
+  }
+
+  static String externalEventId(
+    ExternalCalendarEvent event, {
+    String? sourceId,
+  }) {
     final value = [
       'daily-calendar-import-v1',
       event.provider.name,
       event.calendarId,
-      event.sourceId,
+      sourceId ?? event.sourceId,
     ].join('\u001f');
     final hex = sha256.convert(utf8.encode(value)).toString().substring(0, 32);
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'

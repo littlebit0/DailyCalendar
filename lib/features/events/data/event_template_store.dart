@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/sync/settings_sync_document.dart';
 import '../../../core/sync/sync_version.dart';
+import '../../../core/sync/synced_document.dart';
 import '../domain/event_template.dart';
 
 /// Local cache and outbox for the event template Drive document.
@@ -22,7 +23,7 @@ import '../domain/event_template.dart';
 /// know when renaming or starring a template; the copy restores the alarm
 /// list and following-day choice they dropped (#821). Older apps only read
 /// `template/` registers and keep the copy untouched.
-class EventTemplateStore extends ChangeNotifier {
+class EventTemplateStore extends ChangeNotifier implements SyncedDocumentStore {
   EventTemplateStore(
     this._preferences, {
     required String? Function() readOwner,
@@ -41,6 +42,7 @@ class EventTemplateStore extends ChangeNotifier {
   final String? Function() _readOwner;
   final Future<String> Function() _deviceId;
   final DateTime Function() _now;
+  @override
   final localRevisionNotifier = ValueNotifier<int>(0);
   Future<void> _tail = Future.value();
 
@@ -74,10 +76,12 @@ class EventTemplateStore extends ChangeNotifier {
     );
   }
 
+  @override
   SettingsSyncDocument syncDocument() => _bucket(_readAll(), _owner).document;
 
   /// Why the stored templates of the current account cannot be read; null when
   /// they can. They stay as they are and must not be synced.
+  @override
   Object? get loadError {
     try {
       syncDocument();
@@ -88,6 +92,7 @@ class EventTemplateStore extends ChangeNotifier {
   }
 
   /// Unreadable templates count as pending: they are not known to be on Drive.
+  @override
   bool get hasPendingSync {
     try {
       return _bucket(_readAll(), _owner).pending;
@@ -290,11 +295,13 @@ class EventTemplateStore extends ChangeNotifier {
     localRevisionNotifier.value++;
   });
 
+  @override
   Future<void> mergeSyncDocument(
     SettingsSyncDocument remote, {
     VoidCallback? validateSession,
   }) => _mergeAndPersist(remote, validateSession);
 
+  @override
   Future<void> acknowledgeSyncDocument(
     SettingsSyncDocument uploaded, {
     VoidCallback? validateSession,
@@ -316,6 +323,7 @@ class EventTemplateStore extends ChangeNotifier {
 
   /// Marks the current account's templates for upload because Drive has no
   /// template file. An empty or unreadable bucket is left alone.
+  @override
   Future<void> markMissingFromDrive({VoidCallback? validateSession}) =>
       _enqueue(() async {
         validateSession?.call();

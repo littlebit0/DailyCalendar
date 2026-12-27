@@ -281,8 +281,10 @@ enum DailySpokenTemporalParser {
       )
     }
     // The hour's own word is optional in a range ("3~5시"), so a number that
-    // belongs to a date ("3시부터 1월 2일") must not be read as an hour.
-    let hour = #"(\d{1,2})(?:\s*시(?!간)"# + minutePattern + #"|:(\d{2}))?(?!\d|:|\s*[년월일])"#
+    // belongs to a date ("3시부터 1월 2일") must not be read as an hour. A clock
+    // time may be followed by such a letter ("6시 30분 일정").
+    let hour = #"(\d{1,2})(?:\s*시(?!간)"# + minutePattern
+      + #"(?!\d|:)|:(\d{2})(?!\d|:)|(?!\d|:|\s*[년월일]))"#
     let time = "(?:(?:" + periodPattern + #"\s*)?"# + hour + "|" + namedTimePattern + ")"
     if let match = firstMatch(time + #"\s*(?:~|〜|–|—|-|부터)\s*"# + time, in: value),
        let startTime = spokenTime(1, match: match, source: value),
@@ -383,7 +385,10 @@ enum DailySpokenTemporalParser {
     // An end without a year or month that would come before the start is in the
     // next month ("1월 30일부터 2일") or year ("12월 30일부터 1월 2일").
     if spokenEndMonth == nil, endDay < startDay { endMonth += 1 }
-    if endMonth == 13, spokenEndMonth == nil { endMonth = 1; endYear += 1 }
+    if endMonth == 13, spokenEndMonth == nil {
+      endMonth = 1
+      if spokenEndYear == nil { endYear += 1 }
+    }
     if spokenEndYear == nil, let month = spokenEndMonth, (month, endDay) < (startMonth, startDay) {
       endYear += 1
     }
@@ -3091,7 +3096,7 @@ private enum DailySiriDatabase {
   }
 
   /// Whether a series still has a date that is not excluded, as the app's
-  /// `recurringSeriesWithout` (#1501).
+  /// `seriesHasOccurrence` (#1501).
   private static func hasOccurrence(_ source: DailySiriEvent, excluding exclusions: Set<String>) -> Bool {
     if source.recurrenceCount == nil && source.recurrenceUntil == nil { return true }
     // One date more than there are exclusions settles it.
@@ -3758,7 +3763,7 @@ enum DailySiriCommandClassifier {
     }
     // Japanese and Traditional Chinese are only read here. A request to change
     // something must not be answered with a list of events (#1498).
-    if containsAny(command, mutationWordsNotSupported) { return nil }
+    if asksForUnsupportedChange(command) { return nil }
     if containsAny(command, [
       "검색", "찾아", "찾기", "search", "find", "検索", "探し", "探す", "搜尋", "搜索", "查找", "尋找",
     ]) {
@@ -3796,6 +3801,40 @@ enum DailySiriCommandClassifier {
     "改到", "改成", "移到", "調整",
   ]
 
+  /// Whether a Japanese or Chinese sentence asks for a change. A word that is
+  /// part of a name does not: 昨日の登録説明会, キャンセル料の予定を検索,
+  /// 搜尋取消費的行程. In doubt it does, so that no list answers a request.
+  private static func asksForUnsupportedChange(_ command: String) -> Bool {
+    func matches(_ text: String, _ pattern: String) -> Bool {
+      text.range(of: pattern, options: .regularExpression) != nil
+    }
+    let isJapanese = matches(command, #"[ぁ-ゖァ-ヺ]|検索"#)
+    let namedByWhatFollows = isJapanese
+      ? #"^(?:[\p{Han}ァ-ヺー]|の(?!お願|依頼|希望))(?<!^[今明昨来午])(?<!^[一二三四五六七八九十月火水木金土日])"#
+      : #"^\p{Han}(?<!^[掉吧了到成為给給])"#
+    for word in mutationWordsNotSupported {
+      var searchRange = command.startIndex..<command.endIndex
+      while let found = command.range(of: word, range: searchRange) {
+        searchRange = found.upperBound..<command.endIndex
+        let before = String(command[..<found.lowerBound])
+        let after = String(command[found.upperBound...])
+        let isName: Bool
+        if !matches(after, namedByWhatFollows) {
+          isName = false
+        } else if isJapanese {
+          isName = !matches(before, #"[をにへ]\s*$"#) && !matches(after, #"^(?:希望|依頼|可能|必要)"#)
+        } else {
+          // 刪除今天的行程 has the same shape as a name, so it needs a word
+          // before it that takes a name.
+          isName = !matches(before, "[把將]") && !matches(after, "^一下") &&
+            matches(before, #"(?:的|(?:搜尋|搜索|查找|尋找)(?:[^並并再後后和,，、]*))$"#)
+        }
+        if !isName { return true }
+      }
+    }
+    return false
+  }
+
   /// What to look for, without the words that ask for a search.
   static func searchQuery(from value: String?) -> String? {
     guard var command = value else { return nil }
@@ -3812,7 +3851,8 @@ enum DailySiriCommandClassifier {
       #"^\s*(?:予定|スケジュール|イベント|日程)(?:の中)?(?:から|で)\s*"#,
       // 請幫我搜尋牙醫的行程, 在行程中尋找牙醫
       #"^\s*(?:請)?(?:幫我)?(?:在)?(?:行程|日程|活動)?(?:中|裡)?\s*(?:搜尋|搜索|查找|尋找)(?:一下)?"#,
-      #"(?:的)?(?:行程|日程|活動)[。！!？?]*\s*$"#,
+      #"[。！!？?]+\s*$"#,
+      #"(?:的)?(?:行程|日程|活動)\s*$"#,
     ] {
       command = command.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
     }

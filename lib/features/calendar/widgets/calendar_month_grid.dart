@@ -42,6 +42,20 @@ double calendarMinimumGridHeight({required bool compact}) =>
     _gridPadding(compact).vertical +
     6 * calendarMinimumWeekHeight(compact: compact);
 
+/// Where a week is in a grid without a weekday header.
+({double top, double bottom}) calendarWeekBounds({
+  required double gridHeight,
+  required bool compact,
+  required int week,
+  required int weekCount,
+}) {
+  final margin = _gridMargin(compact);
+  final padding = _gridPadding(compact);
+  final height = (gridHeight - margin.vertical - padding.vertical) / weekCount;
+  final top = margin.top + padding.top + week * height;
+  return (top: top, bottom: top + height);
+}
+
 /// Whether the month grid of this width uses its phone layout.
 bool calendarMonthGridIsCompact(BuildContext context, double width) {
   final androidTablet =
@@ -137,7 +151,8 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
   bool _eventDropAccepted = false;
   final _scrollController = ScrollController();
   EdgeDraggingAutoScroller? _autoScroller;
-  Offset? _autoScrollPointer;
+  PointerEvent? _autoScrollMove;
+  final _weeksKey = GlobalKey();
 
   @override
   void initState() {
@@ -255,7 +270,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         _mouseDownPosition = event.localPosition;
                       },
                       onPointerMove: (event) {
-                        if (scrolls) _autoScroll(event.position);
+                        if (scrolls) _autoScroll(event.original ?? event);
                         if (!widget.enableRangeGestures) {
                           return;
                         }
@@ -300,6 +315,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                         );
                       },
                       onPointerUp: (event) {
+                        _resendAutoScrollMove();
                         _stopAutoScroll();
                         if (!widget.enableRangeGestures) {
                           return;
@@ -359,11 +375,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                                 if (!_longPressRangeActive) {
                                   return;
                                 }
-                                _updateRangeSelection(
-                                  details.localPosition,
-                                  _days,
-                                  constraints,
-                                );
+                                _updateRangeAt(details.globalPosition);
                               }
                             : null,
                         onLongPressEnd: widget.enableRangeGestures
@@ -385,6 +397,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                               }
                             : null,
                         child: Column(
+                          key: _weeksKey,
                           children: [
                             for (final week in _weeks)
                               Expanded(
@@ -485,12 +498,12 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
 
   /// Weeks outside the screen come into view when an event or a date range is
   /// held at the edge.
-  void _autoScroll(Offset pointer) {
+  void _autoScroll(PointerEvent move) {
     if (!(_eventDragInteractionActive || _longPressRangeActive) ||
         !_scrollController.hasClients) {
       return _stopAutoScroll();
     }
-    _autoScrollPointer = pointer;
+    _autoScrollMove = move;
     final scrollable = _scrollController.position.context as ScrollableState;
     if (_autoScroller?.scrollable != scrollable) {
       _autoScroller?.stopAutoScroll();
@@ -498,19 +511,31 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
         scrollable,
         // A pointer that rests at the edge keeps scrolling.
         onScrollViewScrolled: () {
-          final pointer = _autoScrollPointer;
-          if (pointer != null) _autoScroll(pointer);
+          final move = _autoScrollMove;
+          if (move == null) return;
+          _resendAutoScrollMove();
+          _autoScroll(move);
         },
         velocityScalar: 20,
       );
     }
     _autoScroller!.startAutoScrollIfNecessary(
-      Rect.fromCenter(center: pointer, width: 1, height: 56),
+      Rect.fromCenter(center: move.position, width: 1, height: 56),
+    );
+  }
+
+  /// Drags and long presses look for the day under the finger only when it
+  /// moves, so they are told again when the weeks moved instead.
+  void _resendAutoScrollMove() {
+    final move = _autoScrollMove;
+    if (move == null) return;
+    GestureBinding.instance.pointerRouter.route(
+      move.copyWith(delta: Offset.zero, synthesized: true),
     );
   }
 
   void _stopAutoScroll() {
-    _autoScrollPointer = null;
+    _autoScrollMove = null;
     _autoScroller?.stopAutoScroll();
   }
 
@@ -639,6 +664,18 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
       return;
     }
     setState(() => _rangeEnd = day);
+  }
+
+  /// The weeks can have scrolled since the finger went down, so the gesture's
+  /// own local position is not where it is now.
+  void _updateRangeAt(Offset globalPosition) {
+    final box = _weeksKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    _updateRangeSelection(
+      box.globalToLocal(globalPosition),
+      _days,
+      BoxConstraints.tight(box.size),
+    );
   }
 
   void _finishRangeSelection() {
@@ -1155,7 +1192,7 @@ class _WeekRowState extends State<_WeekRow> {
                             showLunarDate: widget.showLunarDates,
                             showContent: showContent,
                             eventCount: widget.events
-                                .where((event) => _coversDay(event, day))
+                                .where((event) => _shownOnDay(event, day))
                                 .length,
                             onTap: showContent
                                 ? () => widget.onDateSelected(day)
@@ -2374,7 +2411,8 @@ class _RangeHighlightSegment {
 
 typedef _EventSegment = CalendarEventSpan;
 
-bool _coversDay(CalendarEvent event, DateTime day) => event.overlaps(
+bool _shownOnDay(CalendarEvent event, DateTime day) => calendarEventListedOnDay(
+  event,
   DateTime(day.year, day.month, day.day),
   DateTime(day.year, day.month, day.day + 1),
 );

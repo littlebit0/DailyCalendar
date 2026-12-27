@@ -52,6 +52,49 @@ void main() {
     expect(await h.titlesOn(at(day)), ['병원']);
   }
 
+  for (final gone in ['deleted', 'moved', 'moved, deleted and purged']) {
+    test('a day $gone on its own stays away when a shortened end is set later '
+        'again', () async {
+      final h = await series(
+        const RecurrenceRule(frequency: RecurrenceFrequency.daily),
+      );
+      final day9 = await h.occurrence('series', at(9));
+      if (gone == 'deleted') {
+        await h.commands.deleteRecurringOccurrence(
+          day9,
+          scope: RecurringMoveScope.onlyThis,
+        );
+      } else {
+        final moved = await h.commands.moveRecurringOccurrence(
+          occurrence: day9,
+          targetStart: DateTime(2027, 2, 9, 9),
+          scope: RecurringMoveScope.onlyThis,
+        );
+        if (gone != 'moved') {
+          await h.commands.delete(moved.event.id);
+          await h.repository.compactDeletedEvents(DateTime(2027, 3));
+          expect(await h.repository.findById(moved.event.id), isNull);
+        }
+      }
+      for (final end in [8, 20]) {
+        final shown = await h.occurrence('series', first);
+        await h.commands.editRecurringOccurrence(
+          occurrence: shown,
+          draft: _draft(
+            shown,
+            recurrence: shown.recurrence.copyWith(
+              until: DateTime(2027, 1, end),
+            ),
+          ),
+          scope: RecurringEditScope.all,
+        );
+      }
+      expect(await h.titlesOn(at(8)), ['운동']);
+      expect(await h.titlesOn(at(9)), isEmpty);
+      expect(await h.titlesOn(at(10)), ['운동']);
+    });
+  }
+
   for (final scope in [
     RecurringEditScope.onlyThis,
     RecurringEditScope.future,
@@ -81,6 +124,16 @@ void main() {
           ),
           scope: RecurringEditScope.all,
         );
+        if (compacted) {
+          // Nothing tells any more that the day was split off.
+          expect(await h.titlesOn(at(9)), isEmpty);
+          final base = (await h.repository.findById('series'))!;
+          await h.commands.save(
+            base.copyWith(
+              recurrence: base.recurrence.copyWith(excludedDates: const []),
+            ),
+          );
+        }
 
         await expectEditable(h, 9, scope);
         // The deleted series stays deleted.

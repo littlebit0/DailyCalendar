@@ -6,6 +6,7 @@ import 'package:daily/features/events/data/app_database.dart';
 import 'package:daily/features/events/data/drift_event_repository.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
+import 'package:drift/drift.dart' show QueryExecutor;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
@@ -35,6 +36,7 @@ class SyncDevice {
       httpClient: MockClient(drive.handle),
       changeSyncDelay: const Duration(days: 1),
       automaticRetryDelays: const [],
+      onEventsChanged: () async => widgetRefreshes++,
     );
   }
 
@@ -44,6 +46,7 @@ class SyncDevice {
     String name,
     FakeAppDataDrive drive, {
     bool eventsOnly = true,
+    QueryExecutor? executor,
   }) async {
     final settings = SettingsRepository(
       preferences: _MemoryPreferences({
@@ -55,7 +58,7 @@ class SyncDevice {
     final device = SyncDevice._(
       name,
       drive,
-      AppDatabase.forTesting(NativeDatabase.memory()),
+      AppDatabase.forTesting(executor ?? NativeDatabase.memory()),
       settings,
     );
     addTearDown(() async {
@@ -73,11 +76,13 @@ class SyncDevice {
   final AppDatabase database;
   final DriftEventRepository repository;
   final SettingsRepository settings;
+  int widgetRefreshes = 0;
   late final EventCommandService commands;
   late final GoogleDriveSyncService service;
 
   /// What opening the app or '지금 동기화' does.
-  Future<void> sync() => service.syncNow();
+  Future<void> sync() =>
+      service.syncPendingChangesNow(restoreAfterBackup: true);
 
   /// What an open app does a moment after a change here: upload only.
   /// That stops when Drive has a newer version, until the next [sync].
@@ -102,14 +107,18 @@ class SyncDevice {
       commands.setCompleted(await occurrence(id, day), true);
 
   /// '이 일정만' delete.
-  Future<void> deleteOnly(String id, DateTime day) => _change(
-    id,
-    (rule) => rule.copyWith(excludedDates: [...rule.excludedDates, day]),
-  );
+  Future<void> deleteOnly(String id, DateTime day) async =>
+      commands.deleteRecurringOccurrence(
+        await occurrence(id, day),
+        scope: RecurringMoveScope.onlyThis,
+      );
 
   /// '이후 일정' delete.
-  Future<void> deleteFrom(String id, DateTime day) =>
-      endAfter(id, DateTime(day.year, day.month, day.day - 1));
+  Future<void> deleteFrom(String id, DateTime day) async =>
+      commands.deleteRecurringOccurrence(
+        await occurrence(id, day),
+        scope: RecurringMoveScope.future,
+      );
 
   Future<void> endAfter(String id, DateTime until) =>
       _change(id, (rule) => rule.copyWith(until: until, clearCount: true));

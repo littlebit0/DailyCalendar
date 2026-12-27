@@ -9,11 +9,11 @@ import '../../../core/auth/account_removal.dart';
 import '../../../core/auth/apple_sign_in_service.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/notifications/notification_service.dart';
-import '../../../core/notifications/recoverable_notification_service.dart';
 import '../../../core/settings/settings_repository.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/sync/google_drive_sync_service.dart';
 import '../../events/domain/event_repository.dart';
+import 'device_cleanup.dart';
 
 /// What the start screen says once after everything was deleted: the screen
 /// that started it is already gone by then (#1427).
@@ -59,26 +59,26 @@ class AccountRemovalService {
     required VoidCallback onChanged,
     void Function({required bool hadAccount})? onDeleted,
   }) : _settings = settings,
-       _events = events,
        _sync = sync,
        _googleAuth = googleAuth,
-       _appleSignIn = appleSignIn,
-       _notifications = notifications,
-       _alarms = alarms,
+       _cleanup = DeviceCleanup(
+         settings: settings,
+         events: events,
+         googleAuth: googleAuth,
+         appleSignIn: appleSignIn,
+         notifications: notifications,
+         alarms: alarms,
+       ),
        _onChanged = onChanged,
        _onDeleted = onDeleted,
        interrupted = ValueNotifier(_unfinished(settings));
 
-  static const _notificationCleanupTimeout = Duration(seconds: 3);
   static const _authorizationTimeout = Duration(seconds: 10);
 
   final SettingsRepository _settings;
-  final EventRepository _events;
   final GoogleDriveSyncService _sync;
   final GoogleDriveAuthService _googleAuth;
-  final AppleSignInService _appleSignIn;
-  final NotificationService _notifications;
-  final AlarmService _alarms;
+  final DeviceCleanup _cleanup;
   final VoidCallback _onChanged;
   final void Function({required bool hadAccount})? _onDeleted;
 
@@ -135,15 +135,19 @@ class AccountRemovalService {
       final authorization = hasGoogle || googleUnknown
           ? await _googleAuthorization()
           : null;
-      await _cancelReminders(onNotificationsLeft);
-      await _events.clearAll();
-      await _settings.resetAll();
-      // Last, because nothing in Drive can be read or deleted afterwards. A
-      // failure must not stop the withdrawal: the user can remove it there.
-      final revoked =
-          authorization != null &&
-          await _googleAuth.revokeAccess(authorization);
-      await _signOutProviders(google: hasGoogle || resuming);
+      var revoked = false;
+      await _cleanup.run(
+        signOutFirst: false,
+        signOutGoogle: hasGoogle || resuming,
+        forgetDriveCursor: false,
+        // Last, because nothing in Drive can be read or deleted afterwards. A
+        // failure must not stop the withdrawal: the user can remove it there.
+        onDataDeleted: () async {
+          if (authorization == null) return;
+          revoked = await _googleAuth.revokeAccess(authorization);
+        },
+        onNotificationsLeft: onNotificationsLeft,
+      );
       await _settings.saveAccountRemoval(null);
       // Apple needs a server to revoke, so the user always does it there.
       final left = (
@@ -172,34 +176,15 @@ class AccountRemovalService {
   Future<void> logout({VoidCallback? onNotificationsLeft}) => _run(() async {
     await _begin(const AccountRemoval(AccountRemovalKind.logout));
     await _sync.stop();
-    await _cancelReminders(onNotificationsLeft);
-    await _signOutProviders(google: true);
-    // Without the change cursor the next connection restores everything from
-    // Drive, so stopping anywhere below loses nothing. Never do this for a
-    // withdrawal: that restore would upload what is left on this device again.
-    await _settings.clearDriveChangePageToken();
-    await _events.clearAll();
-    await _settings.resetAll();
+    await _cleanup.run(
+      signOutFirst: true,
+      signOutGoogle: true,
+      forgetDriveCursor: true,
+      onNotificationsLeft: onNotificationsLeft,
+    );
     await _settings.saveAccountRemoval(null);
     _onChanged();
   });
-
-  /// A withdrawal or logout must still complete if a provider session cannot
-  /// be cleared.
-  Future<void> _signOutProviders({required bool google}) async {
-    if (google) {
-      try {
-        await _googleAuth.signOut();
-      } on Object {
-        // This device's data and account record are deleted either way.
-      }
-    }
-    try {
-      await _appleSignIn.signOut();
-    } on Object {
-      // Apple has no remote logout endpoint; local cleanup continues.
-    }
-  }
 
   /// Unlinks Google; this device's events and settings stay.
   Future<void> disconnectGoogle({required bool deleteBackup}) => _run(
@@ -294,19 +279,6 @@ class AccountRemovalService {
     } on Object {
       // The mark must not stop the removal itself.
     }
-  }
-
-  Future<void> _cancelReminders(VoidCallback? onLeft) async {
-    final service = _notifications;
-    final recovery = service is RecoverableNotificationService
-        ? service
-        : RecoverableNotificationService(service, _settings);
-    final completed = await recovery.prepareForReset(
-      await _events.allEventsForSync(),
-      timeout: _notificationCleanupTimeout,
-    );
-    if (!completed) onLeft?.call();
-    await _alarms.cancelAllEventAlarms();
   }
 
   void dispose() {

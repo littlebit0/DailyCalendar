@@ -321,7 +321,7 @@ void main() {
           await tester.pump();
           expect(driveSyncService.syncPendingChangesNowCalls, 1);
           expect(driveSyncService.restoreAfterBackupRequests, [true]);
-          expect(driveSyncService.restoreNowCalls, 0);
+          expect(driveSyncService.checkForRemoteChangesNowCalls, 0);
           expect(tester.widget<FilledButton>(syncButton).onPressed, isNull);
           expect(find.text('동기화 중'), findsOneWidget);
           expect(find.byType(AlertDialog), findsNothing);
@@ -639,6 +639,100 @@ void main() {
       );
       await tester.pumpAndSettle();
       debugDefaultTargetPlatformOverride = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final page in ['welcome', 'settings']) {
+    testWidgets('Google cancelled on the $page page while the old secrets are '
+        'being deleted saves no account (#1554)', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'deviceSecretCleanupPending.v1': true,
+        if (page == 'settings') 'onboardingCompleted': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final settingsRepository = SettingsRepository(preferences: preferences);
+      final credentials = _FlakyLmsCredentials();
+      const privacyChannel = MethodChannel('daily/app_lock_privacy');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(privacyChannel, (_) async => null);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(privacyChannel, null),
+      );
+      final notificationService = FakeNotification();
+      final eventRepository = FakeEventRepository();
+      final authService = FakeGoogleDriveAuthService(
+        account: null,
+        signInAccount: const GoogleDriveAccount(email: 'new@example.com'),
+        canCancelOnResume: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            universityRegionsFromAsset(),
+            settingsRepositoryProvider.overrideWithValue(settingsRepository),
+            notificationServiceProvider.overrideWithValue(notificationService),
+            eventRepositoryProvider.overrideWithValue(eventRepository),
+            googleDriveAuthServiceProvider.overrideWithValue(authService),
+            googleDriveSyncServiceProvider.overrideWithValue(
+              FakeGoogleDriveSyncService(
+                authService: authService,
+                eventRepository: eventRepository,
+                notificationService: notificationService,
+                settingsRepository: settingsRepository,
+              ),
+            ),
+            syncServiceProvider.overrideWithValue(FakeSync()),
+            lmsControllerProvider.overrideWith(
+              (ref) => LmsController(
+                settings: settingsRepository,
+                repository: eventRepository,
+                commands: ref.watch(eventCommandServiceProvider),
+                credentialsStore: credentials,
+              ),
+            ),
+          ],
+          child: const DailyApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The failure notice covers the button at the bottom until it goes away.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      if (page == 'welcome') {
+        await openWelcomeStartPage(tester);
+      } else {
+        await tester.tap(find.byTooltip('설정'));
+        await tester.pumpAndSettle();
+        await openAccountSettings(tester);
+        await tester.drag(find.byType(ListView), const Offset(0, -2200));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Google로 계속'));
+      await tester.pumpAndSettle();
+
+      final deleting = credentials.gate = Completer<void>();
+      final attempts = credentials.attempts;
+      await tester.tap(find.text('Google로 계속'));
+      for (var i = 0; i < 20 && credentials.attempts == attempts; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(credentials.attempts, attempts + 1);
+      await tester.ensureVisible(find.text('연결 취소'));
+      await tester.tap(find.text('연결 취소'));
+      await tester.pump();
+      deleting.complete();
+      // The cleanup also looks for database copies on the real file system.
+      for (var i = 0; i < 15; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      expect(settingsRepository.dailyAccount(), isNull);
+      expect(find.text('Google로 계속'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
@@ -1061,7 +1155,7 @@ void main() {
     }
 
     expect(authService.signOutCalls, 1);
-    expect(driveSyncService.syncNowCalls, 0);
+    expect(driveSyncService.restoreAfterBackupRequests, [false]);
     expect(driveSyncService.syncPendingChangesNowCalls, 1);
     expect(eventRepository.clearAllCalls, 1);
     expect(settingsRepository.load().onboardingCompleted, isFalse);
@@ -1147,10 +1241,12 @@ class _UndeletableLmsCredentials extends LmsCredentialsStore {
 class _FlakyLmsCredentials extends LmsCredentialsStore {
   var fails = true;
   var attempts = 0;
+  Completer<void>? gate;
 
   @override
   Future<void> deleteAll() async {
     attempts++;
+    await gate?.future;
     if (fails) throw StateError('keystore unavailable');
     await super.deleteAll();
   }

@@ -1,10 +1,8 @@
-# Daily 릴리스 체크리스트
-
-버전은 `pubspec.yaml`의 `version`을 말합니다.
+# Daily 3.0.1 Release Checklist
 
 ## 공통
 
-- [ ] `pubspec.yaml` 버전이 이번 릴리스 버전인지 확인
+- [ ] `pubspec.yaml` 버전이 `3.0.1`인지 확인
 - [ ] 정적 분석 통과
 - [ ] 전체 Flutter 테스트 통과
 - [ ] DB migration 및 기존 일정 보존 확인
@@ -15,7 +13,7 @@
 
 ## iOS/iPadOS
 
-- [ ] 앱/위젯 버전과 빌드가 `pubspec.yaml`과 같은지 확인
+- [ ] 앱/위젯 버전과 빌드 `3.0.1 (3.0.1)`
 - [ ] 번들 ID `com.littlebit0.daily`, `com.littlebit0.daily.widgets`
 - [ ] App Store 배포 서명 및 provisioning 확인
 - [ ] Apple 로그인 후 Google 로그인 강제 표시 없음
@@ -27,7 +25,7 @@
 
 ## macOS
 
-- [ ] 앱/위젯 버전과 빌드가 `pubspec.yaml`과 같은지 확인
+- [ ] 앱/위젯 버전과 빌드 `3.0.1 (3.0.1)`
 - [ ] 번들 ID `com.littlebit0.daily`, `com.littlebit0.daily.widgets`
 - [ ] PKG의 Distribution 서명과 resource bundle 상태 확인
 - [ ] Google 세션 조용한 복원과 명시적 재연결 확인
@@ -39,7 +37,7 @@
 ## Android/Windows
 
 - [ ] CI build 성공
-- [ ] 실제 OS에서 공유 DB migration 확인
+- [ ] 실제 OS에서 3.0.1 공유 DB migration 확인
 - [ ] Google OAuth와 Drive v2 동기화 확인
 - [ ] Apple 전용 위젯·AlarmKit UI가 노출되지 않는지 확인
 - [ ] Android 캘린더 가져오기와 알림 확인
@@ -47,11 +45,11 @@
 
 ## GitHub Release
 
-- [ ] 변경 사항 커밋 및 main push
-- [ ] `v<버전>` 태그 생성 및 push
+- [ ] 3.0.1 변경 사항 커밋 및 main push
+- [ ] `v3.0.1` 태그 생성 및 push
 - [ ] 태그 커밋의 Platform Builds 성공 확인. 성공이 아니면 Release Installers·Release Apple Installers가 첫 단계에서 멈춥니다. 실행 기록이 없는 태그는 Actions > Platform Builds > Run workflow에서 태그를 골라 먼저 실행합니다.
 - [ ] Release Installers workflow 4개 플랫폼 성공
-- [ ] 릴리스 본문이 `docs/RELEASE_NOTES_<버전>.md`인지 확인
+- [ ] 릴리스 본문이 `docs/RELEASE_NOTES_3.0.1.md`인지 확인
 - [ ] IPA, DMG, APK, ZIP 파일명과 체크섬 확인
 
 ### 공개한 뒤 고칠 것이 생기면

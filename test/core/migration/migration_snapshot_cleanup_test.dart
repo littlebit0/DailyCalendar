@@ -4,7 +4,7 @@ import 'package:daily/core/lms/lms_controller.dart';
 import 'package:daily/core/migration/todo_database_migration_service.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/features/events/data/app_database.dart';
-import 'package:daily/features/settings/presentation/settings_page.dart';
+import 'package:daily/features/settings/application/device_cleanup.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

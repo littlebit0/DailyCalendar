@@ -587,6 +587,7 @@ class LocalNotificationService
   /// Cancels slot [fromSlot] and later of one `<id>:reminder:<min>` key.
   Future<void> _cancelSlotsFrom(String baseKey, int fromSlot) async {
     final existing = _settingsRepository.notificationIdsWithPrefix(baseKey);
+    final ids = <int>{};
     for (final entry in existing.entries) {
       final suffix = entry.key.substring(baseKey.length);
       final slot = suffix.isEmpty
@@ -594,9 +595,11 @@ class LocalNotificationService
           : suffix.startsWith(':s')
           ? int.tryParse(suffix.substring(2))
           : null;
-      if (slot != null && slot >= fromSlot) {
-        await _cancelPendingNotification(entry.value);
-      }
+      if (slot != null && slot >= fromSlot) ids.add(entry.value);
+    }
+    await _forgetUndelivered(ids);
+    for (final id in ids) {
+      await _cancelPendingNotification(id);
     }
   }
 
@@ -912,18 +915,17 @@ class LocalNotificationService
     );
   }
 
-  /// The system may deliver a reminder late (Android without exact alarms).
-  /// One that is still waiting after its time is about to be cancelled, so it
-  /// did not fire.
-  Future<void> _forgetLateReminders(String eventId) async {
-    final passed = _settingsRepository.passedNotificationIds(
-      _settingsRepository
-          .notificationIdsWithPrefix('$eventId:reminder:')
-          .values,
-    );
-    if (passed.isEmpty) return;
-    final pending = await _pendingIds();
-    if (pending != null) await _forgetTargets(passed.intersection(pending));
+  /// The requests [ids] are about to be cancelled. The ones that did not fire
+  /// yet never will, so nothing may count on them. The system may deliver a
+  /// reminder late (Android without exact alarms), so one that is still waiting
+  /// after its time did not fire either.
+  Future<void> _forgetUndelivered(Set<int> ids) async {
+    final passed = _settingsRepository.passedNotificationIds(ids);
+    final pending = passed.isEmpty ? null : await _pendingIds();
+    await _forgetTargets({
+      ...ids.difference(passed),
+      ...?pending?.intersection(passed),
+    });
   }
 
   @override
@@ -935,7 +937,14 @@ class LocalNotificationService
   }) => _reconcile(() async {
     await _prepare();
     final settings = _settingsRepository.load();
-    if (!includeDelivered) await _forgetLateReminders(eventId);
+    if (!includeDelivered) {
+      await _forgetUndelivered(
+        _settingsRepository
+            .notificationIdsWithPrefix('$eventId:reminder:')
+            .values
+            .toSet(),
+      );
+    }
     final cancelled = <int>{};
     Future<void> cancel(int id) async {
       // The lists below overlap.
@@ -1138,106 +1147,6 @@ class LocalNotificationService
       ),
     );
     return '$time $title';
-  }
-
-  @override
-  Future<int> pendingNotificationCount() async {
-    await initialize();
-    if (_usesLinuxNotifications) {
-      return _linuxScheduler.pendingCount();
-    }
-    if (_usesNativeMacNotifications) {
-      final count = await _nativeNotificationChannel.invokeMethod<int>(
-        'pendingCount',
-      );
-      return count ?? 0;
-    }
-    final requests = await _plugin.pendingNotificationRequests();
-    return requests.length;
-  }
-
-  @override
-  Future<String> permissionSummary() async {
-    await initialize();
-    final summary = <String>[];
-    if (_usesLinuxNotifications) {
-      return 'Linux desktop session · ${await pendingNotificationCount()} pending';
-    }
-
-    final androidPlugin = _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
-    if (androidPlugin != null) {
-      final notificationsEnabled = await androidPlugin
-          .areNotificationsEnabled();
-      final exactNotificationsEnabled = await androidPlugin
-          .canScheduleExactNotifications();
-      summary.add('알림 ${notificationsEnabled == true ? '허용' : '차단'}');
-      summary.add(
-        '정확 알림 ${exactNotificationsEnabled == true ? '허용' : '확인 필요'}',
-      );
-    }
-
-    final iosPermissions = await _plugin
-        .resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin
-        >()
-        ?.checkPermissions();
-    final nativeMacPermissions = _usesNativeMacNotifications
-        ? await _nativeNotificationChannel.invokeMapMethod<String, Object?>(
-            'checkPermissions',
-          )
-        : null;
-    final darwinPermissions = iosPermissions;
-    if (nativeMacPermissions != null) {
-      summary.add(
-        '알림 ${nativeMacPermissions['isEnabled'] == true ? '허용' : '차단'}',
-      );
-      summary.add(
-        '알림센터 ${nativeMacPermissions['notificationCenterEnabled'] == true ? '허용' : '차단'}',
-      );
-      summary.add(
-        '배너 ${nativeMacPermissions['isAlertEnabled'] == true ? '허용' : '차단'}',
-      );
-      summary.add(
-        '스타일 ${_macAlertStyleLabel(nativeMacPermissions['alertStyle'])}',
-      );
-      summary.add(
-        '사운드 ${nativeMacPermissions['isSoundEnabled'] == true ? '허용' : '차단'}',
-      );
-      summary.add(
-        '예약 전달 ${nativeMacPermissions['scheduledDeliveryEnabled'] == true ? '켜짐' : '꺼짐'}',
-      );
-    }
-    if (darwinPermissions != null) {
-      summary.add('알림 ${darwinPermissions.isEnabled ? '허용' : '차단'}');
-      summary.add('배너 ${darwinPermissions.isAlertEnabled ? '허용' : '차단'}');
-      summary.add('사운드 ${darwinPermissions.isSoundEnabled ? '허용' : '차단'}');
-    }
-
-    if (summary.isEmpty) {
-      summary.add('권한 상태 확인 불가');
-    }
-    final deliveredCount = await _deliveredNotificationCount();
-    summary.add('예약 ${await pendingNotificationCount()}개');
-    summary.add('도착 $deliveredCount개');
-    return summary.join(' · ');
-  }
-
-  Future<int> _deliveredNotificationCount() async {
-    try {
-      if (_usesNativeMacNotifications) {
-        final count = await _nativeNotificationChannel.invokeMethod<int>(
-          'deliveredCount',
-        );
-        return count ?? 0;
-      }
-      final notifications = await _plugin.getActiveNotifications();
-      return notifications.length;
-    } catch (_) {
-      return 0;
-    }
   }
 
   Future<void> _deliverPlan({
@@ -1504,13 +1413,4 @@ class LocalNotificationService
       PlatformDispatcher.instance.locale,
     ),
   );
-
-  String _macAlertStyleLabel(Object? rawValue) {
-    return switch (rawValue) {
-      0 => '없음',
-      1 => '배너',
-      2 => '알림',
-      _ => '확인 필요',
-    };
-  }
 }
