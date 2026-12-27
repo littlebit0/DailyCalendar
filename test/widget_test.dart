@@ -5268,67 +5268,76 @@ void main() {
   });
 
   for (final (oldPin, newPin) in [('1357', '246810'), ('246810', '1357')]) {
-    testWidgets('a PIN changed from ${oldPin.length} to ${newPin.length} digits '
-        'unlocks without a restart (#1434)', (tester) async {
-      SharedPreferences.setMockInitialValues({
-        'onboardingCompleted': true,
-        'appLockEnabled': true,
-      });
-      final preferences = await SharedPreferences.getInstance();
-      final settingsRepository = SettingsRepository(
-        preferences: preferences,
-        secureStorage: _FailingPinStorage(),
-      );
-      await settingsRepository.saveAppLockPin(oldPin);
+    testWidgets(
+      'a PIN changed from ${oldPin.length} to ${newPin.length} digits '
+      'unlocks without a restart (#1434)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'onboardingCompleted': true,
+          'appLockEnabled': true,
+        });
+        final preferences = await SharedPreferences.getInstance();
+        final settingsRepository = SettingsRepository(
+          preferences: preferences,
+          secureStorage: _FailingPinStorage(),
+        );
+        await settingsRepository.saveAppLockPin(oldPin);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            universityRegionsFromAsset(),
-            settingsRepositoryProvider.overrideWithValue(settingsRepository),
-            notificationServiceProvider.overrideWithValue(_FakeNotification()),
-            syncServiceProvider.overrideWithValue(_FakeSync()),
-            eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
-            googleDriveAuthServiceProvider.overrideWithValue(
-              _FakeGoogleDriveAuthService(account: null),
-            ),
-          ],
-          child: const DailyApp(),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
-
-      Future<void> enter(String pin) async {
-        for (final digit in pin.split('')) {
-          await tester.tap(find.widgetWithText(TextButton, digit));
-          await tester.pump();
-        }
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              universityRegionsFromAsset(),
+              settingsRepositoryProvider.overrideWithValue(settingsRepository),
+              notificationServiceProvider.overrideWithValue(
+                _FakeNotification(),
+              ),
+              syncServiceProvider.overrideWithValue(_FakeSync()),
+              eventRepositoryProvider.overrideWithValue(_FakeEventRepository()),
+              googleDriveAuthServiceProvider.overrideWithValue(
+                _FakeGoogleDriveAuthService(account: null),
+              ),
+            ],
+            child: const DailyApp(),
+          ),
+        );
         await tester.pumpAndSettle();
-      }
+        final lockScreen = find.byKey(const ValueKey('app-lock-screen'));
 
-      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
-      await tester.pumpAndSettle();
-      await enter(oldPin);
-      expect(lockScreen, findsNothing);
+        Future<void> enter(String pin) async {
+          for (final digit in pin.split('')) {
+            await tester.tap(find.widgetWithText(TextButton, digit));
+            await tester.pump();
+          }
+          await tester.pumpAndSettle();
+        }
 
-      // What the settings screen does after asking for the new PIN.
-      await settingsRepository.saveAppLockPin(newPin);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      await tester.pump();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(lockScreen, findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
-      await tester.pumpAndSettle();
-      // As many digits as the new PIN has, starting with the old one.
-      await enter('${oldPin}00'.substring(0, newPin.length));
-      expect(lockScreen, findsOneWidget);
-      expect(find.text('PIN이 일치하지 않아요.'), findsOneWidget);
-      await enter(newPin);
-      expect(lockScreen, findsNothing);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
+        await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+        await tester.pumpAndSettle();
+        await enter(oldPin);
+        expect(lockScreen, findsNothing);
+
+        // What the settings screen does after asking for the new PIN.
+        await settingsRepository.saveAppLockPin(newPin);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(lockScreen, findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+        await tester.pumpAndSettle();
+        // As many digits as the new PIN has, starting with the old one.
+        await enter('${oldPin}00'.substring(0, newPin.length));
+        expect(lockScreen, findsOneWidget);
+        expect(find.text('PIN이 일치하지 않아요.'), findsOneWidget);
+        await enter(newPin);
+        expect(lockScreen, findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 
   // #1483
@@ -8944,7 +8953,7 @@ void main() {
           await tester.pump();
           expect(driveSyncService.syncPendingChangesNowCalls, 1);
           expect(driveSyncService.restoreAfterBackupRequests, [true]);
-          expect(driveSyncService.restoreNowCalls, 0);
+          expect(driveSyncService.checkForRemoteChangesNowCalls, 0);
           expect(tester.widget<FilledButton>(syncButton).onPressed, isNull);
           expect(find.text('동기화 중'), findsOneWidget);
           expect(find.byType(AlertDialog), findsNothing);
@@ -11611,8 +11620,8 @@ void main() {
     }
 
     expect(authService.signOutCalls, 1);
-    expect(driveSyncService.syncNowCalls, 0);
     expect(driveSyncService.syncPendingChangesNowCalls, 1);
+    expect(driveSyncService.restoreAfterBackupRequests, [false]);
     expect(eventRepository.clearAllCalls, 1);
     expect(settingsRepository.load().onboardingCompleted, isFalse);
     expect(settingsRepository.appleAccount(), isNull);
@@ -12234,10 +12243,8 @@ class _FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   var deleteCloudBackupCalls = 0;
   var failDeleteCloudBackup = false;
   var startListeningOnlyCalls = 0;
-  var syncNowCalls = 0;
-  var syncOnResumeCalls = 0;
   var syncPendingChangesNowCalls = 0;
-  var restoreNowCalls = 0;
+  var checkForRemoteChangesNowCalls = 0;
   final backupPrompts = <bool>[];
   final restorePrompts = <bool>[];
   final restoreAfterBackupRequests = <bool>[];
@@ -12253,16 +12260,6 @@ class _FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   }
 
   @override
-  Future<void> syncNow({bool promptIfNecessary = false}) async {
-    syncNowCalls += 1;
-  }
-
-  @override
-  Future<void> syncOnResume({bool promptIfNecessary = false}) async {
-    syncOnResumeCalls += 1;
-  }
-
-  @override
   Future<void> syncPendingChangesNow({
     bool promptIfNecessary = false,
     bool restoreAfterBackup = false,
@@ -12274,8 +12271,11 @@ class _FakeGoogleDriveSyncService extends GoogleDriveSyncService {
   }
 
   @override
-  Future<void> restoreNow({bool promptIfNecessary = false}) async {
-    restoreNowCalls += 1;
+  Future<void> checkForRemoteChangesNow({
+    bool promptIfNecessary = false,
+    bool initializeChangeToken = true,
+  }) async {
+    checkForRemoteChangesNowCalls += 1;
     restorePrompts.add(promptIfNecessary);
   }
 

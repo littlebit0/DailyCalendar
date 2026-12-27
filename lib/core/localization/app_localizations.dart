@@ -483,7 +483,8 @@ const Map<String, Map<String, String>> _translations = {
     '일부 강좌만 있어요.': 'Only some courses are listed.',
     '학생 참고용 자료예요.': 'For student reference only.',
     '수업 시각이 공개되지 않았어요.': 'Class times have not been published.',
-    '최신 변경은 학교에서 확인해 주세요.': 'Check with your university for the latest changes.',
+    '최신 변경은 학교에서 확인해 주세요.':
+        'Check with your university for the latest changes.',
     '시간 확인이 필요해요': 'Check class times',
     '시간표에 넣을 수 있는 시간 정보가 없어요. 학교에서 시간을 확인한 뒤 직접 추가해 주세요.':
         'There is no time info to place on the timetable. Check the times with your university, then add the class manually.',
@@ -1033,7 +1034,6 @@ const Map<String, Map<String, String>> _translations = {
     '동기화 중': 'Syncing',
     '다른 기기 변경 확인 중': 'Checking changes from other devices',
     '백업 완료': 'Backup complete',
-    '복원 완료': 'Restore complete',
     '동기화 완료': 'Sync complete',
     '최신 상태': 'Up to date',
     '다른 기기 변경 확인 준비 중': 'Preparing to check changes from other devices',
@@ -1157,7 +1157,8 @@ const Map<String, Map<String, String>> _translations = {
         '{count} events that can\'t be deleted, such as LMS events, will move to the selected category instead.',
     '닫기': 'Close',
     '입력한 내용을 버릴까요?': 'Discard what you entered?',
-    '저장하지 않고 닫으면 입력한 내용이 사라져요.': 'What you entered will be lost if you close without saving.',
+    '저장하지 않고 닫으면 입력한 내용이 사라져요.':
+        'What you entered will be lost if you close without saving.',
     '계속 편집': 'Keep editing',
     '버리기': 'Discard',
     '빨강': 'Red',
@@ -2416,7 +2417,6 @@ const Map<String, Map<String, String>> _translations = {
     '동기화 중': '同期中',
     '다른 기기 변경 확인 중': 'ほかの端末の変更を確認中',
     '백업 완료': 'バックアップ完了',
-    '복원 완료': '復元完了',
     '동기화 완료': '同期完了',
     '최신 상태': '最新の状態',
     '다른 기기 변경 확인 준비 중': 'ほかの端末の変更確認を準備中',
@@ -3553,8 +3553,7 @@ const Map<String, Map<String, String>> _translations = {
         '要刪除此裝置上等待傳送的匿名分析資料嗎？已傳送的資料不會連結帳號或裝置，且只會彙總，因此無法識別或還原特定使用者的資料。',
     '전송 대기 분석 데이터를 삭제했어요.': '已刪除等待傳送的分析資料。',
     '위젯에서 제목 숨기기': '在小工具中隱藏標題',
-    '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
-        '小工具會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
+    '위젯에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.': '小工具會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
     '작업 표시줄 달력에 일정 제목 대신 일정이라고만 표시해요. 이 기기에만 적용돼요.':
         '工作列日曆會顯示「行程」，不顯示行程標題。僅套用於這部裝置。',
     '앱 잠금': 'App 鎖定',
@@ -3711,7 +3710,6 @@ const Map<String, Map<String, String>> _translations = {
     '동기화 중': '正在同步',
     '다른 기기 변경 확인 중': '正在檢查其他裝置的變更',
     '백업 완료': '備份完成',
-    '복원 완료': '還原完成',
     '동기화 완료': '同步完成',
     '최신 상태': '已是最新狀態',
     '다른 기기 변경 확인 준비 중': '正在準備檢查其他裝置的變更',
