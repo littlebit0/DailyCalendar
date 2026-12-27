@@ -118,10 +118,7 @@ void main() {
     await CalendarPageHarness.finishSaves(tester);
     await tester.pumpAndSettle();
 
-    expect(
-      harness.events['회의'].startAt,
-      DateTime(2026, 6, 10, 9),
-    );
+    expect(harness.events['회의'].startAt, DateTime(2026, 6, 10, 9));
     await CalendarPageHarness.dispose(tester);
   });
 
@@ -159,6 +156,33 @@ void main() {
       await pump(tester, view: view, layout: WeekDayLayoutMode.schedule);
       expect(find.byType(DesignTwoPane), findsOneWidget);
       await tester.tap(find.byKey(_handle));
+      await tester.pumpAndSettle();
+      expect(find.byType(CalendarCompactMonth), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
+
+  for (final layout in WeekDayLayoutMode.values) {
+    testWidgets('${layout.name}: views change while the last one leaves', (
+      tester,
+    ) async {
+      final harness = await pump(tester, layout: layout);
+      final mode = harness.container.read(calendarViewModeProvider.notifier);
+      for (final view in [
+        CalendarViewMode.week,
+        CalendarViewMode.month,
+        CalendarViewMode.day,
+        CalendarViewMode.month,
+      ]) {
+        mode.state = view;
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: view.name);
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(tester.takeException(), isNull, reason: view.name);
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(day(18));
       await tester.pumpAndSettle();
       expect(find.byType(CalendarCompactMonth), findsOneWidget);
       expect(tester.takeException(), isNull);
