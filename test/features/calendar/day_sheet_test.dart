@@ -616,7 +616,12 @@ void main() {
       await _pumpDaySheetSwipeApp(tester, lastDay, nextDay);
       final panel = find.byType(EventDetailsPanel);
       final label = find.byKey(const ValueKey('event-details-date-label'));
-      DateTime shownDate() => tester.widget<EventDetailsPanel>(panel).date;
+      DateTime shownDate() =>
+          tester.widget<EventDetailsPanel>(panel.first).date;
+      Finder beside(int delta) => find.descendant(
+        of: find.byKey(ValueKey('day-sheet-swipe-beside-$delta')),
+        matching: panel,
+      );
       double offset() => tester
           .widget<Transform>(
             find.byKey(const ValueKey('day-sheet-swipe-offset')),
@@ -665,6 +670,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(offset(), lessThan(-20));
+      // The next day is right beside it, and only that one (#1885).
+      expect(tester.widget<EventDetailsPanel>(beside(1)).date, nextDay);
+      expect(
+        tester.getTopLeft(beside(1)).dx,
+        moreOrLessEquals(tester.getTopRight(panel.first).dx),
+      );
+      expect(tester.getSize(beside(1)), tester.getSize(panel.first));
+      expect(panel, findsNWidgets(2));
       // Back below the thresholds: released slowly, it returns in place.
       for (var i = 0; i < 4; i++) {
         await gesture.moveBy(const Offset(8, 0));
@@ -676,18 +689,44 @@ void main() {
       expect(shownDate(), lastDay);
       expect(offset(), 0);
 
-      // Left swipe: the next day enters from the right.
-      await tester.drag(label, const Offset(-200, 0));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 160));
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(shownDate(), nextDay);
-      expect(offset(), greaterThan(0));
-      await tester.pumpAndSettle();
-      expect(offset(), 0);
+      // Released, it goes on the same way until the next day is in place.
+      expect(panel, findsOneWidget);
+      // Where the left edge of [day] is on the screen.
+      double left(DateTime day) => tester
+          .getTopLeft(
+            find.byWidgetPredicate(
+              (widget) => widget is EventDetailsPanel && widget.date == day,
+            ),
+          )
+          .dx;
+      final place = left(lastDay);
+      Future<void> expectOneMove(DateTime day, int direction) async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final positions = [left(day)];
+        while (shownDate() != day) {
+          await tester.pump(const Duration(milliseconds: 16));
+          positions.add(left(day));
+        }
+        expect(positions.length, greaterThan(5));
+        for (var i = 1; i < positions.length; i++) {
+          expect(
+            (positions[i] - positions[i - 1]) * direction,
+            greaterThanOrEqualTo(0),
+            reason: '$positions',
+          );
+        }
+        expect(positions.last, place);
+        await tester.pumpAndSettle();
+        expect(shownDate(), day);
+        expect(offset(), 0);
+        expect(panel, findsOneWidget);
+      }
 
-      // Accessibility "previous day": same direction rules, entering from
-      // the left.
+      await tester.drag(label, const Offset(-200, 0));
+      await expectOneMove(nextDay, -1);
+
+      // Accessibility "previous day" moves the other way.
       final semantics = tester.widget<Semantics>(
         find
             .ancestor(
@@ -697,17 +736,13 @@ void main() {
             .first,
       );
       final actions = semantics.properties.customSemanticsActions!;
-      actions.entries.firstWhere((e) => e.key.label == '이전 날').value();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 160));
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(shownDate(), lastDay);
-      expect(offset(), lessThan(0));
-      await tester.pumpAndSettle();
-      expect(offset(), 0);
+      void previous() =>
+          actions.entries.firstWhere((e) => e.key.label == '이전 날').value();
+      previous();
+      await expectOneMove(lastDay, 1);
 
-      // A gesture canceled during the slide-out (vertical scroll won the
-      // arena) still completes the requested day change.
+      // A gesture canceled during the move (vertical scroll won the arena)
+      // still completes the requested day change.
       await tester.drag(label, const Offset(-200, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -720,9 +755,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(shownDate(), nextDay);
       expect(offset(), 0);
-      actions.entries.firstWhere((e) => e.key.label == '이전 날').value();
+      previous();
       await tester.pumpAndSettle();
       expect(shownDate(), lastDay);
+
+      // A new drag during the move takes the days over where they are, and
+      // each swipe counts once.
+      await tester.drag(label, const Offset(-200, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final before = left(nextDay);
+      expect(before, greaterThan(place));
+      final again = await tester.startGesture(
+        tester.getCenter(find.byType(BottomSheet)),
+      );
+      await again.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      expect(shownDate(), nextDay);
+      expect(left(nextDay), inInclusiveRange(before - 31, before));
+      await again.moveBy(const Offset(-100, 0));
+      await again.up();
+      await tester.pumpAndSettle();
+      expect(shownDate(), DateTime(nextDay.year, nextDay.month, 2));
+      expect(offset(), 0);
+      for (final day in [nextDay, lastDay]) {
+        previous();
+        await tester.pumpAndSettle();
+        expect(shownDate(), day);
+      }
 
       // Reduce motion: the date changes at once without sliding.
       tester.platformDispatcher.accessibilityFeaturesTestValue =
