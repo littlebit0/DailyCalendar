@@ -412,8 +412,11 @@ class EventDetailsPanel extends ConsumerWidget {
         '${conditionLabel(context, weather.condition)} $temperatures'.trim(),
     ].join(' · ');
     // The day view already names the day in its header and has the add button.
-    final titled = sheet || !colorWeekdayOnly;
+    // The scroll design has its title in the list.
+    final dayView = !sheet && colorWeekdayOnly;
+    final titled = !dayView || tokens.design == DailyDesign.scroll;
     final twoPane = tokens.design == DailyDesign.twoPane;
+    final scroll = tokens.design == DailyDesign.scroll;
     Widget lastingEvent(CalendarEvent event) => CalendarEventDraggable(
       key: ValueKey('event-drag-${event.occurrenceId ?? event.id}'),
       event: event,
@@ -469,24 +472,32 @@ class EventDetailsPanel extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (titled)
-                        Text(
-                          '${designDateLabel(context, date)} '
-                          '${DateFormat.EEEE(locale).format(date)}',
-                          key: const ValueKey('event-details-date-label'),
-                          style: TextStyle(
-                            fontSize: 24,
-                            height: 1.25,
-                            letterSpacing: -0.7,
-                            fontWeight: FontWeight.w700,
-                            color: tokens.ink,
+                        DesignHighlight(
+                          child: Text(
+                            '${designDateLabel(context, date)} '
+                            '${DateFormat.EEEE(locale).format(date)}',
+                            key: const ValueKey('event-details-date-label'),
+                            style: TextStyle(
+                              fontSize: scroll && dayView ? 30 : 24,
+                              height: 1.25,
+                              letterSpacing: -0.7,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.ink,
+                            ),
                           ),
                         ),
                       if (summary.isNotEmpty)
-                        Text(summary, style: designMetaStyle(context)),
+                        Text(
+                          summary,
+                          style: designMetaStyle(context).copyWith(
+                            fontSize: scroll ? 15 : null,
+                            height: scroll ? 1.6 : null,
+                          ),
+                        ),
                     ],
                   ),
                 ),
-                if (titled && !split)
+                if (!dayView && !split)
                   IconButton(
                     key: const ValueKey('day-add-event'),
                     tooltip: context.tr('일정 추가'),
@@ -575,73 +586,79 @@ class EventDetailsPanel extends ConsumerWidget {
             compactDragFeedbackListenable: compactDragFeedbackListenable,
             dragFeedbackSpecListenable: dragFeedbackSpecListenable,
             dragOrigin: dragOrigin,
-            itemBuilder: (context, event) => DesignEventRow(
-              event: event,
-              tapKey: ValueKey('event-open-${event.id}'),
-              circleFirst: true,
-              alwaysCategory: true,
-              minHeight: 56,
-              onTap: () => open(event),
-              trailing: event.readOnly
-                  ? null
-                  : PopupMenuButton<VoidCallback>(
-                      key: ValueKey('event-menu-${event.id}'),
-                      tooltip: context.tr('더 보기'),
-                      icon: Icon(Icons.more_horiz, color: tokens.sub),
-                      onSelected: (action) => action(),
-                      itemBuilder: (_) => [
-                        _menuItem(
-                          context,
-                          'event-edit-${event.id}',
-                          Icons.edit_outlined,
-                          '수정',
-                          () => unawaited(
-                            _editEvent(
-                              context,
-                              ref,
-                              event,
-                              settings.categories,
-                              settings.defaultReminderMinutesList,
-                            ),
-                          ),
-                        ),
-                        if (dropped != null &&
-                            orderable.length > 1 &&
-                            orderable.contains(event))
+            itemBuilder: (context, event) => _ruled(
+              scroll ? tokens.line : null,
+              DesignEventRow(
+                event: event,
+                tapKey: ValueKey('event-open-${event.id}'),
+                circleFirst: !scroll,
+                large: scroll,
+                alwaysCategory: true,
+                minHeight: scroll ? 76 : 56,
+                onTap: () => open(event),
+                trailing: event.readOnly
+                    ? null
+                    : PopupMenuButton<VoidCallback>(
+                        key: ValueKey('event-menu-${event.id}'),
+                        tooltip: context.tr('더 보기'),
+                        icon: Icon(Icons.more_horiz, color: tokens.sub),
+                        onSelected: (action) => action(),
+                        itemBuilder: (_) => [
                           _menuItem(
                             context,
-                            'event-reorder-${event.id}',
-                            Icons.drag_indicator,
-                            '순서 바꾸기',
+                            'event-edit-${event.id}',
+                            Icons.edit_outlined,
+                            '수정',
                             () => unawaited(
-                              _showReorderSheet(
+                              _editEvent(
                                 context,
-                                dayEvents,
-                                orderable,
-                                dropped,
+                                ref,
+                                event,
+                                settings.categories,
+                                settings.defaultReminderMinutesList,
                               ),
                             ),
                           ),
-                        if (event.lms == null) ...[
-                          _menuItem(
-                            context,
-                            'event-template-${event.id}',
-                            Icons.content_copy_outlined,
-                            '템플릿으로 저장',
-                            () =>
-                                unawaited(_saveAsTemplate(context, ref, event)),
-                          ),
-                          _menuItem(
-                            context,
-                            'event-delete-${event.id}',
-                            Icons.delete_outline,
-                            '삭제',
-                            () => unawaited(_deleteEvent(context, ref, event)),
-                            danger: true,
-                          ),
+                          if (dropped != null &&
+                              orderable.length > 1 &&
+                              orderable.contains(event))
+                            _menuItem(
+                              context,
+                              'event-reorder-${event.id}',
+                              Icons.drag_indicator,
+                              '순서 바꾸기',
+                              () => unawaited(
+                                _showReorderSheet(
+                                  context,
+                                  dayEvents,
+                                  orderable,
+                                  dropped,
+                                ),
+                              ),
+                            ),
+                          if (event.lms == null) ...[
+                            _menuItem(
+                              context,
+                              'event-template-${event.id}',
+                              Icons.content_copy_outlined,
+                              '템플릿으로 저장',
+                              () => unawaited(
+                                _saveAsTemplate(context, ref, event),
+                              ),
+                            ),
+                            _menuItem(
+                              context,
+                              'event-delete-${event.id}',
+                              Icons.delete_outline,
+                              '삭제',
+                              () =>
+                                  unawaited(_deleteEvent(context, ref, event)),
+                              danger: true,
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
+              ),
             ),
           );
     final panel = split
@@ -688,6 +705,17 @@ class EventDetailsPanel extends ConsumerWidget {
       child: panel,
     );
   }
+
+  /// [row] below a rule of [color], in line with the title above the list.
+  Widget _ruled(Color? color, Widget row) => color == null
+      ? row
+      : Container(
+          margin: const EdgeInsets.only(left: 8),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: color)),
+          ),
+          child: row,
+        );
 
   PopupMenuItem<VoidCallback> _menuItem(
     BuildContext context,

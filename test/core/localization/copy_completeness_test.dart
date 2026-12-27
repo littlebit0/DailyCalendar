@@ -64,6 +64,9 @@ void main() {
     // Read the same for one and for many.
     const sameWording = {
       '완료한 잊모기 {count}개',
+      '완료한 일정 {count}개 보기',
+      '{count}개 더 보기',
+      '다가오는 일정 {count}개',
       '미완료 {count}개',
       '(+{count}일)',
       ' 외 {count}개 더 있어요.',
@@ -94,7 +97,11 @@ void main() {
         '1 event.',
         '2 events.',
       ),
-      ('LMS 일정 {count}개는 지울 수 없어서 그대로 남겨요.', '1 LMS event can', '2 LMS events can'),
+      (
+        'LMS 일정 {count}개는 지울 수 없어서 그대로 남겨요.',
+        '1 LMS event can',
+        '2 LMS events can',
+      ),
       (
         'LMS 일정 {count}개는 지울 수 없어서 선택한 분류로 옮겨요.',
         '1 LMS event can',

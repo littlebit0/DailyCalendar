@@ -33,10 +33,7 @@ double calendarMinimumWeekHeight({required bool compact, bool line = false}) =>
 /// Whether the grid draws the line design: flat weeks separated by thin rules,
 /// one-day events as chips and longer ones as lines.
 bool calendarUsesLineGrid(BuildContext context) =>
-    switch (DailyDesignTokens.of(context)?.design) {
-      DailyDesign.line || DailyDesign.twoPane => true,
-      _ => false,
-    };
+    DailyDesignTokens.of(context) != null;
 
 /// Whether an event of several days is a thin line instead of a filled bar.
 bool calendarDrawsLastingLines(BuildContext context) =>
@@ -1911,7 +1908,9 @@ class _DayNumber extends StatelessWidget {
               borderRadius: BorderRadius.circular(
                 DailyDesignTokens.of(context)?.markRadius ?? size / 2,
               ),
-              color: line ? colorScheme.primary : const Color(0xff2563eb),
+              color:
+                  DailyDesignTokens.of(context)?.mark ??
+                  const Color(0xff2563eb),
             ),
             child: line ? FittedBox(child: child) : child,
           )

@@ -20,7 +20,11 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     required this.dim,
     required this.line,
     this.markRadius = 16,
-  });
+    Color? mark,
+    Color? onMark,
+    this.highlight,
+  }) : mark = mark ?? accent,
+       onMark = onMark ?? onAccent;
 
   static DailyDesignTokens? of(BuildContext context) =>
       Theme.of(context).extension<DailyDesignTokens>();
@@ -34,6 +38,8 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     (DailyDesign.line, Brightness.dark) => _lineDark,
     (DailyDesign.twoPane, Brightness.light) => _twoPaneLight,
     (DailyDesign.twoPane, Brightness.dark) => _twoPaneDark,
+    (DailyDesign.scroll, Brightness.light) => _scrollLight,
+    (DailyDesign.scroll, Brightness.dark) => _scrollDark,
   };
 
   static const _lineLight = DailyDesignTokens(
@@ -102,6 +108,46 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
     markRadius: 8,
   );
 
+  static const _scrollLight = DailyDesignTokens(
+    design: DailyDesign.scroll,
+    accent: Color(0xff14161a),
+    onAccent: Colors.white,
+    soft: Color(0xffeceef2),
+    field: Color(0xfff2f3f7),
+    hero: Color(0xff14161a),
+    background: Colors.white,
+    group: Color(0xfff2f3f7),
+    surface: Colors.white,
+    ink: Color(0xff14161a),
+    sub: Color(0xff5b5f69),
+    dim: Color(0xff6b6f7a),
+    line: Color(0xffe3e4ea),
+    markRadius: 4,
+    mark: Color(0xffffd84d),
+    onMark: Color(0xff14161a),
+    highlight: Color(0xffffd84d),
+  );
+
+  static const _scrollDark = DailyDesignTokens(
+    design: DailyDesign.scroll,
+    accent: Color(0xffffd84d),
+    onAccent: Color(0xff14161a),
+    soft: Color(0xff34343a),
+    field: Color(0xff2a2a2e),
+    hero: Color(0xff1c1c1e),
+    background: Colors.black,
+    group: Color(0xff2a2a2e),
+    surface: Color(0xff1c1c1e),
+    ink: Color(0xfff5f5f7),
+    sub: Color(0xffb4b6c0),
+    dim: Color(0xff9a9da8),
+    line: Color(0xff3c3c42),
+    markRadius: 4,
+    mark: Color(0xffffd84d),
+    onMark: Color(0xff14161a),
+    highlight: Color(0xff7a6414),
+  );
+
   final DailyDesign design;
   final Color accent;
   final Color onAccent;
@@ -118,6 +164,11 @@ class DailyDesignTokens extends ThemeExtension<DailyDesignTokens> {
 
   /// Corner radius of the mark on today's date.
   final double markRadius;
+  final Color mark;
+  final Color onMark;
+
+  /// Marker drawn under the title of a day.
+  final Color? highlight;
 
   @override
   DailyDesignTokens copyWith() => this;

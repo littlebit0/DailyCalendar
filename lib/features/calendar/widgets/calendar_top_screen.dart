@@ -26,6 +26,7 @@ class CalendarTopScreenHeader extends StatelessWidget {
     required this.month,
     required this.toolbar,
     required this.title,
+    this.fold = 0,
   });
 
   final CalendarTopScreen screen;
@@ -34,6 +35,9 @@ class CalendarTopScreenHeader extends StatelessWidget {
 
   /// The month name under the toolbar of the season picture.
   final String title;
+
+  /// 0 is the whole screen, 1 leaves the toolbar and one line of the card.
+  final double fold;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +58,10 @@ class CalendarTopScreenHeader extends StatelessWidget {
               padding: EdgeInsets.only(top: top),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                children: [toolbar, const _TodayCard()],
+                children: [
+                  toolbar,
+                  _TodayCard(fold: fold),
+                ],
               ),
             )
           : SizedBox(
@@ -78,26 +85,29 @@ class CalendarTopScreenHeader extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         toolbar,
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 46),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FittedBox(
-                              child: Text(
-                                title,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 46,
-                                  height: 1.1,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -1.8,
+                        _Folded(
+                          fold: fold,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 0, 18, 46),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FittedBox(
+                                child: Text(
+                                  title,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 46,
+                                    height: 1.1,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -1.8,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
                         Container(
-                          height: 24,
+                          height: 24 - 12 * fold,
                           decoration: BoxDecoration(
                             color: tokens.background,
                             borderRadius: const BorderRadius.vertical(
@@ -137,7 +147,9 @@ class CalendarTopScreenHeader extends StatelessWidget {
 }
 
 class _TodayCard extends ConsumerWidget {
-  const _TodayCard();
+  const _TodayCard({required this.fold});
+
+  final double fold;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -177,7 +189,11 @@ class _TodayCard extends ConsumerWidget {
       if (weather?.low != null) '${weather!.low!.round()}°',
       if (weather?.high != null) '${weather!.high!.round()}°',
     ].join(' / ');
-    return Padding(
+    final nextTime = next == null
+        ? context.tr('오늘')
+        : '${context.tr('다음 일정')} · ${next.allDay ? context.tr('종일') : calendarTimeLabel(next.startAt, locale: locale, use24HourTime: settings.use24HourTime)}';
+    final nextTitle = next?.title ?? context.tr('남은 일정이 없어요.');
+    final card = Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -225,15 +241,13 @@ class _TodayCard extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  next == null
-                      ? context.tr('오늘')
-                      : '${context.tr('다음 일정')} · ${next.allDay ? context.tr('종일') : calendarTimeLabel(next.startAt, locale: locale, use24HourTime: settings.use24HourTime)}',
+                  nextTime,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: small,
                 ),
                 Text(
-                  next?.title ?? context.tr('남은 일정이 없어요.'),
+                  nextTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -303,7 +317,55 @@ class _TodayCard extends ConsumerWidget {
         ],
       ),
     );
+    if (fold == 0) return card;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _Folded(fold: fold, child: card),
+        _Folded(
+          fold: 1 - fold,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+            child: Text.rich(
+              TextSpan(
+                text: '$nextTime ',
+                children: [
+                  TextSpan(
+                    text: nextTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: small.copyWith(fontSize: 15),
+            ),
+          ),
+        ),
+      ],
+    );
   }
+}
+
+/// [child] with [fold] of its height taken away.
+class _Folded extends StatelessWidget {
+  const _Folded({required this.fold, required this.child});
+
+  final double fold;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => fold == 0
+      ? child
+      : fold == 1
+      ? const SizedBox(width: double.infinity)
+      : ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: 1 - fold,
+            child: Opacity(opacity: 1 - fold, child: child),
+          ),
+        );
 }
 
 /// A landscape for each month. The sky stays dark enough for white text.

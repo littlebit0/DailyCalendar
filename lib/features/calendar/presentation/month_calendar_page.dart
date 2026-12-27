@@ -57,6 +57,7 @@ import 'calendar_page_navigation.dart';
 import 'calendar_quick_view.dart';
 import 'calendar_week_day_view.dart';
 import 'design_month_picker.dart';
+import 'design_agenda_view.dart';
 import 'design_search_page.dart';
 
 enum _BottomCenterAction { quickAccess, calendar, timetable, imogi }
@@ -161,6 +162,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _searchFocusNode.dispose();
     _daySheetRevealsCalendar.dispose();
     _bottomBarUiState.dispose();
+    _agendaFold.dispose();
     super.dispose();
   }
 
@@ -223,9 +225,14 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
             viewMode == CalendarViewMode.week &&
             settings.weekDayLayoutMode == WeekDayLayoutMode.schedule) &&
         (wide || showScheduleDaySidebar);
+    // The month of the scroll design is a list of days itself.
+    final agenda =
+        DailyDesignTokens.of(context)?.design == DailyDesign.scroll &&
+        viewMode == CalendarViewMode.month;
     final showStableEventSidebar =
         !_quickAccessSelected &&
         showEventSidebar &&
+        !(agenda && detailsBelow) &&
         !(viewMode == CalendarViewMode.day && !showScheduleDaySidebar);
     if (showStableEventSidebar && _daySheetController != null) {
       // A day sheet opened while narrow would repeat the sidebar's day list.
@@ -278,6 +285,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     final header = _CalendarHeader(
       desktop: desktop,
       topScreen: topScreen,
+      fold: agenda ? _agendaFold : null,
       month: month,
       selectedDate: selectedDate,
       viewMode: viewMode,
@@ -486,86 +494,118 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                                         settings: settings,
                                                         searchQuery:
                                                             searchQuery,
-                                                        child: _CalendarMainContent(
-                                                          month: month,
-                                                          selectedDate:
-                                                              selectedDate,
-                                                          viewMode: viewMode,
-                                                          settings: settings,
-                                                          searchQuery:
-                                                              searchQuery,
-                                                          showAllDayScheduleEvents:
-                                                              _showAllDayScheduleEvents,
-                                                          onShowAllDayScheduleEventsChanged:
-                                                              _setShowAllDayScheduleEvents,
-                                                          onMonthDelta: (delta) =>
-                                                              _moveVisibleRange(
-                                                                ref,
-                                                                viewMode,
-                                                                month,
-                                                                selectedDate,
-                                                                delta,
+                                                        child: agenda
+                                                            ? _agenda(
+                                                                topScreen:
+                                                                    topScreen,
+                                                                besides:
+                                                                    sideBar &&
+                                                                    !calendarSideBarHasMonth(
+                                                                      context,
+                                                                    ) &&
+                                                                    usableSize.width -
+                                                                            sideBarWidth -
+                                                                            (showStableEventSidebar
+                                                                                ? 360
+                                                                                : 0) >=
+                                                                        760,
+                                                                hasMonth:
+                                                                    calendarSideBarHasMonth(
+                                                                      context,
+                                                                    ),
+                                                                sheet:
+                                                                    !showStableEventSidebar,
+                                                                month: month,
+                                                                selectedDate:
+                                                                    selectedDate,
+                                                                settings:
+                                                                    settings,
+                                                                searchQuery:
+                                                                    searchQuery,
+                                                              )
+                                                            : _CalendarMainContent(
+                                                                month: month,
+                                                                selectedDate:
+                                                                    selectedDate,
+                                                                viewMode:
+                                                                    viewMode,
+                                                                settings:
+                                                                    settings,
+                                                                searchQuery:
+                                                                    searchQuery,
+                                                                showAllDayScheduleEvents:
+                                                                    _showAllDayScheduleEvents,
+                                                                onShowAllDayScheduleEventsChanged:
+                                                                    _setShowAllDayScheduleEvents,
+                                                                onMonthDelta:
+                                                                    (
+                                                                      delta,
+                                                                    ) => _moveVisibleRange(
+                                                                      ref,
+                                                                      viewMode,
+                                                                      month,
+                                                                      selectedDate,
+                                                                      delta,
+                                                                    ),
+                                                                onDateSelected: (date, events) {
+                                                                  ref
+                                                                          .read(
+                                                                            selectedDateProvider.notifier,
+                                                                          )
+                                                                          .state =
+                                                                      date;
+                                                                  // A direct pick, even of the shown date, replaces the remembered day.
+                                                                  ref
+                                                                      .read(
+                                                                        _monthNavigationDayProvider
+                                                                            .notifier,
+                                                                      )
+                                                                      .forget();
+                                                                  // Week/day taps can cross a month
+                                                                  // boundary; keep the month view on
+                                                                  // the selected date's month.
+                                                                  if (viewMode !=
+                                                                      CalendarViewMode
+                                                                          .month) {
+                                                                    ref
+                                                                        .read(
+                                                                          visibleMonthProvider
+                                                                              .notifier,
+                                                                        )
+                                                                        .state = DateTime(
+                                                                      date.year,
+                                                                      date.month,
+                                                                    );
+                                                                  }
+                                                                  if (twoPane) {
+                                                                    _twoPaneKey
+                                                                        .currentState
+                                                                        ?.openList();
+                                                                    return;
+                                                                  }
+                                                                  if (viewMode !=
+                                                                          CalendarViewMode
+                                                                              .day &&
+                                                                      !showStableEventSidebar) {
+                                                                    _showDaySheet(
+                                                                      context,
+                                                                      date,
+                                                                      calendarEventsForDay(
+                                                                        events,
+                                                                        date,
+                                                                      ),
+                                                                    );
+                                                                  }
+                                                                },
+                                                                externalEventDragActive:
+                                                                    _eventDragVisualActive,
+                                                                externalEventDragInteractionActive:
+                                                                    _eventDragActive,
+                                                                onEventDragStateChanged:
+                                                                    _setEventDragVisualActive,
+                                                                onEventDragInteractionStateChanged:
+                                                                    _setEventDragActive,
                                                               ),
-                                                          onDateSelected: (date, events) {
-                                                            ref
-                                                                    .read(
-                                                                      selectedDateProvider
-                                                                          .notifier,
-                                                                    )
-                                                                    .state =
-                                                                date;
-                                                            // A direct pick, even of the shown date, replaces the remembered day.
-                                                            ref
-                                                                .read(
-                                                                  _monthNavigationDayProvider
-                                                                      .notifier,
-                                                                )
-                                                                .forget();
-                                                            // Week/day taps can cross a month
-                                                            // boundary; keep the month view on
-                                                            // the selected date's month.
-                                                            if (viewMode !=
-                                                                CalendarViewMode
-                                                                    .month) {
-                                                              ref
-                                                                  .read(
-                                                                    visibleMonthProvider
-                                                                        .notifier,
-                                                                  )
-                                                                  .state = DateTime(
-                                                                date.year,
-                                                                date.month,
-                                                              );
-                                                            }
-                                                            if (twoPane) {
-                                                              _twoPaneKey
-                                                                  .currentState
-                                                                  ?.openList();
-                                                              return;
-                                                            }
-                                                            if (viewMode !=
-                                                                    CalendarViewMode
-                                                                        .day &&
-                                                                !showStableEventSidebar) {
-                                                              _showDaySheet(
-                                                                context,
-                                                                date,
-                                                                calendarEventsForDay(
-                                                                  events,
-                                                                  date,
-                                                                ),
-                                                              );
-                                                            }
-                                                          },
-                                                          externalEventDragActive:
-                                                              _eventDragVisualActive,
-                                                          externalEventDragInteractionActive:
-                                                              _eventDragActive,
-                                                          onEventDragStateChanged:
-                                                              _setEventDragVisualActive,
-                                                          onEventDragInteractionStateChanged:
-                                                              _setEventDragActive,
-                                                        ),
                                                       ),
                                                     ),
                                                   ),
@@ -735,6 +775,50 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       child: page,
     );
   }
+
+  final _agendaFold = ValueNotifier<double>(0);
+
+  Widget _agenda({
+    required CalendarTopScreen topScreen,
+    required bool besides,
+    required bool hasMonth,
+    required bool sheet,
+    required DateTime month,
+    required DateTime selectedDate,
+    required AppSettings settings,
+    required String searchQuery,
+  }) => DesignAgendaView(
+    month: month,
+    selectedDate: selectedDate,
+    settings: settings,
+    searchQuery: searchQuery,
+    calendar: hasMonth
+        ? AgendaCalendar.none
+        : besides
+        ? AgendaCalendar.beside
+        : AgendaCalendar.above,
+    fold: _agendaFold,
+    headerFoldExtent: topScreen == CalendarTopScreen.off ? 0 : 100,
+    todayLimit: topScreen == CalendarTopScreen.off ? 3 : 2,
+    swipeWeeks: (week) => _DaySheetSwipeNavigator(
+      enabled: () => !_eventDragActive,
+      onDayDelta: (delta) => _openDateFromSideBar(
+        shiftCalendarDateByDays(ref.read(selectedDateProvider), delta * 7),
+      ),
+      child: week,
+    ),
+    onMonthChanged: (target) =>
+        _setVisibleMonth(ref, target, ref.read(selectedDateProvider)),
+    onDatePicked: _openDateFromSideBar,
+    onDateShown: _openDateFromSideBar,
+    onDayOpened: (date, events) {
+      _openDateFromSideBar(date);
+      if (sheet) _showDaySheet(context, date, events);
+    },
+    externalEventDragActive: _eventDragVisualActive,
+    onEventDragStateChanged: _setEventDragVisualActive,
+    onEventDragInteractionStateChanged: _setEventDragActive,
+  );
 
   final _twoPaneKey = GlobalKey<DesignTwoPaneState>();
   final _dayPaneSurfaceKey = GlobalKey();
@@ -2606,6 +2690,7 @@ class _CalendarHeader extends ConsumerWidget {
   const _CalendarHeader({
     required this.desktop,
     required this.topScreen,
+    this.fold,
     required this.month,
     required this.selectedDate,
     required this.viewMode,
@@ -2628,6 +2713,9 @@ class _CalendarHeader extends ConsumerWidget {
   final DateTime selectedDate;
   final bool desktop;
   final CalendarTopScreen topScreen;
+
+  /// How far the top screen is folded away, from 0 to 1.
+  final ValueListenable<double>? fold;
   final CalendarViewMode viewMode;
   final MonthNavigationMode monthNavigationMode;
   final String searchQuery;
@@ -3178,6 +3266,7 @@ class _CalendarHeader extends ConsumerWidget {
     required List<Widget> actions,
   }) {
     final pageSelected = timetableSelected || imogiSelected;
+    final design = DailyDesignTokens.of(context)!.design;
     final season = topScreen == CalendarTopScreen.season;
     final onPicture = topScreen != CalendarTopScreen.off;
     // Week labels and the year of the vertical list stay whole.
@@ -3186,6 +3275,7 @@ class _CalendarHeader extends ConsumerWidget {
         (!fullDay &&
             !quickAccessSelected &&
             !season &&
+            design != DailyDesign.scroll &&
             monthNavigationMode == MonthNavigationMode.vertical);
     final (main, detail) = season
         ? (null, '${month.year}')
@@ -3196,14 +3286,15 @@ class _CalendarHeader extends ConsumerWidget {
           )
         : desktop && !pageSelected && viewMode == CalendarViewMode.week
         ? (DateFormat.MMMM(locale).format(month), _weekDetail(ref, locale))
-        : !desktop &&
-              !fullDay &&
-              !pageSelected &&
-              DailyDesignTokens.of(context)!.design == DailyDesign.twoPane
+        : !desktop && !fullDay && !pageSelected && design == DailyDesign.twoPane
         ? (null, DateFormat.yMMMM(locale).format(month))
         : wholeLabel
         ? (null, label)
-        : fullDay
+        : fullDay &&
+              !(design == DailyDesign.scroll &&
+                  !desktop &&
+                  ref.watch(appSettingsProvider).weekDayLayoutMode ==
+                      WeekDayLayoutMode.list)
         ? (
             DateFormat.MMMd(locale).format(selectedDate),
             [
@@ -3335,11 +3426,16 @@ class _CalendarHeader extends ConsumerWidget {
       Brightness.dark,
     )!;
     final theme = Theme.of(context);
-    return CalendarTopScreenHeader(
-      screen: topScreen,
-      month: month,
-      title: DateFormat.MMMM(locale).format(month),
-      toolbar: Theme(
+    return ValueListenableBuilder<double>(
+      valueListenable: fold ?? const AlwaysStoppedAnimation(0),
+      builder: (context, fold, toolbar) => CalendarTopScreenHeader(
+        fold: fold,
+        screen: topScreen,
+        month: month,
+        title: DateFormat.MMMM(locale).format(month),
+        toolbar: toolbar!,
+      ),
+      child: Theme(
         data: theme.copyWith(
           extensions: [tokens],
           colorScheme: theme.colorScheme.copyWith(
