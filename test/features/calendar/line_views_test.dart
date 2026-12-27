@@ -1,5 +1,6 @@
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/core/theme/daily_design.dart';
 import 'package:daily/features/calendar/presentation/design_quick_view.dart';
 import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
@@ -326,6 +327,31 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(page.container.read(visibleMonthProvider), DateTime(2027, 3));
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the month picker is readable over the seasonal picture', (
+    tester,
+  ) async {
+    await CalendarPageHarness.pump(
+      tester,
+      events: events,
+      size: const Size(402, 874),
+      date: day,
+      configure: (settings) => settings.copyWith(
+        design: DailyDesign.line,
+        calendarTopScreen: CalendarTopScreen.season,
+      ),
+    );
+    await tester.tap(find.textContaining('2026').first);
+    await tester.pumpAndSettle();
+    final month = tester.widget<TextButton>(
+      find.byKey(const ValueKey('month-picker-2026-3')),
+    );
+    expect(
+      month.style!.foregroundColor!.resolve({}),
+      DailyDesignTokens.forDesign(DailyDesign.line, Brightness.light)!.ink,
+    );
     await CalendarPageHarness.dispose(tester);
   });
 

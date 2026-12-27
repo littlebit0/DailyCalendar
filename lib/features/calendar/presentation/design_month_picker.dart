@@ -8,7 +8,8 @@ import '../../../core/time/calendar_clock.dart';
 /// The redesigned month picker: one year of months below the calendar title.
 Future<DateTime?> showDesignMonthPicker(BuildContext context, DateTime month) =>
     showDialog<DateTime>(
-      context: context,
+      // The seasonal picture turns the colors around the title white.
+      context: Navigator.of(context, rootNavigator: true).context,
       builder: (_) => _DesignMonthPicker(month: month),
     );
 
