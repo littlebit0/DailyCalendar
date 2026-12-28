@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +28,8 @@ String shareRuleLabel(BuildContext context, ShareRule rule) => rule.detail
     : context.tr('시간만');
 
 /// [latest]'s settings with another one for [event], unless another device
-/// changed that one since the user saw [seen].
+/// changed that one since the user saw [seen]. With neither [rule] nor [hide]
+/// the other settings decide, so those must not have changed either.
 ShareSettings _withEvent(
   ShareGrant seen,
   ShareGrant latest,
@@ -36,8 +38,13 @@ ShareSettings _withEvent(
   bool hide = false,
 }) {
   final key = latest.eventKey(event.id);
-  if (latest.settings.ownSetting(key) !=
-      seen.settings.ownSetting(seen.eventKey(event.id))) {
+  final seenKey = seen.eventKey(event.id);
+  String others(ShareSettings settings, String key) =>
+      jsonEncode(settings.withEvent(key).toJson());
+  if (latest.settings.ownSetting(key) != seen.settings.ownSetting(seenKey) ||
+      rule == null &&
+          !hide &&
+          others(latest.settings, key) != others(seen.settings, seenKey)) {
     throw const FriendsException(FriendsException.grantChanged);
   }
   return latest.settings.withEvent(key, rule: rule, hide: hide);

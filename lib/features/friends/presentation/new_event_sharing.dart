@@ -39,6 +39,8 @@ class NewEventSharing extends ChangeNotifier {
   /// By friend and event: what an earlier try may have stored already.
   final _tried = <(String, String)>{};
 
+  static final _unset = const ShareSettings().ownSetting('');
+
   Future<void> _load() async {
     try {
       if (!await _friends.signedIn()) return;
@@ -93,7 +95,9 @@ class NewEventSharing extends ChangeNotifier {
         final grant = latest[shown.uid] ?? shown;
         bool own(ShareGrant grant) =>
             chosen != null && chosen != grant.sharesCategory(category.id);
-        if (!own(grant) && !_tried.contains((grant.uid, id))) continue;
+        // The app can have stopped between an earlier try and storing the event.
+        final left = grant.settings.ownSetting(grant.eventKey(id)) != _unset;
+        if (!own(grant) && !left && !_tried.contains((grant.uid, id))) continue;
         _tried.add((grant.uid, id));
         try {
           await _sharing.save(

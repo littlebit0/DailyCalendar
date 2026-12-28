@@ -252,6 +252,8 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
       ),
     );
     if (draft == null || !mounted) return;
+    final events = ref.read(visibleEventRepositoryProvider);
+    final commands = ref.read(eventCommandServiceProvider);
     final converted = await _run(() async {
       final eventId = await store.reserveConversion(
         id,
@@ -259,12 +261,15 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
       );
       try {
         await sharing?.save(eventId, draft.category);
+        await commands.create(draft, id: eventId);
       } on Object {
-        // Something may have been shared under this id: the next try takes another.
-        await store.reserveConversion(id, discard: eventId);
+        // Something may have been shared under this id: the next try takes
+        // another, unless the event was stored after all.
+        if (await events.findById(eventId) == null) {
+          await store.reserveConversion(id, discard: eventId);
+        }
         rethrow;
       }
-      await ref.read(eventCommandServiceProvider).create(draft, id: eventId);
       await store.completeConversion(id);
     });
     if (converted) _showConverted();

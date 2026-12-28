@@ -397,6 +397,81 @@ void main() {
     );
   });
 
+  testWidgets('an imogi whose event was not stored shares nothing later', (
+    tester,
+  ) async {
+    await prepare(tester);
+    final store = events.settings.imogiStore;
+    await tester.runAsync(() => store.add('택배'));
+    await open(tester, const Scaffold(body: ImogiPage()));
+    Future<void> convert({bool share = false}) async {
+      await tester.tap(find.text('택배'));
+      await settle(tester);
+      await tap(tester, 'imogi-convert');
+      expect(shared(tester), isFalse);
+      if (share) await tap(tester, 'event-sharing');
+      await tester.tap(find.text('저장'));
+      await settle(tester);
+    }
+
+    await tester.runAsync(
+      () => events.database.customStatement(
+        "CREATE TRIGGER full BEFORE INSERT ON event_records "
+        "BEGIN SELECT RAISE(ABORT, 'full'); END",
+      ),
+    );
+    await convert(share: true);
+    expect(settings().included, hasLength(1));
+    expect(store.items.single.completed, isFalse);
+    // As when the app stopped before it could take another id.
+    final grant = (await tester.runAsync(() => sharing.grantFor('kim')))!;
+    final id = store.items.single.conversionEventId!;
+    await elsewhere(
+      tester,
+      (grant) =>
+          grant.settings.withEvent(grant.eventKey(id), rule: const ShareRule()),
+    );
+
+    await tester.runAsync(
+      () => events.database.customStatement('DROP TRIGGER full'),
+    );
+    await convert();
+    expect(store.items.single.completed, isTrue);
+    expect(settings().included.containsKey(grant.eventKey(id)), isFalse);
+    await tester.runAsync(sharing.sync);
+    expect(server.items['kim'] ?? const {}, isEmpty);
+  });
+
+  testWidgets('stopping one event asks again when everything was shared '
+      'meanwhile', (tester) async {
+    await prepare(tester);
+    await tester.runAsync(
+      () async => sharing.save(
+        await sharing.grantFor('kim'),
+        (grant) => grant.settings.withEvent(
+          grant.eventKey(event.id),
+          rule: const ShareRule(),
+        ),
+      ),
+    );
+    await open(tester, EventSharingPage(event: event));
+    await tap(tester, 'sharing-friend-kim');
+    await elsewhere(
+      tester,
+      (grant) => grant.settings.copyWith(categories: {grant.allCategoriesKey}),
+    );
+    await tap(tester, 'sharing-choice-none');
+    await tap(tester, 'sharing-choice-save');
+    expect(settings().included, hasLength(1));
+    expect(find.textContaining('다른 기기'), findsOneWidget);
+
+    await tap(tester, 'sharing-friend-kim');
+    await tap(tester, 'sharing-choice-none');
+    await tap(tester, 'sharing-choice-save');
+    expect(settings().included, isEmpty);
+    expect(settings().hidden, hasLength(1));
+  });
+
   testWidgets('one event is shared, previewed and stopped', (tester) async {
     await prepare(tester);
     await open(tester, EventSharingPage(event: event));
