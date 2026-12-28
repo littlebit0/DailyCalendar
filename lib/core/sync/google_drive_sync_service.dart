@@ -2203,7 +2203,10 @@ class GoogleDriveSyncService implements SyncService {
       if (mergedLocally) await _refreshWidgets();
     }
     var conflictCount = 0;
-    for (final count in conflictCounts) {
+    for (final count in [
+      ...conflictCounts,
+      ...await Future.wait(lateUploads.values),
+    ]) {
       conflictCount += count;
     }
     return conflictCount;

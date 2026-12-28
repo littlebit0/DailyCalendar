@@ -1,5 +1,6 @@
 import 'package:daily/core/calendar/detached_occurrence_id.dart';
 import 'package:daily/core/calendar/recurring_event_edit.dart';
+import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
 import 'package:daily/features/events/domain/event_draft.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
@@ -240,6 +241,44 @@ void main() {
           await finish(['10 회의', '11 회의', '16 회의', '21 회의', '28 회의']);
         },
       );
+
+      test('and a newer version of it on Drive is reported', () async {
+        await move(a, 14, 10);
+        await settle([a, b]);
+        final id = detachedOccurrenceId('series', day(14));
+        final file = drive.files.entries.singleWhere(
+          (entry) => entry.value.name == eventDriveFile(id),
+        );
+        drive.put(file.key, file.value.name, {
+          ...file.value.data,
+          'event': {
+            ...file.value.data['event']! as Map<String, Object?>,
+            'updatedAt': '2100-01-01T00:00:00.000Z',
+          },
+        });
+        Future<void> memo(String id) async =>
+            a.commands.save((await a.event(id)).copyWith(memo: '자료 챙기기'));
+        await memo('series');
+        var listed = false;
+        drive.intercept = (request) async {
+          if (!listed && request.url.path == '/drive/v3/files') {
+            listed = true;
+            await memo(id);
+            await moveAll(a, 7, 8);
+          }
+          return null;
+        };
+        await expectLater(
+          a.service.syncPendingChangesNow(),
+          throwsA(
+            isA<GoogleDriveSyncException>().having(
+              (error) => error.message,
+              'message',
+              contains('다른 기기에 더 새로운 변경이 있어'),
+            ),
+          ),
+        );
+      });
 
       for (final bFirst in [false, true]) {
         test('one occurrence that both detach stays one event, '
