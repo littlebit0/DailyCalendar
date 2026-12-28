@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/calendar_page_harness.dart';
+import '../../support/page_button.dart';
 
 const _school = EventCategory(
   id: 'academic_smu',
@@ -171,7 +172,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, stored: [_academic('계절학기', DateTime(2026, 6, 15), 14)]);
-    await tester.tap(find.bySemanticsLabel('빠른 보기'));
+    await openView(tester, '빠른 보기');
     await tester.pumpAndSettle();
     expect(rail(), findsOneWidget);
     expect(find.text('일정이 없어요.'), findsOneWidget);

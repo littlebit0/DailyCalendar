@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/calendar_page_harness.dart';
+import '../../support/page_button.dart';
 
 const _season = ValueKey('calendar-top-screen-season');
 const _todayCard = ValueKey('calendar-top-screen-today');
@@ -49,7 +50,7 @@ void main() {
     expect(find.byKey(_season), findsOneWidget);
     expect(tester.getTopLeft(find.byKey(_season)), Offset.zero);
 
-    await tester.tap(find.bySemanticsLabel('주간'));
+    await openView(tester, '주간');
     await tester.pumpAndSettle();
     expect(find.byKey(_season), findsNothing);
     await CalendarPageHarness.dispose(tester);
@@ -130,7 +131,7 @@ void main() {
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('일간'));
+    await openView(tester, '일간');
     await tester.pumpAndSettle();
     expect(
       harness.container.read(calendarViewModeProvider),
@@ -156,7 +157,7 @@ void main() {
       CalendarViewMode.day,
     );
 
-    await tester.tap(find.bySemanticsLabel('빠른 보기'));
+    await openView(tester, '빠른 보기');
     await tester.pumpAndSettle();
     expect(find.byKey(_season), findsNothing);
     await CalendarPageHarness.dispose(tester);

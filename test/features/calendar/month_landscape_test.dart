@@ -1,6 +1,7 @@
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
+import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:flutter/material.dart';
@@ -239,13 +240,28 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  double barInset(WidgetTester tester) {
+    final bar = find.byType(CalendarLineBar);
+    return bar.evaluate().isEmpty
+        ? 0
+        : CalendarLineBar.insetOf(tester.element(bar));
+  }
+
   void expectWeekShown(WidgetTester tester, DateTime first) {
     final list = tester.getRect(
       find.byKey(const ValueKey('continuous-month-scroll')),
     );
-    final row = tester.getRect(week(first));
-    expect(row.top, greaterThanOrEqualTo(list.top - 2));
-    expect(row.bottom, lessThanOrEqualTo(list.bottom + 2));
+    final free = list.bottom - barInset(tester) + 2;
+    // The month beside it may show the days of the same week.
+    final rows = [
+      for (final row in week(first).evaluate())
+        tester.getRect(find.byElementPredicate((element) => element == row)),
+    ];
+    expect(
+      rows.where((row) => row.top >= list.top - 2 && row.bottom <= free),
+      isNotEmpty,
+      reason: '$rows in $list',
+    );
   }
 
   testWidgets('a vertical calendar shows the selected week at first, when '
@@ -284,7 +300,10 @@ void main() {
     await tester.pumpAndSettle();
     final list = find.byKey(const ValueKey('continuous-month-scroll'));
     final controller = tester.widget<ListView>(list).controller!;
-    expect(controller.offset % tester.getSize(list).height, closeTo(0, 0.01));
+    expect(
+      controller.offset % (tester.getSize(list).height - barInset(tester)),
+      closeTo(0, 0.01),
+    );
     tester.view.physicalSize = const Size(667, 375);
     await tester.pumpAndSettle();
     expectWeekShown(tester, DateTime(2026, 8, 30));
@@ -308,8 +327,11 @@ void main() {
           expect(
             list.itemExtent,
             tester
-                .getSize(find.byKey(const ValueKey('continuous-month-scroll')))
-                .height,
+                    .getSize(
+                      find.byKey(const ValueKey('continuous-month-scroll')),
+                    )
+                    .height -
+                barInset(tester),
           );
         }
         await CalendarPageHarness.dispose(tester);

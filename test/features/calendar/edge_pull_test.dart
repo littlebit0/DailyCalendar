@@ -40,7 +40,7 @@ void main() {
       ),
     );
     if (quick) {
-      await tester.tap(pageButton('빠른 보기'));
+      await openView(tester, '빠른 보기');
       await tester.pumpAndSettle();
     }
     return page;

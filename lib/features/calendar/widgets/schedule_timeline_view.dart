@@ -293,6 +293,7 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
                           onDateSelected: widget.onDateSelected,
                         ),
                         ?pull?.end,
+                        SizedBox(height: MediaQuery.paddingOf(context).bottom),
                       ],
                     ),
                   ),
@@ -300,7 +301,7 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
               ),
               PositionedDirectional(
                 end: 12,
-                bottom: 12,
+                bottom: 12 + MediaQuery.paddingOf(context).bottom,
                 child: DailyIconAction(
                   key: const ValueKey('schedule-all-day-toggle'),
                   tooltip: context.tr(
@@ -348,7 +349,7 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
       return;
     }
     final local = box.globalToLocal(globalPointer).dy;
-    final height = box.size.height;
+    final height = box.size.height - MediaQuery.paddingOf(context).bottom;
     if (height <= _dragAutoScrollEdge * 2) {
       return _stopDragAutoScroll();
     }

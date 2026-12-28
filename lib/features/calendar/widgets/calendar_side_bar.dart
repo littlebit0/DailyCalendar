@@ -44,6 +44,18 @@ const _fullWidth = 236.0;
 const _labelWidth = 88.0;
 const _iconWidth = 64.0;
 
+/// The buttons of the side bar, and of the header and menu without one.
+const _wideOrder = [
+  CalendarLineBarItem.month,
+  CalendarLineBarItem.week,
+  CalendarLineBarItem.day,
+  CalendarLineBarItem.quickView,
+  CalendarLineBarItem.timetable,
+  CalendarLineBarItem.imogi,
+  CalendarLineBarItem.friends,
+  CalendarLineBarItem.assistant,
+];
+
 /// The side the button of [to] is on, seen from the button of [from]: the page
 /// comes from there. [wide] tells the layout without a [CalendarLineBar].
 AxisDirection calendarPageSide(
@@ -52,7 +64,9 @@ AxisDirection calendarPageSide(
   required CalendarLineBarItem to,
   required bool wide,
 }) {
-  final after = to.index > from.index;
+  int place(CalendarLineBarItem item) =>
+      wide ? _wideOrder.indexOf(item) : item.index;
+  final after = place(to) > place(from);
   // The views are always in a row. The other pages are in a column: with the
   // calendar in the side bar, or in the menu after the views without one.
   final column =

@@ -1,6 +1,7 @@
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
+import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/calendar/widgets/design_two_pane.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:flutter/gestures.dart';
@@ -8,9 +9,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/calendar_page_harness.dart';
+import '../../support/page_button.dart';
 
 const _pane = ValueKey('design-day-panel');
 const _handle = ValueKey('day-sheet-drag-handle');
+
+/// How much of the list the bar of a phone covers.
+double barInset(WidgetTester tester) =>
+    CalendarLineBar.insetOf(tester.element(find.byType(CalendarLineBar)));
 
 void main() {
   final events = [
@@ -214,7 +220,10 @@ void main() {
       // First over a part of the schedule, then up to one week.
       await tester.tap(find.byKey(_handle));
       await tester.pumpAndSettle();
-      expect(top(tester), closeTo(box.bottom - box.height * 0.68, 1));
+      expect(
+        top(tester),
+        closeTo(box.top + (box.height - barInset(tester)) * 0.32, 1),
+      );
       expect(find.byType(CalendarCompactMonth), findsNothing);
       expect(hours.mounted, isTrue);
       expect(hours.position.pixels, 120);
@@ -251,7 +260,7 @@ void main() {
     await tester.tap(header(18));
     await tester.pumpAndSettle();
     final open = top(tester);
-    expect(open, closeTo(box.bottom - box.height * 0.68, 1));
+    expect(open, closeTo(box.top + (box.height - barInset(tester)) * 0.32, 1));
     expect(harness.container.read(selectedDateProvider), DateTime(2026, 6, 18));
 
     await tester.tap(header(16));
@@ -347,7 +356,7 @@ void main() {
 
   testWidgets('the quick view takes the place of the day list', (tester) async {
     await pump(tester);
-    await tester.tap(find.bySemanticsLabel('빠른 보기'));
+    await openView(tester, '빠른 보기');
     await tester.pumpAndSettle();
     expect(find.byKey(_pane), findsNothing);
     expect(find.byKey(const ValueKey('calendar-add-event')), findsOneWidget);

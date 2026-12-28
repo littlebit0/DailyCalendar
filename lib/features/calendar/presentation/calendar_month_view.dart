@@ -201,7 +201,11 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
           ),
           Expanded(
             child: LayoutBuilder(
-              builder: (context, constraints) {
+              builder: (context, box) {
+                // A month fills what the bar over the end leaves free.
+                final constraints = box.deflate(
+                  EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+                );
                 final itemExtent = _stableVerticalItemExtent(
                   context,
                   constraints,
