@@ -7,6 +7,7 @@ import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/theme/daily_ui.dart';
 import 'package:daily/features/calendar/presentation/calendar_page_navigation.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
 import 'package:daily/features/timetable/presentation/university_course_page.dart';
 import 'package:flutter/foundation.dart';
@@ -798,12 +799,17 @@ void main() {
             matching: find.byType(SlideTransition),
           ),
         )
-        .where((transition) => transition.child?.key is ValueKey<int>)
+        .where(
+          (transition) =>
+              transition.child?.key is ValueKey<CalendarLineBarItem>,
+        )
         .toList();
     expect(
       viewTransitions
           .singleWhere(
-            (transition) => transition.child?.key == const ValueKey<int>(3),
+            (transition) =>
+                transition.child?.key ==
+                const ValueKey(CalendarLineBarItem.day),
           )
           .position
           .value
@@ -813,7 +819,9 @@ void main() {
     expect(
       viewTransitions
           .singleWhere(
-            (transition) => transition.child?.key == const ValueKey<int>(1),
+            (transition) =>
+                transition.child?.key ==
+                const ValueKey(CalendarLineBarItem.week),
           )
           .position
           .value
@@ -1028,27 +1036,34 @@ void main() {
             matching: find.byType(SlideTransition),
           ),
         )
-        .where((transition) => transition.child?.key is ValueKey<int>)
+        .where(
+          (transition) =>
+              transition.child?.key is ValueKey<CalendarLineBarItem>,
+        )
         .toList();
     expect(
       quickAccessTransitions
           .singleWhere(
-            (transition) => transition.child?.key == const ValueKey<int>(0),
+            (transition) =>
+                transition.child?.key ==
+                const ValueKey(CalendarLineBarItem.quickView),
           )
           .position
           .value
-          .dx,
-      lessThan(0),
+          .dy,
+      greaterThan(0),
     );
     expect(
       quickAccessTransitions
           .singleWhere(
-            (transition) => transition.child?.key == const ValueKey<int>(2),
+            (transition) =>
+                transition.child?.key ==
+                const ValueKey(CalendarLineBarItem.month),
           )
           .position
           .value
-          .dx,
-      greaterThan(0),
+          .dy,
+      lessThan(0),
     );
     await tester.pumpAndSettle();
 
