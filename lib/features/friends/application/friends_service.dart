@@ -69,6 +69,9 @@ class FriendsService {
   /// Called when the session is gone, so that what friends share goes too.
   void Function()? onForgotten;
 
+  /// Called when the user removed or blocked a friend, whose events go too.
+  void Function(String uid)? onRemoved;
+
   /// The linked Daily accounts that can sign in here.
   Set<FriendSignIn> get available => {
     if (_accountKey(FriendSignIn.google) != null) FriendSignIn.google,
@@ -128,11 +131,17 @@ class FriendsService {
       _call((token) => _api.accept(token, person.uid));
   Future<void> removeRequest(Person person) =>
       _call((token) => _api.removeRequest(token, person.uid));
-  Future<void> removeFriend(Person person) =>
-      _call((token) => _api.removeFriend(token, person.uid));
+  Future<void> removeFriend(Person person) async {
+    await _call((token) => _api.removeFriend(token, person.uid));
+    onRemoved?.call(person.uid);
+  }
+
   Future<List<Person>> blocked() => _call(_api.blocked);
-  Future<void> block(Person person) =>
-      _call((token) => _api.block(token, person.uid));
+  Future<void> block(Person person) async {
+    await _call((token) => _api.block(token, person.uid));
+    onRemoved?.call(person.uid);
+  }
+
   Future<void> unblock(Person person) =>
       _call((token) => _api.unblock(token, person.uid));
 
