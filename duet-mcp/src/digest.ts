@@ -162,7 +162,7 @@ export function geminiWriter(apiKey: string, model: string, fetchImpl: typeof fe
       throw new Error(`Gemini 답이 온전하지 않음 (${data.promptFeedback?.blockReason ?? candidate?.finishReason ?? '빈 응답'})`);
     }
     // 괄호가 든 제목은 모델이 「」를 남기기도 한다.
-    return input.items.reduce((out, i) => out.replaceAll(`「${i.title}」`, i.title), text);
+    return input.items.reduce((out, i) => out.replaceAll(`「${i.title}」`, () => i.title), text);
   };
 }
 

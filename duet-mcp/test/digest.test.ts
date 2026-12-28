@@ -178,8 +178,8 @@ describe('Gemini 호출', () => {
     expect(JSON.parse(init.body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'MINIMAL' });
   });
   it('모델이 남긴 제목의 「」만 지운다', async () => {
-    const f = (async () => Response.json({ candidates: [{ content: { parts: [{ text: '「[[A] 과제]」는 「메모」' }] }, finishReason: 'STOP' }] })) as unknown as typeof fetch;
-    expect(await geminiWriter('key', 'm', f)(parse({ items: [{ kind: 'allDay', title: '[[A] 과제]' }] }))).toBe('[[A] 과제]는 「메모」');
+    const f = (async () => Response.json({ candidates: [{ content: { parts: [{ text: '「[[A] 과제] $$ $&」는 「메모」' }] }, finishReason: 'STOP' }] })) as unknown as typeof fetch;
+    expect(await geminiWriter('key', 'm', f)(parse({ items: [{ kind: 'allDay', title: '[[A] 과제] $$ $&' }] }))).toBe('[[A] 과제] $$ $&는 「메모」');
   });
   it('끊긴 문장은 돌려주지 않는다', async () => {
     const f = (async () => reply('MAX_TOKENS')) as unknown as typeof fetch;
