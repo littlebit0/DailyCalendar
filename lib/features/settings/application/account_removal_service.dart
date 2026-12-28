@@ -13,6 +13,7 @@ import '../../../core/settings/settings_repository.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
 import '../../../core/sync/google_drive_sync_service.dart';
 import '../../events/domain/event_repository.dart';
+import '../../friends/application/friends_service.dart';
 import 'device_cleanup.dart';
 
 /// What the start screen says once after everything was deleted: the screen
@@ -29,6 +30,7 @@ final accountRemovalServiceProvider = Provider<AccountRemovalService>((ref) {
     appleSignIn: ref.watch(appleSignInServiceProvider),
     notifications: ref.watch(notificationServiceProvider),
     alarms: ref.watch(alarmServiceProvider),
+    friends: ref.watch(friendsServiceProvider),
     onDeleted: ({required hadAccount}) =>
         ref.read(accountDeletedNoticeProvider.notifier).state = hadAccount
         ? 'Daily 계정 탈퇴가 끝났어요.'
@@ -57,10 +59,12 @@ class AccountRemovalService {
     required NotificationService notifications,
     required AlarmService alarms,
     required VoidCallback onChanged,
+    FriendsService? friends,
     void Function({required bool hadAccount})? onDeleted,
   }) : _settings = settings,
        _sync = sync,
        _googleAuth = googleAuth,
+       _friends = friends,
        _cleanup = DeviceCleanup(
          settings: settings,
          events: events,
@@ -78,6 +82,7 @@ class AccountRemovalService {
   final SettingsRepository _settings;
   final GoogleDriveSyncService _sync;
   final GoogleDriveAuthService _googleAuth;
+  final FriendsService? _friends;
   final DeviceCleanup _cleanup;
   final VoidCallback _onChanged;
   final void Function({required bool hadAccount})? _onDeleted;
@@ -127,6 +132,9 @@ class AccountRemovalService {
       }
       if (resuming || (account?.hasProviders ?? false)) {
         await _begin(const AccountRemoval(kind, driveCleared: true));
+        // After the record, so a failure is asked about and can be resumed, and
+        // before the accounts go: the server needs one to know whose it is.
+        await _friends?.deleteForWithdrawal();
       } else {
         await _requestSecretCleanup();
       }
@@ -176,6 +184,7 @@ class AccountRemovalService {
   Future<void> logout({VoidCallback? onNotificationsLeft}) => _run(() async {
     await _begin(const AccountRemoval(AccountRemovalKind.logout));
     await _sync.stop();
+    await _friends?.signOut();
     await _cleanup.run(
       signOutFirst: true,
       signOutGoogle: true,

@@ -9,6 +9,10 @@ typedef AppleCredentialRequester =
     Future<AuthorizationCredentialAppleID> Function({
       required List<AppleIDAuthorizationScopes> scopes,
     });
+
+/// Asks Apple for an identity token that carries [nonce].
+typedef AppleIdentityTokenRequester =
+    Future<AuthorizationCredentialAppleID> Function(String nonce);
 typedef AppleCredentialStateChecker =
     Future<CredentialState> Function(String userIdentifier);
 
@@ -30,6 +34,7 @@ class AppleSignInService {
     AppleAvailabilityChecker? availabilityChecker,
     AppleCredentialRequester? credentialRequester,
     AppleCredentialStateChecker? credentialStateChecker,
+    AppleIdentityTokenRequester? identityTokenRequester,
     TargetPlatform? targetPlatform,
   }) : _settingsRepository = settingsRepository,
        _availabilityChecker =
@@ -38,12 +43,19 @@ class AppleSignInService {
            credentialRequester ?? SignInWithApple.getAppleIDCredential,
        _credentialStateChecker =
            credentialStateChecker ?? SignInWithApple.getCredentialState,
+       _identityTokenRequester =
+           identityTokenRequester ??
+           ((nonce) => SignInWithApple.getAppleIDCredential(
+             scopes: const [],
+             nonce: nonce,
+           )),
        _targetPlatform = targetPlatform;
 
   final SettingsRepository _settingsRepository;
   final AppleAvailabilityChecker _availabilityChecker;
   final AppleCredentialRequester _credentialRequester;
   final AppleCredentialStateChecker _credentialStateChecker;
+  final AppleIdentityTokenRequester _identityTokenRequester;
   final TargetPlatform? _targetPlatform;
 
   AppleAccount? get currentAccount => _settingsRepository.appleAccount();
@@ -86,9 +98,7 @@ class AppleSignInService {
       );
       final userIdentifier = credential.userIdentifier?.trim();
       if (userIdentifier == null || userIdentifier.isEmpty) {
-        throw const AppleSignInException(
-          'Apple 로그인 정보에 계정이 없어요. 다시 시도해 주세요.',
-        );
+        throw const AppleSignInException('Apple 로그인 정보에 계정이 없어요. 다시 시도해 주세요.');
       }
 
       final existing = currentAccount;
@@ -138,6 +148,32 @@ class AppleSignInService {
       return false;
     } on Object {
       return false;
+    }
+  }
+
+  /// Asks the linked Apple account for a token that proves it to a server that
+  /// knows the value [nonce] was hashed from. Null when the user cancelled.
+  Future<String?> identityToken(String nonce) async {
+    final linked = currentAccount;
+    if (linked == null || !await isAvailable()) {
+      throw const AppleSignInException(
+        '이 기기에서는 Apple 로그인을 쓸 수 없어요. Apple ID 설정과 앱 권한을 확인해 주세요.',
+      );
+    }
+    try {
+      final credential = await _identityTokenRequester(nonce);
+      final token = credential.identityToken;
+      if (token == null ||
+          credential.userIdentifier?.trim() != linked.userIdentifier) {
+        throw const AppleSignInException('Apple 로그인 정보에 계정이 없어요. 다시 시도해 주세요.');
+      }
+      return token;
+    } on SignInWithAppleAuthorizationException catch (error) {
+      if (error.code == AuthorizationErrorCode.canceled) return null;
+      throw AppleSignInException(
+        _messageForAuthorizationError(error),
+        cause: error,
+      );
     }
   }
 

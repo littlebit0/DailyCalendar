@@ -1,0 +1,295 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../../../core/auth/apple_sign_in_service.dart';
+import '../../../core/di/app_providers.dart';
+import '../../../core/settings/settings_repository.dart';
+import '../../../core/sync/google_drive_auth_service.dart';
+import '../data/friends_api.dart';
+
+/// Where the friend server runs. A build without it has no friend feature.
+const _endpoint = String.fromEnvironment('DAILY_FRIENDS_ENDPOINT');
+
+/// Null when this build has no friend server.
+final friendsServiceProvider = Provider<FriendsService?>((ref) {
+  if (_endpoint.isEmpty) return null;
+  final service = FriendsService(
+    api: FriendsApi(Uri.parse(_endpoint)),
+    settings: ref.watch(settingsRepositoryProvider),
+    googleAuth: ref.watch(googleDriveAuthServiceProvider),
+    appleSignIn: ref.watch(appleSignInServiceProvider),
+  );
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+enum FriendSignIn { google, apple }
+
+/// The stored session, and the Daily accounts known to open its profile.
+class _Session {
+  const _Session(this.token, this.accounts);
+
+  /// Null once the server refused it. The record then still says that this
+  /// device used the friend server, which a withdrawal has to know.
+  final String? token;
+  final Set<String> accounts;
+}
+
+/// The friend profile of the accounts linked to Daily.
+///
+/// The session belongs to the Daily accounts it was opened with. When none of
+/// them is linked any more, it is dropped, whatever way they were unlinked.
+class FriendsService {
+  FriendsService({
+    required FriendsApi api,
+    required SettingsRepository settings,
+    required GoogleDriveAuthService googleAuth,
+    required AppleSignInService appleSignIn,
+    FlutterSecureStorage storage = const FlutterSecureStorage(),
+  }) : _api = api,
+       _settings = settings,
+       _googleAuth = googleAuth,
+       _appleSignIn = appleSignIn,
+       _storage = storage;
+
+  static const storageKey = 'daily.friends.session.v1';
+  static const _signOutTimeout = Duration(seconds: 3);
+
+  final FriendsApi _api;
+  final SettingsRepository _settings;
+  final GoogleDriveAuthService _googleAuth;
+  final AppleSignInService _appleSignIn;
+  final FlutterSecureStorage _storage;
+
+  /// The linked Daily accounts that can sign in here.
+  Set<FriendSignIn> get available => {
+    if (_accountKey(FriendSignIn.google) != null) FriendSignIn.google,
+    // Apple's own sheet exists only on Apple devices.
+    if (_accountKey(FriendSignIn.apple) != null &&
+        _appleSignIn.isSupportedPlatform)
+      FriendSignIn.apple,
+  };
+
+  Future<bool> signedIn() async => (await _load())?.token != null;
+
+  /// Null when the user cancelled.
+  Future<FriendProfile?> signIn(FriendSignIn provider) async {
+    final account = _accountKey(provider);
+    final credential = await _credential(provider, prompt: true);
+    if (account == null || credential == null) return null;
+    final (token, me) = await _api.signIn(credential);
+    // The user may have logged out of Daily while the browser was open.
+    if (_accountKey(provider) != account) {
+      await _tryRemoteSignOut(token);
+      return null;
+    }
+    await _save(_Session(token, {account}));
+    return me;
+  }
+
+  /// Lets [provider] open the profile that is signed in now. Null when the
+  /// user cancelled.
+  Future<FriendProfile?> link(FriendSignIn provider) async {
+    final account = _accountKey(provider);
+    final credential = await _credential(provider, prompt: true);
+    if (account == null || credential == null) return null;
+    final me = await _call((token) => _api.linkIdentity(token, credential));
+    final session = await _load();
+    if (session != null) {
+      await _save(_Session(session.token, {...session.accounts, account}));
+    }
+    return me;
+  }
+
+  Future<(FriendProfile, FriendLists)> load() => _call((token) async {
+    final results = await Future.wait<Object>([
+      _api.me(token),
+      _api.friends(token),
+    ]);
+    return (results[0] as FriendProfile, results[1] as FriendLists);
+  });
+
+  Future<FriendProfile> setNickname(String nickname) =>
+      _call((token) => _api.setNickname(token, nickname));
+  Future<FriendProfile> renewCode() => _call(_api.renewCode);
+  Future<(bool accepted, Person person)> request(String code) =>
+      _call((token) => _api.request(token, code));
+  Future<void> accept(Person person) =>
+      _call((token) => _api.accept(token, person.uid));
+  Future<void> removeRequest(Person person) =>
+      _call((token) => _api.removeRequest(token, person.uid));
+  Future<void> removeFriend(Person person) =>
+      _call((token) => _api.removeFriend(token, person.uid));
+  Future<List<Person>> blocked() => _call(_api.blocked);
+  Future<void> block(Person person) =>
+      _call((token) => _api.block(token, person.uid));
+  Future<void> unblock(Person person) =>
+      _call((token) => _api.unblock(token, person.uid));
+
+  /// Deletes the friend profile only; Daily itself stays.
+  Future<void> deleteProfile() async {
+    await _call(_api.deleteAccount);
+    await _forget();
+  }
+
+  /// Ends the session of a logout from Daily. It never fails: the profile
+  /// stays on the server, and a session that could not be ended expires.
+  Future<void> signOut() async {
+    try {
+      final token = (await _load())?.token;
+      await _forget();
+      if (token != null) await _tryRemoteSignOut(token);
+    } on Object {
+      // The accounts it belongs to are deleted next, which drops it as well.
+    }
+  }
+
+  /// Deletes the friend profile of the accounts that are being withdrawn.
+  ///
+  /// A device that has used the friend server must finish this, or what is
+  /// there would stay without an owner. One that has not still looks for a
+  /// profile made on another device, but a server that is down does not hold
+  /// the withdrawal of someone who may never have used it.
+  Future<void> deleteForWithdrawal() async {
+    final session = await _load();
+    try {
+      if (!await _deleteWithSession(session?.token)) {
+        await _deleteWithSignIn(prompt: session != null);
+      }
+    } on Object {
+      if (session != null) rethrow;
+    }
+    await _forget();
+  }
+
+  void dispose() => _api.close();
+
+  Future<bool> _deleteWithSession(String? token) async {
+    if (token == null) return false;
+    try {
+      await _api.deleteAccount(token);
+      return true;
+    } on FriendsException catch (error) {
+      if (error.code == FriendsException.unauthorized) return false;
+      rethrow;
+    }
+  }
+
+  Future<void> _deleteWithSignIn({required bool prompt}) async {
+    // Without a sign-in this device offers, nothing can prove whose it is.
+    if (available.isEmpty) return;
+    // Google can answer without asking the user; Apple always shows a sheet.
+    final provider = available.contains(FriendSignIn.google)
+        ? FriendSignIn.google
+        : FriendSignIn.apple;
+    if (provider == FriendSignIn.apple && !prompt) return;
+    final credential = await _credential(provider, prompt: prompt);
+    if (credential == null) {
+      throw const FriendsException(FriendsException.unauthorized);
+    }
+    try {
+      final (token, _) = await _api.signIn(credential, existingOnly: true);
+      await _api.deleteAccount(token);
+    } on FriendsException catch (error) {
+      if (error.code != FriendsException.accountNotFound) rethrow;
+    }
+  }
+
+  Future<T> _call<T>(Future<T> Function(String token) request) async {
+    final session = await _load();
+    final token = session?.token;
+    if (token == null) {
+      throw const FriendsException(FriendsException.unauthorized);
+    }
+    try {
+      return await request(token);
+    } on FriendsException catch (error) {
+      if (error.code == FriendsException.unauthorized) {
+        // Only this token: a newer sign-in may have replaced it meanwhile.
+        final latest = await _load();
+        if (latest?.token == token) {
+          await _save(_Session(null, latest!.accounts));
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, Object?>?> _credential(
+    FriendSignIn provider, {
+    required bool prompt,
+  }) async {
+    switch (provider) {
+      case FriendSignIn.google:
+        final headers = await _googleAuth.authorizationHeaders(
+          promptIfNecessary: prompt,
+        );
+        final value = headers?['Authorization'] ?? headers?['authorization'];
+        if (value == null || !value.startsWith('Bearer ')) return null;
+        return {'provider': 'google', 'accessToken': value.substring(7)};
+      case FriendSignIn.apple:
+        final random = Random.secure();
+        final nonce = base64Url.encode(
+          List.generate(32, (_) => random.nextInt(256)),
+        );
+        // Apple sees only the hash, so a token alone cannot be used again.
+        final token = await _appleSignIn.identityToken(
+          sha256.convert(utf8.encode(nonce)).toString(),
+        );
+        if (token == null) return null;
+        return {'provider': 'apple', 'identityToken': token, 'nonce': nonce};
+    }
+  }
+
+  String? _accountKey(FriendSignIn provider) {
+    final account = _settings.dailyAccount();
+    final id = switch (provider) {
+      FriendSignIn.google => account?.googleAccount?.email.trim().toLowerCase(),
+      FriendSignIn.apple => account?.appleAccount?.userIdentifier,
+    };
+    return id == null || id.isEmpty ? null : '${provider.name}:$id';
+  }
+
+  Future<_Session?> _load() async {
+    final raw = await _storage.read(key: storageKey);
+    if (raw == null) return null;
+    _Session? session;
+    try {
+      final json = jsonDecode(raw) as Map<String, Object?>;
+      session = _Session(
+        json['token'] as String?,
+        (json['accounts']! as List).cast<String>().toSet(),
+      );
+    } on Object {
+      // Nothing in it can be used; signing in again writes a new one.
+    }
+    final linked = FriendSignIn.values.map(_accountKey);
+    if (session != null && linked.any(session.accounts.contains)) {
+      return session;
+    }
+    await _forget();
+    return null;
+  }
+
+  Future<void> _save(_Session session) => _storage.write(
+    key: storageKey,
+    value: jsonEncode({
+      'token': session.token,
+      'accounts': session.accounts.toList(),
+    }),
+  );
+
+  Future<void> _forget() => _storage.delete(key: storageKey);
+
+  Future<void> _tryRemoteSignOut(String token) async {
+    try {
+      await _api.signOut(token).timeout(_signOutTimeout);
+    } on Object {
+      // The server ends it after 90 unused days.
+    }
+  }
+}

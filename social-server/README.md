@@ -11,7 +11,7 @@ Daily의 친구 서버(#76, 1단계 #1893). 로그인, 프로필, 친구, 차단
 | 요청 | 하는 일 |
 |---|---|
 | `GET /v1/health` | 상태 확인 |
-| `POST /v1/session` | 로그인. `{provider: "google", accessToken}` 또는 `{provider: "apple", identityToken, nonce}` |
+| `POST /v1/session` | 로그인. `{provider: "google", accessToken}` 또는 `{provider: "apple", identityToken, nonce}`. `existingOnly: true`면 없는 사용자를 만들지 않고 404를 준다 |
 | `DELETE /v1/session` | 이 기기 로그아웃 |
 | `GET /v1/me`, `PUT /v1/me` | 내 프로필, 닉네임 저장(`{nickname}`). 처음 저장할 때 친구 코드가 생긴다 |
 | `DELETE /v1/me` | 탈퇴. 이 사용자의 서버 자료를 모두 지운다 |

@@ -53,7 +53,8 @@ export function createApp(service: SocialService, verify: Verify, now: () => num
 
   app.post('/v1/session', async (req, res) => {
     limitSignIn(req.ip ?? '');
-    res.status(201).json(await service.signIn(await verify(parse(credentialSchema, req.body))));
+    const { existingOnly } = parse(z.object({ existingOnly: z.boolean().optional() }), req.body);
+    res.status(201).json(await service.signIn(await verify(parse(credentialSchema, req.body)), existingOnly));
   });
   app.delete('/v1/session', async (req, res) => {
     await service.signOut(token(req));

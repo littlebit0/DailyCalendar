@@ -49,6 +49,13 @@ describe('로그인과 프로필', () => {
     expect((await service.signIn(apple('a'))).me.uid).not.toBe(all[0]!.me.uid);
   });
 
+  it('있는 사용자만 찾는 로그인은 새 사용자를 만들지 않는다', async () => {
+    await expect(service.signIn(google('a'), true)).rejects.toMatchObject({ status: 404, code: 'account_not_found' });
+    expect(await paths()).toEqual([]);
+    const { me } = await service.signIn(google('a'));
+    expect((await service.signIn(google('a'), true)).me.uid).toBe(me.uid);
+  });
+
   it('세션은 만료되고, 쓰는 동안 연장되고, 로그아웃하면 끝난다', async () => {
     const { token, me } = await service.signIn(google('a'));
     now += SESSION_TTL_MS - 1000;

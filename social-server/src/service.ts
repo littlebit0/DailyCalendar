@@ -86,7 +86,8 @@ export class SocialService {
     private readonly now: () => number = Date.now,
   ) {}
 
-  async signIn(identity: Identity): Promise<{ token: string; expiresAtMs: number; me: Me }> {
+  /** existingOnly는 탈퇴하는 앱이 쓴다. 친구 기능을 쓴 적 없는 사용자를 새로 만들지 않는다. */
+  async signIn(identity: Identity, existingOnly = false): Promise<{ token: string; expiresAtMs: number; me: Me }> {
     const token = randomBytes(32).toString('base64url');
     const key = sha256(`${identity.provider}:${identity.subject}`);
     return this.db.run(async (tx) => {
@@ -95,6 +96,7 @@ export class SocialService {
       const uid = known?.uid ?? randomBytes(16).toString('hex');
       let profile = known && (await tx.get<ProfileRec>('profiles', uid));
       if (!profile) {
+        if (existingOnly) throw new ApiError(404, 'account_not_found');
         profile = { nickname: null, code: null, identities: { [identity.provider]: key }, createdAtMs: now };
         tx.set('identities', key, { uid });
         tx.set('profiles', uid, profile);

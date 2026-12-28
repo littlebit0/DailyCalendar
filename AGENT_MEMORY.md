@@ -53,11 +53,16 @@
 - 규칙은 `docs/SYNC_MERGE_RULES.md`의 마지막 절. 공용 Dart 코드라 네 플랫폼에 같이 적용되고 네이티브 변경은 없다.
 - 미확인: 실제 Google 계정·실제 Drive, 실제 기기에서 강제 종료, Windows·Android 화면.
 
+## #1897 친구 공유 2단계: 앱의 친구 화면 — 2026-12-28
+
+- `lib/features/friends/`: 친구 로그인(Google 액세스 토큰, Apple identity token + nonce), 닉네임, 친구 코드, 요청, 차단. 공통 Dart라 다섯 플랫폼이 같다. Apple 로그인은 iOS·macOS에서만 된다.
+- 빌드 값 `DAILY_FRIENDS_ENDPOINT`(서버 주소)가 없으면 설정에 항목이 나오지 않고 서버에 요청하지 않는다. 배포 빌드에는 5단계까지 넣지 않는다.
+- 세션은 보안 저장소 `daily.friends.session.v1`에 두고, 연 계정이 Daily에서 해제되면 버린다. 로그아웃은 세션만 끝내고 서버 프로필은 남긴다. 탈퇴는 Google 권한 해제 전에 서버 프로필을 지우며, 이 기기에서 친구 기능을 쓴 적이 있으면 실패할 때 탈퇴를 멈추고 이어하기로 남긴다.
+
 ## #1893 친구 서버 1단계 — 2026-12-28
 
 - `social-server/`(TypeScript, Firestore `social_*`): 로그인·프로필·친구·차단. 앱 코드는 바꾸지 않았고 배포하지 않았다. API와 지킬 것은 `social-server/README.md`.
 - 남은 단계(#76): 앱의 친구 화면, 공유 설정과 일정 올리기, 친구 일정 표시, 신고·탈퇴·개인정보 처리방침.
-- 앱의 계정 탈퇴는 아직 `DELETE /v1/me`를 부르지 않는다. 친구 기능을 켜기 전에 연결해야 한다.
 - 미확인: 플랫폼별 실제 Google 토큰의 `aud`, 실제 Apple 로그인, 운영 Firestore.
 
 ## #1318 Drive에 없는 문서 다시 올리기 — 2026-12-24
