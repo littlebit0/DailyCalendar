@@ -34,20 +34,25 @@ final dayListAdProvider = Provider<DayListAdController?>((ref) {
 
 /// The one ad all day lists share, so that turning days does not request a new
 /// one each time. An ad can only be in one place: the last list that came up
-/// has it, and gives it back when it goes.
+/// has it, and gives it back when it goes. While a list has it, a new ad
+/// replaces it every minute.
 class DayListAdController extends ChangeNotifier {
-  DayListAdController(this._load);
+  DayListAdController(this._load) {
+    _lifecycle = AppLifecycleListener(onResume: _request);
+  }
 
-  static const _retryAfter = Duration(minutes: 1);
+  static const _requestEvery = Duration(minutes: 1);
 
   final AdLoader _load;
   final _slots = <Object>[];
+  late final AppLifecycleListener _lifecycle;
   // Moves the platform view along instead of having it twice for a frame.
-  final _adKey = GlobalKey();
+  var _adKey = GlobalKey();
   LoadedAd? _ad;
   var _loading = false;
   var _disposed = false;
-  DateTime? _failedAt;
+  // Runs from an answer to the next request, also when there was no ad.
+  Timer? _wait;
 
   bool get loaded => _ad != null;
 
@@ -63,7 +68,7 @@ class DayListAdController extends ChangeNotifier {
       ..remove(slot)
       ..add(slot);
     notifyListeners();
-    unawaited(_loadOnce());
+    _request();
   }
 
   void release(Object slot) {
@@ -71,14 +76,19 @@ class DayListAdController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _loadOnce() async {
-    final failedAt = _failedAt;
-    if (_ad != null ||
+  void _request() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (_disposed ||
         _loading ||
-        failedAt != null &&
-            DateTime.now().difference(failedAt).abs() < _retryAfter) {
+        _slots.isEmpty ||
+        (_wait?.isActive ?? false) ||
+        state != null && state != AppLifecycleState.resumed) {
       return;
     }
+    unawaited(_replace());
+  }
+
+  Future<void> _replace() async {
     _loading = true;
     final ad = await _load();
     _loading = false;
@@ -86,14 +96,25 @@ class DayListAdController extends ChangeNotifier {
       ad?.dispose();
       return;
     }
-    _failedAt = ad == null ? DateTime.now() : null;
+    _wait = Timer(_requestEvery, _request);
+    // Without a new ad the old one stays.
+    if (ad == null) return;
+    final old = _ad;
     _ad = ad;
-    if (ad != null) notifyListeners();
+    _adKey = GlobalKey();
+    notifyListeners();
+    if (old == null) return;
+    // It is on screen until the next frame.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => old.dispose())
+      ..ensureVisualUpdate();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _wait?.cancel();
+    _lifecycle.dispose();
     _ad?.dispose();
     super.dispose();
   }
@@ -119,7 +140,7 @@ class DayListAdScope extends InheritedWidget {
       inSight != oldWidget.inSight;
 }
 
-/// The ad at the end of a day's list. Takes no space until an ad is there.
+/// The ad at the end of a list. Takes no space until an ad is there.
 class DayListAd extends ConsumerWidget {
   const DayListAd({super.key});
 
@@ -138,10 +159,69 @@ class DayListAd extends ConsumerWidget {
   }
 }
 
+/// [list] with the ad below it, in sight without scrolling. Only for a list
+/// with nothing to tap below: an ad must not be between buttons.
+class DayListWithAdBelow extends ConsumerWidget {
+  const DayListWithAdBelow({
+    super.key,
+    required this.inset,
+    required this.bottom,
+    required this.list,
+  });
+
+  /// A lower one is on its way out, or has no room for both.
+  static const _minHeight = 240.0;
+
+  /// What the ad keeps clear at the screen's edge.
+  final double inset;
+
+  /// The same for the list, where there is no ad.
+  final double bottom;
+  final Widget Function(double bottom) list;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(dayListAdProvider);
+    if (controller == null) return list(bottom);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        // Made here, so that dragging the sheet does not build them again.
+        final alone = list(bottom);
+        final aboveAd = list(0);
+        return LayoutBuilder(
+          builder: (context, box) {
+            final fits =
+                box.maxWidth >= DayListAd.size.width &&
+                box.maxHeight >= _minHeight;
+            return Column(
+              children: [
+                Expanded(child: fits && controller.loaded ? aboveAd : alone),
+                if (fits)
+                  _Slot(
+                    key: ObjectKey(controller),
+                    controller: controller,
+                    padding: EdgeInsets.only(top: 12, bottom: 8 + inset),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
 class _Slot extends StatefulWidget {
-  const _Slot({super.key, required this.controller});
+  const _Slot({
+    super.key,
+    required this.controller,
+    // Away from the buttons above, so that nobody taps the ad by mistake.
+    this.padding = const EdgeInsets.only(top: 32),
+  });
 
   final DayListAdController controller;
+  final EdgeInsets padding;
 
   @override
   State<_Slot> createState() => _SlotState();
@@ -183,8 +263,7 @@ class _SlotState extends State<_Slot> {
       if (!widget.controller.loaded) return const SizedBox.shrink();
       final ad = widget.controller.adFor(this);
       return Padding(
-        // Away from the buttons above, so that nobody taps the ad by mistake.
-        padding: const EdgeInsets.only(top: 32),
+        padding: widget.padding,
         child: Column(
           children: [
             Text(

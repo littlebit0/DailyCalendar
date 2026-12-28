@@ -1599,6 +1599,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     final day = shiftCalendarDateByDays(shownDate, delta);
                     return EventDetailsPanel(
                       key: delta == 0 ? surfaceKey : null,
+                      // The scaffold takes the inset away from its sheets.
+                      adBelow: MediaQuery.paddingOf(this.context).bottom,
                       date: day,
                       // Opening events belong to the opening date only; other dates
                       // wait for their own live query instead of showing stale items.
@@ -1870,7 +1872,10 @@ class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
                         child: IgnorePointer(
                           child: ExcludeSemantics(
                             child: RepaintBoundary(
-                              child: widget.builder(context, _beside),
+                              child: DayListAdScope(
+                                inSight: false,
+                                child: widget.builder(context, _beside),
+                              ),
                             ),
                           ),
                         ),

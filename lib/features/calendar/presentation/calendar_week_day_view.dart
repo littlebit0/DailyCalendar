@@ -88,17 +88,23 @@ class WeekPageView extends StatelessWidget {
         return calendarDayDifference(toStart, fromStart) ~/ 7;
       },
       onPageDelta: onWeekDelta,
-      pageBuilder: (context, pageDate) => _CalendarWeekPage(
-        selectedDate: pageDate,
-        settings: settings,
-        searchQuery: searchQuery,
-        showAllDayScheduleEvents: showAllDayScheduleEvents,
-        onShowAllDayScheduleEventsChanged: onShowAllDayScheduleEventsChanged,
-        onDateSelected: onDateSelected,
-        externalEventDragActive: externalEventDragActive,
-        externalEventDragInteractionActive: externalEventDragInteractionActive,
-        onEventDragStateChanged: onEventDragStateChanged,
-        onEventDragInteractionStateChanged: onEventDragInteractionStateChanged,
+      // The weeks on either side are already built, out of sight.
+      pageBuilder: (context, pageDate) => DayListAdScope(
+        inSight: DateUtils.isSameDay(pageDate, selectedDate),
+        child: _CalendarWeekPage(
+          selectedDate: pageDate,
+          settings: settings,
+          searchQuery: searchQuery,
+          showAllDayScheduleEvents: showAllDayScheduleEvents,
+          onShowAllDayScheduleEventsChanged: onShowAllDayScheduleEventsChanged,
+          onDateSelected: onDateSelected,
+          externalEventDragActive: externalEventDragActive,
+          externalEventDragInteractionActive:
+              externalEventDragInteractionActive,
+          onEventDragStateChanged: onEventDragStateChanged,
+          onEventDragInteractionStateChanged:
+              onEventDragInteractionStateChanged,
+        ),
       ),
     );
     if (!usesDesignedDayLists(context) ||
@@ -758,12 +764,13 @@ class _CalendarDayPanelsState extends State<CalendarDayPanels> {
           if (designed && itemIndex == 0) {
             return _lastingPills(range);
           }
+          if (itemIndex > days.length) return const DayListAd();
           final day = days[designed ? itemIndex - 1 : itemIndex];
           return _panel(day, draggingEvent);
         },
         separatorBuilder: (context, index) =>
             SizedBox(height: designed ? 0 : 8),
-        itemCount: days.length + (designed ? 1 : 0),
+        itemCount: days.length + (designed ? 2 : 0),
       );
     }
 

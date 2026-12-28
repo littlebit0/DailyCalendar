@@ -22,8 +22,9 @@ Future<LoadedAd?> loadGoogleBanner() async {
       adUnitId: _adUnitId,
       request: const AdRequest(nonPersonalizedAds: true),
       listener: BannerAdListener(
-        // A banner refreshes itself, so both are also called later on. A
-        // failed refresh keeps the ad that is already there.
+        // DayListAdController asks for the next ad, so AdMob's own refresh has
+        // to be off for the ad unit. Where it is on, as it may be for the test
+        // units, both are also called later on.
         onAdLoaded: (ad) {
           if (result.isCompleted) return;
           result.complete(

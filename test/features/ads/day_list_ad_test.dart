@@ -4,6 +4,7 @@ import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/features/ads/ads_allowed.dart';
 import 'package:daily/features/ads/day_list_ad.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -177,6 +178,131 @@ void main() {
     }
     expect(requests, 1);
     await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a day opened from the month has the ad in sight, however long '
+      'its list is', (tester) async {
+    await CalendarPageHarness.pump(
+      tester,
+      events: [
+        for (var i = 0; i < 20; i++)
+          CalendarEvent(
+            id: 'e$i',
+            title: 'Event $i',
+            startAt: _day.add(Duration(hours: 9, minutes: i)),
+            endAt: _day.add(Duration(hours: 10, minutes: i)),
+            allDay: false,
+            category: EventCategory.basic,
+            colorValue: EventCategory.basic.colorValue,
+            createdAt: _day,
+            updatedAt: _day,
+          ),
+      ],
+      size: const Size(390, 844),
+      date: _day,
+      safeArea: const EdgeInsets.only(bottom: 34),
+      ads: load,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('day-number-2026-12-28')).hitTestable().first,
+    );
+    await tester.pumpAndSettle();
+    final ad = find.byKey(_ad).hitTestable();
+    expect(ad, findsOneWidget);
+    final place = tester.getRect(ad);
+    expect(place.bottom, lessThanOrEqualTo(844 - 34));
+
+    // The list scrolls above it, to its last event.
+    final last = find.byKey(const ValueKey('event-open-e19'));
+    for (var i = 0; i < 4; i++) {
+      await tester.fling(
+        find.byKey(const ValueKey('day-sheet-swipe-navigator')),
+        const Offset(0, -500),
+        3000,
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(tester.getRect(ad), place);
+    expect(tester.getRect(last).bottom, lessThan(place.top));
+
+    // Pulling the sheet closed leaves no room for the ad on the way.
+    final sheet = find.byKey(const ValueKey('day-sheet-swipe-navigator'));
+    for (var i = 0; i < 12 && sheet.evaluate().isNotEmpty; i++) {
+      await tester.fling(sheet, const Offset(0, 300), 1500);
+      await tester.pumpAndSettle();
+    }
+    expect(sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('the week list ends with the ad of the week in sight', (
+    tester,
+  ) async {
+    await CalendarPageHarness.pump(
+      tester,
+      events: const [],
+      size: const Size(390, 1600),
+      view: CalendarViewMode.week,
+      date: _day,
+      configure: (settings) =>
+          settings.copyWith(weekDayLayoutMode: WeekDayLayoutMode.list),
+      ads: load,
+    );
+    expect(find.byKey(_ad).hitTestable(), findsOneWidget);
+    await tester.fling(find.byType(PageView).last, const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_ad).hitTestable(), findsOneWidget);
+    expect(requests, 1);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a new ad comes every minute while a list has it', (
+    tester,
+  ) async {
+    var none = false;
+    Widget list({bool shown = true}) => app(
+      TickerMode(enabled: shown, child: const DayListAd()),
+      loader: () async {
+        if (!none) return load();
+        requests++;
+        return null;
+      },
+    );
+    await tester.pumpWidget(list());
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 59));
+    expect((requests, disposed), (1, 0));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect((requests, disposed), (2, 1));
+    expect(find.byKey(_ad), findsOneWidget);
+
+    // Without a new one the ad stays.
+    none = true;
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect((requests, disposed), (3, 1));
+    expect(find.byKey(_ad), findsOneWidget);
+
+    // Out of sight nothing is requested, until the list is back.
+    await tester.pumpWidget(list(shown: false));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 5));
+    expect(requests, 3);
+    await tester.pumpWidget(list());
+    await tester.pumpAndSettle();
+    expect(requests, 4);
+
+    // Nor while the app is in the background.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump(const Duration(minutes: 5));
+    expect(requests, 4);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(requests, 5);
   });
 
   testWidgets('a list too narrow for the ad has none', (tester) async {

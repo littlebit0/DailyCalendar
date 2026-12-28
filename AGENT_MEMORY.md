@@ -1606,7 +1606,9 @@
 
 ## #1922 날짜별 일정 목록 끝 광고 — 2026-12-28
 
-- `EventDetailsPanel` 목록 끝에만 AdMob 배너(320x50) 한 칸이 있다. 주간 목록과 여러 날이 이어지는 목록, Mac·Windows·Linux에는 없다. 코드는 `lib/features/ads/`.
+- AdMob 배너(320x50) 한 칸이 날짜별 일정 목록(`EventDetailsPanel`)과 폰 주간 목록 끝에 있다. 달력에서 날짜를 눌러 여는 시트에서는 목록 아래에 고정된다(`adBelow`). 여러 날이 이어지는 목록, 달력 본문, Mac·Windows·Linux에는 없다. 코드는 `lib/features/ads/`.
+- 하단 메뉴가 바로 아래에 있는 화면(일간 보기, 두 화면 디자인)에는 고정하지 않는다. AdMob 정책이 누를 수 있는 내용과 하단 메뉴 사이에 낀 배너를 금지한다.
+- 목록이 보이는 동안 앱이 1분마다 새 광고를 요청한다. 실제 광고 단위를 만들 때 AdMob 콘솔의 자동 새로고침은 꺼야 한다.
 - `adsAllowedProvider`의 기본값은 false라 지금은 아무에게도 보이지 않는다. 구독 기능은 구독자·체험·기존 사용자가 **아님이 확실할 때만** true로 바꿔 끼운다. 확인 중이거나 확인에 실패하면 false다.
 - 개발용 확인: `--dart-define=DAILY_SHOW_TEST_ADS=true` (Google 테스트 광고).
 - 광고는 하나를 모든 목록이 나눠 쓴다. 일정 목록을 화면 밖에 미리 만들어 두는 곳은 `DayListAdScope(inSight: false)`로 감싸야 광고가 보이는 목록으로 간다.
