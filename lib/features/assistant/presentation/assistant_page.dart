@@ -61,14 +61,14 @@ class _AssistantViewState extends ConsumerState<AssistantView> {
   late final BriefingInbox _inbox;
   final _tapped = GlobalKey();
   late final AppLifecycleListener _lifecycle;
-  var _covered = false;
+  var _hidden = false;
 
   @override
   void initState() {
     super.initState();
     _inbox = ref.read(settingsRepositoryProvider).briefingInbox
       ..addListener(_read);
-    _lifecycle = AppLifecycleListener(onResume: _read);
+    _lifecycle = AppLifecycleListener(onResume: _readAfterFrame);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = _tapped.currentContext;
       if (target != null) {
@@ -77,13 +77,19 @@ class _AssistantViewState extends ConsumerState<AssistantView> {
     });
   }
 
-  /// Also runs when a page over this one opens or closes.
+  /// Also runs when a page over this one or the app lock comes or goes.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _covered = ModalRoute.isCurrentOf(context) == false;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _read());
+    _hidden =
+        ModalRoute.isCurrentOf(context) == false ||
+        !TickerMode.valuesOf(context).enabled;
+    _readAfterFrame();
   }
+
+  /// The app lock covers the page in the first frame after coming back.
+  void _readAfterFrame() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _read());
 
   @override
   void dispose() {
@@ -93,12 +99,12 @@ class _AssistantViewState extends ConsumerState<AssistantView> {
   }
 
   /// Everything on screen is read, also what arrives while it is open. Behind
-  /// another page or app it stays unread.
+  /// another page or app, or the app lock, it stays unread.
   void _read() {
     if (!mounted) return;
     setState(() {});
     final state = WidgetsBinding.instance.lifecycleState;
-    if (_covered ||
+    if (_hidden ||
         (state ?? AppLifecycleState.resumed) != AppLifecycleState.resumed) {
       return;
     }
