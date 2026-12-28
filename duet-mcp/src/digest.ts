@@ -45,11 +45,11 @@ const system = (hour24: boolean): string => {
 예2 입력:
 내일 3/5(목)
 14:00-16:00 회의
-기간 3/4~3/7 부산 여행 (2일 남음)
+기간 3/4~3/7 부산 여행 (3일 남음)
 23:59 마감 보고서
 예2 출력:
 내일은 ${t('오후 2~4시', '14:00~16:00')} 회의가 있어요.
-부산 여행은 3월 7일까지, 2일 남았어요.
+부산 여행은 3월 7일까지, 3일 남았어요.
 보고서는 내일 ${t('밤 11시 59분', '23:59')} 마감이니 그 전에 내세요.`;
 };
 
@@ -72,7 +72,8 @@ export function inputLines({ when, date, items }: DigestRequest): string {
       case 'allDay':
         return `종일 ${i.title}`;
       case 'period': {
-        const left = i.daysLeft === 0 ? `${day} 마지막` : `${when === 'tomorrow' ? '내일 기준 ' : ''}${i.daysLeft}일 남음`;
+        // daysLeft는 알림이 다루는 날 기준이다. 전날 저녁에 읽는 사람에게는 하루가 더 남았다.
+        const left = i.daysLeft === 0 ? `${day}이 마지막 날` : `${i.daysLeft + (when === 'tomorrow' ? 1 : 0)}일 남음`;
         return `기간 ${monthDay(i.from)}~${monthDay(i.to)} ${i.title} (${left})`;
       }
       case 'due':

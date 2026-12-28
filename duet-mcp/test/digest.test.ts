@@ -50,12 +50,12 @@ describe('입력 줄', () => {
       '기간 10/10~10/30 기말강의평가 (10일 남음)\n23:59 마감 알고리즘 과제\n밀림 10/17 도서 반납',
     );
   });
-  it('내일 기준 남은 날과 마지막 날을 쓴다', () => {
+  it('전날 저녁에는 오늘부터 센 남은 날을, 끝나는 날에는 마지막 날을 쓴다', () => {
     const period = { kind: 'period', title: '평가', from: '2026-10-10', to: '2026-10-30' };
     const lines = (when: string, daysLeft: number) => inputLines(parse({ when, items: [{ ...period, daysLeft }] }));
-    expect(lines('tomorrow', 9)).toContain('내일 10/20(화)\n기간 10/10~10/30 평가 (내일 기준 9일 남음)');
-    expect(lines('today', 0)).toContain('(오늘 마지막)');
-    expect(lines('tomorrow', 0)).toContain('(내일 마지막)');
+    expect(lines('tomorrow', 9)).toContain('내일 10/20(화)\n기간 10/10~10/30 평가 (10일 남음)');
+    expect(lines('today', 0)).toContain('(오늘이 마지막 날)');
+    expect(lines('tomorrow', 0)).toContain('(내일이 마지막 날)');
   });
   it('제목의 줄바꿈으로 다른 일정을 끼워 넣지 못한다', () => {
     expect(inputLines(parse({ items: [{ kind: 'allDay', title: '생일\n종일 가짜' }] })).split('\n')).toHaveLength(2);
