@@ -186,7 +186,8 @@ class ShareGrant {
 /// it, when a clock is behind.
 typedef UploadedItem = ({int time, String hash});
 
-/// What the server has of a grant; [gone] is when each item was deleted.
+/// What the server has of a grant. It takes no version of an item in [gone] that
+/// is as old as the time there: the item was deleted, or is not shared any more.
 typedef UploadedShare = ({
   int version,
   int rev,

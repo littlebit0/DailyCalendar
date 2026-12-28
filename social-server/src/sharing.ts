@@ -3,7 +3,7 @@ import type { Db, Tx } from './db.js';
 import { ApiError } from './errors.js';
 import { grantId, linkId, own, type LinkRec } from './service.js';
 
-/** 삭제 기록을 이만큼 지켜, 그동안 꺼져 있던 기기가 지운 일정을 되살리지 못하게 한다. */
+/** 삭제와 공유 해제 기록을 이만큼 지켜, 그동안 꺼져 있던 기기가 예전 일정을 되살리지 못하게 한다. */
 const GONE_KEPT_US = 60 * 24 * 3600_000_000;
 /** Firestore 문서 하나의 한도는 1MiB다. */
 export const MAX_SHARE_BYTES = 900_000;
@@ -70,8 +70,12 @@ export interface GrantRec {
 }
 interface Share {
   live: Record<string, { t: number; h: string; of?: string[]; c: Content }>;
+  /** 지웠거나 공유를 그만둔 일정. 변경 시각이 이 값 이하인 버전은 다시 받지 않는다. */
   gone: Record<string, number>;
 }
+
+/** 공유를 그만둔 일정은 바꾸지 않고 다시 공유할 수 있으므로, 그 버전(t)보다 오래된 것만 막는다. */
+const olderThan = (t: number) => t - 1;
 
 export interface Grant {
   uid: string;
@@ -126,7 +130,11 @@ export class SharingService {
         // 앱이 다시 올리기를 기다리지 않고 여기서 지워야 예전 내용이 남지 않는다.
         const share = await readShare(tx, id);
         const before = Object.keys(share.live).length;
-        for (const [item, { of }] of Object.entries(share.live)) if (isNarrowed(item, of)) delete share.live[item];
+        for (const [item, { t, of }] of Object.entries(share.live)) {
+          if (!isNarrowed(item, of)) continue;
+          delete share.live[item];
+          share.gone[item] = olderThan(t);
+        }
         if (Object.keys(share.live).length !== before) {
           next.rev++;
           tx.set('shares', id, { items: JSON.stringify(share) });
@@ -137,7 +145,7 @@ export class SharingService {
     });
   }
 
-  /** 서버에 있는 일정의 ID, 시각, 내용 해시와 삭제 기록. 앱은 이것과 비교해 바뀐 것만 올린다. */
+  /** 서버에 있는 일정의 ID, 시각, 내용 해시와 삭제·공유 해제 기록. 앱은 이것과 비교해 바뀐 것만 올린다. */
   items(uid: string, other: string): Promise<{ version: number; rev: number; items: { id: string; time: number; hash: string }[]; gone: Record<string, number> }> {
     return this.db.read(async (tx) => {
       const grant = await this.granted(tx, uid, other);
@@ -162,8 +170,9 @@ export class SharingService {
           delete live[item];
           changed = true;
         }
-        if (deleted && !live[item] && (gone[item] ?? -1) < t) {
-          gone[item] = t;
+        const until = deleted ? t : olderThan(t);
+        if (!live[item] && (gone[item] ?? -1) < until) {
+          gone[item] = until;
           changed = true;
         }
       }

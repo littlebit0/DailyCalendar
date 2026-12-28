@@ -131,6 +131,9 @@ it('오래된 기기는 새 내용을 덮지 못하고, 지운 일정을 되살�
   expect((await sharing.items(a, b)).items).toEqual(expect.arrayContaining([expect.objectContaining({ id: ONE, time: changed() - 10 })]));
   await upload(grant, [], [{ id: ONE, time: changed() - 5, gone: true }, { id: TWO, time: changed() - 5, gone: false }]);
   await upload(grant, [put(ONE, changed() - 6), put(TWO, changed() - 6)]);
+  expect(await stored()).toEqual([]);
+  // 공유를 그만둔 일정은 바뀌지 않아도 다시 공유할 수 있다.
+  await upload(grant, [put(TWO, changed() - 5)]);
   expect(await stored()).toEqual([TWO]);
   // 삭제와 같은 시각의 일정은 삭제 전의 것이다.
   await upload(grant, [put(ONE, changed() - 5)]);
@@ -138,6 +141,18 @@ it('오래된 기기는 새 내용을 덮지 못하고, 지운 일정을 되살�
   // 삭제를 되돌린 일정은 시각이 더 새롭다.
   await upload(grant, [put(ONE, changed())]);
   expect(await stored()).toEqual([ONE, TWO]);
+});
+
+it('설정을 좁혀 지운 일정도 다시 공유할 때 예전 버전은 받지 않는다', async () => {
+  const wide = { categories: [WORK], rule: detail };
+  const first = await save(wide);
+  await upload(first, [put(ONE, changed() - 5)]);
+  const hidden = await save({ ...wide, hidden: [ONE] }, first.version);
+  const again = await save(wide, hidden.version);
+  await upload(again, [put(ONE, changed() - 6)]);
+  expect(await stored()).toEqual([]);
+  await upload(again, [put(ONE, changed() - 5)]);
+  expect(await stored()).toEqual([ONE]);
 });
 
 it('올라온 적 없는 일정의 삭제도 기억해 목록으로 알려 준다', async () => {
