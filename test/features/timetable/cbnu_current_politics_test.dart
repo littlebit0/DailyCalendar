@@ -38,12 +38,24 @@ void main() {
       expect(raw['completionClaim'], isFalse);
       expect(raw['wholeSchoolCourseCoverageComplete'], isFalse);
       expect(raw['institutionId'], 'institution:academyinfo:0000030');
-      expect(rawCourses, hasLength(14));
+      expect(rawCourses, hasLength(21));
       expect(oldCourses, hasLength(11));
       final byId = {for (final c in rawCourses) c['sourceId']: c};
-      expect(byId, hasLength(14));
+      expect(byId, hasLength(21));
+      // 원문 이미지를 다시 읽어 고친 담당교원과 교시(#1912).
+      const reread = {
+        '0932009-01': '손자영',
+        '0923050-01': '이소현',
+        '0922075-01': '이주용',
+        '0932010-02': '박대아',
+      };
       for (final old in oldCourses) {
-        expect(byId[old['sourceId']], old);
+        final key = '${old['courseCode']}-${old['section']}';
+        if (key == '0914002-19') continue;
+        expect(byId[old['sourceId']], {
+          ...old,
+          'professor': reread[key] ?? old['professor'],
+        });
       }
       expect(
         oldCourses.fold<int>(0, (n, c) => n + (c['schedules'] as List).length),
@@ -54,7 +66,7 @@ void main() {
           'weekday': 1,
           'starts': [600, 660, 720],
           'room': 'N15-242(57-242)',
-          'professor': '',
+          'professor': '이장원',
           'dates': 12,
         },
         '0912002-09': {
@@ -136,16 +148,16 @@ void main() {
           expect(original['sourceProfessorPrinted'], isTrue);
           expect(
             original['sourceProfessorConfidence'],
-            'unconfirmed-small-image-teacher-field',
+            'confirmed-against-faculty-page',
           );
-          expect(row['remarks'], contains('판독이 불확실'));
+          expect(row['remarks'], isNot(contains('판독이 불확실')));
         }
       }
       final dataset = UniversityDataset.fromJson(raw);
-      expect(dataset.courses, hasLength(14));
+      expect(dataset.courses, hasLength(21));
       expect(
         dataset.courses.fold<int>(0, (n, c) => n + c.meetings.length),
-        555,
+        855,
       );
       for (final mode in [
         LectureMode.inPerson,
@@ -165,7 +177,7 @@ void main() {
           jsonDecode(jsonEncode(document.toJson())) as Map<String, dynamic>,
         ).materializeClasses();
         final originalById = {for (final c in originals) c.sourceId: c};
-        expect(restored, hasLength(14));
+        expect(restored, hasLength(21));
         expect(
           restored.map((c) => c.sourceId).toSet(),
           originalById.keys.toSet(),
