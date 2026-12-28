@@ -5,6 +5,14 @@
 - Siri·단축어는 앱과 다른 연결로 DB 파일을 직접 쓴다. 그 뒤 화면을 새로 읽을 때는 `ref.invalidate(eventsInRangeProvider)`가 아니라 `reloadEventsWrittenOutsideProvider`를 쓴다. drift는 구독이 끝난 조회의 마지막 결과를 잠깐 들고 있어서, 바로 다시 구독하면 파일을 읽지 않고 옛 결과를 준다.
 - 위젯 완료는 앱의 저장 경로를 거치므로 해당하지 않는다. Android·Windows는 앱 밖에서 DB를 쓰는 코드가 없다.
 
+||||||| ca1016bf1
+
+## #1896 누른 버튼 쪽에서 들어오는 화면 전환 — 2026-12-28
+
+- 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `calendarLineBarItems`와 옆 메뉴 순서만 바꾼다.
+- 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
+- 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
+
 ## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
 
 - Siri 변경 뒤처리(알림·알람·브리핑·위젯)는 `lib/core/siri/siri_event_follow_up.dart`가 화면 없이 맡는다. `main.dart`가 첫 화면을 그리기 전에 부르고, 달력 화면은 실패 안내만 연결한다. 달력이 없을 때 Drive 업로드는 앱을 열 때로 미룬다.

@@ -1,0 +1,28 @@
+{
+ "sources": [
+  "https://nsu.ac.kr/?m1=home"
+ ],
+ "retrieved": "2026-12-28",
+ "rows": {
+  "nsu-unknown": {"prefix": "nsu-", "groups": [
+   {"department":"영어과 1학년","courses":["document102040-r2c4 r3c4"]},
+   {"department":"영어과 2학년","courses":["document102040-r4c8 r5c8 r6c3 r7c4 r8c8"]},
+   {"department":"영어과 3학년","courses":["document102040-r9c4 r10c5 r11c4 r12c8"]},
+   {"department":"영어과 4학년","courses":["document102040-r13c5 r14c8"]},
+   {"department":"응급구조학과 1학년","courses":["document102924-r2c4 r3c8 r4c5 r5c7 r6c4"]},
+   {"department":"응급구조학과 2학년","courses":["document102924-r7c4 r8c8 r9c3 r10c7 r11c3 r12c3 r13c3 r14c3"]},
+   {"department":"응급구조학과 3학년","courses":["document102924-r15c3 r16c7 r17c3 r18c8 r19c7 r20c3 r21c8 r22c7"]},
+   {"department":"응급구조학과 4학년","courses":["document102924-r23c7 r24c9 r25c3 r26c7 r27c3"]},
+   {"department":"건축공학과 1학년","courses":["image102907-g1-d1-p1-bandg1mon-s01","image102907-g1-d1-p6-bandg1mon-s02","image102907-g1-d2-p5-bandg1tue-s05","image102907-g1-d3-p3-bandg1wed-s33","image102907-g1-d3-p5-bandg1wed-s14","image102907-g1-d3-p8-bandg1wed-s27","image102907-g1-d4-p2-bandg1thu-s01","image102907-g1-d4-p6-bandg1thu-s02"]},
+   {"department":"건축공학과 2학년","courses":["image102907-g2-d1-p2-bandg2mon-lower-s01","image102907-g2-d1-p2-bandg2mon-upper-s01","image102907-g2-d1-p6-bandg2mon-lower-s02","image102907-g2-d1-p6-bandg2mon-upper-s02","image102907-g2-d2-p3-bandg2tue-sunknown","image102907-g2-d3-p2-bandg2wed-sunknown","image102907-g2-d3-p6-bandg2wed-sunknown","image102907-g2-d4-p2-bandg2thu-s01","image102907-g2-d4-p6-bandg2thu-s02"]},
+   {"department":"건축공학과 3학년","courses":["image102907-g3-d1-p1-bandg3mon-upper-s01","image102907-g3-d1-p2-bandg3mon-lower-s01","image102907-g3-d1-p6-bandg3mon-lower-s02","image102907-g3-d1-p6-bandg3mon-upper-s02","image102907-g3-d2-p6-bandg3tue-lower-s02","image102907-g3-d2-p6-bandg3tue-upper-s01","image102907-g3-d3-p2-bandg3wed-lower-s01","image102907-g3-d3-p2-bandg3wed-upper-s01","image102907-g3-d3-p6-bandg3wed-lower-s02","image102907-g3-d3-p6-bandg3wed-upper-s02","image102907-g3-d4-p2-bandg3thu-sunknown"]},
+   {"department":"건축공학과 4학년","courses":["image102907-g4-d2-p2-bandg4tue-s01","image102907-g4-d2-p6-bandg4tue-s02","image102907-g4-d3-p2-bandg4wed-upper-s01","image102907-g4-d3-p6-bandg4wed-lower-s01","image102907-g4-d3-p6-bandg4wed-upper-s02","image102907-g4-d4-p3-bandg4thu-s02","image102907-g4-d4-p6-bandg4thu-sunknown"]},
+   {"department":["건축공학과 1학년","건축공학과 2학년"],"courses":["image102907-g1-d2-p7-bandg1tue-sunknown","image102907-g2-d2-p7-bandg2tue-sunknown"]},
+   {"department":"스마트팜학과 2학년","courses":["image103190-g1-d3-p7-bandwed-g1-sunknown","image103190-g2-d1-p2-bandmon-g2-sunknown","image103190-g2-d1-p6-bandmon-g2-sunknown","image103190-g2-d2-p7-bandtue-g2-sunknown","image103190-g2-d3-p2-bandwed-g2-sunknown"]},
+   {"department":"스마트팜학과 3학년","courses":["image103190-g3-d1-p2-bandmon-g3-sunknown","image103190-g3-d3-p2-bandwed-g3-sunknown","image103190-g3-d3-p6-bandwed-g3-sunknown","image103190-g3-d4-p2-bandthu-g3-sunknown","image103190-g3-d4-p6-bandthu-g3-sunknown"]},
+   {"department":"스마트팜학과 4학년","courses":["image103190-g4-d1-p6-bandmon-g4-sunknown","image103190-g4-d2-p3-bandtue-g4-sunknown","image103190-g4-d2-p7-bandtue-g4-sunknown"]},
+   {"department":"스마트팜학과 1학년","courses":["image103190-g1-d1-p3-bandmon-g1-sunknown","image103190-g1-d2-p5-bandtue-g1-sunknown","image103190-g1-d3-p2-bandwed-g1-sunknown","image103190-g1-d4-p2-bandthu-g1-sunknown","image103190-g1-d4-p5-bandthu-g1-sunknown","image103190-g1-d4-p7-bandthu-g1-sunknown"]},
+   {"department":["스마트팜학과 1학년","스마트팜학과 2학년"],"courses":["image103190-g1-d2-p6-bandtue-g1-sunknown","image103190-g2-d2-p6-bandtue-g2-sunknown"]}
+  ]}
+ }
+}

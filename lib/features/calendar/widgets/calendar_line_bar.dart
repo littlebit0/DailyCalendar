@@ -6,8 +6,33 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
+import 'moving_selection.dart';
 
-enum CalendarLineBarItem { month, week, day, quickView, timetable, imogi }
+/// The pages, in the order of their buttons: first the views in one row, then
+/// the others. Only the bar of the two-pane design has its own order.
+enum CalendarLineBarItem {
+  month,
+  week,
+  day,
+  quickView,
+  timetable,
+  imogi;
+
+  bool get isView => index <= day.index;
+}
+
+/// The order of the buttons in [CalendarLineBar].
+List<CalendarLineBarItem> calendarLineBarItems(DailyDesign design) =>
+    design == DailyDesign.twoPane
+    ? const [
+        CalendarLineBarItem.quickView,
+        CalendarLineBarItem.week,
+        CalendarLineBarItem.month,
+        CalendarLineBarItem.day,
+        CalendarLineBarItem.timetable,
+        CalendarLineBarItem.imogi,
+      ]
+    : CalendarLineBarItem.values;
 
 /// Bottom navigation of the line design: the calendar views and the other pages
 /// in one floating bar, and a separate button that adds an event.
@@ -36,17 +61,23 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
   static const _viewWidth = 44.0;
   static const _viewCount = 3;
 
-  bool get _twoPane =>
-      DailyDesignTokens.of(context).design == DailyDesign.twoPane;
+  List<CalendarLineBarItem> get _order =>
+      calendarLineBarItems(DailyDesignTokens.of(context).design);
 
-  int get _pagesBeforeViews => _twoPane ? 1 : 0;
+  int get _pagesBeforeViews => _order.indexWhere((item) => item.isView);
 
-  List<(CalendarLineBarItem, CalendarViewMode)> get _views {
-    const month = (CalendarLineBarItem.month, CalendarViewMode.month);
-    const week = (CalendarLineBarItem.week, CalendarViewMode.week);
-    const day = (CalendarLineBarItem.day, CalendarViewMode.day);
-    return _twoPane ? const [week, month, day] : const [month, week, day];
-  }
+  List<(CalendarLineBarItem, CalendarViewMode)> get _views => [
+    for (final item in _order)
+      if (item.isView)
+        (
+          item,
+          switch (item) {
+            CalendarLineBarItem.week => CalendarViewMode.week,
+            CalendarLineBarItem.day => CalendarViewMode.day,
+            _ => CalendarViewMode.month,
+          },
+        ),
+  ];
 
   static const _pages = [
     (CalendarLineBarItem.quickView, Icons.view_agenda_outlined, '빠른 보기'),
@@ -178,57 +209,77 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
     BuildContext context,
     DailyDesignTokens tokens,
     CalendarLineBarItem shown,
-  ) => Row(
+  ) => Stack(
+    alignment: Alignment.center,
     children: [
-      const SizedBox(width: 5),
-      for (final page in _pages.take(_pagesBeforeViews))
-        _page(context, tokens, shown, page),
-      DecoratedBox(
-        decoration: BoxDecoration(
-          color: tokens.field,
-          borderRadius: BorderRadius.circular(26),
-        ),
-        child: Row(
+      // The field of the views is below the mark, which crosses its edge.
+      Row(
+        children: [
+          const SizedBox(width: 5),
+          if (_pagesBeforeViews > 0) Spacer(flex: _pagesBeforeViews),
+          Container(
+            width: _viewWidth * _viewCount,
+            height: _viewWidth + 6,
+            decoration: BoxDecoration(
+              color: tokens.field,
+              borderRadius: BorderRadius.circular(26),
+            ),
+          ),
+          Spacer(flex: _pages.length - _pagesBeforeViews),
+          const SizedBox(width: 5),
+        ],
+      ),
+      MovingSelection<CalendarLineBarItem>(
+        selected: shown,
+        look: (item) => item.isView
+            ? (color: tokens.accent, radius: _viewWidth / 2)
+            : (color: tokens.soft, radius: 27),
+        builder: (context, keyOf) => Row(
           children: [
+            const SizedBox(width: 5),
+            for (final page in _pages.take(_pagesBeforeViews))
+              _page(context, tokens, shown, page, keyOf(page.$1)),
             for (final (item, mode) in _views)
               _button(
                 item: item,
                 shown: shown,
                 label: context.l10n.calendarViewName(mode),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: _viewWidth,
-                  height: _viewWidth,
-                  margin: const EdgeInsets.symmetric(vertical: 3),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: item == shown
-                        ? tokens.accent
-                        : tokens.accent.withValues(alpha: 0),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      context.l10n.compactCalendarViewName(mode),
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: item == shown ? tokens.onAccent : tokens.ink,
-                        fontSize: 17,
-                        fontWeight: item == shown
-                            ? FontWeight.w700
-                            : FontWeight.w600,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Container(
+                    key: keyOf(item),
+                    width: _viewWidth,
+                    height: _viewWidth,
+                    alignment: Alignment.center,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AnimatedDefaultTextStyle(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : calendarPageMoveDuration,
+                        curve: calendarPageMoveCurve,
+                        style: DefaultTextStyle.of(context).style.copyWith(
+                          color: item == shown ? tokens.onAccent : tokens.ink,
+                          fontSize: 17,
+                          fontWeight: item == shown
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                        ),
+                        child: Text(
+                          context.l10n.compactCalendarViewName(mode),
+                          maxLines: 1,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
+            for (final page in _pages.skip(_pagesBeforeViews))
+              _page(context, tokens, shown, page, keyOf(page.$1)),
+            const SizedBox(width: 5),
           ],
         ),
       ),
-      for (final page in _pages.skip(_pagesBeforeViews))
-        _page(context, tokens, shown, page),
-      const SizedBox(width: 5),
     ],
   );
 
@@ -237,6 +288,7 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
     DailyDesignTokens tokens,
     CalendarLineBarItem shown,
     (CalendarLineBarItem, IconData, String) page,
+    Key markKey,
   ) {
     final (item, icon, label) = page;
     return Expanded(
@@ -244,38 +296,37 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
         item: item,
         shown: shown,
         label: context.tr(label),
-        child: Container(
-          height: 54,
-          margin: const EdgeInsets.symmetric(horizontal: 1),
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          decoration: BoxDecoration(
-            color: item == shown ? tokens.soft : null,
-            borderRadius: BorderRadius.circular(27),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ImogiTabIcon(
-                enabled: item == CalendarLineBarItem.imogi,
-                child: Icon(icon, size: 24, color: tokens.ink),
-              ),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    context.tr(label),
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: tokens.ink,
-                      fontSize: 11,
-                      height: 1.3,
-                      letterSpacing: -0.3,
-                      fontWeight: FontWeight.w600,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Container(
+            key: markKey,
+            height: 54,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ImogiTabIcon(
+                  enabled: item == CalendarLineBarItem.imogi,
+                  child: Icon(icon, size: 24, color: tokens.ink),
+                ),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      context.tr(label),
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: tokens.ink,
+                        fontSize: 11,
+                        height: 1.3,
+                        letterSpacing: -0.3,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
