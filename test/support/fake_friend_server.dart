@@ -16,7 +16,6 @@ class FakeFriendServer {
   final friends = <String>[];
   final incoming = <String>[];
   final outgoing = <String>[];
-  final blocked = <String>[];
 
   /// What the signed-in user shares, by friend: the grant and its items.
   final grants = <String, Map<String, Object?>>{};
@@ -132,14 +131,11 @@ class FakeFriendServer {
         return _json(200, {
           'person': {'uid': 'ivy', 'nickname': 'ivy 이름'},
         });
-      case 'GET /v1/blocks':
-        return _json(200, {'blocked': _people(blocked)});
       default:
-        for (final list in [friends, incoming, outgoing, blocked]) {
+        for (final list in [friends, incoming, outgoing]) {
           list.remove(uid);
         }
         if (path.endsWith('/accept')) friends.add(uid);
-        if (request.method == 'PUT') blocked.add(uid);
     }
     return http.Response('', 204);
   }

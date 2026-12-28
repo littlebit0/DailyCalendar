@@ -193,17 +193,6 @@ class FriendsApi {
   Future<void> removeFriend(String token, String uid) =>
       _send('DELETE', ['friends', uid], token: token);
 
-  Future<List<Person>> blocked(String token) async {
-    final json = await _send('GET', ['blocks'], token: token);
-    return _read(() => _people(json['blocked']));
-  }
-
-  Future<void> block(String token, String uid) =>
-      _send('PUT', ['blocks', uid], token: token);
-
-  Future<void> unblock(String token, String uid) =>
-      _send('DELETE', ['blocks', uid], token: token);
-
   /// What this user shares, one grant per friend that has one.
   Future<List<ShareGrant>> grants(String token) async {
     final json = await _send('GET', ['grants'], token: token);

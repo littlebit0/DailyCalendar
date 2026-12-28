@@ -1076,6 +1076,7 @@ void main() {
         googleDriveAuthServiceProvider.overrideWithValue(auth),
         googleDriveSyncServiceProvider.overrideWithValue(sync),
         appleSignInServiceProvider.overrideWithValue(apple),
+        friendsServiceProvider.overrideWithValue(friends),
       ],
     );
     addTearDown(container.dispose);
@@ -1232,6 +1233,44 @@ void main() {
     expect(settings.accountRemoval, isNull);
     expect(settings.dailyAccount(), isNull);
     await tester.runAsync(() => expectDevice(data: false));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the dialogs say what happens to what friends see', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seedAndSync();
+      friends = FriendsService(
+        api: FriendsApi(
+          Uri.parse('https://friends.test'),
+          httpClient: FakeFriendServer().client,
+        ),
+        settings: settings,
+        googleAuth: auth,
+        appleSignIn: apple,
+      );
+    });
+    addTearDown(() => friends = null);
+    await openAccount(tester);
+
+    Future<void> expectDialog(String action, Finder text, Matcher found) async {
+      await tester.tap(find.text(action).last);
+      await settle(tester);
+      expect(text, found);
+      await tester.tap(find.text('취소'));
+      await settle(tester);
+    }
+
+    final kept = find.textContaining('이미 공유한 일정은 서버에 남아');
+    await expectDialog('로그아웃', kept, findsNothing);
+    await tester.runAsync(() => friends!.signIn(FriendSignIn.google));
+    await expectDialog('로그아웃', kept, findsOneWidget);
+    await expectDialog(
+      'Daily 계정 탈퇴',
+      find.textContaining('공유한 일정도 서버에서 지워져요'),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

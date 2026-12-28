@@ -42,14 +42,12 @@ async function join(name: string) {
   return { token: body.token as string, uid: me.body.uid as string, code: me.body.friendCode as string };
 }
 
-it('로그인부터 친구, 차단, 탈퇴까지 HTTP로 이어진다', async () => {
+it('로그인부터 친구, 탈퇴까지 HTTP로 이어진다', async () => {
   const [a, b] = [await join('a'), await join('b')];
   expect((await call('POST', '/v1/friend-requests', a.token, { code: b.code })).body.status).toBe('pending');
   expect((await call('POST', `/v1/friend-requests/${a.uid}/accept`, b.token)).status).toBe(204);
   expect((await call('GET', '/v1/friends', a.token)).body.friends).toEqual([{ uid: b.uid, nickname: 'b' }]);
-  expect((await call('PUT', `/v1/blocks/${a.uid}`, b.token)).status).toBe(204);
-  expect((await call('GET', '/v1/blocks', b.token)).body.blocked).toHaveLength(1);
-  expect((await call('DELETE', `/v1/blocks/${a.uid}`, b.token)).status).toBe(204);
+  expect((await call('DELETE', `/v1/friends/${a.uid}`, b.token)).status).toBe(204);
   expect((await call('DELETE', '/v1/me', a.token)).status).toBe(204);
   expect((await call('GET', '/v1/me', a.token)).status).toBe(401);
   expect((await call('DELETE', '/v1/session', b.token)).status).toBe(204);
@@ -93,7 +91,7 @@ it('초대를 HTTP로 만들고 쓰며, 초대 화면은 로그인 없이 열린
   // 허용한 해시와 실제 스크립트가 다르면 브라우저가 실행하지 않는다.
   const script = /<script>([\s\S]*)<\/script>/.exec(html)![1]!;
   expect(page.headers.get('content-security-policy')).toContain(createHash('sha256').update(script).digest('base64'));
-  const opened = { hash: `#${made.body.token}`, href: '' };
+  const opened = { hash: `#${made.body.token}`, href: '', reload: vi.fn() };
   const element = { remove() {} };
   new Function('document', 'navigator', 'location', script)(
     { getElementById: () => element, documentElement: {} },
@@ -101,6 +99,8 @@ it('초대를 HTTP로 만들고 쓰며, 초대 화면은 로그인 없이 열린
     opened,
   );
   expect(opened.href).toBe(`dailycalendar://invite/${made.body.token}`);
+  (globalThis as unknown as { onhashchange(): void }).onhashchange();
+  expect(opened.reload).toHaveBeenCalled();
 });
 
 it('existingOnly를 서비스까지 넘긴다', async () => {
@@ -116,7 +116,7 @@ it('로그인하지 않으면 상태 확인 말고는 모두 401이다', async (
     'GET /v1/grants', `PUT /v1/grants/${uid}`, `GET /v1/grants/${uid}/items`, `POST /v1/grants/${uid}/items`,
     'POST /v1/invites', 'POST /v1/invites/accept',
     'GET /v1/shared', `GET /v1/shared/${uid}`,
-    `DELETE /v1/friend-requests/${uid}`, 'GET /v1/blocks', `PUT /v1/blocks/${uid}`, `DELETE /v1/blocks/${uid}`,
+    `DELETE /v1/friend-requests/${uid}`,
   ];
   for (const route of routes) {
     const [method, path] = route.split(' ') as [string, string];
@@ -131,7 +131,7 @@ it('잘못된 요청은 400대이고, 내부 오류의 원문은 응답과 로�
   expect((await call('PUT', '/v1/me', a.token, '{')).status).toBe(400);
   expect((await call('PUT', '/v1/me', a.token, { nickname: 3 })).status).toBe(400);
   expect((await call('PUT', '/v1/me', a.token, { nickname: 'x'.repeat(20_000) })).status).toBe(413);
-  expect((await call('PUT', '/v1/blocks/not-an-id', a.token)).status).toBe(400);
+  expect((await call('DELETE', '/v1/friends/not-an-id', a.token)).status).toBe(400);
   expect((await call('GET', '/v1/none', a.token)).status).toBe(404);
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(service, 'friends').mockRejectedValue(new Error('secret'));

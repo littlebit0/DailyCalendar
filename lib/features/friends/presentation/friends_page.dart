@@ -203,17 +203,15 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
     final l10n = context.l10n;
     final code = await _ask(
       title: context.tr('친구 추가'),
-      hint: context.tr('친구 코드 또는 초대 링크'),
+      hint: context.tr('친구 코드'),
       action: context.tr('추가'),
       capitals: true,
     );
     if (code == null) return;
-    await _run(() async {
-      final invite = inviteTokenIn(code);
-      return invite == null
-          ? await _service.request(code)
-          : (true, await _service.acceptInvite(invite));
-    }, done: (result) => result.$1 ? _nowFriends(l10n, result.$2) : sent);
+    await _run(
+      () => _service.request(code),
+      done: (result) => result.$1 ? _nowFriends(l10n, result.$2) : sent,
+    );
   }
 
   Future<String?> _ask({
@@ -266,25 +264,12 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
     if (confirmed) await _run(() => _service.removeFriend(person));
   }
 
-  Future<void> _block(Person person) async {
-    final confirmed = await _confirm(
-      context,
-      title: context.tr('차단'),
-      text: context.tr(
-        '{name}님을 차단할까요? 친구 관계와 공유가 끊기고, 지금 내 친구 코드로 요청을 보낼 수 없어요. 상대에게 알리지 않아요.',
-        args: {'name': person.nickname},
-      ),
-      action: context.tr('차단'),
-    );
-    if (confirmed) await _run(() => _service.block(person));
-  }
-
   Future<void> _deleteProfile() async {
     final confirmed = await _confirm(
       context,
       title: context.tr('친구 프로필 삭제'),
       text: context.tr(
-        '이름, 친구 코드, 친구와 차단 목록, 공유한 일정을 서버에서 지워요. 되돌릴 수 없어요. Daily의 일정과 설정은 그대로예요.',
+        '이름, 친구 코드, 친구 목록, 공유한 일정을 서버에서 지워요. 되돌릴 수 없어요. Daily의 일정과 설정은 그대로예요.',
       ),
       action: context.tr('삭제'),
     );
@@ -295,13 +280,6 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => FriendSharingPage(friend: person)),
     );
-    if (mounted) await _load();
-  }
-
-  Future<void> _openBlocked() async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const BlockedPeoplePage()));
     if (mounted) await _load();
   }
 
@@ -453,7 +431,7 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
         TextButton(
           key: const ValueKey('friends-add'),
           onPressed: unlessBusy(_addFriend),
-          child: Text(context.tr('친구 코드나 초대 링크 입력')),
+          child: Text(context.tr('친구 코드로 추가')),
         ),
         if (lists.incoming.isNotEmpty)
           DailyGroupedSection(
@@ -472,16 +450,12 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
                         ),
                         child: Text(context.tr('수락')),
                       ),
-                      _PersonMenu(
-                        person: person,
-                        enabled: !_busy,
-                        actions: [
-                          (
-                            context.tr('거절'),
-                            () => _run(() => _service.removeRequest(person)),
-                          ),
-                          (context.tr('차단'), () => _block(person)),
-                        ],
+                      TextButton(
+                        key: ValueKey('friends-decline-${person.uid}'),
+                        onPressed: unlessBusy(
+                          () => _run(() => _service.removeRequest(person)),
+                        ),
+                        child: Text(context.tr('거절')),
                       ),
                     ],
                   ),
@@ -512,10 +486,7 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
                 trailing: _PersonMenu(
                   person: person,
                   enabled: !_busy,
-                  actions: [
-                    (context.tr('친구 삭제'), () => _remove(person)),
-                    (context.tr('차단'), () => _block(person)),
-                  ],
+                  actions: [(context.tr('친구 삭제'), () => _remove(person))],
                 ),
               ),
           ],
@@ -552,11 +523,6 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
               subtitle: context.tr('어느 계정으로 로그인해도 같은 친구 프로필을 써요.'),
               onTap: unlessBusy(() => _run(() => _service.link(provider))),
             ),
-          DailySettingsRow(
-            key: const ValueKey('friends-blocked'),
-            title: context.tr('차단한 사람'),
-            onTap: unlessBusy(_openBlocked),
-          ),
           DailySettingsRow(
             key: const ValueKey('friends-delete-profile'),
             title: context.tr('친구 프로필 삭제'),
@@ -676,88 +642,5 @@ class _TextDialogState extends State<_TextDialog> {
         ),
       ),
     ],
-  );
-}
-
-class BlockedPeoplePage extends ConsumerStatefulWidget {
-  const BlockedPeoplePage({super.key});
-
-  @override
-  ConsumerState<BlockedPeoplePage> createState() => _BlockedPeoplePageState();
-}
-
-class _BlockedPeoplePageState extends ConsumerState<BlockedPeoplePage> {
-  late final FriendsService _service = ref.read(friendsServiceProvider)!;
-  late Future<List<Person>> _people = _service.blocked();
-  var _busy = false;
-
-  Future<void> _unblock(Person person) async {
-    setState(() => _busy = true);
-    try {
-      await _service.unblock(person);
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(friendsFailureText(context, error))),
-        );
-      }
-    }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _people = _service.blocked();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: DailyUi.pageBackground(context),
-    appBar: DailyNavigationBar(title: context.tr('차단한 사람')),
-    body: FutureBuilder(
-      future: _people,
-      builder: (context, snapshot) {
-        final people = snapshot.data;
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator.adaptive());
-        }
-        return DailyAdaptiveBody(
-          child: ListView(
-            children: [
-              if (people == null) ...[
-                DailyInfoCallout(
-                  icon: Icons.error_outline_rounded,
-                  color: DailyUi.destructive,
-                  text: friendsFailureText(context, snapshot.error!),
-                ),
-                const SizedBox(height: 12),
-                DailyPrimaryButton(
-                  label: context.tr('다시 시도'),
-                  onPressed: () => setState(() => _people = _service.blocked()),
-                ),
-              ] else if (people.isEmpty)
-                DailyInfoCallout(
-                  icon: Icons.block_rounded,
-                  text: context.tr('차단한 사람이 없어요.'),
-                )
-              else
-                DailyGroupedSection(
-                  footer: context.tr('차단을 해제해도 다시 친구가 되지는 않아요.'),
-                  children: [
-                    for (final person in people)
-                      DailySettingsRow(
-                        title: person.nickname,
-                        trailing: TextButton(
-                          key: ValueKey('friends-unblock-${person.uid}'),
-                          onPressed: _busy ? null : () => _unblock(person),
-                          child: Text(context.tr('차단 해제')),
-                        ),
-                      ),
-                  ],
-                ),
-            ],
-          ),
-        );
-      },
-    ),
   );
 }

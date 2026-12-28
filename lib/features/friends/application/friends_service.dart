@@ -141,12 +141,6 @@ class FriendsService {
       _call((token) => _api.removeRequest(token, person.uid));
   Future<void> removeFriend(Person person) =>
       _call((token) => _api.removeFriend(token, person.uid));
-  Future<List<Person>> blocked() => _call(_api.blocked);
-  Future<void> block(Person person) =>
-      _call((token) => _api.block(token, person.uid));
-  Future<void> unblock(Person person) =>
-      _call((token) => _api.unblock(token, person.uid));
-
   Future<List<ShareGrant>> grants() => _call(_api.grants);
   Future<ShareGrant> saveGrant(ShareGrant grant, ShareSettings settings) =>
       _call((token) => _api.saveGrant(token, grant, settings));

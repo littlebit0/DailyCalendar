@@ -1,6 +1,6 @@
 import { Firestore, type Transaction } from '@google-cloud/firestore';
 
-export type Collection = 'identities' | 'profiles' | 'codes' | 'sessions' | 'links' | 'blocks' | 'limits' | 'invites' | 'grants' | 'shares';
+export type Collection = 'identities' | 'profiles' | 'codes' | 'sessions' | 'links' | 'limits' | 'invites' | 'grants' | 'shares';
 export type Where = [field: string, op: '==' | 'array-contains', value: string];
 
 /** 한 거래. Firestore 규칙대로 모든 읽기는 첫 쓰기보다 먼저 한다. */

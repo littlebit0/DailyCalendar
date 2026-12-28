@@ -199,9 +199,7 @@ void main() {
     );
   });
 
-  testWidgets('copy an invitation, and enter one instead of a code', (
-    tester,
-  ) async {
+  testWidgets('copy an invitation', (tester) async {
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -220,18 +218,9 @@ void main() {
     expect(find.text('문자 메시지로 보내기'), findsOneWidget);
     await tap(tester, find.byKey(const ValueKey('friends-invite-link')));
     expect(copied, 'https://friends.test/invite#mymymymymymymymymymy-_');
-
-    await tap(tester, find.byKey(const ValueKey('friends-add')));
-    await tester.enterText(
-      find.byType(TextField),
-      '친구 해요 https://friends.test/invite#${FakeFriendServer.invite}',
-    );
-    await tester.pump();
-    await tap(tester, find.text('추가'));
-    expect(server.friends, ['ivy']);
   });
 
-  testWidgets('accept, decline, remove, block and unblock', (tester) async {
+  testWidgets('accept, decline, and remove', (tester) async {
     server
       ..nickname = '하늘'
       ..incoming.addAll(['amy', 'bob', 'cat']);
@@ -243,8 +232,7 @@ void main() {
     expect(server.friends, ['amy', 'bob']);
     expect(find.text('친구 2명'), findsOneWidget);
 
-    await tap(tester, find.byKey(const ValueKey('friends-menu-cat')));
-    await tap(tester, find.text('거절'));
+    await tap(tester, find.byKey(const ValueKey('friends-decline-cat')));
     expect(server.incoming, isEmpty);
 
     await tap(tester, find.byKey(const ValueKey('friends-menu-amy')));
@@ -255,16 +243,6 @@ void main() {
     await tap(tester, find.text('친구 삭제'));
     await tap(tester, find.widgetWithText(TextButton, '삭제'));
     expect(server.friends, ['bob']);
-
-    await tap(tester, find.byKey(const ValueKey('friends-menu-bob')));
-    await tap(tester, find.text('차단'));
-    await tap(tester, find.widgetWithText(TextButton, '차단'));
-    expect(server.blocked, ['bob']);
-
-    await tap(tester, find.byKey(const ValueKey('friends-blocked')));
-    await tap(tester, find.byKey(const ValueKey('friends-unblock-bob')));
-    expect(server.blocked, isEmpty);
-    expect(find.text('차단한 사람이 없어요.'), findsOneWidget);
   });
 
   testWidgets('offline keeps the sign-in and can be tried again', (

@@ -86,6 +86,34 @@ release configuration.
 - Abuse control: each verified Google subject is limited to five reports per
   hour. No GitHub credential is used.
 
+## Friends And Event Sharing (#76)
+
+- Availability: only in builds with `DAILY_FRIENDS_ENDPOINT`, and only after the
+  user presses the start button on the Friends screen.
+- Server: `social-server/` with Firestore collections `social_*`. What is kept
+  and for how long is in `social-server/README.md` and the privacy policy. Change
+  the policy together with the server.
+- The app works out what each friend may see. What is not shared is never sent,
+  and the server refuses fields that the sharing settings hide.
+- Received events stay out of the event database and of Drive, in
+  `friend_calendars.json`, and are deleted with the friend session.
+- Logout ends the session and keeps the server profile; the dialog says so.
+  Withdrawal deletes the server profile before the accounts are removed.
+- There is no reporting or blocking (the user's decision, 2026-12-28): people can
+  only see what a friend chose to share, and removing a friend ends it. App Store
+  Review Guideline 1.2 asks apps with user-generated content for both, so review
+  may ask for them.
+
+Before distributing a build with the endpoint, declare in App Store Connect, as
+linked to the user, not used for tracking, and for `App Functionality`:
+
+- `Contact Info > Name`
+- `Identifiers > User ID`
+- `User Content > Other User Content` (shared events)
+
+Declare the same in Google Play's Data safety form (name, user IDs, calendar
+events) and give an account-deletion URL.
+
 ## App Store Connect Update For Analytics
 
 Before distributing a build with a configured analytics endpoint:

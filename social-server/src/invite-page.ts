@@ -20,6 +20,8 @@ var text = {
   ja: ['Dailyの友だち招待', 'Dailyが開くとすぐに友だちになります。', 'Dailyで開く', '招待リンクが不完全です。もう一度送ってもらってください。', 'Dailyがない場合は、インストール後にこのリンクをもう一度タップしてください。'],
   zh: ['Daily 好友邀請', '開啟 Daily 後就會立即成為好友。', '在 Daily 中開啟', '邀請連結不完整，請對方重新傳送。', '還沒有 Daily？安裝後再點一次這個連結。']
 };
+// 이 화면이 열려 있을 때 다른 초대를 누르면 # 뒤만 바뀌고 화면은 다시 열리지 않는다.
+onhashchange = function () { location.reload(); };
 var lang = (navigator.language || 'ko').slice(0, 2);
 var t = text[lang] || text.en;
 var token = /^#([\\w-]{22})$/.exec(location.hash);

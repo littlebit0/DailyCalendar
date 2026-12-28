@@ -53,11 +53,18 @@
 - 규칙은 `docs/SYNC_MERGE_RULES.md`의 마지막 절. 공용 Dart 코드라 네 플랫폼에 같이 적용되고 네이티브 변경은 없다.
 - 미확인: 실제 Google 계정·실제 Drive, 실제 기기에서 강제 종료, Windows·Android 화면.
 
+## #1930 친구 공유 5단계: 로그아웃·탈퇴 안내, 개인정보 처리방침 — 2026-12-28
+
+- 차단을 서버와 앱에서 없앴고 신고는 만들지 않는다(사용자 결정). 채팅이 없고 고른 일정만 보이므로 친구 삭제와 공유 끄기로 충분하다고 봤다. App Store 심사 지침 1.2가 신고와 차단을 요구할 수 있어, 심사에서 지적되면 다시 정한다.
+- 로그아웃과 탈퇴의 서버 처리는 2~4단계 그대로다. 로그아웃 창은 친구 자료가 서버에 남는다고, 탈퇴 창은 함께 지워진다고 알린다.
+- `docs/PRIVACY_POLICY.md`와 `docs/PRIVACY_AND_SECURITY.md`에 친구 서버를 적었다. 서버가 보관하는 값이나 기간을 바꾸면 함께 고친다.
+- 남은 것: 서버 배포, 스토어의 개인정보 항목, `DAILY_FRIENDS_ENDPOINT`를 넣은 배포 빌드.
+
 ## #1926 친구 이름과 초대 — 2026-12-28
 
 - 닉네임을 묻지 않는다. 로그인한 Google 또는 Apple 계정의 이름을 서버의 `nickname`으로 보내고, 계정에 이름이 없을 때만 입력받는다. 서버와 앱 코드의 필드 이름은 `nickname` 그대로다.
 - 초대: 서버 `POST /v1/invites`와 `/v1/invites/accept`. 누른 사람은 수락 없이 바로 친구가 된다. 7일 동안 쓸 수 있고, 친구 코드를 새로 만들면 이전 초대도 끊긴다.
-- 링크는 `<서버>/invite#<초대>`이고 그 화면이 `dailycalendar://invite/<초대>`로 앱을 연다. 받는 곳은 `lib/features/friends/application/invites.dart`의 `pendingInviteProvider`이고, 로그인할 때까지 기다렸다가 친구 화면에서 쓴다. Android는 `InviteActivity`가 하나뿐인 `MainActivity`로 넘긴다. Windows와 Linux는 링크를 친구 화면에 붙여 넣는다.
+- 링크는 `<서버>/invite#<초대>`이고 그 화면이 `dailycalendar://invite/<초대>`로 앱을 연다. 받는 곳은 `lib/features/friends/application/invites.dart`의 `pendingInviteProvider`이고, 로그인할 때까지 기다렸다가 친구 화면에서 쓴다. Android는 `InviteActivity`가 하나뿐인 `MainActivity`로 넘긴다. 링크를 앱에 직접 입력하는 칸은 없다. 앱을 열 수 없는 Windows와 Linux에서는 친구 코드로 추가한다.
 - 카카오톡은 Kakao SDK의 버튼 메시지다. Kakao Developers의 네이티브 앱 키를 세 곳(`--dart-define=DAILY_KAKAO_APP_KEY`, `ios/Flutter/Kakao.xcconfig`, `android/gradle.properties`)에 같이 넣어야 메뉴가 보이고 버튼이 앱을 연다. 콘솔에는 번들 ID, 패키지 이름과 키 해시, 스토어 주소, 서버 도메인을 등록한다.
 - 남은 것: 앱 키 발급, 실제 카카오톡 전송 확인, 서버 주소가 정해진 뒤 iOS Associated Domains와 Android App Links.
 
@@ -67,7 +74,7 @@
 - `lib/features/friends/application/received_service.dart`: 앱 시작, 재개, 친구 화면에서만 받는다. 주기 조회는 없다. 일정 DB와 Drive에 넣지 않고 앱 지원 폴더의 `friend_calendars.json`에 둔다. 친구 세션이 없어지면(로그아웃, 프로필 삭제, 서버의 거절) 지운다.
 - `domain/friend_calendar.dart`: 받은 내용을 읽기 전용 `CalendarEvent`로 바꾼다. ID는 `friend/`로 시작하고, 반복은 공유한 사람의 시간대에서 계산한다. `eventsInRangeProvider`가 달력 화면에만 합치므로 위젯, Siri, 배경화면, 일정 검색, 알림에는 들어가지 않는다.
 - 친구마다 `friend_{uid}` 분류로 보이고, 보이기 여부는 기존 `hiddenCategoryIds`에 저장한다.
-- 남은 것: 신고·로그아웃/탈퇴·방침·기기 두 대 확인(5단계), 서버 배포. 5단계 전에는 병합하지 않는다.
+- 남은 것: 서버 배포.
 
 ## #1906 친구 공유 3단계: 공유 설정과 일정 올리기 — 2026-12-28
 
@@ -80,14 +87,13 @@
 
 ## #1897 친구 공유 2단계: 앱의 친구 화면 — 2026-12-28
 
-- `lib/features/friends/`: 친구 로그인(Google 액세스 토큰, Apple identity token + nonce), 닉네임, 친구 코드, 요청, 차단. 공통 Dart라 다섯 플랫폼이 같다. Apple 로그인은 iOS·macOS에서만 된다.
+- `lib/features/friends/`: 친구 로그인(Google 액세스 토큰, Apple identity token + nonce), 이름, 친구 코드, 요청. 공통 Dart라 다섯 플랫폼이 같다. Apple 로그인은 iOS·macOS에서만 된다.
 - 빌드 값 `DAILY_FRIENDS_ENDPOINT`(서버 주소)가 없으면 설정에 항목이 나오지 않고 서버에 요청하지 않는다. 배포 빌드에는 5단계까지 넣지 않는다.
 - 세션은 보안 저장소 `daily.friends.session.v1`에 두고, 연 계정이 Daily에서 해제되면 버린다. 로그아웃은 세션만 끝내고 서버 프로필은 남긴다. 탈퇴는 Google 권한 해제 전에 서버 프로필을 지우며, 이 기기에서 친구 기능을 쓴 적이 있으면 실패할 때 탈퇴를 멈추고 이어하기로 남긴다.
 
 ## #1893 친구 서버 1단계 — 2026-12-28
 
-- `social-server/`(TypeScript, Firestore `social_*`): 로그인·프로필·친구·차단. 앱 코드는 바꾸지 않았고 배포하지 않았다. API와 지킬 것은 `social-server/README.md`.
-- 남은 단계(#76): 앱의 친구 화면, 공유 설정과 일정 올리기, 친구 일정 표시, 신고·탈퇴·개인정보 처리방침.
+- `social-server/`(TypeScript, Firestore `social_*`): 로그인·프로필·친구. 앱 코드는 바꾸지 않았고 배포하지 않았다. API와 지킬 것은 `social-server/README.md`.
 - 미확인: 플랫폼별 실제 Google 토큰의 `aud`, 실제 Apple 로그인, 운영 Firestore.
 
 ## #1318 Drive에 없는 문서 다시 올리기 — 2026-12-24

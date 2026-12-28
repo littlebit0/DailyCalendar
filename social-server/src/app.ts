@@ -109,16 +109,6 @@ export function createApp(service: SocialService, sharing: SharingService, verif
     res.status(204).end();
   });
 
-  app.get('/v1/blocks', async (req, res) => void res.json({ blocked: await service.blocked(await user(req)) }));
-  app.put('/v1/blocks/:uid', async (req, res) => {
-    await service.block(await user(req), target(req));
-    res.status(204).end();
-  });
-  app.delete('/v1/blocks/:uid', async (req, res) => {
-    await service.unblock(await user(req), target(req));
-    res.status(204).end();
-  });
-
   const signedIn: RequestHandler = async (req, res, next) => {
     res.locals.uid = await user(req);
     next();
