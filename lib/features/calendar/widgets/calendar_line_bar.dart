@@ -16,7 +16,10 @@ enum CalendarLineBarItem {
   day,
   quickView,
   timetable,
-  imogi;
+  imogi,
+
+  /// Only in the side bar.
+  assistant;
 
   bool get isView => index <= day.index;
 }
@@ -32,7 +35,14 @@ List<CalendarLineBarItem> calendarLineBarItems(DailyDesign design) =>
         CalendarLineBarItem.timetable,
         CalendarLineBarItem.imogi,
       ]
-    : CalendarLineBarItem.values;
+    : const [
+        CalendarLineBarItem.month,
+        CalendarLineBarItem.week,
+        CalendarLineBarItem.day,
+        CalendarLineBarItem.quickView,
+        CalendarLineBarItem.timetable,
+        CalendarLineBarItem.imogi,
+      ];
 
 /// Bottom navigation of the line design: the calendar views and the other pages
 /// in one floating bar, and a separate button that adds an event.

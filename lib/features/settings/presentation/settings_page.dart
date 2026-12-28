@@ -116,6 +116,9 @@ class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage.account({super.key})
     : _destination = _SettingsDestination.account;
 
+  const SettingsPage.notifications({super.key})
+    : _destination = _SettingsDestination.notifications;
+
   const SettingsPage._destination({required _SettingsDestination destination})
     : _destination = destination;
 

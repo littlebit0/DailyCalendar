@@ -29,6 +29,7 @@ import '../../../core/weather/weather_widgets.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/widgets/dialog_actions.dart';
 import '../../../core/widgets/reorder_slide.dart';
+import '../../ads/day_list_ad.dart';
 import '../../calendar/widgets/calendar_event_drag_layer.dart';
 import '../application/event_command_service.dart';
 import '../domain/calendar_event.dart';
@@ -68,6 +69,7 @@ class EventDetailsPanel extends ConsumerWidget {
     this.colorWeekdayOnly = false,
     this.prefetchAdjacentDays = false,
     this.split = false,
+    this.adBelow,
     this.onHandleTap,
   });
 
@@ -92,6 +94,10 @@ class EventDetailsPanel extends ConsumerWidget {
 
   /// Shows the date and the lasting events beside the list, below a calendar.
   final bool split;
+
+  /// Keeps the ad in sight below the list instead of at its end, and this far
+  /// from the edge of the screen.
+  final double? adBelow;
 
   /// Opens or closes the list where a mouse cannot drag it.
   final VoidCallback? onHandleTap;
@@ -439,7 +445,7 @@ class EventDetailsPanel extends ConsumerWidget {
         .toList();
     final bottom = MediaQuery.paddingOf(context).bottom;
     // The circles of the rows are 8 wider than what they draw.
-    final padding = EdgeInsets.fromLTRB(
+    EdgeInsets padding(double bottom) => EdgeInsets.fromLTRB(
       8,
       twoPane
           ? 0
@@ -583,11 +589,15 @@ class EventDetailsPanel extends ConsumerWidget {
             ),
           )
         : null;
-    final list = listOf(
+    Widget list(double bottom) => listOf(
       own,
-      padding: padding,
+      padding: padding(bottom),
       header: split ? null : header,
-      footer: progress,
+      footer: adBelow != null
+          ? progress
+          : progress == null
+          ? const DayListAd()
+          : Column(children: [progress, const DayListAd()]),
     );
     final panel = split
         ? Material(
@@ -618,6 +628,11 @@ class EventDetailsPanel extends ConsumerWidget {
                               child: listOf(
                                 events,
                                 padding: EdgeInsets.only(bottom: 16 + bottom),
+                                footer:
+                                    identical(events, personal) ||
+                                        personal.isEmpty
+                                    ? const DayListAd()
+                                    : null,
                               ),
                             ),
                         ],
@@ -633,7 +648,7 @@ class EventDetailsPanel extends ConsumerWidget {
                         color: tokens.surface,
                         borderRadius: BorderRadius.circular(20),
                         clipBehavior: Clip.antiAlias,
-                        child: list,
+                        child: list(bottom),
                       ),
                     ),
                   ),
@@ -646,7 +661,14 @@ class EventDetailsPanel extends ConsumerWidget {
                 : sheet
                 ? tokens.surface
                 : tokens.background,
-            child: list,
+            child: switch (adBelow) {
+              final inset? => DayListWithAdBelow(
+                inset: inset,
+                bottom: bottom,
+                list: list,
+              ),
+              null => list(bottom),
+            },
           );
     if (dropped == null) return panel;
     return CalendarEventDateDropTarget(
@@ -892,6 +914,7 @@ class EventDetailsPanel extends ConsumerWidget {
             ? null
             : (category) =>
                   NewEventSharingField(sharing: sharing, category: category),
+        showAds: true,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
             .read(visibleEventRepositoryProvider)

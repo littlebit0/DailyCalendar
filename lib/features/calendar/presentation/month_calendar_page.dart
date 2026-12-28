@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../../assistant/presentation/assistant_page.dart';
+import '../../../core/notifications/briefing_inbox.dart';
 import '../../../core/update/update_required_view.dart';
 import 'dart:math' as math;
 
@@ -26,6 +28,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
 import '../../events/domain/event_category.dart';
@@ -64,7 +67,7 @@ import 'design_quick_view.dart';
 import 'design_agenda_view.dart';
 import 'design_search_page.dart';
 
-enum _BottomCenterAction { quickAccess, calendar, timetable, imogi }
+enum _BottomCenterAction { quickAccess, calendar, timetable, imogi, assistant }
 
 class MonthCalendarPage extends ConsumerStatefulWidget {
   const MonthCalendarPage({super.key});
@@ -97,10 +100,16 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   var _quickAccessSelected = false;
   var _timetableSelected = false;
   var _imogiSelected = false;
+  var _assistantSelected = false;
+
+  /// The message a tapped notification asked for. A new key opens it there.
+  BriefingRef? _assistantAt;
+  var _assistantKey = UniqueKey();
   var _showAllDayScheduleEvents = true;
   var _eventDragActive = false;
   var _eventDragVisualActive = false;
   int? _eventDragEdgeDirection;
+  ValueNotifier<BriefingRef?>? _tappedBriefing;
   PersistentBottomSheetController? _daySheetController;
   var _daySheetOpen = false;
   Rect? _daySheetDragBounds;
@@ -128,6 +137,15 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         ..addPostFrameCallback((_) => _openInvite())
         ..scheduleFrame();
     }, fireImmediately: true);
+    // So does a tap on a briefing; one may have started the app.
+    final settings = ref.read(settingsRepositoryProvider);
+    if (settings.digestAvailable) {
+      _tappedBriefing = settings.briefingInbox.tapped
+        ..addListener(_openTappedBriefing);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _openTappedBriefing(),
+      );
+    }
     Future.microtask(() {
       if (!mounted) return;
       _recordAnalytics(AnalyticsRecord.screenView(AnalyticsScreen.calendar));
@@ -143,6 +161,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   @override
   void dispose() {
     unawaited(_widgetLaunchSubscription?.cancel());
+    _tappedBriefing?.removeListener(_openTappedBriefing);
     _searchDebounce?.cancel();
     _eventDragEdgeTimer?.cancel();
     _searchController.dispose();
@@ -160,7 +179,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     final month = ref.watch(visibleMonthProvider);
     final selectedDate = ref.watch(selectedDateProvider);
     final viewMode = ref.watch(calendarViewModeProvider);
-    final shownItem = _imogiSelected
+    final shownItem = _assistantSelected
+        ? CalendarLineBarItem.assistant
+        : _imogiSelected
         ? CalendarLineBarItem.imogi
         : _timetableSelected
         ? CalendarLineBarItem.timetable
@@ -215,7 +236,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         settings.weekDayLayoutMode == WeekDayLayoutMode.schedule;
     final showEventSidebar =
         !_timetableSelected &&
-        !_imogiSelected &&
+        !_plainPageSelected &&
         // The hours of a week need the whole width of a desktop window.
         !(sideBar &&
             !detailsBelow &&
@@ -251,7 +272,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         !showStableEventSidebar &&
         !_quickAccessSelected &&
         !_timetableSelected &&
-        !_imogiSelected &&
+        !_plainPageSelected &&
         !ownPane &&
         windowSize.height >= 560;
     // What the views have in common depends on the design.
@@ -281,7 +302,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         viewMode == CalendarViewMode.month &&
         !_quickAccessSelected &&
         !_timetableSelected &&
-        !_imogiSelected;
+        !_plainPageSelected;
     if (onMonth) {
       // The month that was left is shown again only if it is still the same,
       // with its day list closed; else it opens as new.
@@ -310,7 +331,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
             viewMode == CalendarViewMode.month &&
             !_quickAccessSelected &&
             !_timetableSelected &&
-            !_imogiSelected &&
+            !_plainPageSelected &&
             windowSize.width < 600 &&
             windowSize.height >= 700
         ? settings.calendarTopScreen
@@ -339,6 +360,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       quickAccessSelected: _quickAccessSelected,
       timetableSelected: _timetableSelected,
       imogiSelected: _imogiSelected,
+      assistantSelected: _assistantSelected,
       onSearchPressed: _toggleSearch,
       onTimetablePressed: () =>
           _selectBottomAction(_BottomCenterAction.timetable),
@@ -346,6 +368,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       onQuickAccessPressed: () {
         _timetableSelected = false;
         _imogiSelected = false;
+        _assistantSelected = false;
         _closeSearch();
         setState(() => _quickAccessSelected = true);
       },
@@ -426,7 +449,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                   wide: desktop,
                                 ),
                                 keep: onMonth ? _monthGeneration : null,
-                                child: _imogiSelected
+                                child: _assistantSelected
+                                    ? AssistantView(
+                                        key: _assistantKey,
+                                        at: _assistantAt,
+                                      )
+                                    : _imogiSelected
                                     ? const ImogiPage()
                                     : _timetableSelected
                                     ? UpdateRequiredGate(
@@ -697,7 +725,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                           final onCalendar =
                               !_quickAccessSelected &&
                               !_timetableSelected &&
-                              !_imogiSelected;
+                              !_plainPageSelected;
                           // The day pane goes on behind the bar and has its
                           // own add button.
                           final behind = twoPane || twoPaneDesign && ownPane;
@@ -712,7 +740,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                               onAdd:
                                   onCalendar && behind ||
                                       !ownTimetable &&
-                                          (_timetableSelected || _imogiSelected)
+                                          (_timetableSelected ||
+                                              _plainPageSelected)
                                   ? null
                                   : addToPage,
                             ),
@@ -1344,8 +1373,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   }
 
   void _selectCalendarView(CalendarViewMode viewMode) {
-    if (_timetableSelected || _imogiSelected) {
-      setState(() => _timetableSelected = _imogiSelected = false);
+    if (_timetableSelected || _plainPageSelected) {
+      setState(
+        () => _timetableSelected = _imogiSelected = _assistantSelected = false,
+      );
     }
     ref.read(calendarViewModeProvider.notifier).state = viewMode;
     _recordAnalytics(
@@ -1360,7 +1391,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   }
 
   void _openDateFromSideBar(DateTime date) {
-    if (_timetableSelected || _imogiSelected || _quickAccessSelected) {
+    if (_timetableSelected || _plainPageSelected || _quickAccessSelected) {
       _selectCalendarView(ref.read(calendarViewModeProvider));
     }
     ref.read(selectedDateProvider.notifier).state = date;
@@ -1385,6 +1416,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         _selectBottomAction(_BottomCenterAction.timetable);
       case CalendarLineBarItem.imogi:
         _selectBottomAction(_BottomCenterAction.imogi);
+      case CalendarLineBarItem.assistant:
+        _selectBottomAction(_BottomCenterAction.assistant);
     }
   }
 
@@ -1395,7 +1428,18 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     if (action != _BottomCenterAction.imogi && _imogiSelected) {
       setState(() => _imogiSelected = false);
     }
+    if (action != _BottomCenterAction.assistant && _assistantSelected) {
+      setState(() => _assistantSelected = false);
+    }
     switch (action) {
+      case _BottomCenterAction.assistant:
+        _closeSearch();
+        _dismissDaySheet();
+        setState(() {
+          if (!_assistantSelected) _assistantAt = null;
+          _assistantSelected = true;
+          _quickAccessSelected = false;
+        });
       case _BottomCenterAction.imogi:
         _closeSearch();
         _dismissDaySheet();
@@ -1444,6 +1488,37 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     );
   }
 
+  bool get _plainPageSelected => _imogiSelected || _assistantSelected;
+
+  void _openTappedBriefing() {
+    final at = _tappedBriefing?.value;
+    if (!mounted || at == null) return;
+    _tappedBriefing!.value = null;
+    // Without a side bar it is a page of its own.
+    if (calendarSideBarWidth(context) == 0) {
+      openAssistantPage(context, at: at);
+      return;
+    }
+    _closeRoutesAbove();
+    _selectBottomAction(_BottomCenterAction.assistant);
+    setState(() {
+      _assistantAt = at;
+      _assistantKey = UniqueKey();
+    });
+  }
+
+  /// Closes a page or sheet opened over the calendar (settings, details).
+  /// Like a back press, but a route that refuses to pop stays open.
+  void _closeRoutesAbove() {
+    final calendarRoute = ModalRoute.of(context);
+    if (calendarRoute == null || calendarRoute.isCurrent) return;
+    Navigator.of(context).popUntil(
+      (route) =>
+          route == calendarRoute ||
+          route.popDisposition == RoutePopDisposition.doNotPop,
+    );
+  }
+
   Future<void> _openWidgetLaunchTarget() async {
     if (!mounted) return;
     final target = await ref
@@ -1475,7 +1550,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _closeSearch();
     _dismissDaySheet();
     // So would a page or sheet opened over the calendar (settings, details).
-    _closePagesAbove();
+    _closeRoutesAbove();
     if (date != null) {
       ref.read(visibleMonthProvider.notifier).state = DateTime(
         date.year,
@@ -1492,22 +1567,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     }
   }
 
-  /// Like a back press, but a route that refuses to pop stays open.
-  void _closePagesAbove() {
-    final calendarRoute = ModalRoute.of(context);
-    if (calendarRoute != null && !calendarRoute.isCurrent) {
-      Navigator.of(context).popUntil(
-        (route) =>
-            route == calendarRoute ||
-            route.popDisposition == RoutePopDisposition.doNotPop,
-      );
-    }
-  }
-
   /// Shows the friend page, which uses the invitation that opened the app.
   void _openInvite() {
     if (!mounted) return;
-    _closePagesAbove();
+    _closeRoutesAbove();
     unawaited(
       Navigator.of(
         context,
@@ -1622,6 +1685,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                     final day = shiftCalendarDateByDays(shownDate, delta);
                     return EventDetailsPanel(
                       key: delta == 0 ? surfaceKey : null,
+                      // The scaffold takes the inset away from its sheets.
+                      adBelow: MediaQuery.paddingOf(this.context).bottom,
                       date: day,
                       // Opening events belong to the opening date only; other dates
                       // wait for their own live query instead of showing stale items.
@@ -1893,7 +1958,10 @@ class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
                         child: IgnorePointer(
                           child: ExcludeSemantics(
                             child: RepaintBoundary(
-                              child: widget.builder(context, _beside),
+                              child: DayListAdScope(
+                                inSight: false,
+                                child: widget.builder(context, _beside),
+                              ),
                             ),
                           ),
                         ),
@@ -2394,6 +2462,7 @@ class _AnimatedCalendarSidebarState extends State<_AnimatedCalendarSidebar>
                       _animation.value,
                       ((widget.availableWidth - 400) / _width).clamp(0.0, 1.0),
                     );
+              final hidden = !widget.visible && _controller.isDismissed;
               return SizedBox(
                 key: widget.surfaceKey,
                 width: _width * factor,
@@ -2406,10 +2475,13 @@ class _AnimatedCalendarSidebarState extends State<_AnimatedCalendarSidebar>
                     minHeight: constraints.maxHeight,
                     maxHeight: constraints.maxHeight,
                     child: Offstage(
-                      offstage: !widget.visible && _controller.isDismissed,
-                      child: IgnorePointer(
-                        ignoring: !widget.visible,
-                        child: Opacity(opacity: factor, child: child),
+                      offstage: hidden,
+                      child: DayListAdScope(
+                        inSight: !hidden,
+                        child: IgnorePointer(
+                          ignoring: !widget.visible,
+                          child: Opacity(opacity: factor, child: child),
+                        ),
                       ),
                     ),
                   ),
@@ -2992,6 +3064,7 @@ class _CalendarHeader extends ConsumerWidget {
     required this.quickAccessSelected,
     required this.timetableSelected,
     required this.imogiSelected,
+    required this.assistantSelected,
     required this.onSearchPressed,
     required this.onQuickAccessPressed,
     required this.onTimetablePressed,
@@ -3015,6 +3088,7 @@ class _CalendarHeader extends ConsumerWidget {
   final bool quickAccessSelected;
   final bool timetableSelected;
   final bool imogiSelected;
+  final bool assistantSelected;
   final VoidCallback onSearchPressed;
   final VoidCallback onQuickAccessPressed;
   final VoidCallback onTimetablePressed;
@@ -3065,6 +3139,12 @@ class _CalendarHeader extends ConsumerWidget {
           size: actionSize,
           borderless: true,
         ),
+    ];
+    final assistant = [
+      // The side bar has its own.
+      if (calendarSideBarWidth(context) == 0 &&
+          ref.watch(settingsRepositoryProvider).digestAvailable)
+        AssistantButton(size: actionSize),
     ];
     final locale = Localizations.localeOf(context).toLanguageTag();
     final settings = ref.watch(appSettingsProvider);
@@ -3127,7 +3207,8 @@ class _CalendarHeader extends ConsumerWidget {
       ),
     ];
     // Timetable and imogi replace the calendar body and its period controls.
-    final pageSelected = timetableSelected || imogiSelected;
+    final pageSelected =
+        timetableSelected || imogiSelected || assistantSelected;
 
     if (desktop) {
       return _lineHeader(
@@ -3169,7 +3250,7 @@ class _CalendarHeader extends ConsumerWidget {
               onSelected: onCalendarViewSelected,
             ),
           const SizedBox(width: 4),
-          if (!pageSelected) ...lmsActions,
+          if (!pageSelected) ...[...lmsActions, ...assistant],
           if (calendarSideBarWidth(context) > 0) ...[
             if (!pageSelected) ...utilityActions.take(2),
           ] else
@@ -3220,6 +3301,7 @@ class _CalendarHeader extends ConsumerWidget {
           ),
           ...utilityActions.take(2),
           ...lmsActions,
+          ...assistant,
         ],
         utilityActions.last,
       ],
@@ -3248,7 +3330,8 @@ class _CalendarHeader extends ConsumerWidget {
     required bool fullDay,
     required List<Widget> actions,
   }) {
-    final pageSelected = timetableSelected || imogiSelected;
+    final pageSelected =
+        timetableSelected || imogiSelected || assistantSelected;
     final design = DailyDesignTokens.of(context).design;
     final season = topScreen == CalendarTopScreen.season;
     final onPicture = topScreen != CalendarTopScreen.off;
@@ -3300,9 +3383,17 @@ class _CalendarHeader extends ConsumerWidget {
         final ink = Theme.of(context).colorScheme.onSurface;
         final title = pageSelected
             ? Text(
-                context.tr(imogiSelected ? '잊모기' : '시간표'),
+                context.tr(
+                  assistantSelected
+                      ? 'Daily 비서'
+                      : imogiSelected
+                      ? '잊모기'
+                      : '시간표',
+                ),
                 key: ValueKey(
-                  imogiSelected
+                  assistantSelected
+                      ? 'assistant-primary-title'
+                      : imogiSelected
                       ? 'imogi-primary-title'
                       : 'timetable-primary-title',
                 ),
