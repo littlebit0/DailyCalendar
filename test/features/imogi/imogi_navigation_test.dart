@@ -119,14 +119,7 @@ void main() {
       expect(find.text('완료한 잊모기 1개'), findsOneWidget);
 
       // Leaving the tab restores the calendar without listing imogi there.
-      if (find
-          .byKey(const ValueKey('calendar-side-bar'))
-          .evaluate()
-          .isNotEmpty) {
-        await tester.tap(pageButton('캘린더'));
-      } else {
-        await tester.tap(find.byTooltip('월간'));
-      }
+      await tester.tap(find.byTooltip('캘린더'));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('calendar-period-button')),

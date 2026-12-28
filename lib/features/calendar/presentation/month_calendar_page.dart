@@ -63,6 +63,16 @@ import 'design_quick_view.dart';
 import 'design_agenda_view.dart';
 import 'design_search_page.dart';
 
+/// The row of views above the calendar of an upright phone.
+const _viewRowHeight = 46.0;
+
+bool _hasViewRow(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 600 &&
+    !dailyUsesWideCalendar(
+      Theme.of(context).platform,
+      dailyCalendarUsableSize(context),
+    );
+
 enum _BottomCenterAction { quickAccess, calendar, timetable, imogi, assistant }
 
 class MonthCalendarPage extends ConsumerStatefulWidget {
@@ -182,6 +192,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
             CalendarViewMode.week => CalendarLineBarItem.week,
             CalendarViewMode.day => CalendarLineBarItem.day,
           };
+    final repository = ref.watch(settingsRepositoryProvider);
+    final assistantInbox = repository.digestAvailable
+        ? repository.briefingInbox
+        : null;
     final searchQuery = ref.watch(calendarSearchQueryProvider);
     final range = switch (viewMode) {
       CalendarViewMode.week => calendarWeekRange(
@@ -264,7 +278,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         !_timetableSelected &&
         !_plainPageSelected &&
         !ownPane &&
-        windowSize.height >= 560;
+        windowSize.height >= 560 &&
+        // Six weeks need more than an hour schedule.
+        (viewMode != CalendarViewMode.month ||
+            !_hasViewRow(context) ||
+            usableSize.height >= 590);
     // What the views have in common depends on the design.
     final strip =
         usesDesignedDayLists(context) &&
@@ -362,6 +380,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         _closeSearch();
         setState(() => _quickAccessSelected = true);
       },
+      onAssistantPressed: () =>
+          _selectBottomAction(_BottomCenterAction.assistant),
       onCalendarViewSelected: _selectCalendarView,
       onAddPressed: addToPage,
       addLabel: ownTimetable ? '수업 추가' : '일정 추가',
@@ -396,10 +416,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                 sideBar: sideBar
                     ? CalendarSideBar(
                         selected: shownItem,
-                        // The calendar opens in the view it was left in.
-                        onSelected: (item) => item == CalendarLineBarItem.month
-                            ? _selectCalendarView(viewMode)
-                            : _selectLineBarItem(item),
+                        onSelected: _selectPage,
                         onAdd: addToPage,
                         addLabel: ownTimetable ? '수업 추가' : '일정 추가',
                         onSettings: () => openSettingsPage(context),
@@ -725,7 +742,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                 : Colors.transparent,
                             child: CalendarLineBar(
                               selected: shownItem,
-                              onSelected: _selectLineBarItem,
+                              onSelected: _selectPage,
+                              assistantInbox: assistantInbox,
                               addLabel: ownTimetable ? '수업 추가' : '일정 추가',
                               onAdd:
                                   onCalendar && behind ||
@@ -1392,14 +1410,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     ref.read(_monthNavigationDayProvider.notifier).forget();
   }
 
-  void _selectLineBarItem(CalendarLineBarItem item) {
+  void _selectPage(CalendarLineBarItem item) {
     switch (item) {
-      case CalendarLineBarItem.month:
-        _selectCalendarView(CalendarViewMode.month);
-      case CalendarLineBarItem.week:
-        _selectCalendarView(CalendarViewMode.week);
-      case CalendarLineBarItem.day:
-        _selectCalendarView(CalendarViewMode.day);
+      case CalendarLineBarItem.month ||
+          CalendarLineBarItem.week ||
+          CalendarLineBarItem.day:
+        // The calendar opens in the view it was left in.
+        _selectCalendarView(ref.read(calendarViewModeProvider));
       case CalendarLineBarItem.quickView:
         _selectBottomAction(_BottomCenterAction.quickAccess);
       case CalendarLineBarItem.timetable:
@@ -1484,11 +1501,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     final at = _tappedBriefing?.value;
     if (!mounted || at == null) return;
     _tappedBriefing!.value = null;
-    // Without a side bar it is a page of its own.
-    if (calendarSideBarWidth(context) == 0) {
-      openAssistantPage(context, at: at);
-      return;
-    }
     _closeRoutesAbove();
     _selectBottomAction(_BottomCenterAction.assistant);
     setState(() {
@@ -1608,6 +1620,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     final platform = Theme.of(context).platform;
     final dragDismiss =
         platform == TargetPlatform.iOS || platform == TargetPlatform.android;
+    // As many weeks stay above the sheet with the row of views as without.
+    final openSize = _hasViewRow(context)
+        ? 0.68 - _viewRowHeight / MediaQuery.sizeOf(context).height
+        : 0.68;
     final controller = scaffold.showBottomSheet(
       (_) => _DaySheetScope(
         onDispose: () {
@@ -1647,12 +1663,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
             child: DraggableScrollableSheet(
               controller: sizeController,
               expand: false,
-              initialChildSize: 0.68,
+              initialChildSize: openSize,
               // Touch platforms close by dragging below the smallest stage.
               minChildSize: dragDismiss ? 0 : 0.4,
               maxChildSize: 0.96,
               snap: true,
-              snapSizes: dragDismiss ? const [0.4, 0.68] : const [0.68],
+              snapSizes: dragDismiss ? [0.4, openSize] : [openSize],
               shouldCloseOnMinExtent: dragDismiss,
               builder: (context, scrollController) => ValueListenableBuilder<DateTime>(
                 valueListenable: sheetDate,
@@ -3038,6 +3054,7 @@ class _CalendarHeader extends ConsumerWidget {
     required this.onQuickAccessPressed,
     required this.onTimetablePressed,
     required this.onImogiPressed,
+    required this.onAssistantPressed,
     required this.onCalendarViewSelected,
     required this.onAddPressed,
     required this.addLabel,
@@ -3062,6 +3079,7 @@ class _CalendarHeader extends ConsumerWidget {
   final VoidCallback onQuickAccessPressed;
   final VoidCallback onTimetablePressed;
   final VoidCallback onImogiPressed;
+  final VoidCallback onAssistantPressed;
   final ValueChanged<CalendarViewMode> onCalendarViewSelected;
   final VoidCallback onAddPressed;
   final String addLabel;
@@ -3110,10 +3128,11 @@ class _CalendarHeader extends ConsumerWidget {
         ),
     ];
     final assistant = [
-      // The side bar has its own.
-      if (calendarSideBarWidth(context) == 0 &&
+      // The side bar and the bottom bar have their own.
+      if (desktop &&
+          calendarSideBarWidth(context) == 0 &&
           ref.watch(settingsRepositoryProvider).digestAvailable)
-        AssistantButton(size: actionSize),
+        AssistantButton(size: actionSize, onPressed: onAssistantPressed),
     ];
     final locale = Localizations.localeOf(context).toLanguageTag();
     final settings = ref.watch(appSettingsProvider);
@@ -3245,7 +3264,19 @@ class _CalendarHeader extends ConsumerWidget {
       );
     }
 
-    return _lineHeader(
+    // A phone lying down has room for the views beside the title.
+    final viewsBeside = !_hasViewRow(context);
+    final views = _DesignViewSwitch(
+      selected: quickAccessSelected ? null : viewMode,
+      height: 40,
+      onSelected: onCalendarViewSelected,
+      quickView: (
+        selected: quickAccessSelected,
+        onPressed: onQuickAccessPressed,
+      ),
+      fill: !viewsBeside,
+    );
+    final header = _lineHeader(
       context,
       ref,
       label: label,
@@ -3253,6 +3284,7 @@ class _CalendarHeader extends ConsumerWidget {
       fullDay: viewMode == CalendarViewMode.day && !quickAccessSelected,
       actions: [
         if (!pageSelected) ...[
+          if (viewsBeside) views,
           TextButton(
             onPressed: () => _goToday(ref),
             style: TextButton.styleFrom(
@@ -3267,9 +3299,23 @@ class _CalendarHeader extends ConsumerWidget {
           ),
           ...utilityActions.take(2),
           ...lmsActions,
-          ...assistant,
         ],
         utilityActions.last,
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        header,
+        if (!pageSelected && !viewsBeside)
+          SizedBox(
+            height: _viewRowHeight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: views,
+            ),
+          ),
       ],
     );
   }
@@ -4078,22 +4124,27 @@ void _moveVisibleRange(
   }
 }
 
-/// Month, week and day in the header of a wide window.
+/// Month, week and day in the header. A phone has the quick view here too, and
+/// fills the row with the buttons.
 class _DesignViewSwitch extends StatelessWidget {
   const _DesignViewSwitch({
     required this.selected,
     required this.height,
     required this.onSelected,
+    this.quickView,
+    this.fill = false,
   });
 
   final CalendarViewMode? selected;
   final double height;
   final ValueChanged<CalendarViewMode> onSelected;
+  final ({bool selected, VoidCallback onPressed})? quickView;
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
     final tokens = DailyDesignTokens.of(context);
-    final radius = height > 40 ? height / 2 : 10.0;
+    final radius = height >= 40 ? height / 2 : 10.0;
     return Container(
       height: height,
       padding: const EdgeInsets.all(2),
@@ -4101,28 +4152,40 @@ class _DesignViewSwitch extends StatelessWidget {
         color: tokens.field,
         borderRadius: BorderRadius.circular(radius),
       ),
-      child: MovingSelection<CalendarViewMode>(
-        selected: selected,
+      child: MovingSelection<CalendarLineBarItem>(
+        selected: quickView?.selected ?? false
+            ? CalendarLineBarItem.quickView
+            : switch (selected) {
+                CalendarViewMode.month => CalendarLineBarItem.month,
+                CalendarViewMode.week => CalendarLineBarItem.week,
+                CalendarViewMode.day => CalendarLineBarItem.day,
+                null => null,
+              },
         look: (_) => (color: tokens.accent, radius: radius - 2),
-        builder: (context, keyOf) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final mode in const [
-              CalendarViewMode.month,
-              CalendarViewMode.week,
-              CalendarViewMode.day,
-            ])
-              Semantics(
-                button: true,
-                selected: mode == selected,
+        builder: (context, keyOf) {
+          Widget button(
+            CalendarLineBarItem item,
+            String name,
+            String label,
+            bool on,
+            VoidCallback onPressed,
+          ) {
+            final button = Semantics(
+              button: true,
+              selected: on,
+              label: name,
+              excludeSemantics: true,
+              onTap: onPressed,
+              child: Tooltip(
+                message: name,
                 child: Material(
-                  key: keyOf(mode),
+                  key: keyOf(item),
                   color: Colors.transparent,
                   borderRadius: BorderRadius.circular(radius - 2),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    key: ValueKey('design-view-${mode.name}'),
-                    onTap: () => onSelected(mode),
+                    key: ValueKey('design-view-${item.name}'),
+                    onTap: onPressed,
                     child: Container(
                       constraints: const BoxConstraints(minWidth: 44),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -4134,21 +4197,48 @@ class _DesignViewSwitch extends StatelessWidget {
                         curve: calendarPageMoveCurve,
                         style: DefaultTextStyle.of(context).style.copyWith(
                           fontSize: 15,
-                          fontWeight: mode == selected
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                          color: mode == selected
-                              ? tokens.onAccent
-                              : tokens.ink,
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w400,
+                          color: on ? tokens.onAccent : tokens.ink,
                         ),
-                        child: Text(context.l10n.compactCalendarViewName(mode)),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(label, maxLines: 1),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-          ],
-        ),
+            );
+            return fill ? Expanded(child: button) : button;
+          }
+
+          return Row(
+            mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              for (final (item, mode) in const [
+                (CalendarLineBarItem.month, CalendarViewMode.month),
+                (CalendarLineBarItem.week, CalendarViewMode.week),
+                (CalendarLineBarItem.day, CalendarViewMode.day),
+              ])
+                button(
+                  item,
+                  context.l10n.calendarViewName(mode),
+                  context.l10n.compactCalendarViewName(mode),
+                  mode == selected,
+                  () => onSelected(mode),
+                ),
+              if (quickView case final quickView?)
+                button(
+                  CalendarLineBarItem.quickView,
+                  context.tr('빠른 보기'),
+                  context.tr('빠른 보기'),
+                  quickView.selected,
+                  quickView.onPressed,
+                ),
+            ],
+          );
+        },
       ),
     );
   }

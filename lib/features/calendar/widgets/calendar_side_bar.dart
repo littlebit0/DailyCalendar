@@ -49,10 +49,7 @@ AxisDirection calendarPageSide(
   required CalendarLineBarItem to,
   required bool wide,
 }) {
-  final order = wide
-      ? CalendarLineBarItem.values
-      : calendarLineBarItems(DailyDesignTokens.of(context).design);
-  final after = order.indexOf(to) > order.indexOf(from);
+  final after = to.index > from.index;
   // The views are always in a row. The other pages are in a column: with the
   // calendar in the side bar, or in the menu after the views without one.
   final column =
@@ -99,13 +96,7 @@ class CalendarSideBar extends ConsumerWidget {
     final width = calendarSideBarWidth(context);
     final full = width == _fullWidth;
     final labels = width != _iconWidth;
-    final item = switch (selected) {
-      CalendarLineBarItem.quickView ||
-      CalendarLineBarItem.timetable ||
-      CalendarLineBarItem.imogi ||
-      CalendarLineBarItem.assistant => selected,
-      _ => CalendarLineBarItem.month,
-    };
+    final item = selected.page;
     Widget page(
       Key Function(CalendarLineBarItem) keyOf,
       CalendarLineBarItem value,
@@ -226,7 +217,7 @@ class CalendarSideBar extends ConsumerWidget {
                             CalendarLineBarItem.assistant,
                             assistantIcon,
                             Icons.chat_bubble_rounded,
-                            'Daily 비서',
+                            'AI',
                             unread: repository.briefingInbox.hasUnread,
                           ),
                         ),

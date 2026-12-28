@@ -12,40 +12,6 @@ import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../settings/presentation/settings_page.dart';
 
-Route<void>? _assistantRoute;
-
-/// Opens the assistant's messages, at the one [at] names when given.
-/// A page that is already open is replaced, so it shows the tapped message.
-void openAssistantPage(BuildContext context, {BriefingRef? at}) {
-  final navigator = Navigator.of(context);
-  final open = _assistantRoute;
-  final route = MaterialPageRoute<void>(builder: (_) => AssistantPage(at: at));
-  _assistantRoute = route;
-  if (open != null && open.isActive) {
-    navigator.popUntil((route) => route == open);
-    unawaited(navigator.pushReplacement(route));
-  } else {
-    unawaited(navigator.push(route));
-  }
-}
-
-/// [AssistantView] as a page of its own, for windows without a side bar.
-class AssistantPage extends StatelessWidget {
-  const AssistantPage({super.key, this.at});
-
-  final BriefingRef? at;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: DailyDesignTokens.of(context).background,
-    appBar: DailyNavigationBar(
-      title: context.tr('Daily 비서'),
-      backgroundColor: DailyDesignTokens.of(context).background,
-    ),
-    body: SafeArea(top: false, child: AssistantView(at: at)),
-  );
-}
-
 /// The briefings Daily sent, as a conversation nobody can answer. It opens at
 /// the one [at] names, else at the newest.
 class AssistantView extends ConsumerStatefulWidget {
@@ -343,11 +309,17 @@ class AssistantUnreadDot extends StatelessWidget {
   );
 }
 
-/// Opens [AssistantPage]; a dot says something new arrived.
+/// Opens the assistant in a desktop window too narrow for a side bar; a dot says
+/// something new arrived.
 class AssistantButton extends ConsumerWidget {
-  const AssistantButton({required this.size, super.key});
+  const AssistantButton({
+    required this.size,
+    required this.onPressed,
+    super.key,
+  });
 
   final double size;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -361,7 +333,7 @@ class AssistantButton extends ConsumerWidget {
           children: [
             DailyIconAction(
               tooltip: unread ? '$name, ${context.tr('안 읽은 정리 있음')}' : name,
-              onPressed: () => openAssistantPage(context),
+              onPressed: onPressed,
               icon: assistantIcon,
               size: size,
               borderless: true,

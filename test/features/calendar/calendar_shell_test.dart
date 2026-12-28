@@ -103,10 +103,10 @@ void main() {
       expect(find.byTooltip('다음'), findsNothing);
       expect(find.byTooltip('LLM'), findsNothing);
       expect(find.byTooltip('Siri'), findsNothing);
-      expect(_chosenBarItem(tester), '월간');
+      expect(_chosenView(tester), '월간');
       await tester.tap(find.byTooltip('주간'));
       await tester.pumpAndSettle();
-      expect(_chosenBarItem(tester), '주간');
+      expect(_chosenView(tester), '주간');
       await tester.tap(find.byTooltip('검색'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('design-search-page')), findsOneWidget);
@@ -393,10 +393,17 @@ void main() {
     expect(barRect.left, closeTo(393 - add.right, 0.1));
     expect(add.left, greaterThan(barRect.right));
     expect(add.center.dy, closeTo(barRect.center.dy, 0.1));
-    expect(_chosenBarItem(tester), '주간');
-    // The old separate calendar slider is now part of the six-segment bar.
+    expect(_chosenBarItem(tester), '캘린더');
+    expect(_chosenView(tester), '주간');
+    // The views and the quick view share a row above the calendar.
     expect(find.byKey(const ValueKey('calendar-view-button')), findsNothing);
-    for (final label in ['빠른 보기', '주간', '월간', '일간', '시간표', '잊모기']) {
+    for (final label in ['월간', '주간', '일간', '빠른 보기']) {
+      final item = tester.getRect(find.byTooltip(label));
+      expect(item.top, greaterThanOrEqualTo(tester.getRect(toolbar).bottom));
+      expect(item.width, greaterThanOrEqualTo(44), reason: label);
+      expect(item.height, greaterThanOrEqualTo(36), reason: label);
+    }
+    for (final label in ['캘린더', '시간표', '잊모기']) {
       final item = tester.getRect(find.byTooltip(label));
       expect(barRect.contains(item.topLeft), isTrue, reason: label);
       expect(barRect.contains(item.bottomRight), isTrue, reason: label);
@@ -431,19 +438,22 @@ void main() {
     // Choosing the shown view again changes nothing.
     await tester.tap(find.byTooltip('주간'));
     await tester.pumpAndSettle();
-    expect(_chosenBarItem(tester), '주간');
+    expect(_chosenView(tester), '주간');
     expect(tester.getRect(bar), barRect);
 
     final headerBeforeQuickView = tester.getRect(toolbar);
     // A finger that slides along the bar chooses the item under it.
     final gesture = await tester.startGesture(
-      tester.getCenter(find.byTooltip('주간')),
+      tester.getCenter(find.byTooltip('잊모기')),
     );
-    await gesture.moveTo(tester.getCenter(find.byTooltip('일간')));
-    await gesture.moveTo(tester.getCenter(find.byTooltip('빠른 보기')));
+    await gesture.moveTo(tester.getCenter(find.byTooltip('시간표')));
     await tester.pump();
-    expect(_chosenBarItem(tester), '빠른 보기');
+    expect(_chosenBarItem(tester), '시간표');
+    await gesture.moveTo(tester.getCenter(find.byTooltip('캘린더')));
     await gesture.up();
+    await tester.pumpAndSettle();
+    expect(_chosenBarItem(tester), '캘린더');
+    await tester.tap(find.byTooltip('빠른 보기'));
     await tester.pump(const Duration(milliseconds: 80));
     expect(tester.getRect(toolbar), headerBeforeQuickView);
     await tester.pumpAndSettle();
@@ -452,7 +462,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(BottomSheet), findsNothing);
-    expect(_chosenBarItem(tester), '빠른 보기');
+    expect(_chosenView(tester), '빠른 보기');
     expect(tester.getRect(bar), barRect);
 
     await tester.tap(find.byTooltip('주간'));
@@ -462,7 +472,7 @@ void main() {
       find.byKey(const ValueKey('quick-view-pointer-navigation')),
       findsNothing,
     );
-    expect(_chosenBarItem(tester), '주간');
+    expect(_chosenView(tester), '주간');
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(DailyApp)),
@@ -470,7 +480,7 @@ void main() {
     final startDate = container.read(selectedDateProvider);
     await tester.drag(find.byType(PageView), const Offset(-500, 0));
     await tester.pumpAndSettle();
-    expect(_chosenBarItem(tester), '주간');
+    expect(_chosenView(tester), '주간');
     expect(
       container.read(selectedDateProvider),
       DateTime(startDate.year, startDate.month, startDate.day + 7),
@@ -569,11 +579,9 @@ void main() {
     expect(find.byType(BackButton), findsNothing);
     expect(find.byKey(const ValueKey('bottom-mode-switcher')), findsOneWidget);
 
-    await tester.tap(find.byTooltip('주간'));
+    await tester.tap(find.byTooltip('캘린더'));
     await tester.pumpAndSettle();
     expect(find.textContaining('시간표 전용 수업', findRichText: true), findsNothing);
-    await tester.tapAt(const Offset(10, 150));
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('calendar-view-button')), findsNothing);
     expect(pageButton('빠른 보기'), findsOneWidget);
     expect(find.byTooltip('주간'), findsOneWidget);
@@ -583,7 +591,7 @@ void main() {
     expect(pageButton('시간표'), findsOneWidget);
     expect(pageButton('잊모기'), findsOneWidget);
 
-    expect(_chosenBarItem(tester), '주간');
+    expect(_chosenView(tester), '주간');
 
     await tester.tap(pageButton('빠른 보기'));
     await tester.pumpAndSettle();
@@ -591,12 +599,12 @@ void main() {
       find.byKey(const ValueKey('quick-view-pointer-navigation')),
       findsOneWidget,
     );
-    expect(_chosenBarItem(tester), '빠른 보기');
+    expect(_chosenView(tester), '빠른 보기');
 
     await tester.tap(find.byTooltip('월간'));
     await tester.pumpAndSettle();
     expect(find.byType(PageView), findsOneWidget);
-    expect(_chosenBarItem(tester), '월간');
+    expect(_chosenView(tester), '월간');
 
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1402,6 +1410,26 @@ void main() {
     },
   );
 }
+
+/// The chosen view above the calendar of a phone.
+String _chosenView(WidgetTester tester) => tester
+    .widgetList<Semantics>(
+      find.ancestor(
+        of: find.byWidgetPredicate(
+          (widget) => switch (widget.key) {
+            ValueKey<String>(:final value) => value.startsWith('design-view-'),
+            _ => false,
+          },
+        ),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && (widget.properties.selected ?? false),
+        ),
+      ),
+    )
+    .single
+    .properties
+    .label!;
 
 /// The chosen item of the bar at the bottom of a phone.
 String _chosenBarItem(WidgetTester tester) => tester

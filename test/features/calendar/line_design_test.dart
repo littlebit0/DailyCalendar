@@ -138,17 +138,22 @@ void main() {
     );
 
     // Sliding a finger along the bar still selects what it ends on.
-    final month = tester.getCenter(find.bySemanticsLabel('월간'));
+    final imogi = tester.getCenter(find.bySemanticsLabel('잊모기'));
     final gesture = await tester.startGesture(
-      tester.getCenter(find.bySemanticsLabel('일간')),
+      tester.getCenter(find.bySemanticsLabel('캘린더')),
     );
-    await gesture.moveTo(month + const Offset(20, 0));
-    await gesture.moveTo(month);
+    await gesture.moveTo(imogi - const Offset(20, 0));
+    await gesture.moveTo(imogi);
     await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('imogi-primary-title')), findsOneWidget);
+
+    // The calendar comes back in the view it was left in.
+    await tester.tap(find.bySemanticsLabel('캘린더'));
     await tester.pumpAndSettle();
     expect(
       harness.container.read(calendarViewModeProvider),
-      CalendarViewMode.month,
+      CalendarViewMode.day,
     );
 
     await tester.tap(find.bySemanticsLabel('빠른 보기'));

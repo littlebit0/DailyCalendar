@@ -116,6 +116,8 @@ Future<void> _chooseView(WidgetTester tester, CalendarViewMode mode) async {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('design-view-${mode.name}')));
   } else {
+    await tester.tap(find.byTooltip('캘린더'));
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byTooltip(switch (mode) {
         CalendarViewMode.week => '주간',
@@ -156,6 +158,10 @@ void main() {
         }
 
         await _openTimetable(tester);
+        if (!_wide()) {
+          await tester.tap(find.byTooltip('캘린더'));
+          await tester.pumpAndSettle();
+        }
         await tester.tap(pageButton('빠른 보기'));
         await tester.pumpAndSettle();
         expect(find.byType(DesignQuickView), findsOneWidget);
