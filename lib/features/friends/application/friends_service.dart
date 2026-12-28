@@ -292,6 +292,7 @@ class FriendsService {
         final latest = await _load();
         if (latest?.token == token) {
           await _save(_Session(null, latest!.accounts));
+          onForgotten?.call();
         }
       }
       rethrow;
