@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1896 누른 버튼 쪽에서 들어오는 화면 전환 — 2026-12-28
+
+- 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `calendarLineBarItems`와 옆 메뉴 순서만 바꾼다.
+- 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
+- 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
+
 ## #1488 중앙대 폐강 표시 강좌 반영 — 2026-12-28
 
 - 도구 수정은 PR 1678로 끝났고, 학교 공개 목록을 다시 받아 빠져 있던 135개(서울 81, 다빈치 54)를 넣었다. 같은 조회에서 바뀐 담당교수 18개·강의실 6개 강좌도 새 값이다.
