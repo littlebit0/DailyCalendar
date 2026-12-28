@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../assistant/presentation/assistant_page.dart';
 import '../../../core/update/update_required_view.dart';
 import 'dart:math' as math;
 
@@ -98,6 +99,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   var _eventDragActive = false;
   var _eventDragVisualActive = false;
   int? _eventDragEdgeDirection;
+  ValueNotifier<DateTime?>? _tappedBriefing;
   PersistentBottomSheetController? _daySheetController;
   var _daySheetOpen = false;
   Rect? _daySheetDragBounds;
@@ -119,6 +121,15 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(_openWidgetLaunchTarget()),
     );
+    // So does a tap on a briefing; one may have started the app.
+    final settings = ref.read(settingsRepositoryProvider);
+    if (settings.digestAvailable) {
+      _tappedBriefing = settings.briefingInbox.tapped
+        ..addListener(_openTappedBriefing);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _openTappedBriefing(),
+      );
+    }
     Future.microtask(() {
       if (!mounted) return;
       _recordAnalytics(AnalyticsRecord.screenView(AnalyticsScreen.calendar));
@@ -134,6 +145,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   @override
   void dispose() {
     unawaited(_widgetLaunchSubscription?.cancel());
+    _tappedBriefing?.removeListener(_openTappedBriefing);
     _searchDebounce?.cancel();
     _eventDragEdgeTimer?.cancel();
     _searchController.dispose();
@@ -1433,6 +1445,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     unawaited(
       ref.read(productAnalyticsProvider).record(record).catchError((_) {}),
     );
+  }
+
+  void _openTappedBriefing() {
+    final at = _tappedBriefing?.value;
+    if (!mounted || at == null) return;
+    _tappedBriefing!.value = null;
+    openAssistantPage(context, at: at);
   }
 
   Future<void> _openWidgetLaunchTarget() async {
@@ -3042,6 +3061,10 @@ class _CalendarHeader extends ConsumerWidget {
           borderless: true,
         ),
     ];
+    final assistant = [
+      if (ref.watch(settingsRepositoryProvider).digestAvailable)
+        AssistantButton(size: actionSize),
+    ];
     final locale = Localizations.localeOf(context).toLanguageTag();
     final settings = ref.watch(appSettingsProvider);
     final fullDayLabel =
@@ -3142,7 +3165,7 @@ class _CalendarHeader extends ConsumerWidget {
               onSelected: onCalendarViewSelected,
             ),
           const SizedBox(width: 4),
-          if (!pageSelected) ...lmsActions,
+          if (!pageSelected) ...[...lmsActions, ...assistant],
           if (calendarSideBarWidth(context) > 0) ...[
             if (!pageSelected) ...utilityActions.take(2),
           ] else
@@ -3193,6 +3216,7 @@ class _CalendarHeader extends ConsumerWidget {
           ),
           ...utilityActions.take(2),
           ...lmsActions,
+          ...assistant,
         ],
         utilityActions.last,
       ],

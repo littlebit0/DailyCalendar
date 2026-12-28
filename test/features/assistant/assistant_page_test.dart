@@ -1,0 +1,146 @@
+import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/features/assistant/presentation/assistant_page.dart';
+import 'package:daily/features/settings/presentation/settings_page.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/calendar_page_harness.dart';
+
+const _dot = ValueKey('assistant-unread-dot');
+
+void main() {
+  var now = DateTime(2026, 6, 1, 7);
+  setUp(() => now = DateTime(2026, 6, 1, 7));
+
+  Future<CalendarPageHarness> pump(
+    WidgetTester tester, {
+    bool available = true,
+    bool ai = true,
+    bool dark = false,
+    Size size = const Size(390, 844),
+    double textScale = 1,
+    TargetPlatform platform = TargetPlatform.iOS,
+  }) async {
+    final harness = await CalendarPageHarness.pump(
+      tester,
+      events: const [],
+      size: size,
+      platform: platform,
+      date: DateTime(2026, 6, 17),
+      now: () => now,
+      digestAvailable: available,
+      dark: dark,
+      textScale: textScale,
+      configure: (settings) => settings.copyWith(
+        aiDigestEnabled: ai,
+        morningBriefingEnabled: true,
+        language: AppLanguage.korean,
+      ),
+    );
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    return harness;
+  }
+
+  Future<void> receive(CalendarPageHarness harness, {int days = 16}) async {
+    await harness.settings.briefingInbox.replacePending([
+      for (var day = 1; day <= days; day++)
+        (
+          at: DateTime(2026, 6, day, 8),
+          text: '$day일 정리예요. 13:00부터 17:00까지 운영체제 수업이 있어요.',
+        ),
+    ]);
+    now = DateTime(2026, 6, days, 12);
+  }
+
+  testWidgets('the icon has a dot until the newest message was opened', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final harness = await pump(tester);
+    expect(find.byKey(_dot), findsNothing);
+    await receive(harness);
+    await harness.settings.briefingInbox.replacePending(const []);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_dot), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Daily 비서, 안 읽은 정리 있음'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
+    expect(find.text('2026년 6월 16일 화요일').hitTestable(), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.textContaining('15일 정리')).dy,
+      lessThan(tester.getTopLeft(find.textContaining('16일 정리')).dy),
+    );
+    expect(find.bySemanticsLabel(RegExp('16일 정리.*\n.*8:00')), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+
+    Navigator.of(tester.element(find.byType(AssistantPage))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_dot), findsNothing);
+    semantics.dispose();
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a tapped notification opens at its message', (tester) async {
+    final harness = await pump(tester);
+    await receive(harness);
+    final inbox = harness.settings.briefingInbox;
+    inbox.tapped.value = DateTime(2026, 6, 2, 8);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2일 정리').hitTestable(), findsWidgets);
+    expect(find.textContaining('16일 정리').hitTestable(), findsNothing);
+    expect(inbox.tapped.value, isNull);
+
+    // Another tap replaces the page.
+    inbox.tapped.value = DateTime(2026, 6, 16, 8);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
+    expect(find.byType(AssistantPage, skipOffstage: false), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('without messages it says when the next one comes', (
+    tester,
+  ) async {
+    final harness = await pump(tester, ai: false);
+    await harness.settings.briefingInbox.replacePending([
+      (at: DateTime(2026, 6, 2, 8), text: '정리'),
+    ]);
+    await tester.tap(find.byTooltip('Daily 비서'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('다음 정리는 6월 2일 화요일'), findsOneWidget);
+    await tester.tap(find.text('알림 설정 열기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.text('AI 일정 정리'), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('narrow, large text, dark: $dark', (tester) async {
+      final harness = await pump(
+        tester,
+        ai: false,
+        dark: dark,
+        size: const Size(320, 568),
+        textScale: 1.3,
+      );
+      await receive(harness);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      openAssistantPage(tester.element(find.byType(AssistantButton)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
+
+  testWidgets('a build without a server has no icon', (tester) async {
+    await pump(tester, available: false);
+    expect(find.byType(AssistantButton), findsNothing);
+    await CalendarPageHarness.dispose(tester);
+  });
+}
