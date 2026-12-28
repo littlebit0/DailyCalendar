@@ -127,6 +127,18 @@ export function inputLines({ when, date, items, hour24 }: DigestRequest): string
   return [...heading, ...timed, ...overlaps, ...rest, ...(overdue.length ? [`밀림 ${overdue.join(', ')}`] : [])].join('\n');
 }
 
+/**
+ * 괄호가 든 제목은 모델이 「」를 남기기도 해서 지운다. 긴 제목부터 한 번에 훑어, 다른 제목에 원래 있는 「」는 남긴다.
+ */
+function withoutMarks(text: string, titles: string[]): string {
+  const names = new Set(titles);
+  const patterns = [...names]
+    .sort((a, b) => b.length - a.length)
+    .map((t) => t.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'))
+    .flatMap((t) => [`「${t}」`, t]);
+  return text.replace(new RegExp(patterns.join('|'), 'g'), (m) => (names.has(m) ? m : m.slice(1, -1)));
+}
+
 export type Write = (input: DigestRequest) => Promise<string>;
 
 /** 응답 본문에는 일정 내용이 섞일 수 있어 오류에 상태 코드와 종료 사유만 남긴다. */
@@ -161,8 +173,7 @@ export function geminiWriter(apiKey: string, model: string, fetchImpl: typeof fe
     if (!text || candidate?.finishReason !== 'STOP') {
       throw new Error(`Gemini 답이 온전하지 않음 (${data.promptFeedback?.blockReason ?? candidate?.finishReason ?? '빈 응답'})`);
     }
-    // 괄호가 든 제목은 모델이 「」를 남기기도 한다.
-    return input.items.reduce((out, i) => out.replaceAll(`「${i.title}」`, () => i.title), text);
+    return withoutMarks(text, input.items.map((i) => i.title));
   };
 }
 
