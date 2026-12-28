@@ -12,6 +12,8 @@ import '../../../core/sync/google_drive_auth_service.dart';
 import '../data/friends_api.dart';
 import '../domain/sharing.dart';
 
+export '../data/friends_api.dart' show FriendInvite;
+
 /// Where the friend server runs. A build without it has no friend feature.
 const _endpoint = String.fromEnvironment('DAILY_FRIENDS_ENDPOINT');
 
@@ -78,6 +80,11 @@ class FriendsService {
       FriendSignIn.apple,
   };
 
+  /// The name friends see, from the linked account. Null when the account has
+  /// none, as with Apple when the user did not share it.
+  String? get accountName =>
+      _nameOf(FriendSignIn.google) ?? _nameOf(FriendSignIn.apple);
+
   Future<bool> signedIn() async => (await _load())?.token != null;
 
   /// Null when the user cancelled.
@@ -92,7 +99,7 @@ class FriendsService {
       return null;
     }
     await _save(_Session(token, {account}));
-    return me;
+    return _withAccountName(token, me, _nameOf(provider));
   }
 
   /// Lets [provider] open the profile that is signed in now. Null when the
@@ -116,7 +123,11 @@ class FriendsService {
       _api.me(token),
       _api.friends(token),
     ]);
-    return (results[0] as FriendProfile, results[1] as FriendLists);
+    var me = results[0] as FriendProfile;
+    if (me.nickname == null) {
+      me = await _withAccountName(token, me, accountName);
+    }
+    return (me, results[1] as FriendLists);
   });
 
   Future<FriendProfile> setNickname(String nickname) =>
@@ -124,6 +135,9 @@ class FriendsService {
   Future<FriendProfile> renewCode() => _call(_api.renewCode);
   Future<(bool accepted, Person person)> request(String code) =>
       _call((token) => _api.request(token, code));
+  Future<FriendInvite> createInvite() => _call(_api.createInvite);
+  Future<Person> acceptInvite(String invite) =>
+      _call((token) => _api.acceptInvite(token, invite));
   Future<void> accept(Person person) =>
       _call((token) => _api.accept(token, person.uid));
   Future<void> removeRequest(Person person) =>
@@ -298,6 +312,29 @@ class FriendsService {
         );
         if (token == null) return null;
         return {'provider': 'apple', 'identityToken': token, 'nonce': nonce};
+    }
+  }
+
+  String? _nameOf(FriendSignIn provider) {
+    final account = _settings.dailyAccount();
+    final name = switch (provider) {
+      FriendSignIn.google => account?.googleAccount?.displayName,
+      FriendSignIn.apple => account?.appleAccount?.displayName,
+    }?.trim();
+    return name == null || name.isEmpty ? null : name;
+  }
+
+  Future<FriendProfile> _withAccountName(
+    String token,
+    FriendProfile me,
+    String? name,
+  ) async {
+    if (name == null || name == me.nickname) return me;
+    try {
+      return await _api.setNickname(token, name);
+    } on FriendsException {
+      // The page asks for a name when there is still none.
+      return me;
     }
   }
 

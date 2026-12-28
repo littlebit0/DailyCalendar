@@ -43,7 +43,9 @@ import '../widgets/calendar_side_bar.dart';
 import '../widgets/calendar_top_screen.dart';
 import '../widgets/schedule_timeline_view.dart';
 import '../widgets/semester_rail.dart';
+import '../../friends/application/invites.dart';
 import '../../friends/application/received_service.dart';
+import '../../friends/presentation/friends_page.dart';
 import '../../imogi/presentation/imogi_page.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../../timetable/presentation/timetable_page.dart';
@@ -129,6 +131,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(_openWidgetLaunchTarget()),
     );
+    ref.listenManual(pendingInviteProvider, (_, invite) {
+      if (invite == null) return;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _openInvite())
+        ..scheduleFrame();
+    }, fireImmediately: true);
     Future.microtask(() {
       if (!mounted) return;
       _recordAnalytics(AnalyticsRecord.screenView(AnalyticsScreen.calendar));
@@ -1470,15 +1478,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     _closeSearch();
     _dismissDaySheet();
     // So would a page or sheet opened over the calendar (settings, details).
-    // Like a back press, but a route that refuses to pop stays open.
-    final calendarRoute = ModalRoute.of(context);
-    if (calendarRoute != null && !calendarRoute.isCurrent) {
-      Navigator.of(context).popUntil(
-        (route) =>
-            route == calendarRoute ||
-            route.popDisposition == RoutePopDisposition.doNotPop,
-      );
-    }
+    _closePagesAbove();
     if (date != null) {
       ref.read(visibleMonthProvider.notifier).state = DateTime(
         date.year,
@@ -1493,6 +1493,29 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     if (event != null && context.mounted) {
       await showQuickEventDetails(context, event);
     }
+  }
+
+  /// Like a back press, but a route that refuses to pop stays open.
+  void _closePagesAbove() {
+    final calendarRoute = ModalRoute.of(context);
+    if (calendarRoute != null && !calendarRoute.isCurrent) {
+      Navigator.of(context).popUntil(
+        (route) =>
+            route == calendarRoute ||
+            route.popDisposition == RoutePopDisposition.doNotPop,
+      );
+    }
+  }
+
+  /// Shows the friend page, which uses the invitation that opened the app.
+  void _openInvite() {
+    if (!mounted) return;
+    _closePagesAbove();
+    unawaited(
+      Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => const FriendsPage())),
+    );
   }
 
   /// The occurrence of [event] starting on [date], or null when the series

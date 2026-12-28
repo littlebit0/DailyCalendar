@@ -28,6 +28,9 @@ class FakeFriendServer {
   /// What friends share with the signed-in user, by friend.
   final shared = <String, ({String tag, List<Map<String, Object?>> items})>{};
 
+  /// The invitation of `ivy` the server accepts.
+  static const invite = 'ivyivyivyivyivyivyivy1';
+
   /// Set to refuse every request with this status and code.
   (int, String)? failure;
   var offline = false;
@@ -111,6 +114,17 @@ class FakeFriendServer {
         return _json(200, {
           'status': 'pending',
           'person': {'uid': 'zoe', 'nickname': 'zoe 이름'},
+        });
+      case 'POST /v1/invites':
+        return _json(201, {
+          'token': 'mymymymymymymymymymy-_',
+          'expiresAtMs': 0,
+        });
+      case 'POST /v1/invites/accept':
+        if (body['token'] != invite) return _error(404, 'invite_not_found');
+        friends.add('ivy');
+        return _json(200, {
+          'person': {'uid': 'ivy', 'nickname': 'ivy 이름'},
         });
       case 'GET /v1/blocks':
         return _json(200, {'blocked': _people(blocked)});

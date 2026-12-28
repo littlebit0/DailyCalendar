@@ -1,7 +1,7 @@
 import { Firestore } from '@google-cloud/firestore';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FirestoreDb, MemoryDb, type Db } from '../src/db.js';
-import { cleanNickname, MAX_FRIENDS, MAX_PENDING, SESSION_TTL_MS, SocialService, type Me } from '../src/service.js';
+import { cleanNickname, INVITE_TTL_MS, MAX_FRIENDS, MAX_PENDING, SESSION_TTL_MS, SocialService, type Me } from '../src/service.js';
 
 /** CI는 Firestore 에뮬레이터에서도 같은 테스트를 돌려 거래와 조회가 실제로 같은지 확인한다. */
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
@@ -97,7 +97,7 @@ describe('로그인과 프로필', () => {
 
   it('보이지 않거나 방향을 바꾸는 닉네임을 거절한다', () => {
     expect(cleanNickname('  민지   👩‍💻 ')).toBe('민지 👩‍💻');
-    for (const bad of ['', '   ', '\u3164', 'a\u202Eb', 'a\nb', '\u200D', '\uD800', '가'.repeat(21)]) {
+    for (const bad of ['', '   ', '\u3164', 'a\u202Eb', 'a\nb', '\u200D', '\uD800', '가'.repeat(51)]) {
       expect(() => cleanNickname(bad), JSON.stringify(bad)).toThrow('invalid_nickname');
     }
   });
@@ -162,6 +162,46 @@ describe('친구', () => {
     await expect(service.acceptRequest(a.uid, c.uid)).rejects.toMatchObject({ code: 'too_many_friends' });
     await expect(service.requestFriend(b.uid, a.friendCode)).rejects.toMatchObject({ code: 'friend_unavailable' });
     await expect(service.requestFriend(c.uid, b.friendCode)).rejects.toMatchObject({ code: 'friend_unavailable' });
+  });
+});
+
+describe('초대', () => {
+  const missing = { status: 404, code: 'invite_not_found' };
+
+  it('받은 사람이 쓰면 수락 없이 친구가 되고, 여러 명이 쓰거나 두 번 써도 된다', async () => {
+    const [a, b, c] = [await join('a'), await join('b'), await join('c')];
+    const { token } = await service.createInvite(a.uid);
+    expect((await paths()).join()).not.toContain(token);
+    await service.requestFriend(c.uid, a.friendCode);
+    for (const uid of [b.uid, b.uid, c.uid]) expect(await service.acceptInvite(uid, token)).toEqual({ uid: a.uid, nickname: 'a' });
+    expect(await names(a.uid)).toEqual({ ...none, friends: ['b', 'c'] });
+    await expect(service.acceptInvite(a.uid, token)).rejects.toMatchObject({ code: 'own_invite' });
+  });
+
+  it('기한이 지났거나 친구 코드를 새로 만들었거나 탈퇴한 사람의 초대는 쓸 수 없다', async () => {
+    const [a, b] = [await join('a'), await join('b')];
+    const first = await service.createInvite(a.uid);
+    now = first.expiresAtMs;
+    await expect(service.acceptInvite(b.uid, first.token)).rejects.toMatchObject(missing);
+    const second = await service.createInvite(a.uid);
+    expect(second.expiresAtMs).toBe(now + INVITE_TTL_MS);
+    await service.renewCode(a.uid);
+    await expect(service.acceptInvite(b.uid, second.token)).rejects.toMatchObject(missing);
+    const third = await service.createInvite(a.uid);
+    await service.deleteAccount(a.uid);
+    await expect(service.acceptInvite(b.uid, third.token)).rejects.toMatchObject(missing);
+    expect((await paths()).filter((line) => line.includes(a.uid))).toEqual([]);
+  });
+
+  it('차단된 사람은 없는 초대와 같은 답을 받는다', async () => {
+    const [a, b] = [await join('a'), await join('b')];
+    const { token } = await service.createInvite(a.uid);
+    await service.block(a.uid, b.uid);
+    const asBlocked = await service.acceptInvite(b.uid, token).catch((e: unknown) => e);
+    expect(asBlocked).toEqual(await service.acceptInvite(b.uid, 'x'.repeat(22)).catch((e: unknown) => e));
+    const own = await service.createInvite(b.uid);
+    await expect(service.acceptInvite(a.uid, own.token)).rejects.toMatchObject({ code: 'blocked_by_you' });
+    expect(await names(a.uid)).toEqual(none);
   });
 });
 

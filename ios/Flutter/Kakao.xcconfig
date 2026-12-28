@@ -1,0 +1,2 @@
+// The Kakao native app key of DAILY_KAKAO_APP_KEY, for the URL scheme that opens Daily.
+DAILY_KAKAO_APP_KEY = unset
