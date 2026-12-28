@@ -58,7 +58,7 @@ class FriendsService {
        _storage = storage;
 
   static const storageKey = 'daily.friends.session.v1';
-  static const _appleUsedKey = 'daily.friends.used.v1';
+  static const _usedKey = 'daily.friends.used.v1';
   static const _signOutTimeout = Duration(seconds: 3);
 
   final FriendsApi _api;
@@ -95,7 +95,7 @@ class FriendsService {
       await _tryRemoteSignOut(token);
       return null;
     }
-    await _rememberApple(account);
+    await _rememberUse(account);
     await _save(_Session(token, {account}));
     return me;
   }
@@ -109,7 +109,7 @@ class FriendsService {
       (credential) => _call((token) => _api.linkIdentity(token, credential)),
     );
     if (account == null || me == null) return null;
-    await _rememberApple(account);
+    await _rememberUse(account);
     final session = await _load();
     if (session != null) {
       await _save(_Session(session.token, {...session.accounts, account}));
@@ -168,7 +168,7 @@ class FriendsService {
   /// Deletes the friend profile only; Daily itself stays.
   Future<void> deleteProfile() async {
     await _call(_api.deleteAccount);
-    await _forgetApple();
+    await _forgetUse();
     await _forget();
   }
 
@@ -202,23 +202,23 @@ class FriendsService {
       // stopping there would make the withdrawal impossible.
       if (owner != null) await _deleteWithSignIn(owner, prompt: true);
     }
-    // Google can answer without asking the user; Apple always shows a sheet.
-    if (available.contains(FriendSignIn.google) &&
-        !recorded.contains(_accountKey(FriendSignIn.google))) {
-      try {
-        await _deleteWithSignIn(FriendSignIn.google, prompt: false);
-      } on Object {
-        // This device never used that profile, if there is one.
+    // A logout dropped the session, not the profile that was opened here.
+    for (final provider in available) {
+      final account = _accountKey(provider)!;
+      if (recorded.contains(account)) continue;
+      if (await _storage.read(key: '$_usedKey.$account') != null) {
+        await _deleteWithSignIn(provider, prompt: true);
+      } else if (provider == FriendSignIn.google) {
+        // Google can answer without asking the user; Apple always shows a
+        // sheet.
+        try {
+          await _deleteWithSignIn(provider, prompt: false);
+        } on Object {
+          // This device never used that profile, if there is one.
+        }
       }
     }
-    // A logout dropped the session, not the profile Apple opened here.
-    final apple = _accountKey(FriendSignIn.apple);
-    if (available.contains(FriendSignIn.apple) &&
-        !recorded.contains(apple) &&
-        await _storage.read(key: '$_appleUsedKey.$apple') != null) {
-      await _deleteWithSignIn(FriendSignIn.apple, prompt: true);
-    }
-    await _forgetApple();
+    await _forgetUse();
     await _forget();
   }
 
@@ -360,16 +360,15 @@ class FriendsService {
     }),
   );
 
-  /// Outlives a logout: Apple cannot be asked for a profile without its sheet,
-  /// which is only for someone who has one.
-  Future<void> _rememberApple(String account) async {
-    if (account != _accountKey(FriendSignIn.apple)) return;
-    await _storage.write(key: '$_appleUsedKey.$account', value: '1');
-  }
+  /// Outlives a logout, so that a withdrawal after it still has to delete the
+  /// profile, and shows the Apple sheet only to someone who has one.
+  Future<void> _rememberUse(String account) =>
+      _storage.write(key: '$_usedKey.$account', value: '1');
 
-  Future<void> _forgetApple() async {
-    final account = _accountKey(FriendSignIn.apple);
-    if (account != null) await _storage.delete(key: '$_appleUsedKey.$account');
+  Future<void> _forgetUse() async {
+    for (final account in FriendSignIn.values.map(_accountKey).nonNulls) {
+      await _storage.delete(key: '$_usedKey.$account');
+    }
   }
 
   Future<void> _forget() async {
