@@ -201,16 +201,13 @@ class FriendsApi {
     return _read(() => ShareGrant.fromJson(json));
   }
 
-  Future<(int version, int rev, Map<String, UploadedItem>)> uploadedItems(
-    String token,
-    String uid,
-  ) async {
+  Future<UploadedShare> uploadedItems(String token, String uid) async {
     final json = await _send('GET', ['grants', uid, 'items'], token: token);
     return _read(
       () => (
-        json['version']! as int,
-        json['rev']! as int,
-        {
+        version: json['version']! as int,
+        rev: json['rev']! as int,
+        items: {
           for (final item
               in (json['items']! as List).cast<Map<String, Object?>>())
             item['id']! as String: (
@@ -218,6 +215,7 @@ class FriendsApi {
               hash: item['hash']! as String,
             ),
         },
+        gone: (json['gone']! as Map).cast<String, int>(),
       ),
     );
   }

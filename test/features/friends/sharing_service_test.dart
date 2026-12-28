@@ -301,6 +301,7 @@ void main() {
             settings: category(const ShareGrant(uid: 'kim', salt: 'a')),
           ),
           const {},
+          [event],
         ),
         [event],
         const [],
@@ -443,6 +444,63 @@ void main() {
       'startDate': '2026-03-02',
       'endDate': '2026-03-04',
     });
+  });
+
+  test('a split day stays hidden after the series is moved', () async {
+    const weekly = RecurrenceRule(frequency: RecurrenceFrequency.weekly);
+    await add('series', recurrence: weekly);
+    await add('single', category: EventCategory.basic, recurrence: weekly);
+    final day = DateTime(start.year, start.month, start.day + 7, 10);
+    for (final id in ['series', 'single']) {
+      await events.commands.setCompleted(
+        await events.occurrence(id, day),
+        true,
+      );
+    }
+    ShareSettings settings(ShareGrant grant) => category(grant)
+        .withEvent(grant.eventKey('series'), hide: true)
+        .withEvent(grant.eventKey('single'), rule: _detail);
+    await share(settings);
+    expect(uploaded(), hasLength(2));
+    final next = DateTime(start.year, start.month, start.day + 14, 10);
+    for (final id in ['series', 'single']) {
+      await events.commands.moveRecurringSeries(
+        occurrence: await events.occurrence(id, next),
+        targetStart: DateTime(next.year, next.month, next.day + 1, 11),
+      );
+    }
+    await sharing.sync();
+    expect(titles(), {'single'});
+    expect(uploaded(), hasLength(2));
+
+    // On a device that only knows the moved series nothing hidden shows up.
+    await events.settings.saveSplitParents(const {});
+    await add('plain');
+    await sharing.sync();
+    expect(titles(), {'single', 'plain'});
+    // Hiding an event that does not repeat says nothing about split days.
+    await share(
+      (grant) => ShareSettings(
+        categories: {grant.categoryKey(_work.id)},
+        rule: _detail,
+        hidden: {grant.eventKey('plain')},
+      ),
+    );
+    expect(titles(), {'series'});
+    expect(uploaded(), hasLength(2));
+  });
+
+  test('a deletion is told even when the event was never uploaded', () async {
+    await add('a');
+    await events.commands.delete('a');
+    final grant = await share(category);
+    expect(server.gone.keys, [grant.eventKey('a')]);
+    final before = uploads();
+    await add('b');
+    await sharing.sync();
+    // The new event only, not the deletion again.
+    expect(uploads(), before + 1);
+    expect(server.bodies.last, containsPair('remove', isEmpty));
   });
 
   test('the device time zone is found by its clock changes', () {

@@ -22,6 +22,9 @@ class FakeFriendServer {
   final grants = <String, Map<String, Object?>>{};
   final items = <String, Map<String, Map<String, Object?>>>{};
 
+  /// When each item was deleted; one map, for the tests share with one friend.
+  final gone = <String, int>{};
+
   /// Set to refuse every request with this status and code.
   (int, String)? failure;
   var offline = false;
@@ -137,6 +140,7 @@ class FakeFriendServer {
           for (final item in stored.values)
             {'id': item['id'], 'time': item['time'], 'hash': item['hash']},
         ],
+        'gone': gone,
       });
     }
     if (body['version'] != grant['version']) {
@@ -144,6 +148,9 @@ class FakeFriendServer {
     }
     for (final item in (body['remove']! as List).cast<Map>()) {
       stored.remove(item['id']);
+      if (item['gone'] == true) {
+        gone[item['id'] as String] = item['time'] as int;
+      }
     }
     for (final item in (body['put']! as List).cast<Map<String, Object?>>()) {
       stored[item['id']! as String] = item;

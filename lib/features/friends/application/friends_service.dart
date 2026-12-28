@@ -136,9 +136,8 @@ class FriendsService {
   Future<List<ShareGrant>> grants() => _call(_api.grants);
   Future<ShareGrant> saveGrant(ShareGrant grant, ShareSettings settings) =>
       _call((token) => _api.saveGrant(token, grant, settings));
-  Future<(int version, int rev, Map<String, UploadedItem>)> uploadedItems(
-    String uid,
-  ) => _call((token) => _api.uploadedItems(token, uid));
+  Future<UploadedShare> uploadedItems(String uid) =>
+      _call((token) => _api.uploadedItems(token, uid));
   Future<int> upload(
     ShareGrant grant, {
     List<Map<String, Object?>> put = const [],

@@ -690,6 +690,7 @@ class SettingsRepository {
   static const _calendarEventTitleAlignmentKey = 'calendarEventTitleAlignment';
   static const _calendarEventSortPriorityKey = 'calendarEventSortPriority';
   static const _calendarManualEventOrdersKey = 'calendarManualEventOrders';
+  static const _splitParentsKey = 'daily.friends.splitParents.v1';
   static const _hiddenCategoryIdsKey = 'hiddenCategoryIds';
   static const _calendarShowHolidaysKey = 'calendarShowHolidays';
   static const _calendarHolidayBackgroundEnabledKey =
@@ -2176,6 +2177,7 @@ class SettingsRepository {
     await _preferences.remove(_calendarEventTitleAlignmentKey);
     await _preferences.remove(_calendarEventSortPriorityKey);
     await _preferences.remove(_calendarManualEventOrdersKey);
+    await _preferences.remove(_splitParentsKey);
     await _preferences.remove(_hiddenCategoryIdsKey);
     await _preferences.remove(_calendarShowHolidaysKey);
     await _preferences.remove(_calendarHolidayBackgroundEnabledKey);
@@ -2348,6 +2350,21 @@ class SettingsRepository {
       return const [];
     }
   }
+
+  /// The repeating event that each event was split off, as far as this device
+  /// saw it (#1906). Kept here only, not synchronized.
+  Map<String, String> splitParents() {
+    try {
+      return (jsonDecode(_preferences.getString(_splitParentsKey) ?? '{}')
+              as Map)
+          .cast<String, String>();
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  Future<void> saveSplitParents(Map<String, String> parents) =>
+      _preferences.setString(_splitParentsKey, jsonEncode(parents));
 
   Future<void> _setNullableString(String key, String? value) async {
     final trimmed = value?.trim();

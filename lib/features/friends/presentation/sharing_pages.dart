@@ -25,6 +25,23 @@ String _ruleLabel(BuildContext context, ShareRule rule) => rule.detail
       ].join(', ')
     : context.tr('시간만');
 
+/// [latest]'s settings with another one for [event], unless another device
+/// changed that one since the user saw [seen].
+ShareSettings _withEvent(
+  ShareGrant seen,
+  ShareGrant latest,
+  CalendarEvent event, {
+  ShareRule? rule,
+  bool hide = false,
+}) {
+  final key = latest.eventKey(event.id);
+  if (latest.settings.ownSetting(key) !=
+      seen.settings.ownSetting(seen.eventKey(event.id))) {
+    throw const FriendsException(FriendsException.grantChanged);
+  }
+  return latest.settings.withEvent(key, rule: rule, hide: hide);
+}
+
 String _dateLabel(BuildContext context, CalendarEvent event) => [
   DateFormat.yMMMd(
     Localizations.localeOf(context).toLanguageTag(),
@@ -138,11 +155,14 @@ abstract class _SharingState<W extends ConsumerStatefulWidget, T>
   }
 }
 
+/// One change, which leaves the rest of the rule as it is where it is saved.
+typedef _RuleChange = ShareRule Function(ShareRule rule);
+
 /// Chooses what of an event is shown: only the time, or the title and more.
 List<Widget> _ruleRows(
   BuildContext context,
   ShareRule rule,
-  ValueChanged<ShareRule>? onChanged,
+  ValueChanged<_RuleChange>? onChanged,
 ) => [
   for (final detail in const [false, true])
     _ChoiceRow(
@@ -152,7 +172,7 @@ List<Widget> _ruleRows(
       selected: rule.detail == detail,
       onTap: onChanged == null
           ? null
-          : () => onChanged(rule.copyWith(detail: detail)),
+          : () => onChanged((rule) => rule.copyWith(detail: detail)),
     ),
   if (rule.detail)
     for (final (name, label, value, change) in [
@@ -160,15 +180,20 @@ List<Widget> _ruleRows(
         'location',
         context.tr('장소'),
         rule.location,
-        (bool value) => rule.copyWith(location: value),
+        (ShareRule rule, bool value) => rule.copyWith(location: value),
       ),
       (
         'memo',
         context.tr('메모'),
         rule.memo,
-        (bool value) => rule.copyWith(memo: value),
+        (ShareRule rule, bool value) => rule.copyWith(memo: value),
       ),
-      ('url', 'URL', rule.url, (bool value) => rule.copyWith(url: value)),
+      (
+        'url',
+        'URL',
+        rule.url,
+        (ShareRule rule, bool value) => rule.copyWith(url: value),
+      ),
     ])
       _SwitchRow(
         key: ValueKey('sharing-field-$name'),
@@ -176,7 +201,7 @@ List<Widget> _ruleRows(
         value: value,
         onChanged: onChanged == null
             ? null
-            : (value) => onChanged(change(value)),
+            : (value) => onChanged((rule) => change(rule, value)),
       ),
 ];
 
@@ -293,7 +318,12 @@ class _FriendSharingPageState
       );
       if (confirmed != true || !mounted) return;
     }
+    final shown = '${grant.settings.rule.toJson()}';
     _save(grant, (grant) {
+      // The user agreed to show this much, not more.
+      if (shared && '${grant.settings.rule.toJson()}' != shown) {
+        throw const FriendsException(FriendsException.grantChanged);
+      }
       final key = grant.categoryKey(category.id);
       final categories = grant.settings.categories;
       return grant.settings.copyWith(
@@ -318,10 +348,7 @@ class _FriendSharingPageState
           trailing: TextButton(
             key: ValueKey('sharing-clear-${event.id}'),
             onPressed: unlessBusy(
-              () => _save(
-                grant,
-                (grant) => grant.settings.withEvent(grant.eventKey(event.id)),
-              ),
+              () => _save(grant, (latest) => _withEvent(grant, latest, event)),
             ),
             child: Text(action),
           ),
@@ -376,9 +403,11 @@ class _FriendSharingPageState
           settings.rule,
           _busy
               ? null
-              : (rule) => _save(
+              : (change) => _save(
                   grant,
-                  (grant) => grant.settings.copyWith(rule: rule),
+                  (grant) => grant.settings.copyWith(
+                    rule: change(grant.settings.rule),
+                  ),
                 ),
         ),
       ),
@@ -499,16 +528,13 @@ class _EventSharingPageState
   Future<List<(Person, ShareResolver)>> load() async {
     final (_, lists) = await ref.read(friendsServiceProvider)!.load();
     final grants = await sharing.grants();
-    final parents = await sharing.parents();
-    return [
+    final resolvers = await sharing.resolvers([
       for (final friend in lists.friends)
-        (
-          friend,
-          ShareResolver(
-            grants[friend.uid] ?? ShareGrant.none(friend.uid),
-            parents,
-          ),
-        ),
+        grants[friend.uid] ?? ShareGrant.none(friend.uid),
+    ]);
+    return [
+      for (final (index, friend) in lists.friends.indexed)
+        (friend, resolvers[index]),
     ];
   }
 
@@ -526,8 +552,10 @@ class _EventSharingPageState
     await run(
       () => sharing.save(
         resolver.grant,
-        (grant) => grant.settings.withEvent(
-          grant.eventKey(widget.event.id),
+        (latest) => _withEvent(
+          resolver.grant,
+          latest,
+          widget.event,
           rule: change.rule,
           hide: change.hide,
         ),
@@ -665,7 +693,7 @@ class _EventChoicePageState extends State<_EventChoicePage> {
                 children: _ruleRows(
                   context,
                   _rule,
-                  (rule) => setState(() => _rule = rule),
+                  (change) => setState(() => _rule = change(_rule)),
                 ),
               ),
             if (shown != null)

@@ -138,6 +138,14 @@ it('오래된 기기는 새 내용을 덮지 못하고, 지운 일정을 되살�
   expect(await stored()).toEqual([ONE, TWO]);
 });
 
+it('올라온 적 없는 일정의 삭제도 기억해 목록으로 알려 준다', async () => {
+  const grant = await save({ categories: [WORK], rule: detail });
+  await upload(grant, [], [{ id: ONE, time: now - 5, gone: true }]);
+  expect((await sharing.items(a, b)).gone).toEqual({ [ONE]: now - 5 });
+  await upload(grant, [put(ONE, now - 10)]);
+  expect(await stored()).toEqual([]);
+});
+
 it('시계가 앞선 기기가 올린 뒤에도 다른 기기의 변경을 받는다', async () => {
   const grant = await save({ categories: [WORK], rule: detail });
   await upload(grant, [put(ONE, now + 365 * 86_400_000)]);

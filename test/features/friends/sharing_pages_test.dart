@@ -157,6 +157,62 @@ void main() {
     expect(settings().categories, isEmpty);
   });
 
+  /// Another device changes the settings while a page shows the ones before.
+  Future<void> elsewhere(
+    WidgetTester tester,
+    ShareSettings Function(ShareGrant grant) change,
+  ) => tester.runAsync(() async {
+    final grant = await sharing.grantFor('kim');
+    await friends.saveGrant(grant, change(grant));
+  });
+
+  testWidgets('a field changed on another device is kept', (tester) async {
+    await prepare(tester);
+    await tester.runAsync(
+      () async => sharing.save(
+        await sharing.grantFor('kim'),
+        (grant) => grant.settings.copyWith(
+          categories: {grant.categoryKey(EventCategory.basic.id)},
+          rule: const ShareRule(detail: true, memo: true),
+        ),
+      ),
+    );
+    await open(
+      tester,
+      const FriendSharingPage(
+        friend: Person(uid: 'kim', nickname: '김'),
+      ),
+    );
+    await elsewhere(
+      tester,
+      (grant) => grant.settings.copyWith(
+        rule: grant.settings.rule.copyWith(memo: false),
+      ),
+    );
+    await tapSwitch(tester, 'sharing-field-location');
+    expect(settings().rule.location, isFalse);
+    expect(settings().rule.memo, isFalse);
+  });
+
+  testWidgets(
+    'an event hidden on another device is not shared by an old page',
+    (tester) async {
+      await prepare(tester);
+      await open(tester, EventSharingPage(event: event));
+      await elsewhere(
+        tester,
+        (grant) =>
+            grant.settings.withEvent(grant.eventKey('meeting'), hide: true),
+      );
+      await tap(tester, 'sharing-friend-kim');
+      await tap(tester, 'sharing-choice-own');
+      await tap(tester, 'sharing-choice-save');
+      expect(find.textContaining('다른 기기에서 공유 설정을 바꿨어요'), findsOneWidget);
+      expect(settings().included, isEmpty);
+      expect(settings().hidden, hasLength(1));
+    },
+  );
+
   testWidgets('one event is shared, previewed and stopped', (tester) async {
     await prepare(tester);
     await open(tester, EventSharingPage(event: event));

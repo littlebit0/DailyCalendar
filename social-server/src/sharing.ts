@@ -137,14 +137,14 @@ export class SharingService {
     });
   }
 
-  /** 서버에 있는 일정의 ID, 시각, 내용 해시. 앱은 이것과 비교해 바뀐 것만 올린다. */
-  items(uid: string, other: string): Promise<{ version: number; rev: number; items: { id: string; time: number; hash: string }[] }> {
+  /** 서버에 있는 일정의 ID, 시각, 내용 해시와 삭제 기록. 앱은 이것과 비교해 바뀐 것만 올린다. */
+  items(uid: string, other: string): Promise<{ version: number; rev: number; items: { id: string; time: number; hash: string }[]; gone: Record<string, number> }> {
     return this.db.read(async (tx) => {
       const grant = await this.granted(tx, uid, other);
       if (!grant) throw new ApiError(409, 'grant_changed');
-      const share = await readShare(tx, grantId(uid, other));
-      const items = Object.entries(share.live).map(([id, { t, h }]) => ({ id, time: t, hash: h }));
-      return { version: grant.version, rev: grant.rev, items };
+      const { live, gone } = await readShare(tx, grantId(uid, other));
+      const items = Object.entries(live).map(([id, { t, h }]) => ({ id, time: t, hash: h }));
+      return { version: grant.version, rev: grant.rev, items, gone };
     });
   }
 

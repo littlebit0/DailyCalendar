@@ -103,6 +103,10 @@ class ShareSettings {
     'hidden': hidden.toList(),
   };
 
+  /// What is set for the event [key] itself, to tell whether it changed.
+  String ownSetting(String key) =>
+      hidden.contains(key) ? 'hidden' : jsonEncode(included[key]?.toJson());
+
   ShareSettings copyWith({Set<String>? categories, ShareRule? rule}) =>
       ShareSettings(
         categories: categories ?? this.categories,
@@ -180,6 +184,14 @@ class ShareGrant {
 
 typedef UploadedItem = ({int time, String hash});
 
+/// What the server has of a grant; [gone] is when each item was deleted.
+typedef UploadedShare = ({
+  int version,
+  int rev,
+  Map<String, UploadedItem> items,
+  Map<String, int> gone,
+});
+
 /// School and system events are not the user's own to share.
 bool isShareable(CalendarEvent event) =>
     !event.isDeleted &&
@@ -202,12 +214,23 @@ bool isInSharedPeriod(CalendarEvent event, DateTime now) {
 
 /// Finds the rule for each event of [grant].
 class ShareResolver {
-  ShareResolver(this.grant, this._parents);
+  ShareResolver(this.grant, this._parents, this._events);
 
   final ShareGrant grant;
 
   /// From [splitParents].
   final Map<String, String> _parents;
+  final List<CalendarEvent> _events;
+
+  /// Whether a hidden event can be one that repeats.
+  late final bool _hidesSeries = () {
+    if (grant.settings.hidden.isEmpty) return false;
+    final single = {
+      for (final event in _events)
+        if (!event.recurrence.isRepeating) grant.eventKey(event.id),
+    };
+    return !single.containsAll(grant.settings.hidden);
+  }();
 
   /// Null when the friend does not see [event]. [inherited] leaves out what is
   /// set for [event] itself.
@@ -217,11 +240,17 @@ class ShareResolver {
   }) {
     if (!isShareable(event)) return null;
     final settings = grant.settings;
-    final of = [for (final id in _ancestors(event.id)) grant.eventKey(id)];
+    final ancestors = _ancestors(event.id);
+    final of = [for (final id in ancestors) grant.eventKey(id)];
     for (final key in [if (!inherited) grant.eventKey(event.id), ...of]) {
       if (settings.hidden.contains(key)) return null;
       final rule = settings.included[key];
       if (rule != null) return (rule: rule, of: of);
+    }
+    // Split off a series that is not known any more. It can be a hidden one, so
+    // its category alone does not show it.
+    if (_hidesSeries && isSplitEventId(ancestors.lastOrNull ?? event.id)) {
+      return null;
     }
     return settings.categories.contains(grant.categoryKey(event.category.id))
         ? (rule: settings.rule, of: of)
@@ -247,15 +276,22 @@ class ShareResolver {
 /// Completing or moving one day of a series makes it an event with an id of
 /// its own. Without its series, a hidden one would show that day through its
 /// category, and one shared by itself would lose it.
+///
+/// The ids follow from the dates the series leaves out, and moving the series
+/// changes those. So what was found before goes in as [remembered] and stays.
 Future<Map<String, String>> splitParents(
   List<CalendarEvent> events,
-  Iterable<EventDeletion> deletions,
-) async {
+  Iterable<EventDeletion> deletions, {
+  Map<String, String> remembered = const {},
+}) async {
   final known = {
     for (final event in events) event.id,
     for (final deletion in deletions) deletion.id,
   };
-  final parents = <String, String>{};
+  final parents = {
+    for (final MapEntry(:key, :value) in remembered.entries)
+      if (known.contains(key)) key: value,
+  };
   for (final series in events) {
     if (!series.recurrence.isRepeating) continue;
     for (final day in _splitDays(series)) {
@@ -415,14 +451,14 @@ class ShareState {
     ShareResolver resolver,
     Iterable<CalendarEvent> events,
     Iterable<EventDeletion> deletions, {
-    required DateTime now,
+    required this.now,
     required String? timeZone,
   }) {
     final grant = resolver.grant;
     for (final deletion in deletions) {
       _absent[grant.eventKey(deletion.id)] = (
         time: deletion.deletedAt.millisecondsSinceEpoch,
-        gone: true,
+        gone: deletion.lmsOwnerId == null,
       );
     }
     for (final event in events) {
@@ -430,7 +466,7 @@ class ShareState {
       final time = eventChangedAt(event).millisecondsSinceEpoch;
       final shared = resolver.resolve(event);
       if (shared == null || !isInSharedPeriod(event, now)) {
-        _absent[key] = (time: time, gone: event.isDeleted);
+        _absent[key] = (time: time, gone: event.isDeleted && event.lms == null);
         continue;
       }
       if (event.recurrence.excludedDates.length > _maxExcluded) {
@@ -449,6 +485,8 @@ class ShareState {
       );
     }
   }
+
+  final DateTime now;
 
   /// Whether an event could not be shared as it is, and so is left out.
   var incomplete = false;
@@ -482,12 +520,27 @@ class ShareState {
 
   /// The items to take away. One that this device does not know is not
   /// deleted: it can come from a device that has not synchronized with this
-  /// one.
-  List<Map<String, Object?>> removeFrom(Map<String, UploadedItem> uploaded) => [
+  /// one. A deletion is told even when the item is not there: such a device
+  /// could still upload it.
+  List<Map<String, Object?>> removeFrom(
+    Map<String, UploadedItem> uploaded, [
+    Map<String, int> gone = const {},
+  ]) => [
     for (final MapEntry(:key, value: known) in uploaded.entries)
       if (_absent[key] case final absent? when known.time <= absent.time)
         {'id': key, 'time': absent.time, 'gone': absent.gone},
+    for (final MapEntry(:key, value: absent) in _absent.entries)
+      if (absent.gone &&
+          !uploaded.containsKey(key) &&
+          (gone[key] ?? -1) < absent.time &&
+          absent.time > _oldestDeletion)
+        {'id': key, 'time': absent.time, 'gone': true},
   ];
+
+  /// The server forgets deletions after 60 days.
+  late final _oldestDeletion = now
+      .subtract(const Duration(days: 59))
+      .millisecondsSinceEpoch;
 }
 
 String _hash(Object? value) =>

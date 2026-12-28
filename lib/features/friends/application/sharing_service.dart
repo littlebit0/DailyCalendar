@@ -147,14 +147,14 @@ class SharingService {
     if (grants.isEmpty) return null;
     final events = await _events.allEventsForSync();
     final deletions = await _deletions();
-    final parents = await splitParents(events, deletions);
+    final parents = await _parents(events, deletions);
     final now = _now();
     final timeZone = deviceTimeZoneName();
     Object? problem;
     for (final grant in grants) {
       try {
         final state = ShareState(
-          ShareResolver(grant, parents),
+          ShareResolver(grant, parents, events),
           events,
           deletions,
           now: now,
@@ -189,13 +189,13 @@ class SharingService {
   Future<void> _upload(ShareGrant grant, ShareState state) async {
     final same = (grant.version, grant.rev, state.fingerprint);
     if (_uploaded[grant.uid] == same) return;
-    final (version, _, uploaded) = await _friends.uploadedItems(grant.uid);
-    if (version != grant.version) {
+    final share = await _friends.uploadedItems(grant.uid);
+    if (share.version != grant.version) {
       throw const FriendsException(FriendsException.grantChanged);
     }
     var rev = grant.rev;
     // First, so that a full share has room for what comes.
-    final remove = state.removeFrom(uploaded);
+    final remove = state.removeFrom(share.items, share.gone);
     for (var i = 0; i < remove.length; i += _batchRemovals) {
       rev = await _friends.upload(
         grant,
@@ -204,7 +204,7 @@ class SharingService {
     }
     var batch = <Map<String, Object?>>[];
     var bytes = 0;
-    for (final item in state.putOver(uploaded)) {
+    for (final item in state.putOver(share.items)) {
       final size = utf8.encode(jsonEncode(item)).length;
       if (batch.length == _batchItems || bytes + size > _batchBytes) {
         rev = await _friends.upload(grant, put: batch);
@@ -231,7 +231,9 @@ class SharingService {
 
   /// Saves [change] of [grant]'s settings and uploads what follows from it.
   ///
-  /// When another device changed them meanwhile, [change] is made to those.
+  /// When another device changed them meanwhile, [change] is made to those. So
+  /// it changes only what the user did, and throws
+  /// [FriendsException.grantChanged] when that no longer fits.
   Future<ShareGrant> save(
     ShareGrant grant,
     ShareSettings Function(ShareGrant grant) change,
@@ -248,8 +250,27 @@ class SharingService {
     return saved;
   }
 
-  Future<Map<String, String>> parents() async =>
-      splitParents(await _events.allEventsForSync(), await _deletions());
+  Future<List<ShareResolver>> resolvers(Iterable<ShareGrant> grants) async {
+    final events = await _events.allEventsForSync();
+    final parents = await _parents(events, await _deletions());
+    return [for (final grant in grants) ShareResolver(grant, parents, events)];
+  }
+
+  Future<Map<String, String>> _parents(
+    List<CalendarEvent> events,
+    List<EventDeletion> deletions,
+  ) async {
+    final remembered = _settings.splitParents();
+    final parents = await splitParents(
+      events,
+      deletions,
+      remembered: remembered,
+    );
+    if (!mapEquals(parents, remembered)) {
+      await _settings.saveSplitParents(parents);
+    }
+    return parents;
+  }
 
   /// The events that sharing [category] shows a friend now, soonest first.
   Future<List<CalendarEvent>> shareableIn(EventCategory category) async =>

@@ -51,6 +51,11 @@ Iterable<String> detachedOccurrenceIds(
 String shiftedDayId(String movedId) =>
     const Uuid().v5(Namespace.url.value, 'daily:recurrence-shifted:$movedId');
 
+/// Whether [id] was made here, for an event split off a series. No other event
+/// has a name-based (version 5) id.
+bool isSplitEventId(String id) =>
+    Uuid.isValidUUID(fromString: id) && id[14] == '5';
+
 String _id(String kind, String seriesId, String localStart, int number) =>
     const Uuid().v5(
       Namespace.url.value,
