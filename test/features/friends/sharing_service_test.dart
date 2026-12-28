@@ -336,7 +336,7 @@ void main() {
       'hash': '0' * 32,
       'time': DateTime.now()
           .add(const Duration(days: 1))
-          .millisecondsSinceEpoch,
+          .microsecondsSinceEpoch,
     };
     uploaded()[key] = newer;
     uploaded()['f' * 32] = {'id': 'f' * 32, 'time': 1, 'hash': '1' * 32};
@@ -504,6 +504,31 @@ void main() {
       expect(uploaded()[key]!['time'], greaterThan(before['time']! as int));
     },
   );
+
+  test('changes a microsecond apart keep their order', () async {
+    await add('a');
+    await share(category);
+    final event = (await events.repository.findById('a'))!;
+    ShareState state(String title, int later) => ShareState(
+      ShareResolver(ShareGrant.fromJson(server.grants['kim']), const {}, [
+        event,
+      ]),
+      [
+        event.copyWith(
+          title: title,
+          updatedAt: event.updatedAt.add(Duration(microseconds: later)),
+        ),
+      ],
+      const [],
+      now: today,
+      timeZone: null,
+    );
+    final newer = state('new', 2).items.map(
+      (key, item) => MapEntry(key, (time: item.time, hash: item.hash)),
+    );
+    expect(state('old', 1).putOver(newer), isEmpty);
+    expect(state('newest', 3).putOver(newer), hasLength(1));
+  });
 
   test('a deletion is told even when the event was never uploaded', () async {
     await add('a');

@@ -21,7 +21,9 @@ const busy = { level: 'busy' as const, location: false, memo: false, url: false 
 const detail = { level: 'detail' as const, location: true, memo: true, url: true };
 const none = { categories: [] as string[], rule: busy as typeof busy | typeof detail, included: {}, hidden: [] as string[] };
 const at = { startAt: '2026-12-28T00:00:00.000Z', endAt: '2026-12-28T01:00:00.000Z' };
-const put = (id: string, time = now, content: object = { ...at, title: 'x' }) => ({ id, time, hash: 'f'.repeat(32), content: content as typeof at });
+/** 지금의 변경 시각(마이크로초). */
+const changed = () => now * 1000;
+const put = (id: string, time = changed(), content: object = { ...at, title: 'x' }) => ({ id, time, hash: 'f'.repeat(32), content: content as typeof at });
 
 const save = (settings: object, base = 0) => sharing.saveGrant(a, b, { base, salt: SALT, settings: { ...none, ...settings } });
 const upload = (grant: Grant, puts: ReturnType<typeof put>[], remove: { id: string; time: number; gone: boolean }[] = []) =>
@@ -86,14 +88,14 @@ it('범위를 줄이면 그 자리에서 지우고, 넓히면 그대로 둔다',
 
 it('하나씩 공유한 일정은 자기 규칙을 따르고, 해제하면 지운다', async () => {
   let grant = await save({ included: { [ONE]: detail } });
-  await upload(grant, [put(ONE, now, { ...at, title: 'x', memo: 'm' })]);
-  await expect(upload(grant, [put(TWO, now, at)])).rejects.toMatchObject({ code: 'not_shared' });
+  await upload(grant, [put(ONE, changed(), { ...at, title: 'x', memo: 'm' })]);
+  await expect(upload(grant, [put(TWO, changed(), at)])).rejects.toMatchObject({ code: 'not_shared' });
   grant = await save({}, grant.version);
   expect(await stored()).toEqual([]);
 });
 
 it('반복 일정에서 갈라진 일정은 그 반복 일정의 규칙을 따른다', async () => {
-  const child = (content: object) => ({ ...put(TWO, now, content), of: [THREE, ONE] });
+  const child = (content: object) => ({ ...put(TWO, changed(), content), of: [THREE, ONE] });
   let grant = await save({ categories: [WORK], included: { [ONE]: detail } });
   await upload(grant, [put(ONE), child({ ...at, title: 'x' })]);
   grant = await save({ categories: [WORK], hidden: [ONE] }, grant.version);
@@ -115,49 +117,54 @@ it('분류로 공유한 반복 일정을 숨기면 갈라진 일정도 그 자�
 
 it('가려야 하는 항목과 숨긴 일정을 저장하지 않는다', async () => {
   const grant = await save({ categories: [WORK], rule: { ...detail, memo: false }, included: { [TWO]: busy }, hidden: [THREE] });
-  await upload(grant, [put(ONE, now, { ...at, title: 'x', location: 'l' }), put(TWO, now, at)]);
-  for (const bad of [put(ONE, now, { ...at, memo: 'm' }), put(TWO), put(THREE, now, at)]) {
+  await upload(grant, [put(ONE, changed(), { ...at, title: 'x', location: 'l' }), put(TWO, changed(), at)]);
+  for (const bad of [put(ONE, changed(), { ...at, memo: 'm' }), put(TWO), put(THREE, changed(), at)]) {
     await expect(upload(grant, [bad])).rejects.toMatchObject({ code: 'not_shared' });
   }
 });
 
 it('오래된 기기는 새 내용을 덮지 못하고, 지운 일정을 되살리지 못한다', async () => {
   const grant = await save({ categories: [WORK], rule: detail });
-  await upload(grant, [put(ONE, now - 10), put(TWO, now - 10)]);
+  await upload(grant, [put(ONE, changed() - 10), put(TWO, changed() - 10)]);
   const { rev } = (await sharing.grants(a))[0]!;
-  expect(await upload(grant, [put(ONE, now - 20)], [{ id: TWO, time: now - 20, gone: true }])).toEqual({ rev });
-  expect((await sharing.items(a, b)).items).toEqual(expect.arrayContaining([expect.objectContaining({ id: ONE, time: now - 10 })]));
-  await upload(grant, [], [{ id: ONE, time: now - 5, gone: true }, { id: TWO, time: now - 5, gone: false }]);
-  await upload(grant, [put(ONE, now - 6), put(TWO, now - 6)]);
+  expect(await upload(grant, [put(ONE, changed() - 20)], [{ id: TWO, time: changed() - 20, gone: true }])).toEqual({ rev });
+  expect((await sharing.items(a, b)).items).toEqual(expect.arrayContaining([expect.objectContaining({ id: ONE, time: changed() - 10 })]));
+  await upload(grant, [], [{ id: ONE, time: changed() - 5, gone: true }, { id: TWO, time: changed() - 5, gone: false }]);
+  await upload(grant, [put(ONE, changed() - 6), put(TWO, changed() - 6)]);
   expect(await stored()).toEqual([TWO]);
   // 삭제와 같은 시각의 일정은 삭제 전의 것이다.
-  await upload(grant, [put(ONE, now - 5)]);
+  await upload(grant, [put(ONE, changed() - 5)]);
   expect(await stored()).toEqual([TWO]);
   // 삭제를 되돌린 일정은 시각이 더 새롭다.
-  await upload(grant, [put(ONE, now)]);
+  await upload(grant, [put(ONE, changed())]);
   expect(await stored()).toEqual([ONE, TWO]);
 });
 
 it('올라온 적 없는 일정의 삭제도 기억해 목록으로 알려 준다', async () => {
   const grant = await save({ categories: [WORK], rule: detail });
-  await upload(grant, [], [{ id: ONE, time: now - 5, gone: true }]);
-  expect((await sharing.items(a, b)).gone).toEqual({ [ONE]: now - 5 });
-  await upload(grant, [put(ONE, now - 10)]);
+  await upload(grant, [], [{ id: ONE, time: changed() - 5, gone: true }]);
+  expect((await sharing.items(a, b)).gone).toEqual({ [ONE]: changed() - 5 });
+  await upload(grant, [put(ONE, changed() - 10)]);
   expect(await stored()).toEqual([]);
 });
 
-it('시계가 앞선 기기가 올린 뒤에도 다른 기기의 변경을 받는다', async () => {
+it('시계가 앞선 기기에서 온 변경도 1마이크로초 차이까지 순서대로 다룬다', async () => {
   const grant = await save({ categories: [WORK], rule: detail });
-  await upload(grant, [put(ONE, now + 365 * 86_400_000)]);
+  const ahead = changed() + 365 * 86_400_000_000;
+  await upload(grant, [put(ONE, ahead + 1)]);
   now += 1000;
-  await upload(grant, [], [{ id: ONE, time: now, gone: true }]);
+  await upload(grant, [put(ONE, ahead, { ...at, title: 'old' })]);
+  expect((await sharing.items(a, b)).items).toEqual([expect.objectContaining({ time: ahead + 1 })]);
+  await upload(grant, [], [{ id: ONE, time: ahead, gone: true }]);
+  expect(await stored()).toEqual([ONE]);
+  await upload(grant, [], [{ id: ONE, time: ahead + 2, gone: true }]);
   expect(await stored()).toEqual([]);
 });
 
 it('한도를 넘기면 거절하고 있던 것은 그대로 둔다', async () => {
   const grant = await save({ categories: [WORK], rule: detail });
   const big = (from: number) =>
-    Array.from({ length: 60 }, (_, i) => put((from + i).toString(16).padStart(32, '0'), now, { ...at, title: 'x', memo: '가'.repeat(2000) }));
+    Array.from({ length: 60 }, (_, i) => put((from + i).toString(16).padStart(32, '0'), changed(), { ...at, title: 'x', memo: '가'.repeat(2000) }));
   await upload(grant, big(0));
   await upload(grant, big(100));
   expect(60 * 6000 * 3).toBeGreaterThan(MAX_SHARE_BYTES);
@@ -171,7 +178,7 @@ it('친구 삭제, 차단, 탈퇴는 양쪽의 공유 자료를 지운다', asyn
     const mine = await save({ categories: [WORK], rule: detail });
     await upload(mine, [put(ONE)]);
     const theirs = await sharing.saveGrant(b, a, { base: 0, salt: SALT, settings: { ...none, categories: [WORK] } });
-    await sharing.upload(b, a, { version: theirs.version, put: [put(ONE, now, at)], remove: [] });
+    await sharing.upload(b, a, { version: theirs.version, put: [put(ONE, changed(), at)], remove: [] });
     expect((await docs(`${a}_${b}`)) + (await docs(`${b}_${a}`))).toBe(4);
   };
   const left = async () => (await docs(`${a}_${b}`)) + (await docs(`${b}_${a}`));

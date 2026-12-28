@@ -3,9 +3,8 @@ import type { Db, Tx } from './db.js';
 import { ApiError } from './errors.js';
 import { grantId, linkId, own, type LinkRec } from './service.js';
 
-const DAY_MS = 24 * 3600_000;
 /** 삭제 기록을 이만큼 지켜, 그동안 꺼져 있던 기기가 지운 일정을 되살리지 못하게 한다. */
-const GONE_KEPT_MS = 60 * DAY_MS;
+const GONE_KEPT_US = 60 * 24 * 3600_000_000;
 /** Firestore 문서 하나의 한도는 1MiB다. */
 export const MAX_SHARE_BYTES = 900_000;
 
@@ -43,6 +42,7 @@ const contentSchema = z.union([
   z.strictObject({ startAt: instant, endAt: instant, timeZone: text(64), ...shown }),
   z.strictObject({ startDate: date, endDate: date, ...shown }),
 ]);
+/** 일정이 마지막으로 바뀐 시각(마이크로초). 앱이 이전 변경보다 1마이크로초만 늦추기도 하므로 받은 그대로 비교한다. */
 const time = z.number().int().min(0);
 
 export const uploadSchema = z.strictObject({
@@ -155,11 +155,8 @@ export class SharingService {
       if (!grant || grant.version !== version) throw new ApiError(409, 'grant_changed');
       const settings = JSON.parse(grant.settings) as Settings;
       const { live, gone } = await readShare(tx, id);
-      // 시계가 앞선 기기의 시각이 이후의 모든 변경을 막지 않게 한다.
-      const now = this.now();
       let changed = false;
-      for (const { id: item, time: sent, gone: deleted } of remove) {
-        const t = Math.min(sent, now);
+      for (const { id: item, time: t, gone: deleted } of remove) {
         const known = live[item];
         if (known && known.t <= t) {
           delete live[item];
@@ -170,9 +167,8 @@ export class SharingService {
           changed = true;
         }
       }
-      for (const { id: item, of, time: sent, hash, content } of put) {
+      for (const { id: item, of, time: t, hash, content } of put) {
         if (!allowed(settings, item, of, content)) throw new ApiError(400, 'not_shared');
-        const t = Math.min(sent, now);
         // 같은 시각이면 삭제가 이긴다. 되돌린 일정은 시각이 더 새롭다.
         if ((live[item]?.t ?? 0) > t || (gone[item] ?? -1) >= t) continue;
         live[item] = { t, h: hash, ...(of && { of }), c: content };
@@ -180,7 +176,8 @@ export class SharingService {
         changed = true;
       }
       if (!changed) return { rev: grant.rev };
-      for (const [item, t] of Object.entries(gone)) if (t < now - GONE_KEPT_MS) delete gone[item];
+      const oldest = this.now() * 1000 - GONE_KEPT_US;
+      for (const [item, t] of Object.entries(gone)) if (t < oldest) delete gone[item];
       const items = JSON.stringify({ live, gone });
       if (Buffer.byteLength(items) > MAX_SHARE_BYTES) throw new ApiError(409, 'share_full');
       tx.set('shares', id, { items });

@@ -182,6 +182,8 @@ class ShareGrant {
   ).convert(utf8.encode(name)).toString().substring(0, 32);
 }
 
+/// Times are in microseconds: a change can be just one after the change before
+/// it, when a clock is behind.
 typedef UploadedItem = ({int time, String hash});
 
 /// What the server has of a grant; [gone] is when each item was deleted.
@@ -457,13 +459,13 @@ class ShareState {
     final grant = resolver.grant;
     for (final deletion in deletions) {
       _absent[grant.eventKey(deletion.id)] = (
-        time: deletion.deletedAt.millisecondsSinceEpoch,
+        time: deletion.deletedAt.microsecondsSinceEpoch,
         gone: deletion.lmsOwnerId == null,
       );
     }
     for (final event in events) {
       final key = grant.eventKey(event.id);
-      final time = eventChangedAt(event).millisecondsSinceEpoch;
+      final time = eventChangedAt(event).microsecondsSinceEpoch;
       final shared = resolver.resolve(event);
       if (shared == null || !isInSharedPeriod(event, now)) {
         _absent[key] = (time: time, gone: event.isDeleted && event.lms == null);
@@ -542,7 +544,7 @@ class ShareState {
   /// The server forgets deletions after 60 days.
   late final _oldestDeletion = now
       .subtract(const Duration(days: 59))
-      .millisecondsSinceEpoch;
+      .microsecondsSinceEpoch;
 }
 
 String _hash(Object? value) =>

@@ -24,7 +24,7 @@ Daily의 친구 서버(#76). 로그인, 프로필, 친구, 차단(#1893)과 친�
 | `GET /v1/blocks`, `PUT·DELETE /v1/blocks/{uid}` | 차단 목록, 차단, 해제 |
 | `GET /v1/grants` | 내가 친구마다 정한 공유 설정 |
 | `PUT /v1/grants/{uid}` | 공유 설정 저장(`{base, salt, settings}`). `base`는 앱이 본 `version`이고, 그 사이 바뀌었으면 409 `grant_changed` |
-| `GET /v1/grants/{uid}/items` | 올라간 일정의 ID, 시각, 내용 해시와 삭제 기록 |
+| `GET /v1/grants/{uid}/items` | 올라간 일정의 ID, 변경 시각(마이크로초), 내용 해시와 삭제 기록 |
 | `POST /v1/grants/{uid}/items` | 바뀐 일정 올리기와 내리기(`{version, put, remove}`). 설정의 `version`이 다르면 409 `grant_changed` |
 
 ## 공유하는 일정
