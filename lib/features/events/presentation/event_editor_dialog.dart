@@ -50,6 +50,7 @@ class EventEditorDialog extends StatefulWidget {
     this.onSaveTemplate,
     this.templateMode = false,
     this.failedDraft,
+    this.sharingField,
   });
 
   final DateTime initialDate;
@@ -89,6 +90,9 @@ class EventEditorDialog extends StatefulWidget {
   /// What was entered before a save that failed. The editor opens with it and
   /// says so instead of starting over from [event].
   final EventDraft? failedDraft;
+
+  /// Builds the field for sharing a new event, given its category.
+  final Widget Function(EventCategory category)? sharingField;
 
   @override
   State<EventEditorDialog> createState() => _EventEditorDialogState();
@@ -839,6 +843,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                           ),
                         ],
                       ),
+                      if (widget.sharingField case final field?)
+                        if (_selectedCategory case final category?)
+                          field(category),
                       if (fullScreen && _canSaveTemplate) ...[
                         const SizedBox(height: 16),
                         FilledButton(

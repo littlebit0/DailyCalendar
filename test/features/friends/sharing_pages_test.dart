@@ -1,14 +1,18 @@
+import 'package:daily/core/alarms/alarm_service.dart';
 import 'package:daily/core/auth/apple_sign_in_service.dart';
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/features/events/domain/event_category.dart';
+import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:daily/features/friends/application/friends_service.dart';
 import 'package:daily/features/friends/application/sharing_service.dart';
 import 'package:daily/features/friends/data/friends_api.dart';
 import 'package:daily/features/friends/domain/sharing.dart';
+import 'package:daily/features/friends/presentation/new_event_sharing.dart';
 import 'package:daily/features/friends/presentation/sharing_pages.dart';
+import 'package:daily/features/imogi/presentation/imogi_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,6 +88,11 @@ void main() {
           settingsRepositoryProvider.overrideWithValue(events.settings),
           friendsServiceProvider.overrideWithValue(friends),
           sharingServiceProvider.overrideWithValue(sharing),
+          visibleEventRepositoryProvider.overrideWithValue(events.repository),
+          eventCommandServiceProvider.overrideWithValue(events.commands),
+          alarmServiceProvider.overrideWithValue(
+            const UnsupportedAlarmService(),
+          ),
         ],
         child: MaterialApp(
           locale: const Locale('ko'),
@@ -212,6 +221,159 @@ void main() {
       expect(settings().hidden, hasLength(1));
     },
   );
+
+  testWidgets('everything is shared at once and stopped', (tester) async {
+    await prepare(tester);
+    await open(
+      tester,
+      const FriendSharingPage(
+        friend: Person(uid: 'kim', nickname: '김'),
+      ),
+    );
+    final category = find.byKey(
+      ValueKey('sharing-category-${EventCategory.basic.id}'),
+    );
+    await tapSwitch(tester, 'sharing-all');
+    expect(find.text('모든 일정을 공유할까요?'), findsOneWidget);
+    expect(find.text('회의'), findsOneWidget);
+    await tap(tester, 'sharing-category-confirm');
+    expect(server.items['kim'], hasLength(1));
+    expect(category, findsNothing);
+
+    await tapSwitch(tester, 'sharing-all');
+    expect(settings().sharesNothing, isTrue);
+    expect(category, findsOneWidget);
+  });
+
+  /// The editor for a new event with its sharing, as the calendar opens it.
+  Future<NewEventSharing> openEditor(WidgetTester tester) async {
+    final adding = (await tester.runAsync(
+      () async => NewEventSharing.of(friends, sharing)!,
+    ))!;
+    addTearDown(adding.dispose);
+    await open(
+      tester,
+      EventEditorDialog(
+        initialDate: now,
+        sharingField: (category) =>
+            NewEventSharingField(sharing: adding, category: category),
+      ),
+    );
+    return adding;
+  }
+
+  bool shared(WidgetTester tester) => tester
+      .widget<SwitchListTile>(find.byKey(const ValueKey('event-sharing')))
+      .value;
+
+  testWidgets('a new event is kept from a friend who sees its category', (
+    tester,
+  ) async {
+    await prepare(tester);
+    await tester.runAsync(
+      () async => sharing.save(
+        await sharing.grantFor('kim'),
+        (grant) =>
+            grant.settings.copyWith(categories: {grant.allCategoriesKey}),
+      ),
+    );
+    final adding = await openEditor(tester);
+    expect(shared(tester), isTrue);
+    await tap(tester, 'event-sharing');
+    expect(shared(tester), isFalse);
+
+    // Without the friend server nothing is stored, and it says why.
+    server.offline = true;
+    await tester.runAsync(
+      () => expectLater(
+        adding.save('new', EventCategory.basic),
+        throwsA(isA<FriendsException>()),
+      ),
+    );
+    await settle(tester);
+    expect(find.textContaining('친구 서버에 연결하지 못했어요'), findsOneWidget);
+    server.offline = false;
+
+    await tester.runAsync(() async {
+      await adding.save('new', EventCategory.basic);
+      await events.repository.save(
+        harnessEvent(
+          'new',
+          event.startAt,
+          title: '새 일정',
+        ).copyWith(category: EventCategory.basic),
+      );
+      await sharing.sync();
+    });
+    expect(settings().hidden, hasLength(1));
+    expect(server.items['kim'], hasLength(1));
+
+    // Saving again after a change of mind leaves nothing of the first try.
+    await tap(tester, 'event-sharing');
+    await tester.runAsync(() async {
+      await adding.save('new', EventCategory.basic);
+      await sharing.sync();
+    });
+    expect(settings().hidden, isEmpty);
+    expect(server.items['kim'], hasLength(2));
+  });
+
+  testWidgets('a new event is shared with some friends only', (tester) async {
+    await prepare(tester);
+    server.friends.add('lee');
+    final adding = await openEditor(tester);
+    expect(shared(tester), isFalse);
+    expect(find.byKey(const ValueKey('event-sharing-lee')), findsNothing);
+    await tap(tester, 'event-sharing');
+    await tap(tester, 'event-sharing-lee');
+    await tester.runAsync(() => adding.save('new', EventCategory.basic));
+    expect(settings().included, hasLength(1));
+    // Someone who is no friend any more does not keep the event from being saved.
+    server.failure = (404, 'not_friends');
+    await tester.runAsync(() => adding.save('next', EventCategory.basic));
+    server.failure = null;
+    expect(server.grants.containsKey('lee'), isFalse);
+  });
+
+  testWidgets('an imogi whose sharing failed takes another event id', (
+    tester,
+  ) async {
+    await prepare(tester);
+    final store = events.settings.imogiStore;
+    final reserved = (await tester.runAsync(() async {
+      final item = await store.add('택배');
+      return store.reserveConversion(item.id);
+    }))!;
+    await open(tester, const Scaffold(body: ImogiPage()));
+    await tester.tap(find.text('택배'));
+    await settle(tester);
+    await tap(tester, 'imogi-convert');
+    await tap(tester, 'event-sharing');
+    server.offline = true;
+    await tester.tap(find.text('저장'));
+    await settle(tester);
+    final item = store.items.single;
+    expect(item.completed, isFalse);
+    expect(item.conversionEventId, isNot(reserved));
+    expect(
+      await tester.runAsync(() => events.repository.findById(reserved)),
+      isNull,
+    );
+
+    server.offline = false;
+    await tester.tap(find.text('택배'));
+    await settle(tester);
+    await tap(tester, 'imogi-convert');
+    await tester.tap(find.text('저장'));
+    await settle(tester);
+    expect(store.items.single.completed, isTrue);
+    expect(
+      await tester.runAsync(
+        () => events.repository.findById(item.conversionEventId!),
+      ),
+      isNotNull,
+    );
+  });
 
   testWidgets('one event is shared, previewed and stopped', (tester) async {
     await prepare(tester);

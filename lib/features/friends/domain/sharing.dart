@@ -176,6 +176,13 @@ class ShareGrant {
   String eventKey(String id) => _key('event:$id');
   String categoryKey(String id) => _key('category:$id');
 
+  /// Stands among the categories for every one of them, future ones too.
+  String get allCategoriesKey => _key('all');
+
+  bool sharesCategory(String id) =>
+      settings.categories.contains(allCategoriesKey) ||
+      settings.categories.contains(categoryKey(id));
+
   String _key(String name) => Hmac(
     sha256,
     utf8.encode(salt),
@@ -255,7 +262,7 @@ class ShareResolver {
     if (_hidesSeries && isSplitEventId(ancestors.lastOrNull ?? event.id)) {
       return null;
     }
-    return settings.categories.contains(grant.categoryKey(event.category.id))
+    return grant.sharesCategory(event.category.id)
         ? (rule: settings.rule, of: of)
         : null;
   }

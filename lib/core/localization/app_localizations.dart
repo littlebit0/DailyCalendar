@@ -1882,6 +1882,12 @@ const Map<String, Map<String, String>> _translations = {
     'Google Drive 동기화를 마치면 일정을 올려요.':
         'Events are uploaded once Google Drive sync finishes.',
     '계속 공유할 분류': 'Categories to keep sharing',
+    '모든 일정': 'All events',
+    '모든 일정을 공유할까요?': 'Share all events?',
+    '앞으로 추가하는 일정과 분류도 모두 보여요.':
+        'Events and categories you add later are shown too.',
+    '앞으로 추가하는 일정과 분류도 모두 보여요. LMS 일정은 공유하지 않아요.':
+        'Events and categories you add later are shown too. LMS events are not shared.',
     '켠 분류에 앞으로 넣는 일정도 보여요. LMS 일정은 공유하지 않아요.':
         'Events you add later to these categories are shown too. LMS events aren\'t shared.',
     '분류를 공유할 때 보이는 내용': 'What shared categories show',
@@ -3392,6 +3398,11 @@ const Map<String, Map<String, String>> _translations = {
     '{name}님에게 공유': '{name}さんに共有',
     'Google Drive 동기화를 마치면 일정을 올려요.': 'Google Driveの同期が完了すると、予定をアップロードします。',
     '계속 공유할 분류': '継続して共有するカテゴリ',
+    '모든 일정': 'すべての予定',
+    '모든 일정을 공유할까요?': 'すべての予定を共有しますか？',
+    '앞으로 추가하는 일정과 분류도 모두 보여요.': '今後追加する予定とカテゴリもすべて表示されます。',
+    '앞으로 추가하는 일정과 분류도 모두 보여요. LMS 일정은 공유하지 않아요.':
+        '今後追加する予定とカテゴリもすべて表示されます。LMSの予定は共有しません。',
     '켠 분류에 앞으로 넣는 일정도 보여요. LMS 일정은 공유하지 않아요.':
         'オンにしたカテゴリに今後追加する予定も表示されます。LMSの予定は共有されません。',
     '분류를 공유할 때 보이는 내용': 'カテゴリの共有で表示する内容',
@@ -4824,6 +4835,11 @@ const Map<String, Map<String, String>> _translations = {
     '{name}님에게 공유': '分享給{name}',
     'Google Drive 동기화를 마치면 일정을 올려요.': 'Google Drive 同步完成後會上傳行程。',
     '계속 공유할 분류': '持續分享的分類',
+    '모든 일정': '所有行程',
+    '모든 일정을 공유할까요?': '要分享所有行程嗎？',
+    '앞으로 추가하는 일정과 분류도 모두 보여요.': '之後新增的行程和分類也會全部顯示。',
+    '앞으로 추가하는 일정과 분류도 모두 보여요. LMS 일정은 공유하지 않아요.':
+        '之後新增的行程和分類也會全部顯示。不會分享 LMS 行程。',
     '켠 분류에 앞으로 넣는 일정도 보여요. LMS 일정은 공유하지 않아요.': '之後加入已開啟分類的行程也會顯示。不會分享 LMS 行程。',
     '분류를 공유할 때 보이는 내용': '分享分類時顯示的內容',
     '분류 이름, 알림, 완료 여부는 보이지 않아요.': '不會顯示分類名稱、通知和完成狀態。',

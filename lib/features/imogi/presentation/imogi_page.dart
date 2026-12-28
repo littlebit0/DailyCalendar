@@ -8,6 +8,9 @@ import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../events/domain/event_draft.dart';
 import '../../events/presentation/event_editor_dialog.dart';
+import '../../friends/application/friends_service.dart';
+import '../../friends/application/sharing_service.dart';
+import '../../friends/presentation/new_event_sharing.dart';
 import '../data/imogi_store.dart';
 import '../domain/imogi_item.dart';
 
@@ -222,11 +225,19 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
     }
     final settings = ref.read(appSettingsProvider);
     final today = DateTime.now();
+    final sharing = NewEventSharing.of(
+      ref.read(friendsServiceProvider),
+      ref.read(sharingServiceProvider),
+    );
     final draft = await showDialog<EventDraft>(
       context: context,
       useSafeArea: false,
       builder: (_) => EventEditorDialog(
         initialTitle: item.title,
+        sharingField: sharing == null
+            ? null
+            : (category) =>
+                  NewEventSharingField(sharing: sharing, category: category),
         initialMemo: item.note,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
@@ -246,6 +257,13 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
         id,
         discard: deletedReservation,
       );
+      try {
+        await sharing?.save(eventId, draft.category);
+      } on Object {
+        // Something may have been shared under this id: the next try takes another.
+        await store.reserveConversion(id, discard: eventId);
+        rethrow;
+      }
       await ref.read(eventCommandServiceProvider).create(draft, id: eventId);
       await store.completeConversion(id);
     });

@@ -280,11 +280,14 @@ class SharingService {
     return parents;
   }
 
-  /// The events that sharing [category] shows a friend now, soonest first.
-  Future<List<CalendarEvent>> shareableIn(EventCategory category) async =>
-      _current(
-        await _events.allEventsForSync(),
-      ).where((event) => event.category.id == category.id).toList();
+  /// The events that sharing [category], or everything when it is null, shows a
+  /// friend now, soonest first.
+  Future<List<CalendarEvent>> shareableIn(EventCategory? category) async =>
+      _current(await _events.allEventsForSync())
+          .where(
+            (event) => category == null || event.category.id == category.id,
+          )
+          .toList();
 
   /// The events that [grant] shares one by one and the ones it hides.
   Future<({List<CalendarEvent> included, List<CalendarEvent> hidden})> listed(

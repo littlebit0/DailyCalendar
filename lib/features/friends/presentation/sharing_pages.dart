@@ -16,7 +16,8 @@ import '../domain/sharing.dart';
 import 'friends_failure.dart';
 import 'friends_page.dart';
 
-String _ruleLabel(BuildContext context, ShareRule rule) => rule.detail
+/// What of an event a friend sees under [rule].
+String shareRuleLabel(BuildContext context, ShareRule rule) => rule.detail
     ? [
         context.tr('제목과 시간'),
         if (rule.location) context.tr('장소'),
@@ -295,9 +296,10 @@ class _FriendSharingPageState
     ShareSettings Function(ShareGrant grant) change,
   ) => unawaited(run(() => sharing.save(grant, change)));
 
+  /// Every category at once when [category] is null.
   Future<void> _setCategory(
     ShareGrant grant,
-    EventCategory category,
+    EventCategory? category,
     bool shared,
   ) async {
     if (shared) {
@@ -324,7 +326,9 @@ class _FriendSharingPageState
       if (shared && '${grant.settings.rule.toJson()}' != shown) {
         throw const FriendsException(FriendsException.grantChanged);
       }
-      final key = grant.categoryKey(category.id);
+      final key = category == null
+          ? grant.allCategoriesKey
+          : grant.categoryKey(category.id);
       final categories = grant.settings.categories;
       return grant.settings.copyWith(
         categories: shared
@@ -338,6 +342,7 @@ class _FriendSharingPageState
   List<Widget> builder(BuildContext context, _FriendSharing data) {
     final grant = data.grant;
     final settings = grant.settings;
+    final all = settings.categories.contains(grant.allCategoriesKey);
     final categories = ref.watch(
       appSettingsProvider.select((settings) => settings.categories),
     );
@@ -370,10 +375,22 @@ class _FriendSharingPageState
       ),
       DailyGroupedSection(
         label: context.tr('계속 공유할 분류'),
-        footer: context.tr('켠 분류에 앞으로 넣는 일정도 보여요. LMS 일정은 공유하지 않아요.'),
+        footer: context.tr(
+          all
+              ? '앞으로 추가하는 일정과 분류도 모두 보여요. LMS 일정은 공유하지 않아요.'
+              : '켠 분류에 앞으로 넣는 일정도 보여요. LMS 일정은 공유하지 않아요.',
+        ),
         children: [
+          _SwitchRow(
+            key: const ValueKey('sharing-all'),
+            title: context.tr('모든 일정'),
+            value: all,
+            onChanged: _busy
+                ? null
+                : (value) => unawaited(_setCategory(grant, null, value)),
+          ),
           for (final category in categories)
-            if (category.id != EventCategory.holiday.id)
+            if (!all && category.id != EventCategory.holiday.id)
               _SwitchRow(
                 key: ValueKey('sharing-category-${category.id}'),
                 leading: Icon(
@@ -419,7 +436,7 @@ class _FriendSharingPageState
               event(
                 item,
                 '${_dateLabel(context, item)} · '
-                '${_ruleLabel(context, settings.included[grant.eventKey(item.id)]!)}',
+                '${shareRuleLabel(context, settings.included[grant.eventKey(item.id)]!)}',
                 context.tr('해제'),
               ),
           ],
@@ -444,14 +461,16 @@ class _CategoryDialog extends StatelessWidget {
     required this.events,
   });
 
-  final EventCategory category;
+  /// Null for every category.
+  final EventCategory? category;
   final ShareRule rule;
   final List<CalendarEvent> events;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(
-      context.tr(
+    title: Text(switch (category) {
+      null => context.tr('모든 일정을 공유할까요?'),
+      final category => context.tr(
         '"{category}" 분류를 공유할까요?',
         args: {
           'category': context.l10n.categoryName(
@@ -460,19 +479,25 @@ class _CategoryDialog extends StatelessWidget {
           ),
         },
       ),
-    ),
+    }),
     content: SizedBox(
       width: 360,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(context.tr('앞으로 이 분류에 넣는 일정도 보여요.')),
+          Text(
+            context.tr(
+              category == null
+                  ? '앞으로 추가하는 일정과 분류도 모두 보여요.'
+                  : '앞으로 이 분류에 넣는 일정도 보여요.',
+            ),
+          ),
           const SizedBox(height: 8),
           Text(
             context.tr(
               '보이는 내용: {content}',
-              args: {'content': _ruleLabel(context, rule)},
+              args: {'content': shareRuleLabel(context, rule)},
             ),
           ),
           const SizedBox(height: 12),
@@ -593,7 +618,7 @@ class _EventSharingPageState
                 null => context.tr('공유 안 함'),
                 (:final rule, of: _) => context.tr(
                   '공유 중 · {content}',
-                  args: {'content': _ruleLabel(context, rule)},
+                  args: {'content': shareRuleLabel(context, rule)},
                 ),
               },
               onTap: unlessBusy(() => unawaited(_choose(friend, resolver))),
@@ -672,7 +697,7 @@ class _EventChoicePageState extends State<_EventChoicePage> {
                   _ChoiceRow(
                     key: const ValueKey('sharing-choice-inherited'),
                     title: context.tr('분류나 반복 일정의 설정대로'),
-                    subtitle: _ruleLabel(context, rule),
+                    subtitle: shareRuleLabel(context, rule),
                     selected: _choice == _Choice.inherited,
                     onTap: () => setState(() => _choice = _Choice.inherited),
                   ),

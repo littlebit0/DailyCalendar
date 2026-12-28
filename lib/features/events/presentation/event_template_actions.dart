@@ -6,6 +6,7 @@ import '../../../core/alarms/alarm_service.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/update/update_required_view.dart';
+import '../../friends/presentation/new_event_sharing.dart';
 import '../domain/event_draft.dart';
 import '../domain/event_template.dart';
 import 'event_editor_dialog.dart';
@@ -17,8 +18,9 @@ import 'event_editor_dialog.dart';
 Future<void> createEventFromTemplate(
   WidgetRef ref,
   EventTemplate template,
-  DateTime date,
-) async {
+  DateTime date, {
+  NewEventSharing? sharing,
+}) async {
   if (updateRequired(ref)) {
     throw const EventTemplateUnavailable('앱 업데이트가 필요해서 일정을 추가할 수 없어요.');
   }
@@ -56,7 +58,9 @@ Future<void> createEventFromTemplate(
       '이 날짜에는 없는 시각이라 추가하지 못했어요. 시간을 직접 정해 주세요.',
     );
   }
-  await ref.read(eventCommandServiceProvider).create(draft);
+  final id = const Uuid().v4();
+  await sharing?.save(id, category);
+  await ref.read(eventCommandServiceProvider).create(draft, id: id);
 }
 
 /// Throws [EventTemplateUnavailable] for a span a template cannot hold.
@@ -147,11 +151,15 @@ class _TemplateNameDialogState extends State<_TemplateNameDialog> {
   Future<void> Function(EventTemplate, DateTime) onQuickAdd,
   Future<void> Function(EventDraft) onSaveTemplate,
 })
-eventTemplateEditorOptions(BuildContext context, WidgetRef ref) {
+eventTemplateEditorOptions(
+  BuildContext context,
+  WidgetRef ref, {
+  NewEventSharing? sharing,
+}) {
   return (
     templates: ref.read(settingsRepositoryProvider).eventTemplates.templates,
     onQuickAdd: (template, date) =>
-        createEventFromTemplate(ref, template, date),
+        createEventFromTemplate(ref, template, date, sharing: sharing),
     onSaveTemplate: (draft) => saveDraftAsTemplate(context, ref, draft),
   );
 }

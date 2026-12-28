@@ -42,6 +42,8 @@ import 'design_event_row.dart';
 import 'event_completion_action.dart';
 import '../../friends/application/sharing_service.dart';
 import '../../friends/domain/sharing.dart';
+import '../../friends/application/friends_service.dart';
+import '../../friends/presentation/new_event_sharing.dart';
 import '../../friends/presentation/sharing_pages.dart';
 import '../../timetable/data/timetable_store.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
@@ -869,7 +871,15 @@ class EventDetailsPanel extends ConsumerWidget {
           )
           .catchError((_) {}),
     );
-    final templateOptions = eventTemplateEditorOptions(context, ref);
+    final sharing = NewEventSharing.of(
+      ref.read(friendsServiceProvider),
+      ref.read(sharingServiceProvider),
+    );
+    final templateOptions = eventTemplateEditorOptions(
+      context,
+      ref,
+      sharing: sharing,
+    );
     final notice = EventChangeNotice.of(context);
     // A quick add saves the event itself and closes the editor without a draft.
     var quickAdded = false;
@@ -878,6 +888,10 @@ class EventDetailsPanel extends ConsumerWidget {
       useSafeArea: false,
       builder: (_) => EventEditorDialog(
         failedDraft: failed,
+        sharingField: sharing == null
+            ? null
+            : (category) =>
+                  NewEventSharingField(sharing: sharing, category: category),
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
             .read(visibleEventRepositoryProvider)
@@ -916,12 +930,21 @@ class EventDetailsPanel extends ConsumerWidget {
       }
       final commandService = ref.read(eventCommandServiceProvider);
       // One id for every retry: saving again never adds a second event.
-      final id = const Uuid().v4();
+      // Only a failed sharing step, before anything is stored, takes a new one.
+      var id = const Uuid().v4();
       await saveEditorDraft(
         draft,
         notice: notice,
         canReopen: () => context.mounted,
-        save: (draft) => commandService.create(draft, id: id),
+        save: (draft) async {
+          try {
+            await sharing?.save(id, draft.category);
+          } on Object {
+            id = const Uuid().v4();
+            rethrow;
+          }
+          await commandService.create(draft, id: id);
+        },
         reopen: openEditor,
       );
     }
