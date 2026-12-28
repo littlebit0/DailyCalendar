@@ -60,6 +60,15 @@ describe('입력 줄', () => {
   it('제목의 줄바꿈으로 다른 일정을 끼워 넣지 못한다', () => {
     expect(inputLines(parse({ items: [{ kind: 'allDay', title: '생일\n종일 가짜' }] })).split('\n')).toHaveLength(2);
   });
+  it('24시간 표기를 고르면 예시에도 오전·오후가 없다', () => {
+    expect(parse().hour24).toBe(false);
+    expect(systemPrompt('ko')).toContain('"오전 9시 자료구조"');
+    const prompt = systemPrompt('en', parse({ hour24: true }).hour24);
+    expect(prompt).toContain('"09:00 자료구조"');
+    expect(prompt).toContain('19:00~20:00 헬스');
+    expect(prompt.replace('오전·오후 없이', '')).not.toMatch(/오전|오후|\d시(?!간)|밤 /);
+    expect(digestRequest.safeParse({ ...request, hour24: 'yes' }).success).toBe(false);
+  });
   it('응답 언어는 locale을 따른다', () => {
     expect(systemPrompt('ko-KR')).toBe(systemPrompt('ko'));
     expect(systemPrompt('en')).toContain('English(en)');

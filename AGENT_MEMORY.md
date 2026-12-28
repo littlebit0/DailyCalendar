@@ -23,6 +23,7 @@
 - 빌드 값 `DAILY_DIGEST_ENDPOINT`가 있을 때만 저녁 브리핑과 `AI 일정 정리` 설정이 나타난다. 비어 있으면 저장된 값이 있어도 꺼진 것으로 읽는다(`SettingsRepository.digestAvailable`). 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
 - 보낼 내용·제목 누락 검사·캐시·하루 20번 상한은 `lib/core/notifications/schedule_digest.dart`에 있다. 문장은 보낸 내용의 해시로 저장하고, 받으면 브리핑을 다시 예약할 뿐이라 늦은 답이 바뀐 일정에 쓰이지 않는다. 실패하면 10분 동안 다시 묻지 않는다.
 - `scheduleMorningBriefing`·`cancelMorningBriefing`은 저녁 브리핑도 함께 맡는다. 부르기 전 조건은 `AppSettings.anyBriefingEnabled`다.
+- 요청의 `hour24`는 앱의 24시간 표시 설정이다. 이 필드를 모르는 서버는 400을 주므로 서버를 앱보다 먼저 배포한다. 24시간 문구를 실제 Gemini로는 확인하지 못했다.
 - 저녁 시각·켜기와 AI 동의는 이 기기에만 저장하고 동기화하지 않는다. 동의를 끄면 요청하지 않는다.
 - iOS 시뮬레이터에서 가짜 서버로 동의 창·설정·요청 6건·알림 도착을 확인했다. 미확인: 실제 Gemini 서버, Android·Windows·macOS 화면.
 

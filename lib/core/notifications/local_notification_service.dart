@@ -1113,6 +1113,7 @@ class LocalNotificationService
       deliverAt: briefingAt,
       tomorrow: evening,
       locale: l10n.locale.toLanguageTag(),
+      hour24: _settingsRepository.load().use24HourTime,
       dayEvents: await _eventRepository.eventsInRange(
         day,
         wallClockOnDay(day, 1, 0, 0),

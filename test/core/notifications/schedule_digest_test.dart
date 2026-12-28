@@ -173,6 +173,7 @@ void main() {
       deliverAt: deliverAt ?? (tomorrow ? _at(19, 21) : _at(20, 8)),
       tomorrow: tomorrow,
       locale: 'ko',
+      hour24: true,
       dayEvents: day,
       earlierEvents: earlier,
       titleOf: (event) => event.title,
@@ -418,6 +419,21 @@ void main() {
     await app.settle();
     expect(app.requests, hasLength(1));
     expect(app.body(_at(19, 8)), 'AI: 수업');
+  });
+
+  test('the text is asked for again in the chosen clock', () async {
+    final app = await _App.create();
+    app.answer = (body) =>
+        _ok(body['hour24'] == true ? '13:00 수업' : '오후 1시 수업');
+    await app.repository.save(_event('수업', _at(19, 13), _at(19, 14)));
+    await app.briefing();
+    await app.settle();
+    expect(app.body(_at(19, 8)), '13:00 수업');
+    await app.settings.save(app.settings.load().copyWith(use24HourTime: false));
+    await app.briefing();
+    await app.settle();
+    expect(app.body(_at(19, 8)), '오후 1시 수업');
+    expect(app.requests, hasLength(2));
   });
 
   test('a text without every title is dropped and not asked again', () async {
