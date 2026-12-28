@@ -146,25 +146,24 @@ class SharingService {
     ];
     if (grants.isEmpty) return null;
     final events = await _events.allEventsForSync();
-    final deletions = switch (_events) {
-      final EventSyncMaintenance store => await store.deletionRecords(),
-      _ => const <EventDeletion>[],
-    };
+    final deletions = await _deletions();
+    final parents = await splitParents(events, deletions);
     final now = _now();
     final timeZone = deviceTimeZoneName();
     Object? problem;
     for (final grant in grants) {
       try {
-        await _upload(
-          grant,
-          ShareState(
-            await ShareResolver.of(grant, events),
-            events,
-            deletions,
-            now: now,
-            timeZone: timeZone,
-          ),
+        final state = ShareState(
+          ShareResolver(grant, parents),
+          events,
+          deletions,
+          now: now,
+          timeZone: timeZone,
         );
+        await _upload(grant, state);
+        if (state.incomplete) {
+          problem = const FriendsException(FriendsException.shareFull);
+        }
       } on FriendsException catch (error) {
         switch (error.code) {
           case FriendsException.network || FriendsException.unauthorized:
@@ -181,6 +180,11 @@ class SharingService {
     }
     return problem;
   }
+
+  Future<List<EventDeletion>> _deletions() async => switch (_events) {
+    final EventSyncMaintenance store => await store.deletionRecords(),
+    _ => const [],
+  };
 
   Future<void> _upload(ShareGrant grant, ShareState state) async {
     final same = (grant.version, grant.rev, state.fingerprint);
@@ -244,8 +248,8 @@ class SharingService {
     return saved;
   }
 
-  Future<ShareResolver> resolver(ShareGrant grant) async =>
-      ShareResolver.of(grant, await _events.allEventsForSync());
+  Future<Map<String, String>> parents() async =>
+      splitParents(await _events.allEventsForSync(), await _deletions());
 
   /// The events that sharing [category] shows a friend now, soonest first.
   Future<List<CalendarEvent>> shareableIn(EventCategory category) async =>

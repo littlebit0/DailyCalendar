@@ -22,7 +22,8 @@ String friendsFailureText(
     'too_many_requests_pending' => '기다리는 요청이 너무 많아요. 보낸 요청을 취소한 뒤 다시 시도해 주세요.',
     'too_many_blocks' => '차단한 사람이 너무 많아 더 차단할 수 없어요.',
     'friend_unavailable' => '상대가 지금은 친구를 더 받을 수 없어요.',
-    'share_full' => '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.',
+    FriendsException.shareFull =>
+      '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.',
     FriendsException.grantChanged => '다른 기기에서 공유 설정을 바꿨어요. 다시 시도해 주세요.',
     FriendsException.notFriends => '이제 친구가 아니에요.',
     'request_not_found' => '요청이 취소되었어요.',

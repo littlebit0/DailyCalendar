@@ -11,6 +11,9 @@ import '../../events/domain/event_category.dart';
 import '../../events/domain/event_deletion.dart';
 import '../../events/domain/recurrence_rule.dart';
 
+/// The most excluded dates the server takes for one event.
+const _maxExcluded = 20000;
+
 /// How long after its end an event stays shared.
 const _keptAfterEnd = Duration(days: 30);
 
@@ -197,82 +200,95 @@ bool isInSharedPeriod(CalendarEvent event, DateTime now) {
   return end.isAfter(now.subtract(_keptAfterEnd));
 }
 
-/// Finds the rule for each event of [grant], the ones that were split off a
-/// repeating event included.
+/// Finds the rule for each event of [grant].
 class ShareResolver {
-  ShareResolver._(this.grant, this._origins);
+  ShareResolver(this.grant, this._parents);
 
   final ShareGrant grant;
 
-  /// The listed event that an event was split off, by the ids of both.
-  final Map<String, String> _origins;
-
-  /// Completing or moving one day of a series makes it an event with an id of
-  /// its own. Without its origin a hidden series would show that day through
-  /// its category, and one shared by itself would lose it.
-  static Future<ShareResolver> of(
-    ShareGrant grant,
-    List<CalendarEvent> events,
-  ) async {
-    final settings = grant.settings;
-    final origins = <String, String>{};
-    if (settings.included.isEmpty && settings.hidden.isEmpty) {
-      return ShareResolver._(grant, origins);
-    }
-    final byId = {for (final event in events) event.id: event};
-    for (final root in events) {
-      final key = grant.eventKey(root.id);
-      if (!settings.included.containsKey(key) &&
-          !settings.hidden.contains(key)) {
-        continue;
-      }
-      // A split series can be split again.
-      final series = [root];
-      while (series.isNotEmpty) {
-        for (final id in await _splitIds(series.removeLast())) {
-          final split = byId[id];
-          if (split == null || id == root.id || origins.containsKey(id)) {
-            continue;
-          }
-          origins[id] = root.id;
-          series.add(split);
-        }
-      }
-    }
-    return ShareResolver._(grant, origins);
-  }
+  /// From [splitParents].
+  final Map<String, String> _parents;
 
   /// Null when the friend does not see [event]. [inherited] leaves out what is
   /// set for [event] itself.
-  ({ShareRule rule, String? of})? resolve(
+  ({ShareRule rule, List<String> of})? resolve(
     CalendarEvent event, {
     bool inherited = false,
   }) {
     if (!isShareable(event)) return null;
     final settings = grant.settings;
-    final origin = _origins[event.id];
-    for (final id in [if (!inherited) event.id, ?origin]) {
-      final key = grant.eventKey(id);
+    final of = [for (final id in _ancestors(event.id)) grant.eventKey(id)];
+    for (final key in [if (!inherited) grant.eventKey(event.id), ...of]) {
       if (settings.hidden.contains(key)) return null;
       final rule = settings.included[key];
-      if (rule != null) return (rule: rule, of: id == event.id ? null : key);
+      if (rule != null) return (rule: rule, of: of);
     }
     return settings.categories.contains(grant.categoryKey(event.category.id))
-        ? (rule: settings.rule, of: null)
+        ? (rule: settings.rule, of: of)
         : null;
+  }
+
+  /// Nearest first; as many as the server takes.
+  List<String> _ancestors(String id) {
+    final found = <String>{};
+    var parent = _parents[id];
+    while (parent != null &&
+        parent != id &&
+        found.length < 100 &&
+        found.add(parent)) {
+      parent = _parents[parent];
+    }
+    return found.toList();
   }
 }
 
-final _splitIdsOfDay = <(String, DateTime), List<String>>{};
+/// The repeating event that each event was split off, by the ids of both.
+///
+/// Completing or moving one day of a series makes it an event with an id of
+/// its own. Without its series, a hidden one would show that day through its
+/// category, and one shared by itself would lose it.
+Future<Map<String, String>> splitParents(
+  List<CalendarEvent> events,
+  Iterable<EventDeletion> deletions,
+) async {
+  final known = {
+    for (final event in events) event.id,
+    for (final deletion in deletions) deletion.id,
+  };
+  final parents = <String, String>{};
+  for (final series in events) {
+    if (!series.recurrence.isRepeating) continue;
+    for (final day in _splitDays(series)) {
+      final ids = await _firstSplitIds(series, day);
+      for (final (index, first) in ids.indexed) {
+        // Later splits of the same day are numbered without a gap (#1355).
+        var id = first;
+        for (var number = 2; known.contains(id); number++) {
+          if (id != series.id) parents.putIfAbsent(id, () => series.id);
+          id = _splitIds(series, day, number).elementAt(index);
+        }
+      }
+    }
+  }
+  // Moving a series can split off one more day of it (#1504).
+  for (final id in [
+    for (final event in events)
+      if (event.recurrence.isRepeating) event.id,
+    ...parents.keys,
+  ]) {
+    final shifted = shiftedDayId(id);
+    if (known.contains(shifted)) parents.putIfAbsent(shifted, () => id);
+  }
+  return parents;
+}
 
-/// Every id that an event split off [series] can have.
-Future<List<String>> _splitIds(CalendarEvent series) async {
+/// The occurrences of [series] that can have become events of their own.
+Set<DateTime> _splitDays(CalendarEvent series) {
   final rule = series.recurrence;
-  if (!rule.isRepeating) return const [];
   final start = series.startAt;
   final expander = RecurrenceExpander();
   final until = rule.until;
-  final days = {
+  return {
     for (final day in rule.excludedDates)
       DateTime(
         day.year,
@@ -297,29 +313,28 @@ Future<List<String>> _splitIds(CalendarEvent series) async {
           )
           .startAt,
   };
-  final ids = <String>[];
-  for (final day in days) {
-    var found = _splitIdsOfDay[(series.id, day)];
-    if (found == null) {
-      // Hundreds of hashes a day: a long series must not hold up a frame.
-      await Future<void>.delayed(Duration.zero);
-      final split = [
-        for (final number in const [1, 2]) ...[
-          ...detachedOccurrenceIds(
-            series.id,
-            day,
-            seriesStart: start,
-            number: number,
-          ),
-          legacyCompletionId(series.id, day, number: number),
-        ],
-      ];
-      found = _splitIdsOfDay[(series.id, day)] = [
-        ...split,
-        ...split.map(shiftedDayId),
-      ];
-    }
-    ids.addAll(found);
+}
+
+Iterable<String> _splitIds(CalendarEvent series, DateTime day, int number) =>
+    [legacyCompletionId(series.id, day, number: number)].followedBy(
+      detachedOccurrenceIds(
+        series.id,
+        day,
+        seriesStart: series.startAt,
+        number: number,
+      ),
+    );
+
+final _firstSplitIdsOf = <(String, DateTime, DateTime), List<String>>{};
+
+/// The ids of the first split. They are kept, and made a day at a time: a
+/// hundred hashes for each day of a long series must not hold up a frame.
+Future<List<String>> _firstSplitIds(CalendarEvent series, DateTime day) async {
+  final key = (series.id, series.startAt, day);
+  var ids = _firstSplitIdsOf[key];
+  if (ids == null) {
+    await Future<void>.delayed(Duration.zero);
+    ids = _firstSplitIdsOf[key] = _splitIds(series, day, 1).toList();
   }
   return ids;
 }
@@ -360,7 +375,6 @@ Map<String, Object?> sharedContent(
 }
 
 Map<String, Object?> _recurrence(RecurrenceRule rule) {
-  final excluded = [...rule.excludedDates]..sort();
   // The original text of an imported rule can hold what is not shown here.
   final details = RecurrenceRule(
     byDay: rule.byDay,
@@ -375,11 +389,8 @@ Map<String, Object?> _recurrence(RecurrenceRule rule) {
     if (rule.until case final until?) 'until': _date(until),
     'count': ?rule.count,
     'anchorDay': ?rule.anchorDay,
-    if (excluded.isNotEmpty)
-      'excluded': [
-        for (final day in excluded.skip(max(0, excluded.length - 2000)))
-          _date(day),
-      ],
+    if (rule.excludedDates.isNotEmpty)
+      'excluded': [for (final day in rule.excludedDates) _date(day)]..sort(),
     'details': ?details,
   };
 }
@@ -392,7 +403,7 @@ String _date(DateTime day) =>
 typedef SharedItem = ({
   int time,
   String hash,
-  String? of,
+  List<String> of,
   Map<String, Object?> content,
 });
 
@@ -422,6 +433,12 @@ class ShareState {
         _absent[key] = (time: time, gone: event.isDeleted);
         continue;
       }
+      if (event.recurrence.excludedDates.length > _maxExcluded) {
+        // Without all of them the friend would see dates that are not there.
+        incomplete = true;
+        _absent[key] = (time: time, gone: false);
+        continue;
+      }
       _absent.remove(key);
       final content = sharedContent(event, shared.rule, timeZone: timeZone);
       items[key] = (
@@ -432,6 +449,9 @@ class ShareState {
       );
     }
   }
+
+  /// Whether an event could not be shared as it is, and so is left out.
+  var incomplete = false;
 
   final items = <String, SharedItem>{};
   final _absent = <String, ({int time, bool gone})>{};
@@ -453,7 +473,7 @@ class ShareState {
               known.hash != item.hash && known.time <= item.time)
         {
           'id': key,
-          'of': ?item.of,
+          if (item.of.isNotEmpty) 'of': item.of,
           'time': item.time,
           'hash': item.hash,
           'content': item.content,

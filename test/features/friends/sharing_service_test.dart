@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:daily/core/auth/apple_sign_in_service.dart';
 import 'package:daily/core/auth/google_account.dart';
+import 'package:daily/core/calendar/detached_occurrence_id.dart';
 import 'package:daily/core/sync/google_drive_sync_service.dart';
 import 'package:daily/core/time/device_time_zone.dart';
 import 'package:daily/features/events/application/event_command_service.dart';
@@ -236,10 +237,94 @@ void main() {
     // The series before, the completed day and the moved series.
     expect(uploaded(), hasLength(3));
     expect(
-      uploaded().values.where((i) => i['of'] == grant.eventKey('single')),
+      uploaded().values.where(
+        (i) => (i['of'] as List?)?.last == grant.eventKey('single'),
+      ),
       hasLength(2),
     );
   });
+
+  test(
+    'a day that came back and was split off again is still hidden',
+    () async {
+      const weekly = RecurrenceRule(frequency: RecurrenceFrequency.weekly);
+      await add('series', recurrence: weekly);
+      final day = DateTime(start.year, start.month, start.day + 7, 10);
+      for (var i = 0; i < 4; i++) {
+        await events.repository.save(
+          harnessEvent(
+            detachedOccurrenceId('series', day, number: i + 1),
+            day,
+          ).copyWith(category: _work),
+        );
+      }
+      await events.exclude('series', day);
+      final grant = await share(category);
+      expect(uploaded(), hasLength(5));
+      // Sent with the category too, so that hiding needs no other upload.
+      expect(
+        uploaded().values.where(
+          (i) => listEquals(i['of'] as List?, [grant.eventKey('series')]),
+        ),
+        hasLength(4),
+      );
+      await share(
+        (grant) =>
+            category(grant).withEvent(grant.eventKey('series'), hide: true),
+      );
+      expect(uploaded(), isEmpty);
+    },
+  );
+
+  test(
+    'an event with too many excluded dates is left out and reported',
+    () async {
+      Future<void> save(int days) => events.repository.save(
+        harnessEvent(
+          'series',
+          start,
+          recurrence: RecurrenceRule(
+            frequency: RecurrenceFrequency.daily,
+            excludedDates: [
+              for (var i = 1; i <= days; i++)
+                DateTime(start.year, start.month, start.day + i),
+            ],
+          ),
+        ).copyWith(category: _work, updatedAt: DateTime.now()),
+      );
+      // Only the limit is tested here, not finding what was split off.
+      ShareState state(CalendarEvent event) => ShareState(
+        ShareResolver(
+          ShareGrant(
+            uid: 'kim',
+            salt: 'a',
+            settings: category(const ShareGrant(uid: 'kim', salt: 'a')),
+          ),
+          const {},
+        ),
+        [event],
+        const [],
+        now: today,
+        timeZone: null,
+      );
+      await save(2500);
+      final event = (await events.repository.findById('series'))!;
+      final sent = state(event).items.values.single.content;
+      expect((sent['recurrence']! as Map)['excluded'], hasLength(2500));
+      final over = state(
+        event.copyWith(
+          recurrence: event.recurrence.copyWith(
+            excludedDates: [
+              for (var i = 1; i <= 20001; i++)
+                DateTime(start.year, start.month, start.day + i),
+            ],
+          ),
+        ),
+      );
+      expect(over.items, isEmpty);
+      expect(over.incomplete, isTrue);
+    },
+  );
 
   test('an older or unknown event here is left as the server has it', () async {
     await add('a');

@@ -34,7 +34,7 @@ const recurrence = z.strictObject({
   until: date.optional(),
   count: z.number().int().min(1).optional(),
   anchorDay: z.number().int().min(1).max(31).optional(),
-  excluded: z.array(date).max(2000).optional(),
+  excluded: z.array(date).max(20_000).optional(),
   details: z.string().max(4000).optional(),
 });
 const text = (max: number) => z.string().min(1).max(max).optional();
@@ -47,8 +47,8 @@ const time = z.number().int().min(0);
 
 export const uploadSchema = z.strictObject({
   version: z.number().int().min(1),
-  /** of는 이 일정이 갈라져 나온 반복 일정이고, 그 일정의 공유 규칙을 물려받는다는 뜻이다. */
-  put: z.array(z.strictObject({ id: keySchema, of: keySchema.optional(), time, hash: z.string().regex(/^[0-9a-f]{32}$/), content: contentSchema })).max(500),
+  /** of는 이 일정이 갈라져 나온 반복 일정들이고 가까운 것부터다. 자기 규칙이 없으면 그 규칙을 물려받는다. */
+  put: z.array(z.strictObject({ id: keySchema, of: z.array(keySchema).max(100).optional(), time, hash: z.string().regex(/^[0-9a-f]{32}$/), content: contentSchema })).max(500),
   /** gone은 일정이 삭제되었다는 뜻이고, 아니면 더 이상 공유하지 않는다는 뜻이다. */
   remove: z.array(z.strictObject({ id: keySchema, time, gone: z.boolean() })).max(5000),
 });
@@ -69,7 +69,7 @@ export interface GrantRec {
   settings: string;
 }
 interface Share {
-  live: Record<string, { t: number; h: string; of?: string; c: Content }>;
+  live: Record<string, { t: number; h: string; of?: string[]; c: Content }>;
   gone: Record<string, number>;
 }
 
@@ -173,7 +173,8 @@ export class SharingService {
       for (const { id: item, of, time: sent, hash, content } of put) {
         if (!allowed(settings, item, of, content)) throw new ApiError(400, 'not_shared');
         const t = Math.min(sent, now);
-        if ((live[item]?.t ?? 0) > t || (gone[item] ?? 0) > t) continue;
+        // 같은 시각이면 삭제가 이긴다. 되돌린 일정은 시각이 더 새롭다.
+        if ((live[item]?.t ?? 0) > t || (gone[item] ?? -1) >= t) continue;
         live[item] = { t, h: hash, ...(of && { of }), c: content };
         delete gone[item];
         changed = true;
@@ -202,22 +203,29 @@ const isNarrower = (from: Rule, to: Rule) =>
   from.level === 'detail' &&
   (to.level === 'busy' || (from.location && !to.location) || (from.memo && !to.memo) || (from.url && !to.url));
 
+/** 일정에 적용되는 규칙. 자기 설정, 갈라져 나온 반복 일정의 설정(가까운 것부터), 분류 차례로 찾는다. */
+function ruleOf(settings: Settings, item: string, of: string[] = []): { rule: Rule; listed: boolean } | undefined {
+  for (const id of [item, ...of]) {
+    if (settings.hidden.includes(id)) return undefined;
+    const rule = settings.included[id];
+    if (rule) return { rule, listed: true };
+  }
+  return settings.categories.length > 0 ? { rule: settings.rule, listed: false } : undefined;
+}
+
 /** 새 설정에서 지워야 하는 일정을 고르는 함수. 어떤 일정이 어느 분류인지 서버는 모르므로 분류를 빼면 모두 지운다. */
-function narrowed(from: Settings, to: Settings): (item: string, of?: string) => boolean {
+function narrowed(from: Settings, to: Settings): (item: string, of?: string[]) => boolean {
   const all = from.categories.some((c) => !to.categories.includes(c)) || isNarrower(from.rule, to.rule);
-  const hidden = new Set(to.hidden);
-  const single = (item: string, before = from.included[item]) => {
-    const after = to.included[item];
-    return hidden.has(item) || (after ? isNarrower(before ?? from.rule, after) : from.included[item] !== undefined);
+  return (item, of) => {
+    const [before, after] = [ruleOf(from, item, of), ruleOf(to, item, of)];
+    return all || !before || !after || (before.listed && !after.listed) || isNarrower(before.rule, after.rule);
   };
-  return (item, of) => all || single(item, from.included[item] ?? (of ? from.included[of] : undefined)) || (of !== undefined && single(of));
 }
 
 /** 앱의 실수로 가린 항목이 와도 저장하지 않는다. */
-function allowed(settings: Settings, item: string, of: string | undefined, content: Content): boolean {
-  const own = settings.included[item];
-  const rule = own ?? (of && settings.included[of]) ?? (settings.categories.length > 0 ? settings.rule : undefined);
-  if (!rule || settings.hidden.includes(item) || (!own && of && settings.hidden.includes(of))) return false;
+function allowed(settings: Settings, item: string, of: string[] | undefined, content: Content): boolean {
+  const rule = ruleOf(settings, item, of)?.rule;
+  if (!rule) return false;
   const detail = rule.level === 'detail';
   return (
     (detail || content.title === undefined) &&

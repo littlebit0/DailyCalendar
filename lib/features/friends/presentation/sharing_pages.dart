@@ -499,12 +499,14 @@ class _EventSharingPageState
   Future<List<(Person, ShareResolver)>> load() async {
     final (_, lists) = await ref.read(friendsServiceProvider)!.load();
     final grants = await sharing.grants();
+    final parents = await sharing.parents();
     return [
       for (final friend in lists.friends)
         (
           friend,
-          await sharing.resolver(
+          ShareResolver(
             grants[friend.uid] ?? ShareGrant.none(friend.uid),
+            parents,
           ),
         ),
     ];

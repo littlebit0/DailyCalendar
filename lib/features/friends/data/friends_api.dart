@@ -78,6 +78,7 @@ class FriendsException implements Exception {
   static const accountNotFound = 'account_not_found';
   static const invalidCredential = 'invalid_credential';
   static const grantChanged = 'grant_changed';
+  static const shareFull = 'share_full';
   static const notFriends = 'not_friends';
 
   /// The server's error code; the screen chooses the sentence.

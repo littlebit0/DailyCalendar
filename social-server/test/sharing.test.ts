@@ -93,7 +93,7 @@ it('하나씩 공유한 일정은 자기 규칙을 따르고, 해제하면 지�
 });
 
 it('반복 일정에서 갈라진 일정은 그 반복 일정의 규칙을 따른다', async () => {
-  const child = (content: object) => ({ ...put(TWO, now, content), of: ONE });
+  const child = (content: object) => ({ ...put(TWO, now, content), of: [THREE, ONE] });
   let grant = await save({ categories: [WORK], included: { [ONE]: detail } });
   await upload(grant, [put(ONE), child({ ...at, title: 'x' })]);
   grant = await save({ categories: [WORK], hidden: [ONE] }, grant.version);
@@ -104,6 +104,13 @@ it('반복 일정에서 갈라진 일정은 그 반복 일정의 규칙을 따�
   await upload(grant, [put(ONE), child({ ...at, title: 'x' })]);
   await save({ categories: [WORK], included: { [ONE]: detail, [TWO]: busy } }, grant.version);
   expect(await stored()).toEqual([ONE]);
+});
+
+it('분류로 공유한 반복 일정을 숨기면 갈라진 일정도 그 자리에서 지운다', async () => {
+  const grant = await save({ categories: [WORK], rule: detail });
+  await upload(grant, [put(ONE), { ...put(TWO), of: [ONE] }, { ...put(THREE), of: [TWO, ONE] }]);
+  await save({ categories: [WORK], rule: detail, hidden: [ONE] }, grant.version);
+  expect(await stored()).toEqual([]);
 });
 
 it('가려야 하는 항목과 숨긴 일정을 저장하지 않는다', async () => {
@@ -122,6 +129,9 @@ it('오래된 기기는 새 내용을 덮지 못하고, 지운 일정을 되살�
   expect((await sharing.items(a, b)).items).toEqual(expect.arrayContaining([expect.objectContaining({ id: ONE, time: now - 10 })]));
   await upload(grant, [], [{ id: ONE, time: now - 5, gone: true }, { id: TWO, time: now - 5, gone: false }]);
   await upload(grant, [put(ONE, now - 6), put(TWO, now - 6)]);
+  expect(await stored()).toEqual([TWO]);
+  // 삭제와 같은 시각의 일정은 삭제 전의 것이다.
+  await upload(grant, [put(ONE, now - 5)]);
   expect(await stored()).toEqual([TWO]);
   // 삭제를 되돌린 일정은 시각이 더 새롭다.
   await upload(grant, [put(ONE, now)]);
