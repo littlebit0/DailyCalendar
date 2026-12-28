@@ -23,6 +23,12 @@ bool _pastCalendar(RecurrenceRule rule, int index) {
       index > most ~/ _interval(rule);
 }
 
+/// [value] some days later at the same time of day. A UTC one stays UTC, as in
+/// the other rules, so that the clock changes of this device do not move it.
+DateTime _shiftDays(DateTime value, int days) => value.isUtc
+    ? value.add(Duration(days: days))
+    : shiftCalendarDateByDays(value, days);
+
 class RecurrenceExpander {
   /// Year 9999 for a rule that reaches it, so a deleted one never counts as
   /// past.
@@ -180,10 +186,10 @@ class RecurrenceExpander {
     // changes; elapsed 24-hour periods would shift it by an hour.
     var skipped =
         calendarDayDifference(earliestRelevantStart, current) ~/ stepDays;
-    var candidate = shiftCalendarDateByDays(current, stepDays * skipped);
+    var candidate = _shiftDays(current, stepDays * skipped);
     while (skipped > 0 && candidate.isAfter(earliestRelevantStart)) {
       skipped -= 1;
-      candidate = shiftCalendarDateByDays(current, stepDays * skipped);
+      candidate = _shiftDays(current, stepDays * skipped);
     }
     if (skipped <= 0) {
       return _FastForwardResult(current, 0);
@@ -202,11 +208,8 @@ class RecurrenceExpander {
     final interval = _interval(rule) * index;
     final start = switch (rule.frequency) {
       RecurrenceFrequency.none => current,
-      RecurrenceFrequency.daily => shiftCalendarDateByDays(current, interval),
-      RecurrenceFrequency.weekly => shiftCalendarDateByDays(
-        current,
-        7 * interval,
-      ),
+      RecurrenceFrequency.daily => _shiftDays(current, interval),
+      RecurrenceFrequency.weekly => _shiftDays(current, 7 * interval),
       RecurrenceFrequency.monthly => _addMonths(
         current,
         interval,

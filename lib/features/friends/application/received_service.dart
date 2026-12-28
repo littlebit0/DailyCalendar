@@ -75,6 +75,7 @@ class ReceivedService {
        _file = file {
     friends.onForgotten = () {
       if (_disposed) return;
+      _forgotten = true;
       calendars.value = const [];
       unawaited(sync());
     };
@@ -84,6 +85,13 @@ class ReceivedService {
   final Future<File> Function() _file;
   var _restored = false;
   var _disposed = false;
+
+  /// The session ended: what a running pass still fetches belongs to it, and
+  /// the next pass first removes what is stored.
+  var _forgotten = false;
+
+  /// [calendars] is newer than the file.
+  var _unsaved = false;
 
   final calendars = ValueNotifier<List<FriendCalendar>>(const []);
 
@@ -99,6 +107,10 @@ class ReceivedService {
 
   late final _runner = CoalescingRunner(() async {
     try {
+      if (_forgotten) {
+        await _clear();
+        _forgotten = false;
+      }
       if (!await _friends.signedIn()) return await _clear();
       if (!_restored) await _restore();
       await _fetch();
@@ -144,14 +156,19 @@ class ReceivedService {
         ),
       );
     }
-    if (!changed && known.isEmpty || _disposed) return;
-    calendars.value = next;
+    if (_forgotten || _disposed) return;
+    if (changed || known.isNotEmpty) {
+      calendars.value = next;
+      _unsaved = true;
+    }
+    if (!_unsaved) return;
     final file = await _file();
     await file.parent.create(recursive: true);
     // Moved into place, so that a crash leaves the old or the new one.
     final part = File('${file.path}.part');
     await part.writeAsString(jsonEncode(next), flush: true);
     await part.rename(file.path);
+    _unsaved = false;
   }
 
   Future<void> _restore() async {
@@ -163,9 +180,10 @@ class ReceivedService {
         for (final item in jsonDecode(await file.readAsString()) as List)
           FriendCalendar.fromJson(item),
       ];
-      if (!_disposed) calendars.value = stored;
+      if (!_forgotten && !_disposed) calendars.value = stored;
     } on Object {
-      // Everything is fetched again.
+      // Everything is fetched again, and replaces the file.
+      _unsaved = true;
     }
   }
 
@@ -175,5 +193,6 @@ class ReceivedService {
     calendars.value = const [];
     final file = await _file();
     if (await file.exists()) await file.delete();
+    _unsaved = false;
   }
 }

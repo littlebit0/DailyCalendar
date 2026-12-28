@@ -124,6 +124,33 @@ void main() {
       expect(await file.exists(), isFalse);
     });
 
+    test('a logout while they are fetched drops the answer', () async {
+      server.shared['kim'] = (tag: '2', items: [_item('점심')]);
+      server.beforeShared = () async {
+        server.beforeShared = null;
+        await friends.signOut();
+        await friends.signIn(FriendSignIn.google);
+        server.offline = true;
+      };
+      await received.sync();
+      expect(await friends.signedIn(), isTrue);
+      expect(shown(), isEmpty);
+      expect(await file.exists(), isFalse);
+    });
+
+    test('a file that could not be written is written later', () async {
+      final blocker = Directory('${file.path}.part');
+      await blocker.create();
+      server.shared.remove('lee');
+      await received.sync();
+      expect(shown().keys, {'kim 이름'});
+      expect(await file.readAsString(), contains('운동'));
+
+      await blocker.delete();
+      await received.sync();
+      expect(await file.readAsString(), isNot(contains('운동')));
+    });
+
     test('a session the server ended removes them too', () async {
       server.sessions.clear();
       await received.sync();
@@ -197,6 +224,34 @@ void main() {
         [for (final event in shown) event.startAt],
         [start, DateTime(2027, 1, 11, 10, 30), DateTime(2027, 1, 13, 10, 30)],
       );
+    });
+
+    // Run with TZ=America/New_York to see 02:30 skipped on the device.
+    test('a time that this device skips stays on the clock of the friend', () {
+      for (final frequency in ['daily', 'weekly']) {
+        final shown =
+            _calendar([
+              {
+                'id': 'x',
+                'startAt': '2027-03-06T17:30:00.000Z',
+                'endAt': '2027-03-06T18:30:00.000Z',
+                'timeZone': 'Asia/Seoul',
+                'recurrence': {'frequency': frequency, 'interval': 1},
+              },
+            ]).events.single.inRange(
+              DateTime(2027, 3, 12),
+              DateTime(2027, 3, 23),
+              busy: '',
+            );
+        expect(
+          shown.map((event) => event.startAt.toUtc()),
+          containsAll([
+            DateTime.utc(2027, 3, 13, 17, 30),
+            DateTime.utc(2027, 3, 20, 17, 30),
+          ]),
+          reason: frequency,
+        );
+      }
     });
 
     // 09:00 in New York, whose clock changes on 2027-03-14; the 2nd Tuesday

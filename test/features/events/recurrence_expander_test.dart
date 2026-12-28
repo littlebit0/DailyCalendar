@@ -13,6 +13,42 @@ import 'package:flutter_test/flutter_test.dart';
 DateTime fixtureDate(String value) => DateTime.parse('${value}T09:00:00');
 
 void main() {
+  test('daily and weekly repeats of a UTC start stay UTC', () {
+    final start = DateTime.utc(2027, 3, 7, 2, 30);
+    for (final frequency in [
+      RecurrenceFrequency.daily,
+      RecurrenceFrequency.weekly,
+    ]) {
+      final event = CalendarEvent(
+        id: 'utc',
+        title: '',
+        startAt: start,
+        endAt: start.add(const Duration(hours: 1)),
+        allDay: false,
+        category: EventCategory.basic,
+        colorValue: 1,
+        recurrence: RecurrenceRule(frequency: frequency),
+        createdAt: start,
+        updatedAt: start,
+      );
+      final starts = [
+        for (final occurrence in RecurrenceExpander().expand(
+          event,
+          DateTime.utc(2027, 3, 14),
+          DateTime.utc(2027, 3, 22),
+        ))
+          occurrence.startAt,
+      ];
+      expect(
+        starts,
+        containsAll([
+          DateTime.utc(2027, 3, 14, 2, 30),
+          DateTime.utc(2027, 3, 21, 2, 30),
+        ]),
+      );
+    }
+  });
+
   final cases =
       jsonDecode(
             File(

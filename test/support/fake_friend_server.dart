@@ -31,6 +31,9 @@ class FakeFriendServer {
   /// The invitation of `ivy` the server accepts.
   static const invite = 'ivyivyivyivyivyivyivy1';
 
+  /// Runs before the items of a friend are answered.
+  Future<void> Function()? beforeShared;
+
   /// Set to refuse every request with this status and code.
   (int, String)? failure;
   var offline = false;
@@ -82,6 +85,7 @@ class FakeFriendServer {
     if (path.startsWith('/v1/shared/')) {
       final share = shared[request.url.pathSegments.last];
       if (share == null) return _error(404, 'not_friends');
+      await beforeShared?.call();
       return _json(200, {'tag': share.tag, 'items': share.items});
     }
     final uid = path.endsWith('/accept')
@@ -93,7 +97,9 @@ class FakeFriendServer {
       case 'GET /v1/me':
         return _json(200, _me);
       case 'PUT /v1/me':
-        nickname = body['nickname']! as String;
+        final name = body['nickname']! as String;
+        if (name.length > 50) return _error(400, 'invalid_nickname');
+        nickname = name;
         return _json(200, _me);
       case 'DELETE /v1/me':
         profileExists = false;
