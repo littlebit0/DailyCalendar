@@ -43,6 +43,33 @@ Iterable<String> detachedOccurrenceIds(
   }
 }
 
+/// The IDs that completing the occurrence of [seriesId] at the instant of
+/// [start] gives, one pair for every time zone a device can have been in then.
+/// No released version (up to 4.3.1) ever numbered the legacy one.
+Iterable<({String legacy, String Function(int number) shared})> completionIds(
+  String seriesId,
+  DateTime start, {
+  required bool allDay,
+}) sync* {
+  // All zones are whole quarters of an hour from UTC, -12 to +14 hours.
+  final walls = allDay
+      ? [start.toIso8601String()]
+      : [
+          for (var quarter = -12 * 4; quarter <= 14 * 4; quarter++)
+            start
+                .toUtc()
+                .add(Duration(minutes: 15 * quarter))
+                .toIso8601String()
+                .replaceFirst('Z', ''),
+        ];
+  for (final wall in walls) {
+    yield (
+      legacy: _id('completion', seriesId, wall, 1),
+      shared: (number) => _id('move', seriesId, wall, number),
+    );
+  }
+}
+
 /// ID of the single day that an '이후 일정' change to the series [movedId] split
 /// off because the clock change shifted it (#1504). It follows from the series
 /// alone, so that a sync finds the day when the series was replaced.
@@ -51,10 +78,8 @@ Iterable<String> detachedOccurrenceIds(
 String shiftedDayId(String movedId) =>
     const Uuid().v5(Namespace.url.value, 'daily:recurrence-shifted:$movedId');
 
-/// Whether [id] was made here, for an event split off a series. No other event
-/// has a name-based (version 5) id.
-bool isSplitEventId(String id) =>
-    Uuid.isValidUUID(fromString: id) && id[14] == '5';
+/// Whether [id] is one of the IDs above. Any other event has a random one.
+bool isDetachedId(String id) => id.length == 36 && id[14] == '5';
 
 String _id(String kind, String seriesId, String localStart, int number) =>
     const Uuid().v5(

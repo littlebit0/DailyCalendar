@@ -31,7 +31,7 @@ class SyncDevice {
       driveRequestDelay: Duration.zero,
       authService: FakeGoogleAuth(_email),
       eventRepository: repository,
-      notificationService: RecordingNotifications(),
+      notificationService: notifications,
       settingsRepository: settings,
       httpClient: MockClient(drive.handle),
       changeSyncDelay: const Duration(days: 1),
@@ -77,6 +77,9 @@ class SyncDevice {
   final DriftEventRepository repository;
   final SettingsRepository settings;
   int widgetRefreshes = 0;
+
+  /// What the syncs scheduled and cancelled.
+  final notifications = RecordingNotifications();
   late final EventCommandService commands;
   late final GoogleDriveSyncService service;
 

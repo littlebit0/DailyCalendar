@@ -27,6 +27,7 @@ import '../../friends/presentation/new_event_sharing.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_month_grid.dart';
+import '../widgets/page_motion.dart';
 import '../widgets/semester_rail.dart';
 import 'calendar_drop_handler.dart';
 import 'calendar_load_error.dart';
@@ -190,9 +191,11 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 0),
             child: LayoutBuilder(
-              builder: (context, box) => CalendarWeekdayHeader(
-                weekStartsOnMonday: widget.settings.weekStartsOnMonday,
-                gutter: SemesterScope.gutterOf(context, box.maxWidth),
+              builder: (context, box) => PagePiece(
+                child: CalendarWeekdayHeader(
+                  weekStartsOnMonday: widget.settings.weekStartsOnMonday,
+                  gutter: SemesterScope.gutterOf(context, box.maxWidth),
+                ),
               ),
             ),
           ),
@@ -277,7 +280,9 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
                               'continuous-month-${pageMonth.year}-${pageMonth.month}',
                             ),
                             children: [
-                              _MonthBoundaryLabel(month: pageMonth),
+                              PagePiece(
+                                child: _MonthBoundaryLabel(month: pageMonth),
+                              ),
                               Expanded(
                                 child: ValueListenableBuilder<(DateTime?, DateTime?)>(
                                   valueListenable: _continuousRangeNotifier,

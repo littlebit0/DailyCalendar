@@ -136,7 +136,14 @@ class TodoDatabaseMigrationService {
     const TodoMigrationProgress(TodoMigrationStage.checking, '업데이트를 확인하고 있어요'),
   );
 
-  Future<TodoMigrationResult> migrateIfNeeded() async {
+  Future<TodoMigrationResult>? _running;
+
+  /// A Siri change followed up without a screen asks for this next to the
+  /// startup screen (#1477); both wait for the same run.
+  Future<TodoMigrationResult> migrateIfNeeded() =>
+      _running ??= _migrate().whenComplete(() => _running = null);
+
+  Future<TodoMigrationResult> _migrate() async {
     File? workingFile;
     String? snapshotPath;
     Database? lockedOriginal;

@@ -14,6 +14,7 @@ import 'core/analytics/privacy_analytics_service.dart';
 import 'core/di/app_providers.dart';
 import 'core/localization/traditional_chinese_date_symbols.dart';
 import 'core/settings/settings_repository.dart';
+import 'core/siri/siri_event_follow_up.dart';
 import 'core/support/error_report_service.dart';
 import 'core/update/app_update_service.dart';
 import 'core/update/update_requirement.dart';
@@ -75,7 +76,7 @@ Future<Widget> _initializeApplication() async {
     onDetected: updates.checkAndInstallIfAvailable,
   );
   await requirement.initialize();
-  final app = ProviderScope(
+  final container = ProviderContainer(
     overrides: [
       settingsRepositoryProvider.overrideWithValue(settingsRepository),
       requiredUpdateVersionProvider.overrideWithValue(
@@ -86,10 +87,14 @@ Future<Widget> _initializeApplication() async {
       productAnalyticsProvider.overrideWithValue(analytics),
       errorReportServiceProvider.overrideWithValue(errorReports),
     ],
-    child: const DailyBootstrap(),
   );
+  // Before the first frame: a shortcut starts the app without ever drawing one.
+  unawaited(container.read(siriEventFollowUpProvider).request());
   unawaited(updates.checkAndInstallIfAvailable());
   unawaited(settingsRepository.deleteLegacyGeminiApiKey().catchError((_) {}));
   requirement.start();
-  return app;
+  return UncontrolledProviderScope(
+    container: container,
+    child: const DailyBootstrap(),
+  );
 }

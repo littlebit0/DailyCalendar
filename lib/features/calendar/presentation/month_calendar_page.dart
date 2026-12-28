@@ -41,6 +41,8 @@ import '../widgets/design_two_pane.dart';
 import '../widgets/calendar_month_grid.dart';
 import '../widgets/calendar_side_bar.dart';
 import '../widgets/calendar_top_screen.dart';
+import '../widgets/moving_selection.dart';
+import '../widgets/page_motion.dart';
 import '../widgets/schedule_timeline_view.dart';
 import '../widgets/semester_rail.dart';
 import '../../friends/application/invites.dart';
@@ -63,17 +65,6 @@ import 'design_agenda_view.dart';
 import 'design_search_page.dart';
 
 enum _BottomCenterAction { quickAccess, calendar, timetable, imogi }
-
-int _calendarContentOrder(bool quickAccessSelected, CalendarViewMode viewMode) {
-  if (quickAccessSelected) {
-    return 0;
-  }
-  return switch (viewMode) {
-    CalendarViewMode.week => 1,
-    CalendarViewMode.month => 2,
-    CalendarViewMode.day => 3,
-  };
-}
 
 class MonthCalendarPage extends ConsumerStatefulWidget {
   const MonthCalendarPage({super.key});
@@ -169,6 +160,17 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     final month = ref.watch(visibleMonthProvider);
     final selectedDate = ref.watch(selectedDateProvider);
     final viewMode = ref.watch(calendarViewModeProvider);
+    final shownItem = _imogiSelected
+        ? CalendarLineBarItem.imogi
+        : _timetableSelected
+        ? CalendarLineBarItem.timetable
+        : _quickAccessSelected
+        ? CalendarLineBarItem.quickView
+        : switch (viewMode) {
+            CalendarViewMode.month => CalendarLineBarItem.month,
+            CalendarViewMode.week => CalendarLineBarItem.week,
+            CalendarViewMode.day => CalendarLineBarItem.day,
+          };
     final searchQuery = ref.watch(calendarSearchQueryProvider);
     final range = switch (viewMode) {
       CalendarViewMode.week => calendarWeekRange(
@@ -252,6 +254,27 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         !_imogiSelected &&
         !ownPane &&
         windowSize.height >= 560;
+    // What the views have in common depends on the design.
+    final strip =
+        usesDesignedDayLists(context) &&
+        !twoPane &&
+        (agenda ||
+            viewMode == CalendarViewMode.day ||
+            viewMode == CalendarViewMode.week &&
+                settings.weekDayLayoutMode == WeekDayLayoutMode.list);
+    final parts = {
+      if (shownItem.isView) ...[
+        if (strip) PagePart.strip,
+        if (strip && agenda) PagePart.smallMonth,
+        if (twoPane) PagePart.pane,
+        if (twoPaneDesign && ownPane && usesDesignedDayLists(context)) ...[
+          PagePart.pane,
+          PagePart.fullPane,
+        ],
+        if (DailyDesignTokens.of(context).design == DailyDesign.rail)
+          PagePart.rail,
+      ],
+    };
     // A view that slides out keeps its pane, so each view has its own keys.
     final paneView = twoPane ? viewMode : null;
     final onMonth =
@@ -359,13 +382,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
               _WithSideBar(
                 sideBar: sideBar
                     ? CalendarSideBar(
-                        selected: _imogiSelected
-                            ? CalendarLineBarItem.imogi
-                            : _timetableSelected
-                            ? CalendarLineBarItem.timetable
-                            : _quickAccessSelected
-                            ? CalendarLineBarItem.quickView
-                            : CalendarLineBarItem.month,
+                        selected: shownItem,
                         // The calendar opens in the view it was left in.
                         onSelected: (item) => item == CalendarLineBarItem.month
                             ? _selectCalendarView(viewMode)
@@ -400,20 +417,19 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                             Expanded(
                               key: _calendarDragSurfaceKey,
                               child: _OrderedCalendarSwitcher(
-                                order: _imogiSelected
-                                    ? (desktop ? -2 : 5)
-                                    : _timetableSelected
-                                    ? (desktop ? -1 : 4)
-                                    : _calendarContentOrder(
-                                        _quickAccessSelected,
-                                        viewMode,
-                                      ),
+                                item: shownItem,
+                                parts: parts,
+                                sideOf: (from, to) => calendarPageSide(
+                                  context,
+                                  from: from,
+                                  to: to,
+                                  wide: desktop,
+                                ),
                                 keep: onMonth ? _monthGeneration : null,
                                 child: _imogiSelected
-                                    ? const ImogiPage(key: ValueKey<int>(-2))
+                                    ? const ImogiPage()
                                     : _timetableSelected
                                     ? UpdateRequiredGate(
-                                        key: const ValueKey<int>(-1),
                                         child: AcademicFeatureGate(
                                           child: TimetablePage(
                                             key: _timetableKey,
@@ -421,12 +437,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                         ),
                                       )
                                     : _AndroidTabletCalendarFrame(
-                                        key: ValueKey<int>(
-                                          _calendarContentOrder(
-                                            _quickAccessSelected,
-                                            viewMode,
-                                          ),
-                                        ),
                                         enabled: androidMedium && !desktop,
                                         child: Column(
                                           children: [
@@ -696,20 +706,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                 ? DailyDesignTokens.of(context).group
                                 : Colors.transparent,
                             child: CalendarLineBar(
-                              selected: _imogiSelected
-                                  ? CalendarLineBarItem.imogi
-                                  : _timetableSelected
-                                  ? CalendarLineBarItem.timetable
-                                  : _quickAccessSelected
-                                  ? CalendarLineBarItem.quickView
-                                  : switch (viewMode) {
-                                      CalendarViewMode.month =>
-                                        CalendarLineBarItem.month,
-                                      CalendarViewMode.week =>
-                                        CalendarLineBarItem.week,
-                                      CalendarViewMode.day =>
-                                        CalendarLineBarItem.day,
-                                    },
+                              selected: shownItem,
                               onSelected: _selectLineBarItem,
                               addLabel: ownTimetable ? '수업 추가' : '일정 추가',
                               onAdd:
@@ -1912,18 +1909,28 @@ class _DaySheetSwipeNavigatorState extends State<_DaySheetSwipeNavigator>
   }
 }
 
-/// Slides between the pages, told apart by the key of [child]. A page with a
-/// [keep] token is hidden instead of removed when it leaves, and comes back as
-/// it was while the token is the same: building the month again takes several
-/// frames (#1871).
+/// Slides between the pages, told apart by [item]: the new page comes from the
+/// side its button is on, and pushes the old one away. A page with a [keep]
+/// token is hidden instead of removed when it leaves, and comes back as it was
+/// while the token is the same: building the month again takes several frames
+/// (#1871).
 class _OrderedCalendarSwitcher extends StatefulWidget {
   const _OrderedCalendarSwitcher({
-    required this.order,
+    required this.item,
+    required this.parts,
+    required this.sideOf,
     required this.child,
     this.keep,
   });
 
-  final int order;
+  final CalendarLineBarItem item;
+
+  /// What the page has in common with some of the others.
+  final Set<PagePart> parts;
+
+  /// Where the button of a page is, seen from the button of another.
+  final AxisDirection Function(CalendarLineBarItem from, CalendarLineBarItem to)
+  sideOf;
   final Object? keep;
   final Widget child;
 
@@ -1934,37 +1941,62 @@ class _OrderedCalendarSwitcher extends StatefulWidget {
 
 class _SwitcherPage {
   _SwitcherPage(this.id, _OrderedCalendarSwitcher widget, this.controller)
-    : order = widget.order,
+    : item = widget.item,
+      parts = widget.parts,
       keep = widget.keep,
-      child = widget.child,
-      animation = CurvedAnimation(
-        parent: controller,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
+      child = widget.child;
 
   final int id;
-
-  /// A page can change its place when the window changes its layout.
-  int order;
+  final CalendarLineBarItem item;
   final Object? keep;
   final AnimationController controller;
-  final CurvedAnimation animation;
+
+  /// Those of the page as last shown, and those that stay during this move.
+  Set<PagePart> parts;
+  var shared = const <PagePart>{};
+
+  /// See [PageMotion.folds].
+  var folds = false;
 
   /// What the page last showed; a hidden page is not told of changes.
   Widget child;
   var hidden = false;
   var scrolling = false;
 
-  void dispose() {
-    animation.dispose();
-    controller.dispose();
+  /// The height of the pages and [lowerIn] when it began to move.
+  double? _heightBefore;
+  var _lowerBefore = 0.0;
+
+  late final progress = controller.drive(
+    CurveTween(curve: calendarPageMoveCurve),
+  );
+
+  /// How much higher the pages are now, in a space [height] high.
+  double grownIn(double height) => height - (_heightBefore ?? height);
+
+  /// A header that gets lower or higher moves the upper end of the pages.
+  /// This is how much lower the page was before that.
+  double liftIn(double height) => _lowerBefore + grownIn(height);
+
+  double lowerIn(double height) => liftIn(height) * (1 - progress.value);
+
+  /// In parts of the size of the page.
+  late Animation<Offset> position = _between(Offset.zero, Offset.zero);
+
+  Animation<Offset> _between(Offset from, Offset to) => controller.drive(
+    Tween(begin: from, end: to).chain(CurveTween(curve: calendarPageMoveCurve)),
+  );
+
+  void move(Offset from, Offset to, {double? height, double lower = 0}) {
+    _heightBefore = height;
+    _lowerBefore = lower;
+    position = _between(from, to);
+    controller.forward(from: 0);
   }
 }
 
 class _OrderedCalendarSwitcherState extends State<_OrderedCalendarSwitcher>
     with TickerProviderStateMixin {
-  var _direction = 1;
   var _nextId = 0;
 
   /// The page shown is the last one.
@@ -1973,13 +2005,13 @@ class _OrderedCalendarSwitcherState extends State<_OrderedCalendarSwitcher>
   @override
   void initState() {
     super.initState();
-    _pages.add(_newPage()..controller.value = 1);
+    _pages.add(_newPage());
   }
 
   @override
   void dispose() {
     for (final page in _pages) {
-      page.dispose();
+      page.controller.dispose();
     }
     super.dispose();
   }
@@ -1990,77 +2022,142 @@ class _OrderedCalendarSwitcherState extends State<_OrderedCalendarSwitcher>
       widget,
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 260),
-        reverseDuration: const Duration(milliseconds: 220),
+        duration: calendarPageMoveDuration,
+        value: 1,
       ),
     );
     page.controller.addStatusListener((status) {
-      if (status != AnimationStatus.dismissed || page == _pages.last) return;
-      setState(() {
-        // A page that stops in the middle of a scroll would go on with it.
-        if (page.keep != null &&
-            !page.scrolling &&
-            page.child.key != _pages.last.child.key) {
-          page.hidden = true;
-        } else {
-          _remove(page);
-        }
-      });
+      if (status != AnimationStatus.completed) return;
+      if (page != _pages.last) {
+        setState(() => _leave(page));
+      } else if (page.shared.isNotEmpty) {
+        setState(() => page.shared = const {});
+      }
     });
     return page;
+  }
+
+  void _leave(_SwitcherPage page) {
+    page.shared = const {};
+    // A page that stops in the middle of a scroll would go on with it.
+    if (page.keep != null && !page.scrolling && page.item != _pages.last.item) {
+      page.hidden = true;
+    } else {
+      _remove(page);
+    }
   }
 
   void _remove(_SwitcherPage page) {
     _pages.remove(page);
     // Its animation is still telling its listeners, or the tree is still using
     // it in this frame.
-    WidgetsBinding.instance.addPostFrameCallback((_) => page.dispose());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => page.controller.dispose(),
+    );
   }
 
   @override
   void didUpdateWidget(covariant _OrderedCalendarSwitcher oldWidget) {
     super.didUpdateWidget(oldWidget);
     final last = _pages.last;
-    final key = widget.child.key;
-    if (key == last.child.key) {
+    final item = widget.item;
+    if (item == last.item) {
       last
         ..child = widget.child
-        ..order = widget.order;
+        ..parts = widget.parts;
       return;
     }
-    _direction = widget.order > last.order ? 1 : -1;
     for (final page in [..._pages]) {
-      if (page.hidden && page.child.key == key && page.keep != widget.keep) {
+      if (page.hidden && page.item == item && page.keep != widget.keep) {
         _remove(page);
       }
     }
     final index = _pages.indexWhere(
-      (page) => page.child.key == key && page.keep == widget.keep,
+      (page) => page.item == item && page.keep == widget.keep,
     );
     final next = index < 0 ? _newPage() : _pages.removeAt(index);
+    // A page still on its way out turns around where it is.
+    final onScreen = index >= 0 && !next.hidden;
+    // A page already on its way goes on as a whole or in pieces, as it was.
+    final common = last.controller.isAnimating ? last.shared : last.parts;
+    if (!last.controller.isAnimating) {
+      last.shared = common.intersection(widget.parts);
+    }
+    if (!onScreen) next.shared = common.intersection(widget.parts);
+    last.folds = next.folds =
+        last.parts.contains(PagePart.smallMonth) !=
+        widget.parts.contains(PagePart.smallMonth);
     _pages.add(
       next
         ..child = widget.child
-        ..order = widget.order
+        ..parts = widget.parts
         ..hidden = false,
     );
-    last.controller.reverse();
-    next.controller.forward();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      next
+        ..position = const AlwaysStoppedAnimation(Offset.zero)
+        ..shared = const {};
+      for (final page in [..._pages]) {
+        if (page != next && !page.hidden) _leave(page);
+      }
+      return;
+    }
+    final side = switch (widget.sideOf(last.item, item)) {
+      AxisDirection.left => const Offset(-1, 0),
+      AxisDirection.right => const Offset(1, 0),
+      AxisDirection.up => const Offset(0, -1),
+      AxisDirection.down => const Offset(0, 1),
+    };
+    double? height;
+    var lower = 0.0;
+    if (context.findRenderObject() case RenderBox(hasSize: true, :final size)) {
+      // Elsewhere the day list below the pages changes their height.
+      if (usesDesignedDayLists(context)) {
+        height = size.height;
+        lower = last.lowerIn(size.height);
+      }
+    }
+    last.move(last.position.value, -side, height: height, lower: lower);
+    next.move(
+      onScreen ? next.position.value : side,
+      Offset.zero,
+      height: height,
+      lower: lower,
+    );
+  }
+
+  /// What a leaving page has in common with the new one fades above it. But a
+  /// list that grows and a small month that opens are above the leaving page.
+  bool get _newestBelow {
+    final page = _pages.last;
+    return page.shared.isNotEmpty &&
+        !(page.folds && page.parts.contains(PagePart.smallMonth)) &&
+        !(page.parts.contains(PagePart.fullPane) &&
+            !page.shared.contains(PagePart.fullPane));
   }
 
   @override
   Widget build(BuildContext context) {
+    final below = _newestBelow;
     return ClipRect(
-      child: Stack(
-        key: const ValueKey('calendar-content-switcher'),
-        fit: StackFit.expand,
-        children: [for (final page in _pages) _slide(page)],
+      child: LayoutBuilder(
+        builder: (context, box) => Stack(
+          key: const ValueKey('calendar-content-switcher'),
+          fit: StackFit.expand,
+          children: [
+            if (below) _slide(_pages.last, box.biggest),
+            for (final page in _pages)
+              if (page != _pages.last || !below) _slide(page, box.biggest),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _slide(_SwitcherPage page) {
+  Widget _slide(_SwitcherPage page, Size size) {
+    final height = size.height;
     final entering = page == _pages.last;
+    final inPieces = page.shared.isNotEmpty;
     return Offstage(
       key: ValueKey('calendar-page-${page.id}'),
       offstage: page.hidden,
@@ -2068,34 +2165,56 @@ class _OrderedCalendarSwitcherState extends State<_OrderedCalendarSwitcher>
         enabled: !page.hidden,
         child: ExcludeFocus(
           excluding: page.hidden,
-          child: SlideTransition(
-            position: page.animation.drive(
-              Tween(
-                begin: Offset(
-                  (entering ? _direction : -_direction).toDouble(),
-                  0,
-                ),
-                end: Offset.zero,
+          child: AnimatedBuilder(
+            animation: page.controller,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(
+                0,
+                inPieces
+                    ? page.lowerIn(height)
+                    : entering
+                    ? 0
+                    : page.liftIn(height),
               ),
+              child: child,
             ),
-            // Moving the layer must not repaint the complete quick-view or
-            // timetable surface at every display tick (120/144 Hz on desktop).
-            child: RepaintBoundary(
-              key: page.child.key,
-              // Showing or hiding the day sidebar changes the width: only the
-              // arriving page takes the new one.
-              child: _KeepSizeWhileLeaving(
-                leaving: !entering,
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (notification is ScrollStartNotification) {
-                      page.scrolling = true;
-                    } else if (notification is ScrollEndNotification) {
-                      page.scrolling = false;
-                    }
-                    return false;
-                  },
-                  child: page.child,
+            child: SlideTransition(
+              position: inPieces
+                  ? const AlwaysStoppedAnimation(Offset.zero)
+                  : page.position,
+              // Moving the layer must not repaint the complete quick-view or
+              // timetable surface at every display tick (120/144 Hz on
+              // desktop).
+              child: RepaintBoundary(
+                key: ValueKey(page.item),
+                // Showing or hiding the day sidebar changes the width: only the
+                // arriving page takes the new one.
+                child: _KeepSizeWhileLeaving(
+                  leaving: !entering,
+                  child: IgnorePointer(
+                    ignoring: !entering,
+                    child: PageMotion(
+                      offset: page.position,
+                      shared: page.shared,
+                      leaving: !entering,
+                      width: size.width,
+                      progress: page.progress,
+                      lift: page.liftIn(height),
+                      grown: entering ? 0 : page.grownIn(height),
+                      folds: page.folds && inPieces,
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification is ScrollStartNotification) {
+                            page.scrolling = true;
+                          } else if (notification is ScrollEndNotification) {
+                            page.scrolling = false;
+                          }
+                          return false;
+                        },
+                        child: page.child,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -2146,7 +2265,6 @@ class _RenderKeepSizeWhileLeaving extends RenderProxyBox {
 
 class _AndroidTabletCalendarFrame extends StatelessWidget {
   const _AndroidTabletCalendarFrame({
-    super.key,
     required this.enabled,
     required this.child,
   });
@@ -3927,43 +4045,54 @@ class _DesignViewSwitch extends StatelessWidget {
         color: tokens.field,
         borderRadius: BorderRadius.circular(radius),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final mode in const [
-            CalendarViewMode.month,
-            CalendarViewMode.week,
-            CalendarViewMode.day,
-          ])
-            Semantics(
-              button: true,
-              selected: mode == selected,
-              child: Material(
-                color: mode == selected ? tokens.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(radius - 2),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: ValueKey('design-view-${mode.name}'),
-                  onTap: () => onSelected(mode),
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    alignment: Alignment.center,
-                    child: Text(
-                      context.l10n.compactCalendarViewName(mode),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: mode == selected
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                        color: mode == selected ? tokens.onAccent : tokens.ink,
+      child: MovingSelection<CalendarViewMode>(
+        selected: selected,
+        look: (_) => (color: tokens.accent, radius: radius - 2),
+        builder: (context, keyOf) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final mode in const [
+              CalendarViewMode.month,
+              CalendarViewMode.week,
+              CalendarViewMode.day,
+            ])
+              Semantics(
+                button: true,
+                selected: mode == selected,
+                child: Material(
+                  key: keyOf(mode),
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(radius - 2),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: ValueKey('design-view-${mode.name}'),
+                    onTap: () => onSelected(mode),
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      alignment: Alignment.center,
+                      child: AnimatedDefaultTextStyle(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : calendarPageMoveDuration,
+                        curve: calendarPageMoveCurve,
+                        style: DefaultTextStyle.of(context).style.copyWith(
+                          fontSize: 15,
+                          fontWeight: mode == selected
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          color: mode == selected
+                              ? tokens.onAccent
+                              : tokens.ink,
+                        ),
+                        child: Text(context.l10n.compactCalendarViewName(mode)),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

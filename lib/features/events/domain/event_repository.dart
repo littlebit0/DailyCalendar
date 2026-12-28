@@ -70,6 +70,13 @@ abstract interface class EventTransactions {
   Future<T> inTransaction<T>(Future<T> Function() action);
 }
 
+/// A repository whose open streams miss writes by other code, such as Siri,
+/// which changes the database file itself.
+abstract interface class OutsideWriteListener {
+  /// Makes every open stream read the stored events again.
+  void eventsWrittenOutside();
+}
+
 /// The category values live rows are stored under, updated with the rows.
 abstract interface class CategoryValueStore {
   Stream<Set<String>> watchCategoryValues();
