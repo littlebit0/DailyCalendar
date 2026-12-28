@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/source_fixture.dart';
 
 /// 배포 시간표의 학점·이수구분·학과·기간을 학교 원문과 비교한다(#1559).
-/// 원문을 읽는 규칙과 비교한 강좌 수는 `timetable_source_fields.json`에 있다.
+/// 원문을 읽는 규칙과 비교한 강좌 수는 `timetable_source_fields.json`에,
+/// 자산에 원문 행이 없는 학교의 원문 값은 `timetable_source_rows/`에 있다.
 typedef Json = Map<String, dynamic>;
 
 const _fields = ['credits', 'classification', 'department'];
@@ -48,8 +49,10 @@ Iterable<Object?> _at(Object? node, String path) {
   return nodes.nonNulls;
 }
 
-Object? _normal(String field, Object? value) =>
-    field == 'credits' ? num.tryParse('$value'.trim()) : '$value'.trim();
+// 띄어쓰기만 다른 표기는 같은 값으로 본다.
+Object? _normal(String field, Object? value) => field == 'credits'
+    ? num.tryParse('$value'.trim())
+    : '$value'.replaceAll(RegExp(r'\s+'), '');
 
 Set<Object> _source(String field, List<dynamic> rules, Iterable<Object?> rows) {
   final values = <Object?>[];
@@ -80,7 +83,7 @@ Set<Object> _shipped(String field, List<dynamic> rules, Json course) {
     course[single],
     ...?(course[byDepartment] as Map?)?.values,
   ];
-  final split = (rules.first as Json)['split'] as String?;
+  final split = (rules.firstOrNull as Json?)?['split'] as String?;
   final values = switch (field) {
     'credits' => own('credits', 'departmentCredits'),
     'classification' => own('classification', 'departmentClassifications'),
@@ -108,6 +111,28 @@ Map<String, List<Object?>> _archive(String school, Json archive) =>
       return rows;
     });
 
+/// `timetable_source_rows/`에 옮긴 원문 값. 자산과 sourceId로 찾는다.
+/// 같은 값의 강좌는 한 묶음이고, `A001/01 02`는 `A001/01`과 `A001/02`다.
+final _sourceRows = <String, Map<String, Json>>{
+  for (final file in Directory(
+    'test/fixtures/timetable_source_rows',
+  ).listSync())
+    for (final MapEntry(key: asset, value: table)
+        in ((jsonDecode((file as File).readAsStringSync()) as Json)['rows']
+                as Json)
+            .entries)
+      asset: {
+        for (final group in (table['groups'] as List).cast<Json>())
+          for (final entry in group['courses'] as List)
+            for (final (index, part) in '$entry'.split(' ').indexed)
+              '${table['prefix']}'
+                      '${index == 0 ? '' : _head.stringMatch('$entry'.split(' ').first)}'
+                      '$part':
+                  group,
+      },
+};
+final _head = RegExp(r'^.*[/-]');
+
 void main() {
   test('every course file is in the table with its course count', () {
     final files = {
@@ -127,10 +152,10 @@ void main() {
     }
   });
 
-  for (final school in _schools.keys) {
+  for (final school in {..._assets.keys.map(_school)}) {
     test('$school credits, classifications and departments equal the source '
         'rows', () {
-      final rules = _schools[school] as Json;
+      final rules = _schools[school] as Json? ?? const {};
       final archive = rules['archive'] as Json?;
       for (final asset in _assets.keys.where((a) => _school(a) == school)) {
         final expected = _assets[asset] as Json;
@@ -144,9 +169,18 @@ void main() {
                         .replaceFirst('{section}', '${course['section']}')] ??
                     const [];
           for (final field in _fields) {
-            final fieldRules = rules[field] as List?;
-            if (fieldRules == null) continue;
-            final source = _source(field, fieldRules, rows);
+            final fieldRules = rules[field] as List? ?? const [];
+            var source = _source(field, fieldRules, rows);
+            if (source.isEmpty) {
+              source = _source(
+                field,
+                [
+                  {'path': field},
+                  {'path': '$field[]'},
+                ],
+                [_sourceRows[asset]?[course['sourceId']]],
+              );
+            }
             final shipped = _shipped(field, fieldRules, course);
             if (source.isEmpty || shipped.isEmpty) continue;
             compared[field] = compared[field]! + 1;
@@ -162,6 +196,21 @@ void main() {
       }
     });
   }
+
+  test('fields the school does not publish are blank unless counted', () {
+    for (final entry in (_fixture['notPublished'] as List).cast<Json>()) {
+      final asset = entry['asset'] as String;
+      final courses = (_load(asset)['courses'] as List).cast<Json>();
+      for (final field in (entry['fields'] as List).cast<String>()) {
+        expect((_assets[asset] as Json)[field], isNull, reason: asset);
+        expect(
+          courses.where((c) => _shipped(field, const [], c).isNotEmpty),
+          hasLength((entry['uncompared'] as Json?)?[field] ?? 0),
+          reason: '$asset $field',
+        );
+      }
+    }
+  });
 
   test('weekly courses run for the whole default term unless listed', () {
     final file =
