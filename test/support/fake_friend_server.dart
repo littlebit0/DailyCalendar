@@ -33,6 +33,9 @@ class FakeFriendServer {
   /// Runs before the items of a friend are answered.
   Future<void> Function()? beforeShared;
 
+  /// Runs once a request changed the friends.
+  void Function()? afterRemove;
+
   /// Set to refuse every request with this status and code.
   (int, String)? failure;
   var offline = false;
@@ -136,6 +139,7 @@ class FakeFriendServer {
           list.remove(uid);
         }
         if (path.endsWith('/accept')) friends.add(uid);
+        afterRemove?.call();
     }
     return http.Response('', 204);
   }

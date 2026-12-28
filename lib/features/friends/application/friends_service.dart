@@ -71,6 +71,9 @@ class FriendsService {
   /// Called when the session is gone, so that what friends share goes too.
   void Function()? onForgotten;
 
+  /// Called when the user removed a friend, whose events go too.
+  void Function(String uid)? onRemoved;
+
   /// The linked Daily accounts that can sign in here.
   Set<FriendSignIn> get available => {
     if (_accountKey(FriendSignIn.google) != null) FriendSignIn.google,
@@ -139,8 +142,11 @@ class FriendsService {
       _call((token) => _api.accept(token, person.uid));
   Future<void> removeRequest(Person person) =>
       _call((token) => _api.removeRequest(token, person.uid));
-  Future<void> removeFriend(Person person) =>
-      _call((token) => _api.removeFriend(token, person.uid));
+  Future<void> removeFriend(Person person) async {
+    await _call((token) => _api.removeFriend(token, person.uid));
+    onRemoved?.call(person.uid);
+  }
+
   Future<List<ShareGrant>> grants() => _call(_api.grants);
   Future<ShareGrant> saveGrant(ShareGrant grant, ShareSettings settings) =>
       _call((token) => _api.saveGrant(token, grant, settings));
