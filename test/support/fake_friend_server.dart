@@ -28,6 +28,9 @@ class FakeFriendServer {
   /// What friends share with the signed-in user, by friend.
   final shared = <String, ({String tag, List<Map<String, Object?>> items})>{};
 
+  /// Runs before the items of a friend are answered.
+  Future<void> Function()? beforeShared;
+
   /// Set to refuse every request with this status and code.
   (int, String)? failure;
   var offline = false;
@@ -79,6 +82,7 @@ class FakeFriendServer {
     if (path.startsWith('/v1/shared/')) {
       final share = shared[request.url.pathSegments.last];
       if (share == null) return _error(404, 'not_friends');
+      await beforeShared?.call();
       return _json(200, {'tag': share.tag, 'items': share.items});
     }
     final uid = path.endsWith('/accept')
