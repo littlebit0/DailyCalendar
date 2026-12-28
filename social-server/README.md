@@ -1,6 +1,6 @@
 # daily-social-server
 
-Daily의 친구 서버(#76). 로그인, 프로필, 친구(#1893)와 친구에게 공유하는 일정의 보관(#1906)과 전달(#1924)을 맡는다. 아직 배포하지 않았다.
+Daily의 친구 서버(#76). 로그인, 프로필, 친구(#1893)와 친구에게 공유하는 일정의 보관(#1906)과 전달(#1924)을 맡는다. 2026-12-28 `daily-496913`의 Cloud Run `daily-social`(asia-northeast3)에 배포했다. 주소는 `https://daily-social-234127810480.asia-northeast3.run.app`이다.
 
 `duet-mcp`는 사용자의 Drive 토큰을 보관하므로 권한을 나누려고 따로 둔다.
 
@@ -24,6 +24,7 @@ Daily의 친구 서버(#76). 로그인, 프로필, 친구(#1893)와 친구에게
 | `POST /v1/invites` | 초대 만들기. `{token, expiresAtMs}` |
 | `POST /v1/invites/accept` | 초대를 쓰면(`{token}`) 수락 없이 바로 친구가 된다 |
 | `GET /invite` | 초대 링크의 화면. 로그인이 필요 없다. 앱을 열고, 앱이 없으면 설치를 안내한다 |
+| `GET /.well-known/apple-app-site-association`, `GET /.well-known/assetlinks.json` | 초대 링크를 브라우저 없이 여는 앱. iOS와 Android가 직접 읽는다 |
 | `GET /v1/grants` | 내가 친구마다 정한 공유 설정 |
 | `PUT /v1/grants/{uid}` | 공유 설정 저장(`{base, salt, settings}`). `base`는 앱이 본 `version`이고, 그 사이 바뀌었으면 409 `grant_changed` |
 | `GET /v1/grants/{uid}/items` | 올라간 일정의 ID, 변경 시각(마이크로초), 내용 해시와 삭제·공유 해제 기록 |
@@ -77,9 +78,18 @@ npm ci && npm run typecheck && npm test && npm run build
 npx firebase-tools@16.0.1 emulators:exec --only firestore --project demo-daily "npm test"
 ```
 
-## 배포 전에 할 일
+## 배포
 
-- 플랫폼마다 실제 Google 토큰의 `aud`를 확인해 `GOOGLE_CLIENT_IDS`를 정한다.
-- 만료된 세션이 지워지도록 `social_sessions`와 `social_invites`의 `expireAt`에 Firestore TTL 정책을 켠다.
-- 서버 주소가 정해지면 초대 링크가 브라우저를 거치지 않고 앱을 열도록 iOS Associated Domains와 Android App Links를 연결한다.
-- 스토어의 개인정보 항목을 고친다. 항목은 `docs/PRIVACY_AND_SECURITY.md`에 있다.
+병합만으로는 서버에 반영되지 않는다. `social-server/`에서 실행한다.
+
+```bash
+gcloud run deploy daily-social --source . --project daily-496913 --region asia-northeast3
+```
+
+- 환경 변수, 실행 계정, 인스턴스 상한(10)은 이미 넣어 둔 값이 남는다. `--set-env-vars`는 기존 값을 모두 지우므로 쓰지 않는다. 로그인 앱을 늘릴 때는 `gcloud run services update`의 `--update-env-vars "^@^GOOGLE_CLIENT_IDS=..."`에 전체 목록을 적는다.
+- `GOOGLE_CLIENT_IDS`에는 Google 콘솔에 있는 Daily 앱의 클라이언트를 모두 넣었다(Play 서명 포함). Claude 커넥터의 `Daily MCP`는 넣지 않는다.
+- 실행 계정 `daily-social-run`에는 `datastore.user`만 있다.
+- `social_sessions`와 `social_invites`의 `expireAt`에 Firestore TTL 정책을 켰다.
+- 앱 서명이나 서버 주소를 바꾸면 `src/app-links.ts`, `ios/Runner/Runner.entitlements`, `android/app/src/main/AndroidManifest.xml`을 같이 고친다. Apple은 이 파일을 자기 서버에 저장해 두므로 바뀐 내용이 늦게 반영될 수 있다.
+
+남은 일: 스토어의 개인정보 항목을 고친다. 항목은 `docs/PRIVACY_AND_SECURITY.md`에 있다.
