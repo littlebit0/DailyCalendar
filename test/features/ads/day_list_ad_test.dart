@@ -306,6 +306,37 @@ void main() {
     expect(requests, 5);
   });
 
+  testWidgets('at the end of a list the ad waits above the bar of a phone', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        AdsClearOf(
+          bottom: 80,
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 80),
+            children: const [SizedBox(height: 480), DayListAd()],
+          ),
+        ),
+      ),
+    );
+    final slot = find.byType(DayListAd);
+    final heights = <double>{};
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (i > 4) heights.add(tester.getSize(slot).height);
+      expect(find.byKey(_ad), findsNothing);
+    }
+    // Its space stays, to be scrolled up.
+    expect(heights, {100});
+    expect(requests, 1);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(_ad)).bottom, lessThanOrEqualTo(520));
+    expect(tester.getSize(slot).height, 100);
+  });
+
   testWidgets('a list too narrow for the ad has none', (tester) async {
     await tester.pumpWidget(
       app(const Center(child: SizedBox(width: 300, child: DayListAd()))),

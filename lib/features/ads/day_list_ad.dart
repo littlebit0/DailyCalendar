@@ -336,9 +336,14 @@ class _Slot extends StatefulWidget {
 }
 
 class _SlotState extends State<_Slot> {
+  static const _labelHeight = 18.0;
+
   /// Not in a page that is kept but hidden, nor in one built ahead.
   var _shown = false;
   var _covered = false;
+
+  /// The ad would be under the bar of a phone.
+  var _underBar = false;
 
   /// Where the bar over the end of the screen starts.
   var _end = double.infinity;
@@ -372,7 +377,14 @@ class _SlotState extends State<_Slot> {
   /// Looks after each frame where the place is now. Asks for no frames itself.
   void _follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
-    widget.controller._setRank(this, _rank());
+    final rank = _rank();
+    final underBar = rank != null && _reachesBar();
+    if (underBar != _underBar) setState(() => _underBar = underBar);
+    // The place asks for the first ad all the same: it is seen by scrolling.
+    widget.controller._setRank(
+      this,
+      underBar && widget.controller.loaded.value ? null : rank,
+    );
     _follow();
   });
 
@@ -388,16 +400,19 @@ class _SlotState extends State<_Slot> {
         : sight;
   }
 
+  /// Counts with the ad also while there is none, so that putting it there does
+  /// not change the answer.
+  bool _reachesBar() {
+    final box = context.findRenderObject()! as RenderBox;
+    final ad = widget.padding.top + _labelHeight + DayListAd.size.height;
+    return box.localToGlobal(Offset(0, ad)).dy > _end;
+  }
+
   /// Whether the views it is scrolled in show it, and its middle.
   _Rank? _sight() {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    if (_end.isFinite) {
-      final ad = box.size.height == 0 ? 0 : widget.padding.bottom;
-      if (box.localToGlobal(Offset(0, box.size.height - ad)).dy > _end) {
-        return null;
-      }
-    }
+    if (box.localToGlobal(Offset.zero).dy > _end) return null;
     var middle = true;
     for (RenderObject? node = box.parent; node != null; node = node.parent) {
       if (node is! RenderAbstractViewport || node is! RenderBox) continue;
@@ -426,8 +441,11 @@ class _SlotState extends State<_Slot> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.controller,
     builder: (context, _) {
-      final ad = widget.controller._adFor(this);
-      if (widget.spare ? ad == null : !widget.controller.loaded.value) {
+      final controller = widget.controller;
+      final ad = _underBar ? null : controller._adFor(this);
+      // The end of a list keeps the space under the bar, to be scrolled up.
+      final kept = _underBar && controller._owner == null;
+      if (!controller.loaded.value || widget.spare && ad == null && !kept) {
         return const SizedBox.shrink();
       }
       return Padding(
@@ -436,7 +454,7 @@ class _SlotState extends State<_Slot> {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: 18,
+              height: _labelHeight,
               child: ad == null
                   ? null
                   : FittedBox(

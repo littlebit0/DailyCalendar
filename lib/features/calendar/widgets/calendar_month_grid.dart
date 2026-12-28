@@ -539,8 +539,11 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
         velocityScalar: 20,
       );
     }
+    final near = Rect.fromCenter(center: move.position, width: 1, height: 56);
+    // The month goes on under the bar of a phone, but the finger stops above.
+    final bar = MediaQuery.paddingOf(context).bottom;
     _autoScroller!.startAutoScrollIfNecessary(
-      Rect.fromCenter(center: move.position, width: 1, height: 56),
+      Rect.fromLTRB(near.left, near.top, near.right, near.bottom + bar),
     );
   }
 
