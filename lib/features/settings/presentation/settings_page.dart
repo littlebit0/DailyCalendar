@@ -3132,10 +3132,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (mounted) setState(() {});
   }
 
-  /// Whether this device is signed in to the friend server.
+  /// Whether this device has a profile on the friend server.
   Future<bool> _usesFriends() async {
     try {
-      return await ref.read(friendsServiceProvider)?.signedIn() ?? false;
+      return await ref.read(friendsServiceProvider)?.hasProfile() ?? false;
     } on Object {
       return false;
     }
