@@ -149,6 +149,27 @@ void main() {
     expect(auth.currentAccount?.email, 'a@example.test');
   });
 
+  test('a token Google rejected is replaced before it expires', () async {
+    expiredA();
+    storage.values['${prefix}expires_at'] = DateTime.utc(
+      2100,
+    ).toIso8601String();
+    final auth = service(request: (_) async => _token('A'));
+    await auth.restorePreviousSignIn();
+    const old = {'Authorization': 'Bearer old-A'};
+    expect(await auth.authorizationHeaders(), old);
+
+    // Another token's rejection says nothing about this one.
+    await auth.discardRejectedToken(const {'Authorization': 'Bearer other'});
+    expect(await auth.authorizationHeaders(), old);
+
+    await auth.discardRejectedToken(old);
+    final fresh = await auth.authorizationHeaders();
+    expect(fresh, isNotNull);
+    expect(fresh, isNot(old));
+    expect(auth.currentAccount?.email, 'a@example.test');
+  });
+
   test('logout while account selection is open cancels login', () async {
     expiredA();
     final entered = Completer<void>();
