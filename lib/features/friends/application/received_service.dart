@@ -79,6 +79,16 @@ class ReceivedService {
       calendars.value = const [];
       unawaited(sync());
     };
+    friends.onRemoved = (uid) {
+      if (_disposed) return;
+      _removed.add(uid);
+      calendars.value = [
+        for (final calendar in calendars.value)
+          if (calendar.uid != uid) calendar,
+      ];
+      _unsaved = true;
+      unawaited(sync());
+    };
   }
 
   final FriendsService _friends;
@@ -90,6 +100,10 @@ class ReceivedService {
   /// the next pass first removes what is stored.
   var _forgotten = false;
 
+  /// Friends removed since the running pass asked the server, whose answer may
+  /// still have them.
+  final _removed = <String>{};
+
   /// [calendars] is newer than the file.
   var _unsaved = false;
 
@@ -98,6 +112,7 @@ class ReceivedService {
   void dispose() {
     _disposed = true;
     _friends.onForgotten = null;
+    _friends.onRemoved = null;
     calendars.dispose();
   }
 
@@ -113,7 +128,12 @@ class ReceivedService {
       }
       if (!await _friends.signedIn()) return await _clear();
       if (!_restored) await _restore();
-      await _fetch();
+      try {
+        await _fetch();
+      } finally {
+        // A removed friend leaves the file without the server too.
+        if (_unsaved && !_forgotten && !_disposed) await _save();
+      }
     } on FriendsException catch (error) {
       if (error.code == FriendsException.unauthorized) await _clear();
     } on Object catch (error) {
@@ -123,6 +143,7 @@ class ReceivedService {
   });
 
   Future<void> _fetch() async {
+    _removed.clear();
     final known = {for (final item in calendars.value) item.uid: item};
     final next = <FriendCalendar>[];
     var changed = false;
@@ -158,17 +179,28 @@ class ReceivedService {
     }
     if (_forgotten || _disposed) return;
     if (changed || known.isNotEmpty) {
-      calendars.value = next;
+      calendars.value = [
+        for (final calendar in next)
+          if (!_removed.contains(calendar.uid)) calendar,
+      ];
       _unsaved = true;
     }
-    if (!_unsaved) return;
-    final file = await _file();
-    await file.parent.create(recursive: true);
-    // Moved into place, so that a crash leaves the old or the new one.
-    final part = File('${file.path}.part');
-    await part.writeAsString(jsonEncode(next), flush: true);
-    await part.rename(file.path);
+  }
+
+  Future<void> _save() async {
     _unsaved = false;
+    try {
+      final file = await _file();
+      await file.parent.create(recursive: true);
+      // Moved into place, so that a crash leaves the old or the new one.
+      final part = File('${file.path}.part');
+      await part.writeAsString(jsonEncode(calendars.value), flush: true);
+      await part.rename(file.path);
+    } on Object catch (error) {
+      _unsaved = true;
+      // The kind only: the text may quote event contents.
+      debugPrint('Shared events could not be kept: ${error.runtimeType}');
+    }
   }
 
   Future<void> _restore() async {
@@ -180,7 +212,11 @@ class ReceivedService {
         for (final item in jsonDecode(await file.readAsString()) as List)
           FriendCalendar.fromJson(item),
       ];
-      if (!_forgotten && !_disposed) calendars.value = stored;
+      if (_forgotten || _disposed) return;
+      calendars.value = [
+        for (final calendar in stored)
+          if (!_removed.contains(calendar.uid)) calendar,
+      ];
     } on Object {
       // Everything is fetched again, and replaces the file.
       _unsaved = true;
