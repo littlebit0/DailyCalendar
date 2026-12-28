@@ -1,5 +1,10 @@
 # Daily Agent Memory — current handoff
 
+## #1905 Siri로 바꾼 일정이 달력에 그대로 남는 문제 — 2026-12-28
+
+- Siri·단축어는 앱과 다른 연결로 DB 파일을 직접 쓴다. 그 뒤 화면을 새로 읽을 때는 `ref.invalidate(eventsInRangeProvider)`가 아니라 `reloadEventsWrittenOutsideProvider`를 쓴다. drift는 구독이 끝난 조회의 마지막 결과를 잠깐 들고 있어서, 바로 다시 구독하면 파일을 읽지 않고 옛 결과를 준다.
+- 위젯 완료는 앱의 저장 경로를 거치므로 해당하지 않는다. Android·Windows는 앱 밖에서 DB를 쓰는 코드가 없다.
+
 ## #1848 두 버전에서 각각 완료한 같은 회차 합치기 — 2026-12-28
 
 - 동기화로 떼어 낸 일정을 받으면 `_deleteDoubleCompletions`(`google_drive_sync_service.dart`)가 같은 원본·같은 시각·같은 내용의 완료 일정 한 쌍에서 4.3.1 이하의 ID(`legacyCompletionId`) 쪽만 지운다. 어느 기기든 같은 쪽을 지운다.
