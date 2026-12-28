@@ -224,6 +224,18 @@ void main() {
         await expectSettled([b, c], month, one);
       });
 
+      test('an undo still works after the kept one was changed', () async {
+        final occurrence = await b.occurrence('series', day(14));
+        await b.commands.setCompleted(occurrence, true);
+        await oldCompletes(at: later);
+        await settle([b, c]);
+        await c.commands.save((await c.event(shared)).copyWith(memo: '자료'));
+        await settle([c, b]);
+        await b.commands.setCompleted(occurrence, false);
+        final kept = await b.event(shared);
+        expect((kept.completed, kept.memo), (false, '자료'));
+      });
+
       final changes = <String, CalendarEvent Function(CalendarEvent)>{
         'title': (event) => event.copyWith(title: '회식'),
         'memo': (event) => event.copyWith(memo: '자료'),

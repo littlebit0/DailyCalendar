@@ -45,6 +45,7 @@ Iterable<String> detachedOccurrenceIds(
 
 /// The IDs that completing the occurrence of [seriesId] at the instant of
 /// [start] gives, one pair for every time zone a device can have been in then.
+/// No released version (up to 4.3.1) ever numbered the legacy one.
 Iterable<({String legacy, String Function(int number) shared})> completionIds(
   String seriesId,
   DateTime start, {

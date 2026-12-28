@@ -1127,12 +1127,14 @@ class EventCommandService {
       // A compacted deletion of the newer event does not bring the older back.
       return (await _deletedIds()).contains(id) ? id : legacy;
     }
-    // A sync deletes the older ID when both hold one completion (#1848). One
-    // that held something else was deleted by the user.
+    // A sync deletes the older ID when both hold one completion (#1848), as of
+    // its last change: only then can that be the moment it was made, whatever
+    // was changed in [current] since. Anything else was deleted by the user.
     final merged =
         old != null &&
         old.isDeleted &&
-        _sameContent(old.copyWith(clearDeletedAt: true), current);
+        (!old.deletedAt!.isAfter(old.createdAt) ||
+            _sameContent(old.copyWith(clearDeletedAt: true), current));
     return old != null && !merged && old.createdAt.isAfter(current.createdAt)
         ? legacy
         : id;

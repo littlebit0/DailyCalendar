@@ -83,28 +83,31 @@ void main() {
     expect(await harness.titlesOn(day), ['병원*']);
   });
 
-  for (final (deleted, title) in [('merged', '회의'), ('other', '병원')]) {
-    test('undoing with a later $deleted event deleted', () async {
+  final later = DateTime(2026, 2);
+  final deletedLater = DateTime(2026, 2, 2);
+  for (final (name, title, deletedAt, refused) in [
+    ('merged', '회의', later, false),
+    // The one that stayed was changed on another device after that.
+    ('merged and changed', '병원', later, false),
+    ('same', '회의', deletedLater, false),
+    ('other', '병원', deletedLater, true),
+  ]) {
+    test('undoing beside a later deleted completion, $name', () async {
       await storeSeries();
       final occurrence = await harness.occurrence('series', day);
       await storeSeries(excluded: [date(day)]);
       await store(done(day, id: detachedOccurrenceId('series', day)));
-      final later = DateTime(2026, 2);
       await store(
         done(day).copyWith(
           title: title,
           createdAt: later,
-          updatedAt: later,
-          deletedAt: later,
+          updatedAt: deletedAt,
+          deletedAt: deletedAt,
         ),
       );
       final undo = harness.commands.setCompleted(occurrence, false);
-      if (deleted == 'other') {
-        await expectLater(undo, throwsStateError);
-      } else {
-        await undo;
-      }
-      expect(await harness.titlesOn(day), [deleted == 'other' ? '회의*' : '회의']);
+      refused ? await expectLater(undo, throwsStateError) : await undo;
+      expect(await harness.titlesOn(day), [refused ? '회의*' : '회의']);
     });
   }
 
