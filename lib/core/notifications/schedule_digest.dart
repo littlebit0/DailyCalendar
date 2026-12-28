@@ -181,6 +181,7 @@ class ScheduleDigestService {
     required SettingsRepository settings,
     required Future<Map<String, String>?> Function() authorizationHeaders,
     required Future<void> Function() onReady,
+    bool Function()? allowed,
     String endpoint = configuredEndpoint,
     http.Client? httpClient,
     @visibleForTesting DateTime Function()? now,
@@ -188,6 +189,7 @@ class ScheduleDigestService {
   }) : _settings = settings,
        _authorizationHeaders = authorizationHeaders,
        _onReady = onReady,
+       _allowed = allowed,
        _uri = Uri.parse('${endpoint.replaceAll(RegExp(r'/+$'), '')}/v1/digest'),
        _http = httpClient ?? http.Client(),
        _now = now ?? DateTime.now;
@@ -209,6 +211,9 @@ class ScheduleDigestService {
   final SettingsRepository _settings;
   final Future<Map<String, String>?> Function() _authorizationHeaders;
   final Future<void> Function() _onReady;
+
+  /// False while the account has not paid for the AI text.
+  final bool Function()? _allowed;
   final Uri _uri;
   final http.Client _http;
   final DateTime Function() _now;
@@ -223,7 +228,10 @@ class ScheduleDigestService {
   var _disposed = false;
   DateTime? _retryAt;
 
-  bool get enabled => !_disposed && _settings.load().aiDigestEnabled;
+  bool get enabled =>
+      !_disposed &&
+      _settings.load().aiDigestEnabled &&
+      _allowed?.call() != false;
 
   /// The sentence stored for [request], if there is a usable one.
   String? textFor(DigestRequest request) {

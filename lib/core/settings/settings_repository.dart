@@ -50,6 +50,26 @@ class SettingsRepository {
   Future<void> saveDigestState(String value) =>
       _preferences.setString(_digestStateKey, value);
 
+  static const _premiumStateKey = 'premiumEntitlements.v1';
+
+  /// The last answer of the billing server for each Google account.
+  String? get premiumState => _preferences.getString(_premiumStateKey);
+
+  Future<void> savePremiumState(String value) =>
+      _preferences.setString(_premiumStateKey, value);
+
+  /// Read by `DailyWallpaperStore` in Swift under `flutter.`.
+  static const _wallpaperPaidUntilKey = 'wallpaperPaidUntil';
+
+  /// Until when the iOS wallpaper may be updated; null is without a limit.
+  Future<void> saveWallpaperPaidUntil(DateTime? until) async {
+    final value = until?.millisecondsSinceEpoch;
+    if (_preferences.getInt(_wallpaperPaidUntilKey) == value) return;
+    await (value == null
+        ? _preferences.remove(_wallpaperPaidUntilKey)
+        : _preferences.setInt(_wallpaperPaidUntilKey, value));
+  }
+
   static const _notificationCleanupKey = 'notificationCleanup.v1';
   static const _appliedWidgetActionsKey = 'widgetAppliedActionTokens.v1';
   static const _appliedWidgetActionsLimit = 200;
@@ -2222,6 +2242,8 @@ class SettingsRepository {
     await _preferences.remove(_eveningBriefingEnabledKey);
     await _preferences.remove(_aiDigestEnabledKey);
     await _preferences.remove(_digestStateKey);
+    await _preferences.remove(_premiumStateKey);
+    await _preferences.remove(_wallpaperPaidUntilKey);
     await _preferences.remove(_weekStartsOnMondayKey);
     await _preferences.remove(_showLunarDatesKey);
     await _preferences.remove(_showAdjacentMonthDatesKey);

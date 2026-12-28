@@ -45,11 +45,13 @@ import 'academic_management_page.dart';
 import 'academic_profile_page.dart';
 import 'category_color_picker.dart';
 import 'pin_dialogs.dart';
+import 'premium_page.dart';
 import 'settings_dialog_title.dart';
 import 'siri_activity_log_page.dart';
 import 'design_settings_page.dart';
 import 'weather_settings_page.dart';
 import '../../../core/weather/weather_strings.dart';
+import '../../../core/premium/premium_entitlement.dart';
 import '../../../core/widgets/lock_screen_wallpaper_service.dart';
 
 const _fallbackAppVersion = '3.0.0';
@@ -308,6 +310,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ? ref.watch(unlistedCategoriesProvider).value ?? const []
         : const <EventCategory>[];
     final analytics = ref.watch(productAnalyticsProvider);
+    final premium = ref.watch(premiumControllerProvider);
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final account = _dailyAccount;
     final appleAccount = account?.appleAccount ?? _appleAccount;
@@ -385,6 +388,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                         ),
                       ),
+                      if (premium.available) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('premium-navigation'),
+                          contentPadding: homePadding,
+                          selected: split && _detail == 'premium-navigation',
+                          leading: const _SettingsLeadingIcon(
+                            Icons.workspace_premium_outlined,
+                          ),
+                          title: Text(context.tr('Daily 프리미엄')),
+                          subtitle: split
+                              ? null
+                              : _SettingsDescription(
+                                  context.tr('이용권을 확인하고 구독을 관리해요.'),
+                                ),
+                          trailing: split
+                              ? null
+                              : const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _openFromHome(
+                            'premium-navigation',
+                            (_) => const PremiumPage(),
+                          ),
+                        ),
+                      ],
                       const Divider(height: 1),
                       ListTile(
                         key: const ValueKey('academic-management-navigation'),
@@ -554,7 +581,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               : const Icon(Icons.chevron_right_rounded),
                           onTap: () async {
                             try {
-                              await LockScreenWallpaperService.openSettings();
+                              await openWallpaperSettings(context, ref);
                             } on Object catch (error) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -856,9 +883,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           value: settings.aiDigestEnabled,
                           title: Text(context.tr('AI 일정 정리')),
                           subtitle: _SettingsDescription(
-                            context.tr('브리핑을 AI가 읽기 쉬운 문장으로 써 줘요.'),
+                            context.tr(
+                              settings.aiDigestEnabled &&
+                                      !premium.allows(PremiumFeature.digest)
+                                  ? '이용권이 없어서 기본 문구로 알려 드려요.'
+                                  : '브리핑을 AI가 읽기 쉬운 문장으로 써 줘요.',
+                            ),
                           ),
                           onChanged: (value) async {
+                            if (value &&
+                                !premium.allows(PremiumFeature.digest)) {
+                              await showPremiumLocked(context);
+                              return;
+                            }
                             if (value && !await _agreeToAiDigest()) return;
                             await _changeBriefing(
                               settings.copyWith(aiDigestEnabled: value),
@@ -3211,12 +3248,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             '연결된 계정, Google Drive 백업, 이 기기의 일정과 설정이 모두 지워져요. 되돌릴 수 없어요.',
           )
         : context.tr('이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요.');
+    final subscribed =
+        hasDailyAccount &&
+        (ref.read(premiumControllerProvider).entitlement?.renews ?? false);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: Text(content),
+        content: Text(
+          [
+            content,
+            if (subscribed)
+              context.tr(
+                '탈퇴해도 스토어 구독은 해지되지 않아요. Daily 프리미엄의 ‘구독 관리와 해지’에서 먼저 해지해 주세요.',
+              ),
+          ].join('\n\n'),
+        ),
         actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),

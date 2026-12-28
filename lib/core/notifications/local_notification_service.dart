@@ -119,7 +119,10 @@ class _PendingPlan {
 }
 
 class LocalNotificationService
-    implements NotificationService, NotificationPermissionRequester {
+    implements
+        NotificationService,
+        NotificationPermissionRequester,
+        SemesterReminderScheduler {
   LocalNotificationService({
     required SettingsRepository settingsRepository,
     required EventRepository eventRepository,
@@ -140,9 +143,18 @@ class LocalNotificationService
   final DateTime Function() _now;
 
   /// The app-wide pending request cap: iOS's 64, or a test override.
-  int? get _pendingLimit =>
-      _pendingRequestLimit ??
-      (defaultTargetPlatform == TargetPlatform.iOS ? _iosPendingLimit : null);
+  int? get _pendingLimit {
+    final limit =
+        _pendingRequestLimit ??
+        (defaultTargetPlatform == TargetPlatform.iOS ? _iosPendingLimit : null);
+    // Months away, the semester reminders would be the first ones iOS drops.
+    return limit == null
+        ? null
+        : limit -
+              _settingsRepository
+                  .notificationIdsWithPrefix(_semesterKey)
+                  .length;
+  }
 
   static const _briefingId = 800000;
   static const _briefingScheduleDays = 14;
@@ -1124,6 +1136,28 @@ class LocalNotificationService
       titleOf: (event) => l10n.eventTitle(event.title, holiday: event.holiday),
     );
   }
+
+  static const _semesterKey = 'semester:';
+
+  @override
+  Future<void> scheduleSemesterReminders(List<DateTime> starts) =>
+      _reconcile(() async {
+        await initialize();
+        final l10n = _localizations(_settingsRepository.load());
+        for (var index = 0; index < 2; index++) {
+          final key = '$_semesterKey$index';
+          final old = _settingsRepository.existingNotificationId(key);
+          if (old != null) await _cancelPendingNotification(old);
+          if (index >= starts.length) continue;
+          await _scheduleNotification(
+            id: await _settingsRepository.notificationId(key),
+            title: l10n.text('새 학기 이용권'),
+            body: l10n.text('이번 학기 이용권을 살 수 있어요. 설정의 Daily 프리미엄에서 확인해 주세요.'),
+            scheduled: starts[index],
+            payload: 'semester_pass',
+          );
+        }
+      });
 
   /// Cancels the evening briefing as well.
   @override

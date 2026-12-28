@@ -934,6 +934,7 @@ class MainFlutterWindow: NSWindow {
     DailyMacText.register(with: flutterViewController)
     DailyAppleWidgets.register(with: flutterViewController.engine.binaryMessenger)
     DailyLmsCookieStore.register(with: flutterViewController.engine.binaryMessenger)
+    DailyStoreTrials.register(with: flutterViewController.engine.binaryMessenger)
     DailySiriLogsBridge.register(with: flutterViewController.engine.binaryMessenger)
     siriEventChangesBridge = DailySiriEventChangesBridge(
       binaryMessenger: flutterViewController.engine.binaryMessenger

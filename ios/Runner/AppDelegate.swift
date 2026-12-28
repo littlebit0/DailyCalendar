@@ -1088,6 +1088,7 @@ private final class DailyMapLauncher {
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     DailyLmsCookieStore.register(with: engineBridge.applicationRegistrar.messenger())
+    DailyStoreTrials.register(with: engineBridge.applicationRegistrar.messenger())
     FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
     }

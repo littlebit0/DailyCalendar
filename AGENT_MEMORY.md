@@ -26,6 +26,16 @@
 - 저녁 시각·켜기와 AI 동의는 이 기기에만 저장하고 동기화하지 않는다. 동의를 끄면 요청하지 않는다.
 - iOS 시뮬레이터에서 가짜 서버로 동의 창·설정·요청 6건·알림 도착을 확인했다. 미확인: 실제 Gemini 서버, Android·Windows·macOS 화면.
 
+## #1919 Daily 프리미엄 결제·권한·잠금(앱) — 2026-12-28
+
+- 광고는 `ref.watch(showAdsProvider)`가 true일 때만 보인다. 서버가 광고 대상이라고 확인하기 전에는 false이고, 결제를 켜지 않은 빌드에서도 false다.
+- 광고 코드는 요금제나 `founding`을 직접 보지 않는다. 광고 제거 판단은 이 provider 한 곳에서만 한다.
+- 빌드 값 `DAILY_BILLING_ENDPOINT`가 있을 때만 결제 화면과 잠금이 나타난다. 비어 있으면 `PremiumController.allows`가 모두 true다. 권한은 `lib/core/premium/premium_controller.dart`, 스토어는 `premium_store.dart` 한 곳에서만 다룬다.
+- 거래는 서버가 200이나 409로 답한 뒤에만 완료 처리한다. 400·401·502·연결 실패면 완료하지 않는다. App Store는 완료하지 않은 거래를 스스로 다시 보내지 않을 때가 있어, 앱이 시작할 때 `PremiumStore.unfinished`로 직접 읽는다. Android 학기권은 완료 때 소비해야 다음 학기에 다시 살 수 있다.
+- 무료체험 자격은 `apple_store/DailyStoreTrials.swift`(iOS·macOS 공용)가 읽는다. `in_app_purchase`는 StoreKit 2로 이 값을 주지 않고, StoreKit 1 조회는 오류가 났다.
+- 구매에는 계정 이메일로 만든 UUID를 붙인다. 다른 Daily 계정의 구매는 그 계정이 로그인하거나 사용자가 구매 복원을 누를 때만 서버로 보낸다.
+- iOS 배경화면은 앱이 꺼져 있을 때도 갱신되므로 `wallpaperPaidUntil`(없으면 제한 없음, 0이면 잠김)을 Swift `DailyWallpaperStore.updatesAllowed`가 읽는다.
+
 ## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
 
 - Siri 변경 뒤처리(알림·알람·브리핑·위젯)는 `lib/core/siri/siri_event_follow_up.dart`가 화면 없이 맡는다. `main.dart`가 첫 화면을 그리기 전에 부르고, 달력 화면은 실패 안내만 연결한다. 달력이 없을 때 Drive 업로드는 앱을 열 때로 미룬다.

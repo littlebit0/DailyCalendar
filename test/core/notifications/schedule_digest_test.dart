@@ -62,6 +62,7 @@ class _App {
   final pending = <int, Map<Object?, Object?>>{};
   var now = DateTime(2026, 10, 19, 7);
   Map<String, String>? headers = {'Authorization': 'Bearer test'};
+  var paid = true;
 
   /// Names everything unless a test replaces it.
   FutureOr<http.Response> Function(Map<String, Object?> body) answer = (body) =>
@@ -89,6 +90,7 @@ class _App {
       settings: app.settings,
       endpoint: 'http://digest.test/',
       authorizationHeaders: () async => app.headers,
+      allowed: () => app.paid,
       onReady: () async {
         if (app.settings.load().anyBriefingEnabled) await app.briefing();
       },
@@ -543,5 +545,22 @@ void main() {
     final fields = app.settings.settingsSyncDocument().fields.keys;
     expect(fields, contains('themeMode'));
     expect(fields.where((f) => f.contains(RegExp('evening|Digest'))), isEmpty);
+  });
+
+  test('without a pass the fixed text comes back', () async {
+    final app = await _App.create();
+    final at = DateTime(2026, 10, 19, 8);
+    await app.repository.save(
+      _event('회의', DateTime(2026, 10, 19, 10), DateTime(2026, 10, 19, 11)),
+    );
+    await app.briefing();
+    await app.settle();
+    expect(app.body(at), startsWith('AI: '));
+    final asked = app.requests.length;
+    app.paid = false;
+    await app.briefing();
+    await app.settle();
+    expect(app.body(at), allOf(contains('회의'), isNot(startsWith('AI: '))));
+    expect(app.requests, hasLength(asked));
   });
 }
