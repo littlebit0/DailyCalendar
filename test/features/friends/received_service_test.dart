@@ -138,6 +138,32 @@ void main() {
       expect(await file.exists(), isFalse);
     });
 
+    test('a removed friend is gone without another answer', () async {
+      server.afterRemove = () => server.offline = true;
+      await friends.removeFriend(const Person(uid: 'lee', nickname: 'lee 이름'));
+      expect(shown().keys, {'kim 이름'});
+      await received.sync();
+      expect(await file.readAsString(), isNot(contains('운동')));
+      received.dispose();
+      received = open();
+      await received.sync();
+      expect(shown().keys, {'kim 이름'});
+    });
+
+    test('an answer from before a removal does not bring it back', () async {
+      server.shared['lee'] = (tag: '2', items: [_item('수영')]);
+      server.beforeShared = () async {
+        server.beforeShared = null;
+        await friends.removeFriend(
+          const Person(uid: 'lee', nickname: 'lee 이름'),
+        );
+        server.offline = true;
+      };
+      await received.sync();
+      expect(shown().keys, {'kim 이름'});
+      expect(await file.readAsString(), isNot(contains('lee')));
+    });
+
     test('a file that could not be written is written later', () async {
       final blocker = Directory('${file.path}.part');
       await blocker.create();
@@ -224,6 +250,32 @@ void main() {
         [for (final event in shown) event.startAt],
         [start, DateTime(2027, 1, 11, 10, 30), DateTime(2027, 1, 13, 10, 30)],
       );
+    });
+
+    test('an occurrence keeps its real length when the clock changes', () {
+      List<CalendarEvent> shown(String start, String end) =>
+          _calendar([
+                {
+                  'id': 'x',
+                  'startAt': start,
+                  'endAt': end,
+                  'timeZone': 'America/New_York',
+                  'recurrence': {'frequency': 'weekly', 'interval': 1},
+                },
+              ]).events.single
+              .inRange(DateTime(2027, 3, 6), DateTime(2027, 3, 23), busy: '')
+              .toList();
+      // 01:30 to 03:30, and from 01:30 across the change on 2027-03-14.
+      for (final (start, end, hours) in [
+        ('2027-03-07T06:30:00.000Z', '2027-03-07T08:30:00.000Z', 2),
+        ('2027-03-14T06:30:00.000Z', '2027-03-14T07:30:00.000Z', 1),
+      ]) {
+        final events = shown(start, end);
+        expect(events.length, greaterThan(1));
+        for (final event in events) {
+          expect(event.duration, Duration(hours: hours));
+        }
+      }
     });
 
     // Run with TZ=America/New_York to see 02:30 skipped on the device.

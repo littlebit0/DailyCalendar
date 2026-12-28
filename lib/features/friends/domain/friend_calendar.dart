@@ -92,13 +92,23 @@ class FriendEvent {
       return zone == null ? instant.toLocal() : _wallClock(zone, instant);
     }
 
+    final start = at('start');
+    // Its real length, which the clock of [zone] does not show on a day that
+    // the clock changes.
+    final end = zone == null
+        ? at('end')
+        : start.add(
+            DateTime.parse(
+              item['endAt']! as String,
+            ).difference(DateTime.parse(item['startAt']! as String)),
+          );
     final epoch = DateTime.fromMillisecondsSinceEpoch(0);
     return FriendEvent._(
       CalendarEvent(
         id: '$_idPrefix${from.uid}/${item['id']! as String}',
         title: '',
-        startAt: at('start'),
-        endAt: at('end'),
+        startAt: start,
+        endAt: end,
         allDay: allDay,
         category: from.category,
         colorValue: from.category.colorValue,
@@ -146,12 +156,13 @@ class FriendEvent {
           _wallClock(zone, start).subtract(day),
           _wallClock(zone, end).add(day),
         )
-        .map(
-          (event) => event.copyWith(
-            startAt: _instant(zone, event.startAt),
-            endAt: _instant(zone, event.endAt),
-          ),
-        )
+        .map((event) {
+          final startAt = _instant(zone, event.startAt);
+          return event.copyWith(
+            startAt: startAt,
+            endAt: startAt.add(event.duration),
+          );
+        })
         .where(
           (event) => event.startAt.isBefore(end) && event.endAt.isAfter(start),
         );
