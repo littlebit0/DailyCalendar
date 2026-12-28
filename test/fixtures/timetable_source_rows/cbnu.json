@@ -1,0 +1,20 @@
+{
+ "sources": [
+  "https://sis.cbnu.ac.kr/post/95",
+  "https://public.cbnu.ac.kr/postact/download/3505",
+  "https://politics.chungbuk.ac.kr/post/957"
+ ],
+ "retrieved": "2026-12-28",
+ "rows": {
+  "cbnu-main": {"prefix": "cbnu/main/2026-2/", "groups": [
+   {"classification":"확대교양: 국제화","department":"국제학부","courses":["0932009-01","0932009-02","0932010-02","0932010-03"]},
+   {"classification":"개신기초교양: 정보문해","department":"국제학부","courses":["0914002-19","0914002-20"]},
+   {"classification":"일반교양: 사회와역사","department":"국제학부","courses":["0922075-01","0922075-02","0923050-01","0923050-02"]},
+   {"classification":"개신기초교양: 의사소통","department":"국제학부","courses":["0912002-04","0912002-05"]},
+   {"department":"행정학과","courses":["0912002-10","0914009-01","0921037-01","0922006-01","0934004-03","5665084-01"]},
+   {"classification":"전공필수","department":"정치외교학과","courses":["5666079-01"]},
+   {"classification":"교양필수: 개신기초교양(의사소통)","department":"정치외교학과","courses":["0912002-09"]},
+   {"classification":"교양필수: 개신기초교양(정보문해)","department":"정치외교학과","courses":["0914011-05"]}
+  ]}
+ }
+}

@@ -16,6 +16,7 @@ FILES = [
     "macos/Runner/MainFlutterWindow.swift",
     "apple_siri/DailySiriIntents.swift",
     "tool/macos_desktop_oauth_define.sh",
+    "tool/check_app_extension_libraries.py",
     "linux/runner/main.cc",
     "packaging/linux/update",
     "third_party/plugin/plugin.dart",
@@ -102,7 +103,7 @@ class NativeBuildSelectionTest(unittest.TestCase):
 
     def test_a_changed_file_selects_its_platforms(self):
         both = ("apple", "linux")
-        expected = dict(zip(FILES, [("apple",)] * 4 + [("linux",)] * 2 + [both] * 4 + [()] * 6))
+        expected = dict(zip(FILES, [("apple",)] * 5 + [("linux",)] * 2 + [both] * 4 + [()] * 6))
         for name, builds in expected.items():
             with self.subTest(name=name):
                 self.pull_request(lambda: self.write(name, "changed\n"))

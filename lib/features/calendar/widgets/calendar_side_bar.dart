@@ -15,6 +15,7 @@ import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../application/calendar_day_events.dart';
 import 'calendar_line_bar.dart';
 import 'calendar_week_strip.dart';
+import 'moving_selection.dart';
 import 'semester_rail.dart';
 
 /// Width of the navigation at the side of a wide window, 0
@@ -39,6 +40,30 @@ bool calendarSideBarHasMonth(BuildContext context) =>
 const _fullWidth = 236.0;
 const _labelWidth = 88.0;
 const _iconWidth = 64.0;
+
+/// The side the button of [to] is on, seen from the button of [from]: the page
+/// comes from there. [wide] tells the layout without a [CalendarLineBar].
+AxisDirection calendarPageSide(
+  BuildContext context, {
+  required CalendarLineBarItem from,
+  required CalendarLineBarItem to,
+  required bool wide,
+}) {
+  final order = wide
+      ? CalendarLineBarItem.values
+      : calendarLineBarItems(DailyDesignTokens.of(context).design);
+  final after = order.indexOf(to) > order.indexOf(from);
+  // The views are always in a row. The other pages are in a column: with the
+  // calendar in the side bar, or in the menu after the views without one.
+  final column =
+      wide &&
+      (calendarSideBarWidth(context) > 0
+          ? !from.isView || !to.isView
+          : !from.isView && !to.isView);
+  return column
+      ? (after ? AxisDirection.down : AxisDirection.up)
+      : (after ? AxisDirection.right : AxisDirection.left);
+}
 
 /// The pages at the side of a wide window: names, a small month
 /// and the shown categories on a large desktop, icons elsewhere.
@@ -80,6 +105,7 @@ class CalendarSideBar extends ConsumerWidget {
       _ => CalendarLineBarItem.month,
     };
     Widget page(
+      Key Function(CalendarLineBarItem) keyOf,
       CalendarLineBarItem value,
       IconData icon,
       IconData selectedIcon,
@@ -88,6 +114,7 @@ class CalendarSideBar extends ConsumerWidget {
       final on = value == item;
       return _SideBarItem(
         key: ValueKey('side-bar-${value.name}'),
+        markKey: keyOf(value),
         icon: value == CalendarLineBarItem.imogi
             ? ImogiTabIcon(child: Icon(on ? selectedIcon : icon))
             : Icon(on ? selectedIcon : icon),
@@ -151,29 +178,42 @@ class CalendarSideBar extends ConsumerWidget {
               children: [
                 add,
                 const SizedBox(height: 12),
-                page(
-                  CalendarLineBarItem.month,
-                  Icons.calendar_month_outlined,
-                  Icons.calendar_month_rounded,
-                  '캘린더',
-                ),
-                page(
-                  CalendarLineBarItem.quickView,
-                  Icons.view_agenda_outlined,
-                  Icons.view_agenda_rounded,
-                  '빠른 보기',
-                ),
-                page(
-                  CalendarLineBarItem.timetable,
-                  Icons.school_outlined,
-                  Icons.school_rounded,
-                  '시간표',
-                ),
-                page(
-                  CalendarLineBarItem.imogi,
-                  imogiIcon,
-                  imogiSelectedIcon,
-                  '잊모기',
+                MovingSelection<CalendarLineBarItem>(
+                  selected: item,
+                  look: (_) => (color: tokens.soft, radius: full ? 10 : 16),
+                  builder: (context, keyOf) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      page(
+                        keyOf,
+                        CalendarLineBarItem.month,
+                        Icons.calendar_month_outlined,
+                        Icons.calendar_month_rounded,
+                        '캘린더',
+                      ),
+                      page(
+                        keyOf,
+                        CalendarLineBarItem.quickView,
+                        Icons.view_agenda_outlined,
+                        Icons.view_agenda_rounded,
+                        '빠른 보기',
+                      ),
+                      page(
+                        keyOf,
+                        CalendarLineBarItem.timetable,
+                        Icons.school_outlined,
+                        Icons.school_rounded,
+                        '시간표',
+                      ),
+                      page(
+                        keyOf,
+                        CalendarLineBarItem.imogi,
+                        imogiIcon,
+                        imogiSelectedIcon,
+                        '잊모기',
+                      ),
+                    ],
+                  ),
                 ),
                 if (full) ...[
                   const SizedBox(height: 12),
@@ -213,6 +253,7 @@ class CalendarSideBar extends ConsumerWidget {
 class _SideBarItem extends StatelessWidget {
   const _SideBarItem({
     super.key,
+    this.markKey,
     required this.icon,
     required this.label,
     required this.selected,
@@ -221,6 +262,8 @@ class _SideBarItem extends StatelessWidget {
     required this.onTap,
   });
 
+  /// For the box [MovingSelection] marks.
+  final Key? markKey;
   final Widget icon;
   final String label;
   final bool selected;
@@ -253,7 +296,8 @@ class _SideBarItem extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: selected ? tokens.soft : Colors.transparent,
+        key: markKey,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(full ? 10 : 16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

@@ -5627,9 +5627,9 @@
         "status": "implemented_partial_catalog",
         "checkedAt": "2026-10-08",
         "universityId": "cbnu",
-        "courses": 14,
-        "scheduled": 14,
-        "plannedDatedMeetings": 555,
+        "courses": 21,
+        "scheduled": 21,
+        "plannedDatedMeetings": 855,
         "unrecognized": 0,
         "actualAttendanceConfirmed": false,
         "campuses": [

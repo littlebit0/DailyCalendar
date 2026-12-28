@@ -21,6 +21,7 @@ import '../../events/presentation/event_details_panel.dart';
 import '../../settings/presentation/academic_calendar_page.dart';
 import '../application/calendar_day_events.dart';
 import '../presentation/calendar_quick_view.dart' show showQuickEventDetails;
+import 'page_motion.dart';
 
 /// Whether the semester rail shows [event]: a stretch of the academic
 /// calendar. Shorter academic events stay in their days.
@@ -187,12 +188,18 @@ class BesideSemesterRail extends StatelessWidget {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.paddingOf(context).bottom + 4,
               ),
-              child: SemesterRail(bands: bands, month: firstDay),
+              child: PagePiece(
+                part: PagePart.rail,
+                child: SemesterRail(bands: bands, month: firstDay),
+              ),
             ),
           ),
         Expanded(
-          child: Builder(
-            builder: (context) => builder(context, withoutBands(events, bands)),
+          child: PagePiece(
+            child: Builder(
+              builder: (context) =>
+                  builder(context, withoutBands(events, bands)),
+            ),
           ),
         ),
       ],
