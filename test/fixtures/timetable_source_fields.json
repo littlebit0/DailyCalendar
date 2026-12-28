@@ -729,7 +729,7 @@
     "dongguk-unknown": {"courses": 38, "credits": 38, "classification": 38, "department": 38},
     "dongguk-wise": {"courses": 1683, "credits": 1683, "classification": 1683},
     "eulji-daejeon": {"courses": 2, "credits": 2, "classification": 2, "department": 2},
-    "eulji-seongnam": {"courses": 397, "credits": 197, "classification": 269, "department": 396},
+    "eulji-seongnam": {"courses": 397, "credits": 246, "classification": 271, "department": 397},
     "eulji-uijeongbu": {"courses": 39, "credits": 39, "classification": 39, "department": 39},
     "ewha-unknown": {"courses": 2573, "credits": 2569, "classification": 2573, "department": 2573},
     "gachon-global": {"courses": 3242, "credits": 3242, "classification": 3242, "department": 3242},
