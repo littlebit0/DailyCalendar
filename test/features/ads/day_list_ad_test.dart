@@ -127,36 +127,39 @@ void main() {
     expect(requests, 1);
   });
 
-  testWidgets(
-    'on a phone the opened day has the ad, not the closed side list',
-    (tester) async {
-      await CalendarPageHarness.pump(
-        tester,
-        events: const [],
-        size: const Size(390, 844),
-        date: _day,
-        ads: load,
-      );
-      expect(requests, 0);
+  testWidgets('on a phone the opened day has the ad, not the month behind it', (
+    tester,
+  ) async {
+    await CalendarPageHarness.pump(
+      tester,
+      events: const [],
+      size: const Size(390, 844),
+      date: _day,
+      ads: load,
+    );
+    // Until then it is above the month.
+    final above = tester.getRect(find.byKey(_ad).hitTestable());
 
-      await tester.tap(
-        find.byKey(const ValueKey('day-number-2026-12-28')).hitTestable().first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(_ad), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('day-number-2026-12-28')).hitTestable().first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(_ad).hitTestable()).top,
+      greaterThan(above.bottom),
+    );
 
-      // Turning the day keeps the ad.
-      await tester.fling(
-        find.byKey(const ValueKey('day-sheet-swipe-navigator')),
-        const Offset(-300, 0),
-        1000,
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(_ad), findsOneWidget);
-      expect(requests, 1);
-      await CalendarPageHarness.dispose(tester);
-    },
-  );
+    // Turning the day keeps the ad.
+    await tester.fling(
+      find.byKey(const ValueKey('day-sheet-swipe-navigator')),
+      const Offset(-300, 0),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(_ad), findsOneWidget);
+    expect(requests, 1);
+    await CalendarPageHarness.dispose(tester);
+  });
 
   testWidgets('in the day view the ad is on the day in sight', (tester) async {
     await CalendarPageHarness.pump(
@@ -236,9 +239,7 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
-  testWidgets('the week list ends with the ad of the week in sight', (
-    tester,
-  ) async {
+  testWidgets('turning the week list keeps its ad', (tester) async {
     await CalendarPageHarness.pump(
       tester,
       events: const [],

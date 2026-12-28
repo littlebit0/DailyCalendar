@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/app_localizations.dart';
@@ -32,10 +33,24 @@ final dayListAdProvider = Provider<DayListAdController?>((ref) {
   return controller;
 });
 
-/// The one ad all day lists share, so that turning days does not request a new
-/// one each time. An ad can only be in one place: the last list that came up
-/// has it, and gives it back when it goes. While a list has it, a new ad
-/// replaces it every minute.
+/// How much right a place has to the ad.
+enum _Rank {
+  /// Below a dialog or a sheet: keeps the ad only while nobody else wants it,
+  /// and requests no new one.
+  covered,
+
+  /// The end of a list, for a screen with no other place in sight.
+  spare,
+
+  /// At the edge of a scrolled view.
+  partly,
+  inSight,
+}
+
+/// The one ad all places share, so that turning pages does not request a new
+/// one each time. It is where the user looks: in the place of the highest
+/// [_Rank], and of those in the last one that came up. While it is in sight, a
+/// new ad replaces it every minute.
 class DayListAdController extends ChangeNotifier {
   DayListAdController(this._load) {
     _lifecycle = AppLifecycleListener(onResume: _request);
@@ -44,43 +59,49 @@ class DayListAdController extends ChangeNotifier {
   static const _requestEvery = Duration(minutes: 1);
 
   final AdLoader _load;
-  final _slots = <Object>[];
+  final _places = <Object, _Rank>{};
   late final AppLifecycleListener _lifecycle;
   // Moves the platform view along instead of having it twice for a frame.
   var _adKey = GlobalKey();
   LoadedAd? _ad;
+  final _loaded = ValueNotifier(false);
   var _loading = false;
   var _disposed = false;
   // Runs from an answer to the next request, also when there was no ad.
   Timer? _wait;
 
-  bool get loaded => _ad != null;
+  /// Once there is an ad, there always is one.
+  ValueListenable<bool> get loaded => _loaded;
 
-  Widget? adFor(Object slot) {
+  Object? get _owner {
+    MapEntry<Object, _Rank>? best;
+    for (final place in _places.entries) {
+      if (best == null || place.value.index >= best.value.index) best = place;
+    }
+    return best?.key;
+  }
+
+  Widget? _adFor(Object place) {
     final ad = _ad;
-    if (ad == null || _slots.lastOrNull != slot) return null;
+    if (ad == null || _owner != place) return null;
     return KeyedSubtree(key: _adKey, child: ad.child);
   }
 
-  void claim(Object slot) {
-    if (_disposed || _slots.lastOrNull == slot) return;
-    _slots
-      ..remove(slot)
-      ..add(slot);
-    notifyListeners();
+  /// Null takes [place] out.
+  void _setRank(Object place, _Rank? rank) {
+    if (_disposed || _places[place] == rank) return;
+    final before = _owner;
+    _places.remove(place);
+    if (rank != null) _places[place] = rank;
+    if (_owner != before) notifyListeners();
     _request();
-  }
-
-  void release(Object slot) {
-    if (_disposed || !_slots.remove(slot)) return;
-    notifyListeners();
   }
 
   void _request() {
     final state = WidgetsBinding.instance.lifecycleState;
     if (_disposed ||
         _loading ||
-        _slots.isEmpty ||
+        (_places[_owner] ?? _Rank.covered) == _Rank.covered ||
         (_wait?.isActive ?? false) ||
         state != null && state != AppLifecycleState.resumed) {
       return;
@@ -102,6 +123,7 @@ class DayListAdController extends ChangeNotifier {
     final old = _ad;
     _ad = ad;
     _adKey = GlobalKey();
+    _loaded.value = true;
     notifyListeners();
     if (old == null) return;
     // It is on screen until the next frame.
@@ -116,6 +138,7 @@ class DayListAdController extends ChangeNotifier {
     _wait?.cancel();
     _lifecycle.dispose();
     _ad?.dispose();
+    _loaded.dispose();
     super.dispose();
   }
 }
@@ -140,7 +163,70 @@ class DayListAdScope extends InheritedWidget {
       inSight != oldWidget.inSight;
 }
 
-/// The ad at the end of a list. Takes no space until an ad is there.
+/// The ad in a fixed place above a page, or between the parts of a scrolled
+/// one. Takes no space until an ad is there, and then keeps it.
+class AdBanner extends ConsumerWidget {
+  /// For a page that scrolls the banner along.
+  const AdBanner({super.key, this.width}) : _fixed = false;
+
+  /// For the top of a page, which a low window needs for itself.
+  const AdBanner.fixed({super.key, this.width}) : _fixed = true;
+
+  static const height = 88.0;
+  static const _minWindowHeight = 600.0;
+
+  /// The space there is, where a [LayoutBuilder] cannot be.
+  final double? width;
+  final bool _fixed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(dayListAdProvider);
+    if (controller == null ||
+        _fixed && MediaQuery.sizeOf(context).height < _minWindowHeight) {
+      return const SizedBox.shrink();
+    }
+    Widget slot(double width) => width < DayListAd.size.width
+        ? const SizedBox.shrink()
+        : _Slot(
+            key: ObjectKey(controller),
+            controller: controller,
+            padding: const EdgeInsets.only(top: 8, bottom: 12),
+          );
+    if (width case final width?) return slot(width);
+    return LayoutBuilder(builder: (context, box) => slot(box.maxWidth));
+  }
+}
+
+/// Tells how much space an [AdBanner] takes, for a page that has to count with
+/// it: 0 until there is an ad, null where there are none.
+class AdBannerSpace extends ConsumerWidget {
+  const AdBannerSpace({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, double? height) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(dayListAdProvider);
+    if (controller == null) return builder(context, null);
+    return LayoutBuilder(
+      builder: (context, box) => ValueListenableBuilder(
+        valueListenable: controller.loaded,
+        builder: (context, loaded, _) => builder(
+          context,
+          box.maxWidth < DayListAd.size.width
+              ? null
+              : loaded
+              ? AdBanner.height
+              : 0,
+        ),
+      ),
+    );
+  }
+}
+
+/// The ad at the end of a list, on a screen that shows no other. Takes no space
+/// without it.
 class DayListAd extends ConsumerWidget {
   const DayListAd({super.key});
 
@@ -154,7 +240,14 @@ class DayListAd extends ConsumerWidget {
       // An ad must not be cut off or scaled.
       builder: (context, box) => box.maxWidth < size.width
           ? const SizedBox.shrink()
-          : _Slot(key: ObjectKey(controller), controller: controller),
+          : _Slot(
+              key: ObjectKey(controller),
+              controller: controller,
+              spare: true,
+              // Away from the buttons above, so that nobody taps the ad by
+              // mistake.
+              padding: const EdgeInsets.only(top: 32),
+            ),
     );
   }
 }
@@ -183,9 +276,9 @@ class DayListWithAdBelow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.watch(dayListAdProvider);
     if (controller == null) return list(bottom);
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
+    return ValueListenableBuilder(
+      valueListenable: controller.loaded,
+      builder: (context, loaded, _) {
         // Made here, so that dragging the sheet does not build them again.
         final alone = list(bottom);
         final aboveAd = list(0);
@@ -196,7 +289,7 @@ class DayListWithAdBelow extends ConsumerWidget {
                 box.maxHeight >= _minHeight;
             return Column(
               children: [
-                Expanded(child: fits && controller.loaded ? aboveAd : alone),
+                Expanded(child: fits && loaded ? aboveAd : alone),
                 if (fits)
                   _Slot(
                     key: ObjectKey(controller),
@@ -216,65 +309,124 @@ class _Slot extends StatefulWidget {
   const _Slot({
     super.key,
     required this.controller,
-    // Away from the buttons above, so that nobody taps the ad by mistake.
-    this.padding = const EdgeInsets.only(top: 32),
+    required this.padding,
+    this.spare = false,
   });
 
   final DayListAdController controller;
   final EdgeInsets padding;
+  final bool spare;
 
   @override
   State<_Slot> createState() => _SlotState();
 }
 
 class _SlotState extends State<_Slot> {
+  /// Not in a page that is kept but hidden, nor in one built ahead.
   var _shown = false;
+  var _covered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // A calendar page that is kept but hidden has its tickers off.
     _shown =
         TickerMode.valuesOf(context).enabled && DayListAdScope._of(context);
-    _update();
+    _covered = !(ModalRoute.isCurrentOf(context) ?? true);
   }
 
   @override
   void dispose() {
-    _shown = false;
-    _update();
+    final controller = widget.controller;
+    // Others cannot be built again while this is taken out.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => controller._setRank(this, null),
+    );
     super.dispose();
   }
 
-  /// After the frame: the lists that have to give the ad up may already be
-  /// built in this one.
-  void _update() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (_shown) {
-      widget.controller.claim(this);
-    } else {
-      widget.controller.release(this);
-    }
+  /// Looks after each frame where the place is now. Asks for no frames itself.
+  void _follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    widget.controller._setRank(this, _rank());
+    _follow();
   });
+
+  _Rank? _rank() {
+    if (!_shown) return null;
+    final sight = _sight();
+    return sight == null
+        ? null
+        : _covered
+        ? _Rank.covered
+        : widget.spare
+        ? _Rank.spare
+        : sight;
+  }
+
+  /// Whether the views it is scrolled in show it, and its middle.
+  _Rank? _sight() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    var middle = true;
+    for (RenderObject? node = box.parent; node != null; node = node.parent) {
+      if (node is! RenderAbstractViewport || node is! RenderBox) continue;
+      final view = (node as RenderBox).size;
+      final transform = box.getTransformTo(node);
+      // A child that is only kept has no place.
+      if (transform.entry(0, 0) == 0) return null;
+      final place = MatrixUtils.transformRect(
+        transform,
+        Offset.zero & box.size,
+      );
+      // Before there is an ad the place is a line without height.
+      final seen =
+          place.left < view.width &&
+          place.right >= 0 &&
+          (place.height == 0
+              ? place.top >= 0 && place.top <= view.height
+              : place.top < view.height && place.bottom > 0);
+      if (!seen) return null;
+      middle = middle && (Offset.zero & view).contains(place.center);
+    }
+    return middle ? _Rank.inSight : _Rank.partly;
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.controller,
     builder: (context, _) {
-      if (!widget.controller.loaded) return const SizedBox.shrink();
-      final ad = widget.controller.adFor(this);
+      final ad = widget.controller._adFor(this);
+      if (widget.spare ? ad == null : !widget.controller.loaded.value) {
+        return const SizedBox.shrink();
+      }
       return Padding(
         padding: widget.padding,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              context.tr('광고'),
-              key: const ValueKey('day-list-ad-label'),
-              style: TextStyle(
-                fontSize: 12,
-                color: DailyDesignTokens.of(context).sub,
-              ),
+            SizedBox(
+              height: 18,
+              child: ad == null
+                  ? null
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.topCenter,
+                      child: Text(
+                        context.tr('광고'),
+                        key: const ValueKey('day-list-ad-label'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: DailyDesignTokens.of(context).sub,
+                        ),
+                      ),
+                    ),
             ),
-            const SizedBox(height: 4),
             SizedBox.fromSize(size: DayListAd.size, child: ad),
           ],
         ),

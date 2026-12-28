@@ -18,6 +18,7 @@ import '../../../core/theme/event_completion_style.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/widgets/smooth_mouse_wheel_scroll_controller.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../../events/presentation/event_completion_action.dart';
@@ -52,6 +53,7 @@ class ScheduleTimelineView extends StatefulWidget {
     required this.onShowAllDayEventsChanged,
     required this.onDateSelected,
     this.onEventSelected,
+    this.adHeight,
   });
 
   final Map<String, VoidCallback> eventActions;
@@ -77,6 +79,9 @@ class ScheduleTimelineView extends StatefulWidget {
   final ValueChanged<bool> onShowAllDayEventsChanged;
   final ValueChanged<DateTime> onDateSelected;
 
+  /// Space for an ad between two hours; null where there is none.
+  final double? adHeight;
+
   /// A tapped event without an action of its own; its day is selected if null.
   final ValueChanged<CalendarEvent>? onEventSelected;
 
@@ -85,7 +90,6 @@ class ScheduleTimelineView extends StatefulWidget {
 }
 
 class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
-  static const _hourHeight = 64.0;
   // Distance from the top or bottom edge where a held drag starts scrolling.
   static const _dragAutoScrollEdge = 48.0;
   // Fastest scroll step per frame, reached at the very edge.
@@ -112,6 +116,10 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
       widget.events,
       DateTime.now(),
     );
+    // Opening at the hour of the ad, the ad comes first.
+    if (initialScrollOffset > (_scale.adTop ?? double.infinity)) {
+      initialScrollOffset += _scale.adHeight;
+    }
     // The hours come after the line at the start.
     if (initialScrollOffset > 0 && EdgePullPage.maybeOf(context) != null) {
       initialScrollOffset += edgeLineHeight;
@@ -130,9 +138,35 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
     super.dispose();
   }
 
+  _HourScale get _scale => _scaleOf(widget);
+
+  static _HourScale _scaleOf(ScheduleTimelineView view) => _HourScale(
+    adMinute: view.adHeight == null
+        ? null
+        : scheduleAdMinute(view.days, view.events),
+    adHeight: view.adHeight ?? 0,
+  );
+
+  /// The hours below the ad stay in place when it comes.
+  void _keepHours(ScheduleTimelineView oldWidget) {
+    final controller = _scrollController;
+    if (widget.adHeight == oldWidget.adHeight ||
+        controller == null ||
+        !controller.hasClients) {
+      return;
+    }
+    final before = _scaleOf(oldWidget);
+    final adTop = before.adTop;
+    if (adTop == null || controller.offset <= adTop + before.adHeight) return;
+    controller.position.correctBy(
+      (widget.adHeight ?? 0) - (oldWidget.adHeight ?? 0),
+    );
+  }
+
   @override
   void didUpdateWidget(covariant ScheduleTimelineView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _keepHours(oldWidget);
     if (oldWidget.externalEventDragActive &&
         !widget.externalEventDragActive &&
         _draggingEvent == null) {
@@ -267,6 +301,8 @@ class _ScheduleTimelineViewState extends State<ScheduleTimelineView> {
                       children: [
                         ?pull?.start,
                         _ScheduleTimeGrid(
+                          scale: _scale,
+                          hasAd: widget.adHeight != null,
                           eventActions: widget.eventActions,
                           days: widget.days,
                           events: widget.events
@@ -1092,8 +1128,73 @@ class _DesignedScheduleCard extends StatelessWidget {
   }
 }
 
+const _hourHeight = 64.0;
+
+/// Where the minutes of a day are drawn, with the ad between two of them.
+class _HourScale {
+  const _HourScale({this.adMinute, this.adHeight = 0});
+
+  /// Null without a place for the ad.
+  final int? adMinute;
+  final double adHeight;
+
+  double? get adTop => switch (adMinute) {
+    final minute? => minute / 60 * _hourHeight,
+    null => null,
+  };
+
+  double get height => bottom(24 * 60);
+
+  /// The place of what starts at [minute]: at the ad's, below it.
+  double top(int minute) => below(minute / 60 * _hourHeight);
+
+  /// The place of what ends at [minute]: at the ad's, above it.
+  double bottom(int minute) {
+    final place = minute / 60 * _hourHeight;
+    return place > (adTop ?? double.infinity) ? place + adHeight : place;
+  }
+
+  /// Where [place] of a day without an ad is.
+  double below(double place) =>
+      place >= (adTop ?? double.infinity) ? place + adHeight : place;
+
+  /// The minute drawn at [place]. All of the ad is its one minute.
+  double minuteAt(double place) {
+    final adTop = this.adTop;
+    final hours = adTop == null || place <= adTop
+        ? place
+        : math.max(adTop, place - adHeight);
+    return hours / _hourHeight * 60;
+  }
+}
+
+/// The full hour nearest noon at which nothing on [days] is under way, for the
+/// ad: it must not cut an event in two. Null if there is none.
+@visibleForTesting
+int? scheduleAdMinute(List<DateTime> days, List<CalendarEvent> events) {
+  final segments = [
+    for (final day in days)
+      ..._segmentsForDate(events, day, (a, b) => a.id.compareTo(b.id)),
+  ];
+  for (var away = 0; away < 12; away++) {
+    for (final hour in {12 + away, 12 - away}) {
+      final minute = hour * 60;
+      if (!segments.any(
+        (segment) =>
+            segment.drawnStartMinute < minute &&
+            segment.drawnEndMinute > minute,
+      )) {
+        return minute;
+      }
+    }
+  }
+  return null;
+}
+
 class _ScheduleTimeGrid extends StatelessWidget {
   const _ScheduleTimeGrid({
+    required this.scale,
+    required this.hasAd,
     this.eventActions = const {},
     required this.days,
     required this.events,
@@ -1117,8 +1218,8 @@ class _ScheduleTimeGrid extends StatelessWidget {
     required this.onDateSelected,
   });
 
-  static const _hourHeight = 64.0;
-
+  final _HourScale scale;
+  final bool hasAd;
   final Map<String, VoidCallback> eventActions;
   final List<DateTime> days;
   final List<CalendarEvent> events;
@@ -1191,21 +1292,21 @@ class _ScheduleTimeGrid extends StatelessWidget {
         final dayWidth = contentWidth / days.length;
         final columnWidth = contentWidth / columns.length;
         return SizedBox(
-          height: 24 * _hourHeight,
+          height: scale.height,
           width: constraints.maxWidth,
           child: Stack(
             clipBehavior: Clip.hardEdge,
             children: [
               for (var hour = 0; hour <= 24; hour++) ...[
                 Positioned(
-                  top: hour * _hourHeight,
+                  top: scale.top(hour * 60),
                   left: gutterWidth,
                   right: 0,
                   child: Divider(height: 1, color: scheme.outlineVariant),
                 ),
                 if (hour < 24)
                   Positioned(
-                    top: hour * _hourHeight + 3,
+                    top: scale.top(hour * 60) + 3,
                     left: 0,
                     width: gutterWidth - 5,
                     child: Text(
@@ -1223,7 +1324,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
                   left: gutterWidth + dayWidth * dayIndex,
                   top: 0,
                   width: dayWidth,
-                  height: 24 * _hourHeight,
+                  height: scale.height,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: () => onDateSelected(days[dayIndex]),
@@ -1237,6 +1338,26 @@ class _ScheduleTimeGrid extends StatelessWidget {
                   child: VerticalDivider(
                     width: 1,
                     color: scheme.outlineVariant,
+                  ),
+                ),
+              if (scale.adTop case final adTop? when hasAd)
+                Positioned(
+                  top: adTop,
+                  left: 0,
+                  right: 0,
+                  height: scale.adHeight,
+                  // Beside the ad, a tap does not go to the day behind it.
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        border: Border(
+                          top: BorderSide(color: scheme.outlineVariant),
+                        ),
+                      ),
+                      child: const AdBanner(),
+                    ),
                   ),
                 ),
               for (final entry in projectedLayouts.entries)
@@ -1280,10 +1401,10 @@ class _ScheduleTimeGrid extends StatelessWidget {
                     left: gutterWidth + dayWidth * dayIndex,
                     top: 0,
                     width: dayWidth,
-                    height: 24 * _hourHeight,
+                    height: scale.height,
                     child: _ScheduleTimeDropTarget(
                       day: days[dayIndex],
-                      hourHeight: _hourHeight,
+                      scale: scale,
                       onPreviewStartChanged: onDragPreviewStartChanged,
                       onDragMove: onTimeDragMove,
                       onDragStop: onTimeDragStop,
@@ -1312,12 +1433,12 @@ class _ScheduleTimeGrid extends StatelessWidget {
     final left = dayLeft + gap + laneWidth * layout.lane;
     final height = math.max(
       _minBlockHeight,
-      (layout.endMinute - layout.startMinute) / 60 * _hourHeight - 2,
+      scale.bottom(layout.endMinute) - scale.top(layout.startMinute) - 2,
     );
     // A short event late in the evening stays whole above midnight.
     final top = math.min(
-      layout.startMinute / 60 * _hourHeight + 1,
-      24 * _hourHeight - height,
+      scale.top(layout.startMinute) + 1,
+      scale.height - height,
     );
     final eventStart = layout.event.startAt;
     final eventBlock = CalendarEventDraggable(
@@ -1409,7 +1530,7 @@ class _ScheduleTimeGrid extends StatelessWidget {
           // The minute tick can land just before the midnight rebuild.
           return const SizedBox.shrink();
         }
-        final top = (now.hour * 60 + now.minute) / 60 * _hourHeight;
+        final top = scale.top(now.hour * 60 + now.minute);
         return Positioned(
           left: gutterWidth + dayWidth * dayIndex,
           top: top,
@@ -1450,7 +1571,7 @@ typedef _TimeDragMoveCallback =
 class _ScheduleTimeDropTarget extends StatelessWidget {
   const _ScheduleTimeDropTarget({
     required this.day,
-    required this.hourHeight,
+    required this.scale,
     required this.onPreviewStartChanged,
     required this.onDragMove,
     required this.onDragStop,
@@ -1461,7 +1582,7 @@ class _ScheduleTimeDropTarget extends StatelessWidget {
   static const _snapMinutes = 30;
 
   final DateTime day;
-  final double hourHeight;
+  final _HourScale scale;
   final ValueChanged<DateTime?> onPreviewStartChanged;
   final _TimeDragMoveCallback onDragMove;
   final VoidCallback onDragStop;
@@ -1546,18 +1667,18 @@ class _ScheduleTimeDropTarget extends StatelessWidget {
         payload.grabOffset?.dy ??
         math.max(
               _minBlockHeight,
-              payload.event.duration.inMinutes / 60 * hourHeight - 2,
+              payload.event.duration.inMinutes / 60 * _hourHeight - 2,
             ) /
             2;
     // Event blocks sit 1px below their start line; keep the grabbed point
     // under the pointer, as the drag feedback does.
     final blockTop = localOffset.dy - grabDy - 1;
     final sourceOffsetMinutes = payload.sourceStartOffset.inMinutes;
-    final rawMinutes = blockTop / hourHeight * 60 - sourceOffsetMinutes;
+    final rawMinutes = scale.minuteAt(blockTop) - sourceOffsetMinutes;
     // A block pulled up from midnight does not show its own start; put back at
     // the bottom, it keeps that time.
     final start = payload.event.startAt;
-    final lowestMinute = 24 * 60 - (_minBlockHeight + 1) / hourHeight * 60;
+    final lowestMinute = 24 * 60 - (_minBlockHeight + 1) / _hourHeight * 60;
     if (sourceOffsetMinutes == 0 &&
         start.hour * 60 + start.minute > lowestMinute &&
         rawMinutes > lowestMinute - _snapMinutes / 4) {
@@ -1758,7 +1879,7 @@ double scheduleInitialScrollOffset(
     }
   }
   final hour = anchorHour == null ? 7 : math.max(0, anchorHour - 1);
-  return hour * _ScheduleTimelineViewState._hourHeight;
+  return hour * _hourHeight;
 }
 
 bool _isSameDay(DateTime first, DateTime second) =>

@@ -897,6 +897,7 @@ class EventDetailsPanel extends ConsumerWidget {
       useSafeArea: false,
       builder: (_) => EventEditorDialog(
         failedDraft: failed,
+        showAds: true,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
             .read(visibleEventRepositoryProvider)
