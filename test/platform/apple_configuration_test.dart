@@ -567,6 +567,20 @@ void main() {
     }
   });
 
+  test('ads get no location and never ask to track', () async {
+    final delegate = await _readNormalized('ios/Runner/AppDelegate.swift');
+    final off = delegate.indexOf('coarseLocationCollectionEnabled = false');
+    expect(off, isNonNegative);
+    expect(
+      off,
+      lessThan(delegate.indexOf('let launched = super.application(')),
+    );
+    expect(
+      await _readNormalized('ios/Runner/Info.plist'),
+      isNot(contains('NSUserTrackingUsageDescription')),
+    );
+  });
+
   test('no microphone or speech recognition is declared (#1344)', () async {
     for (final path in [
       'ios/Runner/Info.plist',

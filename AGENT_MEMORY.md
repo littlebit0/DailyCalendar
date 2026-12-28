@@ -24,6 +24,13 @@
 - 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
 - 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
 
+## #1928 `Daily 비서` 화면 — 2026-12-28
+
+- 아침·저녁 정리를 말풍선으로 모아 보는 받기 전용 화면이다(`lib/features/assistant/`). 왼쪽 메뉴가 있는 넓은 화면은 메뉴의 잊모기 아래 항목으로 오른쪽 영역에 열리고(`AssistantView`), 메뉴가 없는 화면은 달력 상단 아이콘이 별도 페이지(`AssistantPage`)를 연다. `DAILY_DIGEST_ENDPOINT`가 있는 빌드에만 아이콘·화면·알림 누르기가 있다. 없으면 알림 제목·본문·payload도 전과 같다.
+- 앱은 알림이 도착한 순간을 알 수 없다. `lib/core/notifications/briefing_inbox.dart`가 예약할 때 본문과 시각을 저장하고, 시각이 지난 것만 받은 것으로 센다. 다시 예약하거나 취소하면 아직 안 온 것만 바뀐다. 이 기기에만, 계정별로, 30일 둔다. `resetAll`이 함께 지운다.
+- 브리핑 payload는 `morning_briefing:<도착 시각 ms>:<알림 id>`다. Android·iOS·Windows는 플러그인이, macOS는 `MainFlutterWindow.swift`의 `takeTapped`·`tapped`가 누른 알림을 넘긴다. Android는 MessagingStyle을 쓴다.
+- macOS 테스트 앱에서 화면·도착·읽음 점을 확인했다. 미확인: 실제 알림을 눌러 여는 동작(Mac·iPhone·Android·Windows), Android·Windows 화면.
+
 ## #1902 AI 일정 정리 알림(앱) — 2026-12-28
 
 - 빌드 값 `DAILY_DIGEST_ENDPOINT`가 있을 때만 저녁 브리핑과 `AI 일정 정리` 설정이 나타난다. 비어 있으면 저장된 값이 있어도 꺼진 것으로 읽는다(`SettingsRepository.digestAvailable`). 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
@@ -1648,6 +1655,22 @@
 
 - DB의 종일 일정은 저장할 때 있던 지역의 자정 시각 그대로 두고, 읽을 때 그 시각에서 날짜를 되찾는다. DB 이전은 없다. 규칙은 `lib/features/events/data/stored_all_day_dates.dart`와 `DailySiriCalendar.storedAllDay`(Swift)에 있고 함께 고쳐야 한다. `event_records`를 직접 읽는 새 코드도 이 함수를 거쳐야 한다.
 - 실제 기기에서 시간대를 바꾸는 확인은 하지 않았다.
+
+## #1922 광고 — 2026-12-28
+
+- AdMob 배너(320x50)의 자리. 코드는 `lib/features/ads/`.
+  - 위에 고정(`AdBanner.fixed`): 좌우로 넘기는 월간, 주간·일간 목록 방식(폰은 일주일 줄 바로 아래), 시간표, 잊모기, 스크롤 디자인의 월간. 창 높이가 600보다 낮으면 없다.
+  - 함께 스크롤(`AdBanner`): 위아래로 넘기는 월간의 달 사이, 주간·일간 스케줄 방식의 시간 사이, 빠른 보기의 날짜 사이(약 한 화면에 하나), 일정 추가 화면의 칸 사이(수정·템플릿 화면에는 없다).
+  - 날짜를 눌러 여는 시트: 목록 아래에 고정(`adBelow`).
+  - 일정 목록 끝(`DayListAd`): 같은 화면에 다른 광고가 보이지 않을 때만.
+- 스케줄 방식의 광고는 정오에서 가장 가까운, 진행 중인 일정이 없는 정각에 들어간다(`scheduleAdMinute`). 그 아래 시각은 광고 높이만큼 내려가므로 시각과 위치의 계산은 모두 `_HourScale`을 거쳐야 한다.
+- 하단 메뉴 바로 위에는 고정하지 않는다. AdMob 정책이 누를 수 있는 내용과 하단 메뉴 사이에 낀 배너를 금지한다. 누를 수 있는 칸 바로 옆 배너도 피하라고 하므로 위아래 여백을 줄이지 않는다.
+- 목록이 보이는 동안 앱이 1분마다 새 광고를 요청한다. 실제 광고 단위를 만들 때 AdMob 콘솔의 자동 새로고침은 꺼야 한다.
+- `adsAllowedProvider`의 기본값은 false라 지금은 아무에게도 보이지 않는다. 구독 기능은 구독자·체험·기존 사용자가 **아님이 확실할 때만** true로 바꿔 끼운다. 확인 중이거나 확인에 실패하면 false다.
+- 개발용 확인: `--dart-define=DAILY_SHOW_TEST_ADS=true` (Google 테스트 광고).
+- 광고는 하나를 모든 자리가 나눠 쓴다. 화면에 가장 잘 보이는 자리로 옮겨 가고, 위에 창이 덮인 자리에서는 새로 요청하지 않는다. 일정 목록을 화면 밖에 미리 만들어 두는 곳은 `DayListAdScope(inSight: false)`로 감싸야 광고가 보이는 목록으로 간다.
+- 연결하기 전에 할 일: 실제 앱 ID·광고 단위 ID로 교체, 유럽 사용자 동의(UMP), `SKAdNetworkItems`, 개인정보처리방침·분석 동의 화면·스토어 답변(`docs/STORE_SUBMISSION.md`은 광고가 없다고 적고 있다).
+- iOS는 `AppDelegate`에서 광고 SDK의 위치 수집을 끈다. Android SDK에는 같은 설정이 문서에 없어, 위치 권한이 있을 때의 동작을 연결 전에 확인해야 한다.
 
 ## Historical lookup
 
