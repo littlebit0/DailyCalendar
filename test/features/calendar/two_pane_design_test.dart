@@ -65,7 +65,7 @@ void main() {
 
     await tester.tapAt(tester.getTopLeft(day(18)) + const Offset(30, 10));
     await tester.pumpAndSettle();
-    expect(top(tester), lessThan(closed - 200));
+    expect(top(tester), lessThan(closed - 180));
     expect(find.byType(CalendarCompactMonth), findsOneWidget);
     expect(day(18), findsNothing);
     expect(harness.container.read(selectedDateProvider), DateTime(2026, 6, 18));
@@ -345,30 +345,10 @@ void main() {
     });
   }
 
-  testWidgets('sliding along the bar follows its order', (tester) async {
-    final harness = await pump(tester);
-    Future<void> slide(String from, String to) async {
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.bySemanticsLabel(from)),
-      );
-      final end = tester.getCenter(find.bySemanticsLabel(to));
-      await gesture.moveTo(end - const Offset(20, 0));
-      await gesture.moveTo(end);
-      await gesture.up();
-      await tester.pumpAndSettle();
-    }
-
-    await slide('월간', '일간');
-    expect(
-      harness.container.read(calendarViewModeProvider),
-      CalendarViewMode.day,
-    );
-    await slide('일간', '주간');
-    expect(
-      harness.container.read(calendarViewModeProvider),
-      CalendarViewMode.week,
-    );
-    await slide('주간', '빠른 보기');
+  testWidgets('the quick view takes the place of the day list', (tester) async {
+    await pump(tester);
+    await tester.tap(find.bySemanticsLabel('빠른 보기'));
+    await tester.pumpAndSettle();
     expect(find.byKey(_pane), findsNothing);
     expect(find.byKey(const ValueKey('calendar-add-event')), findsOneWidget);
     await CalendarPageHarness.dispose(tester);

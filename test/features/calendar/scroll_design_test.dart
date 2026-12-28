@@ -271,7 +271,7 @@ void main() {
   testWidgets('no events at all still make a list', (tester) async {
     await pump(tester, stored: const []);
     expect(find.text('일정 없음'), findsOneWidget);
-    await tester.drag(list(), const Offset(0, -900));
+    await tester.drag(list(), const Offset(0, -1000));
     await tester.pumpAndSettle();
     expect(find.textContaining('2026년 7월'), findsWidgets);
     await CalendarPageHarness.dispose(tester);

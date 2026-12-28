@@ -183,17 +183,11 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the bottom menu tells its buttons and the current view', (
-    tester,
-  ) async {
+  testWidgets('the buttons of the views tell the current view', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(tester);
-    SemanticsNode button(String label) => tester.getSemantics(
-      find.descendant(
-        of: find.byKey(const ValueKey('calendar-bottom-bar')),
-        matching: find.bySemanticsLabel(label),
-      ),
-    );
+    SemanticsNode button(String label) =>
+        tester.getSemantics(find.bySemanticsLabel(label));
     expect(button('월간'), dayButton('월간', selected: true));
     expect(button('주간'), dayButton('주간', selected: false));
     expect(button('빠른 보기'), dayButton('빠른 보기', selected: false));

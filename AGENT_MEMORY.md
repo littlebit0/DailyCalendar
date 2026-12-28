@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1932 아래 탭과 달력 위 보기 버튼 — 2026-12-28
+
+- 휴대폰 아래 막대(`CalendarLineBar`)는 화면만 옮긴다: 캘린더, 시간표, 잊모기, AI(`DAILY_DIGEST_ENDPOINT`가 있는 빌드만). 월·주·일·빠른 보기는 달력 제목 아래 `_DesignViewSwitch`에 있고, 폭 600~719인 화면에서는 제목 옆에 놓인다.
+- 빠른 보기는 캘린더 탭에 속한다(`CalendarLineBarItem.page`). 화면 순서는 enum 순서 하나로 정하며 `calendarPageSide`도 이 순서를 쓴다. 탭을 늘릴 때는 enum·막대·옆 메뉴에 같은 순서로 넣는다.
+- 보기 버튼 줄(46)만큼 날짜 시트의 처음 높이를 낮추고, 높이 590 미만에서는 달력 접기 디자인의 월간 화면이 목록을 아래에 두지 않고 시트로 연다.
+- 옆 메뉴가 있는 넓은 화면은 구조를 바꾸지 않았다. 비서 항목 이름만 `AI`다. 공통 Dart라 네이티브 변경은 없다.
+
 ## #1918 켜지자마자 종료되던 Mac 위젯 — 2026-12-28
 
 - macOS 프로젝트는 `Pods-Runner` 설정을 모든 타깃에 적용한다. 그래서 위젯이 쓰지도 않는 `OrderedSet`·`flutter_inappwebview_macos`에 링크됐고, 위젯에서는 찾을 수 없어 실행 전에 종료됐다. `apple_widgets/DailyMacWidgets.xcconfig`의 `OTHER_LDFLAGS =`가 이 상속을 끊으므로 지우지 않는다.
@@ -20,9 +27,16 @@
 
 ## #1896 누른 버튼 쪽에서 들어오는 화면 전환 — 2026-12-28
 
-- 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `calendarLineBarItems`와 옆 메뉴 순서만 바꾼다.
+- 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `CalendarLineBarItem`과 옆 메뉴 순서만 바꾼다.
 - 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
 - 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
+
+## #1928 `Daily 비서` 화면 — 2026-12-28
+
+- 아침·저녁 정리를 말풍선으로 모아 보는 받기 전용 화면이다(`lib/features/assistant/`). 왼쪽 메뉴가 있는 넓은 화면은 메뉴의 잊모기 아래 항목으로 오른쪽 영역에 열리고(`AssistantView`), 휴대폰은 아래 막대의 AI 탭으로, 메뉴가 없는 좁은 데스크톱 창은 달력 상단 아이콘으로 같은 화면을 연다. `DAILY_DIGEST_ENDPOINT`가 있는 빌드에만 아이콘·화면·알림 누르기가 있다. 없으면 알림 제목·본문·payload도 전과 같다.
+- 앱은 알림이 도착한 순간을 알 수 없다. `lib/core/notifications/briefing_inbox.dart`가 예약할 때 본문과 시각을 저장하고, 시각이 지난 것만 받은 것으로 센다. 다시 예약하거나 취소하면 아직 안 온 것만 바뀐다. 이 기기에만, 계정별로, 30일 둔다. `resetAll`이 함께 지운다.
+- 브리핑 payload는 `morning_briefing:<도착 시각 ms>:<알림 id>`다. Android·iOS·Windows는 플러그인이, macOS는 `MainFlutterWindow.swift`의 `takeTapped`·`tapped`가 누른 알림을 넘긴다. Android는 MessagingStyle을 쓴다.
+- macOS 테스트 앱에서 화면·도착·읽음 점을 확인했다. 미확인: 실제 알림을 눌러 여는 동작(Mac·iPhone·Android·Windows), Android·Windows 화면.
 
 ## #1902 AI 일정 정리 알림(앱) — 2026-12-28
 

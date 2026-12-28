@@ -109,22 +109,23 @@ Future<void> _unmount(WidgetTester tester) async {
 }
 
 Future<void> _choose(WidgetTester tester, CalendarLineBarItem item) async {
-  if (!item.isView) {
+  final label = const {
+    CalendarLineBarItem.week: '주간',
+    CalendarLineBarItem.month: '월간',
+    CalendarLineBarItem.day: '일간',
+    CalendarLineBarItem.quickView: '빠른 보기',
+    CalendarLineBarItem.timetable: '시간표',
+  }[item]!;
+  if (find.byKey(const ValueKey('calendar-bottom-bar')).evaluate().isNotEmpty) {
+    // The timetable leads back to the view that was left.
+    final button = find.byTooltip(label);
     await tester.tap(
-      pageButton(item == CalendarLineBarItem.timetable ? '시간표' : '빠른 보기'),
+      button.evaluate().isEmpty ? find.byTooltip('캘린더') : button,
     );
     return;
   }
-  if (find.byKey(const ValueKey('calendar-side-bar')).evaluate().isEmpty) {
-    await tester.tap(
-      find.byTooltip(
-        const {
-          CalendarLineBarItem.week: '주간',
-          CalendarLineBarItem.month: '월간',
-          CalendarLineBarItem.day: '일간',
-        }[item]!,
-      ),
-    );
+  if (!item.isView) {
+    await tester.tap(pageButton(label));
     return;
   }
   // The calendar opens in the view it was left in.
@@ -252,7 +253,10 @@ void main() {
         final switcherElement = tester.element(_switcher);
         final toolbar = tester.getRect(_toolbar);
         for (final other in [
-          CalendarLineBarItem.quickView,
+          // A phone has the quick view above the calendar only.
+          if (platform == TargetPlatform.macOS ||
+              platform == TargetPlatform.windows)
+            CalendarLineBarItem.quickView,
           CalendarLineBarItem.week,
           CalendarLineBarItem.month,
           CalendarLineBarItem.day,
@@ -315,11 +319,14 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(TimetablePage), findsNothing);
-        await _choose(tester, CalendarLineBarItem.quickView);
+        final back = platform == TargetPlatform.macOS
+            ? CalendarLineBarItem.quickView
+            : CalendarLineBarItem.month;
+        await _choose(tester, back);
         await _assertMoving(
           tester,
           from: CalendarLineBarItem.timetable,
-          to: CalendarLineBarItem.quickView,
+          to: back,
           direction: -1,
           toolbar: toolbar,
           switcherElement: switcherElement,
@@ -391,11 +398,11 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpAndSettle();
     }
-    await _choose(tester, CalendarLineBarItem.quickView);
+    await _choose(tester, CalendarLineBarItem.month);
     await _assertMoving(
       tester,
       from: CalendarLineBarItem.timetable,
-      to: CalendarLineBarItem.quickView,
+      to: CalendarLineBarItem.month,
       direction: -1,
       toolbar: toolbar,
       switcherElement: switcherElement,

@@ -10,6 +10,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/time/calendar_clock.dart';
+import '../../assistant/presentation/assistant_page.dart';
 import '../../friends/application/received_service.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../application/calendar_day_events.dart';
@@ -49,10 +50,7 @@ AxisDirection calendarPageSide(
   required CalendarLineBarItem to,
   required bool wide,
 }) {
-  final order = wide
-      ? CalendarLineBarItem.values
-      : calendarLineBarItems(DailyDesignTokens.of(context).design);
-  final after = order.indexOf(to) > order.indexOf(from);
+  final after = to.index > from.index;
   // The views are always in a row. The other pages are in a column: with the
   // calendar in the side bar, or in the menu after the views without one.
   final column =
@@ -95,30 +93,30 @@ class CalendarSideBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = DailyDesignTokens.of(context);
+    final repository = ref.watch(settingsRepositoryProvider);
     final width = calendarSideBarWidth(context);
     final full = width == _fullWidth;
     final labels = width != _iconWidth;
-    final item = switch (selected) {
-      CalendarLineBarItem.quickView ||
-      CalendarLineBarItem.timetable ||
-      CalendarLineBarItem.imogi => selected,
-      _ => CalendarLineBarItem.month,
-    };
+    final item = selected.page;
     Widget page(
       Key Function(CalendarLineBarItem) keyOf,
       CalendarLineBarItem value,
       IconData icon,
       IconData selectedIcon,
-      String label,
-    ) {
+      String label, {
+      bool unread = false,
+    }) {
       final on = value == item;
       return _SideBarItem(
         key: ValueKey('side-bar-${value.name}'),
         markKey: keyOf(value),
         icon: value == CalendarLineBarItem.imogi
             ? ImogiTabIcon(child: Icon(on ? selectedIcon : icon))
+            : unread
+            ? AssistantUnreadDot(child: Icon(on ? selectedIcon : icon))
             : Icon(on ? selectedIcon : icon),
         label: context.tr(label),
+        value: unread ? context.tr('안 읽은 정리 있음') : null,
         selected: on,
         full: full,
         showLabel: labels,
@@ -212,6 +210,18 @@ class CalendarSideBar extends ConsumerWidget {
                         imogiSelectedIcon,
                         '잊모기',
                       ),
+                      if (repository.digestAvailable)
+                        ListenableBuilder(
+                          listenable: repository.briefingInbox,
+                          builder: (context, _) => page(
+                            keyOf,
+                            CalendarLineBarItem.assistant,
+                            assistantIcon,
+                            Icons.chat_bubble_rounded,
+                            'AI',
+                            unread: repository.briefingInbox.hasUnread,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -256,6 +266,7 @@ class _SideBarItem extends StatelessWidget {
     this.markKey,
     required this.icon,
     required this.label,
+    this.value,
     required this.selected,
     required this.full,
     required this.showLabel,
@@ -266,6 +277,9 @@ class _SideBarItem extends StatelessWidget {
   final Key? markKey;
   final Widget icon;
   final String label;
+
+  /// What a screen reader adds to [label].
+  final String? value;
   final bool selected;
   final bool full;
   final bool showLabel;
@@ -293,6 +307,7 @@ class _SideBarItem extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      value: value,
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
