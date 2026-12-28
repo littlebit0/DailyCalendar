@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1918 켜지자마자 종료되던 Mac 위젯 — 2026-12-28
+
+- macOS 프로젝트는 `Pods-Runner` 설정을 모든 타깃에 적용한다. 그래서 위젯이 쓰지도 않는 `OrderedSet`·`flutter_inappwebview_macos`에 링크됐고, 위젯에서는 찾을 수 없어 실행 전에 종료됐다. `apple_widgets/DailyMacWidgets.xcconfig`의 `OTHER_LDFLAGS =`가 이 상속을 끊으므로 지우지 않는다.
+- Platform Builds의 iOS·macOS 빌드가 `tool/check_app_extension_libraries.py`로 확장의 `@rpath` 라이브러리를 앱 안에서 찾을 수 있는지 검사한다. 로컬 배포 빌드에도 앱 경로를 넘겨 쓸 수 있다.
+- iOS는 `Pods-Runner`를 Runner 타깃에만 적용해 해당하지 않는다.
+
 ## #1905 Siri로 바꾼 일정이 달력에 그대로 남는 문제 — 2026-12-28
 
 - Siri·단축어는 앱과 다른 연결로 DB 파일을 직접 쓴다. 그 뒤 화면을 새로 읽을 때는 `ref.invalidate(eventsInRangeProvider)`가 아니라 `reloadEventsWrittenOutsideProvider`를 쓴다. drift는 구독이 끝난 조회의 마지막 결과를 잠깐 들고 있어서, 바로 다시 구독하면 파일을 읽지 않고 옛 결과를 준다.
