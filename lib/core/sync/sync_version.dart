@@ -111,6 +111,15 @@ Map<String, Object?> eventVersionValues(CalendarEvent event) => {
     'showOvernightOnFollowingDays': false,
 };
 
+/// What [event] holds, apart from which event it is and when and where it was
+/// written.
+String eventContent(CalendarEvent event) => canonicalSyncJson(
+  eventVersionValues(event)..removeWhere(
+    (key, _) =>
+        const {'id', 'createdAt', 'updatedAt', 'deviceId'}.contains(key),
+  ),
+);
+
 String _day(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-'
     '${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
