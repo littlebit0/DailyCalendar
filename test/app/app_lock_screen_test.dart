@@ -7,6 +7,7 @@ import 'package:daily/core/security/biometric_auth_service.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
+import 'package:daily/features/assistant/presentation/assistant_page.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -542,6 +543,76 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  testWidgets('a briefing behind the lock is read once it is unlocked', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    SharedPreferences.setMockInitialValues({
+      'onboardingCompleted': true,
+      'appLockEnabled': true,
+    });
+    var now = DateTime(2026, 6, 1, 7);
+    final settings = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+      secureStorage: MemorySecureStorage(),
+      digestAvailable: true,
+      now: () => now,
+    );
+    await settings.saveAppLockPin('13579');
+    final inbox = settings.briefingInbox;
+    await inbox.replacePending([
+      (id: 1, at: DateTime(2026, 6, 2, 8), text: '오늘 정리'),
+    ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          universityRegionsFromAsset(),
+          settingsRepositoryProvider.overrideWithValue(settings),
+          notificationServiceProvider.overrideWithValue(FakeNotification()),
+          syncServiceProvider.overrideWithValue(FakeSync()),
+          eventRepositoryProvider.overrideWithValue(FakeEventRepository()),
+          googleDriveAuthServiceProvider.overrideWithValue(
+            FakeGoogleDriveAuthService(account: null),
+          ),
+        ],
+        child: const DailyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> unlock() async {
+      await tester.tap(find.byKey(const ValueKey('show-pin-entry-button')));
+      await tester.pumpAndSettle();
+      for (final digit in ['1', '3', '5', '7', '9']) {
+        await tester.tap(find.widgetWithText(TextButton, digit));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await unlock();
+    inbox.tapped.value = (id: 1, at: DateTime(2026, 6, 2, 8));
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantView), findsOneWidget);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    now = DateTime(2026, 6, 2, 9);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+    expect(inbox.hasUnread, isTrue);
+
+    await unlock();
+    expect(find.text('오늘 정리').hitTestable(), findsOneWidget);
+    expect(inbox.hasUnread, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   group('PIN recovery when the stored PIN cannot be read (#968)', () {
     Future<SettingsRepository> pumpLockedApp(
