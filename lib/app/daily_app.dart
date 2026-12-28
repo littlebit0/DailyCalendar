@@ -424,7 +424,13 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       fit: StackFit.expand,
       children: [
         // Offstage alone keeps keyboard focus and the text input connection.
-        ExcludeFocus(child: Offstage(offstage: true, child: widget.child)),
+        // The page tells from TickerMode that it is not shown.
+        TickerMode(
+          enabled: false,
+          child: ExcludeFocus(
+            child: Offstage(offstage: true, child: widget.child),
+          ),
+        ),
         Scaffold(
           key: const ValueKey('app-lock-screen'),
           body: KeyboardListener(
