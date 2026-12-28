@@ -9,8 +9,6 @@ import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:http/http.dart' as http;
-
 import '../../support/event_command_harness.dart';
 import '../../support/fake_app_data_drive.dart';
 import '../../support/sync_device.dart';
@@ -75,6 +73,17 @@ void main() {
       ),
       scope: RecurringEditScope.future,
     );
+  }
+
+  /// [device] uploads everything, but the event [id] gets to Drive only when the
+  /// returned function runs. Apps up to 4.3.1 upload in any order (#1847).
+  Future<void Function()> uploadWithout(String id, SyncDevice device) async {
+    await device.upload();
+    final MapEntry(:key, value: file) = drive.files.entries.singleWhere(
+      (entry) => entry.value.name == eventDriveFile(id),
+    );
+    drive.files.remove(key);
+    return () => drive.put(key, file.name, file.data);
   }
 
   final orders = {
@@ -303,16 +312,12 @@ void main() {
       await bringBack();
       await move(b, 14, 15);
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
-      final detached = eventDriveFile(
+      final arrive = await uploadWithout(
         detachedOccurrenceId('series', day(14), number: 2),
+        a,
       );
-      drive.intercept = (request) =>
-          request.method == 'POST' && request.body.contains(detached)
-          ? http.Response('', 400)
-          : null;
-      await expectLater(a.upload(), throwsA(anything));
-      drive.intercept = null;
       await b.sync();
+      arrive();
       await settle([a, b]);
       await expectSettled(
         [a, b],
@@ -481,26 +486,14 @@ void main() {
   group('the detached event arrives after its series', () {
     final detached = detachedOccurrenceId('series', day(14));
 
-    /// [device] uploads its series, but not the [detached] event.
-    Future<void> uploadSeriesOnly(SyncDevice device, [String? id]) async {
-      final file = eventDriveFile(id ?? detached);
-      drive.intercept = (request) =>
-          request.method == 'POST' && request.body.contains(file)
-          ? http.Response('', 400)
-          : null;
-      await expectLater(device.upload(), throwsA(anything));
-      drive.intercept = null;
-      expect(drive.names, contains(eventDriveFile('series')));
-      expect(drive.names, isNot(contains(file)));
-    }
-
     test("B '이 일정과 이후 일정', then A '이 일정만'", () async {
       await move(b, 14, 15);
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
-      await uploadSeriesOnly(a);
+      final arrive = await uploadWithout(detached, a);
       await b.sync();
       // B still has its own series after the end.
       expect(await b.shown(month), ['7 회의', '15 회의', '22 회의', '29 회의']);
+      arrive();
       await settle([a, b]);
       await expectSettled([a, b], month, ['7 회의', '16 회의', '21 회의', '28 회의']);
     });
@@ -508,9 +501,10 @@ void main() {
     test("A '이 일정만', then B '이 일정과 이후 일정'", () async {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await move(b, 14, 15);
-      await uploadSeriesOnly(b);
+      final arrive = await uploadWithout(detached, b);
       await a.sync();
       expect(await a.shown(month), ['7 회의', '16 회의', '21 회의', '28 회의']);
+      arrive();
       await settle([b, a]);
       await expectSettled([a, b], month, ['7 회의', '15 회의', '22 회의', '29 회의']);
     });
@@ -518,9 +512,13 @@ void main() {
     test("A '이 일정만' on the first occurrence, then B '이 일정과 이후 일정'", () async {
       await move(a, 7, 9, scope: RecurringMoveScope.onlyThis);
       await move(b, 7, 8);
-      await uploadSeriesOnly(b, detachedOccurrenceId('series', day(7)));
+      final arrive = await uploadWithout(
+        detachedOccurrenceId('series', day(7)),
+        b,
+      );
       await a.sync();
       expect(await a.shown(month), ['9 회의', '14 회의', '21 회의', '28 회의']);
+      arrive();
       await settle([b, a]);
       await expectSettled([a, b], month, ['8 회의', '15 회의', '22 회의', '29 회의']);
       for (final device in [a, b]) {
@@ -532,8 +530,9 @@ void main() {
     test('a later change of the kept event is not taken for it', () async {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await move(b, 14, 15);
-      await uploadSeriesOnly(a);
+      final arrive = await uploadWithout(detached, a);
       await b.sync();
+      arrive();
       await settle([a, b]);
       await expectSettled([a, b], month, ['7 회의', '15 회의', '22 회의', '29 회의']);
       await a.commands.save(
@@ -694,15 +693,10 @@ void main() {
       await b.deleteOnly('series', day(14));
       await move(a, 14, 15);
       await stopRepeating();
-      drive.intercept = (request) =>
-          request.method == 'POST' &&
-              request.body.contains(eventDriveFile(detached))
-          ? http.Response('', 400)
-          : null;
-      await expectLater(a.upload(), throwsA(anything));
-      drive.intercept = null;
+      final arrive = await uploadWithout(detached, a);
       await b.sync();
       expect(await b.shown(month), ['7 회의']);
+      arrive();
       await settle([a, b]);
       await expectSettled([a, b], month, ['7 회의', '15 회의']);
     });
@@ -759,18 +753,13 @@ void main() {
       await move(a, 14, 16, scope: RecurringMoveScope.onlyThis);
       await elsewhere(a);
       await elsewhere(b);
-      drive.intercept = (request) =>
-          request.method == 'POST' &&
-              request.body.contains(eventDriveFile(there))
-          ? http.Response('', 400)
-          : null;
-      await expectLater(a.upload(), throwsA(anything));
-      drive.intercept = null;
+      final arrive = await uploadWithout(there, a);
       // Neither detached event is here yet.
       final c = await SyncDevice.create('C', drive);
       await c.sync();
       await b.sync();
       expect(await b.shown(month), ['7 회의', '15 회의', '22 회의', '29 회의']);
+      arrive();
       await settle([a, b, c]);
       await expectSettled(
         [a, b, c],

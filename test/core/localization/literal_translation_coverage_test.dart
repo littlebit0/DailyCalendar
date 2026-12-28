@@ -218,9 +218,14 @@ void main() {
         match.group(1)!,
       for (final match
           in RegExp(r"'((?:[^'\\]|\\.)*[가-힣](?:[^'\\]|\\.)*)'").allMatches(
-            File('lib/core/auth/apple_sign_in_service.dart').readAsStringSync()
-            // Adjacent literals form one message.
-            .replaceAll(RegExp(r"'\s*\n\s*'"), ''),
+            [
+                  'lib/core/auth/apple_sign_in_service.dart',
+                  'lib/core/siri/siri_event_follow_up.dart',
+                ]
+                .map((path) => File(path).readAsStringSync())
+                .join('\n')
+                // Adjacent literals form one message.
+                .replaceAll(RegExp(r"'\s*\n\s*'"), ''),
           ))
         if (!match.group(1)!.contains(r'$')) match.group(1)!,
     };
