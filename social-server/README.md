@@ -52,7 +52,7 @@ Daily의 친구 서버(#76, 1단계 #1893). 로그인, 프로필, 친구, 차단
 npm ci && npm run typecheck && npm test && npm run build
 ```
 
-`npm test`는 메모리 저장소를 쓴다. Java 21이 있으면 같은 테스트를 Firestore 에뮬레이터에서도 돌릴 수 있고, CI는 두 가지를 모두 돌린다.
+`npm test`는 메모리 저장소를 쓴다. Java 25가 있으면 같은 테스트를 Firestore 에뮬레이터에서도 돌릴 수 있고, CI는 두 가지를 모두 돌린다.
 
 ```bash
 npx firebase-tools@16.0.1 emulators:exec --only firestore --project demo-daily "npm test"
