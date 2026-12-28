@@ -1883,6 +1883,8 @@ const Map<String, Map<String, String>> _translations = {
         'Either account opens the same friend profile.',
     '친구 프로필과 이미 공유한 일정은 서버에 남아 친구에게 계속 보여요. 지우려면 로그아웃하기 전에 친구 화면에서 친구 프로필을 삭제해 주세요.':
         'Your friend profile and the events you already shared stay on the server, and your friends still see them. To delete them, delete your friend profile on the Friends screen before you sign out.',
+    '친구 기능을 다른 기기에서만 썼다면 탈퇴하기 전에 친구 화면에서 먼저 로그인해 주세요. 로그인하지 않으면 친구 프로필과 공유한 일정이 서버에 남을 수 있어요.':
+        'If you used friends only on another device, sign in on the Friends screen before you delete your account. Otherwise your friend profile and shared events may stay on the server.',
     '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.':
         'Your friend profile, friend list and shared events are also deleted from the server.',
     '친구를 추가하고 관리해요.': 'Add and manage friends.',
@@ -3420,6 +3422,8 @@ const Map<String, Map<String, String>> _translations = {
     '어느 계정으로 로그인해도 같은 친구 프로필을 써요.': 'どちらのアカウントでログインしても同じ友だちプロフィールを使います。',
     '친구 프로필과 이미 공유한 일정은 서버에 남아 친구에게 계속 보여요. 지우려면 로그아웃하기 전에 친구 화면에서 친구 프로필을 삭제해 주세요.':
         '友だちプロフィールと共有済みの予定はサーバーに残り、友だちには引き続き表示されます。削除するには、ログアウトする前に友だち画面で友だちプロフィールを削除してください。',
+    '친구 기능을 다른 기기에서만 썼다면 탈퇴하기 전에 친구 화면에서 먼저 로그인해 주세요. 로그인하지 않으면 친구 프로필과 공유한 일정이 서버에 남을 수 있어요.':
+        '友だち機能をほかの端末だけで使っていた場合は、退会する前に友だち画面でログインしてください。ログインしないと、友だちプロフィールと共有した予定がサーバーに残ることがあります。',
     '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.':
         '友だちプロフィール、友だちリスト、共有した予定もサーバーから削除されます。',
     '친구를 추가하고 관리해요.': '友だちを追加・管理します。',
@@ -4876,6 +4880,8 @@ const Map<String, Map<String, String>> _translations = {
     '어느 계정으로 로그인해도 같은 친구 프로필을 써요.': '使用任一帳號登入，都會使用同一個好友個人檔案。',
     '친구 프로필과 이미 공유한 일정은 서버에 남아 친구에게 계속 보여요. 지우려면 로그아웃하기 전에 친구 화면에서 친구 프로필을 삭제해 주세요.':
         '好友個人檔案與已分享的行程會保留在伺服器上，好友仍可看到。如要刪除，請在登出前於好友畫面刪除好友個人檔案。',
+    '친구 기능을 다른 기기에서만 썼다면 탈퇴하기 전에 친구 화면에서 먼저 로그인해 주세요. 로그인하지 않으면 친구 프로필과 공유한 일정이 서버에 남을 수 있어요.':
+        '如果你只在其他裝置使用過好友功能，請在刪除帳號前先到好友畫面登入。若未登入，好友個人檔案與已分享的行程可能會留在伺服器上。',
     '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.': '好友個人檔案、好友名單與已分享的行程也會從伺服器刪除。',
     '친구를 추가하고 관리해요.': '加入及管理好友。',
     '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.':
