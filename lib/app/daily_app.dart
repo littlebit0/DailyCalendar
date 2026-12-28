@@ -1454,8 +1454,8 @@ class _AppHomeState extends ConsumerState<_AppHome>
         unawaited(ref.read(updateRequirementControllerProvider)?.check());
         _cancelSyncRestoreRetry();
         // App Intents update the shared SQLite file outside Drift's active
-        // connection, so recreate range streams when Daily returns.
-        ref.invalidate(eventsInRangeProvider);
+        // connection, so read it again when Daily returns.
+        ref.read(reloadEventsWrittenOutsideProvider)();
         unawaited(_siriFollowUp.request());
         _processPendingWidgetTodoActions();
         if (_startupGateOpen) _startSyncIfConnected();

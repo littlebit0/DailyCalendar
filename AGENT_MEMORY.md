@@ -1,12 +1,9 @@
 # Daily Agent Memory — current handoff
 
-## #1902 AI 일정 정리 알림(앱) — 2026-12-28
+## #1905 Siri로 바꾼 일정이 달력에 그대로 남는 문제 — 2026-12-28
 
-- 빌드 값 `DAILY_DIGEST_ENDPOINT`가 있을 때만 저녁 브리핑과 `AI 일정 정리` 설정이 나타난다. 비어 있으면 저장된 값이 있어도 꺼진 것으로 읽는다(`SettingsRepository.digestAvailable`). 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
-- 보낼 내용·제목 누락 검사·캐시·하루 20번 상한은 `lib/core/notifications/schedule_digest.dart`에 있다. 문장은 보낸 내용의 해시로 저장하고, 받으면 브리핑을 다시 예약할 뿐이라 늦은 답이 바뀐 일정에 쓰이지 않는다. 실패하면 10분 동안 다시 묻지 않는다.
-- `scheduleMorningBriefing`·`cancelMorningBriefing`은 저녁 브리핑도 함께 맡는다. 부르기 전 조건은 `AppSettings.anyBriefingEnabled`다.
-- 저녁 시각·켜기와 AI 동의는 이 기기에만 저장하고 동기화하지 않는다. 동의를 끄면 요청하지 않는다.
-- iOS 시뮬레이터에서 가짜 서버로 동의 창·설정·요청 6건·알림 도착을 확인했다. 미확인: 실제 Gemini 서버, Android·Windows·macOS 화면.
+- Siri·단축어는 앱과 다른 연결로 DB 파일을 직접 쓴다. 그 뒤 화면을 새로 읽을 때는 `ref.invalidate(eventsInRangeProvider)`가 아니라 `reloadEventsWrittenOutsideProvider`를 쓴다. drift는 구독이 끝난 조회의 마지막 결과를 잠깐 들고 있어서, 바로 다시 구독하면 파일을 읽지 않고 옛 결과를 준다.
+- 위젯 완료는 앱의 저장 경로를 거치므로 해당하지 않는다. Android·Windows는 앱 밖에서 DB를 쓰는 코드가 없다.
 
 ## #1848 두 버전에서 각각 완료한 같은 회차 합치기 — 2026-12-28
 
@@ -20,6 +17,14 @@
 - 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `calendarLineBarItems`와 옆 메뉴 순서만 바꾼다.
 - 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
 - 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
+
+## #1902 AI 일정 정리 알림(앱) — 2026-12-28
+
+- 빌드 값 `DAILY_DIGEST_ENDPOINT`가 있을 때만 저녁 브리핑과 `AI 일정 정리` 설정이 나타난다. 비어 있으면 저장된 값이 있어도 꺼진 것으로 읽는다(`SettingsRepository.digestAvailable`). 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
+- 보낼 내용·제목 누락 검사·캐시·하루 20번 상한은 `lib/core/notifications/schedule_digest.dart`에 있다. 문장은 보낸 내용의 해시로 저장하고, 받으면 브리핑을 다시 예약할 뿐이라 늦은 답이 바뀐 일정에 쓰이지 않는다. 실패하면 10분 동안 다시 묻지 않는다.
+- `scheduleMorningBriefing`·`cancelMorningBriefing`은 저녁 브리핑도 함께 맡는다. 부르기 전 조건은 `AppSettings.anyBriefingEnabled`다.
+- 저녁 시각·켜기와 AI 동의는 이 기기에만 저장하고 동기화하지 않는다. 동의를 끄면 요청하지 않는다.
+- iOS 시뮬레이터에서 가짜 서버로 동의 창·설정·요청 6건·알림 도착을 확인했다. 미확인: 실제 Gemini 서버, Android·Windows·macOS 화면.
 
 ## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
 

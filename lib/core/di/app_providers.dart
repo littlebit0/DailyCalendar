@@ -494,6 +494,20 @@ final eventsInRangeProvider = StreamProvider.autoDispose
           });
     });
 
+/// Shows what Siri or a shortcut wrote to the database file itself. Making the
+/// streams again is not enough: drift hands a stream that is watched again at
+/// once its last rows, without reading the file.
+final reloadEventsWrittenOutsideProvider = Provider<void Function()>(
+  (ref) => () {
+    final repository = ref.read(eventRepositoryProvider);
+    if (repository is OutsideWriteListener) {
+      (repository as OutsideWriteListener).eventsWrittenOutside();
+    } else {
+      ref.invalidate(eventsInRangeProvider);
+    }
+  },
+);
+
 final timetablePeriodDefaultsProvider = FutureProvider<TimetablePeriodDefaults>(
   (ref) => TimetablePeriodDefaults.load(),
 );
