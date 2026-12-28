@@ -243,6 +243,18 @@ void main() {
       },
     );
 
+    test('finds the Apple profile after a separate Google one was '
+        'deleted', () async {
+      await linkApple();
+      await service.signIn(FriendSignIn.apple);
+      await service.signIn(FriendSignIn.google);
+      await service.deleteProfile();
+
+      nonceForApple = null;
+      await service.deleteForWithdrawal();
+      expect(nonceForApple, isNotNull);
+    });
+
     test('stops for a used Google profile also after a logout', () async {
       await service.signIn(FriendSignIn.google);
       await service.signOut();
