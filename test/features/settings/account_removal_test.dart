@@ -1264,6 +1264,12 @@ void main() {
 
     final kept = find.textContaining('이미 공유한 일정은 서버에 남아');
     await expectDialog('로그아웃', kept, findsNothing);
+    // Without a session, this device may not be able to delete it.
+    await expectDialog(
+      'Daily 계정 탈퇴',
+      find.textContaining('친구 화면에서 먼저 로그인해 주세요'),
+      findsOneWidget,
+    );
     await tester.runAsync(() => friends!.signIn(FriendSignIn.google));
     await expectDialog('로그아웃', kept, findsOneWidget);
     await expectDialog(

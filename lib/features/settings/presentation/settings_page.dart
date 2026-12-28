@@ -3232,9 +3232,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             '연결된 계정, Google Drive 백업, 이 기기의 일정과 설정이 모두 지워져요. 되돌릴 수 없어요.',
           )
         : context.tr('이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요.');
-    final friends = hasDailyAccount && ref.read(friendsServiceProvider) != null
-        ? context.tr('친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.')
-        : null;
+    final hasFriends =
+        hasDailyAccount && ref.read(friendsServiceProvider) != null;
+    // Without a session here, the server may not let this device delete it.
+    final usesFriends = hasFriends && await _usesFriends();
+    if (!mounted) return;
+    final friends = !hasFriends
+        ? null
+        : context.tr(
+            usesFriends
+                ? '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.'
+                : '친구 기능을 다른 기기에서만 썼다면 탈퇴하기 전에 친구 화면에서 먼저 로그인해 주세요. 로그인하지 않으면 친구 프로필과 공유한 일정이 서버에 남을 수 있어요.',
+          );
 
     final confirmed = await showDialog<bool>(
       context: context,
