@@ -15,6 +15,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/widgets/smooth_mouse_wheel_scroll_controller.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/domain/event_category.dart';
 import '../../events/domain/event_draft.dart';
@@ -77,6 +78,9 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
   var _verticalViewport = Size.zero;
   Size? _verticalHostSize;
   double? _verticalStableItemExtent;
+
+  /// What the ad above each month takes of its height.
+  var _verticalAdHeight = 0.0;
   late final DateTime _anchorMonth;
   var _verticalExtentRevision = 0;
   var _preservingVerticalExtent = false;
@@ -200,140 +204,157 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
             ),
           ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                // A month fills what the bar over the end leaves free.
-                final constraints = box.deflate(
-                  EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-                );
-                final itemExtent = _stableVerticalItemExtent(
-                  context,
-                  constraints,
-                );
-                final verticalController = _verticalControllerFor(
-                  itemExtent,
-                  constraints.biggest,
-                );
-                return NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (notification.depth != 0) {
-                      return false;
-                    }
-                    if (notification is ScrollUpdateNotification &&
-                        !applyingExternalPage &&
-                        !_preservingVerticalExtent) {
-                      final index = _pageAtCenter(
-                        verticalController,
-                        itemExtent,
-                      );
-                      currentPage = index;
-                    } else if (notification is ScrollEndNotification &&
-                        !applyingExternalPage &&
-                        !_preservingVerticalExtent) {
-                      final index = _pageAtCenter(
-                        verticalController,
-                        itemExtent,
-                      );
-                      currentPage = index;
-                      if (index != reportedPage) {
-                        final delta = index - reportedPage;
-                        reportedPage = index;
-                        widget.onMonthDelta(delta);
+            child: AdBannerSpace(
+              builder: (context, adHeight) => LayoutBuilder(
+                builder: (context, box) {
+                  // A month fills what the bar over the end leaves free.
+                  final constraints = box.deflate(
+                    EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom,
+                    ),
+                  );
+                  _verticalAdHeight = adHeight ?? 0;
+                  final itemExtent = _stableVerticalItemExtent(
+                    context,
+                    constraints,
+                  );
+                  final verticalController = _verticalControllerFor(
+                    itemExtent,
+                    constraints.biggest,
+                  );
+                  return NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.depth != 0) {
+                        return false;
                       }
-                    }
-                    return false;
-                  },
-                  child: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: _handleContinuousPointerDown,
-                    onPointerMove: _handleContinuousPointerMove,
-                    onPointerUp: _handleContinuousPointerUp,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      supportedDevices: const {
-                        PointerDeviceKind.touch,
-                        PointerDeviceKind.stylus,
-                        PointerDeviceKind.invertedStylus,
-                      },
-                      onLongPressStart: (details) =>
-                          _startContinuousRange(details.globalPosition),
-                      onLongPressMoveUpdate: (details) =>
-                          _updateContinuousRange(details.globalPosition),
-                      onLongPressEnd: (details) {
-                        if (_continuousDateAt(details.globalPosition) == null) {
-                          _cancelContinuousRange();
-                        } else {
-                          _commitContinuousRange();
+                      if (notification is ScrollUpdateNotification &&
+                          !applyingExternalPage &&
+                          !_preservingVerticalExtent) {
+                        final index = _pageAtCenter(
+                          verticalController,
+                          itemExtent,
+                        );
+                        currentPage = index;
+                      } else if (notification is ScrollEndNotification &&
+                          !applyingExternalPage &&
+                          !_preservingVerticalExtent) {
+                        final index = _pageAtCenter(
+                          verticalController,
+                          itemExtent,
+                        );
+                        currentPage = index;
+                        if (index != reportedPage) {
+                          final delta = index - reportedPage;
+                          reportedPage = index;
+                          widget.onMonthDelta(delta);
                         }
-                      },
-                      onLongPressCancel: _cancelContinuousRange,
-                      child: ListView.builder(
-                        key: const ValueKey('continuous-month-scroll'),
-                        controller: verticalController,
-                        itemExtent: itemExtent,
-                        physics: const BouncingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        itemBuilder: (context, index) {
-                          if (_waitsForOpening(index)) {
-                            return const SizedBox.shrink();
+                      }
+                      return false;
+                    },
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: _handleContinuousPointerDown,
+                      onPointerMove: _handleContinuousPointerMove,
+                      onPointerUp: _handleContinuousPointerUp,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        supportedDevices: const {
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.stylus,
+                          PointerDeviceKind.invertedStylus,
+                        },
+                        onLongPressStart: (details) =>
+                            _startContinuousRange(details.globalPosition),
+                        onLongPressMoveUpdate: (details) =>
+                            _updateContinuousRange(details.globalPosition),
+                        onLongPressEnd: (details) {
+                          if (_continuousDateAt(details.globalPosition) ==
+                              null) {
+                            _cancelContinuousRange();
+                          } else {
+                            _commitContinuousRange();
                           }
-                          final pageMonth = _monthForPage(index);
-                          return Column(
-                            key: ValueKey(
-                              'continuous-month-${pageMonth.year}-${pageMonth.month}',
-                            ),
-                            children: [
-                              PagePiece(
-                                child: _MonthBoundaryLabel(month: pageMonth),
+                        },
+                        onLongPressCancel: _cancelContinuousRange,
+                        child: ListView.builder(
+                          key: const ValueKey('continuous-month-scroll'),
+                          controller: verticalController,
+                          itemExtent: itemExtent,
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          itemBuilder: (context, index) {
+                            if (_waitsForOpening(index)) {
+                              return const SizedBox.shrink();
+                            }
+                            final pageMonth = _monthForPage(index);
+                            return Column(
+                              key: ValueKey(
+                                'continuous-month-${pageMonth.year}-${pageMonth.month}',
                               ),
-                              Expanded(
-                                child: ValueListenableBuilder<(DateTime?, DateTime?)>(
-                                  valueListenable: _continuousRangeNotifier,
-                                  builder: (context, range, _) =>
-                                      _CalendarMonthPage(
-                                        month: pageMonth,
-                                        selectedDate: widget.selectedDate,
-                                        settings: widget.settings,
-                                        searchQuery: widget.searchQuery,
-                                        continuous: true,
-                                        showWeekdayHeader: false,
-                                        onRangeHitTestBoxChanged: (box) {
-                                          if (box == null) {
-                                            _continuousGridBoxes.remove(index);
-                                          } else {
-                                            _continuousGridBoxes[index] = box;
-                                          }
-                                        },
-                                        externalRangeStart: range.$1,
-                                        externalRangeEnd: range.$2,
-                                        enableRangeGestures: false,
-                                        onEventDragStateChanged:
-                                            widget.onEventDragStateChanged,
-                                        onEventDragInteractionStateChanged:
-                                            _setContinuousEventDragActive,
-                                        externalEventDragActive:
-                                            widget.externalEventDragActive,
-                                        externalEventDragInteractionActive: widget
-                                            .externalEventDragInteractionActive,
-                                        onDateSelected: widget.onDateSelected,
+                              children: [
+                                // Not at the end: there the menu would be right below.
+                                const PagePiece(child: AdBanner()),
+                                PagePiece(
+                                  child: _MonthBoundaryLabel(month: pageMonth),
+                                ),
+                                Expanded(
+                                  child:
+                                      ValueListenableBuilder<
+                                        (DateTime?, DateTime?)
+                                      >(
+                                        valueListenable:
+                                            _continuousRangeNotifier,
+                                        builder: (context, range, _) =>
+                                            _CalendarMonthPage(
+                                              month: pageMonth,
+                                              selectedDate: widget.selectedDate,
+                                              settings: widget.settings,
+                                              searchQuery: widget.searchQuery,
+                                              continuous: true,
+                                              showWeekdayHeader: false,
+                                              onRangeHitTestBoxChanged: (box) {
+                                                if (box == null) {
+                                                  _continuousGridBoxes.remove(
+                                                    index,
+                                                  );
+                                                } else {
+                                                  _continuousGridBoxes[index] =
+                                                      box;
+                                                }
+                                              },
+                                              externalRangeStart: range.$1,
+                                              externalRangeEnd: range.$2,
+                                              enableRangeGestures: false,
+                                              onEventDragStateChanged: widget
+                                                  .onEventDragStateChanged,
+                                              onEventDragInteractionStateChanged:
+                                                  _setContinuousEventDragActive,
+                                              externalEventDragActive: widget
+                                                  .externalEventDragActive,
+                                              externalEventDragInteractionActive:
+                                                  widget
+                                                      .externalEventDragInteractionActive,
+                                              onDateSelected:
+                                                  widget.onDateSelected,
+                                            ),
                                       ),
                                 ),
-                              ),
-                            ],
-                          );
-                        },
+                              ],
+                            );
+                          },
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ],
       );
     }
-    return buildCalendarPager(
+    final pager = buildCalendarPager(
       key: const ValueKey('month-pointer-navigation'),
       pageBuilder: (context, index) => _waitsForOpening(index)
           ? const SizedBox.shrink()
@@ -350,6 +371,12 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
                   widget.onEventDragInteractionStateChanged,
               onDateSelected: widget.onDateSelected,
             ),
+    );
+    return Column(
+      children: [
+        const PagePiece(child: AdBanner.fixed()),
+        Expanded(child: pager),
+      ],
     );
   }
 
@@ -564,12 +591,13 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
     final days = DateUtils.getDaysInMonth(month.year, month.month);
     final label = _MonthBoundaryLabel.heightOf(context);
     final week = calendarWeekBounds(
-      gridHeight: itemExtent - label,
+      gridHeight: itemExtent - label - _verticalAdHeight,
       week: (leadingDays + selected.day - 1) ~/ 7,
       weekCount: ((leadingDays + days) / 7).ceil(),
     );
-    final top = pageTop + label + week.top;
-    final bottom = pageTop + label + week.bottom - _verticalViewport.height;
+    final grid = pageTop + _verticalAdHeight + label;
+    final top = grid + week.top;
+    final bottom = grid + week.bottom - _verticalViewport.height;
     return math.min(top, math.max(bottom, from));
   }
 
@@ -659,6 +687,7 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
     return math.max(
       _verticalStableItemExtent!,
       _MonthBoundaryLabel.heightOf(context) +
+          _verticalAdHeight +
           calendarMinimumGridHeight(
             compact: calendarMonthGridIsCompact(context, constraints.maxWidth),
           ),
@@ -980,6 +1009,7 @@ Future<void> _openRangeEventEditor(
           ? null
           : (category) =>
                 NewEventSharingField(sharing: sharing, category: category),
+      showAds: true,
       frequentPlaces: frequentPlaces,
       loadPlaceEvents: loadPlaceEvents,
       templates: templateOptions.templates,
