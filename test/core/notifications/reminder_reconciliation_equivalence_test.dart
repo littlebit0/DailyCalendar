@@ -43,7 +43,7 @@ class _CountingRepository implements EventRepository {
 final _anchor = DateTime.now();
 
 /// Half an hour from now within the hour, so that no reminder (0, 10 or 60
-/// minutes before) comes due between the two reconciliations being compared.
+/// minutes before) comes due while a test runs. All-day reminders ignore this.
 final _minute = (_anchor.minute + 30) % 60;
 
 DateTime _day(int offset, [int hour = 10]) =>
@@ -143,6 +143,7 @@ Future<_Run> _reconcile(
     settingsRepository: settings,
     eventRepository: repository,
     pendingRequestLimit: limit,
+    now: () => _anchor,
   )..shareReconciliationSnapshot = shared;
   await service.initialize();
   debugRecurringReminderOccurrences = 0;
@@ -209,12 +210,7 @@ void main() {
       'batch reconciliation of $n events schedules the same requests',
       () async {
         final events = _events(n);
-        // Every reminder and due-grace boundary is a whole minute and both
-        // runs read the real clock, so run them inside the same minute.
-        final second = DateTime.now().second;
-        if (second >= 40) {
-          await Future<void>.delayed(Duration(seconds: 61 - second));
-        }
+        // Both runs see the same time, however long the first one takes.
         final before = await _reconcile(events, shared: false);
         final after = await _reconcile(events, shared: true);
 
