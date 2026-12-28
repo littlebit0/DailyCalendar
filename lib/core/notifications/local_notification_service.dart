@@ -305,13 +305,17 @@ class LocalNotificationService
 
   void _briefingTapped(String? payload) {
     final parts = payload?.split(':') ?? const [];
-    if (parts.length != 2 ||
+    if (parts.length != 3 ||
         !const {_morningPayload, _eveningPayload}.contains(parts.first)) {
       return;
     }
-    final at = int.tryParse(parts.last);
-    if (at == null) return;
-    _inbox?.tapped.value = DateTime.fromMillisecondsSinceEpoch(at);
+    final at = int.tryParse(parts[1]);
+    final id = int.tryParse(parts[2]);
+    if (at == null || id == null) return;
+    _inbox?.tapped.value = (
+      id: id,
+      at: DateTime.fromMillisecondsSinceEpoch(at),
+    );
   }
 
   @override
@@ -629,6 +633,7 @@ class LocalNotificationService
     }
     // They will not fire at the recorded time, so nothing may count on it.
     await _forgetTargets(cancelled.intersection(upcomingIds));
+    await _inbox?.dropPending(cancelled);
     snapshot.trimmed = true;
     return plan;
   }
@@ -1116,17 +1121,18 @@ class LocalNotificationService
               heading: _inbox == null ? null : heading,
             );
         final payload = evening ? _eveningPayload : _morningPayload;
+        final id = await _settingsRepository.notificationId(key);
         await _scheduleNotification(
-          id: await _settingsRepository.notificationId(key),
+          id: id,
           title: _inbox == null ? heading : l10n.text('Daily 비서'),
           body: body,
           scheduled: briefingAt,
           payload: _inbox == null
               ? payload
-              : '$payload:${briefingAt.millisecondsSinceEpoch}',
+              : '$payload:${briefingAt.millisecondsSinceEpoch}:$id',
           fromAssistant: _inbox != null,
         );
-        scheduled.add((at: briefingAt, text: body));
+        scheduled.add((id: id, at: briefingAt, text: body));
       }
     }
 

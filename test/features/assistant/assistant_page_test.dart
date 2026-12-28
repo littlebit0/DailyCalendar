@@ -46,6 +46,7 @@ void main() {
     await harness.settings.briefingInbox.replacePending([
       for (var day = 1; day <= days; day++)
         (
+          id: day,
           at: DateTime(2026, 6, day, 8),
           text: '$day일 정리예요. 13:00부터 17:00까지 운영체제 수업이 있어요.',
         ),
@@ -86,14 +87,14 @@ void main() {
     final harness = await pump(tester);
     await receive(harness);
     final inbox = harness.settings.briefingInbox;
-    inbox.tapped.value = DateTime(2026, 6, 2, 8);
+    inbox.tapped.value = (id: 2, at: DateTime(2026, 6, 2, 8));
     await tester.pumpAndSettle();
     expect(find.textContaining('2일 정리').hitTestable(), findsWidgets);
     expect(find.textContaining('16일 정리').hitTestable(), findsNothing);
     expect(inbox.tapped.value, isNull);
 
     // Another tap replaces the page.
-    inbox.tapped.value = DateTime(2026, 6, 16, 8);
+    inbox.tapped.value = (id: 16, at: DateTime(2026, 6, 16, 8));
     await tester.pumpAndSettle();
     expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
     expect(find.byType(AssistantPage, skipOffstage: false), findsOneWidget);
@@ -137,7 +138,10 @@ void main() {
     // A tapped notification closes what covers the calendar.
     openSettingsPage(tester.element(item));
     await tester.pumpAndSettle();
-    harness.settings.briefingInbox.tapped.value = DateTime(2026, 6, 2, 8);
+    harness.settings.briefingInbox.tapped.value = (
+      id: 2,
+      at: DateTime(2026, 6, 2, 8),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsNothing);
     expect(find.textContaining('16일 정리').hitTestable(), findsNothing);
@@ -156,12 +160,61 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('what arrives behind another page or app stays unread', (
+    tester,
+  ) async {
+    final harness = await pump(tester);
+    final inbox = harness.settings.briefingInbox;
+    await inbox.replacePending([
+      for (final day in [2, 3])
+        (id: day, at: DateTime(2026, 6, day, 8), text: '$day일 정리'),
+    ]);
+    openAssistantPage(tester.element(find.byType(AssistantButton)));
+    await tester.pumpAndSettle();
+    openSettingsPage(tester.element(find.byType(AssistantPage)));
+    await tester.pumpAndSettle();
+    now = DateTime(2026, 6, 2, 9);
+    await tester.pump(const Duration(days: 2));
+    expect(inbox.hasUnread, isTrue);
+    Navigator.of(tester.element(find.byType(SettingsPage))).pop();
+    await tester.pumpAndSettle();
+    expect(inbox.hasUnread, isFalse);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    now = DateTime(2026, 6, 3, 9);
+    await tester.pump(const Duration(days: 2));
+    expect(inbox.hasUnread, isTrue);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(inbox.hasUnread, isFalse);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('morning and evening at one time open their own', (tester) async {
+    final harness = await pump(tester);
+    final inbox = harness.settings.briefingInbox;
+    final at = DateTime(2026, 6, 2, 8);
+    await inbox.replacePending([
+      (id: 1, at: at, text: '아침 ${'긴 문장이에요.\n' * 40}'),
+      (id: 2, at: at, text: '저녁 ${'긴 문장이에요.\n' * 40}'),
+    ]);
+    now = DateTime(2026, 6, 2, 9);
+    double top(String text) => tester.getTopLeft(find.textContaining(text)).dy;
+    inbox.tapped.value = (id: 1, at: at);
+    await tester.pumpAndSettle();
+    final morning = top('아침');
+    inbox.tapped.value = (id: 2, at: at);
+    await tester.pumpAndSettle();
+    expect(top('아침'), lessThan(morning));
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('without messages it says when the next one comes', (
     tester,
   ) async {
     final harness = await pump(tester, ai: false);
     await harness.settings.briefingInbox.replacePending([
-      (at: DateTime(2026, 6, 2, 8), text: '정리'),
+      (id: 2, at: DateTime(2026, 6, 2, 8), text: '정리'),
     ]);
     await tester.tap(find.byTooltip('Daily 비서'));
     await tester.pumpAndSettle();

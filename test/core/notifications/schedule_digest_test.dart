@@ -591,6 +591,27 @@ void main() {
     expect(inbox.next, isNull);
   });
 
+  test('a briefing cancelled for the pending limit does not arrive', () async {
+    final app = await _App.create(limit: 10);
+    await app.briefing();
+    // Nearer reminders take the place of the later briefings.
+    for (var day = 20; day < 25; day++) {
+      final event = _event(
+        '회의 $day',
+        _at(day, 13),
+        _at(day, 14),
+      ).copyWith(reminderMinutesBeforeList: [10]);
+      await app.repository.save(event);
+      await app.service.scheduleEventReminder(event);
+    }
+    final left = app.pending.values
+        .where((r) => (r['payload'] as String).contains('briefing'))
+        .length;
+    expect(left, lessThan(10));
+    app.now = _at(31, 9);
+    expect(app.settings.briefingInbox.received, hasLength(left));
+  });
+
   test('a tapped notification names its message', () async {
     final app = await _App.create();
     await app.briefing();
@@ -612,7 +633,7 @@ void main() {
       (_) {},
     );
     await tap();
-    expect(app.settings.briefingInbox.tapped.value, _at(19, 8));
+    expect(app.settings.briefingInbox.tapped.value?.at, _at(19, 8));
 
     app.settings.briefingInbox.tapped.value = null;
     payload = 'event:123';

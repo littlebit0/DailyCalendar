@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../../assistant/presentation/assistant_page.dart';
+import '../../../core/notifications/briefing_inbox.dart';
 import '../../../core/update/update_required_view.dart';
 import 'dart:math' as math;
 
@@ -98,13 +99,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   var _assistantSelected = false;
 
   /// The message a tapped notification asked for. A new key opens it there.
-  DateTime? _assistantAt;
+  BriefingRef? _assistantAt;
   var _assistantKey = UniqueKey();
   var _showAllDayScheduleEvents = true;
   var _eventDragActive = false;
   var _eventDragVisualActive = false;
   int? _eventDragEdgeDirection;
-  ValueNotifier<DateTime?>? _tappedBriefing;
+  ValueNotifier<BriefingRef?>? _tappedBriefing;
   PersistentBottomSheetController? _daySheetController;
   var _daySheetOpen = false;
   Rect? _daySheetDragBounds;

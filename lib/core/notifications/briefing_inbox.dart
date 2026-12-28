@@ -4,8 +4,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// One briefing as it was handed to the system, to arrive at [at].
-typedef BriefingMessage = ({DateTime at, String text});
+/// Names one briefing: its notification, which is used again on later days, and
+/// when that arrives. Morning and evening ones can share a time.
+typedef BriefingRef = ({int id, DateTime at});
+
+/// One briefing as it was handed to the system.
+typedef BriefingMessage = ({int id, DateTime at, String text});
 
 /// The briefings of the last 30 days, kept on this device per Google account.
 ///
@@ -26,9 +30,8 @@ class BriefingInbox extends ChangeNotifier {
   final String? Function() _readOwner;
   final DateTime Function() _now;
 
-  /// The arrival time of a briefing whose notification was tapped and which is
-  /// still to be opened.
-  final tapped = ValueNotifier<DateTime?>(null);
+  /// The briefing whose notification was tapped and which is still to be opened.
+  final tapped = ValueNotifier<BriefingRef?>(null);
 
   late Map<String, _Box> _boxes = _load();
   Future<void> _writes = Future.value();
@@ -102,6 +105,20 @@ class BriefingInbox extends ChangeNotifier {
     await _save();
   }
 
+  /// Forgets those still to come whose notification is one of [ids], which were
+  /// cancelled.
+  Future<void> dropPending(Set<int> ids) async {
+    final now = _now();
+    bool dropped(BriefingMessage message) =>
+        message.at.isAfter(now) && ids.contains(message.id);
+    if (!_boxes.values.any((box) => box.messages.any(dropped))) return;
+    for (final box in _boxes.values) {
+      box.messages.removeWhere(dropped);
+    }
+    _boxes.removeWhere((_, box) => box.messages.isEmpty);
+    await _save();
+  }
+
   Future<void> clear() async {
     _boxes = {};
     tapped.value = null;
@@ -151,6 +168,7 @@ class BriefingInbox extends ChangeNotifier {
                 'messages': [
                   for (final message in value.messages)
                     {
+                      'id': message.id,
                       'at': message.at.millisecondsSinceEpoch,
                       'text': message.text,
                     },
@@ -174,6 +192,7 @@ class BriefingInbox extends ChangeNotifier {
             messages: [
               for (final message in value['messages'] as List)
                 (
+                  id: message['id'] as int,
                   at: DateTime.fromMillisecondsSinceEpoch(message['at'] as int),
                   text: message['text'] as String,
                 ),

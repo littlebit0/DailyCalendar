@@ -14,9 +14,9 @@ import '../../settings/presentation/settings_page.dart';
 
 Route<void>? _assistantRoute;
 
-/// Opens the assistant's messages, at the one that arrived at [at] when given.
+/// Opens the assistant's messages, at the one [at] names when given.
 /// A page that is already open is replaced, so it shows the tapped message.
-void openAssistantPage(BuildContext context, {DateTime? at}) {
+void openAssistantPage(BuildContext context, {BriefingRef? at}) {
   final navigator = Navigator.of(context);
   final open = _assistantRoute;
   final route = MaterialPageRoute<void>(builder: (_) => AssistantPage(at: at));
@@ -33,7 +33,7 @@ void openAssistantPage(BuildContext context, {DateTime? at}) {
 class AssistantPage extends StatelessWidget {
   const AssistantPage({super.key, this.at});
 
-  final DateTime? at;
+  final BriefingRef? at;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -47,11 +47,11 @@ class AssistantPage extends StatelessWidget {
 }
 
 /// The briefings Daily sent, as a conversation nobody can answer. It opens at
-/// the one that arrived at [at], else at the newest.
+/// the one [at] names, else at the newest.
 class AssistantView extends ConsumerStatefulWidget {
   const AssistantView({super.key, this.at});
 
-  final DateTime? at;
+  final BriefingRef? at;
 
   @override
   ConsumerState<AssistantView> createState() => _AssistantViewState();
@@ -60,14 +60,16 @@ class AssistantView extends ConsumerStatefulWidget {
 class _AssistantViewState extends ConsumerState<AssistantView> {
   late final BriefingInbox _inbox;
   final _tapped = GlobalKey();
+  late final AppLifecycleListener _lifecycle;
+  var _covered = false;
 
   @override
   void initState() {
     super.initState();
     _inbox = ref.read(settingsRepositoryProvider).briefingInbox
       ..addListener(_read);
+    _lifecycle = AppLifecycleListener(onResume: _read);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _read();
       final target = _tapped.currentContext;
       if (target != null) {
         unawaited(Scrollable.ensureVisible(target, alignment: 0.5));
@@ -75,16 +77,31 @@ class _AssistantViewState extends ConsumerState<AssistantView> {
     });
   }
 
+  /// Also runs when a page over this one opens or closes.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _covered = ModalRoute.isCurrentOf(context) == false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _read());
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _inbox.removeListener(_read);
     super.dispose();
   }
 
-  /// Everything on screen is read, also what arrives while it is open.
+  /// Everything on screen is read, also what arrives while it is open. Behind
+  /// another page or app it stays unread.
   void _read() {
     if (!mounted) return;
     setState(() {});
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (_covered ||
+        (state ?? AppLifecycleState.resumed) != AppLifecycleState.resumed) {
+      return;
+    }
     unawaited(_inbox.markRead().catchError((_) {}));
   }
 
@@ -125,7 +142,7 @@ class _AssistantViewState extends ConsumerState<AssistantView> {
         );
       }
       day = at;
-      final target = !targetFound && at == widget.at;
+      final target = !targetFound && (id: message.id, at: at) == widget.at;
       targetFound |= target;
       rows.add(
         _Bubble(
