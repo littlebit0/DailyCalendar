@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:daily/core/calendar/detached_occurrence_id.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +42,11 @@ void main() {
             ),
           ).copyWith(
             allDay: allDay,
+            category: EventCategory(
+              id: 'work',
+              label: '업무',
+              colorValue: EventCategory.basic.colorValue,
+            ),
             endAt: allDay ? day(8) : day(7).add(const Duration(hours: 1)),
             reminderMinutesBeforeList: [10],
           );
@@ -225,6 +231,13 @@ void main() {
         'end': (event) =>
             event.copyWith(endAt: event.endAt.add(const Duration(days: 1))),
         'color': (event) => event.copyWith(colorValue: 1),
+        'category of the same name': (event) => event.copyWith(
+          category: EventCategory(
+            id: 'another',
+            label: event.category.label,
+            colorValue: event.category.colorValue,
+          ),
+        ),
         'reminder': (event) => event.copyWith(reminderMinutesBeforeList: [30]),
         'completion': (event) => event.copyWith(completed: false),
       };

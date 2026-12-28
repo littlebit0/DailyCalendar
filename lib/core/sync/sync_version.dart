@@ -114,10 +114,13 @@ Map<String, Object?> eventVersionValues(CalendarEvent event) => {
 /// What [event] holds, apart from which event it is and when and where it was
 /// written.
 String eventContent(CalendarEvent event) => canonicalSyncJson(
-  eventVersionValues(event)..removeWhere(
-    (key, _) =>
-        const {'id', 'createdAt', 'updatedAt', 'deviceId'}.contains(key),
-  ),
+  eventVersionValues(event)
+    ..removeWhere(
+      (key, _) =>
+          const {'id', 'createdAt', 'updatedAt', 'deviceId'}.contains(key),
+    )
+    // Two categories can have the same name.
+    ..['categoryId'] = event.category.id,
 );
 
 String _day(DateTime date) =>

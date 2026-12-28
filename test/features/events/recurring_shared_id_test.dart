@@ -83,6 +83,31 @@ void main() {
     expect(await harness.titlesOn(day), ['병원*']);
   });
 
+  for (final (deleted, title) in [('merged', '회의'), ('other', '병원')]) {
+    test('undoing with a later $deleted event deleted', () async {
+      await storeSeries();
+      final occurrence = await harness.occurrence('series', day);
+      await storeSeries(excluded: [date(day)]);
+      await store(done(day, id: detachedOccurrenceId('series', day)));
+      final later = DateTime(2026, 2);
+      await store(
+        done(day).copyWith(
+          title: title,
+          createdAt: later,
+          updatedAt: later,
+          deletedAt: later,
+        ),
+      );
+      final undo = harness.commands.setCompleted(occurrence, false);
+      if (deleted == 'other') {
+        await expectLater(undo, throwsStateError);
+      } else {
+        await undo;
+      }
+      expect(await harness.titlesOn(day), [deleted == 'other' ? '회의*' : '회의']);
+    });
+  }
+
   for (final (name, id) in [
     ('older', legacyCompletionId('series', day)),
     ('shared', detachedOccurrenceId('series', day)),
