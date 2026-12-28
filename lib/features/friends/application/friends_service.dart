@@ -58,6 +58,7 @@ class FriendsService {
        _storage = storage;
 
   static const storageKey = 'daily.friends.session.v1';
+  static const _appleUsedKey = 'daily.friends.used.v1';
   static const _signOutTimeout = Duration(seconds: 3);
 
   final FriendsApi _api;
@@ -88,6 +89,7 @@ class FriendsService {
       await _tryRemoteSignOut(token);
       return null;
     }
+    await _rememberApple(account);
     await _save(_Session(token, {account}));
     return me;
   }
@@ -101,6 +103,7 @@ class FriendsService {
       (credential) => _call((token) => _api.linkIdentity(token, credential)),
     );
     if (account == null || me == null) return null;
+    await _rememberApple(account);
     final session = await _load();
     if (session != null) {
       await _save(_Session(session.token, {...session.accounts, account}));
@@ -147,6 +150,7 @@ class FriendsService {
   /// Deletes the friend profile only; Daily itself stays.
   Future<void> deleteProfile() async {
     await _call(_api.deleteAccount);
+    await _forgetApple();
     await _forget();
   }
 
@@ -189,6 +193,14 @@ class FriendsService {
         // This device never used that profile, if there is one.
       }
     }
+    // A logout dropped the session, not the profile Apple opened here.
+    final apple = _accountKey(FriendSignIn.apple);
+    if (available.contains(FriendSignIn.apple) &&
+        !recorded.contains(apple) &&
+        await _storage.read(key: '$_appleUsedKey.$apple') != null) {
+      await _deleteWithSignIn(FriendSignIn.apple, prompt: true);
+    }
+    await _forgetApple();
     await _forget();
   }
 
@@ -329,6 +341,18 @@ class FriendsService {
       'accounts': session.accounts.toList(),
     }),
   );
+
+  /// Outlives a logout: Apple cannot be asked for a profile without its sheet,
+  /// which is only for someone who has one.
+  Future<void> _rememberApple(String account) async {
+    if (account != _accountKey(FriendSignIn.apple)) return;
+    await _storage.write(key: '$_appleUsedKey.$account', value: '1');
+  }
+
+  Future<void> _forgetApple() async {
+    final account = _accountKey(FriendSignIn.apple);
+    if (account != null) await _storage.delete(key: '$_appleUsedKey.$account');
+  }
 
   Future<void> _forget() => _storage.delete(key: storageKey);
 
