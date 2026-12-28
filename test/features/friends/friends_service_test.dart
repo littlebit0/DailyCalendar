@@ -243,6 +243,20 @@ void main() {
       },
     );
 
+    test('stops for a used Google profile also after a logout', () async {
+      await service.signIn(FriendSignIn.google);
+      await service.signOut();
+      server.failure = (503, 'try_again');
+      await expectLater(
+        service.deleteForWithdrawal(),
+        throwsA(isA<FriendsException>()),
+      );
+
+      server.failure = null;
+      await service.deleteForWithdrawal();
+      expect(server.profileExists, isFalse);
+    });
+
     test('stops when a profile this device used cannot be deleted', () async {
       await service.signIn(FriendSignIn.google);
       server.failure = (503, 'try_again');
