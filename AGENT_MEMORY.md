@@ -1,5 +1,11 @@
 # Daily Agent Memory — current handoff
 
+## #1918 켜지자마자 종료되던 Mac 위젯 — 2026-12-28
+
+- macOS 프로젝트는 `Pods-Runner` 설정을 모든 타깃에 적용한다. 그래서 위젯이 쓰지도 않는 `OrderedSet`·`flutter_inappwebview_macos`에 링크됐고, 위젯에서는 찾을 수 없어 실행 전에 종료됐다. `apple_widgets/DailyMacWidgets.xcconfig`의 `OTHER_LDFLAGS =`가 이 상속을 끊으므로 지우지 않는다.
+- Platform Builds의 iOS·macOS 빌드가 `tool/check_app_extension_libraries.py`로 확장의 `@rpath` 라이브러리를 앱 안에서 찾을 수 있는지 검사한다. 로컬 배포 빌드에도 앱 경로를 넘겨 쓸 수 있다.
+- iOS는 `Pods-Runner`를 Runner 타깃에만 적용해 해당하지 않는다.
+
 ## #1905 Siri로 바꾼 일정이 달력에 그대로 남는 문제 — 2026-12-28
 
 - Siri·단축어는 앱과 다른 연결로 DB 파일을 직접 쓴다. 그 뒤 화면을 새로 읽을 때는 `ref.invalidate(eventsInRangeProvider)`가 아니라 `reloadEventsWrittenOutsideProvider`를 쓴다. drift는 구독이 끝난 조회의 마지막 결과를 잠깐 들고 있어서, 바로 다시 구독하면 파일을 읽지 않고 옛 결과를 준다.
@@ -18,6 +24,23 @@
 - 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
 - 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
 
+## #1928 `Daily 비서` 화면 — 2026-12-28
+
+- 아침·저녁 정리를 말풍선으로 모아 보는 받기 전용 화면이다(`lib/features/assistant/`). 왼쪽 메뉴가 있는 넓은 화면은 메뉴의 잊모기 아래 항목으로 오른쪽 영역에 열리고(`AssistantView`), 메뉴가 없는 화면은 달력 상단 아이콘이 별도 페이지(`AssistantPage`)를 연다. `DAILY_DIGEST_ENDPOINT`가 있는 빌드에만 아이콘·화면·알림 누르기가 있다. 없으면 알림 제목·본문·payload도 전과 같다.
+- 앱은 알림이 도착한 순간을 알 수 없다. `lib/core/notifications/briefing_inbox.dart`가 예약할 때 본문과 시각을 저장하고, 시각이 지난 것만 받은 것으로 센다. 다시 예약하거나 취소하면 아직 안 온 것만 바뀐다. 이 기기에만, 계정별로, 30일 둔다. `resetAll`이 함께 지운다.
+- 브리핑 payload는 `morning_briefing:<도착 시각 ms>:<알림 id>`다. Android·iOS·Windows는 플러그인이, macOS는 `MainFlutterWindow.swift`의 `takeTapped`·`tapped`가 누른 알림을 넘긴다. Android는 MessagingStyle을 쓴다.
+- macOS 테스트 앱에서 화면·도착·읽음 점을 확인했다. 미확인: 실제 알림을 눌러 여는 동작(Mac·iPhone·Android·Windows), Android·Windows 화면.
+
+## #1902 AI 일정 정리 알림(앱) — 2026-12-28
+
+- 빌드 값 `DAILY_DIGEST_ENDPOINT`가 있을 때만 저녁 브리핑과 `AI 일정 정리` 설정이 나타난다. 비어 있으면 저장된 값이 있어도 꺼진 것으로 읽는다(`SettingsRepository.digestAvailable`). 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
+- 보낼 내용·제목 누락 검사·캐시·하루 20번 상한은 `lib/core/notifications/schedule_digest.dart`에 있다. 문장은 보낸 내용의 해시로 저장하고, 받으면 브리핑을 다시 예약할 뿐이라 늦은 답이 바뀐 일정에 쓰이지 않는다. 실패하면 10분 동안 다시 묻지 않는다.
+- `scheduleMorningBriefing`·`cancelMorningBriefing`은 저녁 브리핑도 함께 맡는다. 부르기 전 조건은 `AppSettings.anyBriefingEnabled`다.
+- 요청의 `hour24`는 앱의 24시간 표시 설정이다. 이 필드를 모르는 서버는 400을 주므로 서버를 앱보다 먼저 배포한다. 24시간 문구도 실제 Gemini로 확인했다.
+- `daysLeft`는 알림이 다루는 날 기준이다. 전날 저녁 알림은 서버가 하루를 더해 읽는 날부터 센 값으로 쓴다.
+- 저녁 시각·켜기와 AI 동의는 이 기기에만 저장하고 동기화하지 않는다. 동의를 끄면 요청하지 않는다.
+- iOS 시뮬레이터에서 가짜 서버로 동의 창·설정·요청 6건·알림 도착을 확인했다. macOS 테스트 앱에서 로컬 서버와 실제 Gemini로 문장과 알림 전달을 확인했다. 미확인: Android·Windows 화면, Cloud Run 서버.
+
 ## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
 
 - Siri 변경 뒤처리(알림·알람·브리핑·위젯)는 `lib/core/siri/siri_event_follow_up.dart`가 화면 없이 맡는다. `main.dart`가 첫 화면을 그리기 전에 부르고, 달력 화면은 실패 안내만 연결한다. 달력이 없을 때 Drive 업로드는 앱을 열 때로 미룬다.
@@ -32,7 +55,7 @@
 - `duet-mcp/src/digest-server.ts`(본체는 `digest.ts`)가 앱이 계산한 일정 목록을 Gemini 문장으로 바꿔 준다. Drive를 읽지 않고 저장하지 않는다. 형식·환경 변수·배포 명령은 `duet-mcp/README.md`에 있다.
 - 앱은 `openid` 범위가 든 Google 토큰을 보내야 한다. 없으면 401 `openid_required`다. 문장에 일정이 빠졌는지는 앱이 검사한다.
 - 하루 상한은 메모리에 세므로 인스턴스를 하나로 묶는다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
-- 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 미확인: 실제 Google 토큰으로 성공하는 호출, Cloud Run 배포.
+- 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 실제 Google 토큰으로도 성공했다(#1902). 미확인: Cloud Run 배포.
 
 ## #1488 중앙대 폐강 표시 강좌 반영 — 2026-12-28
 

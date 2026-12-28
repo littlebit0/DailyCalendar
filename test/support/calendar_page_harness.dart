@@ -45,6 +45,7 @@ class CalendarPageHarness {
     bool dark = false,
     CalendarNow now = DateTime.now,
     AdLoader? ads,
+    bool digestAvailable = false,
   }) async {
     debugDefaultTargetPlatformOverride = platform;
     tester.view.devicePixelRatio = 1;
@@ -61,6 +62,8 @@ class CalendarPageHarness {
     SharedPreferences.setMockInitialValues({'onboardingCompleted': true});
     final settings = SettingsRepository(
       preferences: await SharedPreferences.getInstance(),
+      digestAvailable: digestAvailable,
+      now: now,
     );
     // Holidays of the tested dates would add rows to the day lists.
     final initial = settings.load().copyWith(calendarShowHolidays: false);

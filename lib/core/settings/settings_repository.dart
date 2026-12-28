@@ -21,6 +21,8 @@ import '../weather/weather_store.dart';
 import '../widgets/lock_screen_wallpaper_service.dart';
 import 'app_settings.dart';
 import '../../features/onboarding/feature_announcements.dart';
+import '../notifications/briefing_inbox.dart';
+import '../notifications/schedule_digest.dart';
 import '../academic/academic_store.dart';
 import '../academic/academic_profile.dart';
 import '../../features/events/domain/frequent_places.dart';
@@ -32,9 +34,22 @@ class SettingsRepository {
     required SharedPreferences preferences,
     FlutterSecureStorage? secureStorage,
     DateTime Function()? now,
+    this.digestAvailable = ScheduleDigestService.configuredEndpoint != '',
   }) : _preferences = preferences,
        _secureStorage = secureStorage ?? const FlutterSecureStorage(),
        _now = now ?? DateTime.now;
+
+  /// Whether this build has a digest server. Without one the evening briefing
+  /// and the AI text do not exist.
+  final bool digestAvailable;
+
+  static const _digestStateKey = 'scheduleDigest.v1';
+
+  /// Sentences received from the digest server and today's number of calls.
+  String? get digestState => _preferences.getString(_digestStateKey);
+
+  Future<void> saveDigestState(String value) =>
+      _preferences.setString(_digestStateKey, value);
 
   static const _notificationCleanupKey = 'notificationCleanup.v1';
   static const _appliedWidgetActionsKey = 'widgetAppliedActionTokens.v1';
@@ -476,6 +491,13 @@ class SettingsRepository {
   late final academicStore = AcademicStore(_preferences);
   late final timetableStore = TimetableStore(_preferences, now: _now);
   late final imogiStore = ImogiStore(_preferences, now: _now);
+
+  /// Briefings that arrived on this device. Used only with [digestAvailable].
+  late final briefingInbox = BriefingInbox(
+    _preferences,
+    readOwner: () => dailyAccount()?.googleAccount?.email,
+    now: _now,
+  );
   late final eventTemplates = EventTemplateStore(
     _preferences,
     readOwner: () => dailyAccount()?.googleAccount?.email,
@@ -671,6 +693,10 @@ class SettingsRepository {
   static const _briefingHourKey = 'morningBriefingHour';
   static const _briefingMinuteKey = 'morningBriefingMinute';
   static const _briefingEnabledKey = 'morningBriefingEnabled';
+  static const _eveningBriefingHourKey = 'eveningBriefingHour';
+  static const _eveningBriefingMinuteKey = 'eveningBriefingMinute';
+  static const _eveningBriefingEnabledKey = 'eveningBriefingEnabled';
+  static const _aiDigestEnabledKey = 'aiDigestEnabled';
   static const _weekStartsOnMondayKey = 'weekStartsOnMonday';
   static const _showLunarDatesKey = 'showLunarDates';
   static const _showAdjacentMonthDatesKey = 'showAdjacentMonthDates';
@@ -741,6 +767,15 @@ class SettingsRepository {
       morningBriefingHour: _preferences.getInt(_briefingHourKey) ?? 8,
       morningBriefingMinute: _preferences.getInt(_briefingMinuteKey) ?? 0,
       morningBriefingEnabled: _preferences.getBool(_briefingEnabledKey) ?? true,
+      eveningBriefingHour: _preferences.getInt(_eveningBriefingHourKey) ?? 21,
+      eveningBriefingMinute:
+          _preferences.getInt(_eveningBriefingMinuteKey) ?? 0,
+      eveningBriefingEnabled:
+          digestAvailable &&
+          (_preferences.getBool(_eveningBriefingEnabledKey) ?? false),
+      aiDigestEnabled:
+          digestAvailable &&
+          (_preferences.getBool(_aiDigestEnabledKey) ?? false),
       weekStartsOnMonday: _preferences.getBool(_weekStartsOnMondayKey) ?? false,
       showLunarDates: _preferences.getBool(_showLunarDatesKey) ?? true,
       showAdjacentMonthDates:
@@ -1257,6 +1292,39 @@ class SettingsRepository {
           _briefingEnabledKey,
           settings.morningBriefingEnabled,
         ),
+      );
+    }
+    if (baseline.eveningBriefingHour != settings.eveningBriefingHour &&
+        previous.eveningBriefingHour != settings.eveningBriefingHour) {
+      await _persist(
+        _preferences.setInt(
+          _eveningBriefingHourKey,
+          settings.eveningBriefingHour,
+        ),
+      );
+    }
+    if (baseline.eveningBriefingMinute != settings.eveningBriefingMinute &&
+        previous.eveningBriefingMinute != settings.eveningBriefingMinute) {
+      await _persist(
+        _preferences.setInt(
+          _eveningBriefingMinuteKey,
+          settings.eveningBriefingMinute,
+        ),
+      );
+    }
+    if (baseline.eveningBriefingEnabled != settings.eveningBriefingEnabled &&
+        previous.eveningBriefingEnabled != settings.eveningBriefingEnabled) {
+      await _persist(
+        _preferences.setBool(
+          _eveningBriefingEnabledKey,
+          settings.eveningBriefingEnabled,
+        ),
+      );
+    }
+    if (baseline.aiDigestEnabled != settings.aiDigestEnabled &&
+        previous.aiDigestEnabled != settings.aiDigestEnabled) {
+      await _persist(
+        _preferences.setBool(_aiDigestEnabledKey, settings.aiDigestEnabled),
       );
     }
     if (baseline.weekStartsOnMonday != settings.weekStartsOnMonday &&
@@ -2157,6 +2225,12 @@ class SettingsRepository {
     await _preferences.remove(_briefingHourKey);
     await _preferences.remove(_briefingMinuteKey);
     await _preferences.remove(_briefingEnabledKey);
+    await _preferences.remove(_eveningBriefingHourKey);
+    await _preferences.remove(_eveningBriefingMinuteKey);
+    await _preferences.remove(_eveningBriefingEnabledKey);
+    await _preferences.remove(_aiDigestEnabledKey);
+    await _preferences.remove(_digestStateKey);
+    await briefingInbox.clear();
     await _preferences.remove(_weekStartsOnMondayKey);
     await _preferences.remove(_showLunarDatesKey);
     await _preferences.remove(_showAdjacentMonthDatesKey);

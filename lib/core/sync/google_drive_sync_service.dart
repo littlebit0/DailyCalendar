@@ -1059,7 +1059,7 @@ class GoogleDriveSyncService implements SyncService {
     if (!_briefingOutdated) return;
     try {
       final settings = _settingsRepository.load();
-      if (settings.morningBriefingEnabled) {
+      if (settings.anyBriefingEnabled) {
         await _notificationService.scheduleMorningBriefing(
           hour: settings.morningBriefingHour,
           minute: settings.morningBriefingMinute,
@@ -1877,6 +1877,10 @@ class GoogleDriveSyncService implements SyncService {
     appLockBiometricsEnabled: current.appLockBiometricsEnabled,
     appLockMethod: current.appLockMethod,
     widgetHideTitles: current.widgetHideTitles,
+    eveningBriefingHour: current.eveningBriefingHour,
+    eveningBriefingMinute: current.eveningBriefingMinute,
+    eveningBriefingEnabled: current.eveningBriefingEnabled,
+    aiDigestEnabled: current.aiDigestEnabled,
     language: current.language,
     design: current.design,
     calendarTopScreen: current.calendarTopScreen,

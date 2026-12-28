@@ -34,8 +34,10 @@ class NotificationSettingsChange {
         previous.morningBriefingEnabled != next.morningBriefingEnabled ||
         (next.morningBriefingEnabled &&
             (previous.morningBriefingHour != next.morningBriefingHour ||
-                previous.morningBriefingMinute != next.morningBriefingMinute ||
-                previous.use24HourTime != next.use24HourTime)),
+                previous.morningBriefingMinute !=
+                    next.morningBriefingMinute)) ||
+        (next.anyBriefingEnabled &&
+            previous.use24HourTime != next.use24HourTime),
     eventReminders:
         previous.allDayReminderHour != next.allDayReminderHour ||
         previous.allDayReminderMinute != next.allDayReminderMinute ||

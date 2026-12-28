@@ -119,7 +119,7 @@ void main() {
       ) async {
         final page = await pump(tester, layout, design);
         var from = CalendarLineBarItem.month;
-        const items = CalendarLineBarItem.values;
+        final items = CalendarLineBarItem.values.sublist(0, 6);
         final moves = [
           for (final (i, item) in items.indexed) ...[
             if (i > 0) item,
