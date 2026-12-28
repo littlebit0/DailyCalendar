@@ -7,6 +7,12 @@
 - 하루 상한은 메모리에 세므로 인스턴스를 하나로 묶는다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
 - 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 미확인: 실제 Google 토큰으로 성공하는 호출, Cloud Run 배포.
 
+## #1896 누른 버튼 쪽에서 들어오는 화면 전환 — 2026-12-28
+
+- 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `calendarLineBarItems`와 옆 메뉴 순서만 바꾼다.
+- 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
+- 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
+
 ## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
 
 - Siri 변경 뒤처리(알림·알람·브리핑·위젯)는 `lib/core/siri/siri_event_follow_up.dart`가 화면 없이 맡는다. `main.dart`가 첫 화면을 그리기 전에 부르고, 달력 화면은 실패 안내만 연결한다. 달력이 없을 때 Drive 업로드는 앱을 열 때로 미룬다.
