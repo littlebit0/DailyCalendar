@@ -124,6 +124,14 @@ void main() {
       expect(await file.exists(), isFalse);
     });
 
+    test('a session that another request finds ended removes them', () async {
+      server.sessions.clear();
+      await expectLater(friends.load(), throwsA(isA<FriendsException>()));
+      expect(shown(), isEmpty);
+      await received.sync();
+      expect(await file.exists(), isFalse);
+    });
+
     test('a logout while they are fetched drops the answer', () async {
       server.shared['kim'] = (tag: '2', items: [_item('점심')]);
       server.beforeShared = () async {

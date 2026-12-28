@@ -178,8 +178,10 @@ class FriendsService {
 
   /// Deletes the friend profile only; Daily itself stays.
   Future<void> deleteProfile() async {
+    final session = await _load();
     await _call(_api.deleteAccount);
-    await _forgetUse();
+    // Another linked account may have a profile of its own.
+    await _forgetUse(session?.accounts ?? const {});
     await _forget();
   }
 
@@ -229,7 +231,7 @@ class FriendsService {
         }
       }
     }
-    await _forgetUse();
+    await _forgetUse(FriendSignIn.values.map(_accountKey).nonNulls);
     await _forget();
   }
 
@@ -301,6 +303,7 @@ class FriendsService {
         final latest = await _load();
         if (latest?.token == token) {
           await _save(_Session(null, latest!.accounts));
+          onForgotten?.call();
         }
       }
       rethrow;
@@ -396,8 +399,8 @@ class FriendsService {
   Future<void> _rememberUse(String account) =>
       _storage.write(key: '$_usedKey.$account', value: '1');
 
-  Future<void> _forgetUse() async {
-    for (final account in FriendSignIn.values.map(_accountKey).nonNulls) {
+  Future<void> _forgetUse(Iterable<String> accounts) async {
+    for (final account in accounts) {
       await _storage.delete(key: '$_usedKey.$account');
     }
   }
