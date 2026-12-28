@@ -1030,12 +1030,24 @@ class GoogleDriveAuthService {
     }
   }
 
-  /// Removes a token that Google rejected from the mobile SDK's cache, which
-  /// would otherwise return it again even after the user reconnects. The saved
-  /// account is kept. Desktop login always replaces its token.
+  /// Removes a token that Google rejected from the saved session or the mobile
+  /// SDK's cache, which would otherwise return it again until it expires. The
+  /// saved account is kept.
   Future<void> discardRejectedToken(Map<String, String> headers) async {
     final token = headers['Authorization']?.replaceFirst('Bearer ', '');
-    if (_usesDesktopOAuth || token == null) return;
+    if (token == null) return;
+    if (_usesDesktopOAuth) {
+      final saved = _desktopTokens;
+      // An empty one is replaced with the refresh token at the next request.
+      if (saved?.accessToken == token) {
+        _desktopTokens = _DesktopTokens(
+          accessToken: '',
+          refreshToken: saved!.refreshToken,
+          expiresAt: saved.expiresAt,
+        );
+      }
+      return;
+    }
     try {
       await GoogleSignIn.instance.authorizationClient
           .clearAuthorizationToken(accessToken: token)
@@ -1449,9 +1461,7 @@ class GoogleDriveAuthService {
 
   void _checkDesktopGeneration(int generation) {
     if (generation != _desktopGeneration) {
-      throw const GoogleDriveAuthException(
-        'Google 계정 연결이 취소됐거나 계정이 바뀌었어요.',
-      );
+      throw const GoogleDriveAuthException('Google 계정 연결이 취소됐거나 계정이 바뀌었어요.');
     }
   }
 
@@ -1587,7 +1597,9 @@ class GoogleDriveAuthService {
           request,
           'Google Drive 연결 결과를 확인하지 못했어요. 이 창을 닫고 다시 시도해 주세요.',
         );
-        throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
+        throw const GoogleDriveAuthException(
+          'Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.',
+        );
       }
 
       await _writeBrowserResponse(
@@ -1610,17 +1622,15 @@ class GoogleDriveAuthService {
   /// The first loopback request that carries this login's [state]. Anything
   /// else, such as a favicon request or a port scan, gets a 404 and the wait
   /// goes on; its `error` or `code` must not end the login (#1335).
-  Future<HttpRequest> _authorizationResponse(
-    HttpServer server,
-    String state,
-  ) => server.firstWhere((request) {
-    if (request.uri.path == '/' && _requestState(request.uri) == state) {
-      return true;
-    }
-    request.response.statusCode = HttpStatus.notFound;
-    unawaited(request.response.close().then((_) {}, onError: (_) {}));
-    return false;
-  });
+  Future<HttpRequest> _authorizationResponse(HttpServer server, String state) =>
+      server.firstWhere((request) {
+        if (request.uri.path == '/' && _requestState(request.uri) == state) {
+          return true;
+        }
+        request.response.statusCode = HttpStatus.notFound;
+        unawaited(request.response.close().then((_) {}, onError: (_) {}));
+        return false;
+      });
 
   String? _requestState(Uri uri) {
     try {
@@ -1675,7 +1685,9 @@ class GoogleDriveAuthService {
   }) {
     final callbackUri = Uri.tryParse(callbackUrl ?? '');
     if (callbackUri == null) {
-      throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
+      throw const GoogleDriveAuthException(
+        'Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.',
+      );
     }
     final params = callbackUri.queryParameters;
     final requestState = params['state'];
@@ -1685,7 +1697,9 @@ class GoogleDriveAuthService {
       throw GoogleDriveAuthException(_desktopAuthorizationErrorMessage(error));
     }
     if (requestState != expectedState || code == null || code.isEmpty) {
-      throw const GoogleDriveAuthException('Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.');
+      throw const GoogleDriveAuthException(
+        'Google Drive 연결 결과를 확인하지 못했어요. 다시 시도해 주세요.',
+      );
     }
     return code;
   }
@@ -1733,7 +1747,9 @@ class GoogleDriveAuthService {
     final accountAtStart = _desktopAccount;
     final refreshToken = _desktopTokens?.refreshToken;
     if (refreshToken == null || refreshToken.isEmpty) {
-      throw const GoogleDriveAuthException('Google Drive 연결 정보가 저장되어 있지 않아요. 다시 연결해 주세요.');
+      throw const GoogleDriveAuthException(
+        'Google Drive 연결 정보가 저장되어 있지 않아요. 다시 연결해 주세요.',
+      );
     }
     final response = await _httpClient
         .post(
