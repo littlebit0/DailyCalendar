@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../../support/source_fixture.dart';
+import '../../support/file_asset_bundle.dart';
 import 'package:daily/features/timetable/data/university_catalog.dart';
 import 'package:daily/features/timetable/data/timetable_sync_document.dart';
 import 'package:daily/features/timetable/domain/timetable.dart';
@@ -161,6 +162,62 @@ void main() {
           }
         }
       }
+    },
+  );
+
+  test(
+    'CBNU lists every section printed in the department timetables',
+    () async {
+      final dataset = (await UniversityCatalog.load(
+        bundle: FileAssetBundle(),
+        university: 'cbnu',
+      )).singleWhere((d) => d.universityId == 'cbnu');
+      final byKey = {for (final c in dataset.courses) c.codeAndSection: c};
+      // 국제학부 가반·나반 표 전체와 행정학과 0912002-10(#1912).
+      const printed = <String, (String, int, List<int>, String, int)>{
+        '0932009-01': ('손자영', 2, [10, 11, 12], 'N14동 202호', 14),
+        '0914002-19': ('김달현', 3, [9, 10, 11, 12], 'E8-8-206(학연)', 14),
+        '0923050-01': ('이소현', 5, [10, 11, 12], 'N14동 108호', 12),
+        '0912002-04': ('안리경', 1, [15, 16, 17], 'N23동 204호', 12),
+        '0922075-01': ('이주용', 2, [15, 16, 17], 'N14동 109호', 14),
+        '0932010-02': ('박대아', 5, [14, 15, 16], 'N14동 203호', 12),
+        '0922075-02': ('이주용', 3, [10, 11, 12], 'N14동 109호', 14),
+        '0914002-20': ('방화룡', 4, [9, 10, 11, 12], 'E9-241(학연)', 13),
+        '0932010-03': ('양가영', 5, [10, 11, 12], 'N14동 206호', 12),
+        '0912002-05': ('전소영', 1, [15, 16, 17], 'N13동 502호', 12),
+        '0932009-02': ('박현주', 3, [14, 15, 16], 'N14동 203호', 14),
+        '0923050-02': ('이소현', 5, [14, 15, 16], 'N14동 109호', 12),
+        '0912002-10': ('김보현', 2, [15, 16, 17], 'N23-205', 14),
+      };
+      for (final MapEntry(:key, value: (professor, weekday, hours, room, days))
+          in printed.entries) {
+        final course = byKey[key]!;
+        expect(course.professor, professor, reason: key);
+        expect(course.meetings, hasLength(hours.length * days), reason: key);
+        expect(
+          {
+            for (final m in course.meetings)
+              (
+                m.weekday,
+                m.originalStartMinute,
+                m.originalEndMinute,
+                m.classroom,
+              ),
+          },
+          {for (final h in hours) (weekday, h * 60, h * 60 + 50, room)},
+          reason: key,
+        );
+        expect(
+          course.toTimetable(id: key, mode: LectureMode.inPerson).isValid,
+          isTrue,
+          reason: key,
+        );
+      }
+      final section10 = byKey['0912002-10']!;
+      expect(section10.title, '글쓰기와 발표');
+      expect(section10.departments, ['행정학과']);
+      // 학교 폐강 목록에 있는 분반도 원문대로 싣고 비고에 알린다.
+      expect(section10.departmentRemarks['행정학과'], contains('폐강 목록'));
     },
   );
 }
