@@ -100,6 +100,62 @@ void main() {
     await CalendarPageHarness.dispose(tester);
   });
 
+  testWidgets('a wide window opens it beside the side bar', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final harness = await pump(
+      tester,
+      size: const Size(1000, 752),
+      platform: TargetPlatform.macOS,
+    );
+    final item = find.byKey(const ValueKey('side-bar-assistant'));
+    expect(find.byType(AssistantButton), findsNothing);
+    expect(
+      tester.getTopLeft(item).dy,
+      tester.getBottomLeft(find.byKey(const ValueKey('side-bar-imogi'))).dy,
+    );
+    expect(find.byTooltip('Daily 비서'), findsOneWidget);
+    expect(find.byKey(_dot), findsNothing);
+    await receive(harness);
+    await harness.settings.briefingInbox.replacePending(const []);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: item, matching: find.byKey(_dot)), findsOne);
+    expect(
+      find.semantics.byPredicate(
+        (node) => node.label == 'Daily 비서' && node.value == '안 읽은 정리 있음',
+      ),
+      findsOne,
+    );
+
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('assistant-primary-title')), findsOne);
+    expect(find.byKey(const ValueKey('calendar-side-bar')), findsOne);
+    expect(find.byType(AssistantPage), findsNothing);
+    expect(find.byKey(_dot), findsNothing);
+
+    // A tapped notification closes what covers the calendar.
+    openSettingsPage(tester.element(item));
+    await tester.pumpAndSettle();
+    harness.settings.briefingInbox.tapped.value = DateTime(2026, 6, 2, 8);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsNothing);
+    expect(find.textContaining('16일 정리').hitTestable(), findsNothing);
+
+    // A narrower window keeps it, and its views lead back to the calendar.
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(1000, 752);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('side-bar-month')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantView), findsNothing);
+    semantics.dispose();
+    await CalendarPageHarness.dispose(tester);
+  });
+
   testWidgets('without messages it says when the next one comes', (
     tester,
   ) async {
@@ -138,9 +194,12 @@ void main() {
     });
   }
 
-  testWidgets('a build without a server has no icon', (tester) async {
-    await pump(tester, available: false);
-    expect(find.byType(AssistantButton), findsNothing);
-    await CalendarPageHarness.dispose(tester);
-  });
+  for (final size in const [Size(390, 844), Size(1000, 752)]) {
+    testWidgets('a build without a server has no icon, $size', (tester) async {
+      await pump(tester, available: false, size: size);
+      expect(find.byType(AssistantButton), findsNothing);
+      expect(find.byKey(const ValueKey('side-bar-assistant')), findsNothing);
+      await CalendarPageHarness.dispose(tester);
+    });
+  }
 }

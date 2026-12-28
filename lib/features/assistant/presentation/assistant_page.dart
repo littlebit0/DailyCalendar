@@ -29,17 +29,35 @@ void openAssistantPage(BuildContext context, {DateTime? at}) {
   }
 }
 
-/// The briefings Daily sent, as a conversation nobody can answer.
-class AssistantPage extends ConsumerStatefulWidget {
+/// [AssistantView] as a page of its own, for windows without a side bar.
+class AssistantPage extends StatelessWidget {
   const AssistantPage({super.key, this.at});
 
   final DateTime? at;
 
   @override
-  ConsumerState<AssistantPage> createState() => _AssistantPageState();
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: DailyDesignTokens.of(context).background,
+    appBar: DailyNavigationBar(
+      title: context.tr('Daily 비서'),
+      backgroundColor: DailyDesignTokens.of(context).background,
+    ),
+    body: SafeArea(top: false, child: AssistantView(at: at)),
+  );
 }
 
-class _AssistantPageState extends ConsumerState<AssistantPage> {
+/// The briefings Daily sent, as a conversation nobody can answer. It opens at
+/// the one that arrived at [at], else at the newest.
+class AssistantView extends ConsumerStatefulWidget {
+  const AssistantView({super.key, this.at});
+
+  final DateTime? at;
+
+  @override
+  ConsumerState<AssistantView> createState() => _AssistantViewState();
+}
+
+class _AssistantViewState extends ConsumerState<AssistantView> {
   late final BriefingInbox _inbox;
   final _tapped = GlobalKey();
 
@@ -118,67 +136,60 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: DailyUi.pageBackground(context),
-      appBar: DailyNavigationBar(title: context.tr('Daily 비서')),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Expanded(
-              child: messages.isEmpty
-                  ? _Empty(
-                      next: next == null
-                          ? context.tr('알림 설정에서 브리핑을 켜면 여기에 모여요.')
-                          : context.tr(
-                              '다음 정리는 {time}에 와요.',
-                              args: {
-                                'time':
-                                    '${DateFormat.MMMMEEEEd(locale).format(next)} ${clock(next)}',
-                              },
-                            ),
-                    )
-                  : Align(
-                      alignment: Alignment.topCenter,
-                      // Reversed, so it opens at the newest one.
-                      child: SingleChildScrollView(
-                        reverse: true,
-                        child: DailyAdaptiveBody(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: rows,
-                          ),
+    return Column(
+      children: [
+        Expanded(
+          child: messages.isEmpty
+              ? _Empty(
+                  next: next == null
+                      ? context.tr('알림 설정에서 브리핑을 켜면 여기에 모여요.')
+                      : context.tr(
+                          '다음 정리는 {time}에 와요.',
+                          args: {
+                            'time':
+                                '${DateFormat.MMMMEEEEd(locale).format(next)} ${clock(next)}',
+                          },
                         ),
+                )
+              : Align(
+                  alignment: Alignment.topCenter,
+                  // Reversed, so it opens at the newest one.
+                  child: SingleChildScrollView(
+                    reverse: true,
+                    child: DailyAdaptiveBody(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rows,
                       ),
                     ),
-            ),
-            if (!settings.aiDigestEnabled || !settings.anyBriefingEnabled)
-              DailyAdaptiveBody(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (settings.anyBriefingEnabled)
-                      Text(
-                        context.tr('AI 일정 정리가 꺼져 있어요.'),
-                        textAlign: TextAlign.center,
-                        style: secondary,
-                      ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SettingsPage.notifications(),
-                        ),
-                      ),
-                      child: Text(context.tr('알림 설정 열기')),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-          ],
         ),
-      ),
+        if (!settings.aiDigestEnabled || !settings.anyBriefingEnabled)
+          DailyAdaptiveBody(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (settings.anyBriefingEnabled)
+                  Text(
+                    context.tr('AI 일정 정리가 꺼져 있어요.'),
+                    textAlign: TextAlign.center,
+                    style: secondary,
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SettingsPage.notifications(),
+                    ),
+                  ),
+                  child: Text(context.tr('알림 설정 열기')),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -216,7 +227,7 @@ class _Bubble extends StatelessWidget {
                       vertical: 11,
                     ),
                     decoration: BoxDecoration(
-                      color: DailyUi.groupedSurface(context),
+                      color: tokens.field,
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(4),
                         topRight: Radius.circular(18),
@@ -294,6 +305,21 @@ class _Empty extends StatelessWidget {
 
 const assistantIcon = Icons.chat_bubble_outline_rounded;
 
+/// The dot of something new, at the corner of [child].
+class AssistantUnreadDot extends StatelessWidget {
+  const AssistantUnreadDot({super.key, this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => Badge(
+    key: const ValueKey('assistant-unread-dot'),
+    smallSize: 8,
+    backgroundColor: Theme.of(context).colorScheme.error,
+    child: child,
+  );
+}
+
 /// Opens [AssistantPage]; a dot says something new arrived.
 class AssistantButton extends ConsumerWidget {
   const AssistantButton({required this.size, super.key});
@@ -321,13 +347,7 @@ class AssistantButton extends ConsumerWidget {
               PositionedDirectional(
                 top: size * 0.2,
                 end: size * 0.2,
-                child: IgnorePointer(
-                  child: Badge(
-                    key: const ValueKey('assistant-unread-dot'),
-                    smallSize: 8,
-                    backgroundColor: Theme.of(context).colorScheme.error,
-                  ),
-                ),
+                child: const IgnorePointer(child: AssistantUnreadDot()),
               ),
           ],
         );
