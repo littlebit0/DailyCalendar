@@ -1919,7 +1919,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     if (!change.eventReminders) return;
     // The new values stay when a step fails; the next start rebuilds the
     // schedule again.
-    if (change.language && settings.morningBriefingEnabled) {
+    if (change.language && settings.anyBriefingEnabled) {
       await _attempt(() => _applyBriefingSettings(settings));
     }
     await _attempt(() async {
@@ -1933,7 +1933,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
 
   Future<void> _applyBriefingSettings(AppSettings settings) {
     final notificationService = ref.read(notificationServiceProvider);
-    return settings.morningBriefingEnabled
+    return settings.anyBriefingEnabled
         ? notificationService.scheduleMorningBriefing(
             hour: settings.morningBriefingHour,
             minute: settings.morningBriefingMinute,
@@ -1966,7 +1966,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
   Future<void> _refillLocalNotifications() async {
     await _attempt(() async {
       final settings = ref.read(appSettingsProvider);
-      if (settings.morningBriefingEnabled) {
+      if (settings.anyBriefingEnabled) {
         await _applyBriefingSettings(settings);
       }
     });

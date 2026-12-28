@@ -24,6 +24,16 @@
 - 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
 - 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
 
+## #1902 AI 일정 정리 알림(앱) — 2026-12-28
+
+- 빌드 값 `DAILY_DIGEST_ENDPOINT`가 있을 때만 저녁 브리핑과 `AI 일정 정리` 설정이 나타난다. 비어 있으면 저장된 값이 있어도 꺼진 것으로 읽는다(`SettingsRepository.digestAvailable`). 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
+- 보낼 내용·제목 누락 검사·캐시·하루 20번 상한은 `lib/core/notifications/schedule_digest.dart`에 있다. 문장은 보낸 내용의 해시로 저장하고, 받으면 브리핑을 다시 예약할 뿐이라 늦은 답이 바뀐 일정에 쓰이지 않는다. 실패하면 10분 동안 다시 묻지 않는다.
+- `scheduleMorningBriefing`·`cancelMorningBriefing`은 저녁 브리핑도 함께 맡는다. 부르기 전 조건은 `AppSettings.anyBriefingEnabled`다.
+- 요청의 `hour24`는 앱의 24시간 표시 설정이다. 이 필드를 모르는 서버는 400을 주므로 서버를 앱보다 먼저 배포한다. 24시간 문구도 실제 Gemini로 확인했다.
+- `daysLeft`는 알림이 다루는 날 기준이다. 전날 저녁 알림은 서버가 하루를 더해 읽는 날부터 센 값으로 쓴다.
+- 저녁 시각·켜기와 AI 동의는 이 기기에만 저장하고 동기화하지 않는다. 동의를 끄면 요청하지 않는다.
+- iOS 시뮬레이터에서 가짜 서버로 동의 창·설정·요청 6건·알림 도착을 확인했다. macOS 테스트 앱에서 로컬 서버와 실제 Gemini로 문장과 알림 전달을 확인했다. 미확인: Android·Windows 화면, Cloud Run 서버.
+
 ## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
 
 - Siri 변경 뒤처리(알림·알람·브리핑·위젯)는 `lib/core/siri/siri_event_follow_up.dart`가 화면 없이 맡는다. `main.dart`가 첫 화면을 그리기 전에 부르고, 달력 화면은 실패 안내만 연결한다. 달력이 없을 때 Drive 업로드는 앱을 열 때로 미룬다.
@@ -38,7 +48,7 @@
 - `duet-mcp/src/digest-server.ts`(본체는 `digest.ts`)가 앱이 계산한 일정 목록을 Gemini 문장으로 바꿔 준다. Drive를 읽지 않고 저장하지 않는다. 형식·환경 변수·배포 명령은 `duet-mcp/README.md`에 있다.
 - 앱은 `openid` 범위가 든 Google 토큰을 보내야 한다. 없으면 401 `openid_required`다. 문장에 일정이 빠졌는지는 앱이 검사한다.
 - 하루 상한은 메모리에 세므로 인스턴스를 하나로 묶는다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
-- 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 미확인: 실제 Google 토큰으로 성공하는 호출, Cloud Run 배포.
+- 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 실제 Google 토큰으로도 성공했다(#1902). 미확인: Cloud Run 배포.
 
 ## #1488 중앙대 폐강 표시 강좌 반영 — 2026-12-28
 
