@@ -1840,7 +1840,7 @@ class EventCommandService {
 
   Future<void> _rescheduleMorningBriefingIfNeeded() async {
     final settings = _settingsRepository.load();
-    if (!settings.morningBriefingEnabled) {
+    if (!settings.anyBriefingEnabled) {
       return;
     }
     await _notificationService.scheduleMorningBriefing(

@@ -307,6 +307,10 @@ class AppSettings {
     this.morningBriefingHour = 8,
     this.morningBriefingMinute = 0,
     this.morningBriefingEnabled = true,
+    this.eveningBriefingHour = 21,
+    this.eveningBriefingMinute = 0,
+    this.eveningBriefingEnabled = false,
+    this.aiDigestEnabled = false,
     this.weekStartsOnMonday = false,
     this.showLunarDates = true,
     this.showAdjacentMonthDates = true,
@@ -360,6 +364,18 @@ class AppSettings {
   final int morningBriefingHour;
   final int morningBriefingMinute;
   final bool morningBriefingEnabled;
+
+  /// The evening briefing about the next day, and whether the user agreed to
+  /// send event titles and times to Google Gemini for the briefing text. Kept
+  /// on this device, and off in builds without a digest server.
+  final int eveningBriefingHour;
+  final int eveningBriefingMinute;
+  final bool eveningBriefingEnabled;
+  final bool aiDigestEnabled;
+
+  bool get anyBriefingEnabled =>
+      morningBriefingEnabled || eveningBriefingEnabled;
+
   final bool weekStartsOnMonday;
   final bool showLunarDates;
   final bool showAdjacentMonthDates;
@@ -407,6 +423,10 @@ class AppSettings {
     int? morningBriefingHour,
     int? morningBriefingMinute,
     bool? morningBriefingEnabled,
+    int? eveningBriefingHour,
+    int? eveningBriefingMinute,
+    bool? eveningBriefingEnabled,
+    bool? aiDigestEnabled,
     bool? weekStartsOnMonday,
     bool? showLunarDates,
     bool? showAdjacentMonthDates,
@@ -454,6 +474,12 @@ class AppSettings {
           morningBriefingMinute ?? this.morningBriefingMinute,
       morningBriefingEnabled:
           morningBriefingEnabled ?? this.morningBriefingEnabled,
+      eveningBriefingHour: eveningBriefingHour ?? this.eveningBriefingHour,
+      eveningBriefingMinute:
+          eveningBriefingMinute ?? this.eveningBriefingMinute,
+      eveningBriefingEnabled:
+          eveningBriefingEnabled ?? this.eveningBriefingEnabled,
+      aiDigestEnabled: aiDigestEnabled ?? this.aiDigestEnabled,
       weekStartsOnMonday: weekStartsOnMonday ?? this.weekStartsOnMonday,
       showLunarDates: showLunarDates ?? this.showLunarDates,
       showAdjacentMonthDates:

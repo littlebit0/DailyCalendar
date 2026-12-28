@@ -138,7 +138,7 @@ class SiriEventFollowUp {
   /// changes needs one new briefing.
   Future<void> _updateBriefing(void Function(String message) fail) async {
     final settings = _ref.read(appSettingsProvider);
-    _briefingPending = settings.morningBriefingEnabled;
+    _briefingPending = settings.anyBriefingEnabled;
     if (!_briefingPending) return;
     try {
       await _ref

@@ -35,6 +35,7 @@ import '../calendar_import/native_calendar_source.dart';
 import '../migration/todo_database_migration_service.dart';
 import '../notifications/local_notification_service.dart';
 import '../notifications/notification_service.dart';
+import '../notifications/schedule_digest.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_repository.dart';
 import '../sync/google_drive_auth_service.dart';
@@ -178,10 +179,28 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
 
 final notificationServiceProvider = Provider<NotificationService>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);
-  return RecoverableNotificationService(
+  late final RecoverableNotificationService service;
+  final digest = settings.digestAvailable
+      ? ScheduleDigestService(
+          settings: settings,
+          authorizationHeaders: () =>
+              ref.read(googleDriveAuthServiceProvider).authorizationHeaders(),
+          onReady: () async {
+            final current = settings.load();
+            if (!current.anyBriefingEnabled) return;
+            await service.scheduleMorningBriefing(
+              hour: current.morningBriefingHour,
+              minute: current.morningBriefingMinute,
+            );
+          },
+        )
+      : null;
+  if (digest != null) ref.onDispose(digest.dispose);
+  return service = RecoverableNotificationService(
     LocalNotificationService(
       settingsRepository: settings,
       eventRepository: ref.watch(visibleEventRepositoryProvider),
+      digest: digest,
     ),
     settings,
   );

@@ -729,7 +729,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           )) {
                             return;
                           }
-                          if (!settings.morningBriefingEnabled) return;
+                          if (!settings.anyBriefingEnabled) return;
                           // Scheduled briefings already hold the old times.
                           final notifications = ref.read(
                             notificationServiceProvider,
@@ -770,10 +770,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             askForNotificationPermissionProvider,
                           );
                           await _applyMorningBriefing(() async {
-                            if (!value) {
+                            if (!updated.anyBriefingEnabled) {
                               return notifications.cancelMorningBriefing();
                             }
-                            await askForPermission();
+                            if (value) await askForPermission();
                             await notifications.scheduleMorningBriefing(
                               hour: updated.morningBriefingHour,
                               minute: updated.morningBriefingMinute,
@@ -811,6 +811,62 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             );
                           },
                         ),
+                      if (ref
+                          .read(settingsRepositoryProvider)
+                          .digestAvailable) ...[
+                        const Divider(height: 1),
+                        _AnimatedSettingsSwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const _SettingsLeadingIcon(
+                            Icons.nightlight_outlined,
+                          ),
+                          value: settings.eveningBriefingEnabled,
+                          title: Text(context.tr('저녁 브리핑')),
+                          subtitle: _SettingsDescription(
+                            context.tr('매일 정한 시간에 내일 일정을 알려줘요.'),
+                          ),
+                          onChanged: (value) => _changeBriefing(
+                            settings.copyWith(eveningBriefingEnabled: value),
+                            changedFrom: settings,
+                            askForPermission: value,
+                          ),
+                        ),
+                        if (settings.eveningBriefingEnabled)
+                          _TimeTile(
+                            title: context.tr('저녁 브리핑 시간'),
+                            subtitle: context.tr('브리핑을 받을 시간'),
+                            icon: Icons.alarm_outlined,
+                            hour: settings.eveningBriefingHour,
+                            minute: settings.eveningBriefingMinute,
+                            use24HourTime: settings.use24HourTime,
+                            onChanged: (time) => _changeBriefing(
+                              settings.copyWith(
+                                eveningBriefingHour: time.hour,
+                                eveningBriefingMinute: time.minute,
+                              ),
+                              changedFrom: settings,
+                            ),
+                          ),
+                        const Divider(height: 1),
+                        _AnimatedSettingsSwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const _SettingsLeadingIcon(
+                            Icons.auto_awesome_outlined,
+                          ),
+                          value: settings.aiDigestEnabled,
+                          title: Text(context.tr('AI 일정 정리')),
+                          subtitle: _SettingsDescription(
+                            context.tr('브리핑을 AI가 읽기 쉬운 문장으로 써 줘요.'),
+                          ),
+                          onChanged: (value) async {
+                            if (value && !await _agreeToAiDigest()) return;
+                            await _changeBriefing(
+                              settings.copyWith(aiDigestEnabled: value),
+                              changedFrom: settings,
+                            );
+                          },
+                        ),
+                      ],
                       const Divider(height: 1),
                       _DdayOffsetsTile(
                         offsets: settings.dDayReminderOffsets,
@@ -2028,20 +2084,66 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     required AppSettings changedFrom,
   }) => _runSettingChange(() => _save(settings, changedFrom: changedFrom));
 
-  Future<void> _applyMorningBriefing(Future<void> Function() change) async {
+  Future<void> _applyMorningBriefing(
+    Future<void> Function() change, {
+    String failure = '아침 브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.',
+  }) async {
     try {
       await change();
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr('아침 브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.'),
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.tr(failure))));
     }
   }
+
+  /// Saves an evening briefing or AI text choice and schedules both briefings
+  /// again.
+  Future<void> _changeBriefing(
+    AppSettings updated, {
+    required AppSettings changedFrom,
+    bool askForPermission = false,
+  }) async {
+    if (!await _saveSetting(updated, changedFrom: changedFrom)) return;
+    final notifications = ref.read(notificationServiceProvider);
+    final ask = ref.read(askForNotificationPermissionProvider);
+    await _applyMorningBriefing(() async {
+      if (!updated.anyBriefingEnabled) {
+        return notifications.cancelMorningBriefing();
+      }
+      if (askForPermission) await ask();
+      await notifications.scheduleMorningBriefing(
+        hour: updated.morningBriefingHour,
+        minute: updated.morningBriefingMinute,
+      );
+    }, failure: '브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.');
+  }
+
+  /// Nothing is sent before this. Asked again each time it is turned on.
+  Future<bool> _agreeToAiDigest() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.tr('AI 일정 정리를 켤까요?')),
+          content: Text(
+            context.tr(
+              '브리핑 문장을 만들려고 일정 제목과 날짜·시각을 Daily 서버를 거쳐 Google Gemini로 보내요. 메모와 장소는 보내지 않아요. Google 로그인이 필요하고, 언제든 끌 수 있어요.',
+            ),
+          ),
+          actions: dialogActions(context, [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(context.tr('취소')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(context.tr('동의하고 켜기')),
+            ),
+          ]),
+        ),
+      ) ??
+      false;
 
   Future<void> _enableAppLock(AppSettings settings) async {
     final method = await _selectLockMethod(settings.appLockMethod);
