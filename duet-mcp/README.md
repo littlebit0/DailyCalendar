@@ -91,7 +91,7 @@ gcloud run deploy daily-digest --source . --region asia-northeast3 --allow-unaut
 | `GET /v1/entitlement` | 지금 권한. `features`에 있는 것만 쓸 수 있다. |
 | `POST /v1/purchases` | 구매를 스토어에 확인하고 연결한 뒤 새 권한을 준다. 같은 구매를 여러 번 보내도 된다. |
 | `DELETE /v1/entitlement` | 그 계정의 연결 정보를 지운다. `{"deleted":true,"storeCancellationRequired":true}`면 스토어에서 구독을 따로 해지해야 한다. |
-| `POST /v1/webhooks/apple`, `POST /v1/webhooks/google` | 스토어 알림. 내용을 믿지 않고 스토어에서 지금 상태를 다시 읽는다. |
+| `POST /v1/webhooks/apple`, `POST /v1/webhooks/google` | 스토어 알림. 내용을 믿지 않고 스토어에서 지금 상태를 다시 읽는다. Play 스토어에서 재구독해 새 토큰이 오면 이전 구독의 계정에 연결한다. |
 
 | 상태 | 코드 |
 |---|---|

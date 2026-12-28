@@ -90,17 +90,15 @@ export function billingApp({ store, apple, google, fetchImpl = fetch }: BillingO
       const target = google.target(parse(pubsubPush, req.body).message.data);
       if (target?.refunded) {
         await refundGooglePurchase(store, target.token);
-      } else if (target && (await isLinked(store, 'google', target.token))) {
+      } else if (target && (!target.semester || (await isLinked(store, 'google', target.token)))) {
+        // 구독은 연결되지 않은 토큰도 조회한다. Play 스토어에서 재구독하면 앱을 거치지 않고 새 토큰이 온다.
         const checkedAt = Date.now();
         const found = await google.current(target.token, target.semester).catch((e: unknown) => {
           // Google이 더는 모르는 구매다. 다시 받아도 결과가 같으므로 끝낸다.
           if (e instanceof HttpError && e.status === 400) return undefined;
           throw e;
         });
-        if (found) {
-          await refreshPurchase(store, found.state, checkedAt);
-          await found.confirm();
-        }
+        if (found && (await refreshPurchase(store, found.state, checkedAt))) await found.confirm();
       }
       res.json({});
     },

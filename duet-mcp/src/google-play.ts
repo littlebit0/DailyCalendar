@@ -1,4 +1,5 @@
 import { GoogleAuth, OAuth2Client } from 'google-auth-library';
+import { sha256 } from './crypto.js';
 import { productOf, semesterEnd, type PurchaseState } from './entitlement.js';
 import { HttpError } from './http.js';
 
@@ -9,6 +10,8 @@ interface Subscription {
   subscriptionState?: string;
   acknowledgementState?: string;
   linkedPurchaseToken?: string;
+  /** Play 스토어에서 재구독한 구매에만 있고, 구매를 확인하면 사라진다. */
+  outOfAppPurchaseContext?: { expiredPurchaseToken?: string };
   testPurchase?: object;
   lineItems?: {
     productId?: string;
@@ -84,6 +87,7 @@ export class GooglePlayStore {
       .sort((a, b) => Date.parse(b.expiryTime!) - Date.parse(a.expiryTime!))[0];
     if (!item) throw new HttpError(400, 'invalid_purchase');
     const expiry = Date.parse(item.expiryTime!);
+    const resubscribes = s.outOfAppPurchaseContext?.expiredPurchaseToken;
     return {
       state: {
         platform: 'google',
@@ -91,12 +95,14 @@ export class GooglePlayStore {
         productId: item.productId!,
         transactionId: item.latestSuccessfulOrderId!,
         expiresAt: USABLE.has(s.subscriptionState ?? '') ? expiry : Math.min(expiry, Date.now()),
-        renews: item.autoRenewingPlan?.autoRenewEnabled === true && s.subscriptionState !== 'SUBSCRIPTION_STATE_EXPIRED',
+        // 변경을 예약하면 지금 상품은 꺼지고 다음 상품만 자동 갱신이 켜져 있다.
+        renews: s.lineItems!.some((i) => i.autoRenewingPlan?.autoRenewEnabled) && s.subscriptionState !== 'SUBSCRIPTION_STATE_EXPIRED',
         trial: item.offerPhase?.freeTrial !== undefined,
         sandbox: s.testPurchase !== undefined,
         refunded: false,
         boughtByUser: false,
         ...(s.linkedPurchaseToken && { replaces: s.linkedPurchaseToken }),
+        ...(resubscribes && { resubscribes }),
       },
       confirm: async () => {
         if (s.acknowledgementState !== 'ACKNOWLEDGEMENT_STATE_PENDING') return;
@@ -119,7 +125,7 @@ export class GooglePlayStore {
         platform: 'google',
         id: token,
         productId: item!.productId!,
-        transactionId: p.orderId ?? token,
+        transactionId: p.orderId ?? sha256(token),
         expiresAt: semesterEnd(boughtAt, product.months),
         renews: false,
         trial: false,

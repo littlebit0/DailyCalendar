@@ -324,6 +324,29 @@ describe('스토어 알림', () => {
     await t.call('DELETE', '/v1/entitlement', 'me');
     expect((await t.buyGoogle('daily_semester_4', 'b'))[1].plan).toBeNull();
   });
+  it('Play 스토어에서 재구독한 새 토큰은 이전 구독의 계정에 연결하고 확인한다', async () => {
+    const t = await start();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    t.world.google.old = googleSub({ acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' });
+    await t.buyGoogle('daily_premium_yearly', 'old');
+    vi.setSystemTime(NOW + 400 * DAY);
+    expect((await t.get())[1].plan).toBeNull();
+    const again = (expiredPurchaseToken: string) =>
+      googleSub({ outOfAppPurchaseContext: { expiredPurchaseToken } }, { expiryTime: new Date(NOW + 765 * DAY).toISOString(), latestSuccessfulOrderId: 'GPA.2' });
+    t.world.google = { new: again('old'), stranger: again('unknown') };
+    const hook = async (purchaseToken: string) => (await t.googleHook({ subscriptionNotification: { purchaseToken, notificationType: 4 } }))[0];
+    // 확인에 실패하면 Google이 알림을 다시 보내고, 그때 다시 확인한다.
+    t.world.postStatus = 503;
+    expect(await hook('new')).toBe(502);
+    t.world.postStatus = 200;
+    expect(await hook('new')).toBe(200);
+    expect(t.world.posts).toEqual(Array(2).fill('subscriptions/daily_premium_yearly/tokens/new:acknowledge'));
+    expect((await t.get())[1].plan).toBe('yearly');
+    // 이전 구독의 주인을 모르면 연결도 확인도 하지 않는다.
+    expect(await hook('stranger')).toBe(200);
+    expect(t.world.posts).toHaveLength(2);
+    expect(await t.store.list('purchases')).toHaveLength(2);
+  });
   it('서명이나 토큰이 틀린 알림은 401, 모르는 구매와 다른 앱은 무시한다', async () => {
     const t = await start();
     t.world.google.g = googleSub();
@@ -346,6 +369,38 @@ it('탈퇴하면 연결을 지우고 스토어 해지가 필요한지 알려 준
   expect([await t.store.list('accounts'), await t.store.list('purchases')]).toEqual([[], []]);
   expect(await t.call('DELETE', '/v1/entitlement', 'me')).toEqual([200, { deleted: true, storeCancellationRequired: false }]);
   expect((await t.buyApple(appleTx(), 'you'))[0]).toBe(200);
+});
+
+it('탈퇴 도중에 온 환불 알림도 남아 다시 연결해도 권한이 없다', async () => {
+  const t = await start();
+  t.world.google.g = googleOnce();
+  await t.buyGoogle('daily_semester_4', 'g');
+  const refund = () => t.googleHook({ voidedPurchaseNotification: { purchaseToken: 'g', productType: 2, refundType: 1 } });
+  // 탈퇴가 구매 기록을 지우기 직전에 환불을 끼워 넣는다.
+  for (const name of ['take', 'delete'] as const) {
+    const real = t.store[name].bind(t.store) as (...a: unknown[]) => Promise<unknown>;
+    vi.spyOn(t.store, name).mockImplementationOnce((async (...a: unknown[]) => {
+      await refund();
+      return real(...a);
+    }) as never);
+  }
+  await t.call('DELETE', '/v1/entitlement', 'me');
+  expect((await t.buyGoogle('daily_semester_4', 'g'))[1].plan).toBeNull();
+});
+
+it('요금제 변경을 예약한 구독도 탈퇴할 때 해지가 필요하다고 알려 준다', async () => {
+  const t = await start();
+  const current = googleSub({}, { autoRenewingPlan: { autoRenewEnabled: false } });
+  t.world.google.g = { ...current, lineItems: [...current.lineItems, { productId: 'daily_premium_monthly', autoRenewingPlan: { autoRenewEnabled: true } }] };
+  expect(await t.buyGoogle('daily_premium_yearly', 'g')).toMatchObject([200, { plan: 'yearly' }]);
+  expect((await t.call('DELETE', '/v1/entitlement', 'me'))[1].storeCancellationRequired).toBe(true);
+});
+
+it('주문 번호가 없어도 Google 구매 토큰을 그대로 저장하지 않는다', async () => {
+  const t = await start();
+  t.world.google['raw-token'] = googleOnce({ orderId: undefined });
+  expect((await t.buyGoogle('daily_semester_4', 'raw-token'))[1].plan).toBe('semester');
+  expect(JSON.stringify(await t.store.list('purchases'))).not.toContain('raw-token');
 });
 
 it('현황은 지난 확인 뒤의 체험·결제만 한 번씩 세고 샌드박스와 식별 정보는 빼고 준다', async () => {

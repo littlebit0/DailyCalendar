@@ -44,9 +44,11 @@ export interface PurchaseState {
   boughtByUser: boolean;
   /** 요금제 변경 등으로 이 구매가 대신하는 이전 구매의 id. */
   replaces?: string;
+  /** Play 스토어에서 재구독했을 때, 이미 끝난 이전 구독의 id. 주인을 찾는 데만 쓴다. */
+  resubscribes?: string;
 }
 
-interface PurchaseRecord extends Omit<PurchaseState, 'id' | 'boughtByUser' | 'replaces'> {
+interface PurchaseRecord extends Omit<PurchaseState, 'id' | 'boughtByUser' | 'replaces' | 'resubscribes'> {
   /** 연결된 계정. 없으면 환불 표시만 남은 기록이다. */
   owner?: string;
   /** 스토어에 물어본 시각. 늦게 끝난 옛 조회가 최신 상태를 덮지 않게 한다. */
@@ -83,7 +85,7 @@ const isActive = (p: PurchaseRecord): boolean => !p.refunded && p.expiresAt > Da
 
 function merge(cur: PurchaseRecord | undefined, p: PurchaseState, checkedAt: number, owner: string): PurchaseRecord {
   if (cur && cur.checkedAt > checkedAt) return { ...cur, owner };
-  const { id: _id, boughtByUser: _bought, replaces: _replaces, ...state } = p;
+  const { id: _id, boughtByUser: _bought, replaces: _replaces, resubscribes: _resubscribes, ...state } = p;
   // Google 1회 구매의 환불 알림은 조회 결과에 나타나지 않을 수 있어 한번 받으면 유지한다.
   const refunded = p.refunded || (p.platform === 'google' && cur?.refunded === true);
   return { ...state, refunded, owner, checkedAt };
@@ -133,15 +135,20 @@ export async function isLinked(store: Store, platform: string, id: string): Prom
   return (await store.get<PurchaseRecord>('purchases', purchaseKey(platform, id)))?.owner !== undefined;
 }
 
-/** 스토어 알림을 받고 다시 확인한 상태를 반영한다. 연결된 계정이 없으면 아무것도 하지 않는다. */
-export async function refreshPurchase(store: Store, p: PurchaseState, checkedAt: number): Promise<void> {
+/**
+ * 스토어 알림을 받고 다시 확인한 상태를 반영한다. 앱 밖에서 재구독한 구매는 이전 구독의 계정에 연결한다.
+ * 연결된 계정이 없으면 아무것도 하지 않고 false를 돌려준다.
+ */
+export async function refreshPurchase(store: Store, p: PurchaseState, checkedAt: number): Promise<boolean> {
+  const previous = p.resubscribes && (await store.get<PurchaseRecord>('purchases', purchaseKey(p.platform, p.resubscribes)))?.owner;
   let owner: string | undefined;
   await store.update<PurchaseRecord>('purchases', purchaseKey(p.platform, p.id), (cur) => {
     // 새로 산 사람이 누구인지는 앱이 구매를 보내야 안다. 예전 계정에 먼저 붙이면 그 요청이 409가 된다.
-    owner = cur && !boughtAgain(cur, p) ? cur.owner : undefined;
-    return cur && owner ? merge(cur, p, checkedAt, owner) : undefined;
+    owner = cur && boughtAgain(cur, p) ? undefined : (cur?.owner ?? (previous || undefined));
+    return owner ? merge(cur, p, checkedAt, owner) : undefined;
   });
   if (owner) await settle(store, owner, p, checkedAt);
+  return owner !== undefined;
 }
 
 /** Google 1회 구매 환불. 앱이 구매를 보내기 전에 와도 잊지 않도록 기록을 남긴다. */
@@ -203,14 +210,16 @@ export function paidOnly(store: Store, sub: string, getToken: GetToken): GetToke
 /** 계정의 연결 정보를 모두 지운다. 돌려주는 값은 스토어에서 따로 해지해야 하는 구독이 있는지다. */
 export async function deleteAccount(store: Store, sub: string): Promise<boolean> {
   const account = accountKey(sub);
-  const own = await ownPurchases(store, account, await store.get<Account>('accounts', account));
-  for (const { key, p } of own) {
+  let renews = false;
+  for (const key of (await store.get<Account>('accounts', account))?.purchases ?? []) {
     // 환불 표시는 계정 정보 없이 남겨, 환불한 구매를 다시 연결하지 못하게 한다.
-    if (p.refunded) await store.set('purchases', key, { ...p, owner: undefined });
-    else await store.delete('purchases', key);
+    // 그사이 온 환불 알림을 지우지 않도록 최신 기록을 읽으면서 지운다.
+    const p = await store.take<PurchaseRecord>('purchases', key, (cur) => cur.owner === account, (cur) =>
+      cur.refunded ? [{ key, value: { ...cur, owner: undefined } }] : []);
+    renews ||= p?.renews === true;
   }
   await store.delete('accounts', account);
-  return own.some(({ p }) => p.renews);
+  return renews;
 }
 
 /** 마지막으로 부른 뒤의 새 체험·결제 수와 현재 구독자 수. 식별 정보는 없다. */
