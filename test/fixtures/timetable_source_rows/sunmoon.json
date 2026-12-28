@@ -1,0 +1,20 @@
+{
+ "sources": [
+  "https://huss.kw.ac.kr/bulletin/notice.php?BoardMode=view&UID=293",
+  "https://dla.sunmoon.ac.kr/dla/na/ntt/selectNttInfo.do?nttSn=1324974"
+ ],
+ "retrieved": "2026-12-28",
+ "notInSource": {
+  "sunmoon-unknown": {
+   "credits": 4
+  }
+ },
+ "rows": {
+  "sunmoon-unknown": {"prefix": "sunmoon/unknown/2026/2/", "groups": [
+   {"department":"교양학부","courses":["053511-28","080167-11","080168-11","4d9c9942b3e64b5a295fbabf"]},
+   {"department":"미래자동차융합전공","courses":["814f7cfc89798e0852229668","97de12b88e4289f91a186bb6","f03701beffb23321ac0db50e","ff731cf37388dc93a2ce988c"]},
+   {"credits":3,"department":"HUSS 위험사회","courses":["13897b69eb2156f69e404ff2","cc91584921d28c31d768409a"]},
+   {"credits":3,"department":"HUSS 글로벌공생","courses":["59732a5f579d2c3ae43b5330","789e03e8f32828281b319ed0","d5f979a8125c072bf63cf426"]}
+  ]}
+ }
+}

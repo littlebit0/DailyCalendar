@@ -83,6 +83,34 @@ void main() {
     expect(await harness.titlesOn(day), ['병원*']);
   });
 
+  final later = DateTime(2026, 2);
+  final deletedLater = DateTime(2026, 2, 2);
+  for (final (name, title, deletedAt, refused) in [
+    ('merged', '회의', later, false),
+    // The one that stayed was changed on another device after that.
+    ('merged and changed', '병원', later, false),
+    ('same', '회의', deletedLater, false),
+    ('other', '병원', deletedLater, true),
+  ]) {
+    test('undoing beside a later deleted completion, $name', () async {
+      await storeSeries();
+      final occurrence = await harness.occurrence('series', day);
+      await storeSeries(excluded: [date(day)]);
+      await store(done(day, id: detachedOccurrenceId('series', day)));
+      await store(
+        done(day).copyWith(
+          title: title,
+          createdAt: later,
+          updatedAt: deletedAt,
+          deletedAt: deletedAt,
+        ),
+      );
+      final undo = harness.commands.setCompleted(occurrence, false);
+      refused ? await expectLater(undo, throwsStateError) : await undo;
+      expect(await harness.titlesOn(day), [refused ? '회의*' : '회의']);
+    });
+  }
+
   for (final (name, id) in [
     ('older', legacyCompletionId('series', day)),
     ('shared', detachedOccurrenceId('series', day)),
