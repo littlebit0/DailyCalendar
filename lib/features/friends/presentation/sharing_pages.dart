@@ -641,7 +641,10 @@ class _EventChoicePageState extends State<_EventChoicePage> {
 
   void _submit() => Navigator.pop<_EventChoice>(context, (
     rule: _choice == _Choice.own ? _rule : null,
-    hide: _choice == _Choice.none && _inherited != null,
+    // One hidden before stays so, also while nothing else would show it.
+    hide:
+        _choice == _Choice.none &&
+        (_inherited != null || _grant.settings.hidden.contains(_key)),
   ));
 
   @override

@@ -262,6 +262,22 @@ void main() {
     expect(settings().hidden, hasLength(1));
     expect(server.items['kim'], isEmpty);
 
+    // Saving 'not shared' again without the category does not unhide it.
+    await elsewhere(tester, (grant) => grant.settings.copyWith(categories: {}));
+    await open(
+      tester,
+      EventSharingPage(key: const ValueKey('again'), event: event),
+    );
+    await tap(tester, 'sharing-friend-kim');
+    await tap(tester, 'sharing-choice-save');
+    expect(settings().hidden, hasLength(1));
+    await elsewhere(
+      tester,
+      (grant) => grant.settings.copyWith(
+        categories: {grant.categoryKey(EventCategory.basic.id)},
+      ),
+    );
+
     await open(
       tester,
       const FriendSharingPage(

@@ -490,6 +490,21 @@ void main() {
     expect(uploaded(), hasLength(2));
   });
 
+  test(
+    'a newer change that the friend does not see keeps out older ones',
+    () async {
+      await add('a');
+      final grant = await share((grant) => category(grant, const ShareRule()));
+      final key = grant.eventKey('a');
+      final before = uploaded()[key]!;
+      final event = (await events.repository.findById('a'))!;
+      await events.commands.save(event.copyWith(memo: 'private'));
+      await sharing.sync();
+      expect(uploaded()[key]!['hash'], before['hash']);
+      expect(uploaded()[key]!['time'], greaterThan(before['time']! as int));
+    },
+  );
+
   test('a deletion is told even when the event was never uploaded', () async {
     await add('a');
     await events.commands.delete('a');
@@ -521,6 +536,17 @@ void main() {
         expect(offset(found, at), offset(tz.getLocation(same), at));
       }
     }
+    // The same clock from now on, but not when the event began.
+    final almaty = tz.getLocation('Asia/Almaty');
+    Duration at(tz.Location zone, DateTime utc) =>
+        zone.timeZone(utc.millisecondsSinceEpoch).offset;
+    final began = DateTime.utc(2023, 5, 1, 3);
+    final found = deviceTimeZoneName(
+      starts: [began],
+      offsetAt: (utc) => at(almaty, utc),
+      now: DateTime.utc(2026, 12, 28),
+    )!;
+    expect(at(tz.getLocation(found), began), const Duration(hours: 6));
     expect(
       deviceTimeZoneName(offsetAt: (_) => const Duration(minutes: 7)),
       isNull,

@@ -149,7 +149,15 @@ class SharingService {
     final deletions = await _deletions();
     final parents = await _parents(events, deletions);
     final now = _now();
-    final timeZone = deviceTimeZoneName();
+    final timeZone = deviceTimeZoneName(
+      starts: [
+        for (final event in events)
+          if (event.recurrence.isRepeating &&
+              !event.allDay &&
+              isShareable(event))
+            event.startAt,
+      ],
+    );
     Object? problem;
     for (final grant in grants) {
       try {

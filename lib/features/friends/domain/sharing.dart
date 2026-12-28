@@ -503,12 +503,14 @@ class ShareState {
   ]);
 
   /// The items to upload over what the server has. An older one here is left
-  /// alone: another device already uploaded a newer change.
+  /// alone: another device already uploaded a newer change. A newer one goes up
+  /// even when the friend sees no difference: its time keeps out older ones.
   List<Map<String, Object?>> putOver(Map<String, UploadedItem> uploaded) => [
     for (final MapEntry(:key, value: item) in items.entries)
       if (uploaded[key] case final known
           when known == null ||
-              known.hash != item.hash && known.time <= item.time)
+              known.time < item.time ||
+              known.time == item.time && known.hash != item.hash)
         {
           'id': key,
           if (item.of.isNotEmpty) 'of': item.of,

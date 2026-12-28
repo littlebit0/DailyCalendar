@@ -1,29 +1,37 @@
-import 'package:timezone/timezone.dart' as tz;
-
 import '../calendar_import/imported_recurrence.dart';
 
 /// The name of a time zone with this device's clock changes, such as
 /// `Asia/Seoul`, or null when no known one has them.
 ///
 /// Dart only tells the offset, so the zones are compared with the device over
-/// the coming years. Zones that share a clock are interchangeable here.
+/// the coming years and since the first of [starts], where events that still
+/// repeat began. Zones that share a clock all that time are interchangeable.
 String? deviceTimeZoneName({
-  Iterable<tz.Location>? zones,
+  Iterable<DateTime> starts = const [],
   Duration Function(DateTime utc)? offsetAt,
   DateTime? now,
 }) {
-  final start = (now ?? DateTime.now()).toUtc();
+  final today = (now ?? DateTime.now()).toUtc();
+  // Older clocks are not in every time zone database.
+  final from = starts.fold(
+    today,
+    (first, start) => start.isBefore(first) ? start.toUtc() : first,
+  );
+  final oldest = DateTime.utc(1970);
+  final first = from.isBefore(oldest) ? oldest : from;
+  final end = today.add(const Duration(days: 7 * 156));
   final offset = offsetAt ?? (utc) => utc.toLocal().timeZoneOffset;
-  // Weekly over three years, which holds each clock change to its week.
+  // Weekly, which holds each clock change to its week, and at each start.
+  (int, Duration) sample(DateTime at) =>
+      (at.millisecondsSinceEpoch, offset(at));
   final samples = [
-    for (var week = 0; week < 156; week++)
-      () {
-        final at = start.add(Duration(days: 7 * week));
-        return (at.millisecondsSinceEpoch, offset(at));
-      }(),
+    for (final start in starts)
+      if (!start.isBefore(oldest)) sample(start.toUtc()),
+    for (var at = first; at.isBefore(end); at = at.add(const Duration(days: 7)))
+      sample(at),
   ];
   String? name;
-  for (final zone in zones ?? knownTimeZones) {
+  for (final zone in knownTimeZones) {
     if (!samples.every(
       (sample) => zone.timeZone(sample.$1).offset == sample.$2,
     )) {
