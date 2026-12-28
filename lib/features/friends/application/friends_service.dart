@@ -99,7 +99,7 @@ class FriendsService {
       return null;
     }
     await _save(_Session(token, {account}));
-    return _withAccountName(token, me, _nameOf(provider));
+    return _withAccountName(token, me);
   }
 
   /// Lets [provider] open the profile that is signed in now. Null when the
@@ -123,10 +123,7 @@ class FriendsService {
       _api.me(token),
       _api.friends(token),
     ]);
-    var me = results[0] as FriendProfile;
-    if (me.nickname == null) {
-      me = await _withAccountName(token, me, accountName);
-    }
+    final me = await _withAccountName(token, results[0] as FriendProfile);
     return (me, results[1] as FriendLists);
   });
 
@@ -320,15 +317,12 @@ class FriendsService {
     final name = switch (provider) {
       FriendSignIn.google => account?.googleAccount?.displayName,
       FriendSignIn.apple => account?.appleAccount?.displayName,
-    }?.trim();
+    }?.trim().replaceAll(RegExp(' +'), ' '); // As the server stores it.
     return name == null || name.isEmpty ? null : name;
   }
 
-  Future<FriendProfile> _withAccountName(
-    String token,
-    FriendProfile me,
-    String? name,
-  ) async {
+  Future<FriendProfile> _withAccountName(String token, FriendProfile me) async {
+    final name = accountName;
     if (name == null || name == me.nickname) return me;
     try {
       return await _api.setNickname(token, name);

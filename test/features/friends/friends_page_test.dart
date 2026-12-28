@@ -153,6 +153,35 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
+  testWidgets('a name from before follows the account name', (tester) async {
+    await open(tester);
+    await signIn(tester);
+    server.nickname = '예전 닉네임';
+    await tester.runAsync(
+      () => settings.saveGoogleAccount(
+        const GoogleAccount(email: 'a@example.com', displayName: '김  하늘'),
+      ),
+    );
+    await tap(tester, find.byTooltip('새로고침'));
+    expect(server.nickname, '김 하늘');
+    expect(find.text('김 하늘'), findsOneWidget);
+    server.requests.clear();
+    await tap(tester, find.byTooltip('새로고침'));
+    expect(server.requests, isNot(contains('PUT /v1/me')));
+  });
+
+  testWidgets('a refused account name can be replaced', (tester) async {
+    await open(tester, name: '가' * 51);
+    await signIn(tester);
+    await tap(tester, find.byKey(const ValueKey('friends-set-name')));
+    await tester.enterText(find.byType(TextField), '하늘');
+    await tester.pump();
+    await tap(tester, find.text('저장'));
+    expect(find.text('하늘'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey('friends-name')));
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
   testWidgets('an opened invitation makes friends right after the sign-in', (
     tester,
   ) async {

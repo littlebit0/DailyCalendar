@@ -417,9 +417,10 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
               key: const ValueKey('friends-name'),
               title: me.nickname!,
               subtitle: context.tr('친구에게 보일 이름'),
-              onTap: _service.accountName == null
-                  ? unlessBusy(_editName)
-                  : null,
+              // Also when the server refused the account's name.
+              onTap: _service.accountName == me.nickname
+                  ? null
+                  : unlessBusy(_editName),
             ),
             DailySettingsRow(
               title: '${code.substring(0, 5)} ${code.substring(5)}',
