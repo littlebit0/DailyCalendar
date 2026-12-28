@@ -2,7 +2,7 @@
   "note": [
     "학교 원문의 학점·이수구분·학과 칸을 배포 값과 비교하는 규칙(#1559).",
     "schools: path는 강좌마다 보관한 학교 공개 자료 행에서, archive가 있으면 원문 묶음(test/support/source_fixture.dart)의 행에서 읽는다. 출처 주소는 각 시간표 자료의 sourceUrl이다.",
-    "assets: courses는 전체 강좌 수, 나머지는 원문과 비교한 강좌 수다. 비교한 수가 모자란 칸은 timetable_source_rows의 excluded·notInSource와 아래 notPublished에 이유가 있다.",
+    "assets: courses는 전체 강좌 수, 나머지는 원문과 비교한 강좌 수다. 비교한 수가 모자란 칸은 timetable_source_rows의 excluded·notInSource와 아래 notPublished에 이유가 있다. 거기에 없는 deu, donga, dongguk-wise, kau, korea-sejong, pcu(학점·이수구분), yu의 나머지와 skku-naturalScience 1개는 보관한 원문 행에 값이 없어 비교하지 못했다.",
     "notPublished: 학교 원문을 열어 보니 칸 자체가 없는 항목. uncompared는 원문에 없는데 배포 값이 있는 강좌 수다."
   ],
   "schools": {
