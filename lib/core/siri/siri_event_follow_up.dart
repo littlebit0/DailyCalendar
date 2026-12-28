@@ -84,7 +84,7 @@ class SiriEventFollowUp {
         }
       }
 
-      _ref.invalidate(eventsInRangeProvider);
+      _ref.read(reloadEventsWrittenOutsideProvider)();
       final repository = _ref.read(visibleEventRepositoryProvider);
       final notificationService = _ref.read(notificationServiceProvider);
       final alarmService = _ref.read(alarmServiceProvider);

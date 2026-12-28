@@ -22,6 +22,7 @@ class DriftEventRepository
         EventSyncMaintenance,
         RemoteEventFileCache,
         EventTransactions,
+        OutsideWriteListener,
         CategoryValueStore,
         CategoryEventStore {
   DriftEventRepository(
@@ -59,6 +60,10 @@ class DriftEventRepository
   @override
   Future<T> inTransaction<T>(Future<T> Function() action) =>
       _database.transaction(action);
+
+  @override
+  void eventsWrittenOutside() =>
+      _database.markTablesUpdated([_database.eventRecords]);
 
   /// All-day rows saved in another time zone lie up to 26 hours off their date
   /// here. Reading more is safe: the expander decides on the real dates.
