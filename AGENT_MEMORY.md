@@ -1,5 +1,12 @@
 # Daily Agent Memory — current handoff
 
+## #1899 일정 정리 알림 서버 — 2026-12-28
+
+- `duet-mcp/src/digest-server.ts`(본체는 `digest.ts`)가 앱이 계산한 일정 목록을 Gemini 문장으로 바꿔 준다. Drive를 읽지 않고 저장하지 않는다. 형식·환경 변수·배포 명령은 `duet-mcp/README.md`에 있다.
+- 앱은 `openid` 범위가 든 Google 토큰을 보내야 한다. 없으면 401 `openid_required`다. 문장에 일정이 빠졌는지는 앱이 검사한다.
+- 하루 상한은 메모리에 세므로 인스턴스를 하나로 묶는다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
+- 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 미확인: 실제 Google 토큰으로 성공하는 호출, Cloud Run 배포.
+
 ## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
 
 - Siri 변경 뒤처리(알림·알람·브리핑·위젯)는 `lib/core/siri/siri_event_follow_up.dart`가 화면 없이 맡는다. `main.dart`가 첫 화면을 그리기 전에 부르고, 달력 화면은 실패 안내만 연결한다. 달력이 없을 때 Drive 업로드는 앱을 열 때로 미룬다.
