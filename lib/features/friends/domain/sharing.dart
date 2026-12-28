@@ -455,7 +455,8 @@ typedef SharedItem = ({
 
 /// What this device knows about [ShareResolver.grant]: the items the friend
 /// should have, and for each other event known here the time it was last
-/// changed and whether it was deleted.
+/// changed, whether it was deleted, and whether another device may still have
+/// an older version of it that is shared.
 class ShareState {
   ShareState(
     ShareResolver resolver,
@@ -469,6 +470,7 @@ class ShareState {
       _absent[grant.eventKey(deletion.id)] = (
         time: deletion.deletedAt.microsecondsSinceEpoch,
         gone: deletion.lmsOwnerId == null,
+        told: deletion.lmsOwnerId == null,
       );
     }
     for (final event in events) {
@@ -476,13 +478,14 @@ class ShareState {
       final time = eventChangedAt(event).microsecondsSinceEpoch;
       final shared = resolver.resolve(event);
       if (shared == null || !isInSharedPeriod(event, now)) {
-        _absent[key] = (time: time, gone: event.isDeleted && event.lms == null);
+        final gone = event.isDeleted && event.lms == null;
+        _absent[key] = (time: time, gone: gone, told: gone || _hadOlder(event));
         continue;
       }
       if (event.recurrence.excludedDates.length > _maxExcluded) {
         // Without all of them the friend would see dates that are not there.
         incomplete = true;
-        _absent[key] = (time: time, gone: false);
+        _absent[key] = (time: time, gone: false, told: _hadOlder(event));
         continue;
       }
       _absent.remove(key);
@@ -498,11 +501,20 @@ class ShareState {
 
   final DateTime now;
 
+  /// Not for school and system events, which were never shared, nor for one
+  /// that did not change since it was made: an import has many of those.
+  static bool _hadOlder(CalendarEvent event) =>
+      event.lms == null &&
+      !event.id.startsWith('lms:') &&
+      !event.holiday &&
+      !event.systemEvent &&
+      eventChangedAt(event).isAfter(event.createdAt);
+
   /// Whether an event could not be shared as it is, and so is left out.
   var incomplete = false;
 
   final items = <String, SharedItem>{};
-  final _absent = <String, ({int time, bool gone})>{};
+  final _absent = <String, ({int time, bool gone, bool told})>{};
 
   /// Equal for two states that would upload the same.
   late final String fingerprint = _hash([
@@ -532,8 +544,8 @@ class ShareState {
 
   /// The items to take away. One that this device does not know is not
   /// deleted: it can come from a device that has not synchronized with this
-  /// one. A deletion is told even when the item is not there: such a device
-  /// could still upload it.
+  /// one. A deletion, or a change that ended the sharing, is told even when the
+  /// item is not there: such a device could still upload it.
   List<Map<String, Object?>> removeFrom(
     Map<String, UploadedItem> uploaded, [
     Map<String, int> gone = const {},
@@ -542,14 +554,15 @@ class ShareState {
       if (_absent[key] case final absent? when known.time <= absent.time)
         {'id': key, 'time': absent.time, 'gone': absent.gone},
     for (final MapEntry(:key, value: absent) in _absent.entries)
-      if (absent.gone &&
+      if (absent.told &&
           !uploaded.containsKey(key) &&
-          (gone[key] ?? -1) < absent.time &&
+          // The server keeps out only what is older than an unshared version.
+          (gone[key] ?? -1) < absent.time - (absent.gone ? 0 : 1) &&
           absent.time > _oldestDeletion)
-        {'id': key, 'time': absent.time, 'gone': true},
+        {'id': key, 'time': absent.time, 'gone': absent.gone},
   ];
 
-  /// The server forgets deletions after 60 days.
+  /// The server forgets these after 60 days.
   late final _oldestDeletion = now
       .subtract(const Duration(days: 59))
       .microsecondsSinceEpoch;

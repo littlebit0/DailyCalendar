@@ -22,7 +22,7 @@ class FakeFriendServer {
   final grants = <String, Map<String, Object?>>{};
   final items = <String, Map<String, Map<String, Object?>>>{};
 
-  /// When each item was deleted; one map, for the tests share with one friend.
+  /// The newest version kept out of each item; one map, for the tests share with one friend.
   final gone = <String, int>{};
 
   /// Set to refuse every request with this status and code.
@@ -117,6 +117,7 @@ class FakeFriendServer {
     final grant = grants[uid];
     final stored = items.putIfAbsent(uid, () => {});
     if (request.method == 'PUT') {
+      if (!friends.contains(uid)) return _error(404, 'not_friends');
       if (body['base'] != (grant?['version'] ?? 0)) {
         return _error(409, 'grant_changed');
       }
@@ -148,9 +149,8 @@ class FakeFriendServer {
     }
     for (final item in (body['remove']! as List).cast<Map>()) {
       stored.remove(item['id']);
-      if (item['gone'] == true) {
-        gone[item['id'] as String] = item['time'] as int;
-      }
+      gone[item['id'] as String] =
+          (item['time'] as int) - (item['gone'] == true ? 0 : 1);
     }
     for (final item in (body['put']! as List).cast<Map<String, Object?>>()) {
       stored[item['id']! as String] = item;

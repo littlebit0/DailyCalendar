@@ -43,7 +43,7 @@ void main() {
     await events.settings.saveGoogleAccount(
       const GoogleAccount(email: 'a@example.com'),
     );
-    server = FakeFriendServer();
+    server = FakeFriendServer()..friends.add('kim');
     friends = FriendsService(
       api: FriendsApi(
         Uri.parse('https://friends.test'),
@@ -540,6 +540,24 @@ void main() {
     await sharing.sync();
     // The new event only, not the deletion again.
     expect(uploads(), before + 1);
+    expect(server.bodies.last, containsPair('remove', isEmpty));
+  });
+
+  test('a move out of what is shared is told even when the event was never '
+      'uploaded', () async {
+    await add('a');
+    // Unchanged since it was made: no device has another version.
+    await events.repository.save(harnessEvent('new', start));
+    final event = (await events.repository.findById('a'))!;
+    await events.commands.save(event.copyWith(category: EventCategory.basic));
+    final moved = (await events.repository.findById('a'))!;
+    final grant = await share(category);
+    // Kept out is every version before the move, and the move itself is not.
+    expect(server.gone, {
+      grant.eventKey('a'): moved.updatedAt.microsecondsSinceEpoch - 1,
+    });
+    await add('b');
+    await sharing.sync();
     expect(server.bodies.last, containsPair('remove', isEmpty));
   });
 

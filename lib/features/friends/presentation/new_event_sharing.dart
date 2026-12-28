@@ -83,10 +83,17 @@ class NewEventSharing extends ChangeNotifier {
   /// another [id]: something may have been saved for this one.
   Future<void> save(String id, EventCategory category) async {
     try {
-      for (final (_, grant) in _shown) {
-        final shared = _shares(grant, category);
-        final own = shared != grant.sharesCategory(category.id);
-        if (!own && !_tried.contains((grant.uid, id))) continue;
+      // Another device can have changed what the category does since the editor
+      // opened, and a choice made here holds all the same.
+      final latest = _chosen.isEmpty && _tried.isEmpty
+          ? const <String, ShareGrant>{}
+          : await _sharing.grants();
+      for (final (_, shown) in _shown) {
+        final chosen = _chosen[shown.uid];
+        final grant = latest[shown.uid] ?? shown;
+        bool own(ShareGrant grant) =>
+            chosen != null && chosen != grant.sharesCategory(category.id);
+        if (!own(grant) && !_tried.contains((grant.uid, id))) continue;
         _tried.add((grant.uid, id));
         try {
           await _sharing.save(
@@ -94,8 +101,8 @@ class NewEventSharing extends ChangeNotifier {
             (latest) => latest.settings.withEvent(
               latest.eventKey(id),
               // As the editor showed it.
-              rule: own && shared ? grant.settings.rule : null,
-              hide: own && !shared,
+              rule: own(latest) && chosen! ? shown.settings.rule : null,
+              hide: own(latest) && !chosen!,
             ),
           );
         } on FriendsException catch (error) {

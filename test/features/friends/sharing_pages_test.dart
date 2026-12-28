@@ -329,10 +329,32 @@ void main() {
     await tester.runAsync(() => adding.save('new', EventCategory.basic));
     expect(settings().included, hasLength(1));
     // Someone who is no friend any more does not keep the event from being saved.
-    server.failure = (404, 'not_friends');
+    server.friends.remove('kim');
     await tester.runAsync(() => adding.save('next', EventCategory.basic));
-    server.failure = null;
     expect(server.grants.containsKey('lee'), isFalse);
+  });
+
+  testWidgets('a friend who was turned off stays off when another device '
+      'shares everything', (tester) async {
+    await prepare(tester);
+    server.friends.add('lee');
+    final adding = await openEditor(tester);
+    await tap(tester, 'event-sharing');
+    await tap(tester, 'event-sharing-kim');
+    await tester.runAsync(() async {
+      await sharing.save(
+        await sharing.grantFor('kim'),
+        (grant) =>
+            grant.settings.copyWith(categories: {grant.allCategoriesKey}),
+      );
+      await adding.save('new', EventCategory.basic);
+    });
+    expect(settings().hidden, hasLength(1));
+    expect(settings().included, isEmpty);
+    expect(
+      ShareSettings.fromJson(server.grants['lee']!['settings']).included,
+      hasLength(1),
+    );
   });
 
   testWidgets('an imogi whose sharing failed takes another event id', (
