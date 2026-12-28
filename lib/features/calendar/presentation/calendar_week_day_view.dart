@@ -35,6 +35,8 @@ import 'calendar_load_error.dart';
 import 'calendar_month_view.dart' show openNewEventEditor;
 import 'calendar_page_navigation.dart';
 import 'calendar_quick_view.dart';
+import '../widgets/design_two_pane.dart';
+import '../widgets/page_motion.dart';
 
 class WeekPageView extends StatelessWidget {
   const WeekPageView({
@@ -104,24 +106,29 @@ class WeekPageView extends StatelessWidget {
     }
     return Column(
       children: [
-        CalendarWeekStrip(
-          selectedDate: selectedDate,
-          settings: settings,
-          searchQuery: searchQuery,
-          onDateSelected: (date) => onDateSelected(date, const []),
-          bordered: !_inPane(context),
-          semesterLines: false,
+        PagePiece(
+          part: PagePart.strip,
+          child: CalendarWeekStrip(
+            selectedDate: selectedDate,
+            settings: settings,
+            searchQuery: searchQuery,
+            onDateSelected: (date) => onDateSelected(date, const []),
+            bordered: !_inPane(context),
+            semesterLines: false,
+          ),
         ),
         Expanded(
           child: _inPane(context)
               ? _DayPane(
-                  header: _WeekPaneTitle(
-                    range: calendarWeekRange(
-                      selectedDate,
-                      settings.weekStartsOnMonday,
+                  header: PagePiece(
+                    child: _WeekPaneTitle(
+                      range: calendarWeekRange(
+                        selectedDate,
+                        settings.weekStartsOnMonday,
+                      ),
+                      selectedDate: selectedDate,
+                      settings: settings,
                     ),
-                    selectedDate: selectedDate,
-                    settings: settings,
                   ),
                   child: pages,
                 )
@@ -465,16 +472,19 @@ class DayPageView extends StatelessWidget {
     if (!usesDesignedDayLists(context)) return pages;
     return Column(
       children: [
-        CalendarWeekStrip(
-          selectedDate: selectedDate,
-          settings: settings,
-          searchQuery: searchQuery,
-          markSelected: true,
-          onDateSelected: onDateSelected,
-          bordered:
-              !_inPane(context) ||
-              settings.weekDayLayoutMode == WeekDayLayoutMode.schedule,
-          semesterLines: settings.weekDayLayoutMode == WeekDayLayoutMode.list,
+        PagePiece(
+          part: PagePart.strip,
+          child: CalendarWeekStrip(
+            selectedDate: selectedDate,
+            settings: settings,
+            searchQuery: searchQuery,
+            markSelected: true,
+            onDateSelected: onDateSelected,
+            bordered:
+                !_inPane(context) ||
+                settings.weekDayLayoutMode == WeekDayLayoutMode.schedule,
+            semesterLines: settings.weekDayLayoutMode == WeekDayLayoutMode.list,
+          ),
         ),
         Expanded(
           child:
@@ -586,29 +596,31 @@ class _CalendarDayPage extends ConsumerWidget {
             ),
           );
         }
-        return EventDetailsPanel(
-          date: date,
-          colorWeekdayOnly: true,
-          events: orderedCalendarEventsForDay(
-            visibleEvents,
-            date,
-            priority: settings.calendarEventSortPriority,
-            categoryOrder: settings.categories
-                .map((category) => category.id)
-                .toList(),
-            manualEventOrders: settings.calendarManualEventOrders,
+        return PagePiece(
+          child: EventDetailsPanel(
+            date: date,
+            colorWeekdayOnly: true,
+            events: orderedCalendarEventsForDay(
+              visibleEvents,
+              date,
+              priority: settings.calendarEventSortPriority,
+              categoryOrder: settings.categories
+                  .map((category) => category.id)
+                  .toList(),
+              manualEventOrders: settings.calendarManualEventOrders,
+            ),
+            onEventDropped: (drag, targetDate, targetIndex) =>
+                handleCalendarEventDrop(
+                  context,
+                  ref,
+                  drag,
+                  targetDate,
+                  targetIndex,
+                ),
+            onEventDragStateChanged: onEventDragStateChanged,
+            onEventDragInteractionStateChanged:
+                onEventDragInteractionStateChanged,
           ),
-          onEventDropped: (drag, targetDate, targetIndex) =>
-              handleCalendarEventDrop(
-                context,
-                ref,
-                drag,
-                targetDate,
-                targetIndex,
-              ),
-          onEventDragStateChanged: onEventDragStateChanged,
-          onEventDragInteractionStateChanged:
-              onEventDragInteractionStateChanged,
         );
       },
       error: (error, stackTrace) =>
@@ -1567,18 +1579,27 @@ class _DayPane extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Material(
-    key: const ValueKey('design-day-panel'),
-    color: DailyDesignTokens.of(context).group,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        ?header,
-        Expanded(child: child),
-      ],
+  Widget build(BuildContext context) => GrowingPane(
+    closedHeight: twoPaneClosedHeight,
+    child: Builder(
+      builder: (context) => Material(
+        key: const ValueKey('design-day-panel'),
+        color:
+            PageMotion.hidesBackground(context) &&
+                PageMotion.maybeOf(context)!.shared.contains(PagePart.fullPane)
+            ? Colors.transparent
+            : DailyDesignTokens.of(context).group,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            ?header,
+            Expanded(child: child),
+          ],
+        ),
+      ),
     ),
   );
 }

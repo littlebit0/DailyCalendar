@@ -4,6 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/daily_design.dart';
 import '../presentation/calendar_page_navigation.dart';
+import 'page_motion.dart';
+
+/// Height of the closed day list: the handle and one line with the date and
+/// the add button.
+const twoPaneClosedHeight = 72.0;
 
 /// A calendar with a day list that stays below it. Pulling the list up folds
 /// the calendar: the whole of it, then [compact], then the week in [strip].
@@ -151,8 +156,7 @@ class DesignTwoPaneState extends State<DesignTwoPane>
     return LayoutBuilder(
       builder: (context, box) {
         final height = box.maxHeight;
-        // The handle and one line with the date and the add button.
-        final peek = 72.0.clamp(0.0, height);
+        final peek = twoPaneClosedHeight.clamp(0.0, height);
         final half = height - widget.compactHeight;
         final list = (height - widget.stripHeight).clamp(peek, height);
         _sizes = {
@@ -179,70 +183,79 @@ class DesignTwoPaneState extends State<DesignTwoPane>
           children: [
             Positioned.fill(
               bottom: peek,
-              child: AnimatedSwitcher(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 150),
-                layoutBuilder: (current, previous) => Stack(
-                  fit: StackFit.expand,
-                  children: [...previous, ?current],
-                ),
-                child: KeyedSubtree(
-                  // The schedule keeps its scroll position under the list.
-                  key: ValueKey(shown),
-                  child: switch (shown) {
-                    _Stage.calendar || _Stage.partial => widget.calendar,
-                    _Stage.compact => Align(
-                      alignment: Alignment.topCenter,
-                      child: SizedBox(
-                        height: widget.compactHeight,
-                        child: widget.compact,
+              child: PagePiece(
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 150),
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, ?current],
+                  ),
+                  child: KeyedSubtree(
+                    // The schedule keeps its scroll position under the list.
+                    key: ValueKey(shown),
+                    child: switch (shown) {
+                      _Stage.calendar || _Stage.partial => widget.calendar,
+                      _Stage.compact => Align(
+                        alignment: Alignment.topCenter,
+                        child: SizedBox(
+                          height: widget.compactHeight,
+                          child: widget.compact,
+                        ),
                       ),
-                    ),
-                    _Stage.strip => Align(
-                      alignment: Alignment.topCenter,
-                      child: SizedBox(
-                        height: widget.stripHeight,
-                        child: widget.strip,
+                      _Stage.strip => Align(
+                        alignment: Alignment.topCenter,
+                        child: SizedBox(
+                          height: widget.stripHeight,
+                          child: widget.strip,
+                        ),
                       ),
-                    ),
-                  },
+                    },
+                  ),
                 ),
               ),
             ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: card ? _sheetWidth : double.infinity,
-                ),
-                child: DraggableScrollableSheet(
-                  controller: _sheet,
-                  initialChildSize: _sizes[_Stage.calendar]!,
-                  minChildSize: _sizes[_Stage.calendar]!,
-                  maxChildSize: _sizes[_Stage.strip]!,
-                  snap: true,
-                  snapSizes: _snapSizes,
-                  builder: (context, controller) => Listener(
-                    onPointerDown: (_) => _motion.stop(),
-                    child: Material(
-                      key: const ValueKey('design-day-panel'),
-                      color: tokens.group,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(24),
+            PagePiece(
+              part: PagePart.pane,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: card ? _sheetWidth : double.infinity,
+                  ),
+                  child: DraggableScrollableSheet(
+                    controller: _sheet,
+                    initialChildSize: _sizes[_Stage.calendar]!,
+                    minChildSize: _sizes[_Stage.calendar]!,
+                    maxChildSize: _sizes[_Stage.strip]!,
+                    snap: true,
+                    snapSizes: _snapSizes,
+                    builder: (context, controller) => Listener(
+                      onPointerDown: (_) => _motion.stop(),
+                      child: Material(
+                        key: const ValueKey('design-day-panel'),
+                        color: tokens.group,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(24),
+                          ),
                         ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      // The scrolling list moves the sheet for touch and
-                      // trackpads, but takes no mouse drags.
-                      child: GestureDetector(
-                        supportedDevices: const {PointerDeviceKind.mouse},
-                        excludeFromSemantics: true,
-                        onVerticalDragUpdate: (details) =>
-                            _drag(details, height),
-                        onVerticalDragEnd: _endDrag,
-                        child: widget.panelBuilder(context, controller, _step),
+                        clipBehavior: Clip.antiAlias,
+                        // The scrolling list moves the sheet for touch and
+                        // trackpads, but takes no mouse drags.
+                        child: GestureDetector(
+                          supportedDevices: const {PointerDeviceKind.mouse},
+                          excludeFromSemantics: true,
+                          onVerticalDragUpdate: (details) =>
+                              _drag(details, height),
+                          onVerticalDragEnd: _endDrag,
+                          child: widget.panelBuilder(
+                            context,
+                            controller,
+                            _step,
+                          ),
+                        ),
                       ),
                     ),
                   ),

@@ -1,0 +1,27 @@
+{
+ "sources": [
+  "https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=625361",
+  "https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=625108",
+  "https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=625261",
+  "https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=625587",
+  "https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=625952",
+  "https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=623139"
+ ],
+ "retrieved": "2026-12-28",
+ "notInSource": {
+  "kyonggi-seoul": {
+   "credits": 1
+  }
+ },
+ "rows": {
+  "kyonggi-seoul": {"prefix": "kyonggi-seoul-2026-2-", "groups": [
+   {"classification":"인성교양","credits":3,"courses":["group-02 03 04 05 08 09 11 13"]},
+   {"classification":"기초교양","credits":3,"courses":["group-14 15 16 17 18 19 20 21 22 23 25 26 27 28 29 30 31 32"]},
+   {"classification":"교양","credits":3,"courses":["registration-9001 9002 9004 9005 9006 9007 9008 9009 9010 9011 9067 9079 9280 9281"]},
+   {"classification":"교양/일반선택/교육학전공","credits":3,"courses":["registration-9018 9020 9037 9046 9051 9052 9053 9059 9061 9062 9063 9064 9065 9066 9069 9073 9091 9092 9094 9100 9279 9282 9283 9285"]},
+   {"classification":"교육학전공","courses":["registration-9126"]},
+   {"classification":"교양/일반선택/교육학전공","credits":2,"courses":["registration-9127"]},
+   {"classification":"직필","credits":2,"courses":["registration-9129"]}
+  ]}
+ }
+}

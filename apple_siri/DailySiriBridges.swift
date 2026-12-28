@@ -1,6 +1,7 @@
 import Foundation
 #if os(iOS)
 import Flutter
+import UIKit
 #elseif os(macOS)
 import FlutterMacOS
 #endif
@@ -45,13 +46,16 @@ final class DailySiriLogsBridge {
 
 final class DailySiriEventChangesBridge {
   private let channel: FlutterMethodChannel
+  #if os(iOS)
+  private var followUp = UIBackgroundTaskIdentifier.invalid
+  #endif
 
   init(binaryMessenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(
       name: "daily/siri_event_changes",
       binaryMessenger: binaryMessenger
     )
-    channel.setMethodCallHandler { call, result in
+    channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
       case "pendingChanges":
         result(DailySiriEventChangeSignal.pending().map {
@@ -65,6 +69,7 @@ final class DailySiriEventChangesBridge {
       case "acknowledgeChanges":
         let arguments = call.arguments as? [String: Any]
         DailySiriEventChangeSignal.acknowledge(tokens: arguments?["tokens"] as? [String] ?? [])
+        if DailySiriEventChangeSignal.pending().isEmpty { self?.endFollowUp() }
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -79,6 +84,7 @@ final class DailySiriEventChangesBridge {
           .fromOpaque(observer)
           .takeUnretainedValue()
         DispatchQueue.main.async {
+          bridge.beginFollowUp()
           bridge.channel.invokeMethod("eventsChanged", arguments: nil)
         }
       },
@@ -86,6 +92,25 @@ final class DailySiriEventChangesBridge {
       nil,
       .deliverImmediately
     )
+  }
+
+  /// iOS suspends an app it started for a shortcut right after the answer. This
+  /// keeps it running until Dart has updated the reminders (#1477).
+  private func beginFollowUp() {
+    #if os(iOS)
+    guard followUp == .invalid else { return }
+    followUp = UIApplication.shared.beginBackgroundTask(withName: "Siri event follow-up") {
+      [weak self] in self?.endFollowUp()
+    }
+    #endif
+  }
+
+  private func endFollowUp() {
+    #if os(iOS)
+    guard followUp != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(followUp)
+    followUp = .invalid
+    #endif
   }
 
   deinit {

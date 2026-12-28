@@ -102,7 +102,7 @@ def fetch(directory, year, semester):
     queries = [('department', code, label, 'ibtnSearch1', 'ddlDept') for (code, label) in page.options['ddlDept']] + [('other', code, label, 'ibtnSearch2', 'ddlKita') for (code, label) in page.options['ddlKita']]
     if not queries or len({(kind, code) for (kind, code, *_) in queries}) != len(queries):
         raise ValueError('Invalid INHA published filters')
-    manifest = {'year': year, 'semester': semester, 'sourceUrl': URL, 'queries': [{'kind': kind, 'code': code, 'label': label} for (kind, code, *_) in queries]}
+    manifest = {'year': year, 'semester': semester, 'sourceUrl': URL, 'queries': [{'kind': kind, 'code': code, 'label': label} for (kind, code, label, *_) in queries]}
     (directory / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     for (kind, code, label, button, field) in queries:
         if not re.fullmatch('[0-9]+', code):

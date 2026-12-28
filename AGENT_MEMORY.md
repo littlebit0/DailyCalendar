@@ -1,5 +1,55 @@
 # Daily Agent Memory — current handoff
 
+## #1918 켜지자마자 종료되던 Mac 위젯 — 2026-12-28
+
+- macOS 프로젝트는 `Pods-Runner` 설정을 모든 타깃에 적용한다. 그래서 위젯이 쓰지도 않는 `OrderedSet`·`flutter_inappwebview_macos`에 링크됐고, 위젯에서는 찾을 수 없어 실행 전에 종료됐다. `apple_widgets/DailyMacWidgets.xcconfig`의 `OTHER_LDFLAGS =`가 이 상속을 끊으므로 지우지 않는다.
+- Platform Builds의 iOS·macOS 빌드가 `tool/check_app_extension_libraries.py`로 확장의 `@rpath` 라이브러리를 앱 안에서 찾을 수 있는지 검사한다. 로컬 배포 빌드에도 앱 경로를 넘겨 쓸 수 있다.
+- iOS는 `Pods-Runner`를 Runner 타깃에만 적용해 해당하지 않는다.
+
+## #1905 Siri로 바꾼 일정이 달력에 그대로 남는 문제 — 2026-12-28
+
+- Siri·단축어는 앱과 다른 연결로 DB 파일을 직접 쓴다. 그 뒤 화면을 새로 읽을 때는 `ref.invalidate(eventsInRangeProvider)`가 아니라 `reloadEventsWrittenOutsideProvider`를 쓴다. drift는 구독이 끝난 조회의 마지막 결과를 잠깐 들고 있어서, 바로 다시 구독하면 파일을 읽지 않고 옛 결과를 준다.
+- 위젯 완료는 앱의 저장 경로를 거치므로 해당하지 않는다. Android·Windows는 앱 밖에서 DB를 쓰는 코드가 없다.
+
+## #1848 두 버전에서 각각 완료한 같은 회차 합치기 — 2026-12-28
+
+- 동기화로 떼어 낸 일정을 받으면 `_deleteDoubleCompletions`(`google_drive_sync_service.dart`)가 같은 원본·같은 시각·같은 내용의 완료 일정 한 쌍에서 4.3.1 이하의 ID(`legacyCompletionId`) 쪽만 지운다. 어느 기기든 같은 쪽을 지운다.
+- 삭제 기록의 시각은 지운 일정의 마지막 변경 시각과 같다. 그 판은 이기지만 다른 기기가 나중에 고친 내용은 이기지 못해 그대로 남는다. Drive 형식은 그대로다.
+- 한 주씩 옮긴 반복 일정이 같은 날짜·시각에 새 회차를 가져와 옛 버전과 새 버전에서 하나씩 완료했고 내용까지 같으면, 진짜 기록 둘도 하나로 합쳐진다. 사용자가 승인한 위험이다(2026-12-28).
+- v4.3.1 태그의 실제 코드와 가짜 Drive 파일을 주고받아 한 순서(4.3.1이 먼저)를 확인했다. 실제 기기 두 대로는 확인하지 않았다.
+
+## #1896 누른 버튼 쪽에서 들어오는 화면 전환 — 2026-12-28
+
+- 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `calendarLineBarItems`와 옆 메뉴 순서만 바꾼다.
+- 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
+- 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
+
+## #1902 AI 일정 정리 알림(앱) — 2026-12-28
+
+- 빌드 값 `DAILY_DIGEST_ENDPOINT`가 있을 때만 저녁 브리핑과 `AI 일정 정리` 설정이 나타난다. 비어 있으면 저장된 값이 있어도 꺼진 것으로 읽는다(`SettingsRepository.digestAvailable`). 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
+- 보낼 내용·제목 누락 검사·캐시·하루 20번 상한은 `lib/core/notifications/schedule_digest.dart`에 있다. 문장은 보낸 내용의 해시로 저장하고, 받으면 브리핑을 다시 예약할 뿐이라 늦은 답이 바뀐 일정에 쓰이지 않는다. 실패하면 10분 동안 다시 묻지 않는다.
+- `scheduleMorningBriefing`·`cancelMorningBriefing`은 저녁 브리핑도 함께 맡는다. 부르기 전 조건은 `AppSettings.anyBriefingEnabled`다.
+- 요청의 `hour24`는 앱의 24시간 표시 설정이다. 이 필드를 모르는 서버는 400을 주므로 서버를 앱보다 먼저 배포한다. 24시간 문구도 실제 Gemini로 확인했다.
+- `daysLeft`는 알림이 다루는 날 기준이다. 전날 저녁 알림은 서버가 하루를 더해 읽는 날부터 센 값으로 쓴다.
+- 저녁 시각·켜기와 AI 동의는 이 기기에만 저장하고 동기화하지 않는다. 동의를 끄면 요청하지 않는다.
+- iOS 시뮬레이터에서 가짜 서버로 동의 창·설정·요청 6건·알림 도착을 확인했다. macOS 테스트 앱에서 로컬 서버와 실제 Gemini로 문장과 알림 전달을 확인했다. 미확인: Android·Windows 화면, Cloud Run 서버.
+
+## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
+
+- Siri 변경 뒤처리(알림·알람·브리핑·위젯)는 `lib/core/siri/siri_event_follow_up.dart`가 화면 없이 맡는다. `main.dart`가 첫 화면을 그리기 전에 부르고, 달력 화면은 실패 안내만 연결한다. 달력이 없을 때 Drive 업로드는 앱을 열 때로 미룬다.
+- iOS는 `DailySiriEventChangesBridge`가 처리가 끝날 때까지 백그라운드 시간을 받는다. macOS는 앱이 멈추지 않아 받지 않는다.
+- 앱이 꺼져 있으면 iOS 27은 화면(scene)을 백그라운드로 연결하고, 플러그인도 그때 등록된다. "앱을 시작하지 못했어요"는 나오지 않았다.
+- 고치기 전 iOS 27.2 시뮬레이터(디버그)에서는 추가·이동·삭제 모두 알림이 밀렸다. 고친 뒤에는 추가만 확인했고 제때 왔다. 실제 iPhone 17에서는 고치기 전 코드(배포 구성)도 추가 2번·이동 1번을 1초 안에 예약했다.
+- 미확인: 고친 코드의 실제 iPhone, Siri 음성, macOS 실행, 고친 코드의 이동·삭제.
+- 위젯의 완료 취소는 앱이 아니라 위젯 확장에서 실행돼, 알림은 전처럼 앱을 열 때 다시 예약된다.
+
+## #1899 일정 정리 알림 서버 — 2026-12-28
+
+- `duet-mcp/src/digest-server.ts`(본체는 `digest.ts`)가 앱이 계산한 일정 목록을 Gemini 문장으로 바꿔 준다. Drive를 읽지 않고 저장하지 않는다. 형식·환경 변수·배포 명령은 `duet-mcp/README.md`에 있다.
+- 앱은 `openid` 범위가 든 Google 토큰을 보내야 한다. 없으면 401 `openid_required`다. 문장에 일정이 빠졌는지는 앱이 검사한다.
+- 하루 상한은 메모리에 세므로 인스턴스를 하나로 묶는다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
+- 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 실제 Google 토큰으로도 성공했다(#1902). 미확인: Cloud Run 배포.
+
 ## #1488 중앙대 폐강 표시 강좌 반영 — 2026-12-28
 
 - 도구 수정은 PR 1678로 끝났고, 학교 공개 목록을 다시 받아 빠져 있던 135개(서울 81, 다빈치 54)를 넣었다. 같은 조회에서 바뀐 담당교수 18개·강의실 6개 강좌도 새 값이다.
