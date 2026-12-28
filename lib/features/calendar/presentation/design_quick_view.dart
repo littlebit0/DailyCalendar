@@ -16,6 +16,7 @@ import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/widgets/reorder_slide.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../application/calendar_day_events.dart';
@@ -24,6 +25,38 @@ import '../widgets/edge_pull.dart';
 import '../widgets/semester_rail.dart';
 import 'calendar_load_error.dart';
 import 'calendar_quick_view.dart';
+
+/// Where to put ads in a list: after each of these rows. They are at least a
+/// [screen] apart, so that no two are in sight. The first one is [first] of a
+/// screen down, or at the end of a shorter list.
+///
+/// The rows are at least as high as [heights]. With [upward], they go up from
+/// where the list starts.
+@visibleForTesting
+Set<int> quickViewAdRows(
+  List<double> heights, {
+  required double screen,
+  double first = 0.4,
+  bool upward = false,
+}) {
+  final rows = <int>{};
+  var next = screen * first;
+  var place = 0.0;
+  for (final (index, height) in heights.indexed) {
+    final below = place + height;
+    // Upward, the ad below a row is nearer to the start than the row.
+    final ad = upward ? place : below;
+    if (ad >= next) {
+      rows.add(index);
+      next = ad + screen;
+    }
+    place = below;
+  }
+  if (rows.isEmpty && !upward && heights.isNotEmpty) {
+    rows.add(heights.length - 1);
+  }
+  return rows;
+}
 
 /// The days of [month] that have events, each event once on its first day in
 /// the month.
@@ -358,30 +391,59 @@ class DesignQuickView extends ConsumerWidget {
             Expanded(
               child: EdgePull(
                 period: EdgePullPeriod.month(month),
-                builder: (context, pull) => CustomScrollView(
-                  primary: false,
-                  controller: pull?.controller,
-                  physics: pull?.physics(),
-                  // With nothing ahead, the list starts at the earlier events.
-                  center: coming.isEmpty ? null : _todayKey,
-                  slivers: [
-                    if (pull != null) SliverToBoxAdapter(child: pull.start),
-                    SliverPadding(
-                      padding: const EdgeInsets.only(left: 16, right: 8),
-                      sliver: SliverList.list(
-                        children: coming.isEmpty
-                            ? earlier.reversed.toList()
-                            : earlier,
-                      ),
-                    ),
-                    SliverPadding(
-                      key: _todayKey,
-                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
-                      sliver: SliverList.list(children: coming),
-                    ),
-                    if (pull != null) SliverToBoxAdapter(child: pull.end),
-                    _bottomSpace(context),
-                  ],
+                builder: (context, pull) => LayoutBuilder(
+                  builder: (context, box) {
+                    // Headings are lower than this, but have rows below them.
+                    List<Widget> withAds(
+                      List<Widget> rows, {
+                      bool upward = false,
+                    }) {
+                      final ads = quickViewAdRows(
+                        List.filled(rows.length, 44),
+                        screen: box.maxHeight,
+                        first: upward ? 0.6 : 0.4,
+                        upward: upward,
+                      );
+                      return [
+                        for (final (index, row) in rows.indexed)
+                          if (!ads.contains(index))
+                            row
+                          else if (upward) ...[
+                            const AdBanner(),
+                            row,
+                          ] else ...[
+                            row,
+                            const AdBanner(),
+                          ],
+                      ];
+                    }
+
+                    return CustomScrollView(
+                      primary: false,
+                      controller: pull?.controller,
+                      physics: pull?.physics(),
+                      // With nothing ahead, the list starts at the earlier events.
+                      center: coming.isEmpty ? null : _todayKey,
+                      slivers: [
+                        if (pull != null) SliverToBoxAdapter(child: pull.start),
+                        SliverPadding(
+                          padding: const EdgeInsets.only(left: 16, right: 8),
+                          sliver: SliverList.list(
+                            children: coming.isEmpty
+                                ? withAds(earlier.reversed.toList())
+                                : withAds(earlier, upward: true),
+                          ),
+                        ),
+                        SliverPadding(
+                          key: _todayKey,
+                          padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                          sliver: SliverList.list(children: withAds(coming)),
+                        ),
+                        if (pull != null) SliverToBoxAdapter(child: pull.end),
+                        _bottomSpace(context),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -401,9 +463,26 @@ class DesignQuickView extends ConsumerWidget {
     EdgePullParts? pull,
   ) {
     // Rows with long titles are taller than this.
-    double heightOf(Iterable<DateTime> some) => some.fold(
-      0,
-      (sum, day) => sum + 17 + math.max(48, 52 * days[day]!.length),
+    double dayHeight(DateTime day) =>
+        17 + math.max(48, 52.0 * days[day]!.length);
+    double heightOf(Iterable<DateTime> some) =>
+        some.fold(0, (sum, day) => sum + dayHeight(day));
+    Widget list(
+      List<DateTime> shown, {
+      double first = 0.4,
+      bool upward = false,
+      Key? key,
+    }) => _days(
+      context,
+      days,
+      shown,
+      ads: quickViewAdRows(
+        shown.map(dayHeight).toList(),
+        screen: height,
+        first: first,
+        upward: upward,
+      ),
+      key: key,
     );
     final past = query.trim().isEmpty
         ? days.keys.where((day) => day.isBefore(today)).toList()
@@ -429,19 +508,15 @@ class DesignQuickView extends ConsumerWidget {
           ? [
               bottom,
               ...end,
-              _days(context, days, days.keys.toList().reversed.toList()),
+              list(days.keys.toList().reversed.toList(), upward: true),
               ...start,
             ]
           : [
               ...start,
               // Before the center, slivers grow upward.
-              if (atToday) _days(context, days, past.reversed.toList()),
-              _days(
-                context,
-                days,
-                atToday ? rest : days.keys.toList(),
-                key: _todayKey,
-              ),
+              if (atToday)
+                list(past.reversed.toList(), first: 0.6, upward: true),
+              list(atToday ? rest : days.keys.toList(), key: _todayKey),
               ...end,
               bottom,
             ],
@@ -498,6 +573,7 @@ class DesignQuickView extends ConsumerWidget {
     BuildContext context,
     Map<DateTime, List<CalendarEvent>> events,
     List<DateTime> days, {
+    required Set<int> ads,
     Key? key,
   }) => SliverPadding(
     key: key,
@@ -506,8 +582,12 @@ class DesignQuickView extends ConsumerWidget {
       itemCount: days.length,
       // ReorderSlide reads where a row is each time it is painted.
       addRepaintBoundaries: false,
-      itemBuilder: (context, index) =>
-          _dayBlock(context, days[index], events[days[index]]!),
+      itemBuilder: (context, index) {
+        final day = _dayBlock(context, days[index], events[days[index]]!);
+        return ads.contains(index)
+            ? Column(children: [day, const AdBanner()])
+            : day;
+      },
     ),
   );
 

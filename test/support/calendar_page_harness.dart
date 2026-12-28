@@ -7,6 +7,8 @@ import 'package:daily/core/time/calendar_clock.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
+import 'package:daily/features/ads/ads_allowed.dart';
+import 'package:daily/features/ads/day_list_ad.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
@@ -42,6 +44,7 @@ class CalendarPageHarness {
     double textScale = 1,
     bool dark = false,
     CalendarNow now = DateTime.now,
+    AdLoader? ads,
     bool digestAvailable = false,
   }) async {
     debugDefaultTargetPlatformOverride = platform;
@@ -71,6 +74,10 @@ class CalendarPageHarness {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          if (ads != null) ...[
+            adsAllowedProvider.overrideWithValue(true),
+            adLoaderProvider.overrideWithValue(ads),
+          ],
           settingsRepositoryProvider.overrideWithValue(settings),
           appSettingsProvider.overrideWith((_) => settings.load()),
           timetableStoreProvider.overrideWithValue(settings.timetableStore),
