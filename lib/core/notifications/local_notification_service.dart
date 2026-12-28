@@ -1339,7 +1339,9 @@ class LocalNotificationService
       title: title,
       body: body,
       scheduledDate: tz.TZDateTime.from(scheduled, tz.local),
-      notificationDetails: _notificationDetails(longText: longText),
+      notificationDetails: _notificationDetails(
+        longText: longText ? body : null,
+      ),
       androidScheduleMode: await _androidScheduleMode(),
       payload: payload,
     );
@@ -1405,7 +1407,7 @@ class LocalNotificationService
       (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS);
 
-  NotificationDetails _notificationDetails({bool longText = false}) {
+  NotificationDetails _notificationDetails({String? longText}) {
     return NotificationDetails(
       android: AndroidNotificationDetails(
         _androidChannelId,
@@ -1414,7 +1416,9 @@ class LocalNotificationService
         importance: Importance.high,
         priority: Priority.high,
         // Otherwise Android shows one line that cannot be opened.
-        styleInformation: longText ? const BigTextStyleInformation('') : null,
+        styleInformation: longText == null
+            ? null
+            : BigTextStyleInformation(longText),
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,

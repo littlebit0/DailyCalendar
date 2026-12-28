@@ -14,6 +14,7 @@ import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -327,6 +328,35 @@ void main() {
     await app.settle();
     expect(app.requests, hasLength(6));
     expect(app.body(_at(19, 8)), 'AI: 수업');
+  });
+
+  test('Android can open the whole answer', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    FlutterLocalNotificationsPlatform.instance =
+        AndroidFlutterLocalNotificationsPlugin();
+    addTearDown(
+      () => debugDefaultTargetPlatformOverride = TargetPlatform.macOS,
+    );
+    // The plugin refuses times before the real clock.
+    final app = await _App.create()
+      ..now = DateTime(2100, 10, 19, 7);
+    final sent = <Map<Object?, Object?>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dexterous.com/flutter/local_notifications'),
+          (call) async {
+            if (call.method == 'zonedSchedule') sent.add(call.arguments as Map);
+            return call.method == 'pendingNotificationRequests' ? [] : true;
+          },
+        );
+    await app.repository.save(
+      _event('수업', DateTime(2100, 10, 19, 13), DateTime(2100, 10, 19, 14)),
+    );
+    await app.briefing();
+    await app.settle();
+    final args = sent.lastWhere((args) => args['body'] == 'AI: 수업');
+    final style = (args['platformSpecifics'] as Map)['styleInformation'] as Map;
+    expect(style['bigText'], 'AI: 수업');
   });
 
   test('without events the server is not asked', () async {
