@@ -1994,13 +1994,34 @@ class GoogleDriveSyncService implements SyncService {
     final ids = <String>{
       ...deletions.where((item) => item.pending).map((item) => item.id),
     };
+    final seriesRead = <String, DateTime>{};
     for (final id in eventIds) {
       final event = await _eventRepository.findById(id);
       if (event != null && _canSyncEvent(event) ||
           deletionById.containsKey(id)) {
         ids.add(id);
+        if (event != null && event.recurrence.isRepeating) {
+          seriesRead[id] = eventChangedAt(event);
+        }
       }
     }
+    // A device that has a series, but not an event detached from it, gives that
+    // event's ID away again (#1847). So those go first, queued or not.
+    final detached = <String>{};
+    if (seriesRead.isNotEmpty) {
+      detached.addAll(
+        ids.where(
+          (id) => isDetachedId(id) && deletionById[id]?.pending == true,
+        ),
+      );
+      for (final event in await _pendingDetached()) {
+        detached.add(event.id);
+        if (event.recurrence.isRepeating) {
+          seriesRead[event.id] = eventChangedAt(event);
+        }
+      }
+    }
+    ids.addAll(detached);
     _validateSyncSession?.call();
     if (ids.isEmpty) return 0;
     final remoteFilesById = <String, List<_DriveFile>>{};
@@ -2009,14 +2030,31 @@ class GoogleDriveSyncService implements SyncService {
       if (id != null) (remoteFilesById[id] ??= []).add(file);
     }
     var mergedLocally = false;
-    // `ids` is a set, so one event's read-compare-upload never overlaps itself.
-    final Future<List<int>> uploads = _mapConcurrently<String, int>(ids, (
-      eventId,
-    ) async {
+    late final Future<int> Function(String eventId, {bool detachedFirst})
+    upload;
+    // Detached after this backup began. Each is uploaded once.
+    final lateUploads = <String, Future<int>>{};
+    Future<void> uploadLateDetached() async {
+      for (final CalendarEvent(:id) in await _pendingDetached()) {
+        if (ids.contains(id)) continue;
+        await (lateUploads[id] ??= () async {
+          remoteFilesById[id] = await _listEventFilesForIds(authHeaders, {id});
+          return upload(id, detachedFirst: false);
+        }());
+      }
+    }
+
+    upload = (eventId, {detachedFirst = true}) async {
       var files = List.of(remoteFilesById[eventId] ?? const <_DriveFile>[]);
       for (var attempt = 0; attempt < 4; attempt++) {
         _validateSyncSession?.call();
         final local = await _eventRepository.findById(eventId);
+        if (detachedFirst &&
+            local != null &&
+            local.recurrence.isRepeating &&
+            eventChangedAt(local) != seriesRead[eventId]) {
+          await uploadLateDetached();
+        }
         final deletion = deletionById[eventId];
         if (local == null && deletion == null) return 0;
         if (local != null && !_canSyncEvent(local) ||
@@ -2140,7 +2178,23 @@ class GoogleDriveSyncService implements SyncService {
         '동시에 변경된 일정이 있어요. 다시 동기화해 주세요.',
         retryable: true,
       );
-    }, progressMessage: '백업 중');
+    };
+    // `ordered` has no ID twice, so one event's read-compare-upload never
+    // overlaps itself. Items start in this order: what one waits for is running.
+    final ordered = {...detached, ...ids};
+    final started = <String, Future<int>>{};
+    final Future<List<int>> uploads = _mapConcurrently<String, int>(
+      ordered,
+      (eventId) => started[eventId] = () async {
+        if (seriesRead.containsKey(eventId)) {
+          for (final id in detached.takeWhile((id) => id != eventId)) {
+            await started[id];
+          }
+        }
+        return upload(eventId);
+      }(),
+      progressMessage: '백업 중',
+    );
     final List<int> conflictCounts;
     try {
       conflictCounts = await uploads;
@@ -2153,6 +2207,24 @@ class GoogleDriveSyncService implements SyncService {
       conflictCount += count;
     }
     return conflictCount;
+  }
+
+  /// Events detached from a series that Drive may not have yet, in the order they
+  /// must get there: single ones, then series, each before the older one that it
+  /// can have been detached from.
+  Future<List<CalendarEvent>> _pendingDetached() async {
+    final events = [
+      for (final event in await _eventRepository.pendingSyncEvents())
+        if (isDetachedId(event.id) && _canSyncEvent(event)) event,
+    ];
+    final series =
+        events.where((event) => event.recurrence.isRepeating).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return [
+      for (final event in events)
+        if (!event.recurrence.isRepeating) event,
+      ...series,
+    ];
   }
 
   Future<List<T>> _mapSequentially<S, T>(
@@ -2469,8 +2541,7 @@ class GoogleDriveSyncService implements SyncService {
   Future<List<EventRestoreMutation>> _deleteLeftShiftedDays(
     List<CalendarEvent> arrived,
   ) async {
-    // Both have a name-based (version 5) ID.
-    if (!arrived.any((event) => event.id.length == 36 && event.id[14] == '5')) {
+    if (!arrived.any((event) => isDetachedId(event.id))) {
       return const [];
     }
     final stored = {

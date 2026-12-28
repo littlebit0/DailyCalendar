@@ -51,6 +51,9 @@ Iterable<String> detachedOccurrenceIds(
 String shiftedDayId(String movedId) =>
     const Uuid().v5(Namespace.url.value, 'daily:recurrence-shifted:$movedId');
 
+/// Whether [id] is one of the IDs above. Any other event has a random one.
+bool isDetachedId(String id) => id.length == 36 && id[14] == '5';
+
 String _id(String kind, String seriesId, String localStart, int number) =>
     const Uuid().v5(
       Namespace.url.value,
