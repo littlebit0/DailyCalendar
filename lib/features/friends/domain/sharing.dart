@@ -259,7 +259,7 @@ class ShareResolver {
     }
     // Split off a series that is not known any more. It can be a hidden one, so
     // its category alone does not show it.
-    if (_hidesSeries && isSplitEventId(ancestors.lastOrNull ?? event.id)) {
+    if (_hidesSeries && isDetachedId(ancestors.lastOrNull ?? event.id)) {
       return null;
     }
     return grant.sharesCategory(event.category.id)

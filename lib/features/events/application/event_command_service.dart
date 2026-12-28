@@ -1070,18 +1070,7 @@ class EventCommandService {
   /// Whether both hold the same, apart from the completion and from what says
   /// which event it is and when it was made.
   bool _sameContent(CalendarEvent a, CalendarEvent b) =>
-      canonicalSyncJson(eventVersionValues(a)) ==
-      canonicalSyncJson(
-        eventVersionValues(
-          b.copyWith(
-            id: a.id,
-            completed: a.completed,
-            createdAt: a.createdAt,
-            updatedAt: a.updatedAt,
-            deviceId: a.deviceId,
-          ),
-        ),
-      );
+      eventContent(a) == eventContent(b.copyWith(completed: a.completed));
 
   /// Whether the stored [series] still has the occurrence starting at [start].
   bool _isAvailable(CalendarEvent? series, DateTime start) =>
@@ -1138,7 +1127,15 @@ class EventCommandService {
       // A compacted deletion of the newer event does not bring the older back.
       return (await _deletedIds()).contains(id) ? id : legacy;
     }
-    return old != null && old.createdAt.isAfter(current.createdAt)
+    // A sync deletes the older ID when both hold one completion (#1848), as of
+    // its last change: only then can that be the moment it was made, whatever
+    // was changed in [current] since. Anything else was deleted by the user.
+    final merged =
+        old != null &&
+        old.isDeleted &&
+        (!old.deletedAt!.isAfter(old.createdAt) ||
+            _sameContent(old.copyWith(clearDeletedAt: true), current));
+    return old != null && !merged && old.createdAt.isAfter(current.createdAt)
         ? legacy
         : id;
   }
@@ -1156,6 +1153,8 @@ class EventCommandService {
       final used = await _usedIds((n) => id(series.id, start, number: n));
       if (used.isEmpty) continue;
       final event = await _repository.findById(used.last);
+      // A sync deleted the older ID in favour of [old] (#1848).
+      if (old != null && (event == null || event.isDeleted)) continue;
       if (event == null ||
           event.isDeleted ||
           event.recurrence.isRepeating ||
@@ -1840,7 +1839,7 @@ class EventCommandService {
 
   Future<void> _rescheduleMorningBriefingIfNeeded() async {
     final settings = _settingsRepository.load();
-    if (!settings.morningBriefingEnabled) {
+    if (!settings.anyBriefingEnabled) {
       return;
     }
     await _notificationService.scheduleMorningBriefing(

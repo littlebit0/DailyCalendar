@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Privacy and platform policy checks.
 POLICY_SUITES = [
+    "test_app_extension_libraries",
     "test_flutter_build_folder",
     "test_desktop_minimum_window_size",
     "test_inappwebview_android_keep_rules",
@@ -62,6 +63,7 @@ IMPORT_SUITES = [
     "test_import_konkuk",
     "test_import_mju",
     "test_import_pcu",
+    "test_inha_fetch",
     "test_jnu_import",
     "test_kmu_import",
     "test_kongju_lecture_book",

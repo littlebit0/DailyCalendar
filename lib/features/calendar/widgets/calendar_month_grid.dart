@@ -23,6 +23,7 @@ import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../../events/presentation/event_completion_action.dart';
 import 'calendar_event_drag_layer.dart';
+import 'page_motion.dart';
 import 'semester_rail.dart';
 
 /// Shortest week, with its spacing, whose date, one event bar and +N line do
@@ -225,13 +226,17 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     );
 
     return ColoredBox(
-      color: colorScheme.surface,
+      color: PageMotion.hidesBackground(context)
+          ? Colors.transparent
+          : colorScheme.surface,
       child: Column(
         children: [
           if (widget.showWeekdayHeader)
-            CalendarWeekdayHeader(
-              weekStartsOnMonday: widget.weekStartsOnMonday,
-              gutter: gutter,
+            PagePiece(
+              child: CalendarWeekdayHeader(
+                weekStartsOnMonday: widget.weekStartsOnMonday,
+                gutter: gutter,
+              ),
             ),
           Expanded(
             child: LayoutBuilder(
@@ -440,20 +445,23 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                   ),
                 );
                 final grid = gutter == 0
-                    ? days
+                    ? PagePiece(child: days)
                     : Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           SizedBox(
                             width: gutter,
-                            child: SemesterRail(
-                              bands: bands,
-                              month: widget.month,
-                              dayCount: _days.length,
-                              wide: gutter > 60,
+                            child: PagePiece(
+                              part: PagePart.rail,
+                              child: SemesterRail(
+                                bands: bands,
+                                month: widget.month,
+                                dayCount: _days.length,
+                                wide: gutter > 60,
+                              ),
                             ),
                           ),
-                          Expanded(child: days),
+                          Expanded(child: PagePiece(child: days)),
                         ],
                       );
                 if (!scrolls) return grid;

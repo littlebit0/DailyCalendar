@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'coalescing_runner.dart';
+import '../core/siri/siri_event_follow_up.dart';
 import '../core/theme/daily_design.dart';
 import '../core/di/app_providers.dart';
 import '../core/lms/lms_controller.dart';
@@ -1170,9 +1171,6 @@ class _AppHome extends ConsumerStatefulWidget {
 
 class _AppHomeState extends ConsumerState<_AppHome>
     with WidgetsBindingObserver {
-  static const _siriEventChangesChannel = MethodChannel(
-    'daily/siri_event_changes',
-  );
   static const _syncRestoreRetryDelays = <Duration>[
     Duration(seconds: 1),
     Duration(seconds: 3),
@@ -1201,15 +1199,10 @@ class _AppHomeState extends ConsumerState<_AppHome>
   ValueNotifier<int>? _settingsRevisionNotifier;
   VoidCallback? _settingsRevisionListener;
   late final ValueNotifier<AccountRemoval?> _interruptedRemoval;
-  late final CoalescingRunner _siriChangeRunner = CoalescingRunner(() {
-    final showFailure = _siriShowFailure;
-    _siriShowFailure = false;
-    return _processPendingSiriEventChangesImpl(showFailure);
-  });
   late final CoalescingRunner _widgetTodoRunner = CoalescingRunner(
     _processPendingWidgetTodoActionsImpl,
   );
-  var _siriShowFailure = false;
+  late final SiriEventFollowUp _siriFollowUp;
   StreamSubscription<void>? _widgetTodoChangesSubscription;
 
   @override
@@ -1227,9 +1220,8 @@ class _AppHomeState extends ConsumerState<_AppHome>
         null;
     _startupGateOpen = !_requiresStartupSync;
     WidgetsBinding.instance.addObserver(this);
-    if (_siriEventChangesSupported) {
-      _siriEventChangesChannel.setMethodCallHandler(_handleSiriEventChange);
-    }
+    _siriFollowUp = ref.read(siriEventFollowUpProvider)
+      ..onFailure = _showSiriFailure;
     final widgetService = ref.read(calendarWidgetServiceProvider);
     if (widgetService.isSupported) {
       _widgetTodoChangesSubscription = ref
@@ -1239,7 +1231,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
     unawaited(
       _startLocalNotificationServices().then((_) async {
-        await _processPendingSiriEventChanges();
+        await _siriFollowUp.request();
         await _processPendingWidgetTodoActions();
       }),
     );
@@ -1324,8 +1316,8 @@ class _AppHomeState extends ConsumerState<_AppHome>
     _interruptedRemoval.removeListener(_rebuildSchedulesAfterRemoval);
     WidgetsBinding.instance.removeObserver(this);
     _lmsController.setForeground(false);
-    if (_siriEventChangesSupported) {
-      _siriEventChangesChannel.setMethodCallHandler(null);
+    if (_siriFollowUp.onFailure == _showSiriFailure) {
+      _siriFollowUp.onFailure = null;
     }
     _syncRestoreRetryTimer?.cancel();
     _completeStartupResumeWaiter();
@@ -1338,25 +1330,11 @@ class _AppHomeState extends ConsumerState<_AppHome>
     super.dispose();
   }
 
-  Future<Object?> _handleSiriEventChange(MethodCall call) async {
-    if (call.method != 'eventsChanged' || !mounted) {
-      return null;
-    }
-
-    await _processPendingSiriEventChanges(showFailure: true);
-    return null;
-  }
-
-  // Only the iOS and macOS runners register daily/siri_event_changes.
-  static bool get _siriEventChangesSupported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.macOS);
-
-  Future<void> _processPendingSiriEventChanges({bool showFailure = false}) {
-    if (!_siriEventChangesSupported) return Future.value();
-    _siriShowFailure = _siriShowFailure || showFailure;
-    return _siriChangeRunner.request();
+  void _showSiriFailure(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(context.tr(message))));
   }
 
   Future<void> _processPendingWidgetTodoActions() =>
@@ -1443,108 +1421,6 @@ class _AppHomeState extends ConsumerState<_AppHome>
     }
   }
 
-  Future<void> _processPendingSiriEventChangesImpl(bool showFailure) async {
-    try {
-      final rawChanges = await _siriEventChangesChannel
-          .invokeListMethod<Object?>('pendingChanges');
-      if (rawChanges == null || rawChanges.isEmpty) {
-        if (_siriBriefingPending) await _updateBriefingAfterSiri(showFailure);
-        return;
-      }
-      final changes = rawChanges
-          .whereType<Map<Object?, Object?>>()
-          .map(_PendingSiriEventChange.fromMap)
-          .whereType<_PendingSiriEventChange>()
-          .toList();
-      if (changes.isEmpty) return;
-
-      ref.invalidate(eventsInRangeProvider);
-      final repository = ref.read(visibleEventRepositoryProvider);
-      final notificationService = ref.read(notificationServiceProvider);
-      final alarmService = ref.read(alarmServiceProvider);
-      for (final change in changes) {
-        final event = await repository.findById(change.eventId);
-        await notificationService.cancelEventReminder(
-          change.eventId,
-          reminderMinutesBeforeList: {
-            ...change.reminderMinutesBefore,
-            ...?event?.reminderMinutesBeforeList,
-          }.toList(),
-        );
-        final live = event != null && !event.isDeleted;
-        try {
-          if (live) {
-            await notificationService.scheduleEventReminder(
-              event,
-              allowImmediate: true,
-            );
-          }
-        } finally {
-          // A reminder failure must not keep an alarm the edit turned off.
-          if (live) {
-            await alarmService.scheduleEventAlarm(event);
-          } else {
-            await alarmService.cancelEventAlarm(change.eventId);
-          }
-        }
-      }
-      await _updateBriefingAfterSiri(showFailure);
-      await ref.read(calendarWidgetServiceProvider).refresh();
-      await _siriEventChangesChannel.invokeMethod<void>('acknowledgeChanges', {
-        'tokens': changes.map((change) => change.token).toList(),
-      });
-      try {
-        await ref.read(googleDriveSyncServiceProvider).syncPendingChangesNow();
-      } catch (error, stackTrace) {
-        // The event remains sync_status=pending, so Drive retry is independent
-        // from the completed local notification/alarm/widget reconciliation.
-        debugPrint('Siri event Drive sync deferred: $error\n$stackTrace');
-        if (showFailure && mounted) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(
-              content: Text(context.tr('일정은 저장했어요. 연결되면 다른 기기에도 반영돼요.')),
-            ),
-          );
-        }
-      }
-    } catch (error, stackTrace) {
-      debugPrint('Siri event follow-up failed: $error\n$stackTrace');
-      if (showFailure && mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(context.tr('일정은 저장했어요. 다른 기기에는 조금 뒤에 반영돼요.'))),
-        );
-      }
-    }
-  }
-
-  /// A briefing that failed after a Siri change. It is retried on its own: the
-  /// change itself is done, and reading it again would show a due reminder
-  /// twice. A new start of the app rebuilds the briefing anyway.
-  var _siriBriefingPending = false;
-
-  /// The briefing's text is written when it is scheduled, so one pass over the
-  /// changes needs one new briefing.
-  Future<void> _updateBriefingAfterSiri(bool showFailure) async {
-    final settings = ref.read(appSettingsProvider);
-    _siriBriefingPending = settings.morningBriefingEnabled;
-    if (!_siriBriefingPending) return;
-    try {
-      await _applyBriefingSettings(settings);
-      _siriBriefingPending = false;
-    } on Object catch (error, stackTrace) {
-      debugPrint('Siri event briefing deferred: $error\n$stackTrace');
-      if (showFailure && mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              context.tr('일정 변경은 저장했어요. 알림이나 다른 기기 반영을 일부 마치지 못했어요.'),
-            ),
-          ),
-        );
-      }
-    }
-  }
-
   /// One pass at a time; requests made during a pass share one more.
   Future<void> _reconcileAllEventSchedules() => _reconcileRunner.request();
 
@@ -1580,9 +1456,9 @@ class _AppHomeState extends ConsumerState<_AppHome>
         unawaited(ref.read(updateRequirementControllerProvider)?.check());
         _cancelSyncRestoreRetry();
         // App Intents update the shared SQLite file outside Drift's active
-        // connection, so recreate range streams when Daily returns.
-        ref.invalidate(eventsInRangeProvider);
-        _processPendingSiriEventChanges();
+        // connection, so read it again when Daily returns.
+        ref.read(reloadEventsWrittenOutsideProvider)();
+        unawaited(_siriFollowUp.request());
         _processPendingWidgetTodoActions();
         if (_startupGateOpen) _startSyncIfConnected();
         ref.read(sharingServiceProvider)?.resume();
@@ -2046,7 +1922,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     if (!change.eventReminders) return;
     // The new values stay when a step fails; the next start rebuilds the
     // schedule again.
-    if (change.language && settings.morningBriefingEnabled) {
+    if (change.language && settings.anyBriefingEnabled) {
       await _attempt(() => _applyBriefingSettings(settings));
     }
     await _attempt(() async {
@@ -2060,7 +1936,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
 
   Future<void> _applyBriefingSettings(AppSettings settings) {
     final notificationService = ref.read(notificationServiceProvider);
-    return settings.morningBriefingEnabled
+    return settings.anyBriefingEnabled
         ? notificationService.scheduleMorningBriefing(
             hour: settings.morningBriefingHour,
             minute: settings.morningBriefingMinute,
@@ -2093,37 +1969,10 @@ class _AppHomeState extends ConsumerState<_AppHome>
   Future<void> _refillLocalNotifications() async {
     await _attempt(() async {
       final settings = ref.read(appSettingsProvider);
-      if (settings.morningBriefingEnabled) {
+      if (settings.anyBriefingEnabled) {
         await _applyBriefingSettings(settings);
       }
     });
     await _attempt(_reconcileAllEventSchedules);
-  }
-}
-
-class _PendingSiriEventChange {
-  const _PendingSiriEventChange({
-    required this.token,
-    required this.eventId,
-    required this.reminderMinutesBefore,
-  });
-
-  final String token;
-  final String eventId;
-  final List<int> reminderMinutesBefore;
-
-  static _PendingSiriEventChange? fromMap(Map<Object?, Object?> map) {
-    final token = map['token'];
-    final eventId = map['eventId'];
-    if (token is! String || eventId is! String) return null;
-    return _PendingSiriEventChange(
-      token: token,
-      eventId: eventId,
-      reminderMinutesBefore:
-          (map['reminderMinutesBefore'] as List<Object?>? ?? const [])
-              .whereType<num>()
-              .map((value) => value.toInt())
-              .toList(),
-    );
   }
 }

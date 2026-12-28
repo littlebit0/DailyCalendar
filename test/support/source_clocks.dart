@@ -250,6 +250,31 @@ Iterable<int> _joinedPeriods(String digits) sync* {
   }
 }
 
+/// 상명대: 숫자는 0교시 08:00부터 60분 간격의 50분 수업, 글자는 A교시 08:00부터
+/// 90분 간격의 75분 수업이다.
+/// https://www.smu.ac.kr/kor/life/notice.do?articleNo=762549&attachNo=555819&mode=download
+final _smuSlot = RegExp(
+  '([$_days])'
+  r'((?:\d+|[A-I])(?:,(?:\d+|[A-I]))*)',
+);
+
+Map<int, List<Span>> _smu(String schedule, String _) => _collect([
+  for (final m in _smuSlot.allMatches(
+    schedule.replaceAll(RegExp(r'\([^)]*\)'), ' '),
+  ))
+    for (final period in m[2]!.split(','))
+      (
+        m[1]!,
+        switch (int.tryParse(period)) {
+          final n? => (480 + 60 * n, 530 + 60 * n),
+          null => (
+            480 + 90 * 'ABCDEFGHI'.indexOf(period),
+            555 + 90 * 'ABCDEFGHI'.indexOf(period),
+          ),
+        },
+      ),
+], 10);
+
 const Map<String, SourceClock> sourceClocks = {
   'dku': _dku,
   'inha': _inha,
@@ -262,10 +287,11 @@ const Map<String, SourceClock> sourceClocks = {
   'inje': _inje,
   'jeju': _jeju,
   'hongik': _hongik,
+  'smu': _smu,
 };
 
 /// Minutes between periods that an asset joins into one meeting.
-const _joinGaps = {'dku': 5, 'jeju': 30};
+const _joinGaps = {'dku': 5, 'jeju': 30, 'smu': 10};
 
 /// What the meetings of [course] get wrong, or null.
 ///

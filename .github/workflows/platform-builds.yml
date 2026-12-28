@@ -490,7 +490,7 @@ jobs:
           shared='third_party/|pubspec\.(yaml|lock)$|\.github/workflows/platform-builds\.yml$'
           matches() { if grep -Eq "^($1|$shared)" "$RUNNER_TEMP/changed"; then echo true; else echo false; fi; }
           {
-            echo "apple=$(matches 'ios/|macos/|apple_[a-z]+/|tool/macos_desktop_oauth_define\.sh$')"
+            echo "apple=$(matches 'ios/|macos/|apple_[a-z]+/|tool/(macos_desktop_oauth_define\.sh|check_app_extension_libraries\.py)$')"
             echo "linux=$(matches 'linux/|packaging/linux/')"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -517,6 +517,7 @@ jobs:
         run: |
           flutter build ios --release --no-codesign --no-pub
           test -d build/ios/iphoneos/Runner.app/PlugIns/DailyWidgets.appex
+          python3 tool/check_app_extension_libraries.py build/ios/iphoneos/Runner.app
 
   macos-build:
     name: macOS build without signing
@@ -556,6 +557,7 @@ jobs:
         run: |
           flutter build macos --release --no-pub
           test -d build/macos/Build/Products/Release/Daily.app/Contents/PlugIns/DailyMacWidgets.appex
+          python3 tool/check_app_extension_libraries.py build/macos/Build/Products/Release/Daily.app
 
   linux-build:
     name: Linux build
