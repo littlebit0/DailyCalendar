@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { linkPurchase } from '../src/entitlement.js';
 import { MemoryStore, type Store } from '../src/store.js';
 import { digestApp, digestRequest, geminiWriter, inputLines, systemPrompt, type DigestRequest, type Write } from '../src/digest.js';
 
@@ -25,12 +26,25 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** 주어진 계정이 모두 구독 중인 저장소. */
+async function subscribed(...subs: string[]): Promise<MemoryStore> {
+  const store = new MemoryStore();
+  const now = Date.now();
+  for (const sub of subs) {
+    await linkPurchase(store, sub, {
+      platform: 'apple', id: sub, productId: 'daily_premium_monthly', transactionId: sub, expiresAt: now + 30 * 86_400_000,
+      renews: true, trial: false, sandbox: false, refunded: false, boughtByUser: true,
+    }, now);
+  }
+  return store;
+}
+
 async function start(opts: { info?: object; infoStatus?: number; dailyLimit?: number; write?: Write; store?: Store } = {}) {
   // 토큰 `sub-7`은 계정 sub-7의 것으로 답한다.
   const tokeninfo = vi.fn(async (_url: string, init: { body: URLSearchParams }) =>
     Response.json(opts.info ?? { aud: AUD, sub: init.body.get('access_token'), exp: String(Math.floor(Date.now() / 1000) + 3600) }, { status: opts.infoStatus ?? 200 }));
   const write = vi.fn<Write>(opts.write ?? (async () => '문장'));
-  const app = digestApp({ store: opts.store ?? new MemoryStore(), dailyLimit: opts.dailyLimit ?? 30, write, fetchImpl: tokeninfo as unknown as typeof fetch });
+  const app = digestApp({ store: opts.store ?? (await subscribed('secret-token', 'sub-1', 'sub-2')), dailyLimit: opts.dailyLimit ?? 30, write, fetchImpl: tokeninfo as unknown as typeof fetch });
   const server = await new Promise<Server>((done) => {
     const s = app.listen(0, '127.0.0.1', () => done(s));
   });
@@ -138,10 +152,10 @@ describe('POST /v1/digest', () => {
     expect(logs.flatMap((l) => l.mock.calls)).toEqual([['Gemini 요청 실패 (HTTP 400)']]);
   });
   it('서버 두 대에 여러 계정이 동시에 요청해도 계정마다 상한만큼만 받는다', async () => {
-    const store = new MemoryStore();
+    const subs = Array.from({ length: 10 }, (_, i) => `sub-${i}`);
+    const store = await subscribed(...subs);
     const a = await start({ store, dailyLimit: 3 });
     const b = await start({ store, dailyLimit: 3 });
-    const subs = Array.from({ length: 10 }, (_, i) => `sub-${i}`);
     const calls = subs.flatMap((sub) => [a, b, a, b, a].map(async (s) => [sub, (await s.as(sub))[0]] as const));
     const results = await Promise.all(calls);
     for (const sub of subs) {
@@ -152,7 +166,7 @@ describe('POST /v1/digest', () => {
     expect((await (await start({ store, dailyLimit: 3 })).as('sub-0'))[0]).toBe(429);
   });
   it('계정 번호는 해시로만, 일정은 전혀 저장하지 않는다', async () => {
-    const store = new MemoryStore();
+    const store = await subscribed('sub-1');
     const update = vi.spyOn(store, 'update');
     const { as } = await start({ store });
     await as('sub-1');
@@ -162,14 +176,14 @@ describe('POST /v1/digest', () => {
     expect(expiresAt! % 86_400_000).toBe(0);
     expect(expiresAt! - Date.now()).toBeLessThanOrEqual(86_400_000);
   });
-  it('호출 수를 기록하지 못하면 Gemini를 부르지 않는다', async () => {
+  it.each(['get', 'update'] as const)('구독 상태나 호출 수를 다루지 못하면(%s) 502이고 Gemini를 부르지 않는다', async (method) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = new MemoryStore();
-    vi.spyOn(store, 'update').mockRejectedValue(Object.assign(new Error('duet_usage/abc'), { code: 7 }));
+    const store = await subscribed('secret-token');
+    vi.spyOn(store, method).mockRejectedValue(Object.assign(new Error('duet_usage/abc'), { code: 7 }));
     const { post, write } = await start({ store });
     expect(await post()).toEqual([502, { error: 'internal' }]);
     expect(write).not.toHaveBeenCalled();
-    expect(warn.mock.calls).toEqual([['호출 수 기록 실패 (7)']]);
+    expect(warn.mock.calls).toEqual([['Firestore 오류 (7)']]);
   });
   it('확인한 토큰은 5분 동안 다시 묻지 않고, 토큰이 만료되면 바로 다시 묻는다', async () => {
     const { as, tokeninfo } = await start();

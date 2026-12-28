@@ -1,6 +1,8 @@
 import express from 'express';
 import { z } from 'zod';
 import { sha256 } from './crypto.js';
+import { hasPaidPlan } from './entitlement.js';
+import { bearerToken, errorHandler, HttpError, postRetrying, verifyToken } from './http.js';
 import type { Store } from './store.js';
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -87,17 +89,6 @@ export function inputLines({ when, date, items }: DigestRequest): string {
   return [`${day} ${monthDay(date)}(${weekday})`, ...lines].join('\n');
 }
 
-/** 연결 실패·429·5xx는 한 번만 다시 보낸다. 끝내 연결되지 않으면 undefined. */
-async function postRetrying(fetchImpl: typeof fetch, url: string, init: RequestInit, timeoutMs: number, retryDelayMs = 1000): Promise<Response | undefined> {
-  let res: Response | undefined;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (attempt) await new Promise((r) => setTimeout(r, retryDelayMs));
-    res = await fetchImpl(url, { method: 'POST', ...init, signal: AbortSignal.timeout(timeoutMs) }).catch(() => undefined);
-    if (res && res.status !== 429 && res.status < 500) break;
-  }
-  return res;
-}
-
 export type Write = (input: DigestRequest) => Promise<string>;
 
 /** 응답 본문에는 일정 내용이 섞일 수 있어 오류에 상태 코드와 종료 사유만 남긴다. */
@@ -127,15 +118,6 @@ export function geminiWriter(apiKey: string, model: string, fetchImpl: typeof fe
   };
 }
 
-// Daily 앱의 Google Cloud 프로젝트가 만든 클라이언트만 받는다. 다른 앱에 내준 토큰을 막는다.
-const DAILY_CLIENT_ID = /^234127810480-[a-z0-9]+\.apps\.googleusercontent\.com$/;
-
-class HttpError extends Error {
-  constructor(readonly status: number, readonly code: string) {
-    super(code);
-  }
-}
-
 const VERIFIED_MS = 5 * 60_000;
 const VERIFIED_MAX = 10_000;
 
@@ -146,28 +128,21 @@ const VERIFIED_MAX = 10_000;
 function googleSubReader(fetchImpl: typeof fetch): (authorization: string | undefined) => Promise<string> {
   const verified = new Map<string, { sub: string; until: number }>();
   return async (authorization) => {
-    const token = /^Bearer (\S+)$/i.exec(authorization ?? '')?.[1];
-    if (!token) throw new HttpError(401, 'missing_token');
+    const token = bearerToken(authorization);
     const key = sha256(token);
     const hit = verified.get(key);
     if (hit && hit.until > Date.now()) return hit.sub;
-    const res = await postRetrying(fetchImpl, 'https://oauth2.googleapis.com/tokeninfo', { body: new URLSearchParams({ access_token: token }) }, 5_000);
-    if (!res || res.status === 429 || res.status >= 500) throw new HttpError(502, 'auth_unavailable');
-    if (!res.ok) throw new HttpError(401, 'invalid_token');
-    const info = (await res.json().catch(() => ({}))) as { aud?: string; sub?: string; exp?: string };
-    if (!DAILY_CLIENT_ID.test(info.aud ?? '')) throw new HttpError(401, 'invalid_token');
-    // openid 범위 없이 받은 토큰에는 sub가 없다.
-    if (!info.sub) throw new HttpError(401, 'openid_required');
+    const { sub, exp } = await verifyToken(token, fetchImpl);
     // 만료 시각을 모르면 0이 되어 기억하지 않는다.
-    const until = Math.min(Date.now() + VERIFIED_MS, Number(info.exp ?? 0) * 1000);
+    const until = Math.min(Date.now() + VERIFIED_MS, Number(exp ?? 0) * 1000);
     verified.delete(key);
-    if (until > Date.now()) verified.set(key, { sub: info.sub, until });
+    if (until > Date.now()) verified.set(key, { sub, until });
     // 먼저 넣은 것부터 지난 항목과 넘친 항목을 지운다.
     for (const [k, v] of verified) {
       if (v.until > Date.now() && verified.size <= VERIFIED_MAX) break;
       verified.delete(k);
     }
-    return info.sub;
+    return sub;
   };
 }
 
@@ -180,6 +155,12 @@ export interface DigestOptions {
 
 const DAY_MS = 86_400_000;
 
+/** 오류 문구에는 계정 해시가 든 문서 경로가 있을 수 있어 코드만 남긴다. */
+function storeFailed(e: { code?: unknown }): never {
+  console.warn(`Firestore 오류 (${String(e.code ?? '알 수 없음')})`);
+  throw new HttpError(502, 'internal');
+}
+
 export function digestApp({ store, dailyLimit, write, fetchImpl = fetch }: DigestOptions): express.Express {
   if (!Number.isInteger(dailyLimit) || dailyLimit < 1) throw new Error('DIGEST_DAILY_LIMIT은 1 이상의 정수여야 합니다.');
   const googleSub = googleSubReader(fetchImpl);
@@ -191,10 +172,7 @@ export function digestApp({ store, dailyLimit, write, fetchImpl = fetch }: Diges
     await store.update<number>('usage', sha256(sub), (used = 0) => {
       allowed = used < dailyLimit;
       return allowed ? used + 1 : undefined;
-    }, midnight).catch((e: { code?: unknown }) => {
-      console.warn(`호출 수 기록 실패 (${String(e.code ?? '알 수 없음')})`);
-      throw new HttpError(502, 'internal');
-    });
+    }, midnight).catch(storeFailed);
     if (!allowed) throw new HttpError(429, 'daily_limit');
   };
 
@@ -203,7 +181,9 @@ export function digestApp({ store, dailyLimit, write, fetchImpl = fetch }: Diges
   app.post(
     '/v1/digest',
     async (req, res, next) => {
-      res.locals.sub = await googleSub(req.headers.authorization);
+      const sub = await googleSub(req.headers.authorization);
+      if (!(await hasPaidPlan(store, sub).catch(storeFailed))) throw new HttpError(403, 'subscription_required');
+      res.locals.sub = sub;
       next();
     },
     express.json({ limit: '256kb' }),
@@ -218,12 +198,6 @@ export function digestApp({ store, dailyLimit, write, fetchImpl = fetch }: Diges
       res.json({ text });
     },
   );
-  // Express 기본 처리기는 본문 조각이 든 오류를 로그와 응답에 남기므로 직접 답한다.
-  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    if (err instanceof HttpError) return void res.status(err.status).json({ error: err.code });
-    const status = (err as { status?: number } | undefined)?.status ?? 500;
-    if (status < 500) return void res.status(400).json({ error: 'invalid_request' });
-    res.status(502).json({ error: 'internal' });
-  });
+  app.use(errorHandler);
   return app;
 }
