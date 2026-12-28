@@ -1397,6 +1397,7 @@ class GoogleDriveSyncService implements SyncService {
             );
       final settled = [
         ...await _settleContestedSplits(events),
+        ...await _deleteDoubleCompletions(events),
         ...await _deleteLeftShiftedDays(events),
       ];
       keptLocalEventIds.addAll(settled.map((item) => item.current.id));
@@ -2577,6 +2578,78 @@ class GoogleDriveSyncService implements SyncService {
             left,
             resolve: (_, deleted) => deleted,
           );
+  }
+
+  /// Deletes the completion that 4.3.1 or older made of an occurrence when a
+  /// newer version completed the same one and both hold the same (#1848).
+  ///
+  /// Always the one with the older ID, on every device, so that two devices
+  /// never delete one each. The tombstone has the time of the version it
+  /// deletes: it wins from that version, but not from a later change.
+  Future<List<EventRestoreMutation>> _deleteDoubleCompletions(
+    List<CalendarEvent> arrived,
+  ) async {
+    final arrivedIds = {
+      for (final event in arrived)
+        if (isDetachedId(event.id)) event.id,
+    };
+    if (arrivedIds.isEmpty) return const [];
+    final stored = await _eventRepository.allEventsForSync();
+    final alike = <String, Map<String, CalendarEvent>>{};
+    for (final event in stored) {
+      if (event.completed &&
+          !event.isDeleted &&
+          !event.recurrence.isRepeating &&
+          isDetachedId(event.id) &&
+          _canSyncEvent(event)) {
+        (alike[eventContent(event)] ??= {})[event.id] = event;
+      }
+    }
+    alike.removeWhere(
+      (_, events) => events.length < 2 || !events.keys.any(arrivedIds.contains),
+    );
+    if (alike.isEmpty) return const [];
+    final deletedIds = {
+      for (final record
+          in await _maintenance?.deletionRecords() ?? <EventDeletion>[])
+        record.id,
+    };
+    final storedIds = {for (final event in stored) event.id};
+    final seriesIds = {
+      for (final event in stored)
+        if (event.recurrence.isRepeating) event.id,
+      // Completing its last occurrence can have deleted the series.
+      for (final id in deletedIds)
+        if (!id.startsWith('lms:')) id,
+    };
+    final doubles = <CalendarEvent>[];
+    for (final events in alike.values) {
+      final CalendarEvent(:startAt, :allDay) = events.values.first;
+      for (final seriesId in seriesIds) {
+        final ids = completionIds(seriesId, startAt, allDay: allDay).toList();
+        final older = [for (final id in ids) ?events[id.legacy]];
+        if (older.isEmpty) continue;
+        // Earlier numbers can belong to events that were moved or deleted.
+        final completedByNewer = ids.any((id) {
+          for (var number = 1; ; number++) {
+            final shared = id.shared(number);
+            if (events.containsKey(shared)) return true;
+            if (!storedIds.contains(shared) && !deletedIds.contains(shared)) {
+              return false;
+            }
+          }
+        });
+        if (completedByNewer) doubles.addAll(older);
+      }
+    }
+    if (doubles.isEmpty) return const [];
+    return _eventRepository.mergeRestoredEventsAtomically([
+      for (final event in doubles)
+        event.copyWith(
+          deletedAt: eventChangedAt(event),
+          syncStatus: 'pending_delete',
+        ),
+    ], resolve: (_, deleted) => deleted);
   }
 
   /// [mergeEventVersions] for the [remote] versions about to be merged, with
