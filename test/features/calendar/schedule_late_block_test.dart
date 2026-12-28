@@ -1,4 +1,5 @@
 import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
 import 'package:daily/features/calendar/widgets/edge_pull.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
@@ -53,7 +54,10 @@ void main() {
       scroll.position.pixels,
       closeTo(scroll.position.maxScrollExtent, 0.01),
     );
-    return tester.getRect(grid).bottom - edgeLineHeight;
+    final inset = CalendarLineBar.insetOf(
+      tester.element(find.byType(CalendarLineBar)),
+    );
+    return tester.getRect(grid).bottom - inset - edgeLineHeight;
   }
 
   for (final view in [CalendarViewMode.day, CalendarViewMode.week]) {

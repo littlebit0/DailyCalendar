@@ -609,7 +609,8 @@ class _EdgePullState extends State<EdgePull> with TickerProviderStateMixin {
             left: 0,
             right: 0,
             top: pull < 0 ? 0 : null,
-            bottom: pull > 0 ? 0 : null,
+            // Above the space that the list keeps free for the bottom bar.
+            bottom: pull > 0 ? MediaQuery.paddingOf(context).bottom : null,
             height: gap,
             child: _PullCue(
               period: widget.period,

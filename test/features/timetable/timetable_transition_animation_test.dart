@@ -117,11 +117,11 @@ Future<void> _choose(WidgetTester tester, CalendarLineBarItem item) async {
     CalendarLineBarItem.timetable: '시간표',
   }[item]!;
   if (find.byKey(const ValueKey('calendar-bottom-bar')).evaluate().isNotEmpty) {
-    // The timetable leads back to the view that was left.
-    final button = find.byTooltip(label);
-    await tester.tap(
-      button.evaluate().isEmpty ? find.byTooltip('캘린더') : button,
-    );
+    if (item == CalendarLineBarItem.timetable) {
+      await tester.tap(find.byTooltip(label));
+    } else {
+      await openView(tester, label);
+    }
     return;
   }
   if (!item.isView) {
@@ -145,6 +145,13 @@ List<SlideTransition> _slides(WidgetTester tester) => tester
     )
     .where((slide) => slide.child?.key is ValueKey<CalendarLineBarItem>)
     .toList();
+
+/// The timetable is after the calendar in the side bar, and before it in the
+/// bar of a phone.
+int _timetableSide() =>
+    find.byKey(const ValueKey('calendar-bottom-bar')).evaluate().isEmpty
+    ? 1
+    : -1;
 
 /// Along the way the pages move: down the side bar, or across the bar.
 double _offset(WidgetTester tester, CalendarLineBarItem item) {
@@ -253,10 +260,7 @@ void main() {
         final switcherElement = tester.element(_switcher);
         final toolbar = tester.getRect(_toolbar);
         for (final other in [
-          // A phone has the quick view above the calendar only.
-          if (platform == TargetPlatform.macOS ||
-              platform == TargetPlatform.windows)
-            CalendarLineBarItem.quickView,
+          CalendarLineBarItem.quickView,
           CalendarLineBarItem.week,
           CalendarLineBarItem.month,
           CalendarLineBarItem.day,
@@ -268,7 +272,7 @@ void main() {
             tester,
             from: other,
             to: CalendarLineBarItem.timetable,
-            direction: 1,
+            direction: _timetableSide(),
             toolbar: toolbar,
             switcherElement: switcherElement,
           );
@@ -278,7 +282,7 @@ void main() {
             tester,
             from: CalendarLineBarItem.timetable,
             to: other,
-            direction: -1,
+            direction: -_timetableSide(),
             toolbar: toolbar,
             switcherElement: switcherElement,
           );
@@ -310,7 +314,7 @@ void main() {
           tester,
           from: CalendarLineBarItem.month,
           to: CalendarLineBarItem.timetable,
-          direction: 1,
+          direction: _timetableSide(),
           toolbar: toolbar,
           switcherElement: switcherElement,
         );
@@ -327,7 +331,7 @@ void main() {
           tester,
           from: CalendarLineBarItem.timetable,
           to: back,
-          direction: -1,
+          direction: -_timetableSide(),
           toolbar: toolbar,
           switcherElement: switcherElement,
         );
@@ -403,7 +407,7 @@ void main() {
       tester,
       from: CalendarLineBarItem.timetable,
       to: CalendarLineBarItem.month,
-      direction: -1,
+      direction: -_timetableSide(),
       toolbar: toolbar,
       switcherElement: switcherElement,
     );

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,7 +82,12 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
         final completed = store.completedItems;
         return ListView(
           key: const ValueKey('imogi-list'),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            4,
+            16,
+            math.max(96, 16 + MediaQuery.paddingOf(context).bottom),
+          ),
           children: [
             Text(
               context.tr('잊지 않게 메모해 두세요.'),

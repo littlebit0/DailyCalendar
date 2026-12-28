@@ -183,25 +183,30 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the buttons of the views tell the current view', (tester) async {
+  testWidgets('the calendar button and its menu tell the current view', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     await pump(tester);
-    SemanticsNode button(String label) =>
+    SemanticsNode node(String label) =>
         tester.getSemantics(find.bySemanticsLabel(label));
-    expect(button('월간'), dayButton('월간', selected: true));
-    expect(button('주간'), dayButton('주간', selected: false));
-    expect(button('빠른 보기'), dayButton('빠른 보기', selected: false));
-
-    tester.binding.performSemanticsAction(
+    void tap(String label) => tester.binding.performSemanticsAction(
       SemanticsActionEvent(
         type: SemanticsAction.tap,
-        nodeId: button('주간').id,
+        nodeId: node(label).id,
         viewId: tester.view.viewId,
       ),
     );
+    expect(node('캘린더').value, '월간');
+    tap('캘린더');
     await tester.pumpAndSettle();
-    expect(button('주간'), dayButton('주간', selected: true));
-    expect(button('월간'), dayButton('월간', selected: false));
+    expect(node('월간'), dayButton('월간', selected: true));
+    expect(node('주간'), dayButton('주간', selected: false));
+    expect(node('빠른 보기'), dayButton('빠른 보기', selected: false));
+
+    tap('주간');
+    await tester.pumpAndSettle();
+    expect(node('캘린더').value, '주간');
     handle.dispose();
     await CalendarPageHarness.dispose(tester);
   });

@@ -167,6 +167,9 @@ class TimetablePageState extends ConsumerState<TimetablePage> {
               builder: (context, constraints) {
                 final textScale =
                     MediaQuery.textScalerOf(context).scale(14) / 14;
+                final bottom = MediaQuery.paddingOf(context).bottom;
+                // Of the grid; classes without a time are below it.
+                final covered = untimedCourses.isEmpty ? bottom : 0.0;
                 final content = Column(
                   key: const ValueKey('timetable-page'),
                   children: [
@@ -182,9 +185,16 @@ class TimetablePageState extends ConsumerState<TimetablePage> {
                     Expanded(
                       child: _MinGridHeight(
                         // Day names above at least 200 of class cells.
-                        height: 200 + 48 * textScale,
+                        height: 200 + 48 * textScale + covered,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: EdgeInsets.fromLTRB(
+                            12,
+                            0,
+                            12,
+                            courses.isEmpty || store.loadError != null
+                                ? covered
+                                : 0,
+                          ),
                           child: store.loadError != null
                               ? Center(
                                   child: Text(
@@ -201,7 +211,12 @@ class TimetablePageState extends ConsumerState<TimetablePage> {
                                     () => showClassEditor(context, store),
                                   ),
                                 )
-                              : grid(),
+                              // Its hours go on behind the bottom bar.
+                              : MediaQuery.removePadding(
+                                  context: context,
+                                  removeBottom: covered == 0,
+                                  child: grid(),
+                                ),
                         ),
                       ),
                     ),
@@ -211,19 +226,20 @@ class TimetablePageState extends ConsumerState<TimetablePage> {
                         onTap: (course) =>
                             showTimetableClassDetails(context, store, course),
                       ),
+                    if (untimedCourses.isNotEmpty) SizedBox(height: bottom),
                   ],
                 );
                 // A very short window must still allow reaching every control,
                 // and the rows around the grid must not squeeze it away.
                 final minHeight =
-                    320.0 + (textScale > 1 ? textScale - 1 : 0) * 240;
+                    320.0 + (textScale > 1 ? textScale - 1 : 0) * 240 + bottom;
                 final short = constraints.maxHeight < minHeight;
                 return SingleChildScrollView(
                   primary: false,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       minHeight: short
-                          ? minHeight.clamp(460.0, double.infinity)
+                          ? minHeight.clamp(460.0 + bottom, double.infinity)
                           : constraints.maxHeight,
                     ),
                     child: IntrinsicHeight(child: content),

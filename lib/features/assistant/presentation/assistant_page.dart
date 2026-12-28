@@ -125,6 +125,8 @@ class _AssistantViewState extends ConsumerState<AssistantView> {
       );
     }
 
+    final hint = !settings.aiDigestEnabled || !settings.anyBriefingEnabled;
+    final bottom = MediaQuery.paddingOf(context).bottom;
     return Column(
       children: [
         Expanded(
@@ -146,7 +148,12 @@ class _AssistantViewState extends ConsumerState<AssistantView> {
                   child: SingleChildScrollView(
                     reverse: true,
                     child: DailyAdaptiveBody(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        0,
+                        16,
+                        16 + (hint ? 0 : bottom),
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: rows,
@@ -155,9 +162,9 @@ class _AssistantViewState extends ConsumerState<AssistantView> {
                   ),
                 ),
         ),
-        if (!settings.aiDigestEnabled || !settings.anyBriefingEnabled)
+        if (hint)
           DailyAdaptiveBody(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottom),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

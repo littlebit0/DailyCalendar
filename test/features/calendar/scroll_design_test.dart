@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/calendar_page_harness.dart';
+import '../../support/page_button.dart';
 
 const _handle = ValueKey('agenda-fold-handle');
 
@@ -259,9 +260,9 @@ void main() {
       expect(tester.takeException(), isNull);
 
       // Another view and back.
-      await tester.tap(find.bySemanticsLabel('주간'));
+      await openView(tester, '주간');
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('월간'));
+      await openView(tester, '월간');
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await CalendarPageHarness.dispose(tester);
@@ -273,13 +274,13 @@ void main() {
     expect(find.text('일정 없음'), findsOneWidget);
     await tester.drag(list(), const Offset(0, -1000));
     await tester.pumpAndSettle();
-    expect(find.textContaining('2026년 7월'), findsWidgets);
+    expect(find.textContaining('2026년 12월'), findsWidgets);
     await CalendarPageHarness.dispose(tester);
   });
 
   testWidgets('the quick view counts from today', (tester) async {
     await pump(tester);
-    await tester.tap(find.bySemanticsLabel('빠른 보기'));
+    await openView(tester, '빠른 보기');
     await tester.pumpAndSettle();
     expect(find.text('다가오는 일정 18개'), findsOneWidget);
     double y(String text) => tester.getTopLeft(find.text(text)).dy;
@@ -311,7 +312,7 @@ void main() {
         ),
       ],
     );
-    await tester.tap(find.bySemanticsLabel('빠른 보기'));
+    await openView(tester, '빠른 보기');
     await tester.pumpAndSettle();
     expect(find.text('종일'), findsNothing);
     expect(find.textContaining('6. 16.'), findsOneWidget);

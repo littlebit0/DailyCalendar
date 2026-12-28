@@ -73,8 +73,9 @@ class WeeklyTimetableGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bounded = constraints.hasBoundedHeight;
+        final inset = bounded ? MediaQuery.paddingOf(context).bottom : 0.0;
         final bodyHeight = bounded
-            ? math.max(0.0, constraints.maxHeight - headerHeight - 2)
+            ? math.max(0.0, constraints.maxHeight - headerHeight - 2 - inset)
             : 9 * 60.0;
         final hourHeight = (bodyHeight / hourCount)
             .clamp(48.0, 76.0)
@@ -84,6 +85,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
             math.max(0.0, constraints.maxWidth - railWidth - 2) / days.length;
         final body = SingleChildScrollView(
           key: const ValueKey('timetable-grid-scroll'),
+          padding: EdgeInsets.only(bottom: inset),
           child: SizedBox(
             height: gridHeight,
             child: Stack(
