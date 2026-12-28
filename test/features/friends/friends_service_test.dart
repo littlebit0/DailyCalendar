@@ -224,6 +224,25 @@ void main() {
       expect(server.profileExists, isFalse);
     });
 
+    test(
+      'finds the Apple profile of a user who logged out in between',
+      () async {
+        await settings.deleteGoogleAccount();
+        await linkApple();
+        await service.signIn(FriendSignIn.apple);
+        await service.signOut();
+        expect(await stored(), isNull);
+
+        await service.deleteForWithdrawal();
+        expect(server.profileExists, isFalse);
+
+        // It is asked for once: the next withdrawal shows no Apple sheet.
+        nonceForApple = null;
+        await service.deleteForWithdrawal();
+        expect(nonceForApple, isNull);
+      },
+    );
+
     test('stops when a profile this device used cannot be deleted', () async {
       await service.signIn(FriendSignIn.google);
       server.failure = (503, 'try_again');
