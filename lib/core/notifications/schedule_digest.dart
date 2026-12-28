@@ -251,6 +251,8 @@ class ScheduleDigestService {
     try {
       while (_wanted.isNotEmpty && _timer?.isActive != true && _mayCall()) {
         final request = _wanted.remove(_wanted.keys.first)!;
+        // Asked for again while the same content was being fetched.
+        if (_texts(_state()).containsKey(request.hash)) continue;
         ready = await _fetch(request) || ready;
       }
     } on Object catch (error) {

@@ -374,6 +374,22 @@ void main() {
     },
   );
 
+  test('content being fetched is not asked about twice', () async {
+    final app = await _App.create();
+    final open = Completer<http.Response>();
+    app.answer = (_) => open.future;
+    await app.repository.save(_event('수업', _at(19, 13), _at(19, 14)));
+    await app.briefing();
+    await app.settle();
+    // Scheduled again, as after a memo edit, and past the debounce.
+    await app.briefing();
+    await app.settle();
+    open.complete(_ok('AI: 수업'));
+    await app.settle();
+    expect(app.requests, hasLength(1));
+    expect(app.body(_at(19, 8)), 'AI: 수업');
+  });
+
   test('a text without every title is dropped and not asked again', () async {
     final app = await _App.create();
     app.answer = (_) => _ok('일정이 있어요.');
