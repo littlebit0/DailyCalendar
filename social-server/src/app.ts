@@ -125,6 +125,10 @@ export function createApp(service: SocialService, sharing: SharingService, verif
   app.post('/v1/grants/:uid/items', async (req, res) => {
     res.json(await sharing.upload(res.locals.uid, target(req), parse(uploadSchema, req.body)));
   });
+  app.get('/v1/shared', signedIn, async (_req, res) => void res.json({ shares: await sharing.received(res.locals.uid) }));
+  app.get('/v1/shared/:uid', signedIn, async (req, res) => {
+    res.json(await sharing.receivedItems(res.locals.uid, target(req)));
+  });
 
   app.use(() => {
     throw new ApiError(404, 'not_found');

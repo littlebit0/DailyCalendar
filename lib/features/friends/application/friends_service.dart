@@ -66,6 +66,9 @@ class FriendsService {
   final AppleSignInService _appleSignIn;
   final FlutterSecureStorage _storage;
 
+  /// Called when the session is gone, so that what friends share goes too.
+  void Function()? onForgotten;
+
   /// The linked Daily accounts that can sign in here.
   Set<FriendSignIn> get available => {
     if (_accountKey(FriendSignIn.google) != null) FriendSignIn.google,
@@ -143,6 +146,12 @@ class FriendsService {
     List<Map<String, Object?>> put = const [],
     List<Map<String, Object?>> remove = const [],
   }) => _call((token) => _api.upload(token, grant, put: put, remove: remove));
+
+  Future<List<({Person person, String tag})>> received() =>
+      _call(_api.received);
+  Future<({String tag, List<Map<String, Object?>> items})> receivedItems(
+    String uid,
+  ) => _call((token) => _api.receivedItems(token, uid));
 
   /// Deletes the friend profile only; Daily itself stays.
   Future<void> deleteProfile() async {
@@ -330,7 +339,10 @@ class FriendsService {
     }),
   );
 
-  Future<void> _forget() => _storage.delete(key: storageKey);
+  Future<void> _forget() async {
+    await _storage.delete(key: storageKey);
+    onForgotten?.call();
+  }
 
   Future<void> _tryRemoteSignOut(String token) async {
     try {

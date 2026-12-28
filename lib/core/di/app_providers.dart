@@ -21,6 +21,7 @@ import '../lms/lms_sync_service.dart';
 import '../../features/events/domain/calendar_event.dart';
 import '../../features/events/domain/event_category.dart';
 import '../../features/events/domain/event_repository.dart';
+import '../../features/friends/application/received_service.dart';
 import '../analytics/product_analytics.dart';
 import '../support/bug_report_service.dart';
 import '../support/error_report_service.dart';
@@ -204,14 +205,14 @@ final askForNotificationPermissionProvider = Provider<Future<void> Function()>(
 );
 
 /// The app language now, for text made outside a widget.
-Locale _appLocale(Ref ref) => resolvedLocaleForLanguage(
+Locale appLocale(Ref ref) => resolvedLocaleForLanguage(
   ref.read(settingsRepositoryProvider).load().language,
   PlatformDispatcher.instance.locale,
 );
 
 final alarmServiceProvider = Provider<AlarmService>((ref) {
   return NativeAlarmService(
-    localeTag: () => _appLocale(ref).toLanguageTag(),
+    localeTag: () => appLocale(ref).toLanguageTag(),
     onAlarmScheduled: (event) async {
       final service = ref.read(notificationServiceProvider);
       if (service is RecoverableNotificationService) {
@@ -314,7 +315,7 @@ final eventCommandServiceProvider = Provider<EventCommandService>((ref) {
 });
 
 final calendarImportServiceProvider = Provider<CalendarImportService>((ref) {
-  String tr(String korean) => AppLocalizations(_appLocale(ref)).text(korean);
+  String tr(String korean) => AppLocalizations(appLocale(ref)).text(korean);
   return CalendarImportService(
     nativeSource: NativeCalendarSource(tr: tr),
     googleSource: GoogleCalendarSource(
@@ -447,6 +448,10 @@ final eventsInRangeProvider = StreamProvider.autoDispose
             range.end,
             category: holidayCategory,
           );
+      final received = ref.watch(receivedEventsProvider)(
+        range.start,
+        range.end,
+      );
       // A write that changes nothing here, such as the mark of an upload, must
       // not draw the calendar again.
       List<CalendarEvent>? last;
@@ -455,8 +460,11 @@ final eventsInRangeProvider = StreamProvider.autoDispose
           .watchEventsInRange(range.start, range.end)
           .map((events) {
             final lms = ref.read(lmsControllerProvider);
-            return [...events.where(lms.isEventVisible), ...holidays]
-              ..sort((a, b) => a.startAt.compareTo(b.startAt));
+            return [
+              ...events.where(lms.isEventVisible),
+              ...holidays,
+              ...received,
+            ]..sort((a, b) => a.startAt.compareTo(b.startAt));
           })
           .where((events) {
             if (listEquals(last, events)) return false;

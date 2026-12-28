@@ -15,6 +15,7 @@ import '../../../core/theme/daily_design.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../events/domain/calendar_event.dart';
+import '../../friends/domain/friend_calendar.dart';
 import '../application/calendar_day_events.dart';
 import 'semester_rail.dart';
 
@@ -157,12 +158,14 @@ class _SeasonTitle extends StatelessWidget {
 }
 
 /// The next event of [events] that is still open at [now], and how many of the
-/// day's events are done. Holidays are not things to do.
+/// day's events are done. Holidays and events of friends are not things to do.
 ({CalendarEvent? next, int done, int total}) todayCardSummary(
   Iterable<CalendarEvent> events,
   DateTime now,
 ) {
-  final own = events.where((event) => !event.holiday).toList();
+  final own = events
+      .where((event) => !event.holiday && !isFriendEvent(event))
+      .toList();
   final open = own.where((event) => !event.completed).toList()
     ..sort((a, b) => a.startAt.compareTo(b.startAt));
   final upcoming = open.where(

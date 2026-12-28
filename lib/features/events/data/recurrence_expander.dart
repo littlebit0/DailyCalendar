@@ -466,7 +466,8 @@ Iterable<DateTime> _detailedStarts(
   DateTime? lastDate,
 ) sync* {
   final interval = _interval(rule);
-  DateTime at(int year, int month, int day) => DateTime(
+  final construct = start.isUtc ? DateTime.utc : DateTime.new;
+  DateTime at(int year, int month, int day) => construct(
     year,
     month,
     day,

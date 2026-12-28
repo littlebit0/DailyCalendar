@@ -232,3 +232,36 @@ it('친구 삭제, 차단, 탈퇴는 양쪽의 공유 자료를 지운다', asyn
   await service.deleteAccount(a);
   expect(await left()).toBe(0);
 });
+
+it('받는 친구는 보이는 내용만 받고, 바뀌면 tag가 달라진다', async () => {
+  expect(await sharing.received(b)).toEqual([]);
+  expect(await sharing.receivedItems(b, a)).toEqual({ tag: '', items: [] });
+  let grant = await save({ categories: [WORK], rule: detail, hidden: [TWO] });
+  await upload(grant, [put(ONE)]);
+  const [first] = await sharing.received(b);
+  expect(first).toEqual({ uid: a, nickname: 'a', tag: expect.any(String) });
+  expect(await sharing.receivedItems(b, a)).toEqual({ tag: first!.tag, items: [{ id: ONE, ...at, title: 'x' }] });
+  // 공유한 사람 쪽이 아니라 받는 쪽에게만 보인다.
+  expect(await sharing.received(a)).toEqual([]);
+  expect((await sharing.receivedItems(a, b)).items).toEqual([]);
+
+  await upload(grant, [put(THREE)]);
+  expect((await sharing.received(b))[0]!.tag).not.toBe(first!.tag);
+  grant = await save({}, grant.version);
+  expect(await sharing.received(b)).toEqual([]);
+  expect((await sharing.receivedItems(b, a)).items).toEqual([]);
+});
+
+it('친구가 아니게 되면 받은 일정을 읽을 수 없고, 다시 친구가 되어도 tag가 겹치지 않는다', async () => {
+  await upload(await save({ categories: [WORK], rule: detail }), [put(ONE)]);
+  const [before] = await sharing.received(b);
+  await service.removeFriend(b, a);
+  expect(await sharing.received(b)).toEqual([]);
+  await expect(sharing.receivedItems(b, a)).rejects.toMatchObject({ status: 404, code: 'not_friends' });
+
+  now++;
+  await service.requestFriend(a, (await service.me(b)).friendCode!);
+  await service.acceptRequest(b, a);
+  await upload(await save({ categories: [WORK], rule: detail }), [put(ONE)]);
+  expect((await sharing.received(b))[0]!.tag).not.toBe(before!.tag);
+});

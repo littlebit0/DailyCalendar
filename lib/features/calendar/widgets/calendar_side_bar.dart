@@ -10,6 +10,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/time/calendar_clock.dart';
+import '../../friends/application/received_service.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../application/calendar_day_events.dart';
 import 'calendar_line_bar.dart';
@@ -444,7 +445,10 @@ class _ShownCategories extends ConsumerWidget {
             ),
           ),
         ),
-        for (final category in settings.categories)
+        for (final category in [
+          ...settings.categories,
+          ...ref.watch(friendCategoriesProvider),
+        ])
           InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: () => show(
