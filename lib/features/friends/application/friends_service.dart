@@ -89,6 +89,9 @@ class FriendsService {
   String? get accountName =>
       _nameOf(FriendSignIn.google) ?? _nameOf(FriendSignIn.apple);
 
+  /// Whether a profile was opened here, also when its session has ended since.
+  Future<bool> hasProfile() async => await _load() != null;
+
   Future<bool> signedIn() async => (await _load())?.token != null;
 
   /// Null when the user cancelled.
