@@ -54,7 +54,7 @@
 
 - `duet-mcp/src/digest-server.ts`(본체는 `digest.ts`)가 앱이 계산한 일정 목록을 Gemini 문장으로 바꿔 준다. Drive를 읽지 않고 저장하지 않는다. 형식·환경 변수·배포 명령은 `duet-mcp/README.md`에 있다.
 - 앱은 `openid` 범위가 든 Google 토큰을 보내야 한다. 없으면 401 `openid_required`다. 문장에 일정이 빠졌는지는 앱이 검사한다.
-- 하루 상한은 메모리에 세므로 인스턴스를 하나로 묶는다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
+- #1938: Daily 앱의 Google 계정이면 모두 받는다(허용 목록 없음). 하루 상한은 Firestore `duet_usage`에 계정 해시로 세고 UTC 자정에 풀린다. 확인한 토큰은 5분 동안 기억해 `tokeninfo` 호출을 줄인다. 실제 Firestore로는 확인하지 않았다.
 - 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 실제 Google 토큰으로도 성공했다(#1902). 미확인: Cloud Run 배포.
 
 ## #1488 중앙대 폐강 표시 강좌 반영 — 2026-12-28
