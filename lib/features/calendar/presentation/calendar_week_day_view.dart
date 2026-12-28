@@ -19,6 +19,7 @@ import '../../../core/time/calendar_clock.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/widgets/reorder_slide.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
 import '../../events/presentation/design_event_row.dart';
@@ -456,17 +457,23 @@ class DayPageView extends StatelessWidget {
           settings.weekDayLayoutMode == WeekDayLayoutMode.list,
       pageDelta: (from, to) => calendarDayDifference(to, from),
       onPageDelta: onDayDelta,
-      pageBuilder: (context, pageDate) => _CalendarDayPage(
-        date: pageDate,
-        settings: settings,
-        searchQuery: searchQuery,
-        showAllDayScheduleEvents: showAllDayScheduleEvents,
-        onShowAllDayScheduleEventsChanged: onShowAllDayScheduleEventsChanged,
-        onDateSelected: onDateSelected,
-        externalEventDragActive: externalEventDragActive,
-        externalEventDragInteractionActive: externalEventDragInteractionActive,
-        onEventDragStateChanged: onEventDragStateChanged,
-        onEventDragInteractionStateChanged: onEventDragInteractionStateChanged,
+      // The days on either side are already built, out of sight.
+      pageBuilder: (context, pageDate) => DayListAdScope(
+        inSight: DateUtils.isSameDay(pageDate, selectedDate),
+        child: _CalendarDayPage(
+          date: pageDate,
+          settings: settings,
+          searchQuery: searchQuery,
+          showAllDayScheduleEvents: showAllDayScheduleEvents,
+          onShowAllDayScheduleEventsChanged: onShowAllDayScheduleEventsChanged,
+          onDateSelected: onDateSelected,
+          externalEventDragActive: externalEventDragActive,
+          externalEventDragInteractionActive:
+              externalEventDragInteractionActive,
+          onEventDragStateChanged: onEventDragStateChanged,
+          onEventDragInteractionStateChanged:
+              onEventDragInteractionStateChanged,
+        ),
       ),
     );
     if (!usesDesignedDayLists(context)) return pages;

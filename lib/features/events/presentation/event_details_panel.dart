@@ -29,6 +29,7 @@ import '../../../core/weather/weather_widgets.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/widgets/dialog_actions.dart';
 import '../../../core/widgets/reorder_slide.dart';
+import '../../ads/day_list_ad.dart';
 import '../../calendar/widgets/calendar_event_drag_layer.dart';
 import '../application/event_command_service.dart';
 import '../domain/calendar_event.dart';
@@ -582,7 +583,9 @@ class EventDetailsPanel extends ConsumerWidget {
       own,
       padding: padding,
       header: split ? null : header,
-      footer: progress,
+      footer: progress == null
+          ? const DayListAd()
+          : Column(children: [progress, const DayListAd()]),
     );
     final panel = split
         ? Material(
@@ -613,6 +616,11 @@ class EventDetailsPanel extends ConsumerWidget {
                               child: listOf(
                                 events,
                                 padding: EdgeInsets.only(bottom: 16 + bottom),
+                                footer:
+                                    identical(events, personal) ||
+                                        personal.isEmpty
+                                    ? const DayListAd()
+                                    : null,
                               ),
                             ),
                         ],

@@ -26,6 +26,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/theme/event_completion_style.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
 import '../../events/domain/event_category.dart';
@@ -2370,6 +2371,7 @@ class _AnimatedCalendarSidebarState extends State<_AnimatedCalendarSidebar>
                       _animation.value,
                       ((widget.availableWidth - 400) / _width).clamp(0.0, 1.0),
                     );
+              final hidden = !widget.visible && _controller.isDismissed;
               return SizedBox(
                 key: widget.surfaceKey,
                 width: _width * factor,
@@ -2382,10 +2384,13 @@ class _AnimatedCalendarSidebarState extends State<_AnimatedCalendarSidebar>
                     minHeight: constraints.maxHeight,
                     maxHeight: constraints.maxHeight,
                     child: Offstage(
-                      offstage: !widget.visible && _controller.isDismissed,
-                      child: IgnorePointer(
-                        ignoring: !widget.visible,
-                        child: Opacity(opacity: factor, child: child),
+                      offstage: hidden,
+                      child: DayListAdScope(
+                        inSight: !hidden,
+                        child: IgnorePointer(
+                          ignoring: !widget.visible,
+                          child: Opacity(opacity: factor, child: child),
+                        ),
                       ),
                     ),
                   ),

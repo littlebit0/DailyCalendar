@@ -1604,6 +1604,15 @@
 - DB의 종일 일정은 저장할 때 있던 지역의 자정 시각 그대로 두고, 읽을 때 그 시각에서 날짜를 되찾는다. DB 이전은 없다. 규칙은 `lib/features/events/data/stored_all_day_dates.dart`와 `DailySiriCalendar.storedAllDay`(Swift)에 있고 함께 고쳐야 한다. `event_records`를 직접 읽는 새 코드도 이 함수를 거쳐야 한다.
 - 실제 기기에서 시간대를 바꾸는 확인은 하지 않았다.
 
+## #1922 날짜별 일정 목록 끝 광고 — 2026-12-28
+
+- `EventDetailsPanel` 목록 끝에만 AdMob 배너(320x50) 한 칸이 있다. 주간 목록과 여러 날이 이어지는 목록, Mac·Windows·Linux에는 없다. 코드는 `lib/features/ads/`.
+- `adsAllowedProvider`의 기본값은 false라 지금은 아무에게도 보이지 않는다. 구독 기능은 구독자·체험·기존 사용자가 **아님이 확실할 때만** true로 바꿔 끼운다. 확인 중이거나 확인에 실패하면 false다.
+- 개발용 확인: `--dart-define=DAILY_SHOW_TEST_ADS=true` (Google 테스트 광고).
+- 광고는 하나를 모든 목록이 나눠 쓴다. 일정 목록을 화면 밖에 미리 만들어 두는 곳은 `DayListAdScope(inSight: false)`로 감싸야 광고가 보이는 목록으로 간다.
+- 연결하기 전에 할 일: 실제 앱 ID·광고 단위 ID로 교체, 유럽 사용자 동의(UMP), `SKAdNetworkItems`, 개인정보처리방침·분석 동의 화면·스토어 답변(`docs/STORE_SUBMISSION.md`은 광고가 없다고 적고 있다).
+- iOS는 `AppDelegate`에서 광고 SDK의 위치 수집을 끈다. Android SDK에는 같은 설정이 문서에 없어, 위치 권한이 있을 때의 동작을 연결 전에 확인해야 한다.
+
 ## Historical lookup
 
 The full original agent history through October 9 (`docs/archive/AGENT_MEMORY_THROUGH_2026-10-09.md`) is not in this repository. University work from October is in [the archived notes](docs/archive/AGENT_MEMORY_UNIVERSITY_2026-10.md); supported universities are listed in [README](README.md). Old entries saying “continues”, “running”, “next” or granting execution are historical; the current state above takes precedence. Relative paths in the original history are interpreted from the repository root.

@@ -1,0 +1,233 @@
+import 'package:daily/core/di/app_providers.dart';
+import 'package:daily/core/settings/app_settings.dart';
+import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/features/ads/ads_allowed.dart';
+import 'package:daily/features/ads/day_list_ad.dart';
+import 'package:daily/features/events/domain/calendar_event.dart';
+import 'package:daily/features/events/presentation/event_details_panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/calendar_page_harness.dart';
+
+const _ad = ValueKey('ad');
+const _label = ValueKey('day-list-ad-label');
+final _day = DateTime(2026, 12, 28);
+
+void main() {
+  setUpAll(() => initializeDateFormatting('ko'));
+
+  late SettingsRepository settings;
+  var requests = 0;
+  var disposed = 0;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    settings = SettingsRepository(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    requests = disposed = 0;
+  });
+
+  Future<LoadedAd?> load() async {
+    requests++;
+    return LoadedAd(
+      child: const ColoredBox(key: _ad, color: Colors.black),
+      dispose: () => disposed++,
+    );
+  }
+
+  Widget app(Widget body, {bool? allowed = true, AdLoader? loader}) =>
+      ProviderScope(
+        overrides: [
+          if (allowed != null) adsAllowedProvider.overrideWithValue(allowed),
+          adLoaderProvider.overrideWithValue(loader ?? load),
+        ],
+        child: MaterialApp(home: Scaffold(body: body)),
+      );
+
+  Widget panel({bool? allowed = true}) => ProviderScope(
+    overrides: [
+      if (allowed != null) adsAllowedProvider.overrideWithValue(allowed),
+      adLoaderProvider.overrideWithValue(load),
+      settingsRepositoryProvider.overrideWithValue(settings),
+      eventsInRangeProvider.overrideWith(
+        (ref, range) => Stream.value(const <CalendarEvent>[]),
+      ),
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: EventDetailsPanel(date: _day, events: const []),
+      ),
+    ),
+  );
+
+  testWidgets('a day list ends with a marked ad', (tester) async {
+    await tester.pumpWidget(panel());
+    await tester.pumpAndSettle();
+    expect(find.byKey(_ad), findsOneWidget);
+    expect(tester.getSize(find.byKey(_ad)), DayListAd.size);
+    expect(find.byKey(_label), findsOneWidget);
+  });
+
+  testWidgets('nobody sees or requests an ad unless it is allowed', (
+    tester,
+  ) async {
+    // null: the subscription check is not connected.
+    for (final allowed in [false, null]) {
+      await tester.pumpWidget(panel(allowed: allowed));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_label), findsNothing);
+      expect(requests, 0);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('desktop has no ads', (tester) async {
+    await tester.pumpWidget(app(const DayListAd()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_ad), findsNothing);
+    expect(requests, 0);
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('the ad goes at once when it is no longer allowed', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app(const DayListAd()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_ad), findsOneWidget);
+    await tester.pumpWidget(app(const DayListAd(), allowed: false));
+    await tester.pump();
+    expect(find.byKey(_ad), findsNothing);
+    expect(disposed, 1);
+  });
+
+  testWidgets('no ad leaves no gap and is not asked for again at once', (
+    tester,
+  ) async {
+    Future<LoadedAd?> none() async {
+      requests++;
+      return null;
+    }
+
+    for (final day in [1, 2]) {
+      await tester.pumpWidget(
+        app(
+          Column(children: [DayListAd(key: ValueKey(day))]),
+          loader: none,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(DayListAd)).height, 0);
+    }
+    expect(requests, 1);
+  });
+
+  testWidgets(
+    'on a phone the opened day has the ad, not the closed side list',
+    (tester) async {
+      await CalendarPageHarness.pump(
+        tester,
+        events: const [],
+        size: const Size(390, 844),
+        date: _day,
+        ads: load,
+      );
+      expect(requests, 0);
+
+      await tester.tap(
+        find.byKey(const ValueKey('day-number-2026-12-28')).hitTestable().first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(_ad), findsOneWidget);
+
+      // Turning the day keeps the ad.
+      await tester.fling(
+        find.byKey(const ValueKey('day-sheet-swipe-navigator')),
+        const Offset(-300, 0),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(_ad), findsOneWidget);
+      expect(requests, 1);
+      await CalendarPageHarness.dispose(tester);
+    },
+  );
+
+  testWidgets('in the day view the ad is on the day in sight', (tester) async {
+    await CalendarPageHarness.pump(
+      tester,
+      events: const [],
+      size: const Size(390, 844),
+      view: CalendarViewMode.day,
+      date: _day,
+      configure: (settings) =>
+          settings.copyWith(weekDayLayoutMode: WeekDayLayoutMode.list),
+      ads: load,
+    );
+    expect(find.byKey(_ad).hitTestable(), findsOneWidget);
+
+    for (final dx in [-300.0, 300.0, 300.0]) {
+      await tester.fling(find.byType(PageView).last, Offset(dx, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(find.byKey(_ad).hitTestable(), findsOneWidget);
+    }
+    expect(requests, 1);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a list too narrow for the ad has none', (tester) async {
+    await tester.pumpWidget(
+      app(const Center(child: SizedBox(width: 300, child: DayListAd()))),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(_ad), findsNothing);
+    expect(requests, 0);
+  });
+
+  testWidgets('the lists share one ad: the last one up has it', (tester) async {
+    Widget lists({bool second = false, bool secondShown = true}) => app(
+      Column(
+        children: [
+          const DayListAd(key: ValueKey('first')),
+          if (second)
+            TickerMode(
+              enabled: secondShown,
+              child: const DayListAd(key: ValueKey('second')),
+            ),
+        ],
+      ),
+    );
+    Finder adIn(String list) => find.descendant(
+      of: find.byKey(ValueKey(list)),
+      matching: find.byKey(_ad),
+    );
+
+    await tester.pumpWidget(lists());
+    await tester.pumpAndSettle();
+    expect(adIn('first'), findsOneWidget);
+
+    await tester.pumpWidget(lists(second: true));
+    await tester.pumpAndSettle();
+    expect(adIn('first'), findsNothing);
+    expect(adIn('second'), findsOneWidget);
+
+    // Kept but hidden, as a calendar page is after leaving it.
+    await tester.pumpWidget(lists(second: true, secondShown: false));
+    await tester.pumpAndSettle();
+    expect(adIn('first'), findsOneWidget);
+
+    await tester.pumpWidget(lists(second: true));
+    await tester.pumpAndSettle();
+    expect(adIn('second'), findsOneWidget);
+
+    await tester.pumpWidget(lists());
+    await tester.pumpAndSettle();
+    expect(adIn('first'), findsOneWidget);
+    expect(requests, 1);
+    expect(disposed, 0);
+  });
+}
