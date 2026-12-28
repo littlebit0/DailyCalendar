@@ -5,13 +5,15 @@ import { createApp } from '../src/app.js';
 import { MemoryDb } from '../src/db.js';
 import { ApiError } from '../src/errors.js';
 import { SocialService } from '../src/service.js';
+import { SharingService } from '../src/sharing.js';
 
 let server: Server;
 let service: SocialService;
 
 beforeEach(async () => {
-  service = new SocialService(new MemoryDb());
-  const app = createApp(service, async (c) => {
+  const db = new MemoryDb();
+  service = new SocialService(db);
+  const app = createApp(service, new SharingService(db), async (c) => {
     if (c.provider !== 'google' || c.accessToken === 'bad') throw new ApiError(401, 'invalid_credential');
     return { provider: 'google', subject: c.accessToken };
   });
@@ -53,6 +55,26 @@ it('로그인부터 친구, 차단, 탈퇴까지 HTTP로 이어진다', async ()
   expect((await call('GET', '/v1/me', b.token)).status).toBe(401);
 });
 
+it('공유 설정과 일정을 HTTP로 저장하고, 모르는 필드는 거절한다', async () => {
+  const [a, b] = [await join('a'), await join('b')];
+  await call('POST', '/v1/friend-requests', a.token, { code: b.code });
+  await call('POST', `/v1/friend-requests/${a.uid}/accept`, b.token);
+  const grant = { base: 0, salt: 'a'.repeat(64), settings: { categories: ['c'.repeat(32)], rule: { level: 'busy', location: true, memo: false, url: false }, included: {}, hidden: [] } };
+  const saved = await call('PUT', `/v1/grants/${b.uid}`, a.token, grant);
+  expect(saved.status).toBe(200);
+  const item = (content: object) => ({ version: saved.body.version, put: [{ id: '1'.repeat(32), time: 1, hash: 'f'.repeat(32), content }], remove: [] });
+  const busy = { startAt: '2026-12-28T00:00:00.000Z', endAt: '2026-12-28T01:00:00.000Z' };
+  expect((await call('POST', `/v1/grants/${b.uid}/items`, a.token, item({ ...busy, eventId: 'x' }))).status).toBe(400);
+  expect((await call('POST', `/v1/grants/${b.uid}/items`, a.token, item({ ...busy, title: 'x' }))).body).toEqual({ error: 'not_shared' });
+  expect((await call('POST', `/v1/grants/${b.uid}/items`, a.token, item(busy))).status).toBe(200);
+  expect((await call('GET', `/v1/grants/${b.uid}/items`, a.token)).body.items).toHaveLength(1);
+  expect((await call('GET', '/v1/grants', a.token)).body.grants).toHaveLength(1);
+  expect((await call('GET', '/v1/grants', b.token)).body.grants).toEqual([]);
+  // 로그인하지 않은 쪽의 큰 본문은 읽기 전에 거절한다.
+  expect((await call('POST', `/v1/grants/${b.uid}/items`, undefined, 'x'.repeat(600_000))).status).toBe(401);
+  expect((await call('POST', `/v1/grants/${b.uid}/items`, a.token, JSON.stringify('x'.repeat(600_000)))).status).toBe(413);
+});
+
 it('existingOnly를 서비스까지 넘긴다', async () => {
   const body = { provider: 'google', accessToken: 'new', existingOnly: true };
   expect(await call('POST', '/v1/session', undefined, body)).toEqual({ status: 404, body: { error: 'account_not_found' } });
@@ -63,6 +85,7 @@ it('로그인하지 않으면 상태 확인 말고는 모두 401이다', async (
   const routes = [
     'GET /v1/me', 'PUT /v1/me', 'DELETE /v1/me', 'POST /v1/me/code', 'POST /v1/me/identities', 'DELETE /v1/session',
     'GET /v1/friends', `DELETE /v1/friends/${uid}`, 'POST /v1/friend-requests', `POST /v1/friend-requests/${uid}/accept`,
+    'GET /v1/grants', `PUT /v1/grants/${uid}`, `GET /v1/grants/${uid}/items`, `POST /v1/grants/${uid}/items`,
     `DELETE /v1/friend-requests/${uid}`, 'GET /v1/blocks', `PUT /v1/blocks/${uid}`, `DELETE /v1/blocks/${uid}`,
   ];
   for (const route of routes) {

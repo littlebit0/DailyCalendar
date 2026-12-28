@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../domain/sharing.dart';
+
 /// Another Daily user, as the friend server names them.
 class Person {
   const Person({required this.uid, required this.nickname});
@@ -75,6 +77,8 @@ class FriendsException implements Exception {
   static const unauthorized = 'unauthorized';
   static const accountNotFound = 'account_not_found';
   static const invalidCredential = 'invalid_credential';
+  static const grantChanged = 'grant_changed';
+  static const notFriends = 'not_friends';
 
   /// The server's error code; the screen chooses the sentence.
   final String code;
@@ -167,6 +171,70 @@ class FriendsApi {
 
   Future<void> unblock(String token, String uid) =>
       _send('DELETE', ['blocks', uid], token: token);
+
+  /// What this user shares, one grant per friend that has one.
+  Future<List<ShareGrant>> grants(String token) async {
+    final json = await _send('GET', ['grants'], token: token);
+    return _read(
+      () => (json['grants']! as List).map(ShareGrant.fromJson).toList(),
+    );
+  }
+
+  /// Fails with [FriendsException.grantChanged] when the server has another
+  /// version than [grant].
+  Future<ShareGrant> saveGrant(
+    String token,
+    ShareGrant grant,
+    ShareSettings settings,
+  ) async {
+    final json = await _send(
+      'PUT',
+      ['grants', grant.uid],
+      token: token,
+      body: {
+        'base': grant.version,
+        'salt': grant.salt,
+        'settings': settings.toJson(),
+      },
+    );
+    return _read(() => ShareGrant.fromJson(json));
+  }
+
+  Future<(int version, int rev, Map<String, UploadedItem>)> uploadedItems(
+    String token,
+    String uid,
+  ) async {
+    final json = await _send('GET', ['grants', uid, 'items'], token: token);
+    return _read(
+      () => (
+        json['version']! as int,
+        json['rev']! as int,
+        {
+          for (final item
+              in (json['items']! as List).cast<Map<String, Object?>>())
+            item['id']! as String: (
+              time: item['time']! as int,
+              hash: item['hash']! as String,
+            ),
+        },
+      ),
+    );
+  }
+
+  Future<int> upload(
+    String token,
+    ShareGrant grant, {
+    List<Map<String, Object?>> put = const [],
+    List<Map<String, Object?>> remove = const [],
+  }) async {
+    final json = await _send(
+      'POST',
+      ['grants', grant.uid, 'items'],
+      token: token,
+      body: {'version': grant.version, 'put': put, 'remove': remove},
+    );
+    return _read(() => json['rev']! as int);
+  }
 
   void close() => _client.close();
 

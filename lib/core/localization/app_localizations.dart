@@ -210,6 +210,7 @@ const Map<String, String> _englishSingular = {
   '{count}시간 전': '{count} hour before',
   '{count}일 전': '{count} day before',
   '일정 {count}개': '{count} event',
+  '지금 보일 일정 {count}개': '{count} event shown now',
   '{count}일': '{count} day',
   '{month} · 일정 {count}개': '{month} · {count} event',
   '수업 {count}개': '{count} course',
@@ -1822,20 +1823,21 @@ const Map<String, Map<String, String>> _translations = {
     '지금 코드로는 더 이상 나를 추가할 수 없어요. 이미 친구인 사람은 그대로예요.':
         'People can no longer add you with the current code. Your existing friends stay.',
     '친구 삭제': 'Remove friend',
-    '{name}님을 친구에서 삭제할까요?': 'Remove {name} from your friends?',
+    '{name}님을 친구에서 삭제할까요? 서로 공유한 일정도 더 이상 보이지 않아요.':
+        'Remove {name} from your friends? You\'ll no longer see each other\'s shared events.',
     '차단': 'Block',
-    '{name}님을 차단할까요? 친구 관계가 끊기고, 지금 내 친구 코드로 요청을 보낼 수 없어요. 상대에게 알리지 않아요.':
-        'Block {name}? You\'ll no longer be friends, and they can\'t send a request with your current friend code. They won\'t be notified.',
+    '{name}님을 차단할까요? 친구 관계와 공유가 끊기고, 지금 내 친구 코드로 요청을 보낼 수 없어요. 상대에게 알리지 않아요.':
+        'Block {name}? You\'ll no longer be friends or share events, and they can\'t send a request with your current friend code. They won\'t be notified.',
     '친구 프로필 삭제': 'Delete friend profile',
-    '닉네임, 친구 코드, 친구와 차단 목록을 서버에서 지워요. 되돌릴 수 없어요. Daily의 일정과 설정은 그대로예요.':
-        'Your nickname, friend code, friends and blocked list are deleted from the server. This can\'t be undone. Your Daily events and settings stay.',
+    '닉네임, 친구 코드, 친구와 차단 목록, 공유한 일정을 서버에서 지워요. 되돌릴 수 없어요. Daily의 일정과 설정은 그대로예요.':
+        'Your nickname, friend code, friends, blocked list and shared events are deleted from the server. This can\'t be undone. Your Daily events and settings stay.',
     '친구': 'Friends',
     '새로고침': 'Refresh',
     '친구를 추가해 보세요': 'Add your friends',
     '친구를 추가하려면 먼저 설정의 계정에서 Google 또는 Apple로 로그인해 주세요.':
         'To add friends, first sign in with Google or Apple under Account in Settings.',
-    '닉네임과 친구 목록은 Daily 서버에 저장해요. 이메일은 저장하지 않고 친구에게 보이지 않아요.':
-        'Your nickname and friends list are stored on the Daily server. Your email isn\'t stored or shown to friends.',
+    '닉네임, 친구 목록, 공유한 일정은 Daily 서버에 저장해요. 이메일은 저장하지 않고 친구에게 보이지 않아요.':
+        'Your nickname, friends list and shared events are stored on the Daily server. Your email isn\'t stored or shown to friends.',
     '{provider} 계정으로 시작': 'Start with {provider}',
     '친구에게 보일 닉네임을 정하면 친구 코드가 생겨요.':
         'Choose a nickname for friends to see, and you\'ll get a friend code.',
@@ -1863,6 +1865,49 @@ const Map<String, Map<String, String>> _translations = {
         'Unblocking someone doesn\'t make you friends again.',
     '차단 해제': 'Unblock',
     '친구를 추가하고 관리해요.': 'Add and manage friends.',
+    '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.':
+        'There are too many events to share, so some weren\'t uploaded. Share fewer categories.',
+    '다른 기기에서 공유 설정을 바꿨어요. 다시 시도해 주세요.':
+        'The sharing settings were changed on another device. Try again.',
+    '이제 친구가 아니에요.': 'You\'re no longer friends.',
+    '공유 설정': 'Sharing settings',
+    '친구에게 공유': 'Share with friends',
+    '제목과 시간': 'Title and time',
+    '시간만': 'Time only',
+    '제목 없이 바쁜 시간으로만 보여요.': 'Shown as busy, without a title.',
+    '친구 화면 열기': 'Open Friends',
+    '친구 화면에서 로그인하고 친구를 추가하면 공유할 수 있어요.':
+        'Sign in on the Friends screen and add friends to share.',
+    '{name}님에게 공유': 'Share with {name}',
+    'Google Drive 동기화를 마치면 일정을 올려요.':
+        'Events are uploaded once Google Drive sync finishes.',
+    '계속 공유할 분류': 'Categories to keep sharing',
+    '켠 분류에 앞으로 넣는 일정도 보여요. LMS 일정은 공유하지 않아요.':
+        'Events you add later to these categories are shown too. LMS events aren\'t shared.',
+    '분류를 공유할 때 보이는 내용': 'What shared categories show',
+    '분류 이름, 알림, 완료 여부는 보이지 않아요.':
+        'Category names, reminders and completion aren\'t shown.',
+    '따로 공유한 일정': 'Events shared separately',
+    '해제': 'Stop sharing',
+    '숨긴 일정': 'Hidden events',
+    '숨기기 해제': 'Unhide',
+    '"{category}" 분류를 공유할까요?': 'Share the “{category}” category?',
+    '앞으로 이 분류에 넣는 일정도 보여요.':
+        'Events you add to this category later are shown too.',
+    '보이는 내용: {content}': 'Shown: {content}',
+    '지금 보일 일정 {count}개': '{count} events shown now',
+    '공유': 'Share',
+    '아직 친구가 없어요. 친구를 추가하면 일정을 공유할 수 있어요.':
+        'No friends yet. Add friends to share events.',
+    '반복 일정은 모든 날짜를 함께 공유해요.': 'A repeating event is shared on all its dates.',
+    '공유 안 함': 'Not shared',
+    '공유 중 · {content}': 'Shared · {content}',
+    '이 일정': 'This event',
+    '분류나 반복 일정의 설정대로': 'Use the category or series setting',
+    '이 일정만 따로 공유': 'Share this event separately',
+    '보이는 내용': 'What is shown',
+    '친구에게 이렇게 보여요': 'What your friend sees',
+    '바쁨': 'Busy',
   },
   'ja': {
     '다른 앱으로 나가면 화면을 가려요.': 'ほかのアプリに切り替えると画面を隠します。',
@@ -3295,20 +3340,21 @@ const Map<String, Map<String, String>> _translations = {
     '지금 코드로는 더 이상 나를 추가할 수 없어요. 이미 친구인 사람은 그대로예요.':
         '今のコードでは追加できなくなります。すでに友だちの人はそのままです。',
     '친구 삭제': '友だちを削除',
-    '{name}님을 친구에서 삭제할까요?': '{name}さんを友だちから削除しますか？',
+    '{name}님을 친구에서 삭제할까요? 서로 공유한 일정도 더 이상 보이지 않아요.':
+        '{name}さんを友だちから削除しますか？互いに共有した予定も表示されなくなります。',
     '차단': 'ブロック',
-    '{name}님을 차단할까요? 친구 관계가 끊기고, 지금 내 친구 코드로 요청을 보낼 수 없어요. 상대에게 알리지 않아요.':
-        '{name}さんをブロックしますか？友だち関係が解除され、相手は今の友だちコードでリクエストを送れなくなります。相手には通知されません。',
+    '{name}님을 차단할까요? 친구 관계와 공유가 끊기고, 지금 내 친구 코드로 요청을 보낼 수 없어요. 상대에게 알리지 않아요.':
+        '{name}さんをブロックしますか？友だち関係と共有が解除され、相手は今の友だちコードでリクエストを送れなくなります。相手には通知されません。',
     '친구 프로필 삭제': '友だちプロフィールを削除',
-    '닉네임, 친구 코드, 친구와 차단 목록을 서버에서 지워요. 되돌릴 수 없어요. Daily의 일정과 설정은 그대로예요.':
-        'ニックネーム、友だちコード、友だちとブロックのリストをサーバーから削除します。元に戻せません。Dailyの予定と設定はそのままです。',
+    '닉네임, 친구 코드, 친구와 차단 목록, 공유한 일정을 서버에서 지워요. 되돌릴 수 없어요. Daily의 일정과 설정은 그대로예요.':
+        'ニックネーム、友だちコード、友だちとブロックのリスト、共有した予定をサーバーから削除します。元に戻せません。Dailyの予定と設定はそのままです。',
     '친구': '友だち',
     '새로고침': '更新',
     '친구를 추가해 보세요': '友だちを追加しましょう',
     '친구를 추가하려면 먼저 설정의 계정에서 Google 또는 Apple로 로그인해 주세요.':
         '友だちを追加するには、先に設定の「アカウント」でGoogleまたはAppleにログインしてください。',
-    '닉네임과 친구 목록은 Daily 서버에 저장해요. 이메일은 저장하지 않고 친구에게 보이지 않아요.':
-        'ニックネームと友だちリストはDailyのサーバーに保存されます。メールアドレスは保存されず、友だちにも表示されません。',
+    '닉네임, 친구 목록, 공유한 일정은 Daily 서버에 저장해요. 이메일은 저장하지 않고 친구에게 보이지 않아요.':
+        'ニックネーム、友だちリスト、共有した予定はDailyのサーバーに保存されます。メールアドレスは保存されず、友だちにも表示されません。',
     '{provider} 계정으로 시작': '{provider}アカウントで始める',
     '친구에게 보일 닉네임을 정하면 친구 코드가 생겨요.': '友だちに表示するニックネームを決めると、友だちコードが作られます。',
     '닉네임 정하기': 'ニックネームを決める',
@@ -3332,6 +3378,43 @@ const Map<String, Map<String, String>> _translations = {
     '차단을 해제해도 다시 친구가 되지는 않아요.': 'ブロックを解除しても、友だちには戻りません。',
     '차단 해제': 'ブロック解除',
     '친구를 추가하고 관리해요.': '友だちを追加・管理します。',
+    '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.':
+        '共有する予定が多すぎるため、一部をアップロードできませんでした。共有するカテゴリを減らしてください。',
+    '다른 기기에서 공유 설정을 바꿨어요. 다시 시도해 주세요.': '別の端末で共有設定が変更されました。もう一度お試しください。',
+    '이제 친구가 아니에요.': 'もう友だちではありません。',
+    '공유 설정': '共有設定',
+    '친구에게 공유': '友だちに共有',
+    '제목과 시간': 'タイトルと時間',
+    '시간만': '時間のみ',
+    '제목 없이 바쁜 시간으로만 보여요.': 'タイトルなしで、予定ありとだけ表示されます。',
+    '친구 화면 열기': '友だち画面を開く',
+    '친구 화면에서 로그인하고 친구를 추가하면 공유할 수 있어요.': '友だち画面でログインして友だちを追加すると、共有できます。',
+    '{name}님에게 공유': '{name}さんに共有',
+    'Google Drive 동기화를 마치면 일정을 올려요.': 'Google Driveの同期が完了すると、予定をアップロードします。',
+    '계속 공유할 분류': '継続して共有するカテゴリ',
+    '켠 분류에 앞으로 넣는 일정도 보여요. LMS 일정은 공유하지 않아요.':
+        'オンにしたカテゴリに今後追加する予定も表示されます。LMSの予定は共有されません。',
+    '분류를 공유할 때 보이는 내용': 'カテゴリの共有で表示する内容',
+    '분류 이름, 알림, 완료 여부는 보이지 않아요.': 'カテゴリ名、通知、完了状態は表示されません。',
+    '따로 공유한 일정': '個別に共有した予定',
+    '해제': '解除',
+    '숨긴 일정': '非表示の予定',
+    '숨기기 해제': '非表示を解除',
+    '"{category}" 분류를 공유할까요?': '「{category}」カテゴリを共有しますか？',
+    '앞으로 이 분류에 넣는 일정도 보여요.': '今後このカテゴリに追加する予定も表示されます。',
+    '보이는 내용: {content}': '表示する内容：{content}',
+    '지금 보일 일정 {count}개': '現在表示される予定{count}件',
+    '공유': '共有',
+    '아직 친구가 없어요. 친구를 추가하면 일정을 공유할 수 있어요.': 'まだ友だちがいません。友だちを追加すると予定を共有できます。',
+    '반복 일정은 모든 날짜를 함께 공유해요.': '繰り返しの予定は、すべての日付をまとめて共有します。',
+    '공유 안 함': '共有しない',
+    '공유 중 · {content}': '共有中 · {content}',
+    '이 일정': 'この予定',
+    '분류나 반복 일정의 설정대로': 'カテゴリまたは繰り返し予定の設定に従う',
+    '이 일정만 따로 공유': 'この予定だけ個別に共有',
+    '보이는 내용': '表示する内容',
+    '친구에게 이렇게 보여요': '友だちにはこのように表示されます',
+    '바쁨': '予定あり',
   },
   'zh_Hant': {
     '다른 앱으로 나가면 화면을 가려요.': '切換到其他 App 時會遮住畫面。',
@@ -4689,20 +4772,21 @@ const Map<String, Map<String, String>> _translations = {
     '친구 코드 새로 만들기': '重新產生好友代碼',
     '지금 코드로는 더 이상 나를 추가할 수 없어요. 이미 친구인 사람은 그대로예요.': '其他人將無法再用目前的代碼加你。現有好友不受影響。',
     '친구 삭제': '刪除好友',
-    '{name}님을 친구에서 삭제할까요?': '要將{name}從好友中刪除嗎？',
+    '{name}님을 친구에서 삭제할까요? 서로 공유한 일정도 더 이상 보이지 않아요.':
+        '要從好友中刪除{name}嗎？彼此分享的行程也不會再顯示。',
     '차단': '封鎖',
-    '{name}님을 차단할까요? 친구 관계가 끊기고, 지금 내 친구 코드로 요청을 보낼 수 없어요. 상대에게 알리지 않아요.':
-        '要封鎖{name}嗎？你們將不再是好友，對方也無法用你目前的好友代碼送出邀請。系統不會通知對方。',
+    '{name}님을 차단할까요? 친구 관계와 공유가 끊기고, 지금 내 친구 코드로 요청을 보낼 수 없어요. 상대에게 알리지 않아요.':
+        '要封鎖{name}嗎？你們將不再是好友，也會停止分享，對方也無法用你目前的好友代碼送出邀請。系統不會通知對方。',
     '친구 프로필 삭제': '刪除好友個人檔案',
-    '닉네임, 친구 코드, 친구와 차단 목록을 서버에서 지워요. 되돌릴 수 없어요. Daily의 일정과 설정은 그대로예요.':
-        '伺服器上的暱稱、好友代碼、好友與封鎖名單都會刪除，且無法復原。Daily 的行程和設定不受影響。',
+    '닉네임, 친구 코드, 친구와 차단 목록, 공유한 일정을 서버에서 지워요. 되돌릴 수 없어요. Daily의 일정과 설정은 그대로예요.':
+        '伺服器上的暱稱、好友代碼、好友與封鎖名單，以及分享的行程都會刪除，且無法復原。Daily 的行程和設定不受影響。',
     '친구': '好友',
     '새로고침': '重新整理',
     '친구를 추가해 보세요': '加入好友吧',
     '친구를 추가하려면 먼저 설정의 계정에서 Google 또는 Apple로 로그인해 주세요.':
         '若要加入好友，請先在設定的「帳號」中以 Google 或 Apple 登入。',
-    '닉네임과 친구 목록은 Daily 서버에 저장해요. 이메일은 저장하지 않고 친구에게 보이지 않아요.':
-        '暱稱與好友名單會儲存在 Daily 伺服器。電子郵件不會儲存，也不會顯示給好友。',
+    '닉네임, 친구 목록, 공유한 일정은 Daily 서버에 저장해요. 이메일은 저장하지 않고 친구에게 보이지 않아요.':
+        '暱稱、好友名單與分享的行程會儲存在 Daily 伺服器。電子郵件不會儲存，也不會顯示給好友。',
     '{provider} 계정으로 시작': '使用 {provider} 帳號開始',
     '친구에게 보일 닉네임을 정하면 친구 코드가 생겨요.': '設定朋友看到的暱稱後，就會產生好友代碼。',
     '닉네임 정하기': '設定暱稱',
@@ -4726,5 +4810,41 @@ const Map<String, Map<String, String>> _translations = {
     '차단을 해제해도 다시 친구가 되지는 않아요.': '解除封鎖後不會自動恢復好友關係。',
     '차단 해제': '解除封鎖',
     '친구를 추가하고 관리해요.': '加入及管理好友。',
+    '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.':
+        '要分享的行程太多，部分行程未能上傳。請減少分享的分類。',
+    '다른 기기에서 공유 설정을 바꿨어요. 다시 시도해 주세요.': '其他裝置已變更分享設定。請再試一次。',
+    '이제 친구가 아니에요.': '你們已不是好友。',
+    '공유 설정': '分享設定',
+    '친구에게 공유': '分享給好友',
+    '제목과 시간': '標題和時間',
+    '시간만': '僅時間',
+    '제목 없이 바쁜 시간으로만 보여요.': '不顯示標題，只顯示為忙碌。',
+    '친구 화면 열기': '開啟好友畫面',
+    '친구 화면에서 로그인하고 친구를 추가하면 공유할 수 있어요.': '在好友畫面登入並加入好友後即可分享。',
+    '{name}님에게 공유': '分享給{name}',
+    'Google Drive 동기화를 마치면 일정을 올려요.': 'Google Drive 同步完成後會上傳行程。',
+    '계속 공유할 분류': '持續分享的分類',
+    '켠 분류에 앞으로 넣는 일정도 보여요. LMS 일정은 공유하지 않아요.': '之後加入已開啟分類的行程也會顯示。不會分享 LMS 行程。',
+    '분류를 공유할 때 보이는 내용': '分享分類時顯示的內容',
+    '분류 이름, 알림, 완료 여부는 보이지 않아요.': '不會顯示分類名稱、通知和完成狀態。',
+    '따로 공유한 일정': '單獨分享的行程',
+    '해제': '取消分享',
+    '숨긴 일정': '已隱藏的行程',
+    '숨기기 해제': '取消隱藏',
+    '"{category}" 분류를 공유할까요?': '要分享「{category}」分類嗎？',
+    '앞으로 이 분류에 넣는 일정도 보여요.': '之後加入此分類的行程也會顯示。',
+    '보이는 내용: {content}': '顯示的內容：{content}',
+    '지금 보일 일정 {count}개': '目前會顯示 {count} 個行程',
+    '공유': '分享',
+    '아직 친구가 없어요. 친구를 추가하면 일정을 공유할 수 있어요.': '還沒有好友。加入好友後即可分享行程。',
+    '반복 일정은 모든 날짜를 함께 공유해요.': '重複行程會一併分享所有日期。',
+    '공유 안 함': '不分享',
+    '공유 중 · {content}': '分享中 · {content}',
+    '이 일정': '此行程',
+    '분류나 반복 일정의 설정대로': '依照分類或重複行程的設定',
+    '이 일정만 따로 공유': '單獨分享此行程',
+    '보이는 내용': '顯示的內容',
+    '친구에게 이렇게 보여요': '好友看到的內容',
+    '바쁨': '忙碌',
   },
 };

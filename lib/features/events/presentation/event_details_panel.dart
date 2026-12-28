@@ -40,6 +40,9 @@ import 'event_template_actions.dart';
 import 'lms_event_status.dart';
 import 'design_event_row.dart';
 import 'event_completion_action.dart';
+import '../../friends/application/sharing_service.dart';
+import '../../friends/domain/sharing.dart';
+import '../../friends/presentation/sharing_pages.dart';
 import '../../timetable/data/timetable_store.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
 
@@ -2144,6 +2147,16 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
             event: event,
             category: category,
             busy: _updatingCompletion,
+            onShare:
+                ref.watch(sharingServiceProvider) != null && isShareable(event)
+                ? (event) => unawaited(
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => EventSharingPage(event: event),
+                      ),
+                    ),
+                  )
+                : null,
             onEdit: onEdit,
             onDelete: onDelete,
           ),
@@ -2482,6 +2495,7 @@ class _DesignedDetailHead extends StatelessWidget {
     required this.event,
     required this.category,
     required this.busy,
+    required this.onShare,
     required this.onEdit,
     required this.onDelete,
   });
@@ -2491,6 +2505,7 @@ class _DesignedDetailHead extends StatelessWidget {
 
   /// A running completion decides which event this is.
   final bool busy;
+  final ValueChanged<CalendarEvent>? onShare;
   final ValueChanged<CalendarEvent>? onEdit;
   final ValueChanged<CalendarEvent>? onDelete;
 
@@ -2504,6 +2519,7 @@ class _DesignedDetailHead extends StatelessWidget {
       categoryAlpha: 0.16,
     );
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final share = onShare;
     final edit = onEdit;
     final delete = onDelete;
     return Column(
@@ -2546,6 +2562,13 @@ class _DesignedDetailHead extends StatelessWidget {
                   ),
                 ),
               ),
+              if (share != null)
+                IconButton(
+                  key: const ValueKey('event-detail-share'),
+                  tooltip: context.tr('친구에게 공유'),
+                  onPressed: busy ? null : () => share(event),
+                  icon: const Icon(Icons.group_add_outlined),
+                ),
               if (edit != null)
                 IconButton(
                   tooltip: context.tr('수정'),

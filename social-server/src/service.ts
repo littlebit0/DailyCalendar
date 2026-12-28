@@ -28,7 +28,7 @@ interface SessionRec {
   /** Firestore TTL 정책이 지우는 기준. */
   expireAt: Date;
 }
-interface LinkRec {
+export interface LinkRec {
   members: [string, string];
   status: 'pending' | 'accepted';
   from: string;
@@ -57,8 +57,9 @@ export interface Friends {
 }
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
-const linkId = (a: string, b: string) => [a, b].sort().join('_');
+export const linkId = (a: string, b: string) => [a, b].sort().join('_');
 const blockId = (from: string, to: string) => `${from}_${to}`;
+export const grantId = (owner: string, friend: string) => `${owner}_${friend}`;
 const session = (uid: string, now: number): SessionRec => ({
   uid,
   expiresAtMs: now + SESSION_TTL_MS,
@@ -259,6 +260,7 @@ export class SocialService {
       const rec: BlockRec = { from: uid, to: other };
       tx.set('blocks', blockId(uid, other), rec);
       tx.delete('links', linkId(uid, other));
+      dropSharing(tx, uid, other);
     });
   }
 
@@ -283,10 +285,13 @@ export class SocialService {
     return this.db.run(async (tx) => {
       const profile = await own(tx, uid);
       const sessions = await tx.find('sessions', ['uid', '==', uid]);
-      const friendLinks = await tx.find('links', ['members', 'array-contains', uid]);
+      const friendLinks = await tx.find<LinkRec>('links', ['members', 'array-contains', uid]);
       const blocks = [...(await tx.find('blocks', ['from', '==', uid])), ...(await tx.find('blocks', ['to', '==', uid]))];
       for (const s of sessions) tx.delete('sessions', s.id);
-      for (const l of friendLinks) tx.delete('links', l.id);
+      for (const l of friendLinks) {
+        tx.delete('links', l.id);
+        dropSharing(tx, ...l.data.members);
+      }
       for (const b of blocks) tx.delete('blocks', b.id);
       for (const key of Object.values(profile.identities)) tx.delete('identities', key);
       if (profile.code) tx.delete('codes', profile.code);
@@ -306,7 +311,9 @@ export class SocialService {
       await own(tx, uid);
       const id = linkId(uid, other);
       const link = await tx.get<LinkRec>('links', id);
-      if (link?.status === status) tx.delete('links', id);
+      if (link?.status !== status) return;
+      tx.delete('links', id);
+      dropSharing(tx, uid, other);
     });
   }
 
@@ -331,7 +338,7 @@ const view = (uid: string, p: ProfileRec): Me => ({
 });
 
 /** 탈퇴와 겹친 요청이 지운 자료를 다시 만들지 않도록 모든 거래가 먼저 확인한다. */
-async function own(tx: Tx, uid: string): Promise<ProfileRec> {
+export async function own(tx: Tx, uid: string): Promise<ProfileRec> {
   const profile = await tx.get<ProfileRec>('profiles', uid);
   if (!profile) throw new ApiError(401, 'unauthorized');
   return profile;
@@ -341,6 +348,14 @@ async function named(tx: Tx, uid: string): Promise<ProfileRec> {
   const profile = await own(tx, uid);
   if (!profile.nickname) throw new ApiError(403, 'profile_required');
   return profile;
+}
+
+/** 친구 관계가 끝나면 양쪽이 공유한 것을 같은 거래에서 지운다. */
+function dropSharing(tx: Tx, a: string, b: string): void {
+  for (const id of [grantId(a, b), grantId(b, a)]) {
+    tx.delete('grants', id);
+    tx.delete('shares', id);
+  }
 }
 
 async function freeCode(tx: Tx): Promise<string> {
