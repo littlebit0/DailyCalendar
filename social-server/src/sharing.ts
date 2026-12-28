@@ -4,7 +4,7 @@ import { ApiError } from './errors.js';
 import { grantId, linkId, own, type LinkRec } from './service.js';
 
 /** 삭제와 공유 해제 기록을 이만큼 지켜, 그동안 꺼져 있던 기기가 예전 일정을 되살리지 못하게 한다. */
-const GONE_KEPT_US = 60 * 24 * 3600_000_000;
+const GONE_KEPT_MS = 60 * 24 * 3600_000;
 /** Firestore 문서 하나의 한도는 1MiB다. */
 export const MAX_SHARE_BYTES = 900_000;
 
@@ -70,8 +70,8 @@ export interface GrantRec {
 }
 interface Share {
   live: Record<string, { t: number; h: string; of?: string[]; c: Content }>;
-  /** 지웠거나 공유를 그만둔 일정. 변경 시각이 이 값 이하인 버전은 다시 받지 않는다. */
-  gone: Record<string, number>;
+  /** 지웠거나 공유를 그만둔 일정. 변경 시각이 t 이하인 버전은 다시 받지 않는다. at은 기록한 시각(밀리초)이다. */
+  gone: Record<string, { t: number; at: number }>;
 }
 
 /** 공유를 그만둔 일정은 바꾸지 않고 다시 공유할 수 있으므로, 그 버전(t)보다 오래된 것만 막는다. */
@@ -133,7 +133,7 @@ export class SharingService {
         for (const [item, { t, of }] of Object.entries(share.live)) {
           if (!isNarrowed(item, of)) continue;
           delete share.live[item];
-          share.gone[item] = olderThan(t);
+          share.gone[item] = { t: olderThan(t), at: this.now() };
         }
         if (Object.keys(share.live).length !== before) {
           next.rev++;
@@ -152,7 +152,7 @@ export class SharingService {
       if (!grant) throw new ApiError(409, 'grant_changed');
       const { live, gone } = await readShare(tx, grantId(uid, other));
       const items = Object.entries(live).map(([id, { t, h }]) => ({ id, time: t, hash: h }));
-      return { version: grant.version, rev: grant.rev, items, gone };
+      return { version: grant.version, rev: grant.rev, items, gone: Object.fromEntries(Object.entries(gone).map(([id, { t }]) => [id, t])) };
     });
   }
 
@@ -171,22 +171,22 @@ export class SharingService {
           changed = true;
         }
         const until = deleted ? t : olderThan(t);
-        if (!live[item] && (gone[item] ?? -1) < until) {
-          gone[item] = until;
+        if (!live[item] && (gone[item]?.t ?? -1) < until) {
+          gone[item] = { t: until, at: this.now() };
           changed = true;
         }
       }
       for (const { id: item, of, time: t, hash, content } of put) {
         if (!allowed(settings, item, of, content)) throw new ApiError(400, 'not_shared');
         // 같은 시각이면 삭제가 이긴다. 되돌린 일정은 시각이 더 새롭다.
-        if ((live[item]?.t ?? 0) > t || (gone[item] ?? -1) >= t) continue;
+        if ((live[item]?.t ?? 0) > t || (gone[item]?.t ?? -1) >= t) continue;
         live[item] = { t, h: hash, ...(of && { of }), c: content };
         delete gone[item];
         changed = true;
       }
       if (!changed) return { rev: grant.rev };
-      const oldest = this.now() * 1000 - GONE_KEPT_US;
-      for (const [item, t] of Object.entries(gone)) if (t < oldest) delete gone[item];
+      const oldest = this.now() - GONE_KEPT_MS;
+      for (const [item, { at }] of Object.entries(gone)) if (at < oldest) delete gone[item];
       const items = JSON.stringify({ live, gone });
       if (Buffer.byteLength(items) > MAX_SHARE_BYTES) throw new ApiError(409, 'share_full');
       tx.set('shares', id, { items });

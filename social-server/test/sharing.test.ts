@@ -155,6 +155,24 @@ it('설정을 좁혀 지운 일정도 다시 공유할 때 예전 버전은 받�
   expect(await stored()).toEqual([ONE]);
 });
 
+it('오래전에 바뀐 일정도 공유를 그만둔 때부터 60일 동안 예전 버전을 막는다', async () => {
+  const day = 86_400_000;
+  const old = changed() - 100 * day * 1000;
+  const wide = { categories: [WORK], rule: detail };
+  const first = await save(wide);
+  await upload(first, [put(ONE, old), put(TWO, old)]);
+  const hidden = await save({ ...wide, hidden: [ONE] }, first.version);
+  await upload(hidden, [], [{ id: TWO, time: old, gone: false }]);
+  const again = await save(wide, hidden.version);
+  now += 59 * day;
+  await upload(again, [put(THREE)]);
+  await upload(again, [put(ONE, old - 1), put(TWO, old - 1)]);
+  expect(await stored()).toEqual([THREE]);
+  now += 2 * day;
+  await upload(again, [put(THREE)]);
+  expect((await sharing.items(a, b)).gone).toEqual({});
+});
+
 it('올라온 적 없는 일정의 삭제도 기억해 목록으로 알려 준다', async () => {
   const grant = await save({ categories: [WORK], rule: detail });
   await upload(grant, [], [{ id: ONE, time: changed() - 5, gone: true }]);
