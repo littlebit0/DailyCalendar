@@ -23,6 +23,7 @@ import '../application/calendar_day_events.dart';
 import '../widgets/calendar_month_grid.dart' show CalendarWeekdayHeader;
 import '../widgets/calendar_top_screen.dart' show todayCardSummary;
 import '../widgets/calendar_week_strip.dart';
+import '../widgets/page_motion.dart';
 import 'calendar_page_navigation.dart' show pageTurnAxis;
 import 'calendar_drop_handler.dart';
 import 'calendar_load_error.dart';
@@ -502,7 +503,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
     ),
   );
 
-  Widget _calendarAbove(Widget pills) => GestureDetector(
+  Widget _calendarAbove(Widget pills, PageMotion? motion) => GestureDetector(
     onVerticalDragUpdate: (details) {
       final fold = widget.fold.value;
       // Pulling the folded calendar down opens it.
@@ -521,10 +522,21 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
             children: [
               _weekdays(),
               ListenableBuilder(
-                listenable: Listenable.merge([widget.fold, _shown]),
+                listenable: Listenable.merge([
+                  widget.fold,
+                  _shown,
+                  motion?.offset,
+                ]),
                 builder: (context, _) {
                   final shown = _shown.value;
-                  final fold = _foldable ? widget.fold.value : 1.0;
+                  var fold = _foldable ? widget.fold.value : 1.0;
+                  // Folds to the week of the other page, but keeps its own
+                  // place for the way back.
+                  if (fold < 1 &&
+                      motion != null &&
+                      motion.shared.contains(PagePart.strip)) {
+                    fold = math.min(lerpDouble(fold, 1, motion.away)!, 0.999);
+                  }
                   if (fold == 1) {
                     return SizedBox(
                       height: _rowHeight,
@@ -724,8 +736,21 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
             layout: (context, panel, pills) => switch (widget.calendar) {
               AgendaCalendar.above => Column(
                 children: [
-                  _calendarAbove(pills(week)),
-                  Expanded(child: _list(events, panel)),
+                  PagePiece(
+                    part: PagePart.strip,
+                    smallMonth: true,
+                    // The days of the other page pass below it.
+                    child: ColoredBox(
+                      color: PageMotion.maybeOf(context)?.folds ?? false
+                          ? Theme.of(context).scaffoldBackgroundColor
+                          : Colors.transparent,
+                      child: _calendarAbove(
+                        pills(week),
+                        PageMotion.maybeOf(context),
+                      ),
+                    ),
+                  ),
+                  Expanded(child: PagePiece(child: _list(events, panel))),
                 ],
               ),
               AgendaCalendar.beside => Padding(

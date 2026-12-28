@@ -19,6 +19,18 @@ const _scheduled = {
   'inje': 1605,
   'jeju': 1984,
   'hongik': 3406,
+  'smu': 2193,
+};
+
+/// The 강의시간 column of the 상명대 PDFs, which the assets do not carry.
+final _smuSource =
+    jsonDecode(
+          File('test/fixtures/smu_source_schedules.json').readAsStringSync(),
+        )
+        as Map<String, dynamic>;
+final _smuSchedules = {
+  for (final campus in _smuSource.values)
+    ...campus['schedules'] as Map<String, dynamic>,
 };
 
 List<Map<String, dynamic>> _courses(String school) => [
@@ -28,7 +40,11 @@ List<Map<String, dynamic>> _courses(String school) => [
       for (final course
           in (jsonDecode(file.readAsStringSync()) as Map)['courses'] as List)
         if ((course['schedules'] as List).isNotEmpty)
-          course as Map<String, dynamic>,
+          {
+            ...course as Map<String, dynamic>,
+            if (school == 'smu')
+              'sourceSchedule': _smuSchedules[course['sourceId']],
+          },
 ];
 
 Map<String, dynamic> _shifted(
@@ -81,6 +97,8 @@ void main() {
       ('hongik', '목8910', '', '{4: [(960, 1140)]}'),
       ('hongik', '월12,수34', '', '{1: [(540, 660)], 3: [(660, 780)]}'),
       ('hongik', '화1011,화12', '', '{2: [(1080, 1260)]}'),
+      ('smu', '수7,8,9(R107)', '', '{3: [(900, 1070)]}'),
+      ('smu', '월0(N204)목B(E106)', '', '{1: [(480, 530)], 4: [(570, 645)]}'),
     ]) {
       expect(
         '${sourceClocks[school]!(schedule, classroom)}',
@@ -107,6 +125,25 @@ void main() {
                 ],
             }),
           );
+
+  test('smu fixture and assets come from the same official PDFs', () {
+    final ids = <String>{};
+    for (final MapEntry(key: campus, value: source) in _smuSource.entries) {
+      final asset =
+          jsonDecode(
+                File(
+                  'assets/timetable/smu-$campus-2026-2.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      expect(asset['sourceSha256'], source['sourceSha256']);
+      ids.addAll([
+        for (final course in asset['courses'] as List)
+          course['sourceId'] as String,
+      ]);
+    }
+    expect(ids, _smuSchedules.keys.toSet());
+  });
 
   for (final MapEntry(key: school, value: count) in _scheduled.entries) {
     test('$school meetings equal the weekday and clock the school prints', () {

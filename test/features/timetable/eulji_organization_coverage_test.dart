@@ -63,6 +63,46 @@ void main() {
     expect(checked, 438);
   });
 
+  // #1914: 학과 시간표 칸의 학점과 이수구분을 과목명에서 떼어 제자리에 둔다.
+  test('Eulji keeps credits and classification out of course names', () async {
+    final seongnam = (await UniversityCatalog.load(
+      university: 'eulji',
+    )).singleWhere((d) => d.universityId == 'eulji' && d.campus == 'seongnam');
+    final mixed = RegExp(r'전공|교양|[전교][필선]|학년');
+    for (final course in seongnam.courses) {
+      expect(course.title, isNot(matches(mixed)), reason: course.sourceId);
+    }
+
+    const lab = '임상병리학과';
+    final labCourses = seongnam.courses
+        .where((c) => c.departments.contains(lab))
+        .toList();
+    expect(labCourses, hasLength(49));
+    for (final course in labCourses) {
+      expect(course.credits, isNotNull, reason: course.sourceId);
+      expect(course.departmentCredits[lab], course.credits);
+    }
+    Set<num?> credits(String title) => {
+      for (final c in labCourses.where((c) => c.title == title)) c.credits,
+    };
+    expect(credits('화학Ⅱ'), {3});
+    expect(credits('수혈학및실험'), {2});
+    expect(credits('졸업종합시험'), {0});
+    // 시간표 칸에 학점이 없어 2026 교육과정표에서 가져온 과목.
+    expect(credits('글로벌커뮤니케이션2'), {2});
+    expect(credits('진균학'), {2});
+
+    final ending = seongnam.courses.singleWhere(
+      (c) => c.codeAndSection == '401009-001',
+    );
+    expect(ending.title, '웰엔딩산업론');
+    expect(ending.departmentClassifications, {'장례지도학과': '전공선택'});
+    final science = seongnam.courses.singleWhere(
+      (c) => c.departments.contains('방사선학과') && c.title == '과학과창의',
+    );
+    expect(science.departmentClassifications, {'방사선학과': '핵심교양'});
+  });
+
   test('Eulji period slots include the following break', () {
     var checked = 0;
     for (final campus in ['seongnam', 'uijeongbu']) {

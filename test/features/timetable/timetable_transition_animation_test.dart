@@ -6,6 +6,7 @@ import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/core/sync/google_drive_auth_service.dart';
 import 'package:daily/features/calendar/presentation/month_calendar_page.dart';
+import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/timetable/presentation/timetable_page.dart';
 import 'package:flutter/foundation.dart';
@@ -107,30 +108,33 @@ Future<void> _unmount(WidgetTester tester) async {
   debugDefaultTargetPlatformOverride = null;
 }
 
-Future<void> _choose(WidgetTester tester, int identity) async {
-  if (identity == -1 || identity == 0) {
-    await tester.tap(pageButton(identity == -1 ? '시간표' : '빠른 보기'));
+Future<void> _choose(WidgetTester tester, CalendarLineBarItem item) async {
+  if (!item.isView) {
+    await tester.tap(
+      pageButton(item == CalendarLineBarItem.timetable ? '시간표' : '빠른 보기'),
+    );
     return;
   }
   if (find.byKey(const ValueKey('calendar-side-bar')).evaluate().isEmpty) {
     await tester.tap(
-      find.byTooltip(const {1: '주간', 2: '월간', 3: '일간'}[identity]!),
+      find.byTooltip(
+        const {
+          CalendarLineBarItem.week: '주간',
+          CalendarLineBarItem.month: '월간',
+          CalendarLineBarItem.day: '일간',
+        }[item]!,
+      ),
     );
     return;
   }
   // The calendar opens in the view it was left in.
   await tester.tap(pageButton('캘린더'));
   await tester.pump();
-  final mode = const {
-    1: CalendarViewMode.week,
-    2: CalendarViewMode.month,
-    3: CalendarViewMode.day,
-  }[identity]!;
   final container = ProviderScope.containerOf(
     tester.element(find.byType(MonthCalendarPage)),
   );
-  if (container.read(calendarViewModeProvider) != mode) {
-    await tester.tap(find.byKey(ValueKey('design-view-${mode.name}')));
+  if (container.read(calendarViewModeProvider).name != item.name) {
+    await tester.tap(find.byKey(ValueKey('design-view-${item.name}')));
   }
 }
 
@@ -138,14 +142,21 @@ List<SlideTransition> _slides(WidgetTester tester) => tester
     .widgetList<SlideTransition>(
       find.descendant(of: _switcher, matching: find.byType(SlideTransition)),
     )
-    .where((slide) => slide.child?.key is ValueKey<int>)
+    .where((slide) => slide.child?.key is ValueKey<CalendarLineBarItem>)
     .toList();
 
-double _offset(WidgetTester tester, int identity) => _slides(tester)
-    .singleWhere((slide) => slide.child?.key == ValueKey<int>(identity))
-    .position
-    .value
-    .dx;
+/// Along the way the pages move: down the side bar, or across the bar.
+double _offset(WidgetTester tester, CalendarLineBarItem item) {
+  final offset = _slides(
+    tester,
+  ).singleWhere((slide) => slide.child?.key == ValueKey(item)).position.value;
+  final column = find
+      .byKey(const ValueKey('calendar-side-bar'))
+      .evaluate()
+      .isNotEmpty;
+  expect(column ? offset.dx : offset.dy, 0);
+  return column ? offset.dy : offset.dx;
+}
 
 void _assertToolbarOutsideMotion(WidgetTester tester, Rect original) {
   expect(find.descendant(of: _switcher, matching: _toolbar), findsNothing);
@@ -158,8 +169,8 @@ void _assertToolbarOutsideMotion(WidgetTester tester, Rect original) {
 
 Future<void> _assertMoving(
   WidgetTester tester, {
-  required int from,
-  required int to,
+  required CalendarLineBarItem from,
+  required CalendarLineBarItem to,
   required int direction,
   required Rect toolbar,
   required Element switcherElement,
@@ -182,7 +193,7 @@ Future<void> _assertMoving(
   await tester.pumpAndSettle();
   final settled = _slides(tester);
   expect(settled, hasLength(1));
-  expect(settled.single.child?.key, ValueKey<int>(to));
+  expect(settled.single.child?.key, ValueKey(to));
   expect(settled.single.position.value, Offset.zero);
   expect(tester.takeException(), isNull);
 }
@@ -192,19 +203,23 @@ void main() {
     'Mac quick/timetable transitions update each high-refresh tick without repainting content',
     (tester) async {
       await _mount(tester, TargetPlatform.macOS);
-      for (final destination in [0, -1, 0]) {
+      for (final destination in [
+        CalendarLineBarItem.quickView,
+        CalendarLineBarItem.timetable,
+        CalendarLineBarItem.quickView,
+      ]) {
         await _choose(tester, destination);
         await tester.pump();
         await tester.pump(const Duration(microseconds: 8333));
         final incoming = _slides(
           tester,
-        ).singleWhere((s) => s.child?.key == ValueKey<int>(destination));
+        ).singleWhere((s) => s.child?.key == ValueKey(destination));
         expect(incoming.child, isA<RepaintBoundary>());
         final boundary = tester.renderObject<RenderRepaintBoundary>(
           find.byWidget(incoming.child!),
         );
         final painted = boundary.debugSymmetricPaintCount;
-        var previous = incoming.position.value.dx.abs();
+        var previous = _offset(tester, destination).abs();
         for (var tick = 0; tick < 8; tick++) {
           await tester.pump(const Duration(microseconds: 8333));
           final current = _offset(tester, destination).abs();
@@ -236,18 +251,20 @@ void main() {
         final selectedDate = container.read(selectedDateProvider);
         final switcherElement = tester.element(_switcher);
         final toolbar = tester.getRect(_toolbar);
-        final mobile =
-            platform == TargetPlatform.iOS ||
-            platform == TargetPlatform.android;
-        for (final other in [0, 1, 2, 3]) {
+        for (final other in [
+          CalendarLineBarItem.quickView,
+          CalendarLineBarItem.week,
+          CalendarLineBarItem.month,
+          CalendarLineBarItem.day,
+        ]) {
           await _choose(tester, other);
           await tester.pumpAndSettle();
-          await _choose(tester, -1);
+          await _choose(tester, CalendarLineBarItem.timetable);
           await _assertMoving(
             tester,
             from: other,
-            to: -1,
-            direction: mobile ? 1 : -1,
+            to: CalendarLineBarItem.timetable,
+            direction: 1,
             toolbar: toolbar,
             switcherElement: switcherElement,
           );
@@ -255,9 +272,9 @@ void main() {
           await _choose(tester, other);
           await _assertMoving(
             tester,
-            from: -1,
+            from: CalendarLineBarItem.timetable,
             to: other,
-            direction: mobile ? -1 : 1,
+            direction: -1,
             toolbar: toolbar,
             switcherElement: switcherElement,
           );
@@ -284,13 +301,12 @@ void main() {
         await _mount(tester, platform, profile: profile);
         final switcherElement = tester.element(_switcher);
         final toolbar = tester.getRect(_toolbar);
-        final direction = platform == TargetPlatform.iOS ? 1 : -1;
-        await _choose(tester, -1);
+        await _choose(tester, CalendarLineBarItem.timetable);
         await _assertMoving(
           tester,
-          from: 2,
-          to: -1,
-          direction: direction,
+          from: CalendarLineBarItem.month,
+          to: CalendarLineBarItem.timetable,
+          direction: 1,
           toolbar: toolbar,
           switcherElement: switcherElement,
         );
@@ -299,12 +315,12 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(TimetablePage), findsNothing);
-        await _choose(tester, 0);
+        await _choose(tester, CalendarLineBarItem.quickView);
         await _assertMoving(
           tester,
-          from: -1,
-          to: 0,
-          direction: -direction,
+          from: CalendarLineBarItem.timetable,
+          to: CalendarLineBarItem.quickView,
+          direction: -1,
           toolbar: toolbar,
           switcherElement: switcherElement,
         );
@@ -324,8 +340,14 @@ void main() {
       await _mount(tester, platform);
       final switcherElement = tester.element(_switcher);
       final toolbar = tester.getRect(_toolbar);
-      for (final identity in [-1, 0, -1, 3, -1]) {
-        await _choose(tester, identity);
+      for (final item in [
+        CalendarLineBarItem.timetable,
+        CalendarLineBarItem.quickView,
+        CalendarLineBarItem.timetable,
+        CalendarLineBarItem.day,
+        CalendarLineBarItem.timetable,
+      ]) {
+        await _choose(tester, item);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 45));
         expect(tester.element(_switcher), same(switcherElement));
@@ -334,7 +356,10 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(_slides(tester), hasLength(1));
-      expect(_slides(tester).single.child?.key, const ValueKey<int>(-1));
+      expect(
+        _slides(tester).single.child?.key,
+        const ValueKey(CalendarLineBarItem.timetable),
+      );
       expect(_slides(tester).single.position.value, Offset.zero);
       expect(find.byType(TimetablePage), findsOneWidget);
       expect(find.byType(BackButton), findsNothing);
@@ -346,7 +371,7 @@ void main() {
     tester,
   ) async {
     await _mount(tester, TargetPlatform.android);
-    await _choose(tester, -1);
+    await _choose(tester, CalendarLineBarItem.timetable);
     await tester.pumpAndSettle();
     final toolbar = Offset.zero & tester.view.physicalSize;
     final switcherElement = tester.element(_switcher);
@@ -358,16 +383,19 @@ void main() {
       expect(tester.element(_switcher), same(switcherElement));
       expect(tester.state(find.byType(TimetablePage)), same(timetableState));
       expect(_slides(tester), hasLength(1));
-      expect(_slides(tester).single.child?.key, const ValueKey<int>(-1));
+      expect(
+        _slides(tester).single.child?.key,
+        const ValueKey(CalendarLineBarItem.timetable),
+      );
       expect(_slides(tester).single.position.value, Offset.zero);
       expect(tester.takeException(), isNull);
       await tester.pumpAndSettle();
     }
-    await _choose(tester, 0);
+    await _choose(tester, CalendarLineBarItem.quickView);
     await _assertMoving(
       tester,
-      from: -1,
-      to: 0,
+      from: CalendarLineBarItem.timetable,
+      to: CalendarLineBarItem.quickView,
       direction: -1,
       toolbar: toolbar,
       switcherElement: switcherElement,

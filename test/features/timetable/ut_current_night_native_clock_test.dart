@@ -34,6 +34,13 @@ void main() {
       );
       final rows = raw['courses'] as List;
       expect(rows, hasLength(70));
+      // 처음 옮긴 자료는 학년을 '생명공학전공 3.0'처럼 적었다(#1559에서 고침).
+      for (final course in prior['courses'] as List) {
+        course['departments'] = [
+          for (final name in course['departments'] as List)
+            '$name'.replaceFirst(RegExp(r'\.0$'), ''),
+        ];
+      }
       expect(rows.take(61).toList(), prior['courses']);
       expect(
         (prior['courses'] as List).fold<int>(

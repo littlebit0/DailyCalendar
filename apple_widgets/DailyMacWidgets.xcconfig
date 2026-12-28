@@ -4,3 +4,7 @@
 #include? "../macos/Flutter/ephemeral/Flutter-Generated.xcconfig"
 MARKETING_VERSION = $(FLUTTER_BUILD_NAME)
 CURRENT_PROJECT_VERSION = $(FLUTTER_BUILD_NUMBER)
+// The macOS project applies the app's CocoaPods settings to every target. The
+// widget uses none of those libraries and cannot load them from the app, so it
+// must not link them (#1918).
+OTHER_LDFLAGS =
