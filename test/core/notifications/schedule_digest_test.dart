@@ -89,7 +89,9 @@ class _App {
       settings: app.settings,
       endpoint: 'http://digest.test/',
       authorizationHeaders: () async => app.headers,
-      onReady: app.briefing,
+      onReady: () async {
+        if (app.settings.load().anyBriefingEnabled) await app.briefing();
+      },
       debounce: _debounce,
       now: () => app.now,
       httpClient: MockClient((request) async {
@@ -438,6 +440,30 @@ void main() {
       expect(app.settings.digestState, isNull);
     },
   );
+
+  test('cancelled briefings are not asked about any more', () async {
+    final app = await _App.create();
+    for (final day in [19, 20]) {
+      await app.repository.save(_event('수업 $day', _at(day, 13), _at(day, 14)));
+    }
+    await app.briefing();
+    await app.service.cancelMorningBriefing();
+    await app.settle();
+    expect(app.requests, isEmpty);
+
+    // Also those behind a request that is already open.
+    final open = Completer<http.Response>();
+    app.answer = (_) => open.future;
+    await app.briefing();
+    await app.settle();
+    await app.settings.save(
+      app.settings.load().copyWith(morningBriefingEnabled: false),
+    );
+    await app.service.cancelMorningBriefing();
+    open.complete(_ok('AI: 수업 19'));
+    await app.settle();
+    expect(app.requests, hasLength(1));
+  });
 
   test('at most 20 calls a day', () async {
     final app = await _App.create(

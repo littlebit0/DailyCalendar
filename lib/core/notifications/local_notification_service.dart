@@ -1129,6 +1129,8 @@ class LocalNotificationService
   @override
   Future<void> cancelMorningBriefing({bool includeDelivered = false}) =>
       _reconcile(() async {
+        // No briefing is left to use what is still to be asked.
+        _digest?.request(const []);
         await _prepare();
         await _cancelBriefings(
           includeDelivered ? _cancelNotification : _cancelPendingNotification,
@@ -1146,6 +1148,7 @@ class LocalNotificationService
   /// Not the plugin's `cancelAll` on Android, iOS and macOS: it would also take
   /// wallpaper results and event alarms, which the app names differently.
   Future<void> cancelAllReminders() => _reconcile(() async {
+    _digest?.request(const []);
     await _prepare();
     if (_usesNativeDarwinNotificationControl) {
       await _nativeNotificationChannel.invokeMethod<void>('cancelReminders');
