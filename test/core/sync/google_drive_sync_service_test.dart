@@ -5389,6 +5389,7 @@ void _latestMergeTests() {
           settings.load().copyWith(
             themeMode: AppThemeMode.dark,
             widgetHideTitles: true,
+            eveningBriefingHour: 22,
           ),
         );
         final remoteDoc = const SettingsSyncDocument().recordChanges(
@@ -5407,6 +5408,7 @@ void _latestMergeTests() {
         expect(settings.hasPendingSettingsSync, isFalse);
         // A choice of this device: neither replaced nor uploaded (#1363).
         expect(settings.load().widgetHideTitles, isTrue);
+        expect(settings.load().eveningBriefingHour, 22);
         expect(
           drive.payload('settings')['settings'] as Map,
           isNot(contains('widgetHideTitles')),

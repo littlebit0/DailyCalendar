@@ -47,3 +47,34 @@ gcloud run deploy daily-duet-mcp --source . --region asia-northeast3
 `--set-env-vars`는 기존 값을 모두 지우고 새로 넣으므로 다시 쓰지 않는다. 값 하나만 바꿀 때는 `gcloud run services update daily-duet-mcp --region asia-northeast3 --update-env-vars 이름=값`을 쓴다. 여러 계정처럼 값 안에 쉼표가 있으면 `^@^이름=값1,값2`처럼 구분자를 바꿔 적는다.
 
 `--allow-unauthenticated`는 Cloud Run 앞단 인증이 아니라 이 서버의 MCP OAuth가 인증을 맡기 때문이다. Firestore(기본 데이터베이스)가 필요하다.
+
+## 일정 정리 알림 서버
+
+`src/digest-server.ts`는 앱이 계산해 보낸 일정 목록을 Gemini로 알림 문장으로 바꿔 돌려주는 별도 서버다. Drive를 읽지 않고 일정을 저장하지 않는다. 요청 형식은 `src/digest.ts`의 `digestRequest`가 기준이다.
+
+`POST /v1/digest`, `Authorization: Bearer <Google access token>`. 성공하면 `{"text":"..."}`, 실패하면 `{"error":"코드"}`를 준다.
+
+| 상태 | 코드 |
+|---|---|
+| 400 | `invalid_request` |
+| 401 | `missing_token`, `invalid_token`, `openid_required`(토큰에 `openid` 범위가 없어 계정을 알 수 없음) |
+| 403 | `not_allowed` |
+| 429 | `daily_limit` |
+| 502 | `auth_unavailable`, `generation_failed`, `internal` |
+
+| 환경 변수 | 설명 |
+|---|---|
+| `GEMINI_API_KEY` | 필수. Secret Manager로 주입한다. 무료 등급 키에는 실제 일정을 보내지 않는다. |
+| `ALLOWED_GOOGLE_SUBS` | 필수. 허용할 Google 계정 sub, 쉼표 구분. 비우면 서버가 켜지지 않는다. |
+| `GEMINI_MODEL` | 기본 `gemini-3.5-flash-lite`. |
+| `DIGEST_DAILY_LIMIT` | 계정별 하루 호출 상한. 기본 30. UTC 자정(한국 오전 9시)에 풀린다. |
+
+토큰의 `aud`는 프로젝트 `234127810480`의 클라이언트여야 한다. 상한은 메모리에 세므로 인스턴스를 하나로 묶고, 인스턴스가 다시 뜨면 0부터 센다.
+
+처음 배포할 때(아직 배포하지 않았다):
+
+```bash
+gcloud run deploy daily-digest --source . --region asia-northeast3 --allow-unauthenticated --max-instances 1 \
+  --command node --args dist/digest-server.js \
+  --set-env-vars ALLOWED_GOOGLE_SUBS=... --set-secrets GEMINI_API_KEY=...
+```
