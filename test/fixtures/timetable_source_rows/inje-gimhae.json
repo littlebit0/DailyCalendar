@@ -1,0 +1,11 @@
+{
+ "sources": [
+  "https://globalbiz.inje.ac.kr/globalbiz/community/notice.do?articleNo=76188&mode=view"
+ ],
+ "retrieved": "2026-12-28",
+ "rows": {
+  "inje-gimhae": {"prefix": "inje/gimhae/2026/2/", "groups": [
+   {"department":"글로벌경영학과","courses":["0537a67aaec911ece519eee2","071474091cd722c8951dab95","0e49935ced4e798aa2b68520","1681265e0b36a923377e1e99","1ebf9fbd1b68931c8eaab990","3d1fcb87a4bb8164f116edf4","3d437f814a3cf370ada95293","5a298370bfc57fd1c53d4395","6127abc12ee9e28e73c6619c","6274c6f0020ef91880b98e2c","6568a919308602c8226bc864","6d5019dae7ba5f57d7196e48","78225f6c3d0569fbdff0eab1","b323f557115eae0c18ee1884","d45e151b6d982adfe060bbc2","f9195dcdd742bf0a12668c13"]}
+  ]}
+ }
+}

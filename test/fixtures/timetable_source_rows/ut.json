@@ -1,0 +1,20 @@
+{
+ "sources": [
+  "https://www.ut.ac.kr/cop/bbs/BBSMSTR_000000000528/selectBoardArticle.do?bbsId=BBSMSTR_000000000528&nttId=1123328"
+ ],
+ "retrieved": "2026-12-28",
+ "rows": {
+  "ut-unknown": {"prefix": "ut-document290", "groups": [
+   {"department":"생명공학전공 2","courses":["587-r4c11 r4c16 r4c21 r7c11 r7c16 r7c21 r13c11 r16c11"]},
+   {"department":"생명공학전공 3","courses":["587-r4c12 r4c17 r7c6 r7c12 r7c17 r7c26 r13c6 r13c22 r16c6 r16c22"]},
+   {"department":"생명공학전공 4","courses":["587-r4c27 r7c18 r7c23 r7c27"]},
+   {"department":"생명공학전공 1-1","courses":["587-r7c3 r7c9 r16c3 r19c3 r13c3 r13c9 r16c9"]},
+   {"department":"생명공학전공 1-2","courses":["587-r7c4 r7c10"]},
+   {"department":"생명공학전공 1","courses":["587-r13c20 r7c15"]},
+   {"department":"전기공학과 2학년","courses":["793-p1-A1-c10 c15","793-p1-A2-c5 c10 c15 c20","793-p1-A4-c5 c10 c15 c20","793-p1-A5-c10 c20","793-p1-night1-c25","793-p1-night4-c25"]},
+   {"department":"전기공학과 3학년","courses":["793-p1-A1-c11","793-p1-A2-c6","793-p1-A4-c11","793-p1-A5-c6 c11 c16","793-p1-night1-c6 c11 c16 c21","793-p1-night4-c11 c16"]},
+   {"department":"전기공학과 1학년","courses":["793-p1-A1-c14","793-p1-A2-c14 c19","793-p1-A4-c4 c9 c14","793-p1-A5-c4","793-p1-A6-c4"]},
+   {"department":"전기공학과 4학년","courses":["793-p1-A2-c7 c17","793-p1-night4-c27"]}
+  ]}
+ }
+}
