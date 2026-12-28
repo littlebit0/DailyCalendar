@@ -856,6 +856,45 @@ class GoogleDriveAuthService {
     promptIfNecessary: promptIfNecessary,
   );
 
+  /// A token of the linked Google account and never of another one, for a
+  /// server that stores what the token proves. A login with another account is
+  /// refused and does not replace the Drive session. Null when the user
+  /// cancelled, or when it would take a prompt that is not allowed.
+  Future<Map<String, String>?> linkedAccountHeaders({
+    bool promptIfNecessary = false,
+  }) async {
+    final linked = _linkedEmail;
+    if (linked.isEmpty) return null;
+    bool isLinked() => currentAccount?.email.trim().toLowerCase() == linked;
+    final saved = await authorizationHeaders();
+    if (saved != null && isLinked()) return saved;
+    if (!promptIfNecessary) return null;
+    Map<String, String>? headers;
+    try {
+      if (_usesDesktopOAuth) {
+        await _signInWithDesktopOAuth(saveOnlyLinkedAccount: true);
+        final other = _unsavedLogin != null;
+        clearUnsavedLogin();
+        if (!other) headers = await authorizationHeaders();
+      } else {
+        headers = await authorizationHeaders(promptIfNecessary: true);
+      }
+    } on PlatformException catch (error) {
+      if (error.code == 'canceled') return null;
+      throw GoogleDriveAuthException(_platformAuthMessage(error));
+    } on TimeoutException {
+      throw const GoogleDriveAuthException(
+        'Google 계정 확인이 너무 오래 걸렸어요. 다시 시도해 주세요.',
+      );
+    }
+    if (headers != null && isLinked()) return headers;
+    // The native macOS login keeps whichever account the user chose.
+    if (!_usesDesktopOAuth && !isLinked()) _setCurrentUser(null);
+    throw const GoogleDriveAuthException(
+      '로그인한 Google 계정과 Drive 권한을 허용한 계정이 달라요. 같은 계정으로 다시 연결해 주세요.',
+    );
+  }
+
   Future<Map<String, String>?> authorizationHeadersForScopes(
     Iterable<String> requestedScopes, {
     bool promptIfNecessary = false,

@@ -126,6 +126,7 @@ http.Response _json(Map<String, Object?> data) => http.Response.bytes(
 class FakeGoogleAuth extends GoogleDriveAuthService {
   FakeGoogleAuth(this.email);
   String? email;
+  final discarded = <String?>[];
   final _changes = StreamController<GoogleDriveAccount?>.broadcast();
 
   @override
@@ -142,6 +143,13 @@ class FakeGoogleAuth extends GoogleDriveAuthService {
     bool promptIfNecessary = false,
   }) async =>
       email == null ? null : const {'Authorization': 'Bearer test-token'};
+  @override
+  Future<Map<String, String>?> linkedAccountHeaders({
+    bool promptIfNecessary = false,
+  }) => authorizationHeaders(promptIfNecessary: promptIfNecessary);
+  @override
+  Future<void> discardRejectedToken(Map<String, String> headers) async =>
+      discarded.add(headers['Authorization']);
   @override
   Future<bool> revokeAccess(Map<String, String> authorization) async => true;
   @override

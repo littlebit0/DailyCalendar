@@ -29,24 +29,71 @@ void main() {
 
   String state() => authorization.queryParameters['state']!;
 
-  GoogleDriveAuthService service(Future<void> Function() browse) =>
-      GoogleDriveAuthService(
-        useDesktopOAuth: true,
-        openBrowser: (uri) async {
-          authorization = uri;
-          browse().ignore();
-        },
-        httpClient: MockClient((request) async {
-          if (request.url.path == '/token') {
-            codes.add(request.bodyFields['code']!);
-            return http.Response(
-              '{"access_token":"a","refresh_token":"r","expires_in":3600}',
-              200,
-            );
-          }
-          return http.Response('{"email":"a@example.test"}', 200);
-        }),
+  GoogleDriveAuthService service(
+    Future<void> Function() browse, {
+    String? linkedEmail,
+  }) => GoogleDriveAuthService(
+    linkedGoogleEmail: linkedEmail == null ? null : () => linkedEmail,
+    useDesktopOAuth: true,
+    openBrowser: (uri) async {
+      authorization = uri;
+      browse().ignore();
+    },
+    httpClient: MockClient((request) async {
+      if (request.url.path == '/token') {
+        codes.add(request.bodyFields['code']!);
+        return http.Response(
+          '{"access_token":"a","refresh_token":"r","expires_in":3600}',
+          200,
+        );
+      }
+      return http.Response('{"email":"a@example.test"}', 200);
+    }),
+  );
+
+  test(
+    'a token for the linked account is not taken from another one',
+    () async {
+      final saved = <String, String>{};
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            (call) async {
+              final args = call.arguments as Map;
+              final key = args['key'] as String?;
+              if (call.method == 'write') saved[key!] = args['value'] as String;
+              if (call.method == 'delete') saved.remove(key);
+              if (call.method == 'readAll') return Map.of(saved);
+              return call.method == 'read' ? saved[key] : null;
+            },
+          );
+      late GoogleDriveAuthService auth;
+      var logins = 0;
+      Future<void> approve() async {
+        logins++;
+        await get('/?state=${state()}&code=ok');
+      }
+
+      auth = service(approve, linkedEmail: 'linked@example.test');
+      expect(await auth.linkedAccountHeaders(), isNull);
+      expect(logins, 0);
+      await expectLater(
+        auth.linkedAccountHeaders(promptIfNecessary: true),
+        throwsA(isA<GoogleDriveAuthException>()),
       );
+      expect(logins, 1);
+      // The other account is neither the Drive session nor kept for an import.
+      expect(auth.currentAccount, isNull);
+      expect(auth.unsavedLogin, isNull);
+      expect(await auth.authorizationHeaders(), isNull);
+
+      auth = service(approve, linkedEmail: 'A@example.test');
+      const headers = {'Authorization': 'Bearer a'};
+      expect(await auth.linkedAccountHeaders(promptIfNecessary: true), headers);
+      expect(await auth.linkedAccountHeaders(), headers);
+      expect(logins, 2);
+    },
+  );
 
   setUp(() {
     codes.clear();

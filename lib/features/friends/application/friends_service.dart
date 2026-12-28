@@ -79,9 +79,9 @@ class FriendsService {
   /// Null when the user cancelled.
   Future<FriendProfile?> signIn(FriendSignIn provider) async {
     final account = _accountKey(provider);
-    final credential = await _credential(provider, prompt: true);
-    if (account == null || credential == null) return null;
-    final (token, me) = await _api.signIn(credential);
+    final result = await _authenticate(provider, _api.signIn);
+    if (account == null || result == null) return null;
+    final (token, me) = result;
     // The user may have logged out of Daily while the browser was open.
     if (_accountKey(provider) != account) {
       await _tryRemoteSignOut(token);
@@ -95,9 +95,11 @@ class FriendsService {
   /// user cancelled.
   Future<FriendProfile?> link(FriendSignIn provider) async {
     final account = _accountKey(provider);
-    final credential = await _credential(provider, prompt: true);
-    if (account == null || credential == null) return null;
-    final me = await _call((token) => _api.linkIdentity(token, credential));
+    final me = await _authenticate(
+      provider,
+      (credential) => _call((token) => _api.linkIdentity(token, credential)),
+    );
+    if (account == null || me == null) return null;
     final session = await _load();
     if (session != null) {
       await _save(_Session(session.token, {...session.accounts, account}));
@@ -156,12 +158,24 @@ class FriendsService {
   /// the withdrawal of someone who may never have used it.
   Future<void> deleteForWithdrawal() async {
     final session = await _load();
-    try {
-      if (!await _deleteWithSession(session?.token)) {
-        await _deleteWithSignIn(prompt: session != null);
+    final recorded = session?.accounts ?? const <String>{};
+    if (session != null && !await _deleteWithSession(session.token)) {
+      // Only an account that opened this profile finds it again.
+      final owner = available
+          .where((provider) => recorded.contains(_accountKey(provider)))
+          .firstOrNull;
+      // An Apple profile cannot be proved on a device without Apple sign-in;
+      // stopping there would make the withdrawal impossible.
+      if (owner != null) await _deleteWithSignIn(owner, prompt: true);
+    }
+    // Google can answer without asking the user; Apple always shows a sheet.
+    if (available.contains(FriendSignIn.google) &&
+        !recorded.contains(_accountKey(FriendSignIn.google))) {
+      try {
+        await _deleteWithSignIn(FriendSignIn.google, prompt: false);
+      } on Object {
+        // This device never used that profile, if there is one.
       }
-    } on Object {
-      if (session != null) rethrow;
     }
     await _forget();
   }
@@ -179,23 +193,44 @@ class FriendsService {
     }
   }
 
-  Future<void> _deleteWithSignIn({required bool prompt}) async {
-    // Without a sign-in this device offers, nothing can prove whose it is.
-    if (available.isEmpty) return;
-    // Google can answer without asking the user; Apple always shows a sheet.
-    final provider = available.contains(FriendSignIn.google)
-        ? FriendSignIn.google
-        : FriendSignIn.apple;
-    if (provider == FriendSignIn.apple && !prompt) return;
-    final credential = await _credential(provider, prompt: prompt);
-    if (credential == null) {
-      throw const FriendsException(FriendsException.unauthorized);
-    }
+  Future<void> _deleteWithSignIn(
+    FriendSignIn provider, {
+    required bool prompt,
+  }) async {
     try {
-      final (token, _) = await _api.signIn(credential, existingOnly: true);
-      await _api.deleteAccount(token);
+      final result = await _authenticate(
+        provider,
+        (credential) => _api.signIn(credential, existingOnly: true),
+        prompt: prompt,
+      );
+      if (result == null) {
+        throw const FriendsException(FriendsException.unauthorized);
+      }
+      await _api.deleteAccount(result.$1);
     } on FriendsException catch (error) {
       if (error.code != FriendsException.accountNotFound) rethrow;
+    }
+  }
+
+  /// Sends a fresh credential of [provider]. Null when the user cancelled.
+  Future<T?> _authenticate<T>(
+    FriendSignIn provider,
+    Future<T> Function(Map<String, Object?> credential) request, {
+    bool prompt = true,
+  }) async {
+    final credential = await _credential(provider, prompt: prompt);
+    if (credential == null) return null;
+    try {
+      return await request(credential);
+    } on FriendsException catch (error) {
+      if (error.code == FriendsException.invalidCredential &&
+          provider == FriendSignIn.google) {
+        // The SDK would hand out the refused token again.
+        await _googleAuth.discardRejectedToken({
+          'Authorization': 'Bearer ${credential['accessToken']}',
+        });
+      }
+      rethrow;
     }
   }
 
@@ -225,7 +260,7 @@ class FriendsService {
   }) async {
     switch (provider) {
       case FriendSignIn.google:
-        final headers = await _googleAuth.authorizationHeaders(
+        final headers = await _googleAuth.linkedAccountHeaders(
           promptIfNecessary: prompt,
         );
         final value = headers?['Authorization'] ?? headers?['authorization'];

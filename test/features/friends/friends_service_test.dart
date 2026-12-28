@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -10,6 +11,8 @@ import 'package:daily/features/friends/data/friends_api.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
@@ -146,6 +149,32 @@ void main() {
     expect(await stored(), isNull);
   });
 
+  testWidgets('a server that never answers is given up', (tester) async {
+    final api = FriendsApi(
+      Uri.parse('https://friends.test'),
+      httpClient: MockClient((_) => Completer<http.Response>().future),
+    );
+    Object? failure;
+    unawaited(
+      api.signOut('token').onError<Object>((error, _) => failure = error),
+    );
+    await tester.pump(const Duration(seconds: 21));
+    expect(
+      failure,
+      isA<FriendsException>().having((e) => e.code, 'code', 'network'),
+    );
+  });
+
+  test('a Google token the server refused is not used again', () async {
+    await linkGoogle('a@example.com');
+    server.failure = (401, 'invalid_credential');
+    await expectLater(
+      service.signIn(FriendSignIn.google),
+      throwsA(isA<FriendsException>()),
+    );
+    expect(google.discarded, ['Bearer test-token']);
+  });
+
   test('a logout ends the session here and there, also offline', () async {
     await linkGoogle('a@example.com');
     await service.signIn(FriendSignIn.google);
@@ -174,6 +203,24 @@ void main() {
       await service.signIn(FriendSignIn.google);
       server.sessions.clear();
       await service.deleteForWithdrawal();
+      expect(server.profileExists, isFalse);
+    });
+
+    test('proves an Apple profile with Apple, not with a Google account that '
+        'never opened it', () async {
+      await linkApple();
+      await service.signIn(FriendSignIn.apple);
+      server.sessions.clear();
+      server.requests.clear();
+      server.bodies.clear();
+      await service.deleteForWithdrawal();
+      // The refused session first, then the account that opened the profile.
+      expect(server.requests.take(3), [
+        'DELETE /v1/me',
+        'POST /v1/session',
+        'DELETE /v1/me',
+      ]);
+      expect(server.bodies[1]['provider'], 'apple');
       expect(server.profileExists, isFalse);
     });
 

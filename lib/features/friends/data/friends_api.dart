@@ -74,6 +74,7 @@ class FriendsException implements Exception {
   static const network = 'network';
   static const unauthorized = 'unauthorized';
   static const accountNotFound = 'account_not_found';
+  static const invalidCredential = 'invalid_credential';
 
   /// The server's error code; the screen chooses the sentence.
   final String code;
@@ -202,9 +203,10 @@ class FriendsApi {
     }
     final http.Response response;
     try {
-      response = await http.Response.fromStream(
-        await _client.send(request),
-      ).timeout(_timeout);
+      response = await _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_timeout);
     } on Object {
       throw const FriendsException(FriendsException.network);
     }
