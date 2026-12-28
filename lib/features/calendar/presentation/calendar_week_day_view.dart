@@ -19,6 +19,7 @@ import '../../../core/time/calendar_clock.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/weather/weather_widgets.dart';
 import '../../../core/widgets/reorder_slide.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/event_completion_action.dart';
 import '../../events/presentation/design_event_row.dart';
@@ -87,23 +88,27 @@ class WeekPageView extends StatelessWidget {
         return calendarDayDifference(toStart, fromStart) ~/ 7;
       },
       onPageDelta: onWeekDelta,
-      pageBuilder: (context, pageDate) => _CalendarWeekPage(
-        selectedDate: pageDate,
-        settings: settings,
-        searchQuery: searchQuery,
-        showAllDayScheduleEvents: showAllDayScheduleEvents,
-        onShowAllDayScheduleEventsChanged: onShowAllDayScheduleEventsChanged,
-        onDateSelected: onDateSelected,
-        externalEventDragActive: externalEventDragActive,
-        externalEventDragInteractionActive: externalEventDragInteractionActive,
-        onEventDragStateChanged: onEventDragStateChanged,
-        onEventDragInteractionStateChanged: onEventDragInteractionStateChanged,
+      // The weeks on either side are already built, out of sight.
+      pageBuilder: (context, pageDate) => DayListAdScope(
+        inSight: DateUtils.isSameDay(pageDate, selectedDate),
+        child: _CalendarWeekPage(
+          selectedDate: pageDate,
+          settings: settings,
+          searchQuery: searchQuery,
+          showAllDayScheduleEvents: showAllDayScheduleEvents,
+          onShowAllDayScheduleEventsChanged: onShowAllDayScheduleEventsChanged,
+          onDateSelected: onDateSelected,
+          externalEventDragActive: externalEventDragActive,
+          externalEventDragInteractionActive:
+              externalEventDragInteractionActive,
+          onEventDragStateChanged: onEventDragStateChanged,
+          onEventDragInteractionStateChanged:
+              onEventDragInteractionStateChanged,
+        ),
       ),
     );
-    if (!usesDesignedDayLists(context) ||
-        settings.weekDayLayoutMode == WeekDayLayoutMode.schedule) {
-      return pages;
-    }
+    if (settings.weekDayLayoutMode == WeekDayLayoutMode.schedule) return pages;
+    if (!usesDesignedDayLists(context)) return _belowAd(pages);
     return Column(
       children: [
         PagePiece(
@@ -117,6 +122,7 @@ class WeekPageView extends StatelessWidget {
             semesterLines: false,
           ),
         ),
+        const PagePiece(child: AdBanner.fixed()),
         Expanded(
           child: _inPane(context)
               ? _DayPane(
@@ -138,6 +144,13 @@ class WeekPageView extends StatelessWidget {
     );
   }
 }
+
+Widget _belowAd(Widget pages) => Column(
+  children: [
+    const PagePiece(child: AdBanner.fixed()),
+    Expanded(child: pages),
+  ],
+);
 
 /// 주·일 보기가 공유하는 날짜 페이지. 한 페이지는 [daysPerPage]일이다.
 class _DatePageView extends StatefulWidget {
@@ -306,58 +319,61 @@ class _CalendarWeekPage extends ConsumerWidget {
                 settings,
                 searchQuery,
               ),
-              builder: (scheduleEvents, classActions) => ScheduleTimelineView(
-                eventActions: _gatedClassActions(context, ref, classActions),
-                days: days,
-                holidayDates: {
-                  for (final day in days)
-                    if (settings.calendarShowHolidays &&
-                        ref
-                            .read(koreanHolidayServiceProvider)
-                            .isPublicHoliday(day))
-                      calendarDateOnly(day),
-                },
-                events: scheduleEvents,
-                selectedDate: selectedDate,
-                use24HourTime: settings.use24HourTime,
-                showAllDayEvents: showAllDayScheduleEvents,
-                holidayBackgroundEnabled:
-                    settings.calendarHolidayBackgroundEnabled,
-                holidayColorValue: settings.holidayCategory.colorValue,
-                centerEventTitles:
-                    settings.calendarEventTitleAlignment ==
-                    CalendarEventTitleAlignment.center,
-                eventSortPriority: settings.calendarEventSortPriority,
-                categoryOrder: settings.categories
-                    .map((category) => category.id)
-                    .toList(),
-                weekStartsOnMonday: settings.weekStartsOnMonday,
-                onEventDropped: (drag, targetDate, targetIndex) =>
-                    handleCalendarEventDrop(
-                      context,
-                      ref,
-                      drag,
-                      targetDate,
-                      targetIndex,
-                    ),
-                onEventTimeDropped: (event, targetStart) =>
-                    handleCalendarEventTimeDrop(
-                      context,
-                      ref,
-                      event,
-                      targetStart,
-                    ),
-                onEventDragStateChanged: onEventDragStateChanged,
-                onEventDragInteractionStateChanged:
-                    onEventDragInteractionStateChanged,
-                externalEventDragActive: externalEventDragActive,
-                externalEventDragInteractionActive:
-                    externalEventDragInteractionActive,
-                onShowAllDayEventsChanged: onShowAllDayScheduleEventsChanged,
-                onEventSelected: (event) => _openEvent(context, ref, event),
-                onDateSelected: (date) => onDateSelected(
-                  date,
-                  calendarEventsForDay(visibleEvents, date),
+              builder: (scheduleEvents, classActions) => AdBannerSpace(
+                builder: (context, adHeight) => ScheduleTimelineView(
+                  adHeight: adHeight,
+                  eventActions: _gatedClassActions(context, ref, classActions),
+                  days: days,
+                  holidayDates: {
+                    for (final day in days)
+                      if (settings.calendarShowHolidays &&
+                          ref
+                              .read(koreanHolidayServiceProvider)
+                              .isPublicHoliday(day))
+                        calendarDateOnly(day),
+                  },
+                  events: scheduleEvents,
+                  selectedDate: selectedDate,
+                  use24HourTime: settings.use24HourTime,
+                  showAllDayEvents: showAllDayScheduleEvents,
+                  holidayBackgroundEnabled:
+                      settings.calendarHolidayBackgroundEnabled,
+                  holidayColorValue: settings.holidayCategory.colorValue,
+                  centerEventTitles:
+                      settings.calendarEventTitleAlignment ==
+                      CalendarEventTitleAlignment.center,
+                  eventSortPriority: settings.calendarEventSortPriority,
+                  categoryOrder: settings.categories
+                      .map((category) => category.id)
+                      .toList(),
+                  weekStartsOnMonday: settings.weekStartsOnMonday,
+                  onEventDropped: (drag, targetDate, targetIndex) =>
+                      handleCalendarEventDrop(
+                        context,
+                        ref,
+                        drag,
+                        targetDate,
+                        targetIndex,
+                      ),
+                  onEventTimeDropped: (event, targetStart) =>
+                      handleCalendarEventTimeDrop(
+                        context,
+                        ref,
+                        event,
+                        targetStart,
+                      ),
+                  onEventDragStateChanged: onEventDragStateChanged,
+                  onEventDragInteractionStateChanged:
+                      onEventDragInteractionStateChanged,
+                  externalEventDragActive: externalEventDragActive,
+                  externalEventDragInteractionActive:
+                      externalEventDragInteractionActive,
+                  onShowAllDayEventsChanged: onShowAllDayScheduleEventsChanged,
+                  onEventSelected: (event) => _openEvent(context, ref, event),
+                  onDateSelected: (date) => onDateSelected(
+                    date,
+                    calendarEventsForDay(visibleEvents, date),
+                  ),
                 ),
               ),
             ),
@@ -456,20 +472,30 @@ class DayPageView extends StatelessWidget {
           settings.weekDayLayoutMode == WeekDayLayoutMode.list,
       pageDelta: (from, to) => calendarDayDifference(to, from),
       onPageDelta: onDayDelta,
-      pageBuilder: (context, pageDate) => _CalendarDayPage(
-        date: pageDate,
-        settings: settings,
-        searchQuery: searchQuery,
-        showAllDayScheduleEvents: showAllDayScheduleEvents,
-        onShowAllDayScheduleEventsChanged: onShowAllDayScheduleEventsChanged,
-        onDateSelected: onDateSelected,
-        externalEventDragActive: externalEventDragActive,
-        externalEventDragInteractionActive: externalEventDragInteractionActive,
-        onEventDragStateChanged: onEventDragStateChanged,
-        onEventDragInteractionStateChanged: onEventDragInteractionStateChanged,
+      // The days on either side are already built, out of sight.
+      pageBuilder: (context, pageDate) => DayListAdScope(
+        inSight: DateUtils.isSameDay(pageDate, selectedDate),
+        child: _CalendarDayPage(
+          date: pageDate,
+          settings: settings,
+          searchQuery: searchQuery,
+          showAllDayScheduleEvents: showAllDayScheduleEvents,
+          onShowAllDayScheduleEventsChanged: onShowAllDayScheduleEventsChanged,
+          onDateSelected: onDateSelected,
+          externalEventDragActive: externalEventDragActive,
+          externalEventDragInteractionActive:
+              externalEventDragInteractionActive,
+          onEventDragStateChanged: onEventDragStateChanged,
+          onEventDragInteractionStateChanged:
+              onEventDragInteractionStateChanged,
+        ),
       ),
     );
-    if (!usesDesignedDayLists(context)) return pages;
+    if (!usesDesignedDayLists(context)) {
+      return settings.weekDayLayoutMode == WeekDayLayoutMode.list
+          ? _belowAd(pages)
+          : pages;
+    }
     return Column(
       children: [
         PagePiece(
@@ -486,6 +512,8 @@ class DayPageView extends StatelessWidget {
             semesterLines: settings.weekDayLayoutMode == WeekDayLayoutMode.list,
           ),
         ),
+        if (settings.weekDayLayoutMode == WeekDayLayoutMode.list)
+          const PagePiece(child: AdBanner.fixed()),
         Expanded(
           child:
               _inPane(context) &&
@@ -549,49 +577,52 @@ class _CalendarDayPage extends ConsumerWidget {
                 settings,
                 searchQuery,
               ),
-              builder: (scheduleEvents, classActions) => ScheduleTimelineView(
-                eventActions: _gatedClassActions(context, ref, classActions),
-                days: [date],
-                showDateHeader: false,
-                events: scheduleEvents,
-                selectedDate: date,
-                use24HourTime: settings.use24HourTime,
-                showAllDayEvents: showAllDayScheduleEvents,
-                holidayBackgroundEnabled:
-                    settings.calendarHolidayBackgroundEnabled,
-                holidayColorValue: settings.holidayCategory.colorValue,
-                centerEventTitles:
-                    settings.calendarEventTitleAlignment ==
-                    CalendarEventTitleAlignment.center,
-                eventSortPriority: settings.calendarEventSortPriority,
-                categoryOrder: settings.categories
-                    .map((category) => category.id)
-                    .toList(),
-                weekStartsOnMonday: settings.weekStartsOnMonday,
-                onEventDropped: (drag, targetDate, targetIndex) =>
-                    handleCalendarEventDrop(
-                      context,
-                      ref,
-                      drag,
-                      targetDate,
-                      targetIndex,
-                    ),
-                onEventTimeDropped: (event, targetStart) =>
-                    handleCalendarEventTimeDrop(
-                      context,
-                      ref,
-                      event,
-                      targetStart,
-                    ),
-                onEventDragStateChanged: onEventDragStateChanged,
-                onEventDragInteractionStateChanged:
-                    onEventDragInteractionStateChanged,
-                externalEventDragActive: externalEventDragActive,
-                externalEventDragInteractionActive:
-                    externalEventDragInteractionActive,
-                onShowAllDayEventsChanged: onShowAllDayScheduleEventsChanged,
-                onEventSelected: (event) => _openEvent(context, ref, event),
-                onDateSelected: onDateSelected,
+              builder: (scheduleEvents, classActions) => AdBannerSpace(
+                builder: (context, adHeight) => ScheduleTimelineView(
+                  adHeight: adHeight,
+                  eventActions: _gatedClassActions(context, ref, classActions),
+                  days: [date],
+                  showDateHeader: false,
+                  events: scheduleEvents,
+                  selectedDate: date,
+                  use24HourTime: settings.use24HourTime,
+                  showAllDayEvents: showAllDayScheduleEvents,
+                  holidayBackgroundEnabled:
+                      settings.calendarHolidayBackgroundEnabled,
+                  holidayColorValue: settings.holidayCategory.colorValue,
+                  centerEventTitles:
+                      settings.calendarEventTitleAlignment ==
+                      CalendarEventTitleAlignment.center,
+                  eventSortPriority: settings.calendarEventSortPriority,
+                  categoryOrder: settings.categories
+                      .map((category) => category.id)
+                      .toList(),
+                  weekStartsOnMonday: settings.weekStartsOnMonday,
+                  onEventDropped: (drag, targetDate, targetIndex) =>
+                      handleCalendarEventDrop(
+                        context,
+                        ref,
+                        drag,
+                        targetDate,
+                        targetIndex,
+                      ),
+                  onEventTimeDropped: (event, targetStart) =>
+                      handleCalendarEventTimeDrop(
+                        context,
+                        ref,
+                        event,
+                        targetStart,
+                      ),
+                  onEventDragStateChanged: onEventDragStateChanged,
+                  onEventDragInteractionStateChanged:
+                      onEventDragInteractionStateChanged,
+                  externalEventDragActive: externalEventDragActive,
+                  externalEventDragInteractionActive:
+                      externalEventDragInteractionActive,
+                  onShowAllDayEventsChanged: onShowAllDayScheduleEventsChanged,
+                  onEventSelected: (event) => _openEvent(context, ref, event),
+                  onDateSelected: onDateSelected,
+                ),
               ),
             ),
           );
@@ -751,12 +782,13 @@ class _CalendarDayPanelsState extends State<CalendarDayPanels> {
           if (designed && itemIndex == 0) {
             return _lastingPills(range);
           }
+          if (itemIndex > days.length) return const DayListAd();
           final day = days[designed ? itemIndex - 1 : itemIndex];
           return _panel(day, draggingEvent);
         },
         separatorBuilder: (context, index) =>
             SizedBox(height: designed ? 0 : 8),
-        itemCount: days.length + (designed ? 1 : 0),
+        itemCount: days.length + (designed ? 2 : 0),
       );
     }
 

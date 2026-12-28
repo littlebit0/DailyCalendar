@@ -12,6 +12,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/widgets/dialog_actions.dart';
+import '../../ads/day_list_ad.dart';
 import '../../calendar/widgets/calendar_side_bar.dart';
 import '../../../core/update/update_required_view.dart';
 import '../../../core/widgets/close_own_route.dart';
@@ -179,6 +180,7 @@ class TimetablePageState extends ConsumerState<TimetablePage> {
                       showWeek: showWeekChanges,
                       onSearch: search,
                     ),
+                    AdBanner.fixed(width: constraints.maxWidth),
                     Expanded(
                       child: _MinGridHeight(
                         // Day names above at least 200 of class cells.

@@ -14,6 +14,7 @@ import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/widgets/close_own_route.dart';
 import '../../../core/widgets/unsaved_changes_scope.dart';
+import '../../ads/day_list_ad.dart';
 import '../domain/alarm_triggers.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_category.dart';
@@ -50,6 +51,7 @@ class EventEditorDialog extends StatefulWidget {
     this.onSaveTemplate,
     this.templateMode = false,
     this.failedDraft,
+    this.showAds = false,
   });
 
   final DateTime initialDate;
@@ -85,6 +87,10 @@ class EventEditorDialog extends StatefulWidget {
 
   /// Edits a template's contents: no recurrence or weather, no quick add.
   final bool templateMode;
+
+  /// For adding an event: ads between the parts of the form. Not where one is
+  /// only corrected.
+  final bool showAds;
 
   /// What was entered before a save that failed. The editor opens with it and
   /// says so instead of starting over from [event].
@@ -327,6 +333,9 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
           ? '일정 추가'
           : '일정 수정',
     );
+    final ad = widget.showAds
+        ? AdBanner(width: fullScreen ? windowSize.width - 32 : editorWidth)
+        : null;
     final form = Theme(
       data: editorTheme,
       child: SizedBox(
@@ -471,6 +480,7 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                         ),
                         const SizedBox(height: 12),
                       ],
+                      ?ad,
                       DailyFieldGroup(
                         children: [
                           DropdownButtonFormField<EventCategory>(
@@ -839,6 +849,8 @@ class _EventEditorDialogState extends State<EventEditorDialog> {
                           ),
                         ],
                       ),
+                      // A screen further than the first: only one has the ad.
+                      ?ad,
                       if (fullScreen && _canSaveTemplate) ...[
                         const SizedBox(height: 16),
                         FilledButton(
