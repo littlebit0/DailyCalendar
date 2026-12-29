@@ -357,6 +357,24 @@ void main() {
     );
   });
 
+  testWidgets('a friend who was turned on sees no more than the editor said', (
+    tester,
+  ) async {
+    await prepare(tester);
+    final adding = await openEditor(tester);
+    await tap(tester, 'event-sharing');
+    await elsewhere(
+      tester,
+      (grant) => grant.settings.copyWith(
+        categories: {grant.allCategoriesKey},
+        rule: const ShareRule(detail: true, memo: true),
+      ),
+    );
+    await tester.runAsync(() => adding.save('new', EventCategory.basic));
+    expect(settings().included.values.single.detail, isFalse);
+    expect(settings().included.values.single.memo, isFalse);
+  });
+
   testWidgets('an imogi whose sharing failed takes another event id', (
     tester,
   ) async {
