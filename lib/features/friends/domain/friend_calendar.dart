@@ -69,7 +69,7 @@ class FriendCalendar {
 }
 
 class FriendEvent {
-  const FriendEvent._(this._event, this._zone, this._title);
+  const FriendEvent._(this._event, this._startAt, this._zone, this._title);
 
   /// One that this version cannot read must not hide the others.
   static FriendEvent? _read(FriendCalendar from, Map<String, Object?> item) {
@@ -121,6 +121,7 @@ class FriendEvent {
         readOnly: true,
         systemEvent: true,
       ),
+      zone == null ? start : DateTime.parse(item['startAt']! as String),
       zone,
       item['title'] as String?,
     );
@@ -128,6 +129,10 @@ class FriendEvent {
 
   /// With the wall clock of [_zone] when there is one.
   final CalendarEvent _event;
+
+  /// When [_event] really starts. Its wall clock does not tell on a day that
+  /// has that time twice.
+  final DateTime _startAt;
 
   /// The friend's, whose clock a repeating event follows.
   final tz.Location? _zone;
@@ -157,7 +162,9 @@ class FriendEvent {
           _wallClock(zone, end).add(day),
         )
         .map((event) {
-          final startAt = _instant(zone, event.startAt);
+          final startAt = event.startAt == _event.startAt
+              ? _startAt.toLocal()
+              : _instant(zone, event.startAt);
           return event.copyWith(
             startAt: startAt,
             endAt: startAt.add(event.duration),
