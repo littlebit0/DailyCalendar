@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_localizations.dart';
@@ -94,7 +95,14 @@ class NewEventSharing extends ChangeNotifier {
         final chosen = _chosen[shown.uid];
         final grant = latest[shown.uid] ?? shown;
         bool own(ShareGrant grant) =>
-            chosen != null && chosen != grant.sharesCategory(category.id);
+            chosen != null &&
+            (chosen != grant.sharesCategory(category.id) ||
+                // The category can show more by now than the editor said.
+                chosen &&
+                    !mapEquals(
+                      grant.settings.rule.toJson(),
+                      shown.settings.rule.toJson(),
+                    ));
         // The app can have stopped between an earlier try and storing the event.
         final left = grant.settings.ownSetting(grant.eventKey(id)) != _unset;
         if (!own(grant) && !left && !_tried.contains((grant.uid, id))) continue;

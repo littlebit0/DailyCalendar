@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
 
 import '../../support/daily_app_harness.dart';
 import '../../support/university_regions_override.dart';
@@ -69,4 +70,40 @@ void main() {
       expect(find.textContaining('민지 · 회의'), findsNothing);
     },
   );
+
+  test('a series that starts at a time the clock shows twice keeps it', () {
+    tz_data.initializeTimeZones();
+    // Both are 01:30 in New York, before and after the clock goes back.
+    for (final startAt in [
+      DateTime.utc(2027, 11, 7, 5, 30),
+      DateTime.utc(2027, 11, 7, 6, 30),
+    ]) {
+      final event = FriendCalendar(
+        uid: 'kim',
+        nickname: '민지',
+        tag: '1',
+        items: [
+          {
+            'id': 'x',
+            'startAt': startAt.toIso8601String(),
+            'endAt': startAt.add(const Duration(hours: 1)).toIso8601String(),
+            'timeZone': 'America/New_York',
+            'recurrence': {'frequency': 'daily', 'interval': 1},
+          },
+        ],
+      ).events.single;
+      final found = event
+          .inRange(
+            DateTime.utc(2027, 11, 7),
+            DateTime.utc(2027, 11, 8, 12),
+            busy: '',
+          )
+          .toList();
+      expect(found.map((event) => event.startAt.toUtc()), [
+        startAt,
+        DateTime.utc(2027, 11, 8, 6, 30),
+      ]);
+      expect(found.first.duration, const Duration(hours: 1));
+    }
+  });
 }
