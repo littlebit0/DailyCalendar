@@ -4,7 +4,7 @@ import { APIException, VerificationException, VerificationStatus } from '@apple/
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appleEnvironments, AppleStore, type AppleEnvironment } from '../src/apple.js';
 import { billingApp } from '../src/billing.js';
-import { billingSummary, hasPaidPlan, paidOnly, semesterEnd } from '../src/entitlement.js';
+import { billingSummary, paidOnly, semesterEnd } from '../src/entitlement.js';
 import { GooglePlayStore } from '../src/google-play.js';
 import { MemoryStore } from '../src/store.js';
 import { digestApp } from '../src/digest.js';
@@ -423,7 +423,7 @@ it('현황은 지난 확인 뒤의 체험·결제만 한 번씩 세고 샌드박
   expect(await billingSummary(t.store, 'admin')).toMatchObject({ newTrials: 0, newPayments: 1, totalSubscribers: 2, onTrial: 0 });
 });
 
-it('잠금을 켜면 Duet과 일정 정리는 유료 계정만 쓴다', async () => {
+it('잠금을 켜면 Duet은 유료 계정만 쓴다', async () => {
   const t = await start();
   t.world.apple.o1 = { tx: appleTx() };
   await t.buyApple(appleTx());
@@ -431,22 +431,50 @@ it('잠금을 켜면 Duet과 일정 정리는 유료 계정만 쓴다', async ()
   await expect(paidOnly(t.store, 'you', drive)()).rejects.toThrow('프리미엄');
   expect(drive).not.toHaveBeenCalled();
   expect(await paidOnly(t.store, 'me', drive)()).toBe('token');
+});
 
-  server!.close();
-  const app = digestApp({
-    allowedSubs: [], dailyLimit: 1, write: async () => '문장', hasPaidPlan: (sub) => hasPaidPlan(t.store, sub),
-    fetchImpl: (async (_u: string, init: { body: URLSearchParams }) => Response.json({ aud: AUD, sub: init.body.get('access_token') })) as unknown as typeof fetch,
-  });
-  server = await new Promise<Server>((done) => {
-    const s = app.listen(0, '127.0.0.1', () => done(s));
-  });
-  const digest = async (who: string) => {
-    const res = await realFetch(`http://127.0.0.1:${(server!.address() as AddressInfo).port}/v1/digest`, {
-      method: 'POST', headers: { authorization: `Bearer ${who}`, 'content-type': 'application/json' },
+describe('일정 정리는 구독이나 체험 중인 계정만 쓴다', () => {
+  type T = Awaited<ReturnType<typeof start>>;
+  const buy = async (t: T, over: object = {}) => {
+    const tx = appleTx(over);
+    t.world.apple.o1 = { tx };
+    expect((await t.buyApple(tx))[1].plan).toBe('monthly');
+  };
+  it.each<[string, number, (t: T) => Promise<unknown>]>([
+    ['구독 중', 200, (t) => buy(t)],
+    ['체험 중', 200, (t) => buy(t, { offerType: 1, offerDiscountType: 'FREE_TRIAL' })],
+    ['만료', 403, async (t) => {
+      await buy(t);
+      vi.setSystemTime(NOW + 31 * DAY);
+    }],
+    ['환불', 403, async (t) => {
+      await buy(t);
+      vi.setSystemTime(NOW + DAY);
+      t.world.apple.o1 = { tx: appleTx({ revocationDate: NOW + DAY }), status: 5 };
+      expect((await t.appleHook(appleTx()))[0]).toBe(200);
+    }],
+    ['기존 사용자 혜택만 있음', 403, async (t) => {
+      t.world.drive = [['2026-12-01T00:00:00Z']];
+      expect((await t.get())[1].founding).toBe(true);
+    }],
+    ['구독 없음', 403, async () => {}],
+  ])('%s: %i', async (_name, status, prepare) => {
+    const t = await start();
+    await prepare(t);
+    server!.close();
+    const write = vi.fn(async () => '문장');
+    const app = digestApp({
+      store: t.store, dailyLimit: 1, write,
+      fetchImpl: (async (_u: string, init: { body: URLSearchParams }) => Response.json({ aud: AUD, sub: init.body.get('access_token') })) as unknown as typeof fetch,
+    });
+    server = await new Promise<Server>((done) => {
+      const s = app.listen(0, '127.0.0.1', () => done(s));
+    });
+    const res = await realFetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/digest`, {
+      method: 'POST', headers: { authorization: 'Bearer me', 'content-type': 'application/json' },
       body: JSON.stringify({ when: 'today', date: '2027-03-10', locale: 'ko', items: [{ kind: 'allDay', title: 'a' }] }),
     });
-    return [res.status, await res.json()];
-  };
-  expect(await digest('you')).toEqual([403, { error: 'subscription_required' }]);
-  expect(await digest('me')).toEqual([200, { text: '문장' }]);
+    expect([res.status, await res.json()]).toEqual([status, status === 200 ? { text: '문장' } : { error: 'subscription_required' }]);
+    expect(write).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
 });
