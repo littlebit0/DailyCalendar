@@ -1132,6 +1132,31 @@ void main() {
     expect(analytics.deleteCalls, 1);
     expect(find.text('전송 대기 분석 데이터를 삭제했어요.'), findsOneWidget);
 
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <String>[];
+    var browserOpens = true;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'launch') return true;
+      launched.add((call.arguments as Map)['url'] as String);
+      if (!browserOpens) throw PlatformException(code: 'no browser');
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    // The message above would hide the next one.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    final policy = find.byKey(const ValueKey('privacy-policy-link'));
+    await tester.tap(policy);
+    await tester.pumpAndSettle();
+    expect(launched, ['https://dailycalender-privacy.netlify.app/']);
+    expect(find.text('링크를 열지 못했어요.'), findsNothing);
+
+    browserOpens = false;
+    await tester.tap(policy);
+    await tester.pumpAndSettle();
+    expect(find.text('링크를 열지 못했어요.'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

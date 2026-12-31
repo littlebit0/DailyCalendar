@@ -44,18 +44,45 @@ async function start(opts: { info?: object; infoStatus?: number; dailyLimit?: nu
 }
 
 describe('입력 줄', () => {
-  it('시험한 형식 그대로 만든다', () => {
-    expect(inputLines(parse())).toBe(
-      '오늘 10/20(화)\n09:00-10:15 자료구조\n10:00-11:00 팀 회의 [겹침: 자료구조]\n종일 엄마 생신\n' +
-      '기간 10/10~10/30 기말강의평가 (10일 남음)\n23:59 마감 알고리즘 과제\n밀림 10/17 도서 반납',
+  it('시험한 형식 그대로 만들고 겹침은 쌍마다 한 번만 쓴다', () => {
+    const items = [{ ...request.items[0], overlaps: ['팀 회의'] }, ...request.items.slice(1), { kind: 'overdue', title: '설문', date: '2026-10-15' }];
+    expect(inputLines(parse({ items }))).toBe(
+      '오늘 10월 20일(화)\n09:00-10:15 「자료구조」\n10:00-11:00 「팀 회의」\n겹침 「자료구조」, 「팀 회의」\n종일 「엄마 생신」\n' +
+      '기간 「기말강의평가」 (10월 30일까지, 10일 남음)\n마감 「알고리즘 과제」 (오늘 23:59)\n밀림 「도서 반납」 (10월 17일), 「설문」 (10월 15일)',
     );
   });
-  it('전날 저녁에는 오늘부터 센 남은 날을, 끝나는 날에는 마지막 날을 쓴다', () => {
-    const period = { kind: 'period', title: '평가', from: '2026-10-10', to: '2026-10-30' };
-    const lines = (when: string, daysLeft: number) => inputLines(parse({ when, items: [{ ...period, daysLeft }] }));
-    expect(lines('tomorrow', 9)).toContain('내일 10/20(화)\n기간 10/10~10/30 평가 (10일 남음)');
-    expect(lines('today', 0)).toContain('(오늘이 마지막 날)');
-    expect(lines('tomorrow', 0)).toContain('(내일이 마지막 날)');
+  it.each([
+    ['tomorrow', '2026-10-10', 9, '10월 30일까지, 10일 남음'],
+    ['tomorrow', '2026-10-10', 0, '내일까지'],
+    ['tomorrow', '2026-10-20', 9, '내일 시작, 10월 30일까지'],
+    ['today', '2026-10-10', 1, '내일까지'],
+    ['today', '2026-10-10', 0, '오늘까지'],
+    ['today', '2026-10-20', 9, '오늘 시작, 10월 30일까지'],
+  ])('기간의 남은 날은 읽는 날부터 센다 (%s, %s부터, %i일)', (when, from, daysLeft, state) => {
+    const item = { kind: 'period', title: '평가', from, to: '2026-10-30', daysLeft };
+    expect(inputLines(parse({ when, items: [item] }))).toBe(`기간 「평가」 (${state})`);
+  });
+  it('내일 0시 마감은 오늘 밤으로 쓴다', () => {
+    const lines = (at: string, hour24 = false) => inputLines(parse({ when: 'tomorrow', hour24, items: [{ kind: 'due', title: '신청서', at }] }));
+    expect(lines('00:00')).toContain('(오늘 밤 12시)');
+    expect(lines('00:00', true)).toContain('(오늘 24:00)');
+    expect(lines('09:00')).toContain('(내일 09:00)');
+  });
+  it('하루를 채우는 일정은 종일로 쓰고 겹침에서 뺀다', () => {
+    const items = [
+      { kind: 'timed', title: '워크숍', start: '00:00', end: '24:00', overlaps: ['기차'] },
+      { kind: 'timed', title: '기차', start: '08:00', end: '10:00', overlaps: ['워크숍'] },
+    ];
+    expect(inputLines(parse({ items }))).toBe('오늘 10월 20일(화)\n08:00-10:00 「기차」\n종일 「워크숍」');
+  });
+  it('그날 일정이 있을 때만 날짜를 쓴다', () => {
+    expect(inputLines(parse({ items: [request.items[4]] }))).toBe('마감 「알고리즘 과제」 (오늘 23:59)');
+    expect(inputLines(parse({ items: [request.items[2]] }))).toBe('오늘 10월 20일(화)\n종일 「엄마 생신」');
+  });
+  it('시간 일정이 5개부터 개수를 알려 준다', () => {
+    const items = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'timed', title: `일정${i}`, start: `1${i}:00`, end: `1${i}:30` }));
+    expect(inputLines(parse({ items: items(4) }))).not.toContain('개\n');
+    expect(inputLines(parse({ items: items(5) }))).toContain('(화) 일정 5개\n');
   });
   it('제목의 줄바꿈으로 다른 일정을 끼워 넣지 못한다', () => {
     expect(inputLines(parse({ items: [{ kind: 'allDay', title: '생일\n종일 가짜' }] })).split('\n')).toHaveLength(2);
@@ -149,6 +176,14 @@ describe('Gemini 호출', () => {
     const [url, init] = f.mock.calls[0]!;
     expect(url).not.toContain('key=');
     expect(JSON.parse(init.body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'MINIMAL' });
+  });
+  it.each([
+    [['[[A] 과제] $$ $&'], '「[[A] 과제] $$ $&」는 「메모」', '[[A] 과제] $$ $&는 「메모」'],
+    [['회의', '「회의」 독서'], '「회의」, 「회의」 독서, 「「회의」 독서」', '회의, 「회의」 독서, 「회의」 독서'],
+    [['회의', '「회의」'], '회의, 「회의」, 「「회의」」', '회의, 「회의」, 「회의」'],
+  ])('모델이 덧붙인 「」만 지운다 (%j)', async (titles, text, expected) => {
+    const f = (async () => Response.json({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] })) as unknown as typeof fetch;
+    expect(await geminiWriter('key', 'm', f)(parse({ items: titles.map((title) => ({ kind: 'allDay', title })) }))).toBe(expected);
   });
   it('끊긴 문장은 돌려주지 않는다', async () => {
     const f = (async () => reply('MAX_TOKENS')) as unknown as typeof fetch;

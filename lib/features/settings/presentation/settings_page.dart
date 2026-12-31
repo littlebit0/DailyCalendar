@@ -1276,6 +1276,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               ),
                         ),
                       ],
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('privacy-policy-link'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const _SettingsLeadingIcon(
+                          Icons.description_outlined,
+                        ),
+                        title: Text(context.tr('개인정보 처리방침')),
+                        trailing: const Icon(Icons.open_in_new_rounded),
+                        onTap: _openPrivacyPolicy,
+                      ),
                       if (ref
                           .watch(calendarWidgetServiceProvider)
                           .isSupported) ...[
@@ -1675,6 +1686,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.tr('GitHub 페이지를 열지 못했어요.'))),
       );
+    }
+  }
+
+  Future<void> _openPrivacyPolicy() async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        // The same page the App Store listing links to.
+        Uri.https('dailycalender-privacy.netlify.app', '/'),
+        mode: LaunchMode.externalApplication,
+      );
+    } on PlatformException {
+      // Shown below, like a browser that did not open.
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.tr('링크를 열지 못했어요.'))));
     }
   }
 

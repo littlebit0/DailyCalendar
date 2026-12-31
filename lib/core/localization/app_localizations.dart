@@ -1012,6 +1012,7 @@ const Map<String, Map<String, String>> _translations = {
     '지도 바로가기': 'Open in Maps',
     '지도를 열지 못했어요.': 'Could not open the map.',
     '링크를 열지 못했어요.': 'Could not open the link.',
+    '개인정보 처리방침': 'Privacy policy',
     '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
         'This link can’t be opened. Only web, email, phone, and Zoom addresses can be opened.',
     '일정 없음': 'No events',
@@ -2500,6 +2501,7 @@ const Map<String, Map<String, String>> _translations = {
     '지도 바로가기': '地図で開く',
     '지도를 열지 못했어요.': '地図を開けませんでした。',
     '링크를 열지 못했어요.': 'リンクを開けませんでした。',
+    '개인정보 처리방침': 'プライバシーポリシー',
     '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
         'このリンクは開けません。開けるのはウェブ、メール、電話、Zoomのアドレスだけです。',
     '일정 없음': '予定なし',
@@ -3892,6 +3894,7 @@ const Map<String, Map<String, String>> _translations = {
     '지도 바로가기': '在地圖中開啟',
     '지도를 열지 못했어요.': '無法開啟地圖。',
     '링크를 열지 못했어요.': '無法開啟連結。',
+    '개인정보 처리방침': '隱私權政策',
     '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
         '無法開啟這個連結。只能開啟網頁、郵件、電話和 Zoom 地址。',
     '일정 없음': '沒有行程',
