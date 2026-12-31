@@ -169,7 +169,7 @@ software may also use it.
 
 Where the law requires consent, such as in Europe, Google's consent form appears
 before the first ad is requested. You can change your choice in Settings >
-Privacy and lock > Ad consent.
+Privacy & Lock > Ad consent.
 
 Google handles this information under its own
 [privacy policy](https://policies.google.com/privacy) and explains its use at
