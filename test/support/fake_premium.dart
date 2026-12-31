@@ -127,8 +127,20 @@ class FakeStore implements PremiumStore {
     return true;
   }
 
+  /// Runs between the request and its answer.
+  void Function()? duringRestore;
+
+  /// Like the plugins, which mark what they look up as restored.
   @override
-  Future<void> restore() async => stream.add(owned);
+  Future<void> restore() async {
+    duringRestore?.call();
+    stream.add([
+      for (final details in owned)
+        details.status == PurchaseStatus.pending
+            ? details
+            : (details..status = PurchaseStatus.restored),
+    ]);
+  }
 
   /// The App Store hands these over at start; Google Play sends [owned].
   var unfinishedPurchases = <PurchaseDetails>[];

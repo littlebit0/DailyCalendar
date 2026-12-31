@@ -43,7 +43,23 @@ class PremiumStore {
   Future<bool> available() => InAppPurchase.instance.isAvailable();
 
   Stream<List<PurchaseDetails>> get purchases =>
-      InAppPurchase.instance.purchaseStream;
+      InAppPurchase.instance.purchaseStream.map(
+        (purchases) => [
+          for (final purchase in purchases) withPlayState(purchase),
+        ],
+      );
+
+  /// The plugin calls every purchase it looks up on Google Play restored, also
+  /// one that is not paid yet.
+  @visibleForTesting
+  static PurchaseDetails withPlayState(PurchaseDetails purchase) {
+    if (purchase is GooglePlayPurchaseDetails &&
+        purchase.billingClientPurchase.purchaseState ==
+            PurchaseStateWrapper.pending) {
+      purchase.status = PurchaseStatus.pending;
+    }
+    return purchase;
+  }
 
   /// [trialAllowed] is false when the server says this account had its trial.
   Future<List<PremiumProduct>> products(

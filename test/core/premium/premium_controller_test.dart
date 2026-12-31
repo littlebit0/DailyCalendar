@@ -275,6 +275,108 @@ void main() {
     expect(store.finishedIds, ['1']);
   });
 
+  /// The store account of [email], as the store keeps it with a purchase.
+  Future<String> storeAccount(
+    PremiumController controller,
+    String email,
+  ) async {
+    await signIn(email);
+    await controller.update();
+    await controller.buy(_monthly);
+    store.stream.add([store.purchase('x', status: PurchaseStatus.canceled)]);
+    return store.bought.last.$2;
+  }
+
+  List<String?> senders() => [
+    for (final request in billing.requests)
+      if (request.method == 'POST') request.headers['Authorization'],
+  ];
+
+  test(
+    'a restore does not claim a later purchase of another account',
+    () async {
+      final controller = create();
+      await controller.update();
+      await controller.restore();
+      final forB = await storeAccount(controller, 'b@example.com');
+      await signIn('a@example.com');
+      await controller.update();
+      // Approved only now.
+      store.stream.add([store.purchase('1', account: forB)]);
+      await settle();
+      await controller.refresh();
+      expect(senders(), isEmpty);
+      expect(controller.hasUnverifiedPurchase, isFalse);
+      await signIn('b@example.com');
+      await controller.update();
+      expect(senders(), ['Bearer b@example.com']);
+      expect(store.finishedIds, ['1']);
+    },
+  );
+
+  test('a purchase approved during a restore is not restored', () async {
+    final controller = create();
+    final forB = await storeAccount(controller, 'b@example.com');
+    await signIn('a@example.com');
+    await controller.update();
+    store
+      ..owned = [store.purchase('2')]
+      ..duringRestore = () =>
+          store.stream.add([store.purchase('1', account: forB)]);
+    await controller.restore();
+    expect(store.finishedIds, ['2']);
+    expect(controller.message, '구매를 확인했어요.');
+    expect(controller.busy, isFalse);
+  });
+
+  test('a restored purchase stays claimed until it is recorded', () async {
+    final controller = create();
+    final forB = await storeAccount(controller, 'b@example.com');
+    await signIn('a@example.com');
+    await controller.update();
+    store.owned = [store.purchase('1', account: forB)];
+    billing.purchaseStatus = 502;
+    await controller.restore();
+    expect(controller.hasUnverifiedPurchase, isTrue);
+    // The store may repeat it meanwhile.
+    store.stream.add([store.purchase('1', account: forB)]);
+    await settle();
+    billing.purchaseStatus = 200;
+    await controller.retryPurchase();
+    expect(senders().toSet(), {'Bearer a@example.com'});
+    expect(store.finishedIds, ['1']);
+  });
+
+  test('a purchase without an account is not sent for the next one', () async {
+    final controller = create();
+    await controller.update();
+    billing.purchaseStatus = 502;
+    store.stream.add([store.purchase('1')]);
+    await settle();
+    billing.purchaseStatus = 200;
+    await signIn('b@example.com');
+    await controller.update();
+    expect(senders(), ['Bearer a@example.com']);
+    await signIn('a@example.com');
+    await controller.update();
+    expect(store.finishedIds, ['1']);
+  });
+
+  test('a payment waiting for approval is not sent', () async {
+    final controller = create();
+    final forB = await storeAccount(controller, 'b@example.com');
+    store.owned = [
+      store.purchase('1', account: forB, status: PurchaseStatus.pending),
+    ];
+    await controller.restore();
+    expect(controller.message, contains('승인을 기다리고'));
+    await signIn('a@example.com');
+    await controller.update();
+    await controller.restore();
+    expect(controller.message, '복원할 구매가 없어요.');
+    expect(senders(), isEmpty);
+  });
+
   test('a refused purchase stays unfinished in the store', () async {
     final controller = create();
     await controller.update();

@@ -19,6 +19,10 @@ class _BillingException implements Exception {
   final int? status;
 }
 
+/// [claimedBy] is the account that may link the purchase besides the one the
+/// store kept for it.
+typedef _Waiting = ({PurchaseDetails purchase, String? claimedBy});
+
 /// What the signed-in Google account may use, and its purchases.
 ///
 /// Without a billing server in the build everything is allowed and nothing here
@@ -61,16 +65,17 @@ class PremiumController extends ChangeNotifier {
   final DateTime Function() _now;
 
   StreamSubscription<List<PurchaseDetails>>? _purchases;
-  Completer<void>? _restored;
+
+  /// The restore that is running, and the account that asked for it. Completes
+  /// with a message about the found purchases, if any.
+  ({String? account, Completer<String?> done})? _restore;
 
   /// Paid for, but not recorded by the server or not finished in the store.
-  final _waiting = <String, PurchaseDetails>{};
+  final _waiting = <String, _Waiting>{};
 
   /// Finished in this run. The App Store may hand one over twice at start.
   final _finished = <String>{};
 
-  /// The account the user restored purchases for in this run.
-  String? _restoredFor;
   String? _shownAccount;
   DateTime? _checkedAt;
   Future<void> _tail = Future.value();
@@ -234,22 +239,23 @@ class PremiumController extends ChangeNotifier {
     final store = _store;
     if (store == null || account == null || _busy) return;
     _begin();
-    _restoredFor = account;
-    await _restoreFrom(store);
+    await _restoreFrom(store, askedBy: account);
   }
 
-  Future<void> _restoreFrom(PremiumStore store) async {
+  Future<void> _restoreFrom(PremiumStore store, {String? askedBy}) async {
+    final String? found;
     try {
-      final restored = _restored = Completer<void>();
+      final done = Completer<String?>();
+      _restore = (account: askedBy, done: done);
       await store.restore();
-      await restored.future.timeout(const Duration(seconds: 15));
+      found = await done.future.timeout(const Duration(seconds: 15));
     } on Object {
       return _end('구매를 복원하지 못했어요. 잠시 후 다시 시도해 주세요.');
     } finally {
-      _restored = null;
+      _restore = null;
     }
     // A problem found while sending the purchases is told instead.
-    _message = null;
+    _message = found;
     await refresh();
     _end(
       _message ??
@@ -294,12 +300,20 @@ class PremiumController extends ChangeNotifier {
   }
 
   Future<void> _onPurchases(List<PurchaseDetails> purchases) async {
-    final restoring = _restored;
+    // A payment may be approved while the restored ones are awaited.
+    final restore =
+        purchases.any((purchase) => purchase.status == PurchaseStatus.purchased)
+        ? null
+        : _restore;
+    String? found;
     var mine = false;
     for (final purchase in purchases) {
       switch (purchase.status) {
         case PurchaseStatus.pending:
-          _end('결제 승인을 기다리고 있어요. 승인되면 자동으로 적용돼요.');
+          final waiting = _claim(purchase, null);
+          if (!_isMine(waiting)) continue;
+          const message = '결제 승인을 기다리고 있어요. 승인되면 자동으로 적용돼요.';
+          restore == null ? _end(message) : found = message;
         case PurchaseStatus.canceled:
           _end(null);
         case PurchaseStatus.error:
@@ -308,44 +322,57 @@ class PremiumController extends ChangeNotifier {
           if (purchase.productID.isEmpty) continue;
           // Everything is sent when the user asked for it.
           final key = '${purchase.productID}/${purchase.purchaseID}';
-          if (restoring == null &&
+          if (restore == null &&
               (_store!.finished(purchase) || _finished.contains(key))) {
             continue;
           }
-          _waiting[key] = purchase;
-          mine = mine || _isMine(purchase);
+          final waiting = _waiting[key] = _claim(
+            purchase,
+            restore?.account ?? _waiting[key]?.claimedBy,
+          );
+          mine = mine || _isMine(waiting);
       }
     }
-    if (restoring != null) {
+    if (restore != null) {
       // [_restoreFrom] goes on from here.
-      if (!restoring.isCompleted) restoring.complete();
+      if (!restore.done.isCompleted) restore.done.complete(found);
       return;
     }
     if (!mine) return _notify();
-    final asked = _busy;
+    final asked = _busy && _restore == null;
     await _serialize(_sendPurchases);
     if (asked && _busy) {
       _end(hasUnverifiedPurchase || _message != null ? _message : '구매를 확인했어요.');
     }
   }
 
+  /// A purchase the store kept no account for belongs to the one signed in when
+  /// it came, also when it is sent again later.
+  _Waiting _claim(PurchaseDetails purchase, String? claimedBy) => (
+    purchase: purchase,
+    claimedBy:
+        claimedBy ?? (_store?.accountOf(purchase) == null ? account : null),
+  );
+
   /// Purchases made for another Daily account wait until it signs in, unless
-  /// the user asks to restore here; the server then refuses a linked one.
-  bool _isMine(PurchaseDetails purchase) {
+  /// the user restored them here; the server then refuses a linked one.
+  bool _isMine(_Waiting waiting) {
     final owner = account;
     if (owner == null) return false;
-    final boughtFor = _store?.accountOf(purchase);
-    return boughtFor == null ||
-        _restoredFor == owner ||
-        boughtFor.toLowerCase() == _storeAccount(owner);
+    final boughtFor = _store?.accountOf(waiting.purchase);
+    return waiting.claimedBy == owner ||
+        (boughtFor == null
+            ? waiting.claimedBy == null
+            : boughtFor.toLowerCase() == _storeAccount(owner));
   }
 
   /// A purchase is finished only after the server recorded it, so one that is
   /// cut off comes back from the store at the next start.
   Future<void> _sendPurchases() async {
-    for (final MapEntry(:key, value: purchase) in _waiting.entries.toList()) {
+    for (final MapEntry(:key, value: waiting) in _waiting.entries.toList()) {
       final owner = account;
-      if (owner == null || !_isMine(purchase)) continue;
+      if (owner == null || !_isMine(waiting)) continue;
+      final purchase = waiting.purchase;
       try {
         final receipt = purchase.verificationData.serverVerificationData;
         await _save(

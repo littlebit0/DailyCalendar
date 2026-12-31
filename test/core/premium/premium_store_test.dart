@@ -1,5 +1,6 @@
 import 'package:daily/core/premium/premium_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
@@ -46,7 +47,30 @@ List<GooglePlayProductDetails> _subscription(
   ),
 );
 
+GooglePlayPurchaseDetails _purchase(PurchaseStateWrapper state) =>
+    GooglePlayPurchaseDetails.fromPurchase(
+      PurchaseWrapper(
+        orderId: '',
+        packageName: '',
+        purchaseTime: 0,
+        purchaseToken: 'token',
+        signature: '',
+        products: const ['daily_premium_monthly'],
+        isAutoRenewing: true,
+        originalJson: '',
+        isAcknowledged: false,
+        purchaseState: state,
+      ),
+    ).single..status = PurchaseStatus.restored;
+
 void main() {
+  test('an unpaid Google Play purchase is not taken as restored', () {
+    PurchaseStatus status(PurchaseStateWrapper state) =>
+        PremiumStore.withPlayState(_purchase(state)).status;
+    expect(status(PurchaseStateWrapper.pending), PurchaseStatus.pending);
+    expect(status(PurchaseStateWrapper.purchased), PurchaseStatus.restored);
+  });
+
   String? token(PremiumProduct? product) =>
       (product?.details as GooglePlayProductDetails?)?.offerToken;
 
