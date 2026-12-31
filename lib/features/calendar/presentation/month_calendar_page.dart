@@ -13,6 +13,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/di/app_providers.dart';
+import '../../../core/premium/premium_entitlement.dart';
 import '../../../core/lms/lms_controller.dart';
 import '../../../core/lms/lms_sync_service.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
@@ -3104,6 +3105,7 @@ class _CalendarHeader extends ConsumerWidget {
       // LMS refreshes by itself. An automatic recovery still running may yet
       // succeed, so the action waits for it unless the user started it.
       if (lms.supported &&
+          ref.watch(premiumControllerProvider).allows(PremiumFeature.lms) &&
           (lmsSyncRequested ||
               (lms.needsLogin && !lms.refreshing && !lms.restoring)) &&
           ref

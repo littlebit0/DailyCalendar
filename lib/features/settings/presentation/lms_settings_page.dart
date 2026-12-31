@@ -14,10 +14,12 @@ import '../../../core/lms/lms_sync_service.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/lms/lms_web_session.dart';
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/premium/premium_entitlement.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/widgets/smooth_mouse_wheel_scroll_controller.dart';
 import '../../events/domain/event_category.dart';
 import 'lms_login_page.dart';
+import 'premium_page.dart';
 
 class LmsSettingsPage extends ConsumerStatefulWidget {
   const LmsSettingsPage({super.key});
@@ -44,7 +46,13 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      if (mounted) unawaited(ref.read(lmsControllerProvider).refresh());
+      if (!mounted) return;
+      final controller = ref.read(lmsControllerProvider);
+      unawaited(controller.refresh());
+      // A stopped refresh does not read it, and it must stay deletable.
+      if (!ref.read(premiumControllerProvider).allows(PremiumFeature.lms)) {
+        unawaited(controller.loadLocalLoginInfo());
+      }
     });
   }
 
@@ -237,6 +245,9 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider);
     final controller = ref.watch(lmsControllerProvider);
+    final locked = !ref
+        .watch(premiumControllerProvider)
+        .allows(PremiumFeature.lms);
     final hasGoogle =
         ref.read(settingsRepositoryProvider).dailyAccount()?.googleAccount !=
         null;
@@ -256,7 +267,9 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
         categories.where((c) => c.id == EventCategory.basic.id).firstOrNull?.id;
     final result = sync.lastResult;
     final last = sync.lastSuccess;
-    final status = controller.restoring
+    final status = locked
+        ? '이용권이 없어서 새로 가져오지 않아요. 이미 가져온 일정은 그대로 있어요.'
+        : controller.restoring
         ? '학교 연결을 확인하고 있어요.'
         : switch (sync.state) {
             LmsSyncState.loading => '학교에서 최신 과제·퀴즈·학습 일정을 가져오고 있어요.',
@@ -298,6 +311,22 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                       ),
                     ],
                   ),
+                  if (locked) ...[
+                    const SizedBox(height: 12),
+                    DailyGroupedSection(
+                      children: [
+                        DailySettingsRow(
+                          key: const ValueKey('lms-premium-locked'),
+                          leading: const DailySettingsIcon(
+                            icon: Icons.workspace_premium_outlined,
+                          ),
+                          title: context.tr('이용권이 필요한 기능이에요'),
+                          subtitle: context.tr('이용권 보기'),
+                          onTap: () => openPremiumPage(context),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   if (!hasGoogle)
                     Text(context.tr('Google 계정으로 로그인해 주세요.'))
@@ -418,7 +447,9 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                       'lms-local-login-configure',
                                     ),
                                     onPressed:
-                                        busy || controller.localLoginLoading
+                                        busy ||
+                                            locked ||
+                                            controller.localLoginLoading
                                         ? null
                                         : _configureAutomaticLogin,
                                     icon: const Icon(Icons.edit_outlined),
@@ -434,7 +465,9 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                       'lms-local-login-retry',
                                     ),
                                     onPressed:
-                                        busy || controller.localLoginLoading
+                                        busy ||
+                                            locked ||
+                                            controller.localLoginLoading
                                         ? null
                                         : _retrySavedLogin,
                                     icon: const Icon(Icons.login_rounded),
@@ -651,13 +684,13 @@ class _LmsSettingsPageState extends ConsumerState<LmsSettingsPage> {
                                     controller.needsLogin)
                                   FilledButton.icon(
                                     key: const ValueKey('lms-connect'),
-                                    onPressed: busy ? null : _login,
+                                    onPressed: busy || locked ? null : _login,
                                     icon: const Icon(Icons.school_outlined),
                                     label: Text(context.tr('학교 계정으로 로그인')),
                                   )
                                 else ...[
                                   FilledButton.icon(
-                                    onPressed: busy
+                                    onPressed: busy || locked
                                         ? null
                                         : () => controller.refresh(force: true),
                                     icon: const Icon(Icons.sync),

@@ -206,6 +206,7 @@ final _noticeTemplates = [
 ];
 
 const Map<String, String> _englishSingular = {
+  '학기권 {count}개월': 'Semester pass, {count} month',
   '{count}분 전': '{count} minute before',
   '{count}시간 전': '{count} hour before',
   '{count}일 전': '{count} day before',
@@ -1205,6 +1206,103 @@ const Map<String, Map<String, String>> _translations = {
     '몇 분 전에 알릴까요?': 'How many minutes before?',
     '종일 일정 알림 시간': 'All-day reminder time',
     '종일 일정의 알림 기준 시간': 'Default reminder time for all-day events',
+    '새 학기 이용권': 'New semester pass',
+    '이번 학기 이용권을 살 수 있어요. 설정의 Daily 프리미엄에서 확인해 주세요.':
+        'This semester\'s pass is on sale. See Daily Premium in Settings.',
+    'Daily 프리미엄': 'Daily Premium',
+    '이용권을 확인하고 구독을 관리해요.': 'Check your pass and manage your subscription.',
+    '이용권이 필요한 기능이에요': 'This feature needs a pass',
+    '이미 있는 일정과 데이터는 그대로 있어요. 새로 가져오기와 갱신만 멈춰요.':
+        'Your existing events and data stay as they are. Only new imports and updates stop.',
+    '이용권 보기': 'See passes',
+    '설정 열기': 'Open settings',
+    '이용권으로 쓰는 기능': 'Included with a pass',
+    '다른 기능은 모두 무료예요.': 'Everything else is free.',
+    '이용 중': 'In use',
+    '이 기기에서는 구매할 수 없어요. iPhone, iPad, Mac, Android에서 같은 Google 계정으로 구독하면 여기서도 쓸 수 있어요.':
+        'You can\'t buy a pass on this device. Subscribe with the same Google account on iPhone, iPad, Mac or Android to use it here too.',
+    '결제 다시 확인': 'Check payment again',
+    '구매 복원': 'Restore purchases',
+    '구독 관리와 해지': 'Manage or cancel subscription',
+    '이용약관': 'Terms of use',
+    '개인정보처리방침': 'Privacy policy',
+    '이용권은 지금 로그인한 Google 계정에 연결돼요. 이용권이 끝나도 일정과 가져온 데이터는 지워지지 않아요.':
+        'A pass is linked to the Google account you are signed in to. Your events and imported data are not deleted when it ends.',
+    '과제·퀴즈·학습 일정을 학교에서 자동으로 가져와요.':
+        'Imports assignments, quizzes and learning deadlines from your school automatically.',
+    'Duet 연결': 'Duet connection',
+    'AI 앱과 대화하면서 Daily 일정을 확인하고 추가해요.':
+        'Check and add Daily events while chatting with an AI app.',
+    'iPhone과 iPad 잠금화면의 달력을 계속 갱신해요.':
+        'Keeps the calendar on your iPhone and iPad Lock Screen up to date.',
+    '광고 제거': 'No ads',
+    '앱에 광고가 나오지 않아요.': 'Daily shows no ads.',
+    '이용권은 Google 계정에 연결돼요.': 'A pass is linked to a Google account.',
+    '{date}까지 이용할 수 있어요.': 'Available until {date}.',
+    '이용권을 확인하고 있어요.': 'Checking your pass.',
+    '이용권을 확인하지 못했어요.': 'Could not check your pass.',
+    '지금 쓰는 이용권이 없어요.': 'You have no pass right now.',
+    '무료체험 중이에요.': 'You are on a free trial.',
+    '월간 구독을 쓰고 있어요.': 'You have a monthly subscription.',
+    '연간 구독을 쓰고 있어요.': 'You have a yearly subscription.',
+    '학기권을 쓰고 있어요.': 'You have a semester pass.',
+    '이용권을 확인하지 못했어요. 네트워크를 확인한 뒤 다시 시도해 주세요.':
+        'Could not check your pass. Check your network and try again.',
+    '전부터 Daily를 써 주셔서 학교 LMS 연결, 잠금화면 월간 캘린더, 광고 제거는 계속 무료예요.':
+        'Thank you for using Daily from early on. The school LMS connection, the Lock Screen Calendar and no ads stay free for you.',
+    '판매 중인 이용권을 불러오지 못했어요.': 'Could not load the passes on sale.',
+    '이용권 고르기': 'Choose a pass',
+    '1개월 무료체험': '1-month free trial',
+    '자동으로 갱신되지 않아요': 'Does not renew automatically',
+    '무료체험 시작하기': 'Start free trial',
+    '학기권 사기': 'Buy semester pass',
+    '구독하기': 'Subscribe',
+    '월간 구독': 'Monthly',
+    '연간 구독': 'Yearly',
+    '학기권 {count}개월': 'Semester pass, {count} months',
+    '월 {price}': '{price} / month',
+    '연 {price}': '{price} / year',
+    '오늘 한 번만 결제해요: {price}': 'You pay once, today: {price}',
+    '자동으로 갱신되지 않아요. 해지할 필요가 없어요.':
+        'It does not renew automatically, so there is nothing to cancel.',
+    '오늘부터 1개월은 무료예요. {date}부터 달마다 자동으로 결제돼요: {price}':
+        'Free for 1 month from today. From {date} you are charged automatically every month: {price}',
+    '오늘부터 1개월은 무료예요. {date}부터 해마다 자동으로 결제돼요: {price}':
+        'Free for 1 month from today. From {date} you are charged automatically every year: {price}',
+    '무료체험이 끝나기 24시간 전까지 해지하면 결제되지 않아요.':
+        'Cancel at least 24 hours before the trial ends and you are not charged.',
+    '오늘 결제하고, 해지할 때까지 달마다 자동으로 결제돼요: {price}':
+        'You pay today and then automatically every month until you cancel: {price}',
+    '오늘 결제하고, 해지할 때까지 해마다 자동으로 결제돼요: {price}':
+        'You pay today and then automatically every year until you cancel: {price}',
+    '해지는 아래 ‘구독 관리와 해지’나 Google Play의 정기 결제에서 할 수 있어요.':
+        'You can cancel under "Manage or cancel subscription" below or in Google Play subscriptions.',
+    '해지는 아래 ‘구독 관리와 해지’나 App Store의 구독에서 할 수 있어요. 다음 결제 24시간 전까지 해지해 주세요.':
+        'You can cancel under "Manage or cancel subscription" below or in App Store subscriptions. Cancel at least 24 hours before the next charge.',
+    '이용권이 없어서 기본 문구로 알려 드려요.':
+        'Without a pass, briefings use the standard text.',
+    '이용권이 없어서 새로 가져오지 않아요. 이미 가져온 일정은 그대로 있어요.':
+        'Without a pass nothing new is imported. Events already imported stay.',
+    '탈퇴해도 스토어 구독은 해지되지 않아요. Daily 프리미엄의 ‘구독 관리와 해지’에서 먼저 해지해 주세요.':
+        'Deleting the account does not cancel your store subscription. Cancel it first under "Manage or cancel subscription" in Daily Premium.',
+    '판매 기간이 바뀌었어요. 화면을 다시 열어 주세요.':
+        'The sale period has changed. Please open this screen again.',
+    '결제를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.':
+        'Could not start the payment. Please try again shortly.',
+    '구매를 복원하지 못했어요. 잠시 후 다시 시도해 주세요.':
+        'Could not restore purchases. Please try again shortly.',
+    '복원할 구매가 없어요.': 'There are no purchases to restore.',
+    '구매를 확인했어요.': 'Your purchase is confirmed.',
+    '결제 승인을 기다리고 있어요. 승인되면 자동으로 적용돼요.':
+        'Waiting for the payment to be approved. It applies automatically once approved.',
+    '결제를 마치지 못했어요. 결제됐다면 구매 복원을 눌러 주세요.':
+        'The payment did not finish. If you were charged, tap Restore purchases.',
+    '다른 Daily 계정에 연결된 구매예요. 그 계정으로 로그인해 주세요.':
+        'This purchase is linked to another Daily account. Please sign in to that account.',
+    '구매를 확인하지 못했어요. 앱을 다시 켜도 그대로면 버그 제보로 알려 주세요.':
+        'Could not confirm the purchase. If it stays this way after restarting the app, please send a bug report.',
+    '결제는 됐지만 아직 확인하지 못했어요. 다시 결제하지 말고 ‘결제 다시 확인’을 눌러 주세요.':
+        'You were charged, but the purchase is not confirmed yet. Do not pay again; tap "Check payment again".',
     '저녁 브리핑': 'Evening Briefing',
     '매일 정한 시간에 내일 일정을 알려줘요.': 'Get tomorrow\'s events at a set time every day.',
     '저녁 브리핑 시간': 'Evening briefing time',
@@ -2694,6 +2792,93 @@ const Map<String, Map<String, String>> _translations = {
     '몇 분 전에 알릴까요?': '何分前に通知しますか？',
     '종일 일정 알림 시간': '終日予定の通知時刻',
     '종일 일정의 알림 기준 시간': '終日予定の基準通知時刻',
+    '새 학기 이용권': '新学期パス',
+    '이번 학기 이용권을 살 수 있어요. 설정의 Daily 프리미엄에서 확인해 주세요.':
+        '今学期のパスを購入できます。設定のDailyプレミアムで確認してください。',
+    'Daily 프리미엄': 'Dailyプレミアム',
+    '이용권을 확인하고 구독을 관리해요.': 'パスの確認とサブスクリプションの管理をします。',
+    '이용권이 필요한 기능이에요': 'パスが必要な機能です',
+    '이미 있는 일정과 데이터는 그대로 있어요. 새로 가져오기와 갱신만 멈춰요.':
+        '既存の予定とデータはそのまま残ります。新しい取り込みと更新だけが止まります。',
+    '이용권 보기': 'パスを見る',
+    '설정 열기': '設定を開く',
+    '이용권으로 쓰는 기능': 'パスで使える機能',
+    '다른 기능은 모두 무료예요.': 'その他の機能はすべて無料です。',
+    '이용 중': '利用中',
+    '이 기기에서는 구매할 수 없어요. iPhone, iPad, Mac, Android에서 같은 Google 계정으로 구독하면 여기서도 쓸 수 있어요.':
+        'この端末では購入できません。iPhone、iPad、Mac、Androidで同じGoogleアカウントから登録すると、ここでも使えます。',
+    '결제 다시 확인': '支払いを再確認',
+    '구매 복원': '購入を復元',
+    '구독 관리와 해지': 'サブスクリプションの管理と解約',
+    '이용약관': '利用規約',
+    '개인정보처리방침': 'プライバシーポリシー',
+    '이용권은 지금 로그인한 Google 계정에 연결돼요. 이용권이 끝나도 일정과 가져온 데이터는 지워지지 않아요.':
+        'パスは現在ログイン中のGoogleアカウントに紐づきます。パスが終了しても、予定と取り込んだデータは削除されません。',
+    '과제·퀴즈·학습 일정을 학교에서 자동으로 가져와요.': '課題・小テスト・学習の予定を学校から自動で取り込みます。',
+    'Duet 연결': 'Duet連携',
+    'AI 앱과 대화하면서 Daily 일정을 확인하고 추가해요.': 'AIアプリと会話しながらDailyの予定を確認・追加します。',
+    'iPhone과 iPad 잠금화면의 달력을 계속 갱신해요.': 'iPhoneとiPadのロック画面のカレンダーを更新し続けます。',
+    '광고 제거': '広告なし',
+    '앱에 광고가 나오지 않아요.': 'アプリに広告が表示されません。',
+    '이용권은 Google 계정에 연결돼요.': 'パスはGoogleアカウントに紐づきます。',
+    '{date}까지 이용할 수 있어요.': '{date}まで利用できます。',
+    '이용권을 확인하고 있어요.': 'パスを確認しています。',
+    '이용권을 확인하지 못했어요.': 'パスを確認できませんでした。',
+    '지금 쓰는 이용권이 없어요.': '現在利用中のパスはありません。',
+    '무료체험 중이에요.': '無料トライアル中です。',
+    '월간 구독을 쓰고 있어요.': '月額プランを利用中です。',
+    '연간 구독을 쓰고 있어요.': '年額プランを利用中です。',
+    '학기권을 쓰고 있어요.': '学期パスを利用中です。',
+    '이용권을 확인하지 못했어요. 네트워크를 확인한 뒤 다시 시도해 주세요.':
+        'パスを確認できませんでした。ネットワークを確認してからもう一度お試しください。',
+    '전부터 Daily를 써 주셔서 학교 LMS 연결, 잠금화면 월간 캘린더, 광고 제거는 계속 무료예요.':
+        '以前からDailyをご利用いただいているため、学校LMS連携、ロック画面カレンダー、広告なしは今後も無料です。',
+    '판매 중인 이용권을 불러오지 못했어요.': '販売中のパスを読み込めませんでした。',
+    '이용권 고르기': 'パスを選ぶ',
+    '1개월 무료체험': '1か月無料トライアル',
+    '자동으로 갱신되지 않아요': '自動更新されません',
+    '무료체험 시작하기': '無料トライアルを始める',
+    '학기권 사기': '学期パスを購入',
+    '구독하기': '登録する',
+    '월간 구독': '月額プラン',
+    '연간 구독': '年額プラン',
+    '학기권 {count}개월': '学期パス {count}か月',
+    '월 {price}': '{price}／月',
+    '연 {price}': '{price}／年',
+    '오늘 한 번만 결제해요: {price}': 'お支払いは本日1回のみ: {price}',
+    '자동으로 갱신되지 않아요. 해지할 필요가 없어요.': '自動更新されないため、解約は不要です。',
+    '오늘부터 1개월은 무료예요. {date}부터 달마다 자동으로 결제돼요: {price}':
+        '本日から1か月は無料です。{date}から毎月自動で請求されます: {price}',
+    '오늘부터 1개월은 무료예요. {date}부터 해마다 자동으로 결제돼요: {price}':
+        '本日から1か月は無料です。{date}から毎年自動で請求されます: {price}',
+    '무료체험이 끝나기 24시간 전까지 해지하면 결제되지 않아요.': 'トライアル終了の24時間前までに解約すれば請求されません。',
+    '오늘 결제하고, 해지할 때까지 달마다 자동으로 결제돼요: {price}':
+        '本日お支払いいただき、解約するまで毎月自動で請求されます: {price}',
+    '오늘 결제하고, 해지할 때까지 해마다 자동으로 결제돼요: {price}':
+        '本日お支払いいただき、解約するまで毎年自動で請求されます: {price}',
+    '해지는 아래 ‘구독 관리와 해지’나 Google Play의 정기 결제에서 할 수 있어요.':
+        '解約は下の「サブスクリプションの管理と解約」またはGoogle Playの定期購入から行えます。',
+    '해지는 아래 ‘구독 관리와 해지’나 App Store의 구독에서 할 수 있어요. 다음 결제 24시간 전까지 해지해 주세요.':
+        '解約は下の「サブスクリプションの管理と解約」またはApp Storeのサブスクリプションから行えます。次の請求の24時間前までに解約してください。',
+    '이용권이 없어서 기본 문구로 알려 드려요.': 'パスがないため、標準の文面でお知らせします。',
+    '이용권이 없어서 새로 가져오지 않아요. 이미 가져온 일정은 그대로 있어요.':
+        'パスがないため、新しい取り込みは行いません。取り込み済みの予定はそのまま残ります。',
+    '탈퇴해도 스토어 구독은 해지되지 않아요. Daily 프리미엄의 ‘구독 관리와 해지’에서 먼저 해지해 주세요.':
+        '退会してもストアのサブスクリプションは解約されません。先にDailyプレミアムの「サブスクリプションの管理と解約」から解約してください。',
+    '판매 기간이 바뀌었어요. 화면을 다시 열어 주세요.': '販売期間が変わりました。画面を開き直してください。',
+    '결제를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.': 'お支払いを開始できませんでした。しばらくしてからもう一度お試しください。',
+    '구매를 복원하지 못했어요. 잠시 후 다시 시도해 주세요.': '購入を復元できませんでした。しばらくしてからもう一度お試しください。',
+    '복원할 구매가 없어요.': '復元できる購入がありません。',
+    '구매를 확인했어요.': '購入を確認しました。',
+    '결제 승인을 기다리고 있어요. 승인되면 자동으로 적용돼요.': 'お支払いの承認を待っています。承認されると自動で適用されます。',
+    '결제를 마치지 못했어요. 결제됐다면 구매 복원을 눌러 주세요.':
+        'お支払いが完了しませんでした。請求された場合は「購入を復元」を押してください。',
+    '다른 Daily 계정에 연결된 구매예요. 그 계정으로 로그인해 주세요.':
+        '別のDailyアカウントに紐づいた購入です。そのアカウントでログインしてください。',
+    '구매를 확인하지 못했어요. 앱을 다시 켜도 그대로면 버그 제보로 알려 주세요.':
+        '購入を確認できませんでした。アプリを再起動しても変わらない場合は、バグ報告でお知らせください。',
+    '결제는 됐지만 아직 확인하지 못했어요. 다시 결제하지 말고 ‘결제 다시 확인’을 눌러 주세요.':
+        'お支払いは完了しましたが、まだ確認できていません。再度支払わずに「支払いを再確認」を押してください。',
     '저녁 브리핑': '夜のブリーフィング',
     '매일 정한 시간에 내일 일정을 알려줘요.': '毎日決めた時刻に明日の予定をお知らせします。',
     '저녁 브리핑 시간': '夜のブリーフィング時刻',
@@ -4100,6 +4285,86 @@ const Map<String, Map<String, String>> _translations = {
     '몇 분 전에 알릴까요?': '要提前幾分鐘提醒？',
     '종일 일정 알림 시간': '全天行程提醒時間',
     '종일 일정의 알림 기준 시간': '全天行程的預設提醒時間',
+    '새 학기 이용권': '新學期方案',
+    '이번 학기 이용권을 살 수 있어요. 설정의 Daily 프리미엄에서 확인해 주세요.':
+        '本學期方案開始販售。請在設定的 Daily 進階版中查看。',
+    'Daily 프리미엄': 'Daily 進階版',
+    '이용권을 확인하고 구독을 관리해요.': '查看方案並管理訂閱。',
+    '이용권이 필요한 기능이에요': '此功能需要方案',
+    '이미 있는 일정과 데이터는 그대로 있어요. 새로 가져오기와 갱신만 멈춰요.': '現有行程與資料都會保留，僅停止匯入新項目與更新。',
+    '이용권 보기': '查看方案',
+    '설정 열기': '開啟設定',
+    '이용권으로 쓰는 기능': '方案包含的功能',
+    '다른 기능은 모두 무료예요.': '其他功能皆可免費使用。',
+    '이용 중': '使用中',
+    '이 기기에서는 구매할 수 없어요. iPhone, iPad, Mac, Android에서 같은 Google 계정으로 구독하면 여기서도 쓸 수 있어요.':
+        '無法在此裝置購買。在 iPhone、iPad、Mac 或 Android 以相同的 Google 帳號訂閱後，也能在這裡使用。',
+    '결제 다시 확인': '重新確認付款',
+    '구매 복원': '恢復購買',
+    '구독 관리와 해지': '管理與取消訂閱',
+    '이용약관': '使用條款',
+    '개인정보처리방침': '隱私權政策',
+    '이용권은 지금 로그인한 Google 계정에 연결돼요. 이용권이 끝나도 일정과 가져온 데이터는 지워지지 않아요.':
+        '方案會連結至目前登入的 Google 帳號。方案結束後，行程與已匯入的資料不會被刪除。',
+    '과제·퀴즈·학습 일정을 학교에서 자동으로 가져와요.': '自動從學校匯入作業、測驗與學習行程。',
+    'Duet 연결': 'Duet 連接',
+    'AI 앱과 대화하면서 Daily 일정을 확인하고 추가해요.': '與 AI App 對話時查看並新增 Daily 行程。',
+    'iPhone과 iPad 잠금화면의 달력을 계속 갱신해요.': '持續更新 iPhone 與 iPad 鎖定畫面上的月曆。',
+    '광고 제거': '移除廣告',
+    '앱에 광고가 나오지 않아요.': 'App 內不會顯示廣告。',
+    '이용권은 Google 계정에 연결돼요.': '方案會連結至 Google 帳號。',
+    '{date}까지 이용할 수 있어요.': '可使用至 {date}。',
+    '이용권을 확인하고 있어요.': '正在確認方案。',
+    '이용권을 확인하지 못했어요.': '無法確認方案。',
+    '지금 쓰는 이용권이 없어요.': '目前沒有使用中的方案。',
+    '무료체험 중이에요.': '正在免費試用。',
+    '월간 구독을 쓰고 있어요.': '正在使用月訂閱。',
+    '연간 구독을 쓰고 있어요.': '正在使用年訂閱。',
+    '학기권을 쓰고 있어요.': '正在使用學期方案。',
+    '이용권을 확인하지 못했어요. 네트워크를 확인한 뒤 다시 시도해 주세요.': '無法確認方案。請檢查網路後再試一次。',
+    '전부터 Daily를 써 주셔서 학교 LMS 연결, 잠금화면 월간 캘린더, 광고 제거는 계속 무료예요.':
+        '感謝您一直使用 Daily。學校 LMS 連接、鎖定畫面月曆與移除廣告將持續免費。',
+    '판매 중인 이용권을 불러오지 못했어요.': '無法載入販售中的方案。',
+    '이용권 고르기': '選擇方案',
+    '1개월 무료체험': '1 個月免費試用',
+    '자동으로 갱신되지 않아요': '不會自動續訂',
+    '무료체험 시작하기': '開始免費試用',
+    '학기권 사기': '購買學期方案',
+    '구독하기': '訂閱',
+    '월간 구독': '月訂閱',
+    '연간 구독': '年訂閱',
+    '학기권 {count}개월': '學期方案 {count} 個月',
+    '월 {price}': '{price}／月',
+    '연 {price}': '{price}／年',
+    '오늘 한 번만 결제해요: {price}': '僅於今天付款一次：{price}',
+    '자동으로 갱신되지 않아요. 해지할 필요가 없어요.': '不會自動續訂，無需取消。',
+    '오늘부터 1개월은 무료예요. {date}부터 달마다 자동으로 결제돼요: {price}':
+        '今天起免費 1 個月。自 {date} 起每月自動扣款：{price}',
+    '오늘부터 1개월은 무료예요. {date}부터 해마다 자동으로 결제돼요: {price}':
+        '今天起免費 1 個月。自 {date} 起每年自動扣款：{price}',
+    '무료체험이 끝나기 24시간 전까지 해지하면 결제되지 않아요.': '在試用結束至少 24 小時前取消，就不會扣款。',
+    '오늘 결제하고, 해지할 때까지 달마다 자동으로 결제돼요: {price}': '今天付款，之後每月自動扣款，直到取消為止：{price}',
+    '오늘 결제하고, 해지할 때까지 해마다 자동으로 결제돼요: {price}': '今天付款，之後每年自動扣款，直到取消為止：{price}',
+    '해지는 아래 ‘구독 관리와 해지’나 Google Play의 정기 결제에서 할 수 있어요.':
+        '可在下方的「管理與取消訂閱」或 Google Play 的訂閱中取消。',
+    '해지는 아래 ‘구독 관리와 해지’나 App Store의 구독에서 할 수 있어요. 다음 결제 24시간 전까지 해지해 주세요.':
+        '可在下方的「管理與取消訂閱」或 App Store 的訂閱中取消。請在下次扣款至少 24 小時前取消。',
+    '이용권이 없어서 기본 문구로 알려 드려요.': '沒有方案，因此以預設文字通知。',
+    '이용권이 없어서 새로 가져오지 않아요. 이미 가져온 일정은 그대로 있어요.': '沒有方案，因此不會匯入新項目。已匯入的行程會保留。',
+    '탈퇴해도 스토어 구독은 해지되지 않아요. Daily 프리미엄의 ‘구독 관리와 해지’에서 먼저 해지해 주세요.':
+        '刪除帳號不會取消商店訂閱。請先在 Daily 進階版的「管理與取消訂閱」中取消。',
+    '판매 기간이 바뀌었어요. 화면을 다시 열어 주세요.': '販售期間已變更，請重新開啟此畫面。',
+    '결제를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.': '無法開始付款，請稍後再試一次。',
+    '구매를 복원하지 못했어요. 잠시 후 다시 시도해 주세요.': '無法恢復購買，請稍後再試一次。',
+    '복원할 구매가 없어요.': '沒有可恢復的購買項目。',
+    '구매를 확인했어요.': '已確認您的購買。',
+    '결제 승인을 기다리고 있어요. 승인되면 자동으로 적용돼요.': '正在等待付款核准，核准後會自動套用。',
+    '결제를 마치지 못했어요. 결제됐다면 구매 복원을 눌러 주세요.': '付款未完成。若已扣款，請點選「恢復購買」。',
+    '다른 Daily 계정에 연결된 구매예요. 그 계정으로 로그인해 주세요.': '此購買已連結至其他 Daily 帳號，請登入該帳號。',
+    '구매를 확인하지 못했어요. 앱을 다시 켜도 그대로면 버그 제보로 알려 주세요.':
+        '無法確認購買。若重新開啟 App 後仍相同，請透過問題回報告訴我們。',
+    '결제는 됐지만 아직 확인하지 못했어요. 다시 결제하지 말고 ‘결제 다시 확인’을 눌러 주세요.':
+        '已扣款但尚未完成確認。請勿再次付款，請點選「重新確認付款」。',
     '저녁 브리핑': '晚間摘要',
     '매일 정한 시간에 내일 일정을 알려줘요.': '每天在設定的時間通知明天的行程。',
     '저녁 브리핑 시간': '晚間摘要時間',
