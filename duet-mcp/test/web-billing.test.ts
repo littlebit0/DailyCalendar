@@ -29,14 +29,15 @@ afterEach(() => {
 /** 가짜 페이앱에 붙인 실제 HTTP 서버. */
 async function start({ web = true } = {}) {
   const calls: Record<string, string>[] = [];
-  const payapp = { fail: undefined as string | undefined };
+  const payapp = { fail: undefined as string | undefined, delayMs: 0 };
   const store = new MemoryStore();
   const fetchImpl = (async (url: string, init: { body: URLSearchParams }) => {
     if (url.startsWith('https://oauth2.googleapis.com/')) return Response.json({ aud: '234127810480-abc.apps.googleusercontent.com', sub: init.body.get('access_token') });
     const sent = Object.fromEntries(init.body);
     calls.push(sent);
+    if (payapp.delayMs) await new Promise((done) => setTimeout(done, payapp.delayMs));
     if (payapp.fail) return new Response(`state=0&errorMessage=x&errno=${payapp.fail}`);
-    return new Response(`state=1&errorMessage=&payurl=${encodeURIComponent('http://www.payapp.kr/pay')}${sent.cmd === 'rebillRegist' ? '&rebill_no=77' : ''}`);
+    return new Response(`state=1&errorMessage=&payurl=${encodeURIComponent('http://www.payapp.kr/pay')}${sent.cmd === 'rebillRegist' ? '&rebill_no=77' : '&mul_no=1'}`);
   }) as unknown as typeof fetch;
   const app = billingApp({
     store, fetchImpl, apple: {} as AppleStore, google: {} as GooglePlayStore,
@@ -181,6 +182,46 @@ describe('웹 결제', () => {
     expect(await t.plan()).toMatchObject({ plan: null, cancelable: false });
     // 다시 살 수 있다.
     expect((await t.buy(MONTHLY))[0]).toBe(200);
+  });
+
+  it('다시 결제를 시작하면 앞선 결제창을 막고, 막지 못하면 새로 만들지 않는다', async () => {
+    const t = await start();
+    await t.buy(MONTHLY);
+    await t.buy('daily_premium_yearly');
+    expect(t.calls.map((c) => c.cmd)).toEqual(['rebillRegist', 'rebillCancel', 'payrequest']);
+    const yearly = t.calls.at(-1)!.var1!;
+    // 앞 주문이 막 결제돼 취소할 수 없다.
+    t.payapp.fail = '30000';
+    expect(await t.buy(MONTHLY)).toEqual([409, { error: 'payment_in_progress' }]);
+    expect(t.calls.at(-1)).toMatchObject({ cmd: 'paycancel', mul_no: '1', cancelmode: 'ready' });
+    t.payapp.fail = undefined;
+    // 페이앱에서 이미 취소된 요청이면 다시 취소하지 않는다.
+    expect(await t.notify({ var1: yearly, pay_state: '8', hash: '' })).toEqual([200, 'SUCCESS']);
+    expect((await t.buy(MONTHLY))[0]).toBe(200);
+    expect(t.calls.at(-1)!.cmd).toBe('rebillRegist');
+    expect(t.calls.filter((c) => c.cmd === 'paycancel')).toHaveLength(1);
+  });
+
+  it('두 탭에서 동시에 시작해도 결제창은 하나만 생긴다', async () => {
+    const t = await start();
+    t.payapp.delayMs = 100;
+    const statuses = (await Promise.all([t.buy(MONTHLY), t.buy(MONTHLY)])).map(([status]) => status);
+    expect(statuses.sort()).toEqual([200, 409]);
+    expect(t.calls.filter((c) => c.cmd === 'rebillRegist')).toHaveLength(1);
+  });
+
+  it('갱신 결제의 환불이 결제 통보보다 먼저 와도 이용권이 열리지 않는다', async () => {
+    const t = await start();
+    await t.buy(MONTHLY);
+    const order = { var1: t.calls[0]!.var1!, price: '1100' };
+    await t.notify(order);
+    const { expiresAt } = await t.plan();
+    vi.setSystemTime(kst('2027-04-10T09:00:00'));
+    await t.notify({ ...order, mul_no: '2', pay_state: '9' });
+    expect(await t.notify({ ...order, mul_no: '2' })).toEqual([200, 'SUCCESS']);
+    expect(await t.plan()).toMatchObject({ plan: 'monthly', expiresAt, cancelable: false });
+    vi.setSystemTime(kst('2027-04-12T00:00:00'));
+    expect((await t.plan()).plan).toBeNull();
   });
 
   it('지난달 결제를 환불해도 이번 달 이용권은 남는다', async () => {

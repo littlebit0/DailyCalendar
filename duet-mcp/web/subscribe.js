@@ -7,6 +7,7 @@ const PLAN = { monthly: '월간 구독', yearly: '연간 이용권', semester: '
 const ERRORS = {
   invalid_phone: '휴대전화 번호를 다시 확인해 주세요.',
   already_active: '이미 쓰고 있는 이용권이 있어요.',
+  payment_in_progress: '앞선 결제를 확인하고 있어요. 잠시 뒤 페이지를 새로 고쳐 주세요.',
   not_for_sale: '지금은 살 수 없는 이용권이에요. 페이지를 새로 고쳐 주세요.',
   payment_unavailable: '결제 회사에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
 };

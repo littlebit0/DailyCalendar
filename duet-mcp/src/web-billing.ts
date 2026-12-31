@@ -35,11 +35,23 @@ interface Order {
   account: string;
   productId: string;
   price: number;
+  /** 한 번 결제의 페이앱 요청번호. */
+  payNo?: string;
   /** 정기결제의 페이앱 등록번호와 매달 결제일. */
   rebillNo?: string;
   cycleDay?: number;
   canceled?: boolean;
 }
+
+/** 결제창을 만들었고 아직 결제하지 않은 주문. 계정마다 하나만 둔다. */
+interface Pending {
+  id: string;
+  at: number;
+}
+/** 페이앱에 두 번 묻는 시간보다 길다. 이보다 오래 번호가 없으면 만들다 끊긴 주문이다. */
+const CREATING_MS = 60_000;
+const pendingKey = (account: string): string => `pending-${account}`;
+const refundKey = (payment: string): string => `refund-${payment}`;
 
 /** 최소 결제 금액은 페이앱 기준 1,000원이다. */
 export function parsePrices(text: string): Record<string, number> {
@@ -110,8 +122,46 @@ export class WebBilling {
     if ((await webPlanOf(this.store, account)).active) throw new HttpError(409, 'already_active');
     // 결제에 실패해 끝난 정기결제가 나중에 다시 결제되지 않게 한다.
     await this.cancel(account);
+    const previous = await this.voidPending(account);
 
     const id = randomToken(16);
+    let claimed = false;
+    await this.store.update<Pending>('orders', pendingKey(account), (cur) => {
+      // 그사이 다른 탭이 주문을 만들었거나 앞 주문이 결제됐으면 물러난다.
+      claimed = cur?.id === previous;
+      return claimed ? { id, at: Date.now() } : undefined;
+    }, Date.now() + UNPAID_TTL_MS);
+    if (!claimed) throw new HttpError(409, 'payment_in_progress');
+    try {
+      return await this.request(account, id, product, phone);
+    } catch (error) {
+      // 결제창 주소를 주지 않았으니 결제될 수 없다.
+      await this.clearPending(account, id);
+      throw error;
+    }
+  }
+
+  /** 앞서 만든 결제창에서 더는 결제할 수 없게 한다. 돌려주는 값은 그 주문 번호다. */
+  private async voidPending(account: string): Promise<string | undefined> {
+    const pending = await this.store.get<Pending>('orders', pendingKey(account));
+    if (!pending) return undefined;
+    const order = await this.store.get<Order>('orders', pending.id);
+    if (order?.rebillNo) await this.stop(pending.id);
+    else if (order?.payNo) {
+      // ready는 결제 전인 요청만 취소한다. 막 결제했다면 실패하고, 곧 결제 통보가 온다.
+      await this.call({ cmd: 'paycancel', mul_no: order.payNo, cancelmemo: '새 결제 요청', cancelmode: 'ready', ...this.signature() }).catch(() => {
+        throw new HttpError(409, 'payment_in_progress');
+      });
+    } else if (Date.now() - pending.at < CREATING_MS) throw new HttpError(409, 'payment_in_progress');
+    return pending.id;
+  }
+
+  private async clearPending(account: string, id: string): Promise<void> {
+    await this.store.take<Pending>('orders', pendingKey(account), (cur) => cur.id === id);
+  }
+
+  private async request(account: string, id: string, product: { productId: string; price: number }, phone: string): Promise<string> {
+    const { productId } = product;
     const today = new Date(Date.now() + KST_MS);
     const monthly = productId === MONTHLY;
     const cycleDay = today.getUTCDate() > 28 ? LAST_DAY : today.getUTCDate();
@@ -135,9 +185,11 @@ export class WebBilling {
     });
     const payUrl = URL.parse(res.get('payurl') ?? '');
     const rebillNo = res.get('rebill_no');
-    if (!payUrl || !/(^|\.)payapp\.kr$/.test(payUrl.hostname) || (monthly && !rebillNo)) throw new HttpError(502, 'payment_unavailable');
+    const payNo = res.get('mul_no');
+    // 번호가 없으면 나중에 취소할 수 없으므로 결제창을 열지 않는다.
+    if (!payUrl || !/(^|\.)payapp\.kr$/.test(payUrl.hostname) || !(monthly ? rebillNo : payNo)) throw new HttpError(502, 'payment_unavailable');
     payUrl.protocol = 'https:';
-    if (rebillNo) await this.store.update<Order>('orders', id, (cur) => cur && { ...cur, rebillNo }, Date.now() + UNPAID_TTL_MS);
+    await this.store.update<Order>('orders', id, (cur) => cur && { ...cur, ...(monthly ? { rebillNo: rebillNo! } : { payNo: payNo! }) }, Date.now() + UNPAID_TTL_MS);
     return payUrl.toString();
   }
 
@@ -160,6 +212,11 @@ export class WebBilling {
   /** 계정을 지우기 전에 정기결제를 해지하고 주문을 지운다. */
   async forget(account: string): Promise<void> {
     await this.cancel(account);
+    const pending = await this.voidPending(account);
+    if (pending) {
+      await this.store.delete('orders', pending);
+      await this.clearPending(account, pending);
+    }
     for (const id of (await webPlanOf(this.store, account)).orders) await this.store.delete('orders', id);
   }
 
@@ -170,6 +227,13 @@ export class WebBilling {
     if (!same(body.userid, userId) || !same(body.linkkey, linkKey) || !same(body.linkval, linkVal)) throw new HttpError(401, 'invalid_signature');
     const state = text('pay_state');
     const paid = state === '4';
+    if (['8', '16', '31', '32'].includes(state ?? '')) {
+      // 결제 전에 취소된 요청. 다음 결제가 이미 없는 요청을 취소하려다 막히지 않게 한다.
+      const id = text('var1');
+      const order = id ? await this.store.get<Order>('orders', id) : undefined;
+      if (id && order) await this.clearPending(order.account, id);
+      return;
+    }
     // 4 결제완료, 9·64 승인취소. 요청·대기·부분취소는 이용권을 바꾸지 않는다.
     if (!paid && state !== '9' && state !== '64') return;
     if (!same(text('hash')?.toLowerCase(), hex(`${userId}${text('responsedate') ?? ''}${requestKey}`))) throw new HttpError(401, 'invalid_signature');
@@ -190,14 +254,20 @@ export class WebBilling {
       trial: false, sandbox: false, refunded: false, boughtByUser: true,
     };
     if (!paid) {
-      await refundWebPurchase(this.store, order.account, purchase);
+      // 이 결제의 통보가 환불보다 늦게 와도 이용권이 열리지 않게 표시를 먼저 남긴다.
+      await this.store.set('orders', refundKey(payment), true, Date.now() + UNPAID_TTL_MS);
+      await refundWebPurchase(this.store, id, payment);
       // 환불한 사람에게 다음 달에 다시 결제하지 않는다. 해지에 실패하면 페이앱이 통보를 다시 보낸다.
       if (order.rebillNo) await this.stop(id);
       return;
     }
+    if (await this.store.get('orders', refundKey(payment))) return;
     // 결제한 주문은 만료 없이 남긴다. 다음 달 결제와 환불 통보가 이 주문을 찾는다.
     await this.store.update<Order>('orders', id, (cur) => cur ?? order);
     await linkToAccount(this.store, order.account, purchase, paidAt);
+    await this.clearPending(order.account, id);
+    // 연결하는 사이에 환불 통보가 왔을 수 있다.
+    if (await this.store.get('orders', refundKey(payment))) await refundWebPurchase(this.store, id, payment);
   }
 
   private signature(): Record<string, string> {

@@ -177,11 +177,9 @@ export async function refundGooglePurchase(store: Store, id: string): Promise<vo
 }
 
 /** 웹 결제 한 건의 환불. 정기결제의 지난달 결제를 환불한 것이면 지금 이용권은 그대로 둔다. */
-export async function refundWebPurchase(store: Store, account: string, p: PurchaseState): Promise<void> {
-  const { id, boughtByUser: _bought, ...state } = p;
-  await store.update<PurchaseRecord>('purchases', purchaseKey('web', id), (cur) =>
-    // 환불 통보가 결제 통보보다 먼저 와도 기록을 남긴다. 뒤늦은 결제 통보는 checkedAt이 일러 덮지 못한다.
-    cur && cur.transactionId !== p.transactionId ? undefined : { ...(cur ?? state), owner: account, refunded: true, checkedAt: Date.now() });
+export async function refundWebPurchase(store: Store, order: string, transactionId: string): Promise<void> {
+  await store.update<PurchaseRecord>('purchases', purchaseKey('web', order), (cur) =>
+    cur?.transactionId === transactionId ? { ...cur, refunded: true, checkedAt: Date.now() } : undefined);
 }
 
 /** 웹 정기결제를 해지했다고 적는다. 이미 낸 기간은 그대로 쓴다. */
