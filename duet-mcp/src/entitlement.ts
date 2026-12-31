@@ -28,7 +28,7 @@ export interface Entitlement {
 
 /** 스토어에서 방금 확인한 구매 상태. */
 export interface PurchaseState {
-  platform: 'apple' | 'google';
+  platform: 'apple' | 'google' | 'web';
   /** 구독 하나 또는 1회 구매 하나를 가리키는 값. Google은 구매 토큰이라 해시로만 저장한다. */
   id: string;
   productId: string;
@@ -44,6 +44,8 @@ export interface PurchaseState {
   boughtByUser: boolean;
   /** 요금제 변경 등으로 이 구매가 대신하는 이전 구매의 id. */
   replaces?: string;
+  /** 웹에서 산 이용권의 주문 번호. */
+  order?: string;
   /** Play 스토어에서 재구독했을 때, 이미 끝난 이전 구독의 id. 주인을 찾는 데만 쓴다. */
   resubscribes?: string;
 }
@@ -61,26 +63,38 @@ interface Account {
   trialUsed?: boolean;
 }
 
-const KST_MS = 9 * 3_600_000;
+export const KST_MS = 9 * 3_600_000;
+
+/** 학기 끝까지 남은 개월 수. 학기 중(3/2~6/30, 9/1~12/31)이 아니면 undefined. */
+export function semesterMonthsLeft(at: number): number | undefined {
+  const kst = new Date(at + KST_MS);
+  const month = kst.getUTCMonth() + 1;
+  const day = kst.getUTCDate();
+  if (month >= 9) return 13 - month;
+  if (month < 3 || month > 6 || (month === 3 && day < 2)) return undefined;
+  return 7 - month + (day < 2 ? 1 : 0);
+}
+
+/** 한국 시간으로 몇 개월 뒤 같은 시각. 없는 날짜(예: 2월 30일)는 그달 마지막 날로 한다. */
+export function monthsLater(at: number, months: number): number {
+  const kst = new Date(at + KST_MS);
+  const month = kst.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(kst.getUTCFullYear(), month + 1, 0)).getUTCDate();
+  kst.setUTCMonth(month, Math.min(kst.getUTCDate(), lastDay));
+  return kst.getTime() - KST_MS;
+}
 
 /** 학기권이 끝나는 시각. 학기 끝까지면 마지막 날 23:59:59(한국 시간)이다. */
 export function semesterEnd(purchasedAt: number, months: number): number {
   const kst = new Date(purchasedAt + KST_MS);
-  const year = kst.getUTCFullYear();
-  const month = kst.getUTCMonth() + 1;
-  const day = kst.getUTCDate();
-  const spring = (month > 3 || (month === 3 && day >= 2)) && month <= 6;
-  const autumn = month >= 9;
-  const left = spring ? 7 - month + (day < 2 ? 1 : 0) : autumn ? 13 - month : Infinity;
-  if (months >= left) return Date.UTC(year, spring ? 6 : 12, 1) - KST_MS - 1000;
-  // 학기 밖이거나 남은 개월보다 적게 샀으면 산 개월만큼. 없는 날짜(예: 2월 30일)는 그달 마지막 날로 한다.
-  const lastDay = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate();
-  kst.setUTCMonth(month - 1 + months, Math.min(day, lastDay));
-  return kst.getTime() - KST_MS;
+  const left = semesterMonthsLeft(purchasedAt);
+  if (left !== undefined && months >= left) return Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() < 6 ? 6 : 12, 1) - KST_MS - 1000;
+  // 학기 밖이거나 남은 개월보다 적게 샀으면 산 개월만큼.
+  return monthsLater(purchasedAt, months);
 }
 
 const purchaseKey = (platform: string, id: string): string => sha256(`${platform}:${id}`);
-const accountKey = (sub: string): string => sha256(sub);
+export const accountKey = (sub: string): string => sha256(sub);
 const isActive = (p: PurchaseRecord): boolean => !p.refunded && p.expiresAt > Date.now();
 
 function merge(cur: PurchaseRecord | undefined, p: PurchaseState, checkedAt: number, owner: string): PurchaseRecord {
@@ -121,7 +135,10 @@ const boughtAgain = (cur: PurchaseRecord, p: PurchaseState): boolean => !isActiv
 
 /** 앱이 보낸 구매를 계정에 연결한다. 다른 계정의 구매면 409. */
 export async function linkPurchase(store: Store, sub: string, p: PurchaseState, checkedAt: number): Promise<void> {
-  const account = accountKey(sub);
+  await linkToAccount(store, accountKey(sub), p, checkedAt);
+}
+
+export async function linkToAccount(store: Store, account: string, p: PurchaseState, checkedAt: number): Promise<void> {
   let conflict = false;
   await store.update<PurchaseRecord>('purchases', purchaseKey(p.platform, p.id), (cur) => {
     conflict = cur?.owner !== undefined && cur.owner !== account && !boughtAgain(cur, p);
@@ -157,6 +174,29 @@ export async function refundGooglePurchase(store: Store, id: string): Promise<vo
     ...(cur ?? { platform: 'google', productId: '', transactionId: '', expiresAt: 0, renews: false, trial: false, sandbox: false, checkedAt: 0 }),
     refunded: true,
   }));
+}
+
+/** 웹 결제 한 건의 환불. 정기결제의 지난달 결제를 환불한 것이면 지금 이용권은 그대로 둔다. */
+export async function refundWebPurchase(store: Store, order: string, transactionId: string): Promise<void> {
+  // checkedAt은 결제 시각 그대로 둔다. 환불 시각으로 올리면 그 전에 결제한 갱신의 늦은 통보가 무시된다.
+  await store.update<PurchaseRecord>('purchases', purchaseKey('web', order), (cur) =>
+    cur?.transactionId === transactionId ? { ...cur, refunded: true } : undefined);
+}
+
+/** 웹 정기결제를 해지했다고 적는다. 이미 낸 기간은 그대로 쓴다. */
+export async function stopWebRenewal(store: Store, order: string): Promise<void> {
+  await store.update<PurchaseRecord>('purchases', purchaseKey('web', order), (cur) => cur && { ...cur, renews: false });
+}
+
+/** 웹페이지에 보여 줄 지금 이용권과, 아직 해지하지 않은 웹 정기결제의 주문 번호. */
+export async function webPlanOf(store: Store, account: string) {
+  const own = (await ownPurchases(store, account, await store.get<Account>('accounts', account))).map((x) => x.p);
+  const best = own.filter(isActive).sort((a, b) => b.expiresAt - a.expiresAt)[0];
+  return {
+    active: best && { platform: best.platform, plan: productOf(best.productId)!.plan, expiresAt: best.expiresAt, renews: best.renews },
+    renewingOrders: own.flatMap((p) => (p.platform === 'web' && p.renews && p.order ? [p.order] : [])),
+    orders: own.flatMap((p) => (p.order ? [p.order] : [])),
+  };
 }
 
 async function ownPurchases(store: Store, account: string, record: Account | undefined): Promise<{ key: string; p: PurchaseRecord }[]> {

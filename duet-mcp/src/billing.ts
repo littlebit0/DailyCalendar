@@ -1,10 +1,11 @@
 import express from 'express';
 import { z } from 'zod';
 import type { AppleStore } from './apple.js';
-import { deleteAccount, entitlementOf, isLinked, linkPurchase, productOf, refreshPurchase, refundGooglePurchase } from './entitlement.js';
+import { accountKey, deleteAccount, entitlementOf, isLinked, linkPurchase, productOf, refreshPurchase, refundGooglePurchase } from './entitlement.js';
 import type { GooglePlayStore } from './google-play.js';
 import { bearerToken, errorHandler, googleSub, HttpError } from './http.js';
 import type { Store } from './store.js';
+import { webRoutes, type WebBilling } from './web-billing.js';
 
 const productId = z.string().refine((id) => productOf(id) !== undefined);
 const purchaseRequest = z.discriminatedUnion('platform', [
@@ -24,10 +25,12 @@ export interface BillingOptions {
   store: Store;
   apple: AppleStore;
   google: GooglePlayStore;
+  /** 없으면 웹에서 팔지 않는다. */
+  web?: WebBilling;
   fetchImpl?: typeof fetch;
 }
 
-export function billingApp({ store, apple, google, fetchImpl = fetch }: BillingOptions): express.Express {
+export function billingApp({ store, apple, google, web, fetchImpl = fetch }: BillingOptions): express.Express {
   const app = express();
   app.disable('x-powered-by');
   const json = express.json({ limit: '256kb' });
@@ -43,6 +46,8 @@ export function billingApp({ store, apple, google, fetchImpl = fetch }: BillingO
   app.get('/v1/entitlement', signIn, entitlement);
 
   app.delete('/v1/entitlement', signIn, async (_req, res) => {
+    // 웹 정기결제는 사용자가 해지할 스토어가 없어 여기서 해지한다. 실패하면 연결을 지우지 않는다.
+    await web?.forget(accountKey(res.locals.sub as string));
     res.json({ deleted: true, storeCancellationRequired: await deleteAccount(store, res.locals.sub as string) });
   });
 
@@ -104,6 +109,7 @@ export function billingApp({ store, apple, google, fetchImpl = fetch }: BillingO
     },
   );
 
+  if (web) app.use(webRoutes(web, signIn));
   app.use(errorHandler);
   return app;
 }

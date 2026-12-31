@@ -1,6 +1,6 @@
 import { Firestore } from '@google-cloud/firestore';
 
-export type Collection = 'clients' | 'pending' | 'codes' | 'tokens' | 'google' | 'accounts' | 'purchases' | 'charges' | 'summaries' | 'usage';
+export type Collection = 'clients' | 'pending' | 'codes' | 'tokens' | 'google' | 'accounts' | 'purchases' | 'charges' | 'summaries' | 'usage' | 'orders';
 
 export interface Write {
   key: string;
