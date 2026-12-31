@@ -1664,8 +1664,8 @@
 - `adsAllowedProvider`의 기본값은 false라 지금은 아무에게도 보이지 않는다. 구독 기능은 구독자·체험·기존 사용자가 **아님이 확실할 때만** true로 바꿔 끼운다. 확인 중이거나 확인에 실패하면 false다.
 - 개발용 확인: `--dart-define=DAILY_SHOW_TEST_ADS=true` (Google 테스트 광고).
 - 광고는 하나를 모든 자리가 나눠 쓴다. 화면에 가장 잘 보이는 자리로 옮겨 가고, 위에 창이 덮인 자리에서는 새로 요청하지 않는다. 일정 목록을 화면 밖에 미리 만들어 두는 곳은 `DayListAdScope(inSight: false)`로 감싸야 광고가 보이는 목록으로 간다.
-- 연결하기 전에 할 일: 실제 앱 ID·광고 단위 ID로 교체, 유럽 사용자 동의(UMP), `SKAdNetworkItems`, 처리방침 게시와 스토어 답변 입력(초안은 `docs/STORE_SUBMISSION.md`·`docs/GOOGLE_PLAY_SUBMISSION.md` 맨 위, #1942).
-- iOS는 `AppDelegate`에서 광고 SDK의 위치 수집을 끈다. Android SDK에는 같은 설정이 문서에 없어, 위치 권한이 있을 때의 동작을 연결 전에 확인해야 한다.
+- 연결하기 전에 할 일: 실제 앱 ID·광고 단위 ID로 교체, AdMob 콘솔의 동의 메시지 게시, 처리방침 게시와 스토어 답변 입력(초안은 `docs/STORE_SUBMISSION.md`·`docs/GOOGLE_PLAY_SUBMISSION.md` 맨 위, #1942).
+- iOS는 `AppDelegate`에서 광고 SDK의 위치 수집을 끈다. Android SDK에는 같은 설정이 없고 날씨용 대략적인 위치를 쓴다고 보고 처리방침과 스토어 답변을 적었다(#1940).
 - 광고 동의(#1941, `ads_consent.dart`): 첫 광고 요청 직전에 Google UMP로 확인하고, 허용 답이 있을 때만 요청한다. 확인 실패도 요청하지 않는다. 다시 바꾸는 메뉴는 설정 > 개인정보 및 잠금에 필요한 사람에게만 보인다. AdMob 콘솔에서 동의 메시지를 게시해야 실제 창이 뜬다. 유럽 시험은 시뮬레이터에서 `--dart-define=DAILY_SHOW_TEST_ADS=true --dart-define=DAILY_TEST_ADS_EEA=true`.
 
 ## Historical lookup
