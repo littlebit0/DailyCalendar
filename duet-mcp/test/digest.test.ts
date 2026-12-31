@@ -192,6 +192,26 @@ describe('POST /v1/digest', () => {
     // 서버가 다시 떠도 이어서 센다.
     expect((await (await start({ store, dailyLimit: 3 })).as('sub-0'))[0]).toBe(429);
   });
+  it('자정 전에 시작해 늦게 끝난 요청이 새날의 호출 수를 지우지 않는다', async () => {
+    const dayStart = Math.floor(Date.now() / 86_400_000) * 86_400_000;
+    vi.useFakeTimers({ toFake: ['Date'], now: dayStart + 86_400_000 - 1000 });
+    const store = await subscribed('sub-1');
+    const update = store.update.bind(store);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const spy = vi.spyOn(store, 'update').mockImplementationOnce(async (...args) => {
+      await held;
+      return update(...args);
+    });
+    const { as } = await start({ store, dailyLimit: 2 });
+    const late = as('sub-1');
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    vi.setSystemTime(dayStart + 86_400_000 + 1000);
+    expect((await as('sub-1'))[0]).toBe(200);
+    release();
+    expect((await late)[0]).toBe(200);
+    expect([(await as('sub-1'))[0], (await as('sub-1'))[0]]).toEqual([200, 429]);
+  });
   it('계정 번호는 해시로만, 일정은 전혀 저장하지 않는다', async () => {
     const store = await subscribed('sub-1');
     const update = vi.spyOn(store, 'update');

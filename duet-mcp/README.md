@@ -72,7 +72,7 @@ gcloud run deploy daily-duet-mcp --source . --region asia-northeast3
 
 토큰의 `aud`는 프로젝트 `234127810480`의 클라이언트여야 한다. 접근 토큰의 `aud`를 알려 주는 Google 주소는 `tokeninfo`뿐인데, Google은 [운영에서 요청이 제한되거나 가끔 실패할 수 있다](https://developers.google.com/identity/sign-in/web/backend-auth)고 안내한다. 그래서 실패하면 한 번 더 묻고, 확인한 토큰은 인스턴스마다 5분 동안 해시로 기억한다. 취소한 토큰도 그동안은 통과할 수 있다.
 
-하루 상한은 Firestore `duet_usage`에 센다. 계정 번호의 해시, 오늘 호출 수, 만료 시각만 저장한다. Gemini가 실패한 호출도 센다.
+하루 상한은 Firestore `duet_usage`에 센다. 계정 번호와 날짜의 해시, 그날 호출 수, 만료 시각만 저장한다. Gemini가 실패한 호출도 센다.
 
 ### 배포
 

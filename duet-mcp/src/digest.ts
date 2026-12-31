@@ -219,11 +219,11 @@ export function digestApp({ store, dailyLimit, write, fetchImpl = fetch }: Diges
   if (!Number.isInteger(dailyLimit) || dailyLimit < 1) throw new Error('DIGEST_DAILY_LIMIT은 1 이상의 정수여야 합니다.');
   const googleSub = googleSubReader(fetchImpl);
 
-  /** 계정 해시와 오늘 호출 수만 저장한다. UTC 자정에 만료돼 다시 0부터 센다. */
+  /** 계정 해시와 오늘 호출 수만 저장한다. 날짜마다 따로 두어, 자정을 넘겨 끝난 요청이 새날의 수를 건드리지 않는다. */
   const countCall = async (sub: string): Promise<void> => {
     let allowed = false;
     const midnight = (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS;
-    await store.update<number>('usage', sha256(sub), (used = 0) => {
+    await store.update<number>('usage', sha256(`${midnight}:${sub}`), (used = 0) => {
       allowed = used < dailyLimit;
       return allowed ? used + 1 : undefined;
     }, midnight).catch(storeFailed);
