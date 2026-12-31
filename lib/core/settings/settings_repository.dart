@@ -59,6 +59,17 @@ class SettingsRepository {
   Future<void> savePremiumState(String value) =>
       _preferences.setString(_premiumStateKey, value);
 
+  static const _premiumClaimsKey = 'premiumClaims.v1';
+
+  /// Which Daily account may link a purchase the server has not recorded yet.
+  /// Holds no address. [resetAll] keeps it: a logout must not hand the purchase
+  /// to the next account. A withdrawal removes it.
+  String? get premiumClaims => _preferences.getString(_premiumClaimsKey);
+
+  Future<void> savePremiumClaims(String? value) => value == null
+      ? _preferences.remove(_premiumClaimsKey)
+      : _preferences.setString(_premiumClaimsKey, value);
+
   /// Read by `DailyWallpaperStore` in Swift under `flutter.`.
   static const _wallpaperPaidUntilKey = 'wallpaperPaidUntil';
 

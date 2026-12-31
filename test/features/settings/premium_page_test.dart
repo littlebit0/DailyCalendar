@@ -27,8 +27,10 @@ void main() {
   late FakeBilling billing;
   late FakeStore store;
   late SettingsRepository settings;
+  var signedOut = false;
 
   setUp(() {
+    signedOut = false;
     billing = FakeBilling();
     store = FakeStore();
   });
@@ -82,7 +84,8 @@ void main() {
           premiumControllerProvider.overrideWith(
             (ref) => PremiumController(
               settings: settings,
-              authorizationHeaders: () async => {'Authorization': 'Bearer a'},
+              authorizationHeaders: () async =>
+                  signedOut ? null : {'Authorization': 'Bearer a'},
               endpoint: endpoint,
               httpClient: billing.client,
               store: sells ? store : null,
@@ -118,6 +121,22 @@ void main() {
     expect(find.text('이용약관'), findsOneWidget);
     expect(find.text('개인정보처리방침'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  }, variant: _apple);
+
+  testWidgets('an expired Google login leads to connecting again', (
+    tester,
+  ) async {
+    signedOut = true;
+    await open(tester, const PremiumPage());
+    expect(find.textContaining('네트워크를 확인한 뒤'), findsNothing);
+    expect(find.text('Google Drive 연결이 끊겼어요. 다시 연결해 주세요.'), findsOneWidget);
+    await tap(tester, find.text('Google 다시 연결'));
+    expect(find.byType(SettingsPage), findsOneWidget);
+    signedOut = false;
+    Navigator.of(tester.element(find.byType(SettingsPage))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Google 다시 연결'), findsNothing);
+    expect(find.text('지금 쓰는 이용권이 없어요.'), findsOneWidget);
   }, variant: _apple);
 
   testWidgets('without a trial the charge is today', (tester) async {

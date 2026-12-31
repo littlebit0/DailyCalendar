@@ -108,6 +108,13 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
     });
   }
 
+  Future<void> _openAccount() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const SettingsPage.account()),
+    );
+    await _reload();
+  }
+
   static int _order(PremiumProduct product) => switch (product.id) {
     'daily_premium_monthly' => 1,
     'daily_premium_yearly' => 2,
@@ -306,14 +313,7 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
               ),
               title: context.tr('Google 계정으로 로그인해 주세요.'),
               subtitle: context.tr('이용권은 Google 계정에 연결돼요.'),
-              onTap: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SettingsPage.account(),
-                  ),
-                );
-                await _reload();
-              },
+              onTap: _openAccount,
             ),
           ],
         ),
@@ -359,7 +359,16 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
                 ? null
                 : premium.account,
           ),
-          if (premium.checkFailed && !premium.checking)
+          if (premium.signInNeeded && !premium.checking)
+            DailySettingsRow(
+              leading: const DailySettingsIcon(
+                icon: Icons.account_circle_outlined,
+              ),
+              title: context.tr('Google 다시 연결'),
+              subtitle: context.tr('Google Drive 연결이 끊겼어요. 다시 연결해 주세요.'),
+              onTap: _openAccount,
+            )
+          else if (premium.checkFailed && !premium.checking)
             DailySettingsRow(
               leading: const DailySettingsIcon(icon: Icons.refresh_rounded),
               title: context.tr('다시 시도'),

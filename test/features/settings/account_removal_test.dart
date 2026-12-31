@@ -1249,7 +1249,9 @@ void main() {
       hook = (step) async {
         if (step == 'premium') throw StateError('offline');
       };
+      await settings.savePremiumClaims('{"daily_premium_monthly/1":"x"}');
       await removal.deleteAccount();
+      expect(settings.premiumClaims, isNull);
       expect(auth.revoked, hasLength(1));
       expect(settings.accountRemoval, isNull);
     });

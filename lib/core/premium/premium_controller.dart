@@ -19,10 +19,6 @@ class _BillingException implements Exception {
   final int? status;
 }
 
-/// [claimedBy] is the account that may link the purchase besides the one the
-/// store kept for it.
-typedef _Waiting = ({PurchaseDetails purchase, String? claimedBy});
-
 /// What the signed-in Google account may use, and its purchases.
 ///
 /// Without a billing server in the build everything is allowed and nothing here
@@ -54,6 +50,7 @@ class PremiumController extends ChangeNotifier {
   static const _refreshInterval = Duration(minutes: 10);
   static const _retryInterval = Duration(minutes: 1);
   static const _linkedElsewhere = '다른 Daily 계정에 연결된 구매예요. 그 계정으로 로그인해 주세요.';
+  static const _signInAgain = 'Google 로그인 상태를 확인한 뒤 다시 시도해 주세요.';
   static const _semesterUsedKey = 'semesterUsed';
 
   final SettingsRepository _settings;
@@ -71,7 +68,7 @@ class PremiumController extends ChangeNotifier {
   ({String? account, Completer<String?> done})? _restore;
 
   /// Paid for, but not recorded by the server or not finished in the store.
-  final _waiting = <String, _Waiting>{};
+  final _waiting = <String, PurchaseDetails>{};
 
   /// Finished in this run. The App Store may hand one over twice at start.
   final _finished = <String>{};
@@ -91,6 +88,10 @@ class PremiumController extends ChangeNotifier {
   /// The last check of this account failed.
   bool get checkFailed => _checkFailed;
   var _checkFailed = false;
+
+  /// The last check failed because Google has to be connected again.
+  bool get signInNeeded => _checkFailed && _signInNeeded;
+  var _signInNeeded = false;
 
   /// The Korean text about the last purchase or restore.
   String? get message => _message;
@@ -135,7 +136,8 @@ class PremiumController extends ChangeNotifier {
         !current.features.contains(PremiumFeature.adFree);
   }
 
-  bool get hasUnverifiedPurchase => _waiting.values.any(_isMine);
+  bool get hasUnverifiedPurchase =>
+      _waiting.entries.any((entry) => _isMine(entry.key, entry.value));
 
   /// Runs at start, on resume, and whenever the settings may hold another
   /// account.
@@ -185,6 +187,7 @@ class PremiumController extends ChangeNotifier {
           _checkFailed = false;
         } on Object catch (error) {
           _checkFailed = true;
+          _signInNeeded = error is _BillingException && error.status == 401;
           debugPrint('Entitlement check failed: ${error.runtimeType}');
         }
         _checkedAt = _now();
@@ -259,7 +262,9 @@ class PremiumController extends ChangeNotifier {
     await refresh();
     _end(
       _message ??
-          (_checkFailed
+          (signInNeeded
+              ? _signInAgain
+              : _checkFailed
               ? '이용권을 확인하지 못했어요. 네트워크를 확인한 뒤 다시 시도해 주세요.'
               : entitlement?.plan == null
               ? _waiting.isEmpty
@@ -305,13 +310,15 @@ class PremiumController extends ChangeNotifier {
         purchases.any((purchase) => purchase.status == PurchaseStatus.purchased)
         ? null
         : _restore;
+    final asked = _busy && _restore == null;
     String? found;
-    var mine = false;
+    final claims = _claims;
+    final paid = <(String, PurchaseDetails)>[];
     for (final purchase in purchases) {
+      final key = '${purchase.productID}/${purchase.purchaseID}';
       switch (purchase.status) {
         case PurchaseStatus.pending:
-          final waiting = _claim(purchase, null);
-          if (!_isMine(waiting)) continue;
+          if (!_isMine(key, purchase)) continue;
           const message = '결제 승인을 기다리고 있어요. 승인되면 자동으로 적용돼요.';
           restore == null ? _end(message) : found = message;
         case PurchaseStatus.canceled:
@@ -321,58 +328,74 @@ class PremiumController extends ChangeNotifier {
         case PurchaseStatus.purchased || PurchaseStatus.restored:
           if (purchase.productID.isEmpty) continue;
           // Everything is sent when the user asked for it.
-          final key = '${purchase.productID}/${purchase.purchaseID}';
           if (restore == null &&
               (_store!.finished(purchase) || _finished.contains(key))) {
             continue;
           }
-          final waiting = _waiting[key] = _claim(
-            purchase,
-            restore?.account ?? _waiting[key]?.claimedBy,
-          );
-          mine = mine || _isMine(waiting);
+          _waiting[key] = purchase;
+          if (restore?.account case final asker?) {
+            claims[key] = _storeAccount(asker);
+          } else if (account case final owner?
+              when _store!.accountOf(purchase) == null) {
+            claims.putIfAbsent(key, () => _storeAccount(owner));
+          }
+          paid.add((key, purchase));
       }
     }
+    await _saveClaims(claims);
     if (restore != null) {
       // [_restoreFrom] goes on from here.
       if (!restore.done.isCompleted) restore.done.complete(found);
       return;
     }
-    if (!mine) return _notify();
-    final asked = _busy && _restore == null;
+    if (!paid.any((entry) => _isMine(entry.$1, entry.$2))) return _notify();
     await _serialize(_sendPurchases);
     if (asked && _busy) {
       _end(hasUnverifiedPurchase || _message != null ? _message : '구매를 확인했어요.');
     }
   }
 
-  /// A purchase the store kept no account for belongs to the one signed in when
-  /// it came, also when it is sent again later.
-  _Waiting _claim(PurchaseDetails purchase, String? claimedBy) => (
-    purchase: purchase,
-    claimedBy:
-        claimedBy ?? (_store?.accountOf(purchase) == null ? account : null),
-  );
-
   /// Purchases made for another Daily account wait until it signs in, unless
   /// the user restored them here; the server then refuses a linked one.
-  bool _isMine(_Waiting waiting) {
+  bool _isMine(String key, PurchaseDetails purchase) {
     final owner = account;
     if (owner == null) return false;
-    final boughtFor = _store?.accountOf(waiting.purchase);
-    return waiting.claimedBy == owner ||
-        (boughtFor == null
-            ? waiting.claimedBy == null
-            : boughtFor.toLowerCase() == _storeAccount(owner));
+    final mine = _storeAccount(owner);
+    final claim = _claims[key];
+    final boughtFor = _store?.accountOf(purchase);
+    return claim == mine ||
+        (boughtFor == null ? claim == null : boughtFor.toLowerCase() == mine);
+  }
+
+  /// The [_storeAccount] that may link a purchase besides the one the store kept
+  /// for it: who restored it, or who was signed in when one without an account
+  /// first came. Kept on this device until the purchase is finished.
+  Map<String, String> get _claims {
+    try {
+      return Map<String, String>.from(
+        jsonDecode(_settings.premiumClaims ?? '{}') as Map,
+      );
+    } on Object {
+      return {};
+    }
+  }
+
+  Future<void> _saveClaims(Map<String, String> claims) async {
+    final value = claims.isEmpty ? null : jsonEncode(claims);
+    if (value == _settings.premiumClaims) return;
+    try {
+      await _settings.savePremiumClaims(value);
+    } on Object catch (error) {
+      debugPrint('Purchase claims not saved: ${error.runtimeType}');
+    }
   }
 
   /// A purchase is finished only after the server recorded it, so one that is
   /// cut off comes back from the store at the next start.
   Future<void> _sendPurchases() async {
-    for (final MapEntry(:key, value: waiting) in _waiting.entries.toList()) {
+    for (final MapEntry(:key, value: purchase) in _waiting.entries.toList()) {
       final owner = account;
-      if (owner == null || !_isMine(waiting)) continue;
-      final purchase = waiting.purchase;
+      if (owner == null || !_isMine(key, purchase)) continue;
       try {
         final receipt = purchase.verificationData.serverVerificationData;
         await _save(
@@ -397,7 +420,7 @@ class PremiumController extends ChangeNotifier {
             _message = '구매를 확인하지 못했어요. 앱을 다시 켜도 그대로면 버그 제보로 알려 주세요.';
             continue;
           case 401:
-            _message = 'Google 로그인 상태를 확인한 뒤 다시 시도해 주세요.';
+            _message = _signInAgain;
             continue;
           default:
             _message = '결제는 됐지만 아직 확인하지 못했어요. 다시 결제하지 말고 ‘결제 다시 확인’을 눌러 주세요.';
@@ -411,6 +434,7 @@ class PremiumController extends ChangeNotifier {
       try {
         await _store!.finish(purchase);
         _finished.add(key);
+        await _saveClaims(_claims..remove(key));
       } on Object catch (error) {
         // Recorded; the store repeats it at the next start.
         debugPrint('Purchase not finished: ${error.runtimeType}');
@@ -426,8 +450,8 @@ class PremiumController extends ChangeNotifier {
     Map<String, Object?>? body,
   ]) async {
     final headers = await _authorizationHeaders();
-    if (headers == null) throw const _BillingException(401);
     if (account != owner) throw const _BillingException(null);
+    if (headers == null) throw const _BillingException(401);
     final response = await _send(method, path, headers, body);
     if (account != owner) throw const _BillingException(null);
     final json = Map<String, Object?>.from(

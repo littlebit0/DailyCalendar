@@ -9,6 +9,7 @@ import 'package:daily/core/settings/settings_repository.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,15 +26,18 @@ void main() {
   late FakeStore store;
   late List<List<DateTime>> reminders;
   late DateTime now;
+  late bool signedOut;
   final messages = <String>{};
 
   PremiumController create({String endpoint = 'https://billing.test/'}) {
     final controller = PremiumController(
       settings: settings,
-      authorizationHeaders: () async => {
-        'Authorization':
-            'Bearer ${settings.dailyAccount()?.googleAccount?.email}',
-      },
+      authorizationHeaders: () async => signedOut
+          ? null
+          : {
+              'Authorization':
+                  'Bearer ${settings.dailyAccount()?.googleAccount?.email}',
+            },
       remindOfSemesters: (starts) async => reminders.add(starts),
       endpoint: endpoint,
       httpClient: billing.client,
@@ -68,11 +72,13 @@ void main() {
   setUp(() async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     preferences = await SharedPreferences.getInstance();
     settings = SettingsRepository(preferences: preferences);
     billing = FakeBilling();
     store = FakeStore();
     reminders = [];
+    signedOut = false;
     now = DateTime.utc(2027, 4, 10);
     await signIn('a@example.com');
   });
@@ -360,6 +366,88 @@ void main() {
     await signIn('a@example.com');
     await controller.update();
     expect(store.finishedIds, ['1']);
+  });
+
+  test('the first account of a purchase is known after a restart', () async {
+    var controller = create();
+    await controller.update();
+    billing.purchaseStatus = 502;
+    store.stream.add([store.purchase('1')]);
+    await settle();
+    controller.dispose();
+
+    // Logged out, and another account signed in.
+    await settings.resetAll();
+    billing = FakeBilling();
+    await signIn('b@example.com');
+    store.unfinishedPurchases = [store.purchase('1')];
+    controller = create();
+    await controller.update();
+    expect(senders(), isEmpty);
+    expect(controller.hasUnverifiedPurchase, isFalse);
+    expect(preferences.getString('premiumClaims.v1'), isNot(contains('@')));
+    await signIn('a@example.com');
+    await controller.update();
+    expect(senders(), ['Bearer a@example.com']);
+    expect(store.finishedIds, ['1']);
+    expect(preferences.getString('premiumClaims.v1'), isNull);
+  });
+
+  test('a restored purchase is still allowed after a restart', () async {
+    var controller = create();
+    final forB = await storeAccount(controller, 'b@example.com');
+    await signIn('a@example.com');
+    await controller.update();
+    store.owned = [store.purchase('1', account: forB)];
+    billing.purchaseStatus = 502;
+    await controller.restore();
+    controller.dispose();
+
+    billing = FakeBilling();
+    store.unfinishedPurchases = [store.purchase('1', account: forB)];
+    await signIn('c@example.com');
+    controller = create();
+    await controller.update();
+    expect(senders(), isEmpty);
+    await signIn('a@example.com');
+    await controller.update();
+    expect(senders(), ['Bearer a@example.com']);
+    expect(store.finishedIds, ['1']);
+    expect(preferences.getString('premiumClaims.v1'), isNull);
+  });
+
+  test('a purchase the store could not finish keeps its account', () async {
+    final controller = create();
+    await controller.update();
+    store.finishError = StateError('x');
+    store.stream.add([store.purchase('1')]);
+    await settle();
+    expect(senders(), ['Bearer a@example.com']);
+    expect(preferences.getString('premiumClaims.v1'), isNotNull);
+  });
+
+  test('an expired Google login is told apart from the network', () async {
+    final controller = create();
+    signedOut = true;
+    await controller.update();
+    expect(billing.requests, isEmpty);
+    expect(controller.checkFailed, isTrue);
+    expect(controller.signInNeeded, isTrue);
+    await controller.restore();
+    expect(controller.message, contains('로그인 상태'));
+    signedOut = false;
+    billing.offline = true;
+    await controller.refresh();
+    expect(controller.checkFailed, isTrue);
+    expect(controller.signInNeeded, isFalse);
+    billing
+      ..offline = false
+      ..status = 401;
+    await controller.refresh();
+    expect(controller.signInNeeded, isTrue);
+    billing.status = 200;
+    await controller.refresh();
+    expect(controller.signInNeeded, isFalse);
   });
 
   test('a payment waiting for approval is not sent', () async {

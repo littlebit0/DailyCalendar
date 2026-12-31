@@ -73,6 +73,7 @@ class FakeStore implements PremiumStore {
   var trial = true;
   bool? trialAllowed;
   Object? buyError;
+  Object? finishError;
 
   PurchaseDetails purchase(
     String id, {
@@ -160,6 +161,8 @@ class FakeStore implements PremiumStore {
       finishedIds.contains(purchase.purchaseID);
 
   @override
-  Future<void> finish(PurchaseDetails purchase) async =>
-      finishedIds.add(purchase.purchaseID);
+  Future<void> finish(PurchaseDetails purchase) async {
+    if (finishError case final error?) throw error;
+    finishedIds.add(purchase.purchaseID);
+  }
 }

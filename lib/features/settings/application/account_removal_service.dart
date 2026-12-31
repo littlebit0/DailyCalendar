@@ -159,6 +159,7 @@ class AccountRemovalService {
         },
         onNotificationsLeft: onNotificationsLeft,
       );
+      await _settings.savePremiumClaims(null);
       await _settings.saveAccountRemoval(null);
       // Apple needs a server to revoke, so the user always does it there.
       final left = (
