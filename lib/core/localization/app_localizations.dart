@@ -1685,8 +1685,8 @@ const Map<String, Map<String, String>> _translations = {
         'Delete events, settings, and sign-in information on this device, then return to the start screen. The Google Drive backup will remain.',
     '익명 분석 데이터와 앱 잠금을 관리해요.': 'Manage anonymous analytics data and app lock.',
     '익명 분석 허용': 'Allow Anonymous Analytics',
-    '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않아요. 언제든 설정에서 바꿀 수 있어요.':
-        'Daily does not collect event content, search terms, account information, location, or advertising identifiers. You can change this anytime in Settings.',
+    '이 분석에는 일정 내용, 검색어, 계정 정보, 위치, 광고 식별자를 넣지 않아요. 언제든 설정에서 바꿀 수 있어요.':
+        'These analytics do not include event content, search terms, account information, location, or advertising identifiers. You can change this anytime in Settings.',
     '일정 알림': 'Event reminders',
     '일정 알림과 아침 브리핑을 받으려면 알림 권한이 필요해요. 지원되는 기기에서는 일정별 알람도 쓸 수 있어요.':
         'Notification permission is required for event reminders and morning briefings. Event alarms are also available on supported devices.',
@@ -3234,8 +3234,8 @@ const Map<String, Map<String, String>> _translations = {
         'この端末の予定、設定、ログイン情報を削除して開始画面に戻ります。Google Driveのバックアップは削除しません。',
     '익명 분석 데이터와 앱 잠금을 관리해요.': '匿名分析データとアプリロックを管理します。',
     '익명 분석 허용': '匿名分析を許可',
-    '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않아요. 언제든 설정에서 바꿀 수 있어요.':
-        '予定内容、検索語、アカウント情報、位置情報、広告識別子は収集しません。設定からいつでも変更できます。',
+    '이 분석에는 일정 내용, 검색어, 계정 정보, 위치, 광고 식별자를 넣지 않아요. 언제든 설정에서 바꿀 수 있어요.':
+        'この分析には、予定内容、検索語、アカウント情報、位置情報、広告識別子は含まれません。設定からいつでも変更できます。',
     '일정 알림': '予定の通知',
     '일정 알림과 아침 브리핑을 받으려면 알림 권한이 필요해요. 지원되는 기기에서는 일정별 알람도 쓸 수 있어요.':
         '予定通知と朝のブリーフィングには通知権限が必要です。対応端末では予定ごとのアラームも利用できます。',
@@ -4701,8 +4701,8 @@ const Map<String, Map<String, String>> _translations = {
         '刪除此裝置上的行程、設定與登入資訊，然後返回開始畫面。Google Drive 備份不會刪除。',
     '익명 분석 데이터와 앱 잠금을 관리해요.': '管理匿名分析資料與 App 鎖定。',
     '익명 분석 허용': '允許匿名分析',
-    '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않아요. 언제든 설정에서 바꿀 수 있어요.':
-        '不會收集行程內容、搜尋字詞、帳號資訊、位置或廣告識別碼。您可以隨時在「設定」中變更。',
+    '이 분석에는 일정 내용, 검색어, 계정 정보, 위치, 광고 식별자를 넣지 않아요. 언제든 설정에서 바꿀 수 있어요.':
+        '此分析不包含行程內容、搜尋字詞、帳號資訊、位置或廣告識別碼。您可以隨時在「設定」中變更。',
     '일정 알림': '行程提醒',
     '일정 알림과 아침 브리핑을 받으려면 알림 권한이 필요해요. 지원되는 기기에서는 일정별 알람도 쓸 수 있어요.':
         '行程提醒與晨間摘要需要通知權限。支援的裝置也可使用個別行程鬧鐘。',
