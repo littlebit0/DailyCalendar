@@ -77,11 +77,28 @@ void main() {
 
     await tap(tester, 'AI 일정 정리');
     await tap(tester, '동의하고 켜기');
+    expect(repository.load().aiDigestEnabled, isFalse, reason: '나이 확인 전');
+    await tap(tester, '만 18세 이상이에요');
+    await tap(tester, '동의하고 켜기');
     expect(repository.load().aiDigestEnabled, isTrue);
     expect(notifications.calls, ['schedule']);
 
     await tap(tester, 'AI 일정 정리');
     expect(repository.load().aiDigestEnabled, isFalse);
+  });
+
+  testWidgets('the consent text fits a small phone with large text', (
+    tester,
+  ) async {
+    await open(tester, available: true);
+    await tap(tester, 'AI 일정 정리');
+    tester.view.physicalSize = const Size(320, 568);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tap(tester, '만 18세 이상이에요');
+    await tap(tester, '동의하고 켜기');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the evening briefing outlives the morning one', (tester) async {
