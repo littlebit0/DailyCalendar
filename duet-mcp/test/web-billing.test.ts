@@ -224,6 +224,18 @@ describe('웹 결제', () => {
     expect((await t.plan()).plan).toBeNull();
   });
 
+  it('지난달 결제의 환불 통보가 갱신 결제 통보보다 먼저 와도 갱신한 이용권이 열린다', async () => {
+    const t = await start();
+    await t.buy(MONTHLY);
+    const order = { var1: t.calls[0]!.var1!, price: '1100' };
+    await t.notify(order);
+    vi.setSystemTime(kst('2027-04-10T10:00:00'));
+    await t.notify({ ...order, pay_state: '9' });
+    expect((await t.plan()).plan).toBeNull();
+    await t.notify({ ...order, mul_no: '2', pay_date: '2027-04-10 09:00:00' });
+    expect(await t.plan()).toMatchObject({ plan: 'monthly', expiresAt: '2027-05-11T14:59:59.000Z', cancelable: false });
+  });
+
   it('지난달 결제를 환불해도 이번 달 이용권은 남는다', async () => {
     const t = await start();
     await t.buy(MONTHLY);
