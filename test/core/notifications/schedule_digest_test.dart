@@ -14,6 +14,7 @@ import 'package:daily/features/events/domain/recurrence_rule.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -80,10 +81,12 @@ class _App {
       'eveningBriefingEnabled': evening,
       ...stored,
     });
-    final app = _App._(
+    late final _App app;
+    app = _App._(
       SettingsRepository(
         preferences: await SharedPreferences.getInstance(),
         digestAvailable: true,
+        now: () => app.now,
       ),
     );
     app.digest = ScheduleDigestService(
@@ -142,7 +145,8 @@ class _App {
 
   String? body(DateTime at) => pending.values
       .where((r) => r['scheduledAtMillis'] == at.millisecondsSinceEpoch)
-      .map((r) => r['body'] as String)
+      // The fixed text says which day it is about on its first line.
+      .map((r) => (r['body'] as String).split('\n').last)
       .singleOrNull;
 }
 
@@ -174,6 +178,7 @@ void main() {
       deliverAt: deliverAt ?? (tomorrow ? _at(19, 21) : _at(20, 8)),
       tomorrow: tomorrow,
       locale: 'ko',
+      hour24: true,
       dayEvents: day,
       earlierEvents: earlier,
       titleOf: (event) => event.title,
@@ -331,6 +336,38 @@ void main() {
     expect(app.body(_at(19, 8)), 'AI: 수업');
   });
 
+  test('Android can open the whole answer', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    FlutterLocalNotificationsPlatform.instance =
+        AndroidFlutterLocalNotificationsPlugin();
+    addTearDown(
+      () => debugDefaultTargetPlatformOverride = TargetPlatform.macOS,
+    );
+    // The plugin refuses times before the real clock.
+    final app = await _App.create()
+      ..now = DateTime(2100, 10, 19, 7);
+    final sent = <Map<Object?, Object?>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dexterous.com/flutter/local_notifications'),
+          (call) async {
+            if (call.method == 'zonedSchedule') sent.add(call.arguments as Map);
+            return call.method == 'pendingNotificationRequests' ? [] : true;
+          },
+        );
+    await app.repository.save(
+      _event('수업', DateTime(2100, 10, 19, 13), DateTime(2100, 10, 19, 14)),
+    );
+    await app.briefing();
+    await app.settle();
+    final args = sent.lastWhere((args) => args['body'] == 'AI: 수업');
+    final style = (args['platformSpecifics'] as Map)['styleInformation'] as Map;
+    final message = (style['messages'] as List).single as Map;
+    expect(message['text'], 'AI: 수업');
+    expect((message['person'] as Map)['name'], 'Daily 비서');
+    expect(args['title'], 'Daily 비서');
+  });
+
   test('without events the server is not asked', () async {
     final app = await _App.create(evening: true);
     await app.briefing();
@@ -390,6 +427,21 @@ void main() {
     await app.settle();
     expect(app.requests, hasLength(1));
     expect(app.body(_at(19, 8)), 'AI: 수업');
+  });
+
+  test('the text is asked for again in the chosen clock', () async {
+    final app = await _App.create();
+    app.answer = (body) =>
+        _ok(body['hour24'] == true ? '13:00 수업' : '오후 1시 수업');
+    await app.repository.save(_event('수업', _at(19, 13), _at(19, 14)));
+    await app.briefing();
+    await app.settle();
+    expect(app.body(_at(19, 8)), '13:00 수업');
+    await app.settings.save(app.settings.load().copyWith(use24HourTime: false));
+    await app.briefing();
+    await app.settle();
+    expect(app.body(_at(19, 8)), '오후 1시 수업');
+    expect(app.requests, hasLength(2));
   });
 
   test('a text without every title is dropped and not asked again', () async {
@@ -513,11 +565,82 @@ void main() {
       app.settings.load().copyWith(morningBriefingEnabled: false),
     );
     await app.briefing();
-    expect(app.pending.values.map((r) => r['payload']).toSet(), {
-      'evening_briefing',
-    });
+    expect(
+      app.pending.values.map((r) => (r['payload'] as String).split(':').first),
+      everyElement('evening_briefing'),
+    );
     await app.service.cancelMorningBriefing();
     expect(app.pending, isEmpty);
+  });
+
+  test('what arrived is kept, only what is still to come changes', () async {
+    final app = await _App.create();
+    app.answer = (_) => http.Response('', 500);
+    final inbox = app.settings.briefingInbox;
+    await app.repository.save(_event('전', _at(19, 13), _at(19, 14), id: 'e'));
+    await app.briefing();
+    expect(inbox.received, isEmpty);
+    expect(inbox.next, _at(19, 8));
+
+    app.now = _at(19, 9);
+    await app.repository.save(_event('후', _at(20, 13), _at(20, 14), id: 'e'));
+    await app.briefing();
+    expect(inbox.received.map((m) => m.text), ['오늘의 일정\n13:00~14:00 전']);
+    expect(inbox.next, _at(20, 8));
+
+    await app.service.cancelMorningBriefing();
+    expect(inbox.received, hasLength(1));
+    expect(inbox.next, isNull);
+  });
+
+  test('a briefing cancelled for the pending limit does not arrive', () async {
+    final app = await _App.create(limit: 10);
+    await app.briefing();
+    // Nearer reminders take the place of the later briefings.
+    for (var day = 20; day < 25; day++) {
+      final event = _event(
+        '회의 $day',
+        _at(day, 13),
+        _at(day, 14),
+      ).copyWith(reminderMinutesBeforeList: [10]);
+      await app.repository.save(event);
+      await app.service.scheduleEventReminder(event);
+    }
+    final left = app.pending.values
+        .where((r) => (r['payload'] as String).contains('briefing'))
+        .length;
+    expect(left, lessThan(10));
+    app.now = _at(31, 9);
+    expect(app.settings.briefingInbox.received, hasLength(left));
+  });
+
+  test('a tapped notification names its message', () async {
+    final app = await _App.create();
+    await app.briefing();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var payload =
+        app.pending.values.firstWhere(
+              (r) =>
+                  r['scheduledAtMillis'] == _at(19, 8).millisecondsSinceEpoch,
+            )['payload']
+            as String;
+    messenger.setMockMethodCallHandler(
+      _channel,
+      (call) async => call.method == 'takeTapped' ? payload : null,
+    );
+    Future<void> tap() => messenger.handlePlatformMessage(
+      _channel.name,
+      _channel.codec.encodeMethodCall(const MethodCall('tapped')),
+      (_) {},
+    );
+    await tap();
+    expect(app.settings.briefingInbox.tapped.value?.at, _at(19, 8));
+
+    app.settings.briefingInbox.tapped.value = null;
+    payload = 'event:123';
+    await tap();
+    expect(app.settings.briefingInbox.tapped.value, isNull);
   });
 
   test('a build without a server has neither, whatever is stored', () async {

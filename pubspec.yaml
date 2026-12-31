@@ -66,6 +66,7 @@ dependencies:
   in_app_purchase: ^3.3.2
   in_app_purchase_android: ^0.5.5
   in_app_purchase_storekit: ^0.4.17+1
+  google_mobile_ads: ^9.3.0
 
 dev_dependencies:
   shared_preferences_platform_interface: ^2.4.2

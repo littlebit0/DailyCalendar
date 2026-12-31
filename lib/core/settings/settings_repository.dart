@@ -21,6 +21,7 @@ import '../weather/weather_store.dart';
 import '../widgets/lock_screen_wallpaper_service.dart';
 import 'app_settings.dart';
 import '../../features/onboarding/feature_announcements.dart';
+import '../notifications/briefing_inbox.dart';
 import '../notifications/schedule_digest.dart';
 import '../academic/academic_store.dart';
 import '../academic/academic_profile.dart';
@@ -510,6 +511,13 @@ class SettingsRepository {
   late final academicStore = AcademicStore(_preferences);
   late final timetableStore = TimetableStore(_preferences, now: _now);
   late final imogiStore = ImogiStore(_preferences, now: _now);
+
+  /// Briefings that arrived on this device. Used only with [digestAvailable].
+  late final briefingInbox = BriefingInbox(
+    _preferences,
+    readOwner: () => dailyAccount()?.googleAccount?.email,
+    now: _now,
+  );
   late final eventTemplates = EventTemplateStore(
     _preferences,
     readOwner: () => dailyAccount()?.googleAccount?.email,
@@ -2244,6 +2252,7 @@ class SettingsRepository {
     await _preferences.remove(_digestStateKey);
     await _preferences.remove(_premiumStateKey);
     await _preferences.remove(_wallpaperPaidUntilKey);
+    await briefingInbox.clear();
     await _preferences.remove(_weekStartsOnMondayKey);
     await _preferences.remove(_showLunarDatesKey);
     await _preferences.remove(_showAdjacentMonthDatesKey);
