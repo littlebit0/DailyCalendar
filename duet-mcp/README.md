@@ -143,6 +143,24 @@ Firestore에는 계정 sub와 Google 구매 토큰을 해시로만 저장한다.
 | `GOOGLE_PUBSUB_SERVICE_ACCOUNT` | Pub/Sub 푸시 구독이 쓰는 서비스 계정 이메일. |
 | `BILLING_ALLOW_SANDBOX` | `true`면 시험 결제도 받는다. 기본 `false`. App Store 심사와 TestFlight, Play 라이선스 테스터의 구매는 모두 시험 결제라 그동안은 켜야 한다. 켜져 있으면 시험 결제로도 유료 기능이 열린다. |
 
+### 웹 카드 결제
+
+`https://서버주소/subscribe`에서 Google로 로그인하고 [페이앱](https://docs.payapp.kr/dev_center01.html)으로 이용권을 산다. 코드는 `src/web-billing.ts`, 페이지는 `web/`에 있다. `PAYAPP_USER_ID`가 없으면 이 경로들은 없다.
+
+- 월간은 매달 자동 결제한다. 페이앱에 연 단위 주기가 없어 연간과 학기권은 한 번만 결제한다. 웹에는 무료 체험이 없다.
+- 이용권은 페이앱의 결제 통보(`POST /v1/webhooks/payapp`)를 확인한 뒤에만 열린다. 판매자 아이디, 연동 KEY·VALUE, 해시, 주문, 금액을 모두 맞춰 본다.
+- 환불은 페이앱 판매자 관리 사이트에서 전액 취소한다. 이용권이 끝나고 다음 자동 결제도 해지된다. 부분 취소는 이용권을 바꾸지 않는다.
+- 휴대전화 번호는 페이앱에 전달만 하고 저장하지 않는다. 카드 정보는 이 서버를 지나지 않는다.
+
+| 이름 | 설명 |
+|---|---|
+| `PAYAPP_USER_ID` | 페이앱 판매자 아이디. |
+| `PAYAPP_LINK_KEY`, `PAYAPP_LINK_VAL`, `PAYAPP_REQUEST_KEY` | 판매자 관리 사이트의 설정 → 연동 정보에 있는 값. Secret Manager로 주입한다. |
+| `WEB_BASE_URL` | 이 서버의 주소. 페이앱이 통보를 보낼 곳이다. |
+| `WEB_GOOGLE_CLIENT_ID` | 프로젝트 `234127810480`의 웹 클라이언트. 승인된 JavaScript 원본에 `WEB_BASE_URL`을 넣는다. |
+| `WEB_SUPPORT_EMAIL` | 페이지에 보일 환불·결제 문의 주소. |
+| `WEB_PRICES` | 상품 ID별 금액(원)의 JSON. 여기 있는 상품만 판다. 예: `{"daily_premium_monthly":1000}` |
+
 ### 사용자가 직접 할 설정
 
 아직 아무것도 하지 않았다. 아래 순서대로 한다.
