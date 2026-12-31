@@ -1666,6 +1666,7 @@
 - 광고는 하나를 모든 자리가 나눠 쓴다. 화면에 가장 잘 보이는 자리로 옮겨 가고, 위에 창이 덮인 자리에서는 새로 요청하지 않는다. 일정 목록을 화면 밖에 미리 만들어 두는 곳은 `DayListAdScope(inSight: false)`로 감싸야 광고가 보이는 목록으로 간다.
 - 연결하기 전에 할 일: 실제 앱 ID·광고 단위 ID로 교체, 유럽 사용자 동의(UMP), `SKAdNetworkItems`, 개인정보처리방침·분석 동의 화면·스토어 답변(`docs/STORE_SUBMISSION.md`은 광고가 없다고 적고 있다).
 - iOS는 `AppDelegate`에서 광고 SDK의 위치 수집을 끈다. Android SDK에는 같은 설정이 문서에 없어, 위치 권한이 있을 때의 동작을 연결 전에 확인해야 한다.
+- 광고 동의(#1941, `ads_consent.dart`): 첫 광고 요청 직전에 Google UMP로 확인하고, 허용 답이 있을 때만 요청한다. 확인 실패도 요청하지 않는다. 다시 바꾸는 메뉴는 설정 > 개인정보 및 잠금에 필요한 사람에게만 보인다. AdMob 콘솔에서 동의 메시지를 게시해야 실제 창이 뜬다. 유럽 시험은 시뮬레이터에서 `--dart-define=DAILY_SHOW_TEST_ADS=true --dart-define=DAILY_TEST_ADS_EEA=true`.
 
 ## Historical lookup
 

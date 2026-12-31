@@ -33,6 +33,7 @@ import '../../../core/sync/google_drive_sync_service.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/widgets/dialog_actions.dart';
+import '../../ads/ads_consent.dart';
 import '../../calendar/widgets/calendar_side_bar.dart';
 import '../../events/presentation/event_templates_page.dart';
 import '../../events/domain/calendar_event.dart';
@@ -1324,6 +1325,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         trailing: const Icon(Icons.open_in_new_rounded),
                         onTap: _openPrivacyPolicy,
                       ),
+                      if (ref.watch(adOptionsRequiredProvider).value ??
+                          false) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('ad-consent-options'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const _SettingsLeadingIcon(
+                            Icons.ads_click_outlined,
+                          ),
+                          title: Text(context.tr('광고 동의 설정')),
+                          subtitle: _SettingsDescription(
+                            context.tr('광고에 정보를 써도 되는지 다시 정해요.'),
+                          ),
+                          onTap: () => _runSettingChange(
+                            ref.read(adsConsentProvider).showOptions,
+                          ),
+                        ),
+                      ],
                       if (ref
                           .watch(calendarWidgetServiceProvider)
                           .isSupported) ...[
