@@ -152,9 +152,10 @@ class LocalNotificationService
     return limit == null
         ? null
         : limit -
-              _settingsRepository
-                  .notificationIdsWithPrefix(_semesterKey)
-                  .length;
+              (_settingsRepository
+                      .pendingNotificationTargets(_now())[_semesterTarget]
+                      ?.length ??
+                  0);
   }
 
   static const _briefingId = 800000;
@@ -636,7 +637,9 @@ class LocalNotificationService
     final ids = _settingsRepository.notificationIdsWithPrefix('');
     final cancelled = <int>{};
     for (final MapEntry(:key, value: id) in ids.entries) {
-      if (plan.scheduled.contains(key)) continue;
+      if (plan.scheduled.contains(key) || key.startsWith(_semesterKey)) {
+        continue;
+      }
       if (pendingIds?.contains(id) == false) continue;
       if (plan.deferred.contains(key) || upcomingIds.contains(id)) {
         await _cancelPendingNotification(id);
@@ -1219,6 +1222,7 @@ class LocalNotificationService
   }
 
   static const _semesterKey = 'semester:';
+  static const _semesterTarget = 'semester';
 
   @override
   Future<void> scheduleSemesterReminders(List<DateTime> starts) =>
@@ -1230,15 +1234,24 @@ class LocalNotificationService
         for (var index = 0; index < 2; index++) {
           final key = '$_semesterKey$index';
           final old = _settingsRepository.existingNotificationId(key);
-          if (old != null) await _cancelPendingNotification(old);
+          if (old != null) {
+            await _cancelPendingNotification(old);
+            await _settingsRepository.forgetNotificationTargets({old});
+          }
           if (index < starts.length) {
-            ids.add(await _settingsRepository.notificationId(key));
+            final id = await _settingsRepository.notificationId(key);
+            await _settingsRepository.recordNotificationTarget(
+              id,
+              _semesterTarget,
+              starts[index],
+            );
+            ids.add(id);
           }
         }
-        if (ids.isEmpty) return;
-        // The ids lower [_pendingLimit]; a full queue has to give up its last
-        // requests before these are added.
+        // The records change [_pendingLimit]; a full queue has to give up its
+        // last requests before these are added.
         _revision++;
+        if (ids.isEmpty) return;
         await _trimToPendingPlan(_snapshot(settings), settings);
         for (final (index, id) in ids.indexed) {
           await _scheduleNotification(

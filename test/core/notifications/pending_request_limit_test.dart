@@ -346,7 +346,13 @@ void main() {
     expect(app.peak, _limit);
     await app.service.scheduleSemesterReminders([_day(200)]);
     expect(app.count(semester), 1);
+    await app.start();
+    expect(app.pending, hasLength(_limit));
     await app.service.scheduleSemesterReminders([]);
     expect(app.count(semester), 0);
+    // Their room goes back to the event reminders.
+    await app.start();
+    expect(app.pending, hasLength(_limit));
+    expect(app.peak, _limit);
   });
 }
