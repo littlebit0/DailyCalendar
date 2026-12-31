@@ -1222,8 +1222,23 @@ const Map<String, Map<String, String>> _translations = {
     '브리핑을 AI가 읽기 쉬운 문장으로 써 줘요.':
         'AI writes your briefings in easy-to-read sentences.',
     'AI 일정 정리를 켤까요?': 'Turn on AI schedule summary?',
-    '브리핑 문장을 만들려고 일정 제목과 날짜·시각을 Daily 서버를 거쳐 Google Gemini로 보내요. 메모와 장소는 보내지 않아요. Google 로그인이 필요하고, 언제든 끌 수 있어요.':
-        'To write your briefings, event titles, dates and times are sent to Google Gemini through the Daily server. Notes and locations are not sent. Google sign-in is required, and you can turn this off at any time.',
+    '브리핑 문장을 만들려고 일정을 Daily 서버를 거쳐 Google Gemini로 보내요.':
+        'To write your briefings, your events are sent to Google Gemini through the Daily server.',
+    '보내요': 'Sent',
+    '일정 제목과 날짜·시각, 지난 7일의 밀린 마감. 제목은 적힌 그대로 보내요.':
+        'Event titles, dates and times, and overdue deadlines from the past 7 days. Titles are sent exactly as written.',
+    '이것도 포함돼요': 'Also included',
+    'LMS나 다른 캘린더에서 가져온 일정, 달력에서 숨긴 분류의 일정':
+        'Events imported from your LMS or other calendars, and events in categories you have hidden in the calendar',
+    '보내지 않아요': 'Not sent',
+    '메모, 장소, 링크': 'Notes, locations and links',
+    '보관': 'Storage',
+    'Google이 오남용을 막으려고 55일 동안 보관하고, 해외에 저장될 수 있어요. 제품 개선에는 쓰지 않아요.':
+        'Google keeps this data for 55 days to prevent misuse and may store it outside your country. It is not used to improve Google products.',
+    '켜지 않아도 브리핑은 기본 문구로 받을 수 있어요. Google 로그인이 필요하고, 언제든 끌 수 있어요.':
+        'If you leave this off, you still get briefings with standard text. Google sign-in is required, and you can turn this off at any time.',
+    '개인정보 처리방침 보기': 'View privacy policy',
+    '만 18세 이상이에요': 'I am 18 or older',
     '동의하고 켜기': 'Agree and turn on',
     '브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.':
         'Could not update the briefing notifications. Check the notification permission and try again.',
@@ -2694,8 +2709,23 @@ const Map<String, Map<String, String>> _translations = {
     '알림 설정 열기': '通知設定を開く',
     '브리핑을 AI가 읽기 쉬운 문장으로 써 줘요.': 'ブリーフィングをAIが読みやすい文章で書きます。',
     'AI 일정 정리를 켤까요?': 'AIによる予定のまとめをオンにしますか？',
-    '브리핑 문장을 만들려고 일정 제목과 날짜·시각을 Daily 서버를 거쳐 Google Gemini로 보내요. 메모와 장소는 보내지 않아요. Google 로그인이 필요하고, 언제든 끌 수 있어요.':
-        'ブリーフィングの文章を作るため、予定のタイトルと日付・時刻をDailyのサーバー経由でGoogle Geminiに送信します。メモと場所は送信しません。Googleへのログインが必要で、いつでもオフにできます。',
+    '브리핑 문장을 만들려고 일정을 Daily 서버를 거쳐 Google Gemini로 보내요.':
+        'ブリーフィングの文章を作るため、予定をDailyのサーバー経由でGoogle Geminiに送信します。',
+    '보내요': '送信するもの',
+    '일정 제목과 날짜·시각, 지난 7일의 밀린 마감. 제목은 적힌 그대로 보내요.':
+        '予定のタイトルと日付・時刻、過去7日間の未完了の締切。タイトルは入力したまま送信します。',
+    '이것도 포함돼요': '次の予定も含まれます',
+    'LMS나 다른 캘린더에서 가져온 일정, 달력에서 숨긴 분류의 일정':
+        'LMSやほかのカレンダーから取り込んだ予定、カレンダーで非表示にしたカテゴリの予定',
+    '보내지 않아요': '送信しないもの',
+    '메모, 장소, 링크': 'メモ、場所、リンク',
+    '보관': '保管',
+    'Google이 오남용을 막으려고 55일 동안 보관하고, 해외에 저장될 수 있어요. 제품 개선에는 쓰지 않아요.':
+        'Googleが不正利用を防ぐために55日間保管し、国外に保存されることがあります。製品の改善には使われません。',
+    '켜지 않아도 브리핑은 기본 문구로 받을 수 있어요. Google 로그인이 필요하고, 언제든 끌 수 있어요.':
+        'オンにしなくても、ブリーフィングは通常の文章で届きます。Googleへのログインが必要で、いつでもオフにできます。',
+    '개인정보 처리방침 보기': 'プライバシーポリシーを見る',
+    '만 18세 이상이에요': '18歳以上です',
     '동의하고 켜기': '同意してオンにする',
     '브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.':
         'ブリーフィング通知の予約を変更できませんでした。通知の権限を確認してからもう一度お試しください。',
@@ -4085,8 +4115,22 @@ const Map<String, Map<String, String>> _translations = {
     '알림 설정 열기': '開啟通知設定',
     '브리핑을 AI가 읽기 쉬운 문장으로 써 줘요.': '由 AI 將摘要寫成容易閱讀的句子。',
     'AI 일정 정리를 켤까요?': '要開啟 AI 行程整理嗎？',
-    '브리핑 문장을 만들려고 일정 제목과 날짜·시각을 Daily 서버를 거쳐 Google Gemini로 보내요. 메모와 장소는 보내지 않아요. Google 로그인이 필요하고, 언제든 끌 수 있어요.':
-        '為了撰寫摘要，行程標題與日期、時間會透過 Daily 伺服器傳送至 Google Gemini。不會傳送備註和地點。需要登入 Google，並可隨時關閉。',
+    '브리핑 문장을 만들려고 일정을 Daily 서버를 거쳐 Google Gemini로 보내요.':
+        '為了撰寫摘要，你的行程會透過 Daily 伺服器傳送至 Google Gemini。',
+    '보내요': '會傳送',
+    '일정 제목과 날짜·시각, 지난 7일의 밀린 마감. 제목은 적힌 그대로 보내요.':
+        '行程標題與日期、時間，以及過去 7 天內未完成的截止事項。標題會依原文傳送。',
+    '이것도 포함돼요': '也包含',
+    'LMS나 다른 캘린더에서 가져온 일정, 달력에서 숨긴 분류의 일정': '從 LMS 或其他行事曆匯入的行程，以及在行事曆中隱藏的分類的行程',
+    '보내지 않아요': '不會傳送',
+    '메모, 장소, 링크': '備註、地點和連結',
+    '보관': '保存',
+    'Google이 오남용을 막으려고 55일 동안 보관하고, 해외에 저장될 수 있어요. 제품 개선에는 쓰지 않아요.':
+        'Google 為防止濫用會保存 55 天，資料可能儲存在國外。不會用於改善產品。',
+    '켜지 않아도 브리핑은 기본 문구로 받을 수 있어요. Google 로그인이 필요하고, 언제든 끌 수 있어요.':
+        '即使不開啟，仍會收到以一般文字撰寫的摘要。需要登入 Google，並可隨時關閉。',
+    '개인정보 처리방침 보기': '查看隱私權政策',
+    '만 18세 이상이에요': '我已年滿 18 歲',
     '동의하고 켜기': '同意並開啟',
     '브리핑 알림 예약을 바꾸지 못했어요. 알림 권한을 확인한 뒤 다시 시도해 주세요.':
         '無法變更摘要通知的排程。請確認通知權限後再試一次。',

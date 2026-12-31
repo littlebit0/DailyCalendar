@@ -2153,29 +2153,89 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   /// Nothing is sent before this. Asked again each time it is turned on.
-  Future<bool> _agreeToAiDigest() async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(context.tr('AI 일정 정리를 켤까요?')),
-          content: Text(
-            context.tr(
-              '브리핑 문장을 만들려고 일정 제목과 날짜·시각을 Daily 서버를 거쳐 Google Gemini로 보내요. 메모와 장소는 보내지 않아요. Google 로그인이 필요하고, 언제든 끌 수 있어요.',
+  Future<bool> _agreeToAiDigest() async {
+    var adult = false;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: Text(context.tr('AI 일정 정리를 켤까요?')),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    Text(
+                      context.tr(
+                        '브리핑 문장을 만들려고 일정을 Daily 서버를 거쳐 Google Gemini로 보내요.',
+                      ),
+                    ),
+                    for (final (label, text) in const [
+                      ('보내요', '일정 제목과 날짜·시각, 지난 7일의 밀린 마감. 제목은 적힌 그대로 보내요.'),
+                      ('이것도 포함돼요', 'LMS나 다른 캘린더에서 가져온 일정, 달력에서 숨긴 분류의 일정'),
+                      ('보내지 않아요', '메모, 장소, 링크'),
+                      (
+                        '보관',
+                        'Google이 오남용을 막으려고 55일 동안 보관하고, 해외에 저장될 수 있어요. 제품 개선에는 쓰지 않아요.',
+                      ),
+                    ])
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${context.tr(label)}: ',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            TextSpan(text: context.tr(text)),
+                          ],
+                        ),
+                      ),
+                    Text(
+                      context.tr(
+                        '켜지 않아도 브리핑은 기본 문구로 받을 수 있어요. Google 로그인이 필요하고, 언제든 끌 수 있어요.',
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: _openPrivacyPolicy,
+                      child: Text(
+                        context.tr('개인정보 처리방침 보기'),
+                        style: const TextStyle(
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: adult,
+                      onChanged: (value) =>
+                          setDialogState(() => adult = value ?? false),
+                      title: Text(context.tr('만 18세 이상이에요')),
+                    ),
+                  ],
+                ),
+              ),
+              actions: dialogActions(context, [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(context.tr('취소')),
+                ),
+                FilledButton(
+                  onPressed: adult
+                      ? () => Navigator.of(context).pop(true)
+                      : null,
+                  child: Text(context.tr('동의하고 켜기')),
+                ),
+              ]),
             ),
           ),
-          actions: dialogActions(context, [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(context.tr('취소')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(context.tr('동의하고 켜기')),
-            ),
-          ]),
-        ),
-      ) ??
-      false;
+        ) ??
+        false;
+  }
 
   Future<void> _enableAppLock(AppSettings settings) async {
     final method = await _selectLockMethod(settings.appLockMethod);
