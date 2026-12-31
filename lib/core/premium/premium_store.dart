@@ -56,7 +56,7 @@ class PremiumStore {
     if (isGooglePlay) {
       return [
         for (final id in ids)
-          ?_playProduct(
+          ?playProduct(
             found.whereType<GooglePlayProductDetails>().where(
               (details) => details.id == id,
             ),
@@ -78,7 +78,8 @@ class PremiumStore {
 
   /// Google Play lists one entry per offer, and only offers the customer may
   /// still use.
-  static PremiumProduct? _playProduct(
+  @visibleForTesting
+  static PremiumProduct? playProduct(
     Iterable<GooglePlayProductDetails> entries, {
     required bool trialAllowed,
   }) {

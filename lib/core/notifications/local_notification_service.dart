@@ -1224,14 +1224,25 @@ class LocalNotificationService
   Future<void> scheduleSemesterReminders(List<DateTime> starts) =>
       _reconcile(() async {
         await initialize();
-        final l10n = _localizations(_settingsRepository.load());
+        final settings = _settingsRepository.load();
+        final l10n = _localizations(settings);
+        final ids = <int>[];
         for (var index = 0; index < 2; index++) {
           final key = '$_semesterKey$index';
           final old = _settingsRepository.existingNotificationId(key);
           if (old != null) await _cancelPendingNotification(old);
-          if (index >= starts.length) continue;
+          if (index < starts.length) {
+            ids.add(await _settingsRepository.notificationId(key));
+          }
+        }
+        if (ids.isEmpty) return;
+        // The ids lower [_pendingLimit]; a full queue has to give up its last
+        // requests before these are added.
+        _revision++;
+        await _trimToPendingPlan(_snapshot(settings), settings);
+        for (final (index, id) in ids.indexed) {
           await _scheduleNotification(
-            id: await _settingsRepository.notificationId(key),
+            id: id,
             title: l10n.text('새 학기 이용권'),
             body: l10n.text('이번 학기 이용권을 살 수 있어요. 설정의 Daily 프리미엄에서 확인해 주세요.'),
             scheduled: starts[index],

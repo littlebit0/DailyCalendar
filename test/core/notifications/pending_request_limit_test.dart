@@ -314,6 +314,25 @@ void main() {
     expect(app.peak, _limit);
   });
 
+  test('semester reminders take their place in a full queue', () async {
+    final app = await _App.create();
+    for (var day = 1; day <= 70; day++) {
+      app.put(_event('single-$day', _day(day), reminders: [10]));
+    }
+    await app.start();
+    expect(app.pending, hasLength(_limit));
+    final last = app.times.last;
+
+    await app.service.scheduleSemesterReminders([_day(100), _day(200)]);
+    expect(app.count((payload) => payload == 'semester_pass'), 2);
+    expect(app.pending, hasLength(_limit));
+    expect(app.peak, _limit);
+    expect(app.times, isNot(contains(last)));
+    await app.start();
+    expect(app.count((payload) => payload == 'semester_pass'), 2);
+    expect(app.peak, _limit);
+  });
+
   test('semester reminders keep their place within the limit', () async {
     final app = await _App.create();
     for (var day = 1; day <= 70; day++) {
