@@ -942,6 +942,7 @@ const Map<String, Map<String, String>> _translations = {
     '음력 {date}': 'Lunar {date}',
     '빠른 보기': 'Quick View',
     '일정 추가': 'Add Event',
+    '광고': 'Ad',
     '이전 날': 'Previous Day',
     '다음 날': 'Next Day',
     '일정 수정': 'Edit Event',
@@ -1011,6 +1012,7 @@ const Map<String, Map<String, String>> _translations = {
     '지도 바로가기': 'Open in Maps',
     '지도를 열지 못했어요.': 'Could not open the map.',
     '링크를 열지 못했어요.': 'Could not open the link.',
+    '개인정보 처리방침': 'Privacy policy',
     '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
         'This link can’t be opened. Only web, email, phone, and Zoom addresses can be opened.',
     '일정 없음': 'No events',
@@ -2434,6 +2436,7 @@ const Map<String, Map<String, String>> _translations = {
     '음력 {date}': '旧暦 {date}',
     '빠른 보기': 'クイック表示',
     '일정 추가': '予定を追加',
+    '광고': '広告',
     '이전 날': '前日',
     '다음 날': '翌日',
     '일정 수정': '予定を編集',
@@ -2498,6 +2501,7 @@ const Map<String, Map<String, String>> _translations = {
     '지도 바로가기': '地図で開く',
     '지도를 열지 못했어요.': '地図を開けませんでした。',
     '링크를 열지 못했어요.': 'リンクを開けませんでした。',
+    '개인정보 처리방침': 'プライバシーポリシー',
     '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
         'このリンクは開けません。開けるのはウェブ、メール、電話、Zoomのアドレスだけです。',
     '일정 없음': '予定なし',
@@ -3831,6 +3835,7 @@ const Map<String, Map<String, String>> _translations = {
     '음력 {date}': '農曆 {date}',
     '빠른 보기': '快速檢視',
     '일정 추가': '新增行程',
+    '광고': '廣告',
     '이전 날': '前一天',
     '다음 날': '後一天',
     '일정 수정': '編輯行程',
@@ -3889,6 +3894,7 @@ const Map<String, Map<String, String>> _translations = {
     '지도 바로가기': '在地圖中開啟',
     '지도를 열지 못했어요.': '無法開啟地圖。',
     '링크를 열지 못했어요.': '無法開啟連結。',
+    '개인정보 처리방침': '隱私權政策',
     '이 링크는 열 수 없어요. 웹, 메일, 전화, Zoom 주소만 열 수 있어요.':
         '無法開啟這個連結。只能開啟網頁、郵件、電話和 Zoom 地址。',
     '일정 없음': '沒有行程',
