@@ -1,5 +1,6 @@
 import express from 'express';
 import { z } from 'zod';
+import { errorHandler, googleSub, HttpError } from './http.js';
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 // 줄바꿈이 든 제목이 다른 일정 줄처럼 읽히지 않게 한 줄로 만든다.
@@ -177,41 +178,17 @@ export function geminiWriter(apiKey: string, model: string, fetchImpl: typeof fe
   };
 }
 
-// Daily 앱의 Google Cloud 프로젝트가 만든 클라이언트만 받는다. 다른 앱에 내준 토큰을 막는다.
-const DAILY_CLIENT_ID = /^234127810480-[a-z0-9]+\.apps\.googleusercontent\.com$/;
-
-class HttpError extends Error {
-  constructor(readonly status: number, readonly code: string) {
-    super(code);
-  }
-}
-
-async function googleSub(authorization: string | undefined, fetchImpl: typeof fetch): Promise<string> {
-  const token = /^Bearer (\S+)$/i.exec(authorization ?? '')?.[1];
-  if (!token) throw new HttpError(401, 'missing_token');
-  const res = await fetchImpl('https://oauth2.googleapis.com/tokeninfo', {
-    method: 'POST',
-    body: new URLSearchParams({ access_token: token }),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => undefined);
-  if (!res || res.status === 429 || res.status >= 500) throw new HttpError(502, 'auth_unavailable');
-  if (!res.ok) throw new HttpError(401, 'invalid_token');
-  const info = (await res.json().catch(() => ({}))) as { aud?: string; sub?: string };
-  if (!DAILY_CLIENT_ID.test(info.aud ?? '')) throw new HttpError(401, 'invalid_token');
-  // openid 범위 없이 받은 토큰에는 sub가 없다.
-  if (!info.sub) throw new HttpError(401, 'openid_required');
-  return info.sub;
-}
-
 export interface DigestOptions {
   allowedSubs: string[];
   dailyLimit: number;
   write: Write;
+  /** 있으면 유료 권한이 있는 계정만 받는다. 이때 허용 목록이 비어 있으면 모든 계정을 확인한다. */
+  hasPaidPlan?: (sub: string) => Promise<boolean>;
   fetchImpl?: typeof fetch;
 }
 
-export function digestApp({ allowedSubs, dailyLimit, write, fetchImpl = fetch }: DigestOptions): express.Express {
-  if (!allowedSubs.length) throw new Error('ALLOWED_GOOGLE_SUBS가 비어 있습니다.');
+export function digestApp({ allowedSubs, dailyLimit, write, hasPaidPlan, fetchImpl = fetch }: DigestOptions): express.Express {
+  if (!allowedSubs.length && !hasPaidPlan) throw new Error('ALLOWED_GOOGLE_SUBS가 비어 있습니다.');
   if (!Number.isInteger(dailyLimit) || dailyLimit < 1) throw new Error('DIGEST_DAILY_LIMIT은 1 이상의 정수여야 합니다.');
 
   // shortcut: 메모리에만 세어 인스턴스가 다시 뜨면 0부터다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
@@ -234,7 +211,8 @@ export function digestApp({ allowedSubs, dailyLimit, write, fetchImpl = fetch }:
     '/v1/digest',
     async (req, res, next) => {
       const sub = await googleSub(req.headers.authorization, fetchImpl);
-      if (!allowedSubs.includes(sub)) throw new HttpError(403, 'not_allowed');
+      if (allowedSubs.length && !allowedSubs.includes(sub)) throw new HttpError(403, 'not_allowed');
+      if (hasPaidPlan && !(await hasPaidPlan(sub))) throw new HttpError(403, 'subscription_required');
       res.locals.sub = sub;
       next();
     },
@@ -250,12 +228,6 @@ export function digestApp({ allowedSubs, dailyLimit, write, fetchImpl = fetch }:
       res.json({ text });
     },
   );
-  // Express 기본 처리기는 본문 조각이 든 오류를 로그와 응답에 남기므로 직접 답한다.
-  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    if (err instanceof HttpError) return void res.status(err.status).json({ error: err.code });
-    const status = (err as { status?: number } | undefined)?.status ?? 500;
-    if (status < 500) return void res.status(400).json({ error: 'invalid_request' });
-    res.status(502).json({ error: 'internal' });
-  });
+  app.use(errorHandler);
   return app;
 }

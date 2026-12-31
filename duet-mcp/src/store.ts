@@ -1,6 +1,6 @@
 import { Firestore } from '@google-cloud/firestore';
 
-export type Collection = 'clients' | 'pending' | 'codes' | 'tokens' | 'google';
+export type Collection = 'clients' | 'pending' | 'codes' | 'tokens' | 'google' | 'accounts' | 'purchases' | 'charges' | 'summaries';
 
 export interface Write {
   key: string;
@@ -18,6 +18,10 @@ export interface Store {
    * replace가 돌려준 항목은 같은 묶음으로 저장한다. 저장에 실패하면 원래 항목도 남는다.
    */
   take<T>(c: Collection, key: string, accept?: (v: T) => boolean, replace?: (v: T) => Write[]): Promise<T | undefined>;
+  /** 읽고 고쳐 쓰기(원자적). change가 undefined를 돌려주면 쓰지 않는다. change는 여러 번 불릴 수 있다. */
+  update<T>(c: Collection, key: string, change: (current: T | undefined) => T | undefined, expiresAtMs?: number): Promise<void>;
+  /** 만료되지 않은 항목 전부. expiringAfterMs를 주면 만료 시각이 그보다 늦은 항목만. */
+  list<T>(c: Collection, expiringAfterMs?: number): Promise<T[]>;
 }
 
 export class MemoryStore implements Store {
@@ -47,6 +51,17 @@ export class MemoryStore implements Store {
     this.m.delete(k);
     for (const w of writes) this.m.set(`${c}/${w.key}`, { v: w.value, exp: w.expiresAtMs });
     return hit.v as T;
+  }
+  async update<T>(c: Collection, key: string, change: (current: T | undefined) => T | undefined, exp?: number): Promise<void> {
+    const k = `${c}/${key}`;
+    const hit = this.m.get(k);
+    const next = change(hit && (hit.exp === undefined || hit.exp > Date.now()) ? (hit.v as T) : undefined);
+    if (next !== undefined) this.m.set(k, { v: next, exp });
+  }
+  async list<T>(c: Collection, expiringAfterMs?: number): Promise<T[]> {
+    return [...this.m]
+      .filter(([k, { exp }]) => k.startsWith(`${c}/`) && (exp === undefined ? expiringAfterMs === undefined : exp > Math.max(Date.now(), expiringAfterMs ?? 0)))
+      .map(([, { v }]) => v as T);
   }
 }
 
@@ -88,5 +103,21 @@ export class FirestoreStore implements Store {
       for (const w of writes) tx.set(this.ref(c, w.key), record(w.value, w.expiresAtMs));
       return v;
     });
+  }
+  async update<T>(c: Collection, key: string, change: (current: T | undefined) => T | undefined, exp?: number): Promise<void> {
+    const ref = this.ref(c, key);
+    await this.db.runTransaction(async (tx) => {
+      const d = (await tx.get(ref)).data() as { v: string; exp?: number } | undefined;
+      const next = change(d && (d.exp === undefined || d.exp > Date.now()) ? (JSON.parse(d.v) as T) : undefined);
+      if (next !== undefined) tx.set(ref, record(next, exp));
+    });
+  }
+  async list<T>(c: Collection, expiringAfterMs?: number): Promise<T[]> {
+    const all = this.db.collection(`duet_${c}`);
+    const snap = await (expiringAfterMs === undefined ? all : all.where('exp', '>', expiringAfterMs)).get();
+    return snap.docs
+      .map((s) => s.data() as { v: string; exp?: number })
+      .filter((d) => d.exp === undefined || d.exp > Date.now())
+      .map((d) => JSON.parse(d.v) as T);
   }
 }
