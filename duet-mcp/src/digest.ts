@@ -1,6 +1,9 @@
 import express from 'express';
 import { z } from 'zod';
-import { errorHandler, googleSub, HttpError } from './http.js';
+import { sha256 } from './crypto.js';
+import { hasPaidPlan } from './entitlement.js';
+import { bearerToken, errorHandler, HttpError, postRetrying, verifyToken } from './http.js';
+import type { Store } from './store.js';
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 // 줄바꿈이 든 제목이 다른 일정 줄처럼 읽히지 않게 한 줄로 만든다.
@@ -152,17 +155,8 @@ export function geminiWriter(apiKey: string, model: string, fetchImpl: typeof fe
       // 겹치는 일정은 제목이 두 번 나온다.
       generationConfig: { maxOutputTokens: 300 + input.items.length * 80 + titleChars * 2, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
     });
-    let res: Response | undefined;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (attempt) await new Promise((r) => setTimeout(r, retryDelayMs));
-      res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-        body,
-        signal: AbortSignal.timeout(20_000),
-      }).catch(() => undefined);
-      if (res && res.status !== 429 && res.status < 500) break;
-    }
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const res = await postRetrying(fetchImpl, url, { headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body }, 20_000, retryDelayMs);
     if (!res?.ok) throw new Error(`Gemini 요청 실패 (${res ? `HTTP ${res.status}` : '연결 실패'})`);
     const data = (await res.json().catch(() => ({}))) as {
       candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
@@ -178,31 +172,62 @@ export function geminiWriter(apiKey: string, model: string, fetchImpl: typeof fe
   };
 }
 
+const VERIFIED_MS = 5 * 60_000;
+const VERIFIED_MAX = 10_000;
+
+/**
+ * 토큰의 주인을 찾는다. 접근 토큰이 어느 앱에 발급됐는지는 tokeninfo로만 알 수 있는데, Google은 이 주소가 제한되거나
+ * 가끔 실패할 수 있다고 안내한다. 앱은 며칠치를 이어서 요청하므로 확인한 토큰을 5분 동안 기억해 호출을 줄인다.
+ */
+function googleSubReader(fetchImpl: typeof fetch): (authorization: string | undefined) => Promise<string> {
+  const verified = new Map<string, { sub: string; until: number }>();
+  return async (authorization) => {
+    const token = bearerToken(authorization);
+    const key = sha256(token);
+    const hit = verified.get(key);
+    if (hit && hit.until > Date.now()) return hit.sub;
+    const { sub, exp } = await verifyToken(token, fetchImpl);
+    // 만료 시각을 모르면 0이 되어 기억하지 않는다.
+    const until = Math.min(Date.now() + VERIFIED_MS, Number(exp ?? 0) * 1000);
+    verified.delete(key);
+    if (until > Date.now()) verified.set(key, { sub, until });
+    // 먼저 넣은 것부터 지난 항목과 넘친 항목을 지운다.
+    for (const [k, v] of verified) {
+      if (v.until > Date.now() && verified.size <= VERIFIED_MAX) break;
+      verified.delete(k);
+    }
+    return sub;
+  };
+}
+
 export interface DigestOptions {
-  allowedSubs: string[];
+  store: Store;
   dailyLimit: number;
   write: Write;
-  /** 있으면 유료 권한이 있는 계정만 받는다. 이때 허용 목록이 비어 있으면 모든 계정을 확인한다. */
-  hasPaidPlan?: (sub: string) => Promise<boolean>;
   fetchImpl?: typeof fetch;
 }
 
-export function digestApp({ allowedSubs, dailyLimit, write, hasPaidPlan, fetchImpl = fetch }: DigestOptions): express.Express {
-  if (!allowedSubs.length && !hasPaidPlan) throw new Error('ALLOWED_GOOGLE_SUBS가 비어 있습니다.');
-  if (!Number.isInteger(dailyLimit) || dailyLimit < 1) throw new Error('DIGEST_DAILY_LIMIT은 1 이상의 정수여야 합니다.');
+const DAY_MS = 86_400_000;
 
-  // shortcut: 메모리에만 세어 인스턴스가 다시 뜨면 0부터다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
-  let day = '';
-  const used = new Map<string, number>();
-  const countCall = (sub: string): void => {
-    const today = new Date().toISOString().slice(0, 10);
-    if (today !== day) {
-      day = today;
-      used.clear();
-    }
-    const n = used.get(sub) ?? 0;
-    if (n >= dailyLimit) throw new HttpError(429, 'daily_limit');
-    used.set(sub, n + 1);
+/** 오류 문구에는 계정 해시가 든 문서 경로가 있을 수 있어 코드만 남긴다. */
+function storeFailed(e: { code?: unknown }): never {
+  console.warn(`Firestore 오류 (${String(e.code ?? '알 수 없음')})`);
+  throw new HttpError(502, 'internal');
+}
+
+export function digestApp({ store, dailyLimit, write, fetchImpl = fetch }: DigestOptions): express.Express {
+  if (!Number.isInteger(dailyLimit) || dailyLimit < 1) throw new Error('DIGEST_DAILY_LIMIT은 1 이상의 정수여야 합니다.');
+  const googleSub = googleSubReader(fetchImpl);
+
+  /** 계정 해시와 오늘 호출 수만 저장한다. 날짜마다 따로 두어, 자정을 넘겨 끝난 요청이 새날의 수를 건드리지 않는다. */
+  const countCall = async (sub: string): Promise<void> => {
+    let allowed = false;
+    const midnight = (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS;
+    await store.update<number>('usage', sha256(`${midnight}:${sub}`), (used = 0) => {
+      allowed = used < dailyLimit;
+      return allowed ? used + 1 : undefined;
+    }, midnight).catch(storeFailed);
+    if (!allowed) throw new HttpError(429, 'daily_limit');
   };
 
   const app = express();
@@ -210,9 +235,8 @@ export function digestApp({ allowedSubs, dailyLimit, write, hasPaidPlan, fetchIm
   app.post(
     '/v1/digest',
     async (req, res, next) => {
-      const sub = await googleSub(req.headers.authorization, fetchImpl);
-      if (allowedSubs.length && !allowedSubs.includes(sub)) throw new HttpError(403, 'not_allowed');
-      if (hasPaidPlan && !(await hasPaidPlan(sub))) throw new HttpError(403, 'subscription_required');
+      const sub = await googleSub(req.headers.authorization);
+      if (!(await hasPaidPlan(store, sub).catch(storeFailed))) throw new HttpError(403, 'subscription_required');
       res.locals.sub = sub;
       next();
     },
@@ -220,7 +244,7 @@ export function digestApp({ allowedSubs, dailyLimit, write, hasPaidPlan, fetchIm
     async (req, res) => {
       const parsed = digestRequest.safeParse(req.body);
       if (!parsed.success) throw new HttpError(400, 'invalid_request');
-      countCall(res.locals.sub as string);
+      await countCall(res.locals.sub as string);
       const text = await write(parsed.data).catch((e: unknown) => {
         console.warn(e instanceof Error ? e.message : 'Gemini 오류');
         throw new HttpError(502, 'generation_failed');

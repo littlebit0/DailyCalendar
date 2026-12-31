@@ -52,7 +52,7 @@ gcloud run deploy daily-duet-mcp --source . --region asia-northeast3
 
 ## 일정 정리 알림 서버
 
-`src/digest-server.ts`는 앱이 계산해 보낸 일정 목록을 Gemini로 알림 문장으로 바꿔 돌려주는 별도 서버다. Drive를 읽지 않고 일정을 저장하지 않는다. 요청 형식은 `src/digest.ts`의 `digestRequest`가 기준이다.
+`src/digest-server.ts`는 앱이 계산해 보낸 일정 목록을 Gemini로 알림 문장으로 바꿔 돌려주는 별도 서버다. 구독 중이거나 무료 체험 중인 계정만 쓴다. 이 확인은 끌 수 없고, 아래 구독 확인 서버가 Firestore에 저장한 상태를 `hasPaidPlan`으로 읽는다. 기존 사용자 혜택(`founding`)만 있는 계정은 거절한다. Drive를 읽지 않고 일정을 저장하지 않는다. 요청 형식은 `src/digest.ts`의 `digestRequest`가 기준이다.
 
 `POST /v1/digest`, `Authorization: Bearer <Google access token>`. 성공하면 `{"text":"..."}`, 실패하면 `{"error":"코드"}`를 준다.
 
@@ -60,27 +60,53 @@ gcloud run deploy daily-duet-mcp --source . --region asia-northeast3
 |---|---|
 | 400 | `invalid_request` |
 | 401 | `missing_token`, `invalid_token`, `openid_required`(토큰에 `openid` 범위가 없어 계정을 알 수 없음) |
-| 403 | `not_allowed`, `subscription_required`(`REQUIRE_ENTITLEMENT`를 켰을 때) |
+| 403 | `subscription_required`(구독이나 무료 체험 중이 아님) |
 | 429 | `daily_limit` |
-| 502 | `auth_unavailable`, `generation_failed`, `internal` |
+| 502 | `auth_unavailable`, `generation_failed`, `internal`(구독 상태나 호출 수를 읽고 쓰지 못함 등) |
 
 | 환경 변수 | 설명 |
 |---|---|
 | `GEMINI_API_KEY` | 필수. Secret Manager로 주입한다. 무료 등급 키에는 실제 일정을 보내지 않는다. |
-| `ALLOWED_GOOGLE_SUBS` | 필수. 허용할 Google 계정 sub, 쉼표 구분. 비우면 서버가 켜지지 않는다. `REQUIRE_ENTITLEMENT=true`일 때만 비울 수 있고, 그러면 유료 계정 모두가 쓴다. |
-| `REQUIRE_ENTITLEMENT` | `true`면 유료 권한이 있는 계정만 받는다. 기본 `false`. 켜려면 실행 계정에 `datastore.user`가 필요하다. |
 | `GEMINI_MODEL` | 기본 `gemini-3.5-flash-lite`. |
 | `DIGEST_DAILY_LIMIT` | 계정별 하루 호출 상한. 기본 30. UTC 자정(한국 오전 9시)에 풀린다. |
 
-토큰의 `aud`는 프로젝트 `234127810480`의 클라이언트여야 한다. 상한은 메모리에 세므로 인스턴스를 하나로 묶고, 인스턴스가 다시 뜨면 0부터 센다.
+토큰의 `aud`는 프로젝트 `234127810480`의 클라이언트여야 한다. 접근 토큰의 `aud`를 알려 주는 Google 주소는 `tokeninfo`뿐인데, Google은 [운영에서 요청이 제한되거나 가끔 실패할 수 있다](https://developers.google.com/identity/sign-in/web/backend-auth)고 안내한다. 그래서 실패하면 한 번 더 묻고, 확인한 토큰은 인스턴스마다 5분 동안 해시로 기억한다. 취소한 토큰도 그동안은 통과할 수 있다.
 
-처음 배포할 때(아직 배포하지 않았다):
+하루 상한은 Firestore `duet_usage`에 센다. 계정 번호와 날짜의 해시, 그날 호출 수, 만료 시각만 저장한다. Gemini가 실패한 호출도 센다.
+
+### 배포
+
+아직 배포하지 않았다. 프로젝트는 `daily-496913`, Firestore는 커넥터와 같은 기본 데이터베이스를 쓴다. 처음 한 번만 하는 준비:
 
 ```bash
-gcloud run deploy daily-digest --source . --region asia-northeast3 --allow-unauthenticated --max-instances 1 \
-  --command node --args dist/digest-server.js \
-  --set-env-vars ALLOWED_GOOGLE_SUBS=... --set-secrets GEMINI_API_KEY=...
+# 전용 서비스 계정
+gcloud iam service-accounts create daily-digest-run --project daily-496913
+# Firestore 읽기·쓰기
+gcloud projects add-iam-policy-binding daily-496913 --condition=None \
+  --member serviceAccount:daily-digest-run@daily-496913.iam.gserviceaccount.com --role roles/datastore.user
+# Gemini 키. 유료 등급 키를 붙여 넣고 Ctrl+D 두 번(줄바꿈을 넣지 않는다)
+gcloud secrets create daily-gemini-api-key --project daily-496913 --data-file=-
+# 이 비밀값 하나만 읽기
+gcloud secrets add-iam-policy-binding daily-gemini-api-key --project daily-496913 \
+  --member serviceAccount:daily-digest-run@daily-496913.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor
+# 지난 기록 자동 삭제(만료 뒤 보통 24시간 안)
+gcloud firestore fields ttls update expireAt --collection-group=duet_usage --enable-ttl --project daily-496913
 ```
+
+`duet-mcp/`에서 배포한다. 다시 배포할 때도 같은 명령을 쓴다.
+
+```bash
+gcloud run deploy daily-digest --source . --project daily-496913 --region asia-northeast3 --allow-unauthenticated \
+  --service-account daily-digest-run@daily-496913.iam.gserviceaccount.com \
+  --command node --args dist/digest-server.js \
+  --concurrency 80 --max 3 \
+  --set-secrets GEMINI_API_KEY=daily-gemini-api-key:latest
+```
+
+- `--concurrency 80`: Cloud Run 기본값. 요청은 거의 Google 응답을 기다리는 시간이고 본문은 최대 256KB라, 80개가 겹쳐도 20MB 정도로 기본 메모리 512MiB에 들어간다.
+- `--max 3`: [Google이 처음 값으로 권하는 수](https://docs.cloud.google.com/run/docs/configuring/max-instances). 동시에 240개를 처리하므로 한 건이 20초씩 걸려도 시간당 약 43,000건이다. 그 전에 프로젝트 단위인 Gemini 요청 한도에 먼저 닿을 수 있으니, 늘리기 전에 [AI Studio](https://aistudio.google.com/rate-limit)에서 한도를 확인한다. 넘친 요청은 실패하고, 앱은 고정 문구로 알린 뒤 나중에 다시 요청한다.
+- 구독 확인 서버와 같은 프로젝트의 Firestore를 봐야 한다. 구독 확인 서버를 먼저 배포하지 않으면 모든 계정이 403을 받는다.
+- 앱보다 서버를 먼저 배포하고, 나온 주소를 앱 빌드 값 `DAILY_DIGEST_ENDPOINT`에 넣는다.
 
 ## 구독 확인 서버
 
@@ -163,6 +189,6 @@ gcloud run deploy daily-billing --source . --region asia-northeast3 --allow-unau
 **6. 확인하고 잠그기**
 
 1. `BILLING_ALLOW_SANDBOX=true`로 두고 시험 계정으로 구매·해지·환불을 해 본다. 심사가 끝나면 `false`로 바꾼다.
-2. 앱에 구독 화면이 배포된 뒤에 `daily-duet-mcp`와 `daily-digest`의 `REQUIRE_ENTITLEMENT`를 `true`로 바꾼다. 먼저 켜면 지금 쓰는 사람이 막힌다.
+2. 앱에 구독 화면이 배포된 뒤에 `daily-duet-mcp`의 `REQUIRE_ENTITLEMENT`를 `true`로 바꾼다. 먼저 켜면 지금 쓰는 사람이 막힌다. `daily-digest`는 항상 구독을 확인하므로 따로 켤 것이 없다.
 3. 다른 사람도 Duet을 쓰게 하려면 `daily-duet-mcp`의 `ALLOWED_GOOGLE_SUBS`도 비워야 한다. `REQUIRE_ENTITLEMENT`를 켠 뒤에 비운다.
 4. `daily-duet-mcp`의 `BILLING_ADMIN_SUBS`에 본인 sub를 넣고, Claude에게 "매일 billing_summary로 구독 현황을 확인해 새 체험이나 결제가 있으면 알려 줘"라고 예약한다.

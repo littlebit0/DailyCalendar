@@ -1,6 +1,6 @@
 import { Firestore } from '@google-cloud/firestore';
 
-export type Collection = 'clients' | 'pending' | 'codes' | 'tokens' | 'google' | 'accounts' | 'purchases' | 'charges' | 'summaries';
+export type Collection = 'clients' | 'pending' | 'codes' | 'tokens' | 'google' | 'accounts' | 'purchases' | 'charges' | 'summaries' | 'usage';
 
 export interface Write {
   key: string;
@@ -65,7 +65,8 @@ export class MemoryStore implements Store {
   }
 }
 
-const record = (value: unknown, exp?: number) => ({ v: JSON.stringify(value), ...(exp !== undefined ? { exp } : {}) });
+// Firestore 자동 삭제(TTL)는 날짜 형식 필드만 보므로 expireAt을 함께 둔다.
+const record = (value: unknown, exp?: number) => ({ v: JSON.stringify(value), ...(exp !== undefined ? { exp, expireAt: new Date(exp) } : {}) });
 
 /** Cloud Run 인스턴스가 바뀌어도 로그인이 유지되도록 Firestore에 둔다. */
 export class FirestoreStore implements Store {
