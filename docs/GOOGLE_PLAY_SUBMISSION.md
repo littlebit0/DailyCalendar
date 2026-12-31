@@ -1,5 +1,43 @@
 # Daily Google Play 제출 준비
 
+## 광고가 들어간 버전의 Play Console 답변 초안
+
+작성일: 2027-01-01 (#1942). **아직 입력하지 않는다.** 광고가 처음 보이는 버전을
+제출할 때 Play Console의 앱 콘텐츠에 사용자가 직접 입력한다. 기존 항목의 답변은
+유지하고 아래를 더한다.
+
+앱에 든 광고 SDK는 `play-services-ads` 25.5.0이고, Google 공식 안내는 25.6.0
+기준이다.
+
+- **광고 포함 여부: 예.** 구독자 등 일부에게 보이지 않아도 배너가 있는 버전이면
+  '예'로 답한다.
+- **광고 ID 사용: 아니요.** 앱의 manifest가 `AD_ID` 권한을 뺀다. 제출할 AAB의 최종
+  manifest에 `com.google.android.gms.permission.AD_ID`가 없는지 확인한 뒤 답한다.
+  2027-01-01에 만든 release 병합 manifest에는 없었다. 광고 SDK가 넣는
+  `ACCESS_ADSERVICES_ATTRIBUTION`(광고 성과 측정)은 남아 있다.
+- **데이터 보안:** 아래 항목은 모두 수집함·공유함, 전송 중 암호화함, 필수
+  (사용자가 끌 수 없음)로 답한다.
+
+| 데이터 보안 항목 | 광고 SDK가 보내는 것 | 목적 |
+|---|---|---|
+| 위치 > 대략적인 위치 | IP 주소로 추정한 위치 | 광고 또는 마케팅, 분석, 사기 방지·보안·규정 준수 |
+| 앱 활동 > 앱 상호작용 | 앱 실행, 탭, 동영상 보기 | 위와 같음 |
+| 앱 정보 및 성능 > 비정상 종료 로그 | 충돌 기록 | 위와 같음 |
+| 앱 정보 및 성능 > 진단 | 실행 시간, 멈춤 비율, 에너지 사용량 | 위와 같음 |
+| 기기 또는 기타 ID | 앱 세트 ID, 기기에 로그인된 계정과 관련된 기타 식별자(해당하는 경우). 광고 ID는 권한을 빼서 제외 | 위와 같음 |
+
+- 데이터 삭제 요청: Google 안내에는 광고 ID를 기기 설정에서 재설정·삭제할 수 있다는
+  말만 있다. 광고 데이터까지 앱에서 지워 준다고 답하지 않는다.
+- 위치 권한을 허용한 기기에서 Android 광고 SDK가 그 권한을 쓰는지는 공식 안내에
+  없다. 확인(#1940) 결과 쓴다면 대략적인 위치의 설명과 처리방침을 고친다.
+
+근거
+
+- 광고 SDK가 수집·공유하는 항목: https://developers.google.com/admob/android/privacy/play-data-disclosure
+- 광고 ID 권한과 신고: https://support.google.com/googleplay/android-developer/answer/6048248
+- 데이터 보안 항목의 뜻: https://support.google.com/googleplay/android-developer/answer/10787469
+- 광고 정책(위치 정보 사용 포함): https://support.google.com/googleplay/android-developer/answer/9857753
+
 ## 2026-10-14 — 4.0.0 준비
 
 - CI 통과 커밋 `e20494b8`에서 서명 Release AAB `dist/google-play/4.0.0/Daily-4.0.0-code-400.aab` 생성. 별도 소스의 versionCode만400으로 설정, 원본 제품 코드/미커밋 변경 유지. 구조·993개 payload 서명·API36·64비트 ELF10개16KB 정렬 검사 통과.
@@ -91,7 +129,7 @@ AppData 영역에 Daily 전용 데이터만 저장합니다. 일반 Google Drive
 - 앱 또는 지원 웹사이트 URL
 - 데이터 삭제 안내 URL
 - 앱 액세스: 로그인 없이 로컬 모드로 심사 가능
-- 광고 포함 여부: 광고 없음
+- 광고 포함 여부: 3.0.1에는 광고 없음. 광고가 들어간 버전은 맨 위의 답변 초안을 쓴다
 - 콘텐츠 등급 설문
 - 대상 연령과 아동 대상 여부
 - 데이터 보안 양식

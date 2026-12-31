@@ -34,7 +34,9 @@ explicitly allow approximate location to select a nearby forecast region.
 Daily requests Korea Meteorological Administration forecasts using the region's
 grid, not raw device coordinates or account identity. The service receives the
 usual network connection information, including the requesting IP address.
-Location is not collected for advertising, analytics or background tracking.
+Daily does not collect location for analytics or background tracking, and does
+not put it in ad requests. See "Ads" below for what Google's ads software
+processes by itself.
 Forecast preferences and bounded caches remain on the device.
 
 University calendar imports request public academic-calendar records from the
@@ -131,8 +133,41 @@ Daily uses your data only to provide app functionality, including calendar
 display, reminders and alarms, widgets, calendar import, backup, restore, and
 cross-device sync.
 
-Daily does not sell personal data, does not show ads, and does not use your data
-for third-party tracking.
+Daily does not sell personal data and does not use your calendar, account, or
+search data for ads or third-party tracking.
+
+## Ads
+
+Version `4.3.1` and earlier show no ads. Later versions can show banner ads on
+iPhone, iPad, and Android to people who do not have a Daily subscription. There
+are no ads during a subscription or free trial, for existing users who keep ad
+removal for free, or on Mac and Windows.
+
+The ads come from Google AdMob. Daily asks only for non-personalized ads, which
+are not based on your past behavior. They can use general information such as
+your approximate area (for example, your city). Daily does not put events,
+notes, search text, your name, email address, or other account information in an
+ad request.
+
+To show ads, measure them, and prevent fraud, the Google Mobile Ads software in
+the app sends the following to Google by itself:
+
+- your IP address, which Google may use to estimate your general location;
+- how you interact with the app and the ads, such as app launches, taps, and
+  the ads you have seen;
+- diagnostic and performance information, such as crash logs, app launch time,
+  and energy usage; and
+- device or app identifiers. Daily does not ask for permission to track you on
+  iPhone and iPad, so the software cannot read the device's advertising
+  identifier there. On Android, Daily removes the permission to read the
+  advertising ID.
+
+On iPhone and iPad, Daily turns off the ads software's use of the location
+permission you may have given for the weather.
+
+Google handles this information under its own
+[privacy policy](https://policies.google.com/privacy) and explains its use at
+https://policies.google.com/technologies/partner-sites.
 
 ## Optional Anonymous Usage Analytics
 
@@ -227,6 +262,9 @@ send the ones Claude requests to Claude. If you explicitly enable anonymous
 usage analytics, the allowlisted anonymous events described above are sent to
 Daily's analytics receiver. They are not combined with calendar,
 account, advertising, or third-party data.
+
+In versions that show ads, Google also receives the information listed under
+"Ads".
 
 When you explicitly submit a bug report, Google receives the one-time UserInfo
 request needed to verify the signed-in account. The report and the verified
