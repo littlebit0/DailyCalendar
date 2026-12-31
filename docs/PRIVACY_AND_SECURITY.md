@@ -98,8 +98,10 @@ release configuration.
   `ACCESS_ADSERVICES_TOPICS`, which the ads library adds.
 - iOS: `AppDelegate` turns off `coarseLocationCollectionEnabled`. There is no
   App Tracking Transparency prompt, so the IDFA is not available.
-- Not known: whether the Android library uses the location permission given for
-  the weather. Google documents no setting for it (#1940).
+- Android location: treat the library as using the approximate location given for
+  the weather. Its 9.0.0 release notes (2016) say it fills in the location for
+  apps with the permission, no later note takes that back, and Google documents
+  no setting to turn it off (#1940). Daily never asks for precise location.
 - Store answers for the first version with ads:
   [App Store](STORE_SUBMISSION.md#광고가-들어간-버전의-앱-개인정보-답변-초안),
   [Google Play](GOOGLE_PLAY_SUBMISSION.md#광고가-들어간-버전의-play-console-답변-초안).

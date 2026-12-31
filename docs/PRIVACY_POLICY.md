@@ -35,8 +35,8 @@ Daily requests Korea Meteorological Administration forecasts using the region's
 grid, not raw device coordinates or account identity. The service receives the
 usual network connection information, including the requesting IP address.
 Daily does not collect location for analytics or background tracking, and does
-not put it in ad requests. See "Ads" below for what Google's ads software
-processes by itself.
+not put it in ad requests itself. See "Ads" below for what Google's ads software
+processes on its own.
 Forecast preferences and bounded caches remain on the device.
 
 University calendar imports request public academic-calendar records from the
@@ -163,7 +163,13 @@ the app sends the following to Google by itself:
   advertising ID.
 
 On iPhone and iPad, Daily turns off the ads software's use of the location
-permission you may have given for the weather.
+permission you may have given for the weather. Google offers no such setting on
+Android: if you allowed your approximate location there for the weather, the ads
+software may also use it.
+
+Where the law requires consent, such as in Europe, Google's consent form appears
+before the first ad is requested. You can change your choice in Settings >
+Privacy and lock > Ad consent.
 
 Google handles this information under its own
 [privacy policy](https://policies.google.com/privacy) and explains its use at
