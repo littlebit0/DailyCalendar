@@ -276,6 +276,27 @@ void main() {
     },
   );
 
+  test('a day completed by an older version in another time zone is shared '
+      'with its series', () async {
+    const weekly = RecurrenceRule(frequency: RecurrenceFrequency.weekly);
+    await add('series', recurrence: weekly);
+    // 10:00 here was 13:00 there.
+    final there = DateTime(start.year, start.month, start.day + 7, 13);
+    final day = DateTime(start.year, start.month, start.day + 7, 10);
+    await events.repository.save(
+      harnessEvent(
+        legacyCompletionId('series', there),
+        day,
+      ).copyWith(category: _work, completed: true),
+    );
+    await events.exclude('series', day);
+    await share(
+      (grant) =>
+          grant.settings.withEvent(grant.eventKey('series'), rule: _detail),
+    );
+    expect(uploaded(), hasLength(2));
+  });
+
   test(
     'an event with too many excluded dates is left out and reported',
     () async {
