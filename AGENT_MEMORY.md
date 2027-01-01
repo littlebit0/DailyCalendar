@@ -134,6 +134,13 @@
 - 규칙은 `docs/SYNC_MERGE_RULES.md`의 마지막 절. 공용 Dart 코드라 네 플랫폼에 같이 적용되고 네이티브 변경은 없다.
 - 미확인: 실제 Google 계정·실제 Drive, 실제 기기에서 강제 종료, Windows·Android 화면.
 
+## #1893 친구 서버 1단계 — 2026-12-28
+
+- `social-server/`(TypeScript, Firestore `social_*`): 로그인·프로필·친구·차단. 앱 코드는 바꾸지 않았고 배포하지 않았다. API와 지킬 것은 `social-server/README.md`.
+- 남은 단계(#76): 앱의 친구 화면, 공유 설정과 일정 올리기, 친구 일정 표시, 신고·탈퇴·개인정보 처리방침.
+- 앱의 계정 탈퇴는 아직 `DELETE /v1/me`를 부르지 않는다. 친구 기능을 켜기 전에 연결해야 한다.
+- 미확인: 플랫폼별 실제 Google 토큰의 `aud`, 실제 Apple 로그인, 운영 Firestore.
+
 ## #1318 Drive에 없는 문서 다시 올리기 — 2026-12-24
 
 - 공통 Dart(전 플랫폼): 전체 복원(`_restore`)에서 Drive에 설정·시간표·잊모기·템플릿 파일이 없고 기기 문서가 비어 있지 않으면 `markMissingFromDrive`(설정은 `markSettingsMissingFromDrive`)로 "올릴 변경 있음"을 저장하고 기존 백업이 올린다. 목록 조회·다운로드·해석 실패는 표시 전에 복원을 끝낸다. 규칙은 `docs/SYNC_MERGE_RULES.md`.

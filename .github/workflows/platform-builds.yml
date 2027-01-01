@@ -199,6 +199,48 @@ jobs:
       - name: Build
         run: npm run build
 
+  # The friend server. The second test run uses the Firestore emulator, because
+  # the in-memory store cannot show that queries and transactions work there.
+  # No secrets are needed and nothing is deployed.
+  social-server-test:
+    name: Friend server tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: social-server
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Same Node major as social-server/Dockerfile.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: social-server/package-lock.json
+
+      - name: Set up Java for the Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check types
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Test with the Firestore emulator
+        run: npx --yes firebase-tools@16.0.1 emulators:exec --only firestore --project demo-daily "npm test"
+
+      - name: Build
+        run: npm run build
+
   apple-lms-test:
     name: Apple LMS session tests
     runs-on: macos-latest
