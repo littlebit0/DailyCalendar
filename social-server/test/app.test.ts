@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -77,6 +78,31 @@ it('공유 설정과 일정을 HTTP로 저장하고, 모르는 필드는 거절�
   expect((await call('POST', `/v1/grants/${b.uid}/items`, a.token, JSON.stringify('x'.repeat(600_000)))).status).toBe(413);
 });
 
+it('초대를 HTTP로 만들고 쓰며, 초대 화면은 로그인 없이 열린다', async () => {
+  const [a, b] = [await join('a'), await join('b')];
+  const made = await call('POST', '/v1/invites', a.token);
+  expect(made.status).toBe(201);
+  expect(made.body.token).toMatch(/^[\w-]{22}$/);
+  expect((await call('POST', '/v1/invites/accept', b.token, { token: 3 })).status).toBe(400);
+  expect((await call('POST', '/v1/invites/accept', b.token, { token: made.body.token })).body).toEqual({
+    person: { uid: a.uid, nickname: 'a' },
+  });
+  const page = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/invite`);
+  expect(page.headers.get('content-type')).toContain('text/html');
+  const html = await page.text();
+  // 허용한 해시와 실제 스크립트가 다르면 브라우저가 실행하지 않는다.
+  const script = /<script>([\s\S]*)<\/script>/.exec(html)![1]!;
+  expect(page.headers.get('content-security-policy')).toContain(createHash('sha256').update(script).digest('base64'));
+  const opened = { hash: `#${made.body.token}`, href: '' };
+  const element = { remove() {} };
+  new Function('document', 'navigator', 'location', script)(
+    { getElementById: () => element, documentElement: {} },
+    { language: 'ko-KR' },
+    opened,
+  );
+  expect(opened.href).toBe(`dailycalendar://invite/${made.body.token}`);
+});
+
 it('existingOnly를 서비스까지 넘긴다', async () => {
   const body = { provider: 'google', accessToken: 'new', existingOnly: true };
   expect(await call('POST', '/v1/session', undefined, body)).toEqual({ status: 404, body: { error: 'account_not_found' } });
@@ -88,6 +114,7 @@ it('로그인하지 않으면 상태 확인 말고는 모두 401이다', async (
     'GET /v1/me', 'PUT /v1/me', 'DELETE /v1/me', 'POST /v1/me/code', 'POST /v1/me/identities', 'DELETE /v1/session',
     'GET /v1/friends', `DELETE /v1/friends/${uid}`, 'POST /v1/friend-requests', `POST /v1/friend-requests/${uid}/accept`,
     'GET /v1/grants', `PUT /v1/grants/${uid}`, `GET /v1/grants/${uid}/items`, `POST /v1/grants/${uid}/items`,
+    'POST /v1/invites', 'POST /v1/invites/accept',
     'GET /v1/shared', `GET /v1/shared/${uid}`,
     `DELETE /v1/friend-requests/${uid}`, 'GET /v1/blocks', `PUT /v1/blocks/${uid}`, `DELETE /v1/blocks/${uid}`,
   ];

@@ -35,6 +35,7 @@ android {
         // Android requires a monotonically increasing integer versionCode.
         versionCode = 431
         versionName = flutter.versionName
+        manifestPlaceholders["kakaoAppKey"] = project.property("dailyKakaoAppKey") as String
     }
 
     signingConfigs {

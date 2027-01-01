@@ -49,7 +49,9 @@ import '../widgets/moving_selection.dart';
 import '../widgets/page_motion.dart';
 import '../widgets/schedule_timeline_view.dart';
 import '../widgets/semester_rail.dart';
+import '../../friends/application/invites.dart';
 import '../../friends/application/received_service.dart';
+import '../../friends/presentation/friends_page.dart';
 import '../../imogi/presentation/imogi_page.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../../timetable/presentation/timetable_page.dart';
@@ -130,6 +132,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(_openWidgetLaunchTarget()),
     );
+    ref.listenManual(pendingInviteProvider, (_, invite) {
+      if (invite == null) return;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _openInvite())
+        ..scheduleFrame();
+    }, fireImmediately: true);
     // So does a tap on a briefing; one may have started the app.
     final settings = ref.read(settingsRepositoryProvider);
     if (settings.digestAvailable) {
@@ -1542,6 +1550,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     // An open day sheet or search keeps its own date and would cover it.
     _closeSearch();
     _dismissDaySheet();
+    // So would a page or sheet opened over the calendar (settings, details).
     _closeRoutesAbove();
     if (date != null) {
       ref.read(visibleMonthProvider.notifier).state = DateTime(
@@ -1557,6 +1566,17 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     if (event != null && context.mounted) {
       await showQuickEventDetails(context, event);
     }
+  }
+
+  /// Shows the friend page, which uses the invitation that opened the app.
+  void _openInvite() {
+    if (!mounted) return;
+    _closeRoutesAbove();
+    unawaited(
+      Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => const FriendsPage())),
+    );
   }
 
   /// The occurrence of [event] starting on [date], or null when the series

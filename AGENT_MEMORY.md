@@ -134,6 +134,14 @@
 - 규칙은 `docs/SYNC_MERGE_RULES.md`의 마지막 절. 공용 Dart 코드라 네 플랫폼에 같이 적용되고 네이티브 변경은 없다.
 - 미확인: 실제 Google 계정·실제 Drive, 실제 기기에서 강제 종료, Windows·Android 화면.
 
+## #1926 친구 이름과 초대 — 2026-12-28
+
+- 닉네임을 묻지 않는다. 로그인한 Google 또는 Apple 계정의 이름을 서버의 `nickname`으로 보내고, 계정에 이름이 없을 때만 입력받는다. 서버와 앱 코드의 필드 이름은 `nickname` 그대로다.
+- 초대: 서버 `POST /v1/invites`와 `/v1/invites/accept`. 누른 사람은 수락 없이 바로 친구가 된다. 7일 동안 쓸 수 있고, 친구 코드를 새로 만들면 이전 초대도 끊긴다.
+- 링크는 `<서버>/invite#<초대>`이고 그 화면이 `dailycalendar://invite/<초대>`로 앱을 연다. 받는 곳은 `lib/features/friends/application/invites.dart`의 `pendingInviteProvider`이고, 로그인할 때까지 기다렸다가 친구 화면에서 쓴다. Android는 `InviteActivity`가 하나뿐인 `MainActivity`로 넘긴다. Windows와 Linux는 링크를 친구 화면에 붙여 넣는다.
+- 카카오톡은 Kakao SDK의 버튼 메시지다. Kakao Developers의 네이티브 앱 키를 세 곳(`--dart-define=DAILY_KAKAO_APP_KEY`, `ios/Flutter/Kakao.xcconfig`, `android/gradle.properties`)에 같이 넣어야 메뉴가 보이고 버튼이 앱을 연다. 콘솔에는 번들 ID, 패키지 이름과 키 해시, 스토어 주소, 서버 도메인을 등록한다.
+- 남은 것: 앱 키 발급, 실제 카카오톡 전송 확인, 서버 주소가 정해진 뒤 iOS Associated Domains와 Android App Links.
+
 ## #1924 친구 공유 4단계: 받은 일정을 달력에 표시 — 2026-12-28
 
 - 서버 `GET /v1/shared`는 나에게 공유하는 친구와 `tag`를, `GET /v1/shared/{uid}`는 그 일정을 준다. 앱은 `tag`가 바뀐 친구만 다시 받는다.

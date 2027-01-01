@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler, type Express, type Request, type Req
 import { z } from 'zod';
 import { credentialSchema, type Verify } from './credentials.js';
 import { ApiError } from './errors.js';
+import { invitePage, invitePageCsp } from './invite-page.js';
 import type { SocialService } from './service.js';
 import { grantSchema, uploadSchema, type SharingService } from './sharing.js';
 
@@ -54,6 +55,8 @@ export function createApp(service: SocialService, sharing: SharingService, verif
 
   app.get('/v1/health', (_req, res) => void res.json({ ok: true }));
 
+  app.get('/invite', (_req, res) => void res.set('Content-Security-Policy', invitePageCsp).type('html').send(invitePage));
+
   app.post('/v1/session', async (req, res) => {
     limitSignIn(req.ip ?? '');
     const { existingOnly } = parse(z.object({ existingOnly: z.boolean().optional() }), req.body);
@@ -90,6 +93,12 @@ export function createApp(service: SocialService, sharing: SharingService, verif
     const uid = await user(req);
     const { code } = parse(z.object({ code: z.string().max(40) }), req.body);
     res.json(await service.requestFriend(uid, code));
+  });
+  app.post('/v1/invites', async (req, res) => void res.status(201).json(await service.createInvite(await user(req))));
+  app.post('/v1/invites/accept', async (req, res) => {
+    const uid = await user(req);
+    const { token: invite } = parse(z.object({ token: z.string().max(64) }), req.body);
+    res.json({ person: await service.acceptInvite(uid, invite) });
   });
   app.post('/v1/friend-requests/:uid/accept', async (req, res) => {
     await service.acceptRequest(await user(req), target(req));

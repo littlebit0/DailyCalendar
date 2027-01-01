@@ -30,7 +30,7 @@ class FriendProfile {
 
   final String uid;
 
-  /// Null until the user chose one; friends can be added only after that.
+  /// The name friends see. Null until one is stored; friends can be added only after that.
   final String? nickname;
   final String? friendCode;
 
@@ -69,6 +69,14 @@ class FriendLists {
 List<Person> _people(Object? value) =>
     (value! as List).map(Person.fromJson).toList(growable: false);
 
+/// Whoever opens [link] becomes a friend of the user who made it.
+class FriendInvite {
+  const FriendInvite({required this.token, required this.link});
+
+  final String token;
+  final Uri link;
+}
+
 /// A refusal of the friend server, or a failure to reach it.
 class FriendsException implements Exception {
   const FriendsException(this.code);
@@ -80,6 +88,7 @@ class FriendsException implements Exception {
   static const grantChanged = 'grant_changed';
   static const shareFull = 'share_full';
   static const notFriends = 'not_friends';
+  static const inviteNotSent = 'invite_not_sent';
 
   /// The server's error code; the screen chooses the sentence.
   final String code;
@@ -150,6 +159,28 @@ class FriendsApi {
     return _read(
       () => (json['status'] == 'accepted', Person.fromJson(json['person'])),
     );
+  }
+
+  Future<FriendInvite> createInvite(String token) async {
+    final json = await _send('POST', ['invites'], token: token);
+    return _read(() {
+      final invite = json['token']! as String;
+      return FriendInvite(
+        token: invite,
+        // After the #, so that opening it leaves no trace in server logs.
+        link: _at(['invite']).replace(fragment: invite),
+      );
+    });
+  }
+
+  Future<Person> acceptInvite(String token, String invite) async {
+    final json = await _send(
+      'POST',
+      ['invites', 'accept'],
+      token: token,
+      body: {'token': invite},
+    );
+    return _read(() => Person.fromJson(json['person']));
   }
 
   Future<void> accept(String token, String uid) =>
@@ -264,6 +295,13 @@ class FriendsApi {
 
   void close() => _client.close();
 
+  Uri _at(List<String> path) => _endpoint.replace(
+    pathSegments: [
+      ..._endpoint.pathSegments.where((segment) => segment.isNotEmpty),
+      ...path,
+    ],
+  );
+
   Future<FriendProfile> _profile(
     String method,
     List<String> path,
@@ -280,16 +318,8 @@ class FriendsApi {
     String? token,
     Map<String, Object?>? body,
   }) async {
-    final request = http.Request(
-      method,
-      _endpoint.replace(
-        pathSegments: [
-          ..._endpoint.pathSegments.where((segment) => segment.isNotEmpty),
-          'v1',
-          ...path,
-        ],
-      ),
-    )..followRedirects = false;
+    final request = http.Request(method, _at(['v1', ...path]))
+      ..followRedirects = false;
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:daily/core/auth/apple_sign_in_service.dart';
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/localization/app_localizations.dart';
 import 'package:daily/core/settings/settings_repository.dart';
 import 'package:daily/features/friends/application/friends_service.dart';
+import 'package:daily/features/friends/application/invites.dart';
 import 'package:daily/features/friends/data/friends_api.dart';
 import 'package:daily/features/friends/presentation/friends_page.dart';
 import 'package:flutter/material.dart';
@@ -29,11 +32,18 @@ void main() {
     server = FakeFriendServer();
   });
 
-  Future<void> open(WidgetTester tester, {bool account = true}) async {
+  final opened = StreamController<String>.broadcast();
+  tearDownAll(opened.close);
+
+  Future<void> open(
+    WidgetTester tester, {
+    bool account = true,
+    String? name,
+  }) async {
     if (account) {
       await tester.runAsync(
         () => settings.saveGoogleAccount(
-          const GoogleAccount(email: 'a@example.com'),
+          GoogleAccount(email: 'a@example.com', displayName: name),
         ),
       );
     }
@@ -51,7 +61,10 @@ void main() {
     );
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [friendsServiceProvider.overrideWithValue(service)],
+        overrides: [
+          friendsServiceProvider.overrideWithValue(service),
+          openedLinksProvider.overrideWithValue(opened.stream),
+        ],
         child: const MaterialApp(
           locale: Locale('ko'),
           supportedLocales: AppLocalizations.supportedLocales,
@@ -86,7 +99,107 @@ void main() {
     expect(server.requests, isEmpty);
   });
 
-  testWidgets('sign in, choose a nickname, ask a friend, take it back', (
+  testWidgets(
+    'without an account name, enter one, ask a friend, take it back',
+    (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      await open(tester);
+      await signIn(tester);
+      expect(find.byKey(const ValueKey('friends-add')), findsNothing);
+
+      await tap(tester, find.byKey(const ValueKey('friends-set-name')));
+      await tester.enterText(find.byType(TextField), ' 하늘 ');
+      await tester.pump();
+      await tap(tester, find.text('저장'));
+      expect(find.text('하늘'), findsOneWidget);
+      expect(find.text('ABCDE 23456'), findsOneWidget);
+
+      await tap(tester, find.byTooltip('친구 코드 복사'));
+      expect(copied, 'ABCDE23456');
+
+      await tap(tester, find.byKey(const ValueKey('friends-add')));
+      await tester.enterText(find.byType(TextField), 'WRONG');
+      await tester.pump();
+      await tap(tester, find.text('추가'));
+      expect(find.textContaining('친구 코드를 찾을 수 없어요'), findsOneWidget);
+
+      await tap(tester, find.byKey(const ValueKey('friends-add')));
+      await tester.enterText(find.byType(TextField), 'FRNDC23456');
+      await tester.pump();
+      await tap(tester, find.text('추가'));
+      expect(find.text('zoe 이름'), findsOneWidget);
+
+      await tap(tester, find.byKey(const ValueKey('friends-cancel-zoe')));
+      expect(find.text('zoe 이름'), findsNothing);
+    },
+  );
+
+  testWidgets('the account name is used, without asking', (tester) async {
+    await open(tester, name: '김하늘');
+    await signIn(tester);
+    expect(server.nickname, '김하늘');
+    expect(find.text('김하늘'), findsOneWidget);
+    expect(find.byKey(const ValueKey('friends-set-name')), findsNothing);
+    await tap(tester, find.byKey(const ValueKey('friends-name')));
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('a name from before follows the account name', (tester) async {
+    await open(tester);
+    await signIn(tester);
+    server.nickname = '예전 닉네임';
+    await tester.runAsync(
+      () => settings.saveGoogleAccount(
+        const GoogleAccount(email: 'a@example.com', displayName: '김  하늘'),
+      ),
+    );
+    await tap(tester, find.byTooltip('새로고침'));
+    expect(server.nickname, '김 하늘');
+    expect(find.text('김 하늘'), findsOneWidget);
+    server.requests.clear();
+    await tap(tester, find.byTooltip('새로고침'));
+    expect(server.requests, isNot(contains('PUT /v1/me')));
+  });
+
+  testWidgets('a refused account name can be replaced', (tester) async {
+    await open(tester, name: '가' * 51);
+    await signIn(tester);
+    await tap(tester, find.byKey(const ValueKey('friends-set-name')));
+    await tester.enterText(find.byType(TextField), '하늘');
+    await tester.pump();
+    await tap(tester, find.text('저장'));
+    expect(find.text('하늘'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey('friends-name')));
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('an opened invitation makes friends right after the sign-in', (
+    tester,
+  ) async {
+    await open(tester, name: '김하늘');
+    opened.add('dailycalendar://invite/${FakeFriendServer.invite}');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('친구의 초대를 받았어요'), findsOneWidget);
+    await signIn(tester);
+    expect(server.friends, ['ivy']);
+    expect(find.text('ivy 이름님과 친구가 되었어요.'), findsOneWidget);
+    await tap(tester, find.byTooltip('새로고침'));
+    expect(
+      server.requests.where((r) => r == 'POST /v1/invites/accept'),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('copy an invitation, and enter one instead of a code', (
     tester,
   ) async {
     String? copied;
@@ -99,34 +212,23 @@ void main() {
         return null;
       },
     );
-    await open(tester);
+    await open(tester, name: '김하늘');
     await signIn(tester);
-    expect(find.byKey(const ValueKey('friends-add')), findsNothing);
-
-    await tap(tester, find.byKey(const ValueKey('friends-set-nickname')));
-    await tester.enterText(find.byType(TextField), ' 하늘 ');
-    await tester.pump();
-    await tap(tester, find.text('저장'));
-    expect(find.text('하늘'), findsOneWidget);
-    expect(find.text('ABCDE 23456'), findsOneWidget);
-
-    await tap(tester, find.byTooltip('친구 코드 복사'));
-    expect(copied, 'ABCDE23456');
+    await tap(tester, find.byKey(const ValueKey('friends-invite')));
+    // This build has no Kakao app key.
+    expect(find.text('카카오톡으로 보내기'), findsNothing);
+    expect(find.text('문자 메시지로 보내기'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey('friends-invite-link')));
+    expect(copied, 'https://friends.test/invite#mymymymymymymymymymy-_');
 
     await tap(tester, find.byKey(const ValueKey('friends-add')));
-    await tester.enterText(find.byType(TextField), 'WRONG');
+    await tester.enterText(
+      find.byType(TextField),
+      '친구 해요 https://friends.test/invite#${FakeFriendServer.invite}',
+    );
     await tester.pump();
-    await tap(tester, find.text('요청 보내기'));
-    expect(find.textContaining('친구 코드를 찾을 수 없어요'), findsOneWidget);
-
-    await tap(tester, find.byKey(const ValueKey('friends-add')));
-    await tester.enterText(find.byType(TextField), 'FRNDC23456');
-    await tester.pump();
-    await tap(tester, find.text('요청 보내기'));
-    expect(find.text('zoe 이름'), findsOneWidget);
-
-    await tap(tester, find.byKey(const ValueKey('friends-cancel-zoe')));
-    expect(find.text('zoe 이름'), findsNothing);
+    await tap(tester, find.text('추가'));
+    expect(server.friends, ['ivy']);
   });
 
   testWidgets('accept, decline, remove, block and unblock', (tester) async {

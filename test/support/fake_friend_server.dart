@@ -28,6 +28,9 @@ class FakeFriendServer {
   /// What friends share with the signed-in user, by friend.
   final shared = <String, ({String tag, List<Map<String, Object?>> items})>{};
 
+  /// The invitation of `ivy` the server accepts.
+  static const invite = 'ivyivyivyivyivyivyivy1';
+
   /// Runs before the items of a friend are answered.
   Future<void> Function()? beforeShared;
 
@@ -97,7 +100,9 @@ class FakeFriendServer {
       case 'GET /v1/me':
         return _json(200, _me);
       case 'PUT /v1/me':
-        nickname = body['nickname']! as String;
+        final name = body['nickname']! as String;
+        if (name.length > 50) return _error(400, 'invalid_nickname');
+        nickname = name;
         return _json(200, _me);
       case 'DELETE /v1/me':
         profileExists = false;
@@ -118,6 +123,17 @@ class FakeFriendServer {
         return _json(200, {
           'status': 'pending',
           'person': {'uid': 'zoe', 'nickname': 'zoe 이름'},
+        });
+      case 'POST /v1/invites':
+        return _json(201, {
+          'token': 'mymymymymymymymymymy-_',
+          'expiresAtMs': 0,
+        });
+      case 'POST /v1/invites/accept':
+        if (body['token'] != invite) return _error(404, 'invite_not_found');
+        friends.add('ivy');
+        return _json(200, {
+          'person': {'uid': 'ivy', 'nickname': 'ivy 이름'},
         });
       case 'GET /v1/blocks':
         return _json(200, {'blocked': _people(blocked)});

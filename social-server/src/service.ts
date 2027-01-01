@@ -10,9 +10,11 @@ const SESSION_RENEW_BELOW_MS = 60 * DAY_MS;
 export const MAX_FRIENDS = 200;
 export const MAX_PENDING = 100;
 export const MAX_BLOCKS = 500;
+export const INVITE_TTL_MS = 7 * DAY_MS;
 const LIMITS = {
   request: { max: 20, windowMs: HOUR_MS },
   code: { max: 10, windowMs: DAY_MS },
+  invite: { max: 30, windowMs: HOUR_MS },
 } as const;
 
 interface ProfileRec {
@@ -33,6 +35,14 @@ export interface LinkRec {
   status: 'pending' | 'accepted';
   from: string;
   sinceMs: number;
+}
+interface InviteRec {
+  uid: string;
+  /** 만든 때의 친구 코드. 코드를 새로 만들면 이 초대도 쓸 수 없다. */
+  code: string;
+  expiresAtMs: number;
+  /** Firestore TTL 정책이 지우는 기준. */
+  expireAt: Date;
 }
 interface BlockRec {
   from: string;
@@ -75,7 +85,7 @@ const HIDDEN = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u115F\u1160\u200B\u200E\u200F\u202A-\u
 /** 화면에 안 보이거나 글자 방향을 바꾸는 문자를 막아 빈 이름과 사칭을 줄인다. */
 export function cleanNickname(raw: string): string {
   const name = raw.normalize('NFC').trim().replace(/ +/g, ' ');
-  if (HIDDEN.test(name) || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(name) || [...name].length > 20) {
+  if (HIDDEN.test(name) || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(name) || [...name].length > 50) {
     throw new ApiError(400, 'invalid_nickname');
   }
   return name;
@@ -182,12 +192,7 @@ export class SocialService {
       if (!owner) throw missing;
       const other = owner.uid;
       if (other === uid) throw new ApiError(400, 'own_code');
-      if (await tx.get('blocks', blockId(uid, other))) throw new ApiError(409, 'blocked_by_you');
-      // 차단당한 사람에게는 없는 코드와 똑같이 답한다.
-      if (await tx.get('blocks', blockId(other, uid))) throw missing;
-      const target = await tx.get<ProfileRec>('profiles', other);
-      if (!target?.nickname) throw missing;
-      const person = { uid: other, nickname: target.nickname };
+      const { person } = await reachable(tx, uid, other, missing);
 
       const id = linkId(uid, other);
       const link = await tx.get<LinkRec>('links', id);
@@ -209,6 +214,40 @@ export class SocialService {
       const created: LinkRec = { members: [uid, other], status: 'pending', from: uid, sinceMs: this.now() };
       tx.set('links', id, created);
       return { status: 'pending', person };
+    });
+  }
+
+  /** 받은 사람이 누르면 바로 친구가 되는 초대. 기한 안에는 여러 사람이 쓸 수 있다. */
+  async createInvite(uid: string): Promise<{ token: string; expiresAtMs: number }> {
+    await this.hit(uid, 'invite');
+    const token = randomBytes(16).toString('base64url');
+    return this.db.run(async (tx) => {
+      const { code } = await named(tx, uid);
+      const expiresAtMs = this.now() + INVITE_TTL_MS;
+      const rec: InviteRec = { uid, code: code!, expiresAtMs, expireAt: new Date(expiresAtMs) };
+      tx.set('invites', sha256(token), rec);
+      return { token, expiresAtMs };
+    });
+  }
+
+  /** 초대한 사람은 초대를 보낼 때 이미 동의했으므로 수락을 기다리지 않는다. */
+  async acceptInvite(uid: string, token: string): Promise<Person> {
+    await this.hit(uid, 'request');
+    return this.db.run(async (tx) => {
+      await named(tx, uid);
+      const missing = new ApiError(404, 'invite_not_found');
+      const invite = await tx.get<InviteRec>('invites', sha256(token));
+      if (!invite || invite.expiresAtMs <= this.now()) throw missing;
+      const other = invite.uid;
+      if (other === uid) throw new ApiError(400, 'own_invite');
+      const { person, code } = await reachable(tx, uid, other, missing);
+      if (code !== invite.code) throw missing;
+      const id = linkId(uid, other);
+      const link = await tx.get<LinkRec>('links', id);
+      if (link?.status === 'accepted') return person;
+      const base: LinkRec = link ?? { members: [uid, other], status: 'pending', from: other, sinceMs: this.now() };
+      this.accept(tx, id, base, await links(tx, uid), await links(tx, other));
+      return person;
     });
   }
 
@@ -287,7 +326,9 @@ export class SocialService {
       const sessions = await tx.find('sessions', ['uid', '==', uid]);
       const friendLinks = await tx.find<LinkRec>('links', ['members', 'array-contains', uid]);
       const blocks = [...(await tx.find('blocks', ['from', '==', uid])), ...(await tx.find('blocks', ['to', '==', uid]))];
+      const invites = await tx.find('invites', ['uid', '==', uid]);
       for (const s of sessions) tx.delete('sessions', s.id);
+      for (const i of invites) tx.delete('invites', i.id);
       for (const l of friendLinks) {
         tx.delete('links', l.id);
         dropSharing(tx, ...l.data.members);
@@ -348,6 +389,15 @@ async function named(tx: Tx, uid: string): Promise<ProfileRec> {
   const profile = await own(tx, uid);
   if (!profile.nickname) throw new ApiError(403, 'profile_required');
   return profile;
+}
+
+/** 친구로 추가할 상대. 차단당한 사람에게는 없는 코드나 초대와 똑같이 답한다. */
+async function reachable(tx: Tx, uid: string, other: string, missing: ApiError): Promise<{ person: Person; code: string | null }> {
+  if (await tx.get('blocks', blockId(uid, other))) throw new ApiError(409, 'blocked_by_you');
+  if (await tx.get('blocks', blockId(other, uid))) throw missing;
+  const target = await tx.get<ProfileRec>('profiles', other);
+  if (!target?.nickname) throw missing;
+  return { person: { uid: other, nickname: target.nickname }, code: target.code };
 }
 
 /** 친구 관계가 끝나면 양쪽이 공유한 것을 같은 거래에서 지운다. */
