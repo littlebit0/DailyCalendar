@@ -21,6 +21,7 @@ import '../weather/weather_store.dart';
 import '../widgets/lock_screen_wallpaper_service.dart';
 import 'app_settings.dart';
 import '../../features/onboarding/feature_announcements.dart';
+import '../notifications/briefing_inbox.dart';
 import '../notifications/schedule_digest.dart';
 import '../academic/academic_store.dart';
 import '../academic/academic_profile.dart';
@@ -49,6 +50,37 @@ class SettingsRepository {
 
   Future<void> saveDigestState(String value) =>
       _preferences.setString(_digestStateKey, value);
+
+  static const _premiumStateKey = 'premiumEntitlements.v1';
+
+  /// The last answer of the billing server for each Google account.
+  String? get premiumState => _preferences.getString(_premiumStateKey);
+
+  Future<void> savePremiumState(String value) =>
+      _preferences.setString(_premiumStateKey, value);
+
+  static const _premiumClaimsKey = 'premiumClaims.v1';
+
+  /// Which Daily account may link a purchase the server has not recorded yet.
+  /// Holds no address. [resetAll] keeps it: a logout must not hand the purchase
+  /// to the next account. A withdrawal removes it.
+  String? get premiumClaims => _preferences.getString(_premiumClaimsKey);
+
+  Future<void> savePremiumClaims(String? value) => value == null
+      ? _preferences.remove(_premiumClaimsKey)
+      : _preferences.setString(_premiumClaimsKey, value);
+
+  /// Read by `DailyWallpaperStore` in Swift under `flutter.`.
+  static const _wallpaperPaidUntilKey = 'wallpaperPaidUntil';
+
+  /// Until when the iOS wallpaper may be updated; null is without a limit.
+  Future<void> saveWallpaperPaidUntil(DateTime? until) async {
+    final value = until?.millisecondsSinceEpoch;
+    if (_preferences.getInt(_wallpaperPaidUntilKey) == value) return;
+    await (value == null
+        ? _preferences.remove(_wallpaperPaidUntilKey)
+        : _preferences.setInt(_wallpaperPaidUntilKey, value));
+  }
 
   static const _notificationCleanupKey = 'notificationCleanup.v1';
   static const _appliedWidgetActionsKey = 'widgetAppliedActionTokens.v1';
@@ -490,6 +522,13 @@ class SettingsRepository {
   late final academicStore = AcademicStore(_preferences);
   late final timetableStore = TimetableStore(_preferences, now: _now);
   late final imogiStore = ImogiStore(_preferences, now: _now);
+
+  /// Briefings that arrived on this device. Used only with [digestAvailable].
+  late final briefingInbox = BriefingInbox(
+    _preferences,
+    readOwner: () => dailyAccount()?.googleAccount?.email,
+    now: _now,
+  );
   late final eventTemplates = EventTemplateStore(
     _preferences,
     readOwner: () => dailyAccount()?.googleAccount?.email,
@@ -2222,6 +2261,9 @@ class SettingsRepository {
     await _preferences.remove(_eveningBriefingEnabledKey);
     await _preferences.remove(_aiDigestEnabledKey);
     await _preferences.remove(_digestStateKey);
+    await _preferences.remove(_premiumStateKey);
+    await _preferences.remove(_wallpaperPaidUntilKey);
+    await briefingInbox.clear();
     await _preferences.remove(_weekStartsOnMondayKey);
     await _preferences.remove(_showLunarDatesKey);
     await _preferences.remove(_showAdjacentMonthDatesKey);

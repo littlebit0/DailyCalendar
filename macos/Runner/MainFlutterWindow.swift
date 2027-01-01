@@ -436,12 +436,27 @@ private final class DailyNotificationCenterDelegate: NSObject, UNUserNotificatio
     if DailyMacAlarms.handle(response, completionHandler: completionHandler) {
       return
     }
+    if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+      DailyNativeNotifications.tapped(
+        response.notification.request.content.userInfo["payload"] as? String
+      )
+    }
     completionHandler()
   }
 }
 
 private final class DailyNativeNotifications {
   static let channelName = "daily/native_notifications"
+  private static var channel: FlutterMethodChannel?
+  private static var tappedPayload: String?
+
+  /// Kept until Dart takes it: the tap may be what started the app.
+  static func tapped(_ payload: String?) {
+    DispatchQueue.main.async {
+      tappedPayload = payload
+      channel?.invokeMethod("tapped", arguments: nil)
+    }
+  }
 
   static func register(with flutterViewController: FlutterViewController) {
     // At launch, after the plugins: asking for the permission may come much later.
@@ -450,8 +465,12 @@ private final class DailyNativeNotifications {
       name: channelName,
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
+    self.channel = channel
     channel.setMethodCallHandler { call, result in
       switch call.method {
+      case "takeTapped":
+        result(tappedPayload)
+        tappedPayload = nil
       case "initialize":
         initialize(result)
       case "checkPermissions":
@@ -934,6 +953,7 @@ class MainFlutterWindow: NSWindow {
     DailyMacText.register(with: flutterViewController)
     DailyAppleWidgets.register(with: flutterViewController.engine.binaryMessenger)
     DailyLmsCookieStore.register(with: flutterViewController.engine.binaryMessenger)
+    DailyStoreTrials.register(with: flutterViewController.engine.binaryMessenger)
     DailySiriLogsBridge.register(with: flutterViewController.engine.binaryMessenger)
     siriEventChangesBridge = DailySiriEventChangesBridge(
       binaryMessenger: flutterViewController.engine.binaryMessenger

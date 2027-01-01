@@ -16,6 +16,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../../core/weather/weather_widgets.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/presentation/design_event_row.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
@@ -440,7 +441,7 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
       itemBuilder: (context, index) =>
           _entry(entries[index], events, today, panel),
     );
-    return NotificationListener<ScrollNotification>(
+    final list = NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: CustomScrollView(
         // Another start is another list; its place is the top of that day.
@@ -461,6 +462,12 @@ class _DesignAgendaViewState extends ConsumerState<DesignAgendaView>
           ),
         ],
       ),
+    );
+    return Column(
+      children: [
+        const AdBanner.fixed(),
+        Expanded(child: list),
+      ],
     );
   }
 

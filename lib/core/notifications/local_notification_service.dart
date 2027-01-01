@@ -16,6 +16,7 @@ import '../localization/app_localizations.dart';
 import '../platform/windows_build_identity.dart';
 import '../settings/settings_repository.dart';
 import '../time/korea_time.dart';
+import 'briefing_inbox.dart';
 import 'notification_service.dart';
 import 'linux_notification_scheduler.dart';
 import 'morning_briefing_body.dart';
@@ -119,7 +120,10 @@ class _PendingPlan {
 }
 
 class LocalNotificationService
-    implements NotificationService, NotificationPermissionRequester {
+    implements
+        NotificationService,
+        NotificationPermissionRequester,
+        SemesterReminderScheduler {
   LocalNotificationService({
     required SettingsRepository settingsRepository,
     required EventRepository eventRepository,
@@ -140,9 +144,19 @@ class LocalNotificationService
   final DateTime Function() _now;
 
   /// The app-wide pending request cap: iOS's 64, or a test override.
-  int? get _pendingLimit =>
-      _pendingRequestLimit ??
-      (defaultTargetPlatform == TargetPlatform.iOS ? _iosPendingLimit : null);
+  int? get _pendingLimit {
+    final limit =
+        _pendingRequestLimit ??
+        (defaultTargetPlatform == TargetPlatform.iOS ? _iosPendingLimit : null);
+    // Months away, the semester reminders would be the first ones iOS drops.
+    return limit == null
+        ? null
+        : limit -
+              (_settingsRepository
+                      .pendingNotificationTargets(_now())[_semesterTarget]
+                      ?.length ??
+                  0);
+  }
 
   static const _briefingId = 800000;
   static const _briefingScheduleDays = 14;
@@ -176,6 +190,11 @@ class LocalNotificationService
 
   /// Writes the briefing text; null in builds without a digest server.
   final ScheduleDigestService? _digest;
+
+  /// Keeps what the briefings said; null in builds without a digest server.
+  late final BriefingInbox? _inbox = _settingsRepository.digestAvailable
+      ? _settingsRepository.briefingInbox
+      : null;
   final FlutterLocalNotificationsPlugin _plugin;
   final LinuxNotificationScheduler _linuxScheduler;
   var _prepared = false;
@@ -232,6 +251,7 @@ class LocalNotificationService
     tz_data.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation(KoreaTime.timeZoneName));
     if (_usesNativeMacNotifications) {
+      if (_inbox != null) await _listenForMacTaps();
       _prepared = true;
       return;
     }
@@ -257,8 +277,58 @@ class LocalNotificationService
       windows: windows,
       linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
     );
-    await _plugin.initialize(settings: settings);
+    await _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: _inbox == null
+          ? null
+          : (response) => _briefingTapped(response.payload),
+    );
     _prepared = true;
+    if (_inbox != null) await _readLaunchTap();
+  }
+
+  /// The tap that started the app, which the callback above does not get.
+  Future<void> _readLaunchTap() async {
+    try {
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true) {
+        _briefingTapped(launch!.notificationResponse?.payload);
+      }
+    } on Object {
+      // Linux has no launch details, and reminders must work without them.
+    }
+  }
+
+  Future<void> _listenForMacTaps() async {
+    _nativeNotificationChannel.setMethodCallHandler((call) async {
+      if (call.method == 'tapped') await _takeMacTap();
+    });
+    await _takeMacTap();
+  }
+
+  Future<void> _takeMacTap() async {
+    try {
+      _briefingTapped(
+        await _nativeNotificationChannel.invokeMethod<String>('takeTapped'),
+      );
+    } on Object {
+      // Reminders must work without it.
+    }
+  }
+
+  void _briefingTapped(String? payload) {
+    final parts = payload?.split(':') ?? const [];
+    if (parts.length != 3 ||
+        !const {_morningPayload, _eveningPayload}.contains(parts.first)) {
+      return;
+    }
+    final at = int.tryParse(parts[1]);
+    final id = int.tryParse(parts[2]);
+    if (at == null || id == null) return;
+    _inbox?.tapped.value = (
+      id: id,
+      at: DateTime.fromMillisecondsSinceEpoch(at),
+    );
   }
 
   @override
@@ -567,7 +637,9 @@ class LocalNotificationService
     final ids = _settingsRepository.notificationIdsWithPrefix('');
     final cancelled = <int>{};
     for (final MapEntry(:key, value: id) in ids.entries) {
-      if (plan.scheduled.contains(key)) continue;
+      if (plan.scheduled.contains(key) || key.startsWith(_semesterKey)) {
+        continue;
+      }
       if (pendingIds?.contains(id) == false) continue;
       if (plan.deferred.contains(key) || upcomingIds.contains(id)) {
         await _cancelPendingNotification(id);
@@ -576,6 +648,7 @@ class LocalNotificationService
     }
     // They will not fire at the recorded time, so nothing may count on it.
     await _forgetTargets(cancelled.intersection(upcomingIds));
+    await _inbox?.dropPending(cancelled);
     snapshot.trimmed = true;
     return plan;
   }
@@ -1039,7 +1112,9 @@ class LocalNotificationService
     final settings = _settingsRepository.load();
     final l10n = _localizations(settings);
     final pendingPlan = await _trimToPendingPlan(_snapshot(settings), settings);
+    final since = _now();
     await _cancelBriefings(_cancelPendingNotification);
+    final scheduled = <BriefingMessage>[];
     final digests = <(DateTime, DigestRequest)>[];
     Future<void> schedule(int hour, int minute, {required bool evening}) async {
       final first = _firstBriefingTime(_now(), hour, minute);
@@ -1052,26 +1127,44 @@ class LocalNotificationService
             : null;
         if (digest != null) digests.add((briefingAt, digest));
         final text = digest == null ? null : _digest?.textFor(digest);
+        final heading = l10n.text(evening ? '내일의 일정' : '오늘의 일정');
+        final body =
+            text ??
+            await _briefingBody(
+              briefingAt,
+              evening: evening,
+              heading: _inbox == null ? null : heading,
+            );
+        final payload = evening ? _eveningPayload : _morningPayload;
+        final id = await _settingsRepository.notificationId(key);
         await _scheduleNotification(
-          id: await _settingsRepository.notificationId(key),
-          title: l10n.text(evening ? '내일의 일정' : '오늘의 일정'),
-          body: text ?? await _briefingBody(briefingAt, evening: evening),
+          id: id,
+          title: _inbox == null ? heading : l10n.text('Daily 비서'),
+          body: body,
           scheduled: briefingAt,
-          payload: evening ? 'evening_briefing' : 'morning_briefing',
-          longText: text != null,
+          payload: _inbox == null
+              ? payload
+              : '$payload:${briefingAt.millisecondsSinceEpoch}:$id',
+          fromAssistant: _inbox != null,
         );
+        scheduled.add((id: id, at: briefingAt, text: body));
       }
     }
 
-    if (settings.morningBriefingEnabled) {
-      await schedule(hour, minute, evening: false);
-    }
-    if (settings.eveningBriefingEnabled) {
-      await schedule(
-        settings.eveningBriefingHour,
-        settings.eveningBriefingMinute,
-        evening: true,
-      );
+    try {
+      if (settings.morningBriefingEnabled) {
+        await schedule(hour, minute, evening: false);
+      }
+      if (settings.eveningBriefingEnabled) {
+        await schedule(
+          settings.eveningBriefingHour,
+          settings.eveningBriefingMinute,
+          evening: true,
+        );
+      }
+    } finally {
+      // After a failure too: these are what the system has now.
+      await _inbox?.replacePending(scheduled, since: since);
     }
     digests.sort((a, b) => a.$1.compareTo(b.$1));
     _digest?.request([for (final (_, request) in digests) request]);
@@ -1091,6 +1184,8 @@ class LocalNotificationService
 
   static const _morningKey = 'briefing:';
   static const _eveningKey = 'briefing:evening:';
+  static const _morningPayload = 'morning_briefing';
+  static const _eveningPayload = 'evening_briefing';
 
   Future<void> _cancelBriefings(Future<void> Function(int id) cancel) async {
     for (final prefix in [_morningKey, _eveningKey]) {
@@ -1126,6 +1221,49 @@ class LocalNotificationService
     );
   }
 
+  static const _semesterKey = 'semester:';
+  static const _semesterTarget = 'semester';
+
+  @override
+  Future<void> scheduleSemesterReminders(List<DateTime> starts) =>
+      _reconcile(() async {
+        await initialize();
+        final settings = _settingsRepository.load();
+        final l10n = _localizations(settings);
+        final ids = <int>[];
+        for (var index = 0; index < 2; index++) {
+          final key = '$_semesterKey$index';
+          final old = _settingsRepository.existingNotificationId(key);
+          if (old != null) {
+            await _cancelPendingNotification(old);
+            await _settingsRepository.forgetNotificationTargets({old});
+          }
+          if (index < starts.length) {
+            final id = await _settingsRepository.notificationId(key);
+            await _settingsRepository.recordNotificationTarget(
+              id,
+              _semesterTarget,
+              starts[index],
+            );
+            ids.add(id);
+          }
+        }
+        // The records change [_pendingLimit]; a full queue has to give up its
+        // last requests before these are added.
+        _revision++;
+        if (ids.isEmpty) return;
+        await _trimToPendingPlan(_snapshot(settings), settings);
+        for (final (index, id) in ids.indexed) {
+          await _scheduleNotification(
+            id: id,
+            title: l10n.text('새 학기 이용권'),
+            body: l10n.text('이번 학기 이용권을 살 수 있어요. 설정의 Daily 프리미엄에서 확인해 주세요.'),
+            scheduled: starts[index],
+            payload: 'semester_pass',
+          );
+        }
+      });
+
   /// Cancels the evening briefing as well.
   @override
   Future<void> cancelMorningBriefing({bool includeDelivered = false}) =>
@@ -1136,6 +1274,7 @@ class LocalNotificationService
         await _cancelBriefings(
           includeDelivered ? _cancelNotification : _cancelPendingNotification,
         );
+        await _inbox?.replacePending(const []);
         await _retireLegacy({
           _briefingId,
           for (var index = 0; index < _briefingScheduleDays; index++)
@@ -1166,6 +1305,7 @@ class LocalNotificationService
       // Windows and Linux show nothing but these.
       await _plugin.cancelAll();
     }
+    await _inbox?.replacePending(const []);
     await _forgetTargets(
       _settingsRepository.notificationIdsWithPrefix('').values.toSet(),
     );
@@ -1174,6 +1314,7 @@ class LocalNotificationService
   Future<String> _briefingBody(
     DateTime briefingAt, {
     required bool evening,
+    String? heading,
   }) async {
     final day = wallClockOnDay(briefingAt, evening ? 1 : 0, 0, 0);
     final settings = _settingsRepository.load();
@@ -1194,7 +1335,7 @@ class LocalNotificationService
     final suffix = hiddenCount > 0
         ? l10n.text(' 외 {count}개 더 있어요.', args: {'count': hiddenCount})
         : '';
-    return '${visible.join(' · ')}$suffix';
+    return '${heading == null ? '' : '$heading\n'}${visible.join(' · ')}$suffix';
   }
 
   String _briefingEventLabel(
@@ -1314,7 +1455,7 @@ class LocalNotificationService
     required String body,
     required DateTime scheduled,
     required String payload,
-    bool longText = false,
+    bool fromAssistant = false,
   }) async {
     if (_usesLinuxNotifications) {
       await _linuxScheduler.schedule(
@@ -1341,7 +1482,9 @@ class LocalNotificationService
       body: body,
       scheduledDate: tz.TZDateTime.from(scheduled, tz.local),
       notificationDetails: _notificationDetails(
-        longText: longText ? body : null,
+        assistant: fromAssistant
+            ? (name: title, text: body, at: scheduled)
+            : null,
       ),
       androidScheduleMode: await _androidScheduleMode(),
       payload: payload,
@@ -1408,7 +1551,9 @@ class LocalNotificationService
       (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS);
 
-  NotificationDetails _notificationDetails({String? longText}) {
+  NotificationDetails _notificationDetails({
+    ({String name, String text, DateTime at})? assistant,
+  }) {
     return NotificationDetails(
       android: AndroidNotificationDetails(
         _androidChannelId,
@@ -1416,10 +1561,23 @@ class LocalNotificationService
         channelDescription: _androidChannelDescription,
         importance: Importance.high,
         priority: Priority.high,
-        // Otherwise Android shows one line that cannot be opened.
-        styleInformation: longText == null
+        category: assistant == null
             ? null
-            : BigTextStyleInformation(longText),
+            : AndroidNotificationCategory.message,
+        // A message from the assistant, which also opens to its whole text.
+        styleInformation: assistant == null
+            ? null
+            : MessagingStyleInformation(
+                // Android needs a name for the user, who never writes here.
+                const Person(name: 'Daily'),
+                messages: [
+                  Message(
+                    assistant.text,
+                    assistant.at,
+                    Person(name: assistant.name, bot: true),
+                  ),
+                ],
+              ),
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,

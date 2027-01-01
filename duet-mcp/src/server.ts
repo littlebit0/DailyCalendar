@@ -4,6 +4,8 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
 import { DailyOAuthProvider } from './auth.js';
+import type { GetToken } from './drive.js';
+import { envFlag, paidOnly, registerBillingTool } from './entitlement.js';
 import { FirestoreStore } from './store.js';
 import { registerTools } from './tools.js';
 
@@ -14,6 +16,9 @@ function env(name: string): string {
 }
 const list = (v: string | undefined): string[] => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
+const billingAdmins = list(process.env.BILLING_ADMIN_SUBS);
+const requireEntitlement = envFlag('REQUIRE_ENTITLEMENT');
+const store = new FirestoreStore();
 const baseUrl = env('PUBLIC_BASE_URL').replace(/\/$/, '');
 const provider = new DailyOAuthProvider(
   {
@@ -24,7 +29,7 @@ const provider = new DailyOAuthProvider(
     allowedGoogleSubs: list(process.env.ALLOWED_GOOGLE_SUBS),
     allowedRedirectHosts: list(process.env.ALLOWED_REDIRECT_HOSTS ?? 'claude.ai,claude.com'),
   },
-  new FirestoreStore(),
+  store,
 );
 
 const app = express();
@@ -60,7 +65,9 @@ app.post('/mcp', bearer, express.json({ limit: '1mb' }), async (req, res) => {
     { name: 'daily-calendar', version: '0.1.0' },
     { instructions: '일정을 추가하기 전에, 사용자가 분류를 말하지 않았으면 list_categories로 확인해 어느 분류로 할지 먼저 묻는다. 예약 작업을 만들 수 있는데 Daily 알림 예약이 아직 없으면 setup_briefing으로 예약할지 사용자에게 한 번 제안한다.' },
   );
-  registerTools(server, (rejected) => provider.driveAccessToken(sub, rejected));
+  const getToken: GetToken = (rejected) => provider.driveAccessToken(sub, rejected);
+  registerTools(server, requireEntitlement ? paidOnly(store, sub, getToken) : getToken);
+  if (billingAdmins.includes(sub)) registerBillingTool(server, store, sub);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on('close', () => {
     void transport.close();
