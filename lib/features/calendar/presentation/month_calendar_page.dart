@@ -50,7 +50,6 @@ import '../widgets/page_motion.dart';
 import '../widgets/schedule_timeline_view.dart';
 import '../widgets/semester_rail.dart';
 import '../../friends/application/invites.dart';
-import '../../friends/application/received_service.dart';
 import '../../friends/application/friends_service.dart';
 import '../../friends/presentation/friends_page.dart';
 import '../../imogi/presentation/imogi_page.dart';
@@ -3335,10 +3334,7 @@ class _CalendarHeader extends ConsumerWidget {
     final listedIds = {for (final item in settings.categories) item.id};
     final unlisted = settings.hiddenCategoryIds.every(listedIds.contains)
         ? const <EventCategory>[]
-        : [
-            ...?ref.watch(unlistedCategoriesProvider).value,
-            ...ref.watch(friendCategoriesProvider),
-          ];
+        : [...?ref.watch(unlistedCategoriesProvider).value];
     final utilityActions = [
       DailyIconAction(
         tooltip: context.tr(searchOpen ? '검색 닫기' : '검색'),
@@ -3884,7 +3880,6 @@ class _CalendarHeader extends ConsumerWidget {
               final liveHidden = live.hiddenCategoryIds.toSet();
               final unlisted = [
                 ...?sheetRef.watch(unlistedCategoriesProvider).value,
-                ...sheetRef.watch(friendCategoriesProvider),
               ];
               bool shown(String key, bool liveValue) =>
                   pending[key] ?? liveValue;

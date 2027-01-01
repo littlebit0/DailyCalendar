@@ -6,11 +6,6 @@ import '../../events/domain/calendar_event.dart';
 import '../../events/domain/event_category.dart';
 import '../../events/domain/recurrence_rule.dart';
 
-const _idPrefix = 'friend/';
-
-/// Whether [event] is one that a friend shares; it is never stored.
-bool isFriendEvent(CalendarEvent event) => event.id.startsWith(_idPrefix);
-
 const _colors = [
   0xff0891b2,
   0xff9333ea,
@@ -53,7 +48,7 @@ class FriendCalendar {
     'items': items,
   };
 
-  /// Hides and names the friend's events like a category of the user.
+  /// Names and colors the friend's events like a category of the user.
   late final category = EventCategory(
     id: 'friend_$uid',
     label: nickname,
@@ -105,7 +100,7 @@ class FriendEvent {
     final epoch = DateTime.fromMillisecondsSinceEpoch(0);
     return FriendEvent._(
       CalendarEvent(
-        id: '$_idPrefix${from.uid}/${item['id']! as String}',
+        id: 'friend/${from.uid}/${item['id']! as String}',
         title: '',
         startAt: start,
         endAt: end,
@@ -140,17 +135,16 @@ class FriendEvent {
   /// Null when only the time is shared.
   final String? _title;
 
-  /// Its occurrences in the range, named after the friend. [busy] stands for a
-  /// title that is not shared.
+  /// Its occurrences in the range. [busy] stands for a title that is not
+  /// shared, [untitled] for an empty one.
   Iterable<CalendarEvent> inRange(
     DateTime start,
     DateTime end, {
     required String busy,
+    String untitled = '',
   }) {
     final title = _title ?? busy;
-    final named = _event.copyWith(
-      title: [_event.category.label, if (title.isNotEmpty) title].join(' · '),
-    );
+    final named = _event.copyWith(title: title.isEmpty ? untitled : title);
     final zone = _zone;
     if (zone == null) return RecurrenceExpander().expand(named, start, end);
     // A day more on both sides: the expander also compares with local dates.

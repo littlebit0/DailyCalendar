@@ -95,7 +95,8 @@ release configuration.
   the policy together with the server.
 - The app works out what each friend may see. What is not shared is never sent,
   and the server refuses fields that the sharing settings hide.
-- Received events stay out of the event database and of Drive, in
+- Received events are shown only on the friend's page. They stay out of the
+  user's calendar, the event database and Drive, in
   `friend_calendars.json`, and are deleted with the friend session.
 - Logout ends the session and keeps the server profile; the dialog says so.
   Withdrawal deletes the server profile before the accounts are removed.
