@@ -22,6 +22,9 @@ import '../../events/domain/event_draft.dart';
 import '../../events/presentation/event_editor_dialog.dart';
 import '../../events/presentation/event_save_failure.dart';
 import '../../events/presentation/event_template_actions.dart';
+import '../../friends/application/friends_service.dart';
+import '../../friends/application/sharing_service.dart';
+import '../../friends/presentation/new_event_sharing.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
 import '../application/calendar_day_events.dart';
 import '../widgets/calendar_month_grid.dart';
@@ -972,7 +975,15 @@ Future<void> _openRangeEventEditor(
         )
         .catchError((_) {}),
   );
-  final templateOptions = eventTemplateEditorOptions(context, ref);
+  final sharing = NewEventSharing.of(
+    ref.read(friendsServiceProvider),
+    ref.read(sharingServiceProvider),
+  );
+  final templateOptions = eventTemplateEditorOptions(
+    context,
+    ref,
+    sharing: sharing,
+  );
   final notice = EventChangeNotice.of(context);
   // A quick add saves the event itself and closes the editor without a draft.
   var quickAdded = false;
@@ -988,6 +999,10 @@ Future<void> _openRangeEventEditor(
     useSafeArea: false,
     builder: (_) => EventEditorDialog(
       failedDraft: failed,
+      sharingField: sharing == null
+          ? null
+          : (category) =>
+                NewEventSharingField(sharing: sharing, category: category),
       showAds: true,
       frequentPlaces: frequentPlaces,
       loadPlaceEvents: loadPlaceEvents,
@@ -1027,12 +1042,21 @@ Future<void> _openRangeEventEditor(
     }
     final commandService = container.read(eventCommandServiceProvider);
     // One id for every retry: saving again never adds a second event.
-    final id = const Uuid().v4();
+    // Only a failed sharing step, before anything is stored, takes a new one.
+    var id = const Uuid().v4();
     await saveEditorDraft(
       draft,
       notice: notice,
       canReopen: () => context.mounted,
-      save: (draft) => commandService.create(draft, id: id),
+      save: (draft) async {
+        try {
+          await sharing?.save(id, draft.category);
+        } on Object {
+          id = const Uuid().v4();
+          rethrow;
+        }
+        await commandService.create(draft, id: id);
+      },
       reopen: openEditor,
     );
   }

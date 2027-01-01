@@ -1,8 +1,9 @@
-import express, { type ErrorRequestHandler, type Express, type Request } from 'express';
+import express, { type ErrorRequestHandler, type Express, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { credentialSchema, type Verify } from './credentials.js';
 import { ApiError } from './errors.js';
 import type { SocialService } from './service.js';
+import { grantSchema, uploadSchema, type SharingService } from './sharing.js';
 
 const SIGN_INS_PER_MINUTE = 30;
 const uidSchema = z.string().regex(/^[0-9a-f]{32}$/);
@@ -29,7 +30,7 @@ function signInLimiter(now: () => number): (address: string) => void {
   };
 }
 
-export function createApp(service: SocialService, verify: Verify, now: () => number = Date.now): Express {
+export function createApp(service: SocialService, sharing: SharingService, verify: Verify, now: () => number = Date.now): Express {
   const app = express();
   app.disable('x-powered-by');
   // Cloud Run 앞단이 붙인 마지막 주소만 믿는다.
@@ -38,7 +39,9 @@ export function createApp(service: SocialService, verify: Verify, now: () => num
     res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use(express.json({ limit: '16kb' }));
+  // 공유 요청의 큰 본문은 로그인을 확인한 뒤에 읽는다.
+  const small = express.json({ limit: '16kb' });
+  app.use((req, res, next) => (req.path.startsWith('/v1/grants') ? next() : small(req, res, next)));
   const limitSignIn = signInLimiter(now);
 
   const token = (req: Request): string => {
@@ -105,6 +108,22 @@ export function createApp(service: SocialService, verify: Verify, now: () => num
   app.delete('/v1/blocks/:uid', async (req, res) => {
     await service.unblock(await user(req), target(req));
     res.status(204).end();
+  });
+
+  const signedIn: RequestHandler = async (req, res, next) => {
+    res.locals.uid = await user(req);
+    next();
+  };
+  app.use('/v1/grants', signedIn, express.json({ limit: '512kb' }));
+  app.get('/v1/grants', async (_req, res) => void res.json({ grants: await sharing.grants(res.locals.uid) }));
+  app.put('/v1/grants/:uid', async (req, res) => {
+    res.json(await sharing.saveGrant(res.locals.uid, target(req), parse(grantSchema, req.body)));
+  });
+  app.get('/v1/grants/:uid/items', async (req, res) => {
+    res.json(await sharing.items(res.locals.uid, target(req)));
+  });
+  app.post('/v1/grants/:uid/items', async (req, res) => {
+    res.json(await sharing.upload(res.locals.uid, target(req), parse(uploadSchema, req.body)));
   });
 
   app.use(() => {

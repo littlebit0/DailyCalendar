@@ -9,6 +9,9 @@ import '../../../core/update/update_required_view.dart';
 import '../../ads/day_list_ad.dart';
 import '../../events/domain/event_draft.dart';
 import '../../events/presentation/event_editor_dialog.dart';
+import '../../friends/application/friends_service.dart';
+import '../../friends/application/sharing_service.dart';
+import '../../friends/presentation/new_event_sharing.dart';
 import '../data/imogi_store.dart';
 import '../domain/imogi_item.dart';
 
@@ -229,11 +232,19 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
     }
     final settings = ref.read(appSettingsProvider);
     final today = DateTime.now();
+    final sharing = NewEventSharing.of(
+      ref.read(friendsServiceProvider),
+      ref.read(sharingServiceProvider),
+    );
     final draft = await showDialog<EventDraft>(
       context: context,
       useSafeArea: false,
       builder: (_) => EventEditorDialog(
         initialTitle: item.title,
+        sharingField: sharing == null
+            ? null
+            : (category) =>
+                  NewEventSharingField(sharing: sharing, category: category),
         initialMemo: item.note,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
@@ -249,12 +260,24 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
       ),
     );
     if (draft == null || !mounted) return;
+    final events = ref.read(visibleEventRepositoryProvider);
+    final commands = ref.read(eventCommandServiceProvider);
     final converted = await _run(() async {
       final eventId = await store.reserveConversion(
         id,
         discard: deletedReservation,
       );
-      await ref.read(eventCommandServiceProvider).create(draft, id: eventId);
+      try {
+        await sharing?.save(eventId, draft.category);
+        await commands.create(draft, id: eventId);
+      } on Object {
+        // Something may have been shared under this id: the next try takes
+        // another, unless the event was stored after all.
+        if (await events.findById(eventId) == null) {
+          await store.reserveConversion(id, discard: eventId);
+        }
+        rethrow;
+      }
       await store.completeConversion(id);
     });
     if (converted) _showConverted();

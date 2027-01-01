@@ -41,6 +41,11 @@ import 'event_template_actions.dart';
 import 'lms_event_status.dart';
 import 'design_event_row.dart';
 import 'event_completion_action.dart';
+import '../../friends/application/sharing_service.dart';
+import '../../friends/domain/sharing.dart';
+import '../../friends/application/friends_service.dart';
+import '../../friends/presentation/new_event_sharing.dart';
+import '../../friends/presentation/sharing_pages.dart';
 import '../../timetable/data/timetable_store.dart';
 import '../../timetable/presentation/timetable_schedule.dart';
 
@@ -888,7 +893,15 @@ class EventDetailsPanel extends ConsumerWidget {
           )
           .catchError((_) {}),
     );
-    final templateOptions = eventTemplateEditorOptions(context, ref);
+    final sharing = NewEventSharing.of(
+      ref.read(friendsServiceProvider),
+      ref.read(sharingServiceProvider),
+    );
+    final templateOptions = eventTemplateEditorOptions(
+      context,
+      ref,
+      sharing: sharing,
+    );
     final notice = EventChangeNotice.of(context);
     // A quick add saves the event itself and closes the editor without a draft.
     var quickAdded = false;
@@ -897,6 +910,10 @@ class EventDetailsPanel extends ConsumerWidget {
       useSafeArea: false,
       builder: (_) => EventEditorDialog(
         failedDraft: failed,
+        sharingField: sharing == null
+            ? null
+            : (category) =>
+                  NewEventSharingField(sharing: sharing, category: category),
         showAds: true,
         frequentPlaces: ref.read(settingsRepositoryProvider).frequentPlaces,
         loadPlaceEvents: ref
@@ -936,12 +953,21 @@ class EventDetailsPanel extends ConsumerWidget {
       }
       final commandService = ref.read(eventCommandServiceProvider);
       // One id for every retry: saving again never adds a second event.
-      final id = const Uuid().v4();
+      // Only a failed sharing step, before anything is stored, takes a new one.
+      var id = const Uuid().v4();
       await saveEditorDraft(
         draft,
         notice: notice,
         canReopen: () => context.mounted,
-        save: (draft) => commandService.create(draft, id: id),
+        save: (draft) async {
+          try {
+            await sharing?.save(id, draft.category);
+          } on Object {
+            id = const Uuid().v4();
+            rethrow;
+          }
+          await commandService.create(draft, id: id);
+        },
         reopen: openEditor,
       );
     }
@@ -2167,6 +2193,16 @@ class _EventDetailSheetState extends ConsumerState<_EventDetailSheet> {
             event: event,
             category: category,
             busy: _updatingCompletion,
+            onShare:
+                ref.watch(sharingServiceProvider) != null && isShareable(event)
+                ? (event) => unawaited(
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => EventSharingPage(event: event),
+                      ),
+                    ),
+                  )
+                : null,
             onEdit: onEdit,
             onDelete: onDelete,
           ),
@@ -2505,6 +2541,7 @@ class _DesignedDetailHead extends StatelessWidget {
     required this.event,
     required this.category,
     required this.busy,
+    required this.onShare,
     required this.onEdit,
     required this.onDelete,
   });
@@ -2514,6 +2551,7 @@ class _DesignedDetailHead extends StatelessWidget {
 
   /// A running completion decides which event this is.
   final bool busy;
+  final ValueChanged<CalendarEvent>? onShare;
   final ValueChanged<CalendarEvent>? onEdit;
   final ValueChanged<CalendarEvent>? onDelete;
 
@@ -2527,6 +2565,7 @@ class _DesignedDetailHead extends StatelessWidget {
       categoryAlpha: 0.16,
     );
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final share = onShare;
     final edit = onEdit;
     final delete = onDelete;
     return Column(
@@ -2569,6 +2608,13 @@ class _DesignedDetailHead extends StatelessWidget {
                   ),
                 ),
               ),
+              if (share != null)
+                IconButton(
+                  key: const ValueKey('event-detail-share'),
+                  tooltip: context.tr('친구에게 공유'),
+                  onPressed: busy ? null : () => share(event),
+                  icon: const Icon(Icons.group_add_outlined),
+                ),
               if (edit != null)
                 IconButton(
                   tooltip: context.tr('수정'),

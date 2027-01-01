@@ -10,6 +10,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/settings/settings_repository.dart';
 import '../../../core/sync/google_drive_auth_service.dart';
 import '../data/friends_api.dart';
+import '../domain/sharing.dart';
 
 /// Where the friend server runs. A build without it has no friend feature.
 const _endpoint = String.fromEnvironment('DAILY_FRIENDS_ENDPOINT');
@@ -134,6 +135,17 @@ class FriendsService {
       _call((token) => _api.block(token, person.uid));
   Future<void> unblock(Person person) =>
       _call((token) => _api.unblock(token, person.uid));
+
+  Future<List<ShareGrant>> grants() => _call(_api.grants);
+  Future<ShareGrant> saveGrant(ShareGrant grant, ShareSettings settings) =>
+      _call((token) => _api.saveGrant(token, grant, settings));
+  Future<UploadedShare> uploadedItems(String uid) =>
+      _call((token) => _api.uploadedItems(token, uid));
+  Future<int> upload(
+    ShareGrant grant, {
+    List<Map<String, Object?>> put = const [],
+    List<Map<String, Object?>> remove = const [],
+  }) => _call((token) => _api.upload(token, grant, put: put, remove: remove));
 
   /// Deletes the friend profile only; Daily itself stays.
   Future<void> deleteProfile() async {

@@ -18,6 +18,13 @@ class FakeFriendServer {
   final outgoing = <String>[];
   final blocked = <String>[];
 
+  /// What the signed-in user shares, by friend: the grant and its items.
+  final grants = <String, Map<String, Object?>>{};
+  final items = <String, Map<String, Map<String, Object?>>>{};
+
+  /// The newest version kept out of each item; one map, for the tests share with one friend.
+  final gone = <String, int>{};
+
   /// Set to refuse every request with this status and code.
   (int, String)? failure;
   var offline = false;
@@ -57,6 +64,7 @@ class FakeFriendServer {
     }
     final token = request.headers['Authorization']?.replaceFirst('Bearer ', '');
     if (!sessions.contains(token)) return _error(401, 'unauthorized');
+    if (path.startsWith('/v1/grants')) return _sharing(request, body);
     final uid = path.endsWith('/accept')
         ? request.url.pathSegments[2]
         : request.url.pathSegments.last;
@@ -98,6 +106,57 @@ class FakeFriendServer {
         if (request.method == 'PUT') blocked.add(uid);
     }
     return http.Response('', 204);
+  }
+
+  /// Stores what comes; the rules are the tests of the real server.
+  http.Response _sharing(http.Request request, Map<String, Object?> body) {
+    if (request.url.path == '/v1/grants') {
+      return _json(200, {'grants': grants.values.toList()});
+    }
+    final uid = request.url.pathSegments[2];
+    final grant = grants[uid];
+    final stored = items.putIfAbsent(uid, () => {});
+    if (request.method == 'PUT') {
+      if (!friends.contains(uid)) return _error(404, 'not_friends');
+      if (body['base'] != (grant?['version'] ?? 0)) {
+        return _error(409, 'grant_changed');
+      }
+      return _json(
+        200,
+        grants[uid] = {
+          'uid': uid,
+          'salt': body['salt'],
+          'version': (body['base']! as int) + 1,
+          'rev': grant?['rev'] ?? 0,
+          'settings': body['settings'],
+        },
+      );
+    }
+    if (grant == null) return _error(409, 'grant_changed');
+    if (request.method == 'GET') {
+      return _json(200, {
+        'version': grant['version'],
+        'rev': grant['rev'],
+        'items': [
+          for (final item in stored.values)
+            {'id': item['id'], 'time': item['time'], 'hash': item['hash']},
+        ],
+        'gone': gone,
+      });
+    }
+    if (body['version'] != grant['version']) {
+      return _error(409, 'grant_changed');
+    }
+    for (final item in (body['remove']! as List).cast<Map>()) {
+      stored.remove(item['id']);
+      gone[item['id'] as String] =
+          (item['time'] as int) - (item['gone'] == true ? 0 : 1);
+    }
+    for (final item in (body['put']! as List).cast<Map<String, Object?>>()) {
+      stored[item['id']! as String] = item;
+    }
+    grant['rev'] = (grant['rev']! as int) + 1;
+    return _json(200, {'rev': grant['rev']});
   }
 
   http.Response _error(int status, String code) =>
