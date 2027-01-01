@@ -65,6 +65,9 @@ dependencies:
   in_app_update: ^5.0.0
   app_links: ^7.2.2
   kakao_flutter_sdk_share: ^2.1.0
+  in_app_purchase: ^3.3.2
+  in_app_purchase_android: ^0.5.5
+  in_app_purchase_storekit: ^0.4.17+1
   google_mobile_ads: ^9.3.0
 
 dev_dependencies:

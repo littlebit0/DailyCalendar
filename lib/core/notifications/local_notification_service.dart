@@ -120,7 +120,10 @@ class _PendingPlan {
 }
 
 class LocalNotificationService
-    implements NotificationService, NotificationPermissionRequester {
+    implements
+        NotificationService,
+        NotificationPermissionRequester,
+        SemesterReminderScheduler {
   LocalNotificationService({
     required SettingsRepository settingsRepository,
     required EventRepository eventRepository,
@@ -141,9 +144,19 @@ class LocalNotificationService
   final DateTime Function() _now;
 
   /// The app-wide pending request cap: iOS's 64, or a test override.
-  int? get _pendingLimit =>
-      _pendingRequestLimit ??
-      (defaultTargetPlatform == TargetPlatform.iOS ? _iosPendingLimit : null);
+  int? get _pendingLimit {
+    final limit =
+        _pendingRequestLimit ??
+        (defaultTargetPlatform == TargetPlatform.iOS ? _iosPendingLimit : null);
+    // Months away, the semester reminders would be the first ones iOS drops.
+    return limit == null
+        ? null
+        : limit -
+              (_settingsRepository
+                      .pendingNotificationTargets(_now())[_semesterTarget]
+                      ?.length ??
+                  0);
+  }
 
   static const _briefingId = 800000;
   static const _briefingScheduleDays = 14;
@@ -624,7 +637,9 @@ class LocalNotificationService
     final ids = _settingsRepository.notificationIdsWithPrefix('');
     final cancelled = <int>{};
     for (final MapEntry(:key, value: id) in ids.entries) {
-      if (plan.scheduled.contains(key)) continue;
+      if (plan.scheduled.contains(key) || key.startsWith(_semesterKey)) {
+        continue;
+      }
       if (pendingIds?.contains(id) == false) continue;
       if (plan.deferred.contains(key) || upcomingIds.contains(id)) {
         await _cancelPendingNotification(id);
@@ -1205,6 +1220,49 @@ class LocalNotificationService
       titleOf: (event) => l10n.eventTitle(event.title, holiday: event.holiday),
     );
   }
+
+  static const _semesterKey = 'semester:';
+  static const _semesterTarget = 'semester';
+
+  @override
+  Future<void> scheduleSemesterReminders(List<DateTime> starts) =>
+      _reconcile(() async {
+        await initialize();
+        final settings = _settingsRepository.load();
+        final l10n = _localizations(settings);
+        final ids = <int>[];
+        for (var index = 0; index < 2; index++) {
+          final key = '$_semesterKey$index';
+          final old = _settingsRepository.existingNotificationId(key);
+          if (old != null) {
+            await _cancelPendingNotification(old);
+            await _settingsRepository.forgetNotificationTargets({old});
+          }
+          if (index < starts.length) {
+            final id = await _settingsRepository.notificationId(key);
+            await _settingsRepository.recordNotificationTarget(
+              id,
+              _semesterTarget,
+              starts[index],
+            );
+            ids.add(id);
+          }
+        }
+        // The records change [_pendingLimit]; a full queue has to give up its
+        // last requests before these are added.
+        _revision++;
+        if (ids.isEmpty) return;
+        await _trimToPendingPlan(_snapshot(settings), settings);
+        for (final (index, id) in ids.indexed) {
+          await _scheduleNotification(
+            id: id,
+            title: l10n.text('새 학기 이용권'),
+            body: l10n.text('이번 학기 이용권을 살 수 있어요. 설정의 Daily 프리미엄에서 확인해 주세요.'),
+            scheduled: starts[index],
+            payload: 'semester_pass',
+          );
+        }
+      });
 
   /// Cancels the evening briefing as well.
   @override

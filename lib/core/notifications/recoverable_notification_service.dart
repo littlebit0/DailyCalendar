@@ -9,7 +9,10 @@ import 'notification_service.dart';
 /// Keeps reset cleanup independent of the event DB, which is about to be erased.
 /// All OS mutations share one queue. A timeout never releases that queue early.
 class RecoverableNotificationService
-    implements NotificationService, NotificationPermissionRequester {
+    implements
+        NotificationService,
+        NotificationPermissionRequester,
+        SemesterReminderScheduler {
   RecoverableNotificationService(
     this._delegate,
     this._settings, {
@@ -218,4 +221,13 @@ class RecoverableNotificationService
   @override
   Future<void> cancelMorningBriefing() =>
       _mutation(_delegate.cancelMorningBriefing);
+
+  @override
+  Future<void> scheduleSemesterReminders(List<DateTime> starts) =>
+      _mutation(() async {
+        final delegate = _delegate;
+        if (delegate case final SemesterReminderScheduler scheduler) {
+          await scheduler.scheduleSemesterReminders(starts);
+        }
+      });
 }

@@ -1,5 +1,10 @@
 # Daily Agent Memory — current handoff
 
+## 설정의 개인정보 처리방침 메뉴 — 2026-12-31
+
+- 설정 > 개인정보 및 잠금의 `privacy-policy-link`가 App Store에 등록된 방침 페이지를 기본 브라우저로 연다. 주소는 `settings_page.dart`의 `_openPrivacyPolicy` 한 곳에 있다. 스토어의 주소를 바꾸면 함께 바꾼다. 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
+- 페이지는 2026-12-31에 새로 게시했다(시행일 2027-01-01). Gemini 항목은 아직 없다. AI 기능을 공개하기 전에 넣는다.
+
 ## #1918 켜지자마자 종료되던 Mac 위젯 — 2026-12-28
 
 - macOS 프로젝트는 `Pods-Runner` 설정을 모든 타깃에 적용한다. 그래서 위젯이 쓰지도 않는 `OrderedSet`·`flutter_inappwebview_macos`에 링크됐고, 위젯에서는 찾을 수 없어 실행 전에 종료됐다. `apple_widgets/DailyMacWidgets.xcconfig`의 `OTHER_LDFLAGS =`가 이 상속을 끊으므로 지우지 않는다.
@@ -38,8 +43,19 @@
 - `scheduleMorningBriefing`·`cancelMorningBriefing`은 저녁 브리핑도 함께 맡는다. 부르기 전 조건은 `AppSettings.anyBriefingEnabled`다.
 - 요청의 `hour24`는 앱의 24시간 표시 설정이다. 이 필드를 모르는 서버는 400을 주므로 서버를 앱보다 먼저 배포한다. 24시간 문구도 실제 Gemini로 확인했다.
 - `daysLeft`는 알림이 다루는 날 기준이다. 전날 저녁 알림은 서버가 하루를 더해 읽는 날부터 센 값으로 쓴다.
+- (#1951) 동의 창은 보내는 항목, 가져온 일정·숨긴 분류 포함, 55일 보관·국외 저장을 알리고 만 18세 이상 확인을 받는다. "제품 개선에는 쓰지 않아요"는 Gemini 유료 등급에서만 맞다. 지금 키는 무료 등급이라 공개 전에 바꾼다. 보내는 항목을 바꾸면 이 문구도 고친다.
 - 저녁 시각·켜기와 AI 동의는 이 기기에만 저장하고 동기화하지 않는다. 동의를 끄면 요청하지 않는다.
 - iOS 시뮬레이터에서 가짜 서버로 동의 창·설정·요청 6건·알림 도착을 확인했다. macOS 테스트 앱에서 로컬 서버와 실제 Gemini로 문장과 알림 전달을 확인했다. 미확인: Android·Windows 화면, Cloud Run 서버.
+
+## #1919 Daily 프리미엄 결제·권한·잠금(앱) — 2026-12-28
+
+- 광고는 `ref.watch(showAdsProvider)`가 true일 때만 보인다. 서버가 광고 대상이라고 확인하기 전에는 false이고, 결제를 켜지 않은 빌드에서도 false다.
+- 광고 코드는 요금제나 `founding`을 직접 보지 않는다. 광고 제거 판단은 이 provider 한 곳에서만 한다.
+- 빌드 값 `DAILY_BILLING_ENDPOINT`가 있을 때만 결제 화면과 잠금이 나타난다. 비어 있으면 `PremiumController.allows`가 모두 true다. 권한은 `lib/core/premium/premium_controller.dart`, 스토어는 `premium_store.dart` 한 곳에서만 다룬다.
+- 거래는 서버가 200이나 409로 답한 뒤에만 완료 처리한다. 400·401·502·연결 실패면 완료하지 않는다. App Store는 완료하지 않은 거래를 스스로 다시 보내지 않을 때가 있어, 앱이 시작할 때 `PremiumStore.unfinished`로 직접 읽는다. Android 학기권은 완료 때 소비해야 다음 학기에 다시 살 수 있다.
+- 무료체험 자격은 `apple_store/DailyStoreTrials.swift`(iOS·macOS 공용)가 읽는다. `in_app_purchase`는 StoreKit 2로 이 값을 주지 않고, StoreKit 1 조회는 오류가 났다.
+- 구매에는 계정 이메일로 만든 UUID를 붙인다. 다른 Daily 계정의 구매는 그 계정이 로그인하거나 사용자가 구매 복원을 누를 때만 서버로 보낸다.
+- iOS 배경화면은 앱이 꺼져 있을 때도 갱신되므로 `wallpaperPaidUntil`(없으면 제한 없음, 0이면 잠김)을 Swift `DailyWallpaperStore.updatesAllowed`가 읽는다.
 
 ## #1477 앱이 꺼진 채 Siri로 바꾼 일정의 알림 — 2026-12-28
 
@@ -54,8 +70,16 @@
 
 - `duet-mcp/src/digest-server.ts`(본체는 `digest.ts`)가 앱이 계산한 일정 목록을 Gemini 문장으로 바꿔 준다. Drive를 읽지 않고 저장하지 않는다. 형식·환경 변수·배포 명령은 `duet-mcp/README.md`에 있다.
 - 앱은 `openid` 범위가 든 Google 토큰을 보내야 한다. 없으면 401 `openid_required`다. 문장에 일정이 빠졌는지는 앱이 검사한다.
-- 하루 상한은 메모리에 세므로 인스턴스를 하나로 묶는다. 허용 계정 밖으로 열 때 Firestore로 옮긴다.
+- #1938: 구독 중이거나 무료 체험 중인 계정만 받는다. 허용 목록은 없고 구독 확인은 끌 수 없다. 기존 사용자 혜택만 있으면 403 `subscription_required`, 구독 상태를 읽지 못하면 502다. 하루 상한은 Firestore `duet_usage`에 계정 해시로 세고 UTC 자정에 풀린다. 확인한 토큰은 5분 동안 기억해 `tokeninfo` 호출을 줄인다. 실제 Firestore로는 확인하지 않았다.
 - 가짜 일정 6종과 영어 1종을 실제 Gemini로 확인했다. 실제 Google 토큰으로도 성공했다(#1902). 미확인: Cloud Run 배포.
+
+## #1915 유료 구독 확인 서버 — 2026-12-28
+
+- `duet-mcp/src/billing-server.ts`(본체는 `billing.ts`, 규칙은 `entitlement.ts`)가 Apple·Google 구매를 확인해 Google 계정에 연결한다. 형식·환경 변수·사용자가 할 스토어 설정은 `duet-mcp/README.md`에 있다.
+- 스토어 알림은 내용을 쓰지 않고 스토어에서 지금 상태를 다시 읽는다. 새 결제는 앱이 `POST /v1/purchases`로 보내야 연결된다. 예외로 Play 스토어에서 재구독한 새 토큰은 알림을 받으면 서버가 이전 구독의 계정에 연결하고 확인한다.
+- 502는 "권한 없음"이 아니라 "모름"이다. 앱은 마지막으로 받은 권한을 유지한다.
+- `REQUIRE_ENTITLEMENT`는 기본이 꺼짐이고, 앱의 구독 화면을 배포하기 전에 켜면 지금 Duet을 쓰는 사람이 막힌다. 일정 정리 서버는 이 값과 상관없이 항상 구독을 확인한다(#1938).
+- 미확인: 실제 스토어 구매와 알림, 실제 Google 토큰으로 성공하는 호출, 실제 Firestore, 배포.
 
 ## #1488 중앙대 폐강 표시 강좌 반영 — 2026-12-28
 
@@ -1683,8 +1707,9 @@
 - `adsAllowedProvider`의 기본값은 false라 지금은 아무에게도 보이지 않는다. 구독 기능은 구독자·체험·기존 사용자가 **아님이 확실할 때만** true로 바꿔 끼운다. 확인 중이거나 확인에 실패하면 false다.
 - 개발용 확인: `--dart-define=DAILY_SHOW_TEST_ADS=true` (Google 테스트 광고).
 - 광고는 하나를 모든 자리가 나눠 쓴다. 화면에 가장 잘 보이는 자리로 옮겨 가고, 위에 창이 덮인 자리에서는 새로 요청하지 않는다. 일정 목록을 화면 밖에 미리 만들어 두는 곳은 `DayListAdScope(inSight: false)`로 감싸야 광고가 보이는 목록으로 간다.
-- 연결하기 전에 할 일: 실제 앱 ID·광고 단위 ID로 교체, 유럽 사용자 동의(UMP), `SKAdNetworkItems`, 개인정보처리방침·분석 동의 화면·스토어 답변(`docs/STORE_SUBMISSION.md`은 광고가 없다고 적고 있다).
-- iOS는 `AppDelegate`에서 광고 SDK의 위치 수집을 끈다. Android SDK에는 같은 설정이 문서에 없어, 위치 권한이 있을 때의 동작을 연결 전에 확인해야 한다.
+- 연결하기 전에 할 일: 실제 앱 ID·광고 단위 ID로 교체, AdMob 콘솔의 동의 메시지 게시, 처리방침 게시와 스토어 답변 입력(초안은 `docs/STORE_SUBMISSION.md`·`docs/GOOGLE_PLAY_SUBMISSION.md` 맨 위, #1942).
+- iOS는 `AppDelegate`에서 광고 SDK의 위치 수집을 끈다. Android SDK에는 같은 설정이 없고 날씨용 대략적인 위치를 쓴다고 보고 처리방침과 스토어 답변을 적었다(#1940).
+- 광고 동의(#1941, `ads_consent.dart`): 첫 광고 요청 직전에 Google UMP로 확인하고, 허용 답이 있을 때만 요청한다. 확인 실패도 요청하지 않는다. 다시 바꾸는 메뉴는 설정 > 개인정보 및 잠금에 필요한 사람에게만 보인다. AdMob 콘솔에서 동의 메시지를 게시해야 실제 창이 뜬다. 유럽 시험은 시뮬레이터에서 `--dart-define=DAILY_SHOW_TEST_ADS=true --dart-define=DAILY_TEST_ADS_EEA=true`.
 
 ## Historical lookup
 

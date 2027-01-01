@@ -1,3 +1,40 @@
+# 광고가 들어간 버전의 앱 개인정보 답변 초안
+
+작성일: 2027-01-01 (#1942). **아직 입력하지 않는다.** 광고가 처음 보이는 버전을
+제출할 때 App Store Connect의 앱 개인정보에 사용자가 직접 입력한다. 기존 분석·버그
+제보 항목은 [PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md)의 답변을 유지하고
+아래를 더한다.
+
+광고 SDK(Google Mobile Ads 13.13.0)에 들어 있는 `PrivacyInfo.xcprivacy`를 기준으로
+했다. Google 공식 안내는 13.12.0 기준이다.
+
+| App Store Connect 항목 | 사용자와 연결 | 목적 |
+|---|---|---|
+| 위치 > 대략적인 위치 (IP 주소로 추정) | 예 | 타사 광고, 개발자의 광고 또는 마케팅, 분석 |
+| 식별자 > 기기 ID | 예 | 타사 광고, 개발자의 광고 또는 마케팅, 분석 |
+| 사용 데이터 > 제품 상호 작용 | 예 | 타사 광고, 개발자의 광고 또는 마케팅, 분석 |
+| 사용 데이터 > 광고 데이터 | 예 | 타사 광고, 개발자의 광고 또는 마케팅, 분석 |
+| 진단 > 충돌 데이터 | 아니요 | 분석 |
+| 진단 > 성능 데이터 | 아니요 | 타사 광고, 개발자의 광고 또는 마케팅, 분석 |
+| 진단 > 기타 진단 데이터 | 아니요 | 타사 광고, 개발자의 광고 또는 마케팅, 분석 |
+
+- 제품 상호 작용은 익명 분석에서 '연결 안 됨'으로 답했지만 광고 SDK 때문에
+  '연결됨'이 된다. 항목마다 답은 하나이므로 넓은 쪽으로 답한다.
+- **추적에 사용: 아니요(초안).** 비맞춤 광고만 요청하고, 추적 허용 창(ATT)을 띄우지
+  않아 IDFA를 읽을 수 없다. 다만 SDK의 선언 파일은 기기 ID를 '추적에 사용'으로 적고
+  있다. '예'로 답하면 ATT 창이 필요하므로, 제출 직전에 선언 파일과 Apple의 추적
+  정의를 다시 대조한다.
+- 광고 동의 창(#1941)이 쓰는 Google UMP SDK도 대략적인 위치·성능 데이터·제품 상호
+  작용을 '앱 기능' 목적으로 선언한다. 그 기능이 들어가면 목적에 '앱 기능'을 더한다.
+- 심사 메모: 광고는 Google AdMob의 비맞춤 배너이며, 구독자·체험 사용자·기존 사용자와
+  Mac에는 보이지 않는다고 적는다. 과거 메모의 "광고를 사용하지 않는다"는 쓰지 않는다.
+
+근거
+
+- 광고 SDK가 수집하는 항목: https://developers.google.com/admob/ios/privacy/data-disclosure
+- 항목·목적·연결·추적의 뜻: https://developer.apple.com/app-store/app-privacy-details/
+- 비맞춤 광고: https://support.google.com/admob/answer/7676680
+
 # 4.0.0 Transporter export — 2026-10-12
 
 - iOS: `dist/transporter-upload/4.0.0/Daily-iOS-AppStore-4.0.0-build-4.0.0.ipa`
@@ -156,7 +193,8 @@ The following sections preserve earlier preparation and platform setup history.
 - Google Drive 일반 파일은 읽거나 수정하지 않는다.
 - 기존 Google 세션의 조용한 복원에 실패해도 Apple/local 모드를 차단하거나
   자동으로 대화형 로그인 창을 열지 않는다.
-- 광고, IDFA, 광고 측정, 데이터 브로커 및 앱·웹사이트 간 추적을 사용하지 않는다.
+- (3.0.1 당시) 광고, IDFA, 광고 측정, 데이터 브로커 및 앱·웹사이트 간 추적을 사용하지
+  않았다. 광고가 들어간 버전에는 이 문장을 쓰지 않고 맨 위의 답변 초안을 쓴다.
 
 플랫폼별 전체 메모는 `docs/APP_REVIEW_NOTES_3.0.1.md`, 사용자에게 표시할 변경
 사항은 `docs/APP_STORE_WHATS_NEW_3.0.1.md`를 사용한다.
@@ -168,6 +206,7 @@ The following sections preserve earlier preparation and platform setup history.
 - AlarmKit 권한: 지원 iOS에서 사용자가 일정 알람 기능을 사용할 때 요청
 - App Privacy의 수집 데이터는 앱 기능 목적으로만 표시
 - 모든 추적 관련 응답은 `아니요`
+- 위 두 줄은 3.0.1의 답변이다. 광고가 들어간 버전은 맨 위의 답변 초안을 쓴다.
 
 ## 출시 설정
 
