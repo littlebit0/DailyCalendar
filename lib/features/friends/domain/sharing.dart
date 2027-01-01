@@ -362,7 +362,12 @@ Set<DateTime> _splitDays(CalendarEvent series) {
 }
 
 Iterable<String> _splitIds(CalendarEvent series, DateTime day, int number) =>
-    [legacyCompletionId(series.id, day, number: number)].followedBy(
+    legacyCompletionIds(
+      series.id,
+      day,
+      seriesStart: series.startAt,
+      number: number,
+    ).followedBy(
       detachedOccurrenceIds(
         series.id,
         day,
@@ -373,7 +378,7 @@ Iterable<String> _splitIds(CalendarEvent series, DateTime day, int number) =>
 
 final _firstSplitIdsOf = <(String, DateTime, DateTime), List<String>>{};
 
-/// The ids of the first split. They are kept, and made a day at a time: a
+/// The ids of the first split. They are kept, and made a day at a time: two
 /// hundred hashes for each day of a long series must not hold up a frame.
 Future<List<String>> _firstSplitIds(CalendarEvent series, DateTime day) async {
   final key = (series.id, series.startAt, day);
