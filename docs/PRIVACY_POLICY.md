@@ -94,8 +94,8 @@ older content.
 
 ## Optional Friends And Event Sharing
 
-This section applies to app versions that show Friends in Settings. The feature
-is off until you press the start button on the Friends screen. If you never do,
+This section applies to app versions that have a Friends tab. The feature is off
+until you press the start button on the Friends screen. If you never do,
 nothing described here is sent, except that deleting your Daily account asks the
 friend server whether a profile belongs to your Google account.
 
