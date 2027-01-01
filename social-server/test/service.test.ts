@@ -193,56 +193,17 @@ describe('초대', () => {
     expect((await paths()).filter((line) => line.includes(a.uid))).toEqual([]);
   });
 
-  it('차단된 사람은 없는 초대와 같은 답을 받는다', async () => {
-    const [a, b] = [await join('a'), await join('b')];
-    const { token } = await service.createInvite(a.uid);
-    await service.block(a.uid, b.uid);
-    const asBlocked = await service.acceptInvite(b.uid, token).catch((e: unknown) => e);
-    expect(asBlocked).toEqual(await service.acceptInvite(b.uid, 'x'.repeat(22)).catch((e: unknown) => e));
-    const own = await service.createInvite(b.uid);
-    await expect(service.acceptInvite(a.uid, own.token)).rejects.toMatchObject({ code: 'blocked_by_you' });
-    expect(await names(a.uid)).toEqual(none);
-  });
 });
 
-describe('차단과 탈퇴', () => {
-  it('차단하면 관계가 사라지고, 차단된 쪽은 없는 코드와 같은 답을 받는다', async () => {
-    const [a, b] = [await join('a'), await join('b')];
-    await service.requestFriend(a.uid, b.friendCode);
-    await service.acceptRequest(b.uid, a.uid);
-    await service.block(b.uid, a.uid);
-    expect(await names(a.uid)).toEqual(none);
-    expect(await service.blocked(b.uid)).toEqual([{ uid: a.uid, nickname: 'a' }]);
-    expect(await service.blocked(a.uid)).toEqual([]);
-    const asBlocked = await service.requestFriend(a.uid, b.friendCode).catch((e: unknown) => e);
-    const asUnknown = await service.requestFriend(a.uid, 'ZZZZZZZZZZ').catch((e: unknown) => e);
-    expect(asBlocked).toEqual(asUnknown);
-    await expect(service.requestFriend(b.uid, a.friendCode)).rejects.toMatchObject({ code: 'blocked_by_you' });
-    await service.unblock(b.uid, a.uid);
-    expect((await service.requestFriend(a.uid, b.friendCode)).status).toBe('pending');
-  });
-
-  it('차단이 요청·수락과 겹쳐도 관계가 남지 않는다', async () => {
-    for (let i = 0; i < 5; i++) {
-      const [a, b] = [await join(`a${i}`), await join(`b${i}`)];
-      await service.requestFriend(a.uid, b.friendCode);
-      await Promise.allSettled([
-        service.acceptRequest(b.uid, a.uid),
-        service.block(b.uid, a.uid),
-        service.requestFriend(a.uid, b.friendCode),
-      ]);
-      expect(await names(a.uid)).toEqual(none);
-    }
-  });
-
+describe('탈퇴', () => {
   it('탈퇴하면 그 사용자의 자료가 하나도 남지 않고 다른 사용자는 그대로다', async () => {
     const [a, b, c, d] = [await join('a'), await join('b'), await join('c'), await join('d')];
     await service.linkIdentity(a.uid, apple('x'));
     await service.requestFriend(a.uid, b.friendCode);
     await service.acceptRequest(b.uid, a.uid);
     await service.requestFriend(b.uid, c.friendCode);
-    await service.block(a.uid, c.uid);
-    await service.block(d.uid, a.uid);
+    await service.requestFriend(a.uid, c.friendCode);
+    await service.requestFriend(d.uid, a.friendCode);
     // 겹친 요청이 지운 자료를 되살리지 않는다.
     await Promise.allSettled([
       service.deleteAccount(a.uid),

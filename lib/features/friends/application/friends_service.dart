@@ -72,7 +72,7 @@ class FriendsService {
   /// Called when the session is gone, so that what friends share goes too.
   void Function()? onForgotten;
 
-  /// Called when the user removed or blocked a friend, whose events go too.
+  /// Called when the user removed a friend, whose events go too.
   void Function(String uid)? onRemoved;
 
   /// The linked Daily accounts that can sign in here.
@@ -88,6 +88,9 @@ class FriendsService {
   /// none, as with Apple when the user did not share it.
   String? get accountName =>
       _nameOf(FriendSignIn.google) ?? _nameOf(FriendSignIn.apple);
+
+  /// Whether a profile was opened here, also when its session has ended since.
+  Future<bool> hasProfile() async => await _load() != null;
 
   Future<bool> signedIn() async => (await _load())?.token != null;
 
@@ -149,15 +152,6 @@ class FriendsService {
     await _call((token) => _api.removeFriend(token, person.uid));
     onRemoved?.call(person.uid);
   }
-
-  Future<List<Person>> blocked() => _call(_api.blocked);
-  Future<void> block(Person person) async {
-    await _call((token) => _api.block(token, person.uid));
-    onRemoved?.call(person.uid);
-  }
-
-  Future<void> unblock(Person person) =>
-      _call((token) => _api.unblock(token, person.uid));
 
   Future<List<ShareGrant>> grants() => _call(_api.grants);
   Future<ShareGrant> saveGrant(ShareGrant grant, ShareSettings settings) =>

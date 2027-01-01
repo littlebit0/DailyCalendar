@@ -137,6 +137,10 @@ void main() {
       ),
     );
     expect(await service.signedIn(), isFalse);
+    // What was shared is still on the server, as the logout says.
+    expect(await service.hasProfile(), isTrue);
+    await service.signOut();
+    expect(await service.hasProfile(), isFalse);
   });
 
   test('an answer that is not from the server is a failure', () async {

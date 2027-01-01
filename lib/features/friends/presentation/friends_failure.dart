@@ -20,10 +20,8 @@ String friendsFailureText(
     'invite_not_found' => '쓸 수 없는 초대예요. 친구에게 새 초대를 받아 주세요.',
     FriendsException.inviteNotSent => '초대를 보내지 못했어요. 링크를 복사해서 보내 주세요.',
     'own_invite' => '내가 보낸 초대예요. 친구에게 보내 주세요.',
-    'blocked_by_you' => '내가 차단한 사람이에요. 차단을 해제한 뒤 추가해 주세요.',
     'too_many_friends' => '친구가 200명이라 더 추가할 수 없어요.',
     'too_many_requests_pending' => '기다리는 요청이 너무 많아요. 보낸 요청을 취소한 뒤 다시 시도해 주세요.',
-    'too_many_blocks' => '차단한 사람이 너무 많아 더 차단할 수 없어요.',
     'friend_unavailable' => '상대가 지금은 친구를 더 받을 수 없어요.',
     FriendsException.shareFull =>
       '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.',

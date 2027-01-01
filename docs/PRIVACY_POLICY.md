@@ -1,6 +1,6 @@
 # Daily Privacy Policy
 
-Effective date: 2026-12-25
+Effective date: 2026-12-28
 
 Current app release baseline: `4.3.1`.
 
@@ -92,6 +92,64 @@ You can also delete Drive data through your Google account's app data
 management. Existing Drive revision history and safety snapshots may retain
 older content.
 
+## Optional Friends And Event Sharing
+
+This section applies to app versions that show Friends in Settings. The feature
+is off until you press the start button on the Friends screen. If you never do,
+nothing described here is sent, except that deleting your Daily account asks the
+friend server whether a profile belongs to your Google account.
+
+What Daily's friend server keeps, on Google Cloud:
+
+- Your name, taken from your Google or Apple account. If the account has no
+  name, the one you type. Friends, and people you send a request to or receive
+  one from, see it.
+- One-way hashes of your Google or Apple account ID and of your sign-in session.
+  Your email address, Google access token and Apple sign-in token are used only
+  to check who you are and are not stored.
+- Your friend code, friends and friend requests.
+- What you choose to share with each friend: the time of each event and, only if
+  you choose them, its title, location, notes and link, together with your
+  sharing settings. An event shared as busy is sent without its title. Events
+  that you do not share are not sent.
+- Counters that limit how often you can send requests and invitations.
+
+Shared events are not end-to-end encrypted: the developer, who runs the server,
+could technically read them. Do not share what must stay secret.
+
+A friend's device keeps a copy of what you share so that it can be shown without
+a connection. The copy is removed the next time that device connects after you
+stop sharing. What a friend has already seen or saved cannot be taken back.
+
+Invitations: whoever opens an invitation you sent becomes your friend without
+another confirmation, for 7 days or until you create a new friend code. They see
+no events until you choose what to share. If you send it through KakaoTalk or a
+messaging app, that service handles the message under its own policy.
+
+How long it is kept, and how to delete it:
+
+- Removing a friend deletes what you shared with each other at once.
+  Sharing less deletes what is no longer shared.
+- An invitation expires after 7 days and a sign-in session after 90 days without
+  use. Identifiers of events that were deleted or are no longer shared, without
+  their contents, are kept for at least 60 days so that an old device cannot
+  bring them back.
+- "Delete friend profile" on the Friends screen, or "Delete Daily Account" in
+  Settings, deletes everything above.
+- "Sign Out" ends the session on that device and removes what friends share from
+  it. Your friend profile and the events you already shared stay on the server
+  and visible to your friends, so that you can sign in again. Delete your friend
+  profile first if you do not want that.
+- If you use Daily only with an Apple account, "Delete Daily Account" can delete
+  the friend profile only on a device where you are signed in to Friends. On any
+  other device, sign in on the Friends screen first, or contact the address
+  below.
+
+The server's own log lines contain no names, codes or event contents. Your
+network address is held in memory for up to one minute to limit sign-in
+attempts, and Google Cloud may record ordinary network information, such as the
+requesting IP address, in its request logs.
+
 ## Optional Claude Connector
 
 Daily has a separate connector server that lets Claude, an AI assistant made by
@@ -130,8 +188,8 @@ the stored connection records deleted, contact the address below.
 ## Data Use
 
 Daily uses your data only to provide app functionality, including calendar
-display, reminders and alarms, widgets, calendar import, backup, restore, and
-cross-device sync.
+display, reminders and alarms, widgets, calendar import, backup, restore,
+cross-device sync, and sharing with the friends you choose.
 
 Daily does not sell personal data and does not use your calendar, account, or
 search data for ads or third-party tracking.
@@ -260,7 +318,8 @@ OS environments seen. Stored reports are kept for no more than 90 days.
 
 ## Data Sharing
 
-The Daily app does not send your calendar data to a Daily server. When Google
+The Daily app sends calendar data to a Daily server only if you share events with
+friends as described above; those friends then receive what you chose. When Google
 sync is enabled, data is transmitted to Google Drive AppData through Google
 APIs under your Google account. Only if you connect the optional Claude
 connector described above does a Daily server read and change those events, and
@@ -284,7 +343,8 @@ other third party; they stay on Daily's server.
 
 You can delete local app data from the app's settings. You can also disconnect
 or delete Daily's Google Drive AppData through Google account and Drive app data
-management options.
+management options. How to delete what the friend server keeps is described under
+"Optional Friends And Event Sharing" above.
 
 Turning anonymous analytics off stops collection and removes analytics waiting
 on the device. Settings also provides a separate delete action for queued

@@ -3277,28 +3277,45 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (mounted) setState(() {});
   }
 
+  /// Whether this device has a profile on the friend server.
+  Future<bool> _usesFriends() async {
+    try {
+      return await ref.read(friendsServiceProvider)?.hasProfile() ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> _logoutAccount() async {
     // Only a linked Google account has a backup. Pending changes cannot stand in
     // for this check: nothing is pending after the Drive backup is deleted.
     final hasGoogleAccount = _dailyAccount?.googleAccount != null;
+    final usesFriends = await _usesFriends();
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.tr('로그아웃')),
         content: SingleChildScrollView(
           child: Text(
-            hasGoogleAccount
-                ? context.tr(
-                    '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive 백업은 삭제하지 않아요.',
-                  )
-                : [
-                    context.tr(
-                      'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.',
-                    ),
-                    context.tr(
-                      "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.",
-                    ),
-                  ].join('\n\n'),
+            [
+              if (hasGoogleAccount)
+                context.tr(
+                  '이 기기의 일정, 설정, 로그인 정보를 삭제하고 시작 화면으로 돌아가요. Google Drive 백업은 삭제하지 않아요.',
+                )
+              else ...[
+                context.tr(
+                  'Google Drive에 연결돼 있지 않아 지금 일정은 백업되지 않아요. 로그아웃하면 이 기기의 일정과 설정이 지워지고, 백업하지 않은 내용은 되돌릴 수 없어요.',
+                ),
+                context.tr(
+                  "일정을 남기려면 먼저 Google 계정을 연결해 백업하거나, 로그아웃 대신 'Apple 연동 해지'를 눌러 주세요.",
+                ),
+              ],
+              if (usesFriends)
+                context.tr(
+                  '친구 프로필과 이미 공유한 일정은 서버에 남아 친구에게 계속 보여요. 지우려면 로그아웃하기 전에 친구 화면에서 친구 프로필을 삭제해 주세요.',
+                ),
+            ].join('\n\n'),
           ),
         ),
         actions: dialogActions(context, [
@@ -3385,6 +3402,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             '연결된 계정, Google Drive 백업, 이 기기의 일정과 설정이 모두 지워져요. 되돌릴 수 없어요.',
           )
         : context.tr('이 기기의 모든 일정과 설정을 삭제하고 시작 화면으로 돌아가요.');
+    final hasFriends =
+        hasDailyAccount && ref.read(friendsServiceProvider) != null;
+    // Without a session here, the server may not let this device delete it.
+    final usesFriends = hasFriends && await _usesFriends();
+    if (!mounted) return;
+    final friends = !hasFriends
+        ? null
+        : context.tr(
+            usesFriends
+                ? '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.'
+                : '친구 기능을 다른 기기에서만 썼다면 탈퇴하기 전에 친구 화면에서 먼저 로그인해 주세요. 로그인하지 않으면 친구 프로필과 공유한 일정이 서버에 남을 수 있어요.',
+          );
     final subscribed =
         hasDailyAccount &&
         (ref.read(premiumControllerProvider).entitlement?.renews ?? false);
@@ -3396,6 +3425,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         content: Text(
           [
             content,
+            ?friends,
             if (subscribed)
               context.tr(
                 '탈퇴해도 스토어 구독은 해지되지 않아요. Daily 프리미엄의 ‘구독 관리와 해지’에서 먼저 해지해 주세요.',

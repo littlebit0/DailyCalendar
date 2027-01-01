@@ -9,7 +9,6 @@ export const SESSION_TTL_MS = 90 * DAY_MS;
 const SESSION_RENEW_BELOW_MS = 60 * DAY_MS;
 export const MAX_FRIENDS = 200;
 export const MAX_PENDING = 100;
-export const MAX_BLOCKS = 500;
 export const INVITE_TTL_MS = 7 * DAY_MS;
 const LIMITS = {
   request: { max: 20, windowMs: HOUR_MS },
@@ -44,10 +43,6 @@ interface InviteRec {
   /** Firestore TTL 정책이 지우는 기준. */
   expireAt: Date;
 }
-interface BlockRec {
-  from: string;
-  to: string;
-}
 type LimitRec = Partial<Record<keyof typeof LIMITS, { count: number; resetAtMs: number }>>;
 
 export interface Me {
@@ -68,7 +63,6 @@ export interface Friends {
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 export const linkId = (a: string, b: string) => [a, b].sort().join('_');
-const blockId = (from: string, to: string) => `${from}_${to}`;
 export const grantId = (owner: string, friend: string) => `${owner}_${friend}`;
 const session = (uid: string, now: number): SessionRec => ({
   uid,
@@ -192,7 +186,7 @@ export class SocialService {
       if (!owner) throw missing;
       const other = owner.uid;
       if (other === uid) throw new ApiError(400, 'own_code');
-      const { person } = await reachable(tx, uid, other, missing);
+      const { person } = await reachable(tx, other, missing);
 
       const id = linkId(uid, other);
       const link = await tx.get<LinkRec>('links', id);
@@ -240,7 +234,7 @@ export class SocialService {
       if (!invite || invite.expiresAtMs <= this.now()) throw missing;
       const other = invite.uid;
       if (other === uid) throw new ApiError(400, 'own_invite');
-      const { person, code } = await reachable(tx, uid, other, missing);
+      const { person, code } = await reachable(tx, other, missing);
       if (code !== invite.code) throw missing;
       const id = linkId(uid, other);
       const link = await tx.get<LinkRec>('links', id);
@@ -289,43 +283,12 @@ export class SocialService {
     });
   }
 
-  block(uid: string, other: string): Promise<void> {
-    if (uid === other) throw new ApiError(400, 'own_account');
-    return this.db.run(async (tx) => {
-      await own(tx, uid);
-      if (!(await tx.get('profiles', other))) throw new ApiError(404, 'user_not_found');
-      const blocks = await tx.find<BlockRec>('blocks', ['from', '==', uid]);
-      if (blocks.length >= MAX_BLOCKS && !blocks.some((b) => b.data.to === other)) throw new ApiError(409, 'too_many_blocks');
-      const rec: BlockRec = { from: uid, to: other };
-      tx.set('blocks', blockId(uid, other), rec);
-      tx.delete('links', linkId(uid, other));
-      dropSharing(tx, uid, other);
-    });
-  }
-
-  unblock(uid: string, other: string): Promise<void> {
-    return this.db.run(async (tx) => {
-      await own(tx, uid);
-      tx.delete('blocks', blockId(uid, other));
-    });
-  }
-
-  blocked(uid: string): Promise<Person[]> {
-    return this.db.read(async (tx) => {
-      await own(tx, uid);
-      const blocks = await tx.find<BlockRec>('blocks', ['from', '==', uid]);
-      const found = await people(tx, blocks.map((b) => b.data.to));
-      return byName(found.filter((p) => p !== undefined));
-    });
-  }
-
   /** 이 사용자를 가리키는 문서를 한 거래로 모두 지운다. */
   deleteAccount(uid: string): Promise<void> {
     return this.db.run(async (tx) => {
       const profile = await own(tx, uid);
       const sessions = await tx.find('sessions', ['uid', '==', uid]);
       const friendLinks = await tx.find<LinkRec>('links', ['members', 'array-contains', uid]);
-      const blocks = [...(await tx.find('blocks', ['from', '==', uid])), ...(await tx.find('blocks', ['to', '==', uid]))];
       const invites = await tx.find('invites', ['uid', '==', uid]);
       for (const s of sessions) tx.delete('sessions', s.id);
       for (const i of invites) tx.delete('invites', i.id);
@@ -333,7 +296,6 @@ export class SocialService {
         tx.delete('links', l.id);
         dropSharing(tx, ...l.data.members);
       }
-      for (const b of blocks) tx.delete('blocks', b.id);
       for (const key of Object.values(profile.identities)) tx.delete('identities', key);
       if (profile.code) tx.delete('codes', profile.code);
       tx.delete('limits', uid);
@@ -391,10 +353,8 @@ async function named(tx: Tx, uid: string): Promise<ProfileRec> {
   return profile;
 }
 
-/** 친구로 추가할 상대. 차단당한 사람에게는 없는 코드나 초대와 똑같이 답한다. */
-async function reachable(tx: Tx, uid: string, other: string, missing: ApiError): Promise<{ person: Person; code: string | null }> {
-  if (await tx.get('blocks', blockId(uid, other))) throw new ApiError(409, 'blocked_by_you');
-  if (await tx.get('blocks', blockId(other, uid))) throw missing;
+/** 친구로 추가할 상대. */
+async function reachable(tx: Tx, other: string, missing: ApiError): Promise<{ person: Person; code: string | null }> {
   const target = await tx.get<ProfileRec>('profiles', other);
   if (!target?.nickname) throw missing;
   return { person: { uid: other, nickname: target.nickname }, code: target.code };

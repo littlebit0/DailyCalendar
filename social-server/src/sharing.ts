@@ -221,7 +221,7 @@ export class SharingService {
     });
   }
 
-  /** 친구일 때만 공유 설정을 다룬다. 차단하면 친구가 아니게 된다. */
+  /** 친구일 때만 공유 설정을 다룬다. */
   private async granted(tx: Tx, uid: string, other: string, id = grantId(uid, other)): Promise<GrantRec | undefined> {
     await own(tx, uid);
     const link = await tx.get<LinkRec>('links', linkId(uid, other));

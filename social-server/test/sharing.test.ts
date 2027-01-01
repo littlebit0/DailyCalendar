@@ -205,7 +205,7 @@ it('한도를 넘기면 거절하고 있던 것은 그대로 둔다', async () =
   expect(await stored()).toHaveLength(120);
 });
 
-it('친구 삭제, 차단, 탈퇴는 양쪽의 공유 자료를 지운다', async () => {
+it('친구 삭제와 탈퇴는 양쪽의 공유 자료를 지운다', async () => {
   const friendCode = async () => (await service.me(b)).friendCode!;
   const both = async () => {
     const mine = await save({ categories: [WORK], rule: detail });
@@ -222,11 +222,6 @@ it('친구 삭제, 차단, 탈퇴는 양쪽의 공유 자료를 지운다', asyn
   await both();
   await service.removeFriend(b, a);
   expect(await left()).toBe(0);
-  await again();
-  await both();
-  await service.block(b, a);
-  expect(await left()).toBe(0);
-  await service.unblock(b, a);
   await again();
   await both();
   await service.deleteAccount(a);
