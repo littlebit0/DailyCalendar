@@ -1,5 +1,7 @@
 # DailyCalendar 3.0.1 App Review Notes
 
+> 3.0.1의 과거 심사 메모입니다. 광고가 들어간 버전에는 [새 답변 초안](STORE_SUBMISSION.md)을 씁니다.
+
 ## iOS
 
 ```text
