@@ -44,6 +44,7 @@
 		D13510000000000000000002 /* DailyWidgetCompletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13510000000000000000011 /* DailyWidgetCompletion.swift */; };
 		D14250000000000000000002 /* DailySiriBridges.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14250000000000000000012 /* DailySiriBridges.swift */; };
 		D14250000000000000000003 /* DailyLmsCookieStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14250000000000000000013 /* DailyLmsCookieStore.swift */; };
+		D19180000000000000000001 /* DailyStoreTrials.swift in Sources */ = {isa = PBXBuildFile; fileRef = D19180000000000000000011 /* DailyStoreTrials.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -145,6 +146,7 @@
 		D13510000000000000000011 /* DailyWidgetCompletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyWidgetCompletion.swift; sourceTree = "<group>"; };
 		D14250000000000000000012 /* DailySiriBridges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DailySiriBridges.swift; path = ../../apple_siri/DailySiriBridges.swift; sourceTree = "<group>"; };
 		D14250000000000000000013 /* DailyLmsCookieStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DailyLmsCookieStore.swift; path = ../../apple_lms/DailyLmsCookieStore.swift; sourceTree = "<group>"; };
+		D19180000000000000000011 /* DailyStoreTrials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DailyStoreTrials.swift; path = ../../apple_store/DailyStoreTrials.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -263,6 +265,7 @@
 				D52222222222222222222222 /* DailySiriIntents.swift */,
 				D14250000000000000000012 /* DailySiriBridges.swift */,
 				D14250000000000000000013 /* DailyLmsCookieStore.swift */,
+				D19180000000000000000011 /* DailyStoreTrials.swift */,
 				D5A000000000000000000011 /* AppShortcuts.strings */,
 				D5A000000000000000000012 /* Localizable.xcstrings */,
 				A10000000000000000000020 /* InfoPlist.strings */,
@@ -596,6 +599,7 @@
 				D13510000000000000000002 /* DailyWidgetCompletion.swift in Sources */,
 				D14250000000000000000002 /* DailySiriBridges.swift in Sources */,
 				D14250000000000000000003 /* DailyLmsCookieStore.swift in Sources */,
+				D19180000000000000000001 /* DailyStoreTrials.swift in Sources */,
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,

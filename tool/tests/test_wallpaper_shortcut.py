@@ -148,7 +148,11 @@ class WallpaperShortcutTests(unittest.TestCase):
         self.assertIn('selected == t("showConnectionGuide")', helper)
         self.assertIn('guard selected == t("testSetup")', helper)
         self.assertIn('t("helperTestWarning")', helper)
-        self.assertGreaterEqual(helper.count("settings.consentAccepted"), 2)
+        self.assertGreaterEqual(helper.count("DailyWallpaperStore.updatesAllowed"), 2)
+        # The shared check still needs both the switch and the consent.
+        allowed = source.split("static var updatesAllowed: Bool {")[1].split("static var settings")[0]
+        self.assertIn(
+            "guard settings.enabled && settings.consentAccepted else { return false }", allowed)
         self.assertNotIn("DailyWallpaperStore.save", helper)
         self.assertNotIn("DailyWallpaperStore.image", helper)
         self.assertNotIn("UserDefaults.standard.set", helper)
