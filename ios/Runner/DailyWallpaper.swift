@@ -34,7 +34,7 @@ enum DailyWallpaperUpdateMonitor {
   }
 
   static func begin(source: DailyWallpaperAttempt.Source) async throws -> UUID {
-    guard DailyWallpaperStore.settings.enabled && DailyWallpaperStore.settings.consentAccepted else {
+    guard DailyWallpaperStore.updatesAllowed else {
       throw DailyWallpaperError.disabled
     }
     var state = attempts
@@ -150,16 +150,24 @@ enum DailyWallpaperStore {
 
   @available(iOS 16.0, *)
   static func savePhoto() async throws {
-    guard settings.enabled && settings.consentAccepted else { throw DailyWallpaperError.disabled }
+    guard updatesAllowed else { throw DailyWallpaperError.disabled }
     let authorization = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
     guard authorization == .authorized else { throw DailyWallpaperError.photoPermission }
     let data = try await image()
-    guard settings.enabled && settings.consentAccepted, !Task.isCancelled else { throw CancellationError() }
+    guard updatesAllowed, !Task.isCancelled else { throw CancellationError() }
     try await PHPhotoLibrary.shared().performChanges {
       let options = PHAssetResourceCreationOptions()
       options.originalFilename = "DailyCalendar-Wallpaper.png"
       PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
     }
+  }
+
+  /// Turned on, agreed to and paid for. Flutter writes the end of the paid time;
+  /// without one there is no limit.
+  static var updatesAllowed: Bool {
+    guard settings.enabled && settings.consentAccepted else { return false }
+    guard let until = UserDefaults.standard.object(forKey: "flutter.wallpaperPaidUntil") as? Int else { return true }
+    return Date().timeIntervalSince1970 * 1000 < Double(until)
   }
 
   static var settings: DailyWallpaperSettings {
@@ -203,7 +211,7 @@ enum DailyWallpaperStore {
   static func image(preview: Bool = false) async throws -> Data {
     let settings = settings
     let revision = generation
-    guard preview || (settings.enabled && settings.consentAccepted) else { throw DailyWallpaperError.disabled }
+    guard preview || updatesAllowed else { throw DailyWallpaperError.disabled }
     guard let canvas = canvas else { throw DailyWallpaperError.unsupported }
     let defaults = UserDefaults.standard
     let month = DailyWallpaperMonth(now: Date(), mondayFirst: defaults.bool(forKey: "flutter.weekStartsOnMonday"))
@@ -394,7 +402,7 @@ struct DailyWallpaperEnabledIntent: AppIntent {
   static var openAppWhenRun = false
   static var authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   @MainActor func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
-    .result(value: DailyWallpaperStore.settings.enabled && DailyWallpaperStore.settings.consentAccepted)
+    .result(value: DailyWallpaperStore.updatesAllowed)
   }
 }
 
@@ -422,13 +430,13 @@ struct DailyWallpaperSetupIntent: AppIntent {
       return .result(value: false)
     }
     guard selected == t("testSetup") else { return .result(value: false) }
-    guard DailyWallpaperStore.settings.enabled && DailyWallpaperStore.settings.consentAccepted else {
+    guard DailyWallpaperStore.updatesAllowed else {
       try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: t("helperDisabled"))))
       return .result(value: false)
     }
     try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: t("helperTestWarning"))))
     // Recheck after the user prompt; OFF/reset may have occurred while it was open.
-    return .result(value: DailyWallpaperStore.settings.enabled && DailyWallpaperStore.settings.consentAccepted)
+    return .result(value: DailyWallpaperStore.updatesAllowed)
   }
 }
 
@@ -474,7 +482,7 @@ struct CompleteDailyWallpaperUpdateIntent: AppIntent {
   @Parameter(title: LocalizedStringResource("Update ID", table: "WallpaperIntents"))
   var updateID: String?
   @MainActor func perform() async throws -> some IntentResult {
-    guard DailyWallpaperStore.settings.enabled && DailyWallpaperStore.settings.consentAccepted else {
+    guard DailyWallpaperStore.updatesAllowed else {
       throw DailyWallpaperError.disabled
     }
     guard let updateID, let id = UUID(uuidString: updateID),

@@ -27,3 +27,9 @@ abstract interface class NotificationPermissionRequester {
   /// Returns true when the permission was off and the user has just allowed it.
   Future<bool> requestPermission();
 }
+
+/// A service that can tell when a semester pass goes on sale again.
+abstract interface class SemesterReminderScheduler {
+  /// Replaces the scheduled ones by [starts], at most two.
+  Future<void> scheduleSemesterReminders(List<DateTime> starts);
+}

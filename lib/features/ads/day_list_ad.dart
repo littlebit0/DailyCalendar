@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/theme/daily_design.dart';
 import 'ads_allowed.dart';
+import 'ads_consent.dart';
 import 'google_banner.dart';
 
 class LoadedAd {
@@ -19,7 +20,11 @@ class LoadedAd {
 
 typedef AdLoader = Future<LoadedAd?> Function();
 
-final adLoaderProvider = Provider<AdLoader>((ref) => loadGoogleBanner);
+final adLoaderProvider = Provider<AdLoader>((ref) {
+  final consent = ref.watch(adsConsentProvider);
+  return () async =>
+      await consent.mayRequestAds() ? await loadGoogleBanner() : null;
+});
 
 /// Null where there are no ads: not allowed, or a platform AdMob does not have.
 final dayListAdProvider = Provider<DayListAdController?>((ref) {
