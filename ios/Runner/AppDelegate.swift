@@ -8,6 +8,7 @@ import SwiftUI
 import CryptoKit
 import EventKit
 import AppIntents
+import GoogleMobileAds
 
 // BEGIN ALARM TEXT
 /// AlarmKit button and countdown wording in the app's four languages (#921).
@@ -1051,6 +1052,9 @@ private final class DailyMapLauncher {
     if #available(iOS 18.0, *) {
       DailySiriSearchIndexer.scheduleRefresh()
     }
+    // The location permission is for the weather only. The Flutter plugin has no
+    // setting for this, and it must be off before the ads start.
+    MobileAds.shared.requestConfiguration.coarseLocationCollectionEnabled = false
     let launched = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     if let registrar = registrar(forPlugin: "DailyNativeNotifications") {
       DailyNativeNotifications.register(with: registrar.messenger())
@@ -1088,6 +1092,7 @@ private final class DailyMapLauncher {
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     DailyLmsCookieStore.register(with: engineBridge.applicationRegistrar.messenger())
+    DailyStoreTrials.register(with: engineBridge.applicationRegistrar.messenger())
     FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
     }

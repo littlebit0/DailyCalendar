@@ -6,6 +6,7 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/update/update_required_view.dart';
+import '../../ads/day_list_ad.dart';
 import '../../events/domain/event_draft.dart';
 import '../../events/presentation/event_editor_dialog.dart';
 import '../data/imogi_store.dart';
@@ -78,7 +79,7 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
         }
         final open = store.openItems;
         final completed = store.completedItems;
-        return ListView(
+        final list = ListView(
           key: const ValueKey('imogi-list'),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
@@ -129,6 +130,12 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
                 ),
                 children: [for (final item in completed) _tile(store, item)],
               ),
+          ],
+        );
+        return Column(
+          children: [
+            const AdBanner.fixed(),
+            Expanded(child: list),
           ],
         );
       },
@@ -234,6 +241,7 @@ class _ImogiPageState extends ConsumerState<ImogiPage> {
             .allEventsForSync,
         initialDate: DateTime(today.year, today.month, today.day),
         initialAllDay: true,
+        showAds: true,
         categories: settings.categories,
         defaultReminderMinutesList: settings.defaultReminderMinutesList,
         alarmService: ref.read(alarmServiceProvider),

@@ -62,7 +62,7 @@ class _AnalyticsConsentPageState extends ConsumerState<AnalyticsConsentPage> {
             const SizedBox(height: 14),
             DailyInfoCallout(
               text: context.tr(
-                '일정 내용, 검색어, 계정 정보, 위치, 광고 식별자는 수집하지 않아요. 언제든 설정에서 바꿀 수 있어요.',
+                '이 분석에는 일정 내용, 검색어, 계정 정보, 위치, 광고 식별자를 넣지 않아요. 언제든 설정에서 바꿀 수 있어요.',
               ),
             ),
             if (_error != null) ...[

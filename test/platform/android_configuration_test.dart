@@ -13,6 +13,17 @@ void main() {
     expect(manifest, contains('android:resizeableActivity="true"'));
   });
 
+  test('ads get no advertising ID or interests', () {
+    final manifest = source('android/app/src/main/AndroidManifest.xml');
+    for (final permission in [
+      'com.google.android.gms.permission.AD_ID',
+      'android.permission.ACCESS_ADSERVICES_AD_ID',
+      'android.permission.ACCESS_ADSERVICES_TOPICS',
+    ]) {
+      expect(manifest, contains('"$permission" tools:node="remove"'));
+    }
+  });
+
   test('Android release verifies the OAuth signing certificate', () {
     final workflow = source('.github/workflows/release-installers.yml');
     final setup = source('docs/GOOGLE_DRIVE_SYNC_SETUP.md');

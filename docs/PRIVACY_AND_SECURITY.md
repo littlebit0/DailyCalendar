@@ -86,16 +86,37 @@ release configuration.
 - Abuse control: each verified Google subject is limited to five reports per
   hour. No GitHub credential is used.
 
+## Ads
+
+- Ads are in the code but hidden from everyone (`adsAllowedProvider` is false).
+  Version `4.3.1` does not contain them.
+- Platforms: AdMob banners on iOS, iPadOS and Android. None on macOS, Windows
+  or Linux.
+- Requests: always `nonPersonalizedAds: true`. No calendar content, search text
+  or account data is passed (`lib/features/ads/google_banner.dart`).
+- Android: the manifest removes `AD_ID`, `ACCESS_ADSERVICES_AD_ID` and
+  `ACCESS_ADSERVICES_TOPICS`, which the ads library adds.
+- iOS: `AppDelegate` turns off `coarseLocationCollectionEnabled`. There is no
+  App Tracking Transparency prompt, so the IDFA is not available.
+- Android location: treat the library as using the approximate location given for
+  the weather. Its 9.0.0 release notes (2016) say it fills in the location for
+  apps with the permission, no later note takes that back, and Google documents
+  no setting to turn it off (#1940). Daily never asks for precise location.
+- Store answers for the first version with ads:
+  [App Store](STORE_SUBMISSION.md#광고가-들어간-버전의-앱-개인정보-답변-초안),
+  [Google Play](GOOGLE_PLAY_SUBMISSION.md#광고가-들어간-버전의-play-console-답변-초안).
+
 ## App Store Connect Update For Analytics
 
 Before distributing a build with a configured analytics endpoint:
 
-- Set `Data Used to Track You` to No. Daily does not combine this data across
-  apps or websites and does not use advertising identifiers.
+- Do not mark this data as used to track you. Daily does not combine it across
+  apps or websites, and it contains no advertising identifiers.
 - Declare `Usage Data > Product Interaction` as collected for `Analytics`.
 - Mark it as not linked to the user's identity.
-- Do not select advertising, marketing, personalization, or third-party
-  tracking purposes.
+- For this analytics data, do not select advertising, marketing,
+  personalization, or third-party tracking purposes. The ads library's data is
+  declared separately; see "Ads" above.
 - Keep the privacy-policy URL pointing to the policy that contains the optional
   analytics section above.
 

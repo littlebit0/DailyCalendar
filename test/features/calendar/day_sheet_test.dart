@@ -259,7 +259,8 @@ void main() {
                 'day-cell-${targetDate.year}-${targetDate.month}-${targetDate.day}',
               ),
             )
-            .hitTestable()
+            // A holiday on the first covers the middle of the cell.
+            .hitTestable(at: const Alignment(0, -0.8))
             .first;
         expect(sourceCell, findsOneWidget);
         expect(targetCell, findsOneWidget);
