@@ -590,6 +590,17 @@ void main() {
       now: DateTime.utc(2026, 12, 28),
     )!;
     expect(at(tz.getLocation(found), began), const Duration(hours: 6));
+    // Havana and Detroit change clocks on the same day, an hour apart.
+    final havana = tz.getLocation('America/Havana');
+    final cuban = deviceTimeZoneName(
+      starts: [DateTime.utc(2026, 12, 28, 6, 30)],
+      offsetAt: (utc) => at(havana, utc),
+      now: DateTime.utc(2026, 12, 28),
+    )!;
+    expect(
+      at(tz.getLocation(cuban), DateTime.utc(2027, 3, 14, 5, 30)),
+      at(havana, DateTime.utc(2027, 3, 14, 5, 30)),
+    );
     expect(
       deviceTimeZoneName(offsetAt: (_) => const Duration(minutes: 7)),
       isNull,
