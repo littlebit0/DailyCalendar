@@ -53,6 +53,11 @@ it('로그인부터 친구, 차단, 탈퇴까지 HTTP로 이어진다', async ()
   expect((await call('GET', '/v1/me', b.token)).status).toBe(401);
 });
 
+it('existingOnly를 서비스까지 넘긴다', async () => {
+  const body = { provider: 'google', accessToken: 'new', existingOnly: true };
+  expect(await call('POST', '/v1/session', undefined, body)).toEqual({ status: 404, body: { error: 'account_not_found' } });
+});
+
 it('로그인하지 않으면 상태 확인 말고는 모두 401이다', async () => {
   const uid = '0'.repeat(32);
   const routes = [

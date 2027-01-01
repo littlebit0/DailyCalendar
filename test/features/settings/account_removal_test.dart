@@ -20,6 +20,8 @@ import 'package:daily/features/events/data/drift_event_repository.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/event_template.dart';
+import 'package:daily/features/friends/application/friends_service.dart';
+import 'package:daily/features/friends/data/friends_api.dart';
 import 'package:daily/features/settings/application/account_removal_service.dart';
 import 'package:daily/features/settings/application/device_cleanup.dart';
 import 'package:daily/features/settings/presentation/interrupted_removal_gate.dart';
@@ -39,6 +41,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/fake_app_data_drive.dart';
+import '../../support/fake_friend_server.dart';
 
 const _email = 'a@example.com';
 
@@ -193,6 +196,7 @@ void main() {
   late NotificationService notifications;
   late AlarmService alarms;
   late AppleSignInService apple;
+  FriendsService? friends;
 
   /// A new process on the same phone: storage stays, objects do not.
   void start({bool signedIn = true}) {
@@ -225,6 +229,7 @@ void main() {
       appleSignIn: apple,
       notifications: notifications,
       alarms: alarms,
+      friends: friends,
       onChanged: () => changes++,
       onDeleted: ({required hadAccount}) => deleted.add(hadAccount),
       deletePremium: (headers) async {
@@ -673,6 +678,65 @@ void main() {
         expect(await sync.hasPendingChanges(), isFalse);
       });
     }
+  });
+
+  group('with a friend profile', () {
+    late FakeFriendServer server;
+
+    setUp(() async {
+      server = FakeFriendServer();
+      await seedAndSync();
+      friends = FriendsService(
+        api: FriendsApi(
+          Uri.parse('https://friends.test'),
+          httpClient: server.client,
+        ),
+        settings: settings,
+        googleAuth: auth,
+        appleSignIn: apple,
+      );
+      addTearDown(() => friends = null);
+      removal.dispose();
+      removal = AccountRemovalService(
+        settings: settings,
+        events: events,
+        sync: sync,
+        googleAuth: auth,
+        appleSignIn: apple,
+        notifications: notifications,
+        alarms: alarms,
+        friends: friends,
+        onChanged: () => changes++,
+      );
+      await friends!.signIn(FriendSignIn.google);
+    });
+
+    test('a withdrawal deletes it before Google is revoked, and a failure '
+        'there can be resumed', () async {
+      server.failure = (503, 'try_again');
+      await expectLater(removal.deleteAccount(), throwsA(anything));
+      expect(settings.accountRemoval?.kind, AccountRemovalKind.delete);
+      expect(removal.interrupted.value, isNotNull);
+      expect(settings.dailyAccount(), isNotNull);
+      expect(auth.revoked, isEmpty);
+
+      server.failure = null;
+      hook = (step) async {
+        if (step == 'revoke') expect(server.profileExists, isFalse);
+      };
+      await removal.resume();
+      expect(server.profileExists, isFalse);
+      expect(auth.revoked, hasLength(1));
+      expect(settings.accountRemoval, isNull);
+      await expectDevice(data: false);
+    });
+
+    test('a logout ends the session but keeps the profile', () async {
+      await removal.logout();
+      expect(server.sessions, isEmpty);
+      expect(server.profileExists, isTrue);
+      await expectDevice(data: false);
+    });
   });
 
   test('nothing is deleted when the record cannot be stored (#1514)', () async {
