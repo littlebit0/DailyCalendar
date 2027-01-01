@@ -24,8 +24,24 @@ Iterable<String> detachedOccurrenceIds(
   DateTime start, {
   required DateTime seriesStart,
   int number = 1,
-}) sync* {
-  yield detachedOccurrenceId(seriesId, start, number: number);
+}) => _idsInEveryZone('move', seriesId, start, seriesStart, number);
+
+/// The same for [legacyCompletionId].
+Iterable<String> legacyCompletionIds(
+  String seriesId,
+  DateTime start, {
+  required DateTime seriesStart,
+  int number = 1,
+}) => _idsInEveryZone('completion', seriesId, start, seriesStart, number);
+
+Iterable<String> _idsInEveryZone(
+  String kind,
+  String seriesId,
+  DateTime start,
+  DateTime seriesStart,
+  int number,
+) sync* {
+  yield _id(kind, seriesId, start.toIso8601String(), number);
   final day = DateTime.utc(start.year, start.month, start.day);
   final instant = seriesStart.toUtc();
   // All zones are whole quarters of an hour from UTC.
@@ -35,7 +51,7 @@ Iterable<String> detachedOccurrenceIds(
       wall.difference(DateTime.utc(wall.year, wall.month, wall.day)),
     );
     yield _id(
-      'move',
+      kind,
       seriesId,
       local.toIso8601String().replaceFirst('Z', ''),
       number,
