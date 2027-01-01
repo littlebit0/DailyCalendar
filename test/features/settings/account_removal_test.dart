@@ -189,6 +189,7 @@ void main() {
   late int changes;
   late List<Duration> retryDelays;
   late List<bool> deleted;
+  late List<String?> premium;
   late NotificationService notifications;
   late AlarmService alarms;
   late AppleSignInService apple;
@@ -226,6 +227,10 @@ void main() {
       alarms: alarms,
       onChanged: () => changes++,
       onDeleted: ({required hadAccount}) => deleted.add(hadAccount),
+      deletePremium: (headers) async {
+        await hook('premium');
+        premium.add(headers['Authorization']);
+      },
     );
   }
 
@@ -261,6 +266,7 @@ void main() {
     changes = 0;
     retryDelays = const [];
     deleted = [];
+    premium = [];
     start();
   });
 
@@ -1227,6 +1233,28 @@ void main() {
         expect(removal.accessLeft.value, isNull);
       },
     );
+
+    test('the entitlement is deleted before the access is given up', () async {
+      await seedAndSync();
+      hook = (step) async {
+        if (step == 'premium') expect(auth.revoked, isEmpty);
+      };
+      await removal.deleteAccount();
+      expect(premium, ['Bearer test-token']);
+      expect(auth.revoked, hasLength(1));
+    });
+
+    test('a withdrawal finishes without the billing server', () async {
+      await seedAndSync();
+      hook = (step) async {
+        if (step == 'premium') throw StateError('offline');
+      };
+      await settings.savePremiumClaims('{"daily_premium_monthly/1":"x"}');
+      await removal.deleteAccount();
+      expect(settings.premiumClaims, isNull);
+      expect(auth.revoked, hasLength(1));
+      expect(settings.accountRemoval, isNull);
+    });
 
     test('a withdrawal still finishes when Google does not revoke', () async {
       await seedAndSync();

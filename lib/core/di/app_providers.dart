@@ -36,6 +36,8 @@ import '../migration/todo_database_migration_service.dart';
 import '../notifications/local_notification_service.dart';
 import '../notifications/notification_service.dart';
 import '../notifications/schedule_digest.dart';
+import '../premium/premium_controller.dart';
+import '../premium/premium_entitlement.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_repository.dart';
 import '../sync/google_drive_auth_service.dart';
@@ -177,7 +179,29 @@ final Provider<CalendarWidgetService> calendarWidgetServiceProvider =
 /// Temporary source-compatibility alias for extensions that still reference
 /// the pre-parity provider name.
 
-final notificationServiceProvider = Provider<NotificationService>((ref) {
+final ChangeNotifierProvider<PremiumController> premiumControllerProvider =
+    ChangeNotifierProvider<PremiumController>(
+      (ref) => PremiumController(
+        settings: ref.watch(settingsRepositoryProvider),
+        authorizationHeaders: () =>
+            ref.read(googleDriveAuthServiceProvider).authorizationHeaders(),
+        remindOfSemesters: (starts) async {
+          final service = ref.read(notificationServiceProvider);
+          if (service case final SemesterReminderScheduler scheduler) {
+            await scheduler.scheduleSemesterReminders(starts);
+          }
+        },
+      ),
+    );
+
+/// Whether this user may see ads. False until the billing server has said so
+/// for the signed-in account.
+final showAdsProvider = Provider<bool>(
+  (ref) => ref.watch(premiumControllerProvider).showAds,
+);
+
+final Provider<NotificationService>
+notificationServiceProvider = Provider<NotificationService>((ref) {
   final settings = ref.watch(settingsRepositoryProvider);
   late final RecoverableNotificationService service;
   final digest = settings.digestAvailable
@@ -185,6 +209,8 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
           settings: settings,
           authorizationHeaders: () =>
               ref.read(googleDriveAuthServiceProvider).authorizationHeaders(),
+          allowed: () =>
+              ref.read(premiumControllerProvider).allows(PremiumFeature.digest),
           onReady: () async {
             final current = settings.load();
             if (!current.anyBriefingEnabled) return;
@@ -392,7 +418,9 @@ final lmsControllerProvider = ChangeNotifierProvider<LmsController>((ref) {
     repository: ref.watch(eventRepositoryProvider),
     commands: ref.watch(eventCommandServiceProvider),
     analytics: ref.watch(productAnalyticsProvider),
-    blocked: () => ref.read(requiredUpdateVersionProvider).value != null,
+    blocked: () =>
+        ref.read(requiredUpdateVersionProvider).value != null ||
+        !ref.read(premiumControllerProvider).allows(PremiumFeature.lms),
     onIntegrationChanged: () {
       ref.read(appSettingsProvider.notifier).state = ref
           .read(settingsRepositoryProvider)

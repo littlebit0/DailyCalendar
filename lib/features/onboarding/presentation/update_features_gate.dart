@@ -5,7 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../../core/di/app_providers.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
-import '../../../core/widgets/lock_screen_wallpaper_service.dart';
+import '../../settings/presentation/premium_page.dart';
 import '../../settings/presentation/weather_settings_page.dart';
 import '../feature_announcements.dart';
 
@@ -60,7 +60,7 @@ class _UpdateFeaturesGateState extends ConsumerState<UpdateFeaturesGate> {
       if (open) {
         switch (item.feature) {
           case AnnouncementFeature.wallpaper:
-            await LockScreenWallpaperService.openSettings();
+            await openWallpaperSettings(context, ref);
           case AnnouncementFeature.weather:
             await Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const WeatherSettingsPage()),
