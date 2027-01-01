@@ -25,6 +25,15 @@ class FakeFriendServer {
   /// The newest version kept out of each item; one map, for the tests share with one friend.
   final gone = <String, int>{};
 
+  /// What friends share with the signed-in user, by friend.
+  final shared = <String, ({String tag, List<Map<String, Object?>> items})>{};
+
+  /// Runs before the items of a friend are answered.
+  Future<void> Function()? beforeShared;
+
+  /// Runs once a request changed the friends.
+  void Function()? afterRemove;
+
   /// Set to refuse every request with this status and code.
   (int, String)? failure;
   var offline = false;
@@ -65,6 +74,20 @@ class FakeFriendServer {
     final token = request.headers['Authorization']?.replaceFirst('Bearer ', '');
     if (!sessions.contains(token)) return _error(401, 'unauthorized');
     if (path.startsWith('/v1/grants')) return _sharing(request, body);
+    if (path == '/v1/shared') {
+      return _json(200, {
+        'shares': [
+          for (final MapEntry(:key, :value) in shared.entries)
+            {'uid': key, 'nickname': '$key 이름', 'tag': value.tag},
+        ],
+      });
+    }
+    if (path.startsWith('/v1/shared/')) {
+      final share = shared[request.url.pathSegments.last];
+      if (share == null) return _error(404, 'not_friends');
+      await beforeShared?.call();
+      return _json(200, {'tag': share.tag, 'items': share.items});
+    }
     final uid = path.endsWith('/accept')
         ? request.url.pathSegments[2]
         : request.url.pathSegments.last;
@@ -104,6 +127,7 @@ class FakeFriendServer {
         }
         if (path.endsWith('/accept')) friends.add(uid);
         if (request.method == 'PUT') blocked.add(uid);
+        afterRemove?.call();
     }
     return http.Response('', 204);
   }

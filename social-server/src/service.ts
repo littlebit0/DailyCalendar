@@ -373,7 +373,7 @@ function checkRoom(mine: LinkRec[], theirs: LinkRec[]): void {
   if (full(theirs)) throw new ApiError(409, 'friend_unavailable');
 }
 
-const people = (tx: Tx, uids: string[]): Promise<(Person | undefined)[]> =>
+export const people = (tx: Tx, uids: string[]): Promise<(Person | undefined)[]> =>
   Promise.all(
     uids.map(async (uid) => {
       const nickname = (await tx.get<ProfileRec>('profiles', uid))?.nickname;

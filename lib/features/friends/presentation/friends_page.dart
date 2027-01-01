@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../application/friends_service.dart';
+import '../application/received_service.dart';
 import '../data/friends_api.dart';
 import 'friends_failure.dart';
 import 'sharing_pages.dart';
@@ -79,6 +80,7 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
       }
     }
     if (!mounted) return;
+    unawaited(ref.read(receivedServiceProvider)?.sync());
     setState(() {
       _loading = false;
       _signedIn = signedIn;
@@ -307,6 +309,10 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
     FriendProfile me,
     FriendLists lists,
   ) {
+    final received = {
+      for (final calendar in ref.watch(friendCalendarsProvider))
+        calendar.uid: calendar.events.length,
+    };
     final code = me.friendCode;
     final named = me.nickname != null && code != null;
     final linkable = _service.available.where(
@@ -411,7 +417,11 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
               DailySettingsRow(
                 key: ValueKey('friends-share-${person.uid}'),
                 title: person.nickname,
-                subtitle: context.tr('공유 설정'),
+                subtitle: [
+                  context.tr('공유 설정'),
+                  if (received[person.uid] case final count? when count > 0)
+                    context.tr('받은 일정 {count}개', args: {'count': count}),
+                ].join(' · '),
                 onTap: unlessBusy(() => _openSharing(person)),
                 trailing: _PersonMenu(
                   person: person,

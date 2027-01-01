@@ -49,6 +49,7 @@ import '../widgets/moving_selection.dart';
 import '../widgets/page_motion.dart';
 import '../widgets/schedule_timeline_view.dart';
 import '../widgets/semester_rail.dart';
+import '../../friends/application/received_service.dart';
 import '../../imogi/presentation/imogi_page.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../../timetable/presentation/timetable_page.dart';
@@ -3154,7 +3155,10 @@ class _CalendarHeader extends ConsumerWidget {
     final listedIds = {for (final item in settings.categories) item.id};
     final unlisted = settings.hiddenCategoryIds.every(listedIds.contains)
         ? const <EventCategory>[]
-        : ref.watch(unlistedCategoriesProvider).value ?? const [];
+        : [
+            ...?ref.watch(unlistedCategoriesProvider).value,
+            ...ref.watch(friendCategoriesProvider),
+          ];
     final utilityActions = [
       DailyIconAction(
         tooltip: context.tr(searchOpen ? '검색 닫기' : '검색'),
@@ -3687,9 +3691,10 @@ class _CalendarHeader extends ConsumerWidget {
             builder: (context, sheetRef, _) {
               final live = sheetRef.watch(appSettingsProvider);
               final liveHidden = live.hiddenCategoryIds.toSet();
-              final unlisted =
-                  sheetRef.watch(unlistedCategoriesProvider).value ??
-                  const <EventCategory>[];
+              final unlisted = [
+                ...?sheetRef.watch(unlistedCategoriesProvider).value,
+                ...sheetRef.watch(friendCategoriesProvider),
+              ];
               bool shown(String key, bool liveValue) =>
                   pending[key] ?? liveValue;
               Future<void> savePending(

@@ -235,6 +235,33 @@ class FriendsApi {
     return _read(() => json['rev']! as int);
   }
 
+  /// The friends who share with this user. A tag changes with what is shared.
+  Future<List<({Person person, String tag})>> received(String token) async {
+    final json = await _send('GET', ['shared'], token: token);
+    return _read(
+      () => [
+        for (final share in json['shares']! as List)
+          (
+            person: Person.fromJson(share),
+            tag: (share as Map)['tag']! as String,
+          ),
+      ],
+    );
+  }
+
+  Future<({String tag, List<Map<String, Object?>> items})> receivedItems(
+    String token,
+    String uid,
+  ) async {
+    final json = await _send('GET', ['shared', uid], token: token);
+    return _read(
+      () => (
+        tag: json['tag']! as String,
+        items: (json['items']! as List).cast<Map<String, Object?>>().toList(),
+      ),
+    );
+  }
+
   void close() => _client.close();
 
   Future<FriendProfile> _profile(

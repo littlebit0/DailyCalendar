@@ -70,6 +70,8 @@ it('공유 설정과 일정을 HTTP로 저장하고, 모르는 필드는 거절�
   expect((await call('GET', `/v1/grants/${b.uid}/items`, a.token)).body.items).toHaveLength(1);
   expect((await call('GET', '/v1/grants', a.token)).body.grants).toHaveLength(1);
   expect((await call('GET', '/v1/grants', b.token)).body.grants).toEqual([]);
+  expect((await call('GET', '/v1/shared', b.token)).body.shares).toMatchObject([{ uid: a.uid }]);
+  expect((await call('GET', `/v1/shared/${a.uid}`, b.token)).body.items).toHaveLength(1);
   // 로그인하지 않은 쪽의 큰 본문은 읽기 전에 거절한다.
   expect((await call('POST', `/v1/grants/${b.uid}/items`, undefined, 'x'.repeat(600_000))).status).toBe(401);
   expect((await call('POST', `/v1/grants/${b.uid}/items`, a.token, JSON.stringify('x'.repeat(600_000)))).status).toBe(413);
@@ -86,6 +88,7 @@ it('로그인하지 않으면 상태 확인 말고는 모두 401이다', async (
     'GET /v1/me', 'PUT /v1/me', 'DELETE /v1/me', 'POST /v1/me/code', 'POST /v1/me/identities', 'DELETE /v1/session',
     'GET /v1/friends', `DELETE /v1/friends/${uid}`, 'POST /v1/friend-requests', `POST /v1/friend-requests/${uid}/accept`,
     'GET /v1/grants', `PUT /v1/grants/${uid}`, `GET /v1/grants/${uid}/items`, `POST /v1/grants/${uid}/items`,
+    'GET /v1/shared', `GET /v1/shared/${uid}`,
     `DELETE /v1/friend-requests/${uid}`, 'GET /v1/blocks', `PUT /v1/blocks/${uid}`, `DELETE /v1/blocks/${uid}`,
   ];
   for (const route of routes) {

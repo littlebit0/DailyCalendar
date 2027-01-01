@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Db, Tx } from './db.js';
 import { ApiError } from './errors.js';
-import { grantId, linkId, own, type LinkRec } from './service.js';
+import { grantId, linkId, own, people, type LinkRec, type Person } from './service.js';
 
 /** 삭제와 공유 해제 기록을 이만큼 지켜, 그동안 꺼져 있던 기기가 예전 일정을 되살리지 못하게 한다. */
 const GONE_KEPT_MS = 60 * 24 * 3600_000;
@@ -98,7 +99,10 @@ async function readShare(tx: Tx, id: string): Promise<Share> {
   return rec ? (JSON.parse(rec.items) as Share) : { live: {}, gone: {} };
 }
 
-/** 나에게서 친구 한 명에게로 가는 공유. 받는 쪽 요청은 아직 없다. */
+/** 받는 친구가 바뀌었는지 비교만 하는 값. version은 설정을 바꾼 시각이라 그대로 주지 않는다. */
+const tagOf = ({ salt, version, rev }: GrantRec) => createHash('sha256').update(`${salt}:${version}:${rev}`).digest('hex').slice(0, 32);
+
+/** 친구 한 명에게서 다른 한 명에게로 가는 공유. */
 export class SharingService {
   constructor(
     private readonly db: Db,
@@ -196,14 +200,37 @@ export class SharingService {
     });
   }
 
+  /** 나에게 공유하는 친구들. 무엇을 어떻게 공유하는지는 알려 주지 않는다. */
+  received(uid: string): Promise<(Person & { tag: string })[]> {
+    return this.db.read(async (tx) => {
+      await own(tx, uid);
+      const grants = (await tx.find<GrantRec>('grants', ['friend', '==', uid])).map((g) => g.data);
+      const active = grants.filter(({ settings }) => sharesAny(JSON.parse(settings) as Settings));
+      const owners = await people(tx, active.map((g) => g.owner));
+      return active.flatMap((grant, i) => (owners[i] ? [{ ...owners[i], tag: tagOf(grant) }] : []));
+    });
+  }
+
+  /** 친구가 나에게 공유한 일정. 변경 시각, 내용 해시, 삭제 기록은 보내지 않는다. */
+  receivedItems(uid: string, other: string): Promise<{ tag: string; items: ({ id: string } & Content)[] }> {
+    return this.db.read(async (tx) => {
+      const grant = await this.granted(tx, uid, other, grantId(other, uid));
+      if (!grant) return { tag: '', items: [] };
+      const { live } = await readShare(tx, grantId(other, uid));
+      return { tag: tagOf(grant), items: Object.entries(live).map(([id, { c }]) => ({ id, ...c })) };
+    });
+  }
+
   /** 친구일 때만 공유 설정을 다룬다. 차단하면 친구가 아니게 된다. */
-  private async granted(tx: Tx, uid: string, other: string): Promise<GrantRec | undefined> {
+  private async granted(tx: Tx, uid: string, other: string, id = grantId(uid, other)): Promise<GrantRec | undefined> {
     await own(tx, uid);
     const link = await tx.get<LinkRec>('links', linkId(uid, other));
     if (link?.status !== 'accepted') throw new ApiError(404, 'not_friends');
-    return tx.get<GrantRec>('grants', grantId(uid, other));
+    return tx.get<GrantRec>('grants', id);
   }
 }
+
+const sharesAny = ({ categories, included }: Settings) => categories.length > 0 || Object.keys(included).length > 0;
 
 const isNarrower = (from: Rule, to: Rule) =>
   from.level === 'detail' &&

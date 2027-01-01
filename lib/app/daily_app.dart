@@ -29,6 +29,7 @@ import '../core/localization/app_localizations.dart';
 import '../core/localization/native_language.dart';
 import '../core/platform/windows_build_identity.dart';
 import '../features/calendar/presentation/month_calendar_page.dart';
+import '../features/friends/application/received_service.dart';
 import '../features/friends/application/sharing_service.dart';
 import '../features/onboarding/presentation/analytics_consent_page.dart';
 import '../features/onboarding/presentation/welcome_page.dart';
@@ -1252,6 +1253,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     _updatePremium();
     _connectErrorReports();
     ref.read(sharingServiceProvider)?.start();
+    unawaited(ref.read(receivedServiceProvider)?.sync());
     _interruptedRemoval = ref.read(accountRemovalServiceProvider).interrupted
       ..addListener(_rebuildSchedulesAfterRemoval);
   }
@@ -1478,6 +1480,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
         _processPendingWidgetTodoActions();
         if (_startupGateOpen) _startSyncIfConnected();
         ref.read(sharingServiceProvider)?.resume();
+        unawaited(ref.read(receivedServiceProvider)?.sync());
         _refreshCalendarWidgets();
         break;
       case AppLifecycleState.paused:
