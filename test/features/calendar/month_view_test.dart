@@ -490,7 +490,7 @@ void main() {
           desktop ? find.byTooltip('검색 닫기').first : find.text('닫기'),
         );
         await tester.pumpAndSettle();
-        await tester.tap(pageButton('빠른 보기'));
+        await openView(tester, '빠른 보기');
         await tester.pumpAndSettle();
         for (final completed in [true, false]) {
           await toggle(

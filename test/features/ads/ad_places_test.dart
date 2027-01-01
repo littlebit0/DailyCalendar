@@ -4,6 +4,7 @@ import 'package:daily/features/ads/ads_allowed.dart';
 import 'package:daily/features/ads/day_list_ad.dart';
 import 'package:daily/features/calendar/presentation/design_quick_view.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
+import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/calendar/widgets/calendar_week_strip.dart';
 import 'package:daily/features/calendar/widgets/schedule_timeline_view.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
@@ -304,13 +305,30 @@ void main() {
         position.jumpTo(at);
         await tester.pumpAndSettle();
         // Every place that shows its middle has the ad, so never two do.
-        final view = tester.getRect(list.first);
+        // One that the bar covers has none.
+        final shown = tester.getRect(list.first);
+        final bar = CalendarLineBar.insetOf(
+          tester.element(find.byType(CalendarLineBar)),
+        );
+        final view = Rect.fromLTRB(
+          shown.left,
+          shown.top,
+          shown.right,
+          shown.bottom - bar,
+        );
+        if (ad.evaluate().isNotEmpty) {
+          expect(tester.getRect(ad).bottom, lessThanOrEqualTo(view.bottom));
+        }
         final places = find
             .byType(AdBanner)
             .evaluate()
             .map((element) => element.renderObject! as RenderBox)
             .map((box) => box.localToGlobal(Offset.zero) & box.size)
-            .where((place) => view.contains(place.center));
+            .where(
+              (place) =>
+                  view.contains(place.center) &&
+                  place.bottom - 12 <= view.bottom,
+            );
         expect(places.length, lessThanOrEqualTo(1));
         if (places.isNotEmpty) seen++;
         if (places.isNotEmpty) expect(ad, findsOneWidget);

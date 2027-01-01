@@ -1,5 +1,13 @@
 # Daily Agent Memory — current handoff
 
+## #1932 휴대폰 아래 탭과 캘린더 버튼의 보기 메뉴 — 2026-12-28
+
+- 휴대폰 아래 막대(`CalendarLineBar`)의 순서는 시간표, 잊모기, 캘린더, AI(`DAILY_DIGEST_ENDPOINT`가 있는 빌드만)이고 enum 순서와 같다. 넓은 화면의 옆 메뉴 순서는 바꾸지 않았고 `calendar_side_bar.dart`의 `_wideOrder`가 따로 정한다. 탭을 늘릴 때는 두 곳에 모두 넣는다.
+- 월·주·일·빠른 보기는 캘린더 버튼의 메뉴에서 고른다. 버튼에는 지금 보기의 이름과 위 화살표가 나온다. 다른 탭에서 누르면 떠나기 전 보기로 돌아가고, 캘린더에서 누르거나 어디서든 길게 누르면 메뉴가 열린다.
+- 막대는 화면 위에 떠 있다. 화면은 막대 높이를 아래 `MediaQuery.padding`으로 받으므로 새 탭의 목록은 이 값을 끝 여백으로 써야 한다. 한 화면형 월간의 마지막 주, 시간표 끝, 끌어서 다음 날로 넘기는 안내는 막대에 가리지 않는다.
+- 아래로 스크롤하거나 옆으로 넘기는 동안 막대는 높이만 줄고(62에서 48) 이름이 사라진다. 되돌려 스크롤하거나 버튼을 누르면 돌아온다.
+- 공통 Dart라 네이티브 변경은 없다. 데스크톱과 넓은 화면은 그대로다.
+
 ## 설정의 개인정보 처리방침 메뉴 — 2026-12-31
 
 - 설정 > 개인정보 및 잠금의 `privacy-policy-link`가 App Store에 등록된 방침 페이지를 기본 브라우저로 연다. 주소는 `settings_page.dart`의 `_openPrivacyPolicy` 한 곳에 있다. 스토어의 주소를 바꾸면 함께 바꾼다. 네 플랫폼 공통 Dart이고 네이티브 변경은 없다.
@@ -25,13 +33,13 @@
 
 ## #1896 누른 버튼 쪽에서 들어오는 화면 전환 — 2026-12-28
 
-- 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `calendarLineBarItems`와 옆 메뉴 순서만 바꾼다.
+- 방향은 `calendarPageSide`(`calendar_side_bar.dart`) 한 곳에서 실제 버튼 순서로 정한다. 버튼을 옮기거나 늘리면 `CalendarLineBarItem`과 옆 메뉴 순서만 바꾼다.
 - 디자인별로 제자리에 남는 부분은 `PagePart`(`page_motion.dart`)로 표시한다. 두 화면에 같은 부분이 있으면 `PagePiece`로 감싼 조각만 움직이고, 없으면 화면 전체가 움직인다.
 - 공통 Dart라 네이티브 변경은 없다. 미확인: Android·Windows 실제 화면(위젯 테스트로만 확인).
 
 ## #1928 `Daily 비서` 화면 — 2026-12-28
 
-- 아침·저녁 정리를 말풍선으로 모아 보는 받기 전용 화면이다(`lib/features/assistant/`). 왼쪽 메뉴가 있는 넓은 화면은 메뉴의 잊모기 아래 항목으로 오른쪽 영역에 열리고(`AssistantView`), 메뉴가 없는 화면은 달력 상단 아이콘이 별도 페이지(`AssistantPage`)를 연다. `DAILY_DIGEST_ENDPOINT`가 있는 빌드에만 아이콘·화면·알림 누르기가 있다. 없으면 알림 제목·본문·payload도 전과 같다.
+- 아침·저녁 정리를 말풍선으로 모아 보는 받기 전용 화면이다(`lib/features/assistant/`). 왼쪽 메뉴가 있는 넓은 화면은 메뉴의 잊모기 아래 항목으로 오른쪽 영역에 열리고(`AssistantView`), 휴대폰은 아래 막대의 AI 탭으로, 메뉴가 없는 좁은 데스크톱 창은 달력 상단 아이콘으로 같은 화면을 연다. `DAILY_DIGEST_ENDPOINT`가 있는 빌드에만 아이콘·화면·알림 누르기가 있다. 없으면 알림 제목·본문·payload도 전과 같다.
 - 앱은 알림이 도착한 순간을 알 수 없다. `lib/core/notifications/briefing_inbox.dart`가 예약할 때 본문과 시각을 저장하고, 시각이 지난 것만 받은 것으로 센다. 다시 예약하거나 취소하면 아직 안 온 것만 바뀐다. 이 기기에만, 계정별로, 30일 둔다. `resetAll`이 함께 지운다.
 - 브리핑 payload는 `morning_briefing:<도착 시각 ms>:<알림 id>`다. Android·iOS·Windows는 플러그인이, macOS는 `MainFlutterWindow.swift`의 `takeTapped`·`tapped`가 누른 알림을 넘긴다. Android는 MessagingStyle을 쓴다.
 - macOS 테스트 앱에서 화면·도착·읽음 점을 확인했다. 미확인: 실제 알림을 눌러 여는 동작(Mac·iPhone·Android·Windows), Android·Windows 화면.

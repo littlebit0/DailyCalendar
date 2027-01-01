@@ -206,7 +206,13 @@ class _MonthPageViewState extends ConsumerState<MonthPageView>
           Expanded(
             child: AdBannerSpace(
               builder: (context, adHeight) => LayoutBuilder(
-                builder: (context, constraints) {
+                builder: (context, box) {
+                  // A month fills what the bar over the end leaves free.
+                  final constraints = box.deflate(
+                    EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom,
+                    ),
+                  );
                   _verticalAdHeight = adHeight ?? 0;
                   final itemExtent = _stableVerticalItemExtent(
                     context,

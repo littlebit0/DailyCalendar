@@ -507,7 +507,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(pageButton('빠른 보기'));
+        await openView(tester, '빠른 보기');
         await tester.pumpAndSettle();
 
         final open = find.byKey(const ValueKey('quick-todo-basic-todo'));
@@ -600,7 +600,7 @@ void main() {
     final quick = find.byKey(const ValueKey('quick-view-month-pages'));
     final monthSize = tester.getSize(month);
 
-    await tester.tap(pageButton('빠른 보기'));
+    await openView(tester, '빠른 보기');
     await tester.pump();
     final quickSize = tester.getSize(quick);
     expect(quickSize.width, monthSize.width + 360);
@@ -614,7 +614,7 @@ void main() {
     // Only the rows near the screen are built.
     expect(tester.widgetList(find.byType(DesignEventRow)).length, lessThan(50));
 
-    await tester.tap(find.byKey(const ValueKey('design-view-month')));
+    await openView(tester, '월간');
     await tester.pump();
     for (var tick = 0; tick < 4; tick++) {
       expect(tester.getSize(quick), quickSize);

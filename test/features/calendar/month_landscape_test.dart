@@ -1,6 +1,7 @@
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/features/calendar/widgets/calendar_event_drag_layer.dart';
+import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/presentation/event_editor_dialog.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +23,13 @@ void main() {
   );
   Finder inside(Finder row, bool Function(Widget) test) =>
       find.descendant(of: row, matching: find.byWidgetPredicate(test));
+
+  double barInset(WidgetTester tester) {
+    final bar = find.byType(CalendarLineBar);
+    return bar.evaluate().isEmpty
+        ? 0
+        : CalendarLineBar.insetOf(tester.element(bar));
+  }
 
   const sizes = [
     (Size(844, 390), EdgeInsets.fromLTRB(47, 0, 47, 21)),
@@ -163,10 +171,15 @@ void main() {
     });
   }
 
-  for (final still in [true, false]) {
+  for (final (still, (size, safeArea)) in [
+    (true, sizes[0]),
+    (false, sizes[0]),
+    // The bar is over the end of the month.
+    (true, sizes[1]),
+    (false, sizes[1]),
+  ]) {
     testWidgets('an event held at the edge reaches a hidden week, '
-        'finger still: $still', (tester) async {
-      final (size, safeArea) = sizes.first;
+        'finger still: $still, at ${size.width}', (tester) async {
       final page = await pump(
         tester,
         size: size,
@@ -183,7 +196,9 @@ void main() {
         ),
       );
       final area = tester.getRect(scroll);
-      await gesture.moveTo(Offset(area.center.dx, area.bottom - 4));
+      await gesture.moveTo(
+        Offset(area.center.dx, area.bottom - barInset(tester) - 4),
+      );
       for (var i = 0; i < 60; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
@@ -214,7 +229,10 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(cell(4)));
     await tester.pump(const Duration(milliseconds: 600));
     final area = tester.getRect(scroll);
-    final edge = Offset(tester.getCenter(cell(4)).dx, area.bottom - 4);
+    final edge = Offset(
+      tester.getCenter(cell(4)).dx,
+      area.bottom - barInset(tester) - 4,
+    );
     await gesture.moveTo(edge);
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -243,9 +261,17 @@ void main() {
     final list = tester.getRect(
       find.byKey(const ValueKey('continuous-month-scroll')),
     );
-    final row = tester.getRect(week(first));
-    expect(row.top, greaterThanOrEqualTo(list.top - 2));
-    expect(row.bottom, lessThanOrEqualTo(list.bottom + 2));
+    final free = list.bottom - barInset(tester) + 2;
+    // The month beside it may show the days of the same week.
+    final rows = [
+      for (final row in week(first).evaluate())
+        tester.getRect(find.byElementPredicate((element) => element == row)),
+    ];
+    expect(
+      rows.where((row) => row.top >= list.top - 2 && row.bottom <= free),
+      isNotEmpty,
+      reason: '$rows in $list',
+    );
   }
 
   testWidgets('a vertical calendar shows the selected week at first, when '
@@ -284,7 +310,10 @@ void main() {
     await tester.pumpAndSettle();
     final list = find.byKey(const ValueKey('continuous-month-scroll'));
     final controller = tester.widget<ListView>(list).controller!;
-    expect(controller.offset % tester.getSize(list).height, closeTo(0, 0.01));
+    expect(
+      controller.offset % (tester.getSize(list).height - barInset(tester)),
+      closeTo(0, 0.01),
+    );
     tester.view.physicalSize = const Size(667, 375);
     await tester.pumpAndSettle();
     expectWeekShown(tester, DateTime(2026, 8, 30));
@@ -308,8 +337,11 @@ void main() {
           expect(
             list.itemExtent,
             tester
-                .getSize(find.byKey(const ValueKey('continuous-month-scroll')))
-                .height,
+                    .getSize(
+                      find.byKey(const ValueKey('continuous-month-scroll')),
+                    )
+                    .height -
+                barInset(tester),
           );
         }
         await CalendarPageHarness.dispose(tester);

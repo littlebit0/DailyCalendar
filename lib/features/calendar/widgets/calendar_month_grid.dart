@@ -211,6 +211,9 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     final canScroll =
         !widget.continuous &&
         (platform == TargetPlatform.iOS || platform == TargetPlatform.android);
+    final inset = widget.continuous
+        ? 0.0
+        : MediaQuery.paddingOf(context).bottom;
     final maxFlags = _standardMaxFlagsForWidth(width);
     final colorScheme = Theme.of(context).colorScheme;
     final gutter = SemesterScope.gutterOf(context, width);
@@ -240,7 +243,9 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
             ),
           Expanded(
             child: LayoutBuilder(
-              builder: (context, viewport) {
+              builder: (context, box) {
+                // The bar over the end of a page must not cover its last week.
+                final viewport = box.deflate(EdgeInsets.only(bottom: inset));
                 _reportRangeHitTestBox();
                 final minimumHeight =
                     _weeks.length * calendarMinimumWeekHeight(compact: compact);
@@ -464,7 +469,12 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                           Expanded(child: PagePiece(child: days)),
                         ],
                       );
-                if (!scrolls) return grid;
+                if (!scrolls) {
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: inset),
+                    child: grid,
+                  );
+                }
                 if (!_scrollController.hasClients) {
                   WidgetsBinding.instance.addPostFrameCallback(
                     (_) => _showSelectedWeek(),
@@ -473,6 +483,7 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
                 return SingleChildScrollView(
                   key: const ValueKey('month-grid-scroll'),
                   controller: _scrollController,
+                  padding: EdgeInsets.only(bottom: inset),
                   child: SizedBox(height: minimumHeight, child: grid),
                 );
               },
@@ -492,10 +503,12 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
     if (week < 0) return;
     final position = _scrollController.position;
     if (!position.hasContentDimensions) return;
+    final inset = MediaQuery.paddingOf(context).bottom;
     final height =
-        (position.viewportDimension + position.maxScrollExtent) / _weeks.length;
+        (position.viewportDimension + position.maxScrollExtent - inset) /
+        _weeks.length;
     final top = week * height;
-    final bottom = top + height - position.viewportDimension;
+    final bottom = top + height + inset - position.viewportDimension;
     if (position.pixels > top) {
       _scrollController.jumpTo(top);
     } else if (position.pixels < bottom) {
@@ -526,8 +539,11 @@ class _CalendarMonthGridState extends State<CalendarMonthGrid> {
         velocityScalar: 20,
       );
     }
+    final near = Rect.fromCenter(center: move.position, width: 1, height: 56);
+    // The month goes on under the bar of a phone, but the finger stops above.
+    final bar = MediaQuery.paddingOf(context).bottom;
     _autoScroller!.startAutoScrollIfNecessary(
-      Rect.fromCenter(center: move.position, width: 1, height: 56),
+      Rect.fromLTRB(near.left, near.top, near.right, near.bottom + bar),
     );
   }
 

@@ -109,22 +109,23 @@ Future<void> _unmount(WidgetTester tester) async {
 }
 
 Future<void> _choose(WidgetTester tester, CalendarLineBarItem item) async {
-  if (!item.isView) {
-    await tester.tap(
-      pageButton(item == CalendarLineBarItem.timetable ? '시간표' : '빠른 보기'),
-    );
+  final label = const {
+    CalendarLineBarItem.week: '주간',
+    CalendarLineBarItem.month: '월간',
+    CalendarLineBarItem.day: '일간',
+    CalendarLineBarItem.quickView: '빠른 보기',
+    CalendarLineBarItem.timetable: '시간표',
+  }[item]!;
+  if (find.byKey(const ValueKey('calendar-bottom-bar')).evaluate().isNotEmpty) {
+    if (item == CalendarLineBarItem.timetable) {
+      await tester.tap(find.byTooltip(label));
+    } else {
+      await openView(tester, label);
+    }
     return;
   }
-  if (find.byKey(const ValueKey('calendar-side-bar')).evaluate().isEmpty) {
-    await tester.tap(
-      find.byTooltip(
-        const {
-          CalendarLineBarItem.week: '주간',
-          CalendarLineBarItem.month: '월간',
-          CalendarLineBarItem.day: '일간',
-        }[item]!,
-      ),
-    );
+  if (!item.isView) {
+    await tester.tap(pageButton(label));
     return;
   }
   // The calendar opens in the view it was left in.
@@ -144,6 +145,13 @@ List<SlideTransition> _slides(WidgetTester tester) => tester
     )
     .where((slide) => slide.child?.key is ValueKey<CalendarLineBarItem>)
     .toList();
+
+/// The timetable is after the calendar in the side bar, and before it in the
+/// bar of a phone.
+int _timetableSide() =>
+    find.byKey(const ValueKey('calendar-bottom-bar')).evaluate().isEmpty
+    ? 1
+    : -1;
 
 /// Along the way the pages move: down the side bar, or across the bar.
 double _offset(WidgetTester tester, CalendarLineBarItem item) {
@@ -264,7 +272,7 @@ void main() {
             tester,
             from: other,
             to: CalendarLineBarItem.timetable,
-            direction: 1,
+            direction: _timetableSide(),
             toolbar: toolbar,
             switcherElement: switcherElement,
           );
@@ -274,7 +282,7 @@ void main() {
             tester,
             from: CalendarLineBarItem.timetable,
             to: other,
-            direction: -1,
+            direction: -_timetableSide(),
             toolbar: toolbar,
             switcherElement: switcherElement,
           );
@@ -306,7 +314,7 @@ void main() {
           tester,
           from: CalendarLineBarItem.month,
           to: CalendarLineBarItem.timetable,
-          direction: 1,
+          direction: _timetableSide(),
           toolbar: toolbar,
           switcherElement: switcherElement,
         );
@@ -315,12 +323,15 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(TimetablePage), findsNothing);
-        await _choose(tester, CalendarLineBarItem.quickView);
+        final back = platform == TargetPlatform.macOS
+            ? CalendarLineBarItem.quickView
+            : CalendarLineBarItem.month;
+        await _choose(tester, back);
         await _assertMoving(
           tester,
           from: CalendarLineBarItem.timetable,
-          to: CalendarLineBarItem.quickView,
-          direction: -1,
+          to: back,
+          direction: -_timetableSide(),
           toolbar: toolbar,
           switcherElement: switcherElement,
         );
@@ -391,12 +402,12 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpAndSettle();
     }
-    await _choose(tester, CalendarLineBarItem.quickView);
+    await _choose(tester, CalendarLineBarItem.month);
     await _assertMoving(
       tester,
       from: CalendarLineBarItem.timetable,
-      to: CalendarLineBarItem.quickView,
-      direction: -1,
+      to: CalendarLineBarItem.month,
+      direction: -_timetableSide(),
       toolbar: toolbar,
       switcherElement: switcherElement,
     );

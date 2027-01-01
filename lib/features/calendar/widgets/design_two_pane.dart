@@ -156,7 +156,10 @@ class DesignTwoPaneState extends State<DesignTwoPane>
     return LayoutBuilder(
       builder: (context, box) {
         final height = box.maxHeight;
-        final peek = twoPaneClosedHeight.clamp(0.0, height);
+        // The bar over the end covers this much of the list.
+        final inset = MediaQuery.paddingOf(context).bottom;
+        final peek = (twoPaneClosedHeight + inset).clamp(0.0, height);
+        final partial = inset + _partialSize * (height - inset);
         final half = height - widget.compactHeight;
         final list = (height - widget.stripHeight).clamp(peek, height);
         _sizes = {
@@ -164,9 +167,9 @@ class DesignTwoPaneState extends State<DesignTwoPane>
           if (widget.compact != null && half > peek + 60 && half < list)
             _Stage.compact: half / height,
           if (widget.compact == null &&
-              _partialSize * height > peek + 60 &&
-              _partialSize * height < list - 60)
-            _Stage.partial: _partialSize,
+              partial > peek + 60 &&
+              partial < list - 60)
+            _Stage.partial: partial / height,
           _Stage.strip: list / height,
         };
         // On desktop, a wide schedule stays in sight at both sides of the list.
@@ -183,35 +186,39 @@ class DesignTwoPaneState extends State<DesignTwoPane>
           children: [
             Positioned.fill(
               bottom: peek,
-              child: PagePiece(
-                child: AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 150),
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [...previous, ?current],
-                  ),
-                  child: KeyedSubtree(
-                    // The schedule keeps its scroll position under the list.
-                    key: ValueKey(shown),
-                    child: switch (shown) {
-                      _Stage.calendar || _Stage.partial => widget.calendar,
-                      _Stage.compact => Align(
-                        alignment: Alignment.topCenter,
-                        child: SizedBox(
-                          height: widget.compactHeight,
-                          child: widget.compact,
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: PagePiece(
+                  child: AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 150),
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    child: KeyedSubtree(
+                      // The schedule keeps its scroll position under the list.
+                      key: ValueKey(shown),
+                      child: switch (shown) {
+                        _Stage.calendar || _Stage.partial => widget.calendar,
+                        _Stage.compact => Align(
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            height: widget.compactHeight,
+                            child: widget.compact,
+                          ),
                         ),
-                      ),
-                      _Stage.strip => Align(
-                        alignment: Alignment.topCenter,
-                        child: SizedBox(
-                          height: widget.stripHeight,
-                          child: widget.strip,
+                        _Stage.strip => Align(
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            height: widget.stripHeight,
+                            child: widget.strip,
+                          ),
                         ),
-                      ),
-                    },
+                      },
+                    ),
                   ),
                 ),
               ),

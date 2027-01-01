@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/calendar_page_harness.dart';
+import '../../support/page_button.dart';
 
 const _names = {
   CalendarLineBarItem.month: '월간',
@@ -21,10 +22,17 @@ const _names = {
 final _bar = find.byType(CalendarLineBar);
 final _menu = find.byKey(const ValueKey('narrow-window-menu'));
 
+/// Whether a phone has [item] in the menu of the calendar button.
+bool _inMenu(CalendarLineBarItem item) =>
+    item.isView || item == CalendarLineBarItem.quickView;
+
 /// The button of [item], next to that of [other].
 Finder _button(CalendarLineBarItem item, CalendarLineBarItem other) {
   if (_bar.evaluate().isNotEmpty) {
-    return find.descendant(of: _bar, matching: find.byTooltip(_names[item]!));
+    return find.descendant(
+      of: _bar,
+      matching: find.byTooltip(_inMenu(item) ? '캘린더' : _names[item]!),
+    );
   }
   if (_menu.evaluate().isEmpty && !(item.isView && other.isView)) {
     final name = item.isView ? 'month' : item.name;
@@ -43,12 +51,23 @@ Offset _direction(
   CalendarLineBarItem from,
   CalendarLineBarItem to,
 ) {
+  if (_bar.evaluate().isNotEmpty && _inMenu(from) && _inMenu(to)) {
+    return Offset((to.index - from.index).sign.toDouble(), 0);
+  }
   final way =
       tester.getCenter(_button(to, from)) - tester.getCenter(_button(from, to));
   return way.dx.abs() > way.dy.abs()
       ? Offset(way.dx.sign, 0)
       : Offset(0, way.dy.sign);
 }
+
+Future<void> _tap(
+  WidgetTester tester,
+  CalendarLineBarItem to,
+  CalendarLineBarItem from,
+) => _bar.evaluate().isNotEmpty && _inMenu(to)
+    ? openView(tester, _names[to]!)
+    : tester.tap(_button(to, from));
 
 /// Where each page is, in parts of its size.
 Map<CalendarLineBarItem, Offset> _pages(WidgetTester tester) => {
@@ -73,6 +92,12 @@ Finder _on(CalendarLineBarItem item, Finder part) => find.descendant(
     matching: find.byKey(ValueKey(item)),
   ),
   matching: part,
+);
+
+/// The row or column of buttons [button] is in.
+Finder _selection(Finder button) => find.ancestor(
+  of: button,
+  matching: find.byWidgetPredicate((widget) => widget is MovingSelection),
 );
 
 /// The mark of the selected button.
@@ -133,18 +158,23 @@ void main() {
             await tester.pumpAndSettle();
           }
           final way = _direction(tester, from, to);
-          final sideBar = _bar.evaluate().isEmpty && _menu.evaluate().isEmpty;
-          if (sideBar && to.isView && !from.isView) {
-            // The side bar opens the view that was left.
+          final reopens =
+              _bar.evaluate().isEmpty &&
+              _menu.evaluate().isEmpty &&
+              !from.isView;
+          if (reopens && to.isView) {
+            // The calendar opens in the view that was left.
             page.container.read(calendarViewModeProvider.notifier).state =
                 CalendarViewMode.values.byName(to.name);
             await tester.pump();
           }
-          await tester.tap(
-            menu
-                ? find.widgetWithText(PopupMenuItem<VoidCallback>, _names[to]!)
-                : _button(to, from),
-          );
+          if (menu) {
+            await tester.tap(
+              find.widgetWithText(PopupMenuItem<VoidCallback>, _names[to]!),
+            );
+          } else {
+            await _tap(tester, to, from);
+          }
           // The menu closes before it opens the page.
           for (var i = 0; i < 40 && !_pages(tester).containsKey(to); i++) {
             await tester.pump(const Duration(milliseconds: 16));
@@ -179,7 +209,11 @@ void main() {
       tester,
     ) async {
       for (final (layout, from, to) in const [
-        ('bottom bar', CalendarLineBarItem.month, CalendarLineBarItem.day),
+        (
+          'bottom bar',
+          CalendarLineBarItem.month,
+          CalendarLineBarItem.timetable,
+        ),
         ('bottom bar', CalendarLineBarItem.day, CalendarLineBarItem.imogi),
         ('side bar', CalendarLineBarItem.month, CalendarLineBarItem.timetable),
         ('side bar', CalendarLineBarItem.month, CalendarLineBarItem.day),
@@ -187,19 +221,17 @@ void main() {
         await pump(tester, layout, design);
         final reason = '$layout ${from.name} to ${to.name}';
         if (from != CalendarLineBarItem.month) {
-          await tester.tap(_button(from, to));
+          await _tap(tester, from, CalendarLineBarItem.month);
           await tester.pumpAndSettle();
         }
-        final selection = layout == 'side bar' && to.isView
-            ? find.byType(MovingSelection<CalendarViewMode>)
-            : find.byType(MovingSelection<CalendarLineBarItem>);
+        final selection = _selection(_button(to, from));
         final start = tester.getCenter(_button(from, to));
         expect(
           (_mark(tester, selection).center - start).distance,
           lessThan(4),
           reason: reason,
         );
-        await tester.tap(_button(to, from));
+        await _tap(tester, to, from);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 60));
         final middle = _mark(tester, selection).center;
@@ -223,11 +255,11 @@ void main() {
         await pump(tester, layout, design);
         final taps = layout == 'bottom bar'
             ? const [
-                CalendarLineBarItem.day,
-                CalendarLineBarItem.quickView,
-                CalendarLineBarItem.week,
                 CalendarLineBarItem.imogi,
-                CalendarLineBarItem.week,
+                CalendarLineBarItem.timetable,
+                CalendarLineBarItem.month,
+                CalendarLineBarItem.imogi,
+                CalendarLineBarItem.month,
               ]
             : const [
                 CalendarLineBarItem.imogi,
@@ -236,8 +268,15 @@ void main() {
                 CalendarLineBarItem.month,
                 CalendarLineBarItem.quickView,
               ];
+        var last = CalendarLineBarItem.month;
         for (final item in taps) {
-          await tester.tap(_button(item, CalendarLineBarItem.imogi));
+          await tester.tap(
+            _button(
+              item,
+              layout == 'bottom bar' ? last : CalendarLineBarItem.imogi,
+            ),
+          );
+          last = item;
           final before = _pages(tester);
           await tester.pump();
           final after = _pages(tester);
@@ -267,14 +306,14 @@ void main() {
         await pump(tester, layout, design);
         var from = CalendarLineBarItem.month;
         for (final to in const [
-          CalendarLineBarItem.timetable,
           CalendarLineBarItem.quickView,
+          CalendarLineBarItem.timetable,
           CalendarLineBarItem.month,
         ]) {
-          await tester.tap(_button(to, from));
+          await _tap(tester, to, from);
           await tester.pump();
           expect(_pages(tester), {to: Offset.zero});
-          final selection = find.byType(MovingSelection<CalendarLineBarItem>);
+          final selection = _selection(_button(to, from));
           expect(
             (_mark(tester, selection).center -
                     tester.getCenter(_button(to, from)))
@@ -295,7 +334,7 @@ void main() {
     CalendarLineBarItem to, {
     int milliseconds = 60,
   }) async {
-    await tester.tap(_button(to, CalendarLineBarItem.imogi));
+    await _tap(tester, to, CalendarLineBarItem.month);
     await tester.pump();
     // Reads the events of the new page.
     await tester.pump(const Duration(milliseconds: 1));
@@ -381,9 +420,8 @@ void main() {
     await open(tester, week);
     expect(place(tester, month, pane), same(before));
     expect(place(tester, week, pane), same(before));
-    // The two-pane bar has the month right of the week.
-    expect(moved(tester, week).left, inExclusiveRange(-393, 0));
-    expect(moved(tester, month).left, inExclusiveRange(0, 393));
+    expect(moved(tester, week).left, inExclusiveRange(0, 393));
+    expect(moved(tester, month).left, inExclusiveRange(-393, 0));
     await tester.pumpAndSettle();
     expect(place(tester, week, pane), same(before));
     expect(moved(tester, week).left, 0);

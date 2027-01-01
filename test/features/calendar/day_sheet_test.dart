@@ -2,6 +2,7 @@ import 'package:daily/app/daily_app.dart';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/features/calendar/widgets/calendar_line_bar.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/presentation/event_details_panel.dart';
@@ -363,7 +364,12 @@ void main() {
         expect(tester.getRect(coveredCell), coveredCellRect);
         expect(
           tester.getTopLeft(find.byType(BottomSheet)).dy,
-          greaterThanOrEqualTo(calendarRect.bottom),
+          greaterThanOrEqualTo(
+            calendarRect.bottom -
+                CalendarLineBar.insetOf(
+                  tester.element(find.byType(CalendarLineBar)),
+                ),
+          ),
         );
         expect(feedback, findsOneWidget);
         expect(

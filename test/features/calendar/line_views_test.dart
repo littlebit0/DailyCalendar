@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import '../../support/calendar_page_harness.dart';
+import '../../support/page_button.dart';
 
 void main() {
   final day = DateTime(2026, 6, 17);
@@ -377,7 +378,7 @@ void main() {
         now: () => at(date, 12),
         items: [for (var i = 1; i <= 30; i++) pageEvent('일정 $i', at(i, 9))],
       );
-      await tester.tap(find.bySemanticsLabel('빠른 보기'));
+      await openView(tester, '빠른 보기');
       await tester.pumpAndSettle();
 
       expect(find.text(shown).hitTestable(), findsOneWidget);
@@ -402,7 +403,7 @@ void main() {
         );
         expect(tester.takeException(), isNull);
 
-        await tester.tap(find.bySemanticsLabel('빠른 보기'));
+        await openView(tester, '빠른 보기');
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await CalendarPageHarness.dispose(tester);

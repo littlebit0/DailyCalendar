@@ -116,13 +116,11 @@ Future<void> _chooseView(WidgetTester tester, CalendarViewMode mode) async {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('design-view-${mode.name}')));
   } else {
-    await tester.tap(
-      find.byTooltip(switch (mode) {
-        CalendarViewMode.week => '주간',
-        CalendarViewMode.month => '월간',
-        CalendarViewMode.day => '일간',
-      }),
-    );
+    await openView(tester, switch (mode) {
+      CalendarViewMode.week => '주간',
+      CalendarViewMode.month => '월간',
+      CalendarViewMode.day => '일간',
+    });
   }
   await tester.pumpAndSettle();
 }
@@ -156,7 +154,7 @@ void main() {
         }
 
         await _openTimetable(tester);
-        await tester.tap(pageButton('빠른 보기'));
+        await openView(tester, '빠른 보기');
         await tester.pumpAndSettle();
         expect(find.byType(DesignQuickView), findsOneWidget);
         expect(find.byKey(const ValueKey('timetable-page')), findsNothing);
@@ -354,7 +352,7 @@ void main() {
           await _chooseView(tester, mode);
           expectReachable();
         }
-        await tester.tap(pageButton('빠른 보기'));
+        await openView(tester, '빠른 보기');
         await tester.pumpAndSettle();
         expectReachable();
       }

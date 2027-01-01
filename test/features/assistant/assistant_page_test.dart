@@ -65,7 +65,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(_dot), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Daily 비서, 안 읽은 정리 있음'));
+    await tester.tap(find.byTooltip('AI'));
     await tester.pumpAndSettle();
     expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
     expect(find.text('2026년 6월 16일 화요일').hitTestable(), findsOneWidget);
@@ -76,7 +76,7 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('16일 정리.*\n.*8:00')), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
 
-    Navigator.of(tester.element(find.byType(AssistantPage))).pop();
+    await tester.tap(find.byTooltip('캘린더'));
     await tester.pumpAndSettle();
     expect(find.byKey(_dot), findsNothing);
     semantics.dispose();
@@ -93,11 +93,11 @@ void main() {
     expect(find.textContaining('16일 정리').hitTestable(), findsNothing);
     expect(inbox.tapped.value, isNull);
 
-    // Another tap replaces the page.
+    // Another tap moves to its message.
     inbox.tapped.value = (id: 16, at: DateTime(2026, 6, 16, 8));
     await tester.pumpAndSettle();
     expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
-    expect(find.byType(AssistantPage, skipOffstage: false), findsOneWidget);
+    expect(find.byType(AssistantView, skipOffstage: false), findsOneWidget);
     await CalendarPageHarness.dispose(tester);
   });
 
@@ -114,7 +114,7 @@ void main() {
       tester.getTopLeft(item).dy,
       tester.getBottomLeft(find.byKey(const ValueKey('side-bar-imogi'))).dy,
     );
-    expect(find.byTooltip('Daily 비서'), findsOneWidget);
+    expect(find.byTooltip('AI'), findsOneWidget);
     expect(find.byKey(_dot), findsNothing);
     await receive(harness);
     await harness.settings.briefingInbox.replacePending(const []);
@@ -122,7 +122,7 @@ void main() {
     expect(find.descendant(of: item, matching: find.byKey(_dot)), findsOne);
     expect(
       find.semantics.byPredicate(
-        (node) => node.label == 'Daily 비서' && node.value == '안 읽은 정리 있음',
+        (node) => node.label == 'AI' && node.value == '안 읽은 정리 있음',
       ),
       findsOne,
     );
@@ -132,7 +132,6 @@ void main() {
     expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
     expect(find.byKey(const ValueKey('assistant-primary-title')), findsOne);
     expect(find.byKey(const ValueKey('calendar-side-bar')), findsOne);
-    expect(find.byType(AssistantPage), findsNothing);
     expect(find.byKey(_dot), findsNothing);
 
     // A tapped notification closes what covers the calendar.
@@ -169,9 +168,9 @@ void main() {
       for (final day in [2, 3])
         (id: day, at: DateTime(2026, 6, day, 8), text: '$day일 정리'),
     ]);
-    openAssistantPage(tester.element(find.byType(AssistantButton)));
+    await tester.tap(find.byTooltip('AI'));
     await tester.pumpAndSettle();
-    openSettingsPage(tester.element(find.byType(AssistantPage)));
+    openSettingsPage(tester.element(find.byType(AssistantView)));
     await tester.pumpAndSettle();
     now = DateTime(2026, 6, 2, 9);
     await tester.pump(const Duration(days: 2));
@@ -216,13 +215,33 @@ void main() {
     await harness.settings.briefingInbox.replacePending([
       (id: 2, at: DateTime(2026, 6, 2, 8), text: '정리'),
     ]);
-    await tester.tap(find.byTooltip('Daily 비서'));
+    await tester.tap(find.byTooltip('AI'));
     await tester.pumpAndSettle();
     expect(find.textContaining('다음 정리는 6월 2일 화요일'), findsOneWidget);
     await tester.tap(find.text('알림 설정 열기'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.text('AI 일정 정리'), findsOneWidget);
+    await CalendarPageHarness.dispose(tester);
+  });
+
+  testWidgets('a narrow desktop window has it above the calendar', (
+    tester,
+  ) async {
+    final harness = await pump(
+      tester,
+      size: const Size(680, 800),
+      platform: TargetPlatform.windows,
+    );
+    await receive(harness);
+    await harness.settings.briefingInbox.replacePending(const []);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Daily 비서, 안 읽은 정리 있음'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('design-view-week')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantView), findsNothing);
     await CalendarPageHarness.dispose(tester);
   });
 
@@ -238,7 +257,7 @@ void main() {
       await receive(harness);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      openAssistantPage(tester.element(find.byType(AssistantButton)));
+      await tester.tap(find.byTooltip('AI'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.textContaining('16일 정리').hitTestable(), findsOneWidget);
@@ -250,8 +269,7 @@ void main() {
   for (final size in const [Size(390, 844), Size(1000, 752)]) {
     testWidgets('a build without a server has no icon, $size', (tester) async {
       await pump(tester, available: false, size: size);
-      expect(find.byType(AssistantButton), findsNothing);
-      expect(find.byKey(const ValueKey('side-bar-assistant')), findsNothing);
+      expect(find.byTooltip('AI'), findsNothing);
       await CalendarPageHarness.dispose(tester);
     });
   }
