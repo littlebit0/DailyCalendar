@@ -17,6 +17,7 @@ import '../core/analytics/startup_milestones.dart';
 import '../core/auth/account_removal.dart';
 import '../core/auth/google_account.dart';
 import '../core/security/biometric_auth_service.dart';
+import '../core/premium/premium_entitlement.dart';
 import '../core/security/app_lock_privacy_service.dart';
 import '../core/notifications/event_schedule_reconciliation.dart';
 import '../core/security/app_lock_text.dart';
@@ -1249,12 +1250,20 @@ class _AppHomeState extends ConsumerState<_AppHome>
       unawaited(_measureLocalCalendar());
     }
     _refreshCalendarWidgets();
+    _updatePremium();
     _connectErrorReports();
     ref.read(sharingServiceProvider)?.start();
     unawaited(ref.read(receivedServiceProvider)?.sync());
     _interruptedRemoval = ref.read(accountRemovalServiceProvider).interrupted
       ..addListener(_rebuildSchedulesAfterRemoval);
   }
+
+  /// Later, because its listeners must not be told during a build.
+  void _updatePremium() => unawaited(
+    Future.microtask(() async {
+      if (mounted) await ref.read(premiumControllerProvider).update();
+    }).catchError((_) {}),
+  );
 
   /// Repeating reminders and briefings are scheduled a limited number ahead, so
   /// an app that keeps running needs them topped up. The date from
@@ -1461,6 +1470,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
       case AppLifecycleState.resumed:
         _completeStartupResumeWaiter();
         ref.read(lmsControllerProvider).setForeground(true);
+        _updatePremium();
         unawaited(ref.read(updateRequirementControllerProvider)?.check());
         _cancelSyncRestoreRetry();
         // App Intents update the shared SQLite file outside Drift's active
@@ -1512,6 +1522,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
     });
     ref.listen<AppSettings>(appSettingsProvider, (previous, next) {
       if (previous != next) {
+        _updatePremium();
         ref.read(lmsControllerProvider).settingsChanged();
         if (previous != null) {
           unawaited(
@@ -1532,6 +1543,26 @@ class _AppHomeState extends ConsumerState<_AppHome>
     ref.listen(lmsControllerProvider, (_, _) {
       _refreshCalendarWidgets();
     });
+    ref.listen(
+      premiumControllerProvider.select(
+        (premium) => premium.allows(PremiumFeature.digest),
+      ),
+      (_, _) {
+        final settings = ref.read(appSettingsProvider);
+        if (!settings.aiDigestEnabled || !settings.anyBriefingEnabled) return;
+        unawaited(_attempt(() => _applyBriefingSettings(settings)));
+      },
+    );
+    ref.listen(
+      premiumControllerProvider.select(
+        (premium) => premium.allows(PremiumFeature.lms),
+      ),
+      (_, allowed) {
+        if (allowed && _isForeground) {
+          unawaited(ref.read(lmsControllerProvider).refresh());
+        }
+      },
+    );
     return StartupSyncGate(
       requiredAtStartup: _requiresStartupSync,
       showLocalImmediately: true,
@@ -1896,6 +1927,7 @@ class _AppHomeState extends ConsumerState<_AppHome>
 
   void _refreshSettingsState() {
     if (!mounted) return;
+    _updatePremium();
     ref.read(lmsControllerProvider).settingsChanged();
     final owner = ref
         .read(settingsRepositoryProvider)

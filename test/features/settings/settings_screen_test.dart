@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:daily/core/di/app_providers.dart';
 import 'package:daily/core/settings/app_settings.dart';
 import 'package:daily/core/settings/settings_repository.dart';
+import 'package:daily/features/ads/ads_allowed.dart';
+import 'package:daily/features/ads/ads_consent.dart';
 import 'package:daily/features/settings/presentation/settings_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -18,6 +20,19 @@ import '../../support/daily_app_harness.dart';
 import '../../support/university_regions_override.dart';
 
 /// The settings screen.
+class _ConsentTool extends ConsentTool {
+  var shown = 0;
+
+  @override
+  Future<void> update() async {}
+
+  @override
+  Future<bool> optionsRequired() async => true;
+
+  @override
+  Future<void> showOptions() async => shown++;
+}
+
 void main() {
   setUpDailyApp();
 
@@ -1102,12 +1117,15 @@ void main() {
       settingsRepository: settingsRepository,
     );
 
+    final consentTool = _ConsentTool();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           universityRegionsFromAsset(),
           settingsRepositoryProvider.overrideWithValue(settingsRepository),
           productAnalyticsProvider.overrideWithValue(analytics),
+          adsAllowedProvider.overrideWithValue(true),
+          adsConsentProvider.overrideWithValue(AdsConsent(consentTool)),
           notificationServiceProvider.overrideWithValue(notificationService),
           syncServiceProvider.overrideWithValue(FakeSync()),
           eventRepositoryProvider.overrideWithValue(eventRepository),
@@ -1131,6 +1149,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(analytics.deleteCalls, 1);
     expect(find.text('전송 대기 분석 데이터를 삭제했어요.'), findsOneWidget);
+
+    // The message above would hide it.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ad-consent-options')));
+    await tester.pumpAndSettle();
+    expect(consentTool.shown, 1);
+
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <String>[];
+    var browserOpens = true;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'launch') return true;
+      launched.add((call.arguments as Map)['url'] as String);
+      if (!browserOpens) throw PlatformException(code: 'no browser');
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    // The message above would hide the next one.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    final policy = find.byKey(const ValueKey('privacy-policy-link'));
+    await tester.tap(policy);
+    await tester.pumpAndSettle();
+    expect(launched, ['https://dailycalender-privacy.netlify.app/']);
+    expect(find.text('링크를 열지 못했어요.'), findsNothing);
+
+    browserOpens = false;
+    await tester.tap(policy);
+    await tester.pumpAndSettle();
+    expect(find.text('링크를 열지 못했어요.'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

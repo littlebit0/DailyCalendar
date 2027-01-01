@@ -93,6 +93,31 @@ async function listEventFiles(getToken: GetToken, exactName?: string): Promise<D
   return files;
 }
 
+/**
+ * 앱이 이 계정의 Drive에 만든 파일 중 cutoffMs 전에 만든 것이 있는지. 파일이 하나도 없으면 undefined.
+ * 생성 시각만 받는다. 조회에 실패하면 던진다.
+ */
+export async function hasFileCreatedBefore(getToken: GetToken, cutoffMs: number): Promise<boolean | undefined> {
+  let found: false | undefined;
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({ spaces: 'appDataFolder', fields: 'nextPageToken,files(createdTime)', pageSize: '1000' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const body = (await (await driveFetch(getToken, `${DRIVE}/files?${params}`)).json()) as {
+      files?: { createdTime?: string }[];
+      nextPageToken?: string;
+    };
+    for (const f of body.files ?? []) {
+      const created = Date.parse(f.createdTime ?? '');
+      if (Number.isNaN(created)) throw new DriveError(502, 'Drive 응답에 생성 시각이 없습니다.');
+      if (created < cutoffMs) return true;
+      found = false;
+    }
+    pageToken = body.nextPageToken;
+  } while (pageToken);
+  return found;
+}
+
 /** 동시 요청 수를 제한한다. */
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);

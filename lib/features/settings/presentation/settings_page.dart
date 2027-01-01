@@ -33,6 +33,7 @@ import '../../../core/sync/google_drive_sync_service.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/widgets/dialog_actions.dart';
+import '../../ads/ads_consent.dart';
 import '../../calendar/widgets/calendar_side_bar.dart';
 import '../../friends/application/friends_service.dart';
 import '../../events/presentation/event_templates_page.dart';
@@ -46,11 +47,13 @@ import 'academic_management_page.dart';
 import 'academic_profile_page.dart';
 import 'category_color_picker.dart';
 import 'pin_dialogs.dart';
+import 'premium_page.dart';
 import 'settings_dialog_title.dart';
 import 'siri_activity_log_page.dart';
 import 'design_settings_page.dart';
 import 'weather_settings_page.dart';
 import '../../../core/weather/weather_strings.dart';
+import '../../../core/premium/premium_entitlement.dart';
 import '../../../core/widgets/lock_screen_wallpaper_service.dart';
 
 const _fallbackAppVersion = '3.0.0';
@@ -312,6 +315,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ? ref.watch(unlistedCategoriesProvider).value ?? const []
         : const <EventCategory>[];
     final analytics = ref.watch(productAnalyticsProvider);
+    final premium = ref.watch(premiumControllerProvider);
     final appleSignInService = ref.watch(appleSignInServiceProvider);
     final account = _dailyAccount;
     final appleAccount = account?.appleAccount ?? _appleAccount;
@@ -389,6 +393,54 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                         ),
                       ),
+                      if (ref.watch(friendsServiceProvider) != null) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('friends-navigation'),
+                          contentPadding: homePadding,
+                          selected: split && _detail == 'friends-navigation',
+                          leading: const _SettingsLeadingIcon(
+                            Icons.group_outlined,
+                          ),
+                          title: Text(context.tr('친구')),
+                          subtitle: split
+                              ? null
+                              : _SettingsDescription(
+                                  context.tr('친구를 추가하고 관리해요.'),
+                                ),
+                          trailing: split
+                              ? null
+                              : const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _openFromHome(
+                            'friends-navigation',
+                            (_) => const FriendsPage(),
+                          ),
+                        ),
+                      ],
+                      if (premium.available) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('premium-navigation'),
+                          contentPadding: homePadding,
+                          selected: split && _detail == 'premium-navigation',
+                          leading: const _SettingsLeadingIcon(
+                            Icons.workspace_premium_outlined,
+                          ),
+                          title: Text(context.tr('Daily 프리미엄')),
+                          subtitle: split
+                              ? null
+                              : _SettingsDescription(
+                                  context.tr('이용권을 확인하고 구독을 관리해요.'),
+                                ),
+                          trailing: split
+                              ? null
+                              : const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _openFromHome(
+                            'premium-navigation',
+                            (_) => const PremiumPage(),
+                          ),
+                        ),
+                      ],
                       const Divider(height: 1),
                       ListTile(
                         key: const ValueKey('academic-management-navigation'),
@@ -558,7 +610,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               : const Icon(Icons.chevron_right_rounded),
                           onTap: () async {
                             try {
-                              await LockScreenWallpaperService.openSettings();
+                              await openWallpaperSettings(context, ref);
                             } on Object catch (error) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -860,9 +912,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           value: settings.aiDigestEnabled,
                           title: Text(context.tr('AI 일정 정리')),
                           subtitle: _SettingsDescription(
-                            context.tr('브리핑을 AI가 읽기 쉬운 문장으로 써 줘요.'),
+                            context.tr(
+                              settings.aiDigestEnabled &&
+                                      !premium.allows(PremiumFeature.digest)
+                                  ? '이용권이 없어서 기본 문구로 알려 드려요.'
+                                  : '브리핑을 AI가 읽기 쉬운 문장으로 써 줘요.',
+                            ),
                           ),
                           onChanged: (value) async {
+                            if (value &&
+                                !premium.allows(PremiumFeature.digest)) {
+                              await showPremiumLocked(context);
+                              return;
+                            }
                             if (value && !await _agreeToAiDigest()) return;
                             await _changeBriefing(
                               settings.copyWith(aiDigestEnabled: value),
@@ -1277,6 +1339,35 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               ),
                         ),
                       ],
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('privacy-policy-link'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const _SettingsLeadingIcon(
+                          Icons.description_outlined,
+                        ),
+                        title: Text(context.tr('개인정보 처리방침')),
+                        trailing: const Icon(Icons.open_in_new_rounded),
+                        onTap: _openPrivacyPolicy,
+                      ),
+                      if (ref.watch(adOptionsRequiredProvider).value ??
+                          false) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const ValueKey('ad-consent-options'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const _SettingsLeadingIcon(
+                            Icons.ads_click_outlined,
+                          ),
+                          title: Text(context.tr('광고 동의 설정')),
+                          subtitle: _SettingsDescription(
+                            context.tr('광고에 정보를 써도 되는지 다시 정해요.'),
+                          ),
+                          onTap: () => _runSettingChange(
+                            ref.read(adsConsentProvider).showOptions,
+                          ),
+                        ),
+                      ],
                       if (ref
                           .watch(calendarWidgetServiceProvider)
                           .isSupported) ...[
@@ -1676,6 +1767,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.tr('GitHub 페이지를 열지 못했어요.'))),
       );
+    }
+  }
+
+  Future<void> _openPrivacyPolicy() async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        // The same page the App Store listing links to.
+        Uri.https('dailycalender-privacy.netlify.app', '/'),
+        mode: LaunchMode.externalApplication,
+      );
+    } on PlatformException {
+      // Shown below, like a browser that did not open.
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.tr('링크를 열지 못했어요.'))));
     }
   }
 
@@ -2125,29 +2234,89 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   /// Nothing is sent before this. Asked again each time it is turned on.
-  Future<bool> _agreeToAiDigest() async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(context.tr('AI 일정 정리를 켤까요?')),
-          content: Text(
-            context.tr(
-              '브리핑 문장을 만들려고 일정 제목과 날짜·시각을 Daily 서버를 거쳐 Google Gemini로 보내요. 메모와 장소는 보내지 않아요. Google 로그인이 필요하고, 언제든 끌 수 있어요.',
+  Future<bool> _agreeToAiDigest() async {
+    var adult = false;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: Text(context.tr('AI 일정 정리를 켤까요?')),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    Text(
+                      context.tr(
+                        '브리핑 문장을 만들려고 일정을 Daily 서버를 거쳐 Google Gemini로 보내요.',
+                      ),
+                    ),
+                    for (final (label, text) in const [
+                      ('보내요', '일정 제목과 날짜·시각, 지난 7일의 밀린 마감. 제목은 적힌 그대로 보내요.'),
+                      ('이것도 포함돼요', 'LMS나 다른 캘린더에서 가져온 일정, 달력에서 숨긴 분류의 일정'),
+                      ('보내지 않아요', '메모, 장소, 링크'),
+                      (
+                        '보관',
+                        'Google이 오남용을 막으려고 55일 동안 보관하고, 해외에 저장될 수 있어요. 제품 개선에는 쓰지 않아요.',
+                      ),
+                    ])
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${context.tr(label)}: ',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            TextSpan(text: context.tr(text)),
+                          ],
+                        ),
+                      ),
+                    Text(
+                      context.tr(
+                        '켜지 않아도 브리핑은 기본 문구로 받을 수 있어요. Google 로그인이 필요하고, 언제든 끌 수 있어요.',
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: _openPrivacyPolicy,
+                      child: Text(
+                        context.tr('개인정보 처리방침 보기'),
+                        style: const TextStyle(
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: adult,
+                      onChanged: (value) =>
+                          setDialogState(() => adult = value ?? false),
+                      title: Text(context.tr('만 18세 이상이에요')),
+                    ),
+                  ],
+                ),
+              ),
+              actions: dialogActions(context, [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(context.tr('취소')),
+                ),
+                FilledButton(
+                  onPressed: adult
+                      ? () => Navigator.of(context).pop(true)
+                      : null,
+                  child: Text(context.tr('동의하고 켜기')),
+                ),
+              ]),
             ),
           ),
-          actions: dialogActions(context, [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(context.tr('취소')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(context.tr('동의하고 켜기')),
-            ),
-          ]),
-        ),
-      ) ??
-      false;
+        ) ??
+        false;
+  }
 
   Future<void> _enableAppLock(AppSettings settings) async {
     final method = await _selectLockMethod(settings.appLockMethod);
@@ -3244,12 +3413,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ? '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.'
                 : '친구 기능을 다른 기기에서만 썼다면 탈퇴하기 전에 친구 화면에서 먼저 로그인해 주세요. 로그인하지 않으면 친구 프로필과 공유한 일정이 서버에 남을 수 있어요.',
           );
+    final subscribed =
+        hasDailyAccount &&
+        (ref.read(premiumControllerProvider).entitlement?.renews ?? false);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: Text([content, ?friends].join('\n\n')),
+        content: Text(
+          [
+            content,
+            ?friends,
+            if (subscribed)
+              context.tr(
+                '탈퇴해도 스토어 구독은 해지되지 않아요. Daily 프리미엄의 ‘구독 관리와 해지’에서 먼저 해지해 주세요.',
+              ),
+          ].join('\n\n'),
+        ),
         actions: dialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),

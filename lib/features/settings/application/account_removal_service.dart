@@ -31,6 +31,8 @@ final accountRemovalServiceProvider = Provider<AccountRemovalService>((ref) {
     notifications: ref.watch(notificationServiceProvider),
     alarms: ref.watch(alarmServiceProvider),
     friends: ref.watch(friendsServiceProvider),
+    deletePremium: (headers) =>
+        ref.read(premiumControllerProvider).deleteFromServer(headers),
     onDeleted: ({required hadAccount}) =>
         ref.read(accountDeletedNoticeProvider.notifier).state = hadAccount
         ? 'Daily 계정 탈퇴가 끝났어요.'
@@ -61,6 +63,7 @@ class AccountRemovalService {
     required VoidCallback onChanged,
     FriendsService? friends,
     void Function({required bool hadAccount})? onDeleted,
+    Future<void> Function(Map<String, String> headers)? deletePremium,
   }) : _settings = settings,
        _sync = sync,
        _googleAuth = googleAuth,
@@ -75,6 +78,7 @@ class AccountRemovalService {
        ),
        _onChanged = onChanged,
        _onDeleted = onDeleted,
+       _deletePremium = deletePremium,
        interrupted = ValueNotifier(_unfinished(settings));
 
   static const _authorizationTimeout = Duration(seconds: 10);
@@ -86,6 +90,7 @@ class AccountRemovalService {
   final DeviceCleanup _cleanup;
   final VoidCallback _onChanged;
   final void Function({required bool hadAccount})? _onDeleted;
+  final Future<void> Function(Map<String, String> headers)? _deletePremium;
 
   /// A removal that began deleting the Drive backup and is no longer running.
   /// The user must choose between [resume] and [keepUsing].
@@ -152,10 +157,17 @@ class AccountRemovalService {
         // failure must not stop the withdrawal: the user can remove it there.
         onDataDeleted: () async {
           if (authorization == null) return;
+          try {
+            await _deletePremium?.call(authorization);
+          } on Object catch (error) {
+            // Like the revocation, it must not stop the withdrawal.
+            debugPrint('Entitlement not deleted: ${error.runtimeType}');
+          }
           revoked = await _googleAuth.revokeAccess(authorization);
         },
         onNotificationsLeft: onNotificationsLeft,
       );
+      await _settings.savePremiumClaims(null);
       await _settings.saveAccountRemoval(null);
       // Apple needs a server to revoke, so the user always does it there.
       final left = (
