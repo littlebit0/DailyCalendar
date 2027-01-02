@@ -8,6 +8,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/notifications/briefing_inbox.dart';
 import '../../../core/theme/daily_design.dart';
 import '../../assistant/presentation/assistant_page.dart';
+import '../../friends/presentation/friends_page.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
 import 'moving_selection.dart';
 
@@ -20,6 +21,7 @@ enum CalendarLineBarItem {
   week,
   day,
   quickView,
+  friends,
   assistant;
 
   bool get isView => this == month || this == week || this == day;
@@ -44,6 +46,7 @@ class CalendarLineBar extends StatefulWidget {
     required this.selected,
     required this.view,
     required this.onSelected,
+    this.friends = false,
     required this.onViewSelected,
     this.low = false,
     this.assistantInbox,
@@ -60,6 +63,9 @@ class CalendarLineBar extends StatefulWidget {
 
   /// Another page was picked; for the calendar, the view it was left in.
   final ValueChanged<CalendarLineBarItem> onSelected;
+
+  /// Whether this build has friends.
+  final bool friends;
 
   /// Picked in the menu of the calendar button.
   final ValueChanged<CalendarLineBarItem> onViewSelected;
@@ -94,6 +100,7 @@ class _CalendarLineBarState extends State<CalendarLineBar> {
     (CalendarLineBarItem.timetable, Icons.school_outlined, '시간표'),
     (CalendarLineBarItem.imogi, imogiIcon, '잊모기'),
     (CalendarLineBarItem.month, Icons.calendar_month_outlined, '캘린더'),
+    if (widget.friends) (CalendarLineBarItem.friends, friendsIcon, '친구'),
     if (widget.assistantInbox != null)
       (CalendarLineBarItem.assistant, assistantIcon, 'AI'),
   ];

@@ -8,6 +8,7 @@ import 'package:daily/features/friends/application/friends_service.dart';
 import 'package:daily/features/friends/application/invites.dart';
 import 'package:daily/features/friends/data/friends_api.dart';
 import 'package:daily/features/friends/presentation/friends_page.dart';
+import 'package:daily/features/settings/presentation/settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -34,6 +35,9 @@ void main() {
     addTearDown(links.close);
     // The link that launched the app is there before the calendar is.
     links.add('dailycalendar://invite/${FakeFriendServer.invite}');
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -68,12 +72,27 @@ void main() {
     expect(find.byType(FriendsPage), findsOneWidget);
     expect(find.textContaining('친구의 초대를 받았어요'), findsOneWidget);
 
-    // The same invitation again does not stack a second page.
-    links.add('dailycalendar://invite/${FakeFriendServer.invite}');
-    await tester.pumpAndSettle();
-    expect(find.byType(FriendsPage, skipOffstage: false), findsOneWidget);
-    await tester.binding.handlePopRoute();
+    // It is a page of the bottom bar.
+    final bar = find.byKey(const ValueKey('calendar-bottom-bar'));
+    double x(String label) => tester
+        .getCenter(find.descendant(of: bar, matching: find.byTooltip(label)))
+        .dx;
+    expect(x('친구'), greaterThan(x('잊모기')));
+    await tester.tap(find.byTooltip('캘린더'));
     await tester.pumpAndSettle();
     expect(find.byType(FriendsPage), findsNothing);
+    await tester.tap(find.byTooltip('친구'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friends-primary-title')), findsOneWidget);
+    expect(find.byType(FriendsPage), findsOneWidget);
+
+    // An invitation closes what covers the page, and stacks no second one.
+    await tester.tap(find.byTooltip('설정'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+    links.add('dailycalendar://invite/${FakeFriendServer.invite}');
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsNothing);
+    expect(find.byType(FriendsPage, skipOffstage: false), findsOneWidget);
   });
 }

@@ -1,5 +1,10 @@
 # Daily Agent Memory — current handoff
 
+## #1933 친구 공유 6단계: 친구 탭 — 2026-12-28
+
+- `CalendarLineBarItem.friends`는 휴대폰 막대에서 캘린더와 AI 사이, 옆 메뉴에서 잊모기와 AI 사이에 있다. 휴대폰 막대, 옆 메뉴, 좁은 데스크톱 창의 메뉴에 나오고 설정의 친구 항목은 없앴다. `DAILY_FRIENDS_ENDPOINT`가 없는 빌드에는 나오지 않는다.
+- 초대 링크는 위에 열린 화면을 닫고 친구 탭을 새로 만들어(`_friendsKey`) 이어 간다. 공유 화면에서 여는 `FriendsPage`는 그대로 별도 화면이다.
+
 ## #1932 휴대폰 아래 탭과 캘린더 버튼의 보기 메뉴 — 2026-12-28
 
 - 휴대폰 아래 막대(`CalendarLineBar`)의 순서는 시간표, 잊모기, 캘린더, AI(`DAILY_DIGEST_ENDPOINT`가 있는 빌드만)이고 enum 순서와 같다. 넓은 화면의 옆 메뉴 순서는 바꾸지 않았고 `calendar_side_bar.dart`의 `_wideOrder`가 따로 정한다. 탭을 늘릴 때는 두 곳에 모두 넣는다.
@@ -177,7 +182,7 @@
 ## #1897 친구 공유 2단계: 앱의 친구 화면 — 2026-12-28
 
 - `lib/features/friends/`: 친구 로그인(Google 액세스 토큰, Apple identity token + nonce), 이름, 친구 코드, 요청. 공통 Dart라 다섯 플랫폼이 같다. Apple 로그인은 iOS·macOS에서만 된다.
-- 빌드 값 `DAILY_FRIENDS_ENDPOINT`(서버 주소)가 없으면 설정에 항목이 나오지 않고 서버에 요청하지 않는다. 배포 빌드에는 5단계까지 넣지 않는다.
+- 빌드 값 `DAILY_FRIENDS_ENDPOINT`(서버 주소)가 없으면 친구 탭이 나오지 않고 서버에 요청하지 않는다. 배포 빌드에는 5단계까지 넣지 않는다.
 - 세션은 보안 저장소 `daily.friends.session.v1`에 두고, 연 계정이 Daily에서 해제되면 버린다. 로그아웃은 세션만 끝내고 서버 프로필은 남긴다. 탈퇴는 Google 권한 해제 전에 서버 프로필을 지우며, 이 기기에서 친구 기능을 쓴 적이 있으면 실패할 때 탈퇴를 멈추고 이어하기로 남긴다.
 
 ## #1893 친구 서버 1단계 — 2026-12-28

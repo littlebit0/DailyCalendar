@@ -36,7 +36,6 @@ import '../../../core/widgets/dialog_actions.dart';
 import '../../ads/ads_consent.dart';
 import '../../calendar/widgets/calendar_side_bar.dart';
 import '../../friends/application/friends_service.dart';
-import '../../friends/presentation/friends_page.dart';
 import '../../events/presentation/event_templates_page.dart';
 import '../../events/domain/calendar_event.dart';
 import '../../events/domain/event_category.dart';
@@ -394,30 +393,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           ),
                         ),
                       ),
-                      if (ref.watch(friendsServiceProvider) != null) ...[
-                        const Divider(height: 1),
-                        ListTile(
-                          key: const ValueKey('friends-navigation'),
-                          contentPadding: homePadding,
-                          selected: split && _detail == 'friends-navigation',
-                          leading: const _SettingsLeadingIcon(
-                            Icons.group_outlined,
-                          ),
-                          title: Text(context.tr('친구')),
-                          subtitle: split
-                              ? null
-                              : _SettingsDescription(
-                                  context.tr('친구를 추가하고 관리해요.'),
-                                ),
-                          trailing: split
-                              ? null
-                              : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => _openFromHome(
-                            'friends-navigation',
-                            (_) => const FriendsPage(),
-                          ),
-                        ),
-                      ],
                       if (premium.available) ...[
                         const Divider(height: 1),
                         ListTile(

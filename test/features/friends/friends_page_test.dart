@@ -39,6 +39,7 @@ void main() {
     WidgetTester tester, {
     bool account = true,
     String? name,
+    bool embedded = false,
   }) async {
     if (account) {
       await tester.runAsync(
@@ -65,16 +66,16 @@ void main() {
           friendsServiceProvider.overrideWithValue(service),
           openedLinksProvider.overrideWithValue(opened.stream),
         ],
-        child: const MaterialApp(
-          locale: Locale('ko'),
+        child: MaterialApp(
+          locale: const Locale('ko'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: [
+          localizationsDelegates: const [
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          home: FriendsPage(),
+          home: FriendsPage(embedded: embedded),
         ),
       ),
     );
@@ -259,6 +260,41 @@ void main() {
     expect(find.textContaining('친구 서버에 연결하지 못했어요'), findsNothing);
     expect(find.text('하늘'), findsOneWidget);
   });
+
+  testWidgets('pulling the tab down uses an invitation that failed before', (
+    tester,
+  ) async {
+    server.nickname = '하늘';
+    await open(tester, embedded: true);
+    await signIn(tester);
+    expect(find.byTooltip('새로고침'), findsNothing);
+    server.offline = true;
+    opened.add('dailycalendar://invite/${FakeFriendServer.invite}');
+    await tester.pumpAndSettle();
+    await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(server.friends, isEmpty);
+    server.offline = false;
+    await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(server.friends, ['ivy']);
+  });
+
+  testWidgets(
+    'the tab has a refresh button where a mouse cannot pull',
+    (tester) async {
+      server.nickname = '하늘';
+      await open(tester, embedded: true);
+      await signIn(tester);
+      server.requests.clear();
+      await tap(tester, find.byTooltip('새로고침'));
+      expect(server.requests, contains('GET /v1/me'));
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.macOS,
+    }),
+  );
 
   testWidgets('a refused session leads back to signing in', (tester) async {
     server.nickname = '하늘';

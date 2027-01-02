@@ -11,7 +11,9 @@ import '../../../core/theme/daily_design.dart';
 import '../../../core/theme/daily_ui.dart';
 import '../../../core/time/calendar_clock.dart';
 import '../../assistant/presentation/assistant_page.dart';
+import '../../friends/application/friends_service.dart';
 import '../../friends/application/received_service.dart';
+import '../../friends/presentation/friends_page.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
 import '../application/calendar_day_events.dart';
 import 'calendar_line_bar.dart';
@@ -50,6 +52,7 @@ const _wideOrder = [
   CalendarLineBarItem.quickView,
   CalendarLineBarItem.timetable,
   CalendarLineBarItem.imogi,
+  CalendarLineBarItem.friends,
   CalendarLineBarItem.assistant,
 ];
 
@@ -223,6 +226,14 @@ class CalendarSideBar extends ConsumerWidget {
                         imogiSelectedIcon,
                         '잊모기',
                       ),
+                      if (ref.watch(friendsServiceProvider) != null)
+                        page(
+                          keyOf,
+                          CalendarLineBarItem.friends,
+                          friendsIcon,
+                          Icons.group_rounded,
+                          '친구',
+                        ),
                       if (repository.digestAvailable)
                         ListenableBuilder(
                           listenable: repository.briefingInbox,

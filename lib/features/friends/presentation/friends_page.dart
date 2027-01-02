@@ -44,8 +44,13 @@ Future<bool> _confirm(
     ) ??
     false;
 
+const friendsIcon = Icons.group_outlined;
+
 class FriendsPage extends ConsumerStatefulWidget {
-  const FriendsPage({super.key});
+  const FriendsPage({super.key, this.embedded = false});
+
+  /// Under the header of the calendar page, which names the page.
+  final bool embedded;
 
   @override
   ConsumerState<FriendsPage> createState() => _FriendsPageState();
@@ -285,43 +290,53 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final refresh = _signedIn && !_loading
+        ? IconButton(
+            tooltip: context.tr('새로고침'),
+            onPressed: _busy ? null : () => _run(() async {}),
+            icon: const Icon(Icons.refresh_rounded),
+          )
+        : null;
     return Scaffold(
       backgroundColor: DailyUi.pageBackground(context),
-      appBar: DailyNavigationBar(
-        title: context.tr('친구'),
-        actions: [
-          if (_signedIn && !_loading)
-            IconButton(
-              tooltip: context.tr('새로고침'),
-              onPressed: _busy ? null : () => _run(() async {}),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : DailyNavigationBar(title: context.tr('친구'), actions: [?refresh]),
       body: _loading
           ? const Center(child: CircularProgressIndicator.adaptive())
           : DailyAdaptiveBody(
-              child: ListView(
-                children: [
-                  if (_busy) const LinearProgressIndicator(),
-                  if (_failure case final failure?) ...[
-                    DailyInfoCallout(
-                      icon: Icons.error_outline_rounded,
-                      color: DailyUi.destructive,
-                      text: friendsFailureText(context, failure),
-                    ),
-                    const SizedBox(height: 12),
+              child: RefreshIndicator.adaptive(
+                onRefresh: () async {
+                  await _load();
+                  await _acceptInvite();
+                },
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    if (_busy) const LinearProgressIndicator(),
+                    // A mouse cannot pull the list.
+                    if (widget.embedded && DailyUi.isDesktop)
+                      if (refresh != null)
+                        Align(alignment: Alignment.centerRight, child: refresh),
+                    if (_failure case final failure?) ...[
+                      DailyInfoCallout(
+                        icon: Icons.error_outline_rounded,
+                        color: DailyUi.destructive,
+                        text: friendsFailureText(context, failure),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (!_signedIn)
+                      ..._signInSection(context)
+                    else if (_me case final me?)
+                      ..._profile(context, me, _lists!)
+                    else
+                      DailyPrimaryButton(
+                        label: context.tr('다시 시도'),
+                        onPressed: _busy ? null : () => _run(() async {}),
+                      ),
                   ],
-                  if (!_signedIn)
-                    ..._signInSection(context)
-                  else if (_me case final me?)
-                    ..._profile(context, me, _lists!)
-                  else
-                    DailyPrimaryButton(
-                      label: context.tr('다시 시도'),
-                      onPressed: _busy ? null : () => _run(() async {}),
-                    ),
-                ],
+                ),
               ),
             ),
     );

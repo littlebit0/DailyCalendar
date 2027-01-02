@@ -2012,7 +2012,6 @@ const Map<String, Map<String, String>> _translations = {
         'If you used friends only on another device, sign in on the Friends screen before you delete your account. Otherwise your friend profile and shared events may stay on the server.',
     '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.':
         'Your friend profile, friend list and shared events are also deleted from the server.',
-    '친구를 추가하고 관리해요.': 'Add and manage friends.',
     '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.':
         'There are too many events to share, so some weren\'t uploaded. Share fewer categories.',
     '다른 기기에서 공유 설정을 바꿨어요. 다시 시도해 주세요.':
@@ -3664,7 +3663,6 @@ const Map<String, Map<String, String>> _translations = {
         '友だち機能をほかの端末だけで使っていた場合は、退会する前に友だち画面でログインしてください。ログインしないと、友だちプロフィールと共有した予定がサーバーに残ることがあります。',
     '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.':
         '友だちプロフィール、友だちリスト、共有した予定もサーバーから削除されます。',
-    '친구를 추가하고 관리해요.': '友だちを追加・管理します。',
     '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.':
         '共有する予定が多すぎるため、一部をアップロードできませんでした。共有するカテゴリを減らしてください。',
     '다른 기기에서 공유 설정을 바꿨어요. 다시 시도해 주세요.': '別の端末で共有設定が変更されました。もう一度お試しください。',
@@ -5226,7 +5224,6 @@ const Map<String, Map<String, String>> _translations = {
     '친구 기능을 다른 기기에서만 썼다면 탈퇴하기 전에 친구 화면에서 먼저 로그인해 주세요. 로그인하지 않으면 친구 프로필과 공유한 일정이 서버에 남을 수 있어요.':
         '如果你只在其他裝置使用過好友功能，請在刪除帳號前先到好友畫面登入。若未登入，好友個人檔案與已分享的行程可能會留在伺服器上。',
     '친구 프로필, 친구 목록, 공유한 일정도 서버에서 지워져요.': '好友個人檔案、好友名單與已分享的行程也會從伺服器刪除。',
-    '친구를 추가하고 관리해요.': '加入及管理好友。',
     '공유할 일정이 너무 많아 일부를 올리지 못했어요. 공유하는 분류를 줄여 주세요.':
         '要分享的行程太多，部分行程未能上傳。請減少分享的分類。',
     '다른 기기에서 공유 설정을 바꿨어요. 다시 시도해 주세요.': '其他裝置已變更分享設定。請再試一次。',

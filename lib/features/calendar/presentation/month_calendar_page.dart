@@ -51,6 +51,7 @@ import '../widgets/schedule_timeline_view.dart';
 import '../widgets/semester_rail.dart';
 import '../../friends/application/invites.dart';
 import '../../friends/application/received_service.dart';
+import '../../friends/application/friends_service.dart';
 import '../../friends/presentation/friends_page.dart';
 import '../../imogi/presentation/imogi_page.dart';
 import '../../imogi/presentation/imogi_tab_icon.dart';
@@ -68,7 +69,14 @@ import 'design_quick_view.dart';
 import 'design_agenda_view.dart';
 import 'design_search_page.dart';
 
-enum _BottomCenterAction { quickAccess, calendar, timetable, imogi, assistant }
+enum _BottomCenterAction {
+  quickAccess,
+  calendar,
+  timetable,
+  imogi,
+  friends,
+  assistant,
+}
 
 class MonthCalendarPage extends ConsumerStatefulWidget {
   const MonthCalendarPage({super.key});
@@ -101,6 +109,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   var _quickAccessSelected = false;
   var _timetableSelected = false;
   var _imogiSelected = false;
+  var _friendsSelected = false;
+  var _friendsKey = UniqueKey();
   var _assistantSelected = false;
 
   /// The page whose scrolling made the bottom bar low.
@@ -193,6 +203,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     final viewMode = ref.watch(calendarViewModeProvider);
     final shownItem = _assistantSelected
         ? CalendarLineBarItem.assistant
+        : _friendsSelected
+        ? CalendarLineBarItem.friends
         : _imogiSelected
         ? CalendarLineBarItem.imogi
         : _timetableSelected
@@ -373,14 +385,17 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       quickAccessSelected: _quickAccessSelected,
       timetableSelected: _timetableSelected,
       imogiSelected: _imogiSelected,
+      friendsSelected: _friendsSelected,
       assistantSelected: _assistantSelected,
       onSearchPressed: _toggleSearch,
       onTimetablePressed: () =>
           _selectBottomAction(_BottomCenterAction.timetable),
       onImogiPressed: () => _selectBottomAction(_BottomCenterAction.imogi),
+      onFriendsPressed: () => _selectBottomAction(_BottomCenterAction.friends),
       onQuickAccessPressed: () {
         _timetableSelected = false;
         _imogiSelected = false;
+        _friendsSelected = false;
         _assistantSelected = false;
         _closeSearch();
         setState(() => _quickAccessSelected = true);
@@ -403,6 +418,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
       onEventDragGlobalPositionChanged: _handleAdaptiveEventDragPosition,
       dragFeedbackSpecListenable: activeCalendarEventDragFeedbackSpec,
     );
+    final hasFriends = ref.watch(friendsServiceProvider) != null;
     // The day pane has its own add button.
     final hasPane =
         !_quickAccessSelected &&
@@ -426,6 +442,7 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
           _lowBarOn.value = null;
           _selectView(view);
         },
+        friends: hasFriends,
         assistantInbox: assistantInbox,
         addLabel: ownTimetable ? '수업 추가' : '일정 추가',
         onAdd: hasPane || !ownTimetable && !onCalendarPage
@@ -438,6 +455,10 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     );
     final page = Scaffold(
       key: _scaffoldKey,
+      // The friend page is a list of cards on this colour.
+      backgroundColor: _friendsSelected
+          ? DailyUi.pageBackground(context)
+          : null,
       body: Listener(
         key: const ValueKey('calendar-page-pointer-listener'),
         behavior: HitTestBehavior.translucent,
@@ -508,6 +529,11 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
                                       ? AssistantView(
                                           key: _assistantKey,
                                           at: _assistantAt,
+                                        )
+                                      : _friendsSelected
+                                      ? FriendsPage(
+                                          key: _friendsKey,
+                                          embedded: true,
                                         )
                                       : _imogiSelected
                                       ? const ImogiPage()
@@ -1409,7 +1435,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
   void _selectCalendarView(CalendarViewMode viewMode) {
     if (_timetableSelected || _plainPageSelected) {
       setState(
-        () => _timetableSelected = _imogiSelected = _assistantSelected = false,
+        () => _timetableSelected = _imogiSelected = _friendsSelected =
+            _assistantSelected = false,
       );
     }
     ref.read(calendarViewModeProvider.notifier).state = viewMode;
@@ -1490,6 +1517,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         _selectBottomAction(_BottomCenterAction.timetable);
       case CalendarLineBarItem.imogi:
         _selectBottomAction(_BottomCenterAction.imogi);
+      case CalendarLineBarItem.friends:
+        _selectBottomAction(_BottomCenterAction.friends);
       case CalendarLineBarItem.assistant:
         _selectBottomAction(_BottomCenterAction.assistant);
     }
@@ -1505,6 +1534,9 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     if (action != _BottomCenterAction.imogi && _imogiSelected) {
       setState(() => _imogiSelected = false);
     }
+    if (action != _BottomCenterAction.friends && _friendsSelected) {
+      setState(() => _friendsSelected = false);
+    }
     if (action != _BottomCenterAction.assistant && _assistantSelected) {
       setState(() => _assistantSelected = false);
     }
@@ -1515,6 +1547,13 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
         setState(() {
           if (!_assistantSelected) _assistantAt = null;
           _assistantSelected = true;
+          _quickAccessSelected = false;
+        });
+      case _BottomCenterAction.friends:
+        _closeSearch();
+        _dismissDaySheet();
+        setState(() {
+          _friendsSelected = true;
           _quickAccessSelected = false;
         });
       case _BottomCenterAction.imogi:
@@ -1565,7 +1604,8 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     );
   }
 
-  bool get _plainPageSelected => _imogiSelected || _assistantSelected;
+  bool get _plainPageSelected =>
+      _imogiSelected || _friendsSelected || _assistantSelected;
 
   void _openTappedBriefing() {
     final at = _tappedBriefing?.value;
@@ -1621,7 +1661,6 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     // An open day sheet or search keeps its own date and would cover it.
     _closeSearch();
     _dismissDaySheet();
-    // So would a page or sheet opened over the calendar (settings, details).
     _closeRoutesAbove();
     if (date != null) {
       ref.read(visibleMonthProvider.notifier).state = DateTime(
@@ -1639,15 +1678,12 @@ class _MonthCalendarPageState extends ConsumerState<MonthCalendarPage> {
     }
   }
 
-  /// Shows the friend page, which uses the invitation that opened the app.
+  /// Shows the friend page anew: it uses the invitation that opened the app.
   void _openInvite() {
     if (!mounted) return;
     _closeRoutesAbove();
-    unawaited(
-      Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute(builder: (_) => const FriendsPage())),
-    );
+    _selectBottomAction(_BottomCenterAction.friends);
+    setState(() => _friendsKey = UniqueKey());
   }
 
   /// The occurrence of [event] starting on [date], or null when the series
@@ -3182,11 +3218,13 @@ class _CalendarHeader extends ConsumerWidget {
     required this.quickAccessSelected,
     required this.timetableSelected,
     required this.imogiSelected,
+    required this.friendsSelected,
     required this.assistantSelected,
     required this.onSearchPressed,
     required this.onQuickAccessPressed,
     required this.onTimetablePressed,
     required this.onImogiPressed,
+    required this.onFriendsPressed,
     required this.onAssistantPressed,
     required this.onCalendarViewSelected,
     required this.onAddPressed,
@@ -3207,11 +3245,13 @@ class _CalendarHeader extends ConsumerWidget {
   final bool quickAccessSelected;
   final bool timetableSelected;
   final bool imogiSelected;
+  final bool friendsSelected;
   final bool assistantSelected;
   final VoidCallback onSearchPressed;
   final VoidCallback onQuickAccessPressed;
   final VoidCallback onTimetablePressed;
   final VoidCallback onImogiPressed;
+  final VoidCallback onFriendsPressed;
   final VoidCallback onAssistantPressed;
   final ValueChanged<CalendarViewMode> onCalendarViewSelected;
   final VoidCallback onAddPressed;
@@ -3330,7 +3370,10 @@ class _CalendarHeader extends ConsumerWidget {
     ];
     // Timetable and imogi replace the calendar body and its period controls.
     final pageSelected =
-        timetableSelected || imogiSelected || assistantSelected;
+        timetableSelected ||
+        imogiSelected ||
+        friendsSelected ||
+        assistantSelected;
 
     if (desktop) {
       return _lineHeader(
@@ -3390,6 +3433,8 @@ class _CalendarHeader extends ConsumerWidget {
                 (Icons.view_agenda_outlined, '빠른 보기', onQuickAccessPressed),
                 (Icons.school_outlined, '시간표', onTimetablePressed),
                 (imogiIcon, '잊모기', onImogiPressed),
+                if (ref.watch(friendsServiceProvider) != null)
+                  (friendsIcon, '친구', onFriendsPressed),
                 (
                   Icons.settings_outlined,
                   '설정',
@@ -3452,7 +3497,10 @@ class _CalendarHeader extends ConsumerWidget {
     required List<Widget> actions,
   }) {
     final pageSelected =
-        timetableSelected || imogiSelected || assistantSelected;
+        timetableSelected ||
+        imogiSelected ||
+        friendsSelected ||
+        assistantSelected;
     final design = DailyDesignTokens.of(context).design;
     final season = topScreen == CalendarTopScreen.season;
     final onPicture = topScreen != CalendarTopScreen.off;
@@ -3507,6 +3555,8 @@ class _CalendarHeader extends ConsumerWidget {
                 context.tr(
                   assistantSelected
                       ? 'Daily 비서'
+                      : friendsSelected
+                      ? '친구'
                       : imogiSelected
                       ? '잊모기'
                       : '시간표',
@@ -3514,6 +3564,8 @@ class _CalendarHeader extends ConsumerWidget {
                 key: ValueKey(
                   assistantSelected
                       ? 'assistant-primary-title'
+                      : friendsSelected
+                      ? 'friends-primary-title'
                       : imogiSelected
                       ? 'imogi-primary-title'
                       : 'timetable-primary-title',
