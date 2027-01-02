@@ -10,6 +10,7 @@ import '../application/friends_service.dart';
 import '../application/invites.dart';
 import '../application/received_service.dart';
 import '../data/friends_api.dart';
+import 'friend_schedule_page.dart';
 import 'friends_failure.dart';
 import 'sharing_pages.dart';
 
@@ -281,10 +282,10 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
     if (confirmed) await _run(_service.deleteProfile);
   }
 
-  Future<void> _openSharing(Person person) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => FriendSharingPage(friend: person)),
-    );
+  Future<void> _open(Widget page) async {
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => page));
     if (mounted) await _load();
   }
 
@@ -492,16 +493,23 @@ class _FriendsPageState extends ConsumerState<FriendsPage> {
               DailySettingsRow(
                 key: ValueKey('friends-share-${person.uid}'),
                 title: person.nickname,
-                subtitle: [
-                  context.tr('공유 설정'),
-                  if (received[person.uid] case final count? when count > 0)
-                    context.tr('받은 일정 {count}개', args: {'count': count}),
-                ].join(' · '),
-                onTap: unlessBusy(() => _openSharing(person)),
+                subtitle: context.tr(
+                  '받은 일정 {count}개',
+                  args: {'count': received[person.uid] ?? 0},
+                ),
+                onTap: unlessBusy(
+                  () => _open(FriendSchedulePage(friend: person)),
+                ),
                 trailing: _PersonMenu(
                   person: person,
                   enabled: !_busy,
-                  actions: [(context.tr('친구 삭제'), () => _remove(person))],
+                  actions: [
+                    (
+                      context.tr('공유 설정'),
+                      () => _open(FriendSharingPage(friend: person)),
+                    ),
+                    (context.tr('친구 삭제'), () => _remove(person)),
+                  ],
                 ),
               ),
           ],

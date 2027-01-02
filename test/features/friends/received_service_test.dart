@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:daily/core/auth/apple_sign_in_service.dart';
 import 'package:daily/core/auth/google_account.dart';
 import 'package:daily/core/calendar/calendar_event_movement.dart';
-import 'package:daily/features/calendar/widgets/calendar_top_screen.dart';
 import 'package:daily/features/events/domain/calendar_event.dart';
 import 'package:daily/features/events/domain/event_category.dart';
 import 'package:daily/features/events/domain/recurrence_rule.dart';
@@ -194,7 +193,7 @@ void main() {
   });
 
   group('calendar', () {
-    test('an event cannot be changed and is named after the friend', () {
+    test('an event cannot be changed or shared', () {
       final events = _calendar([
         {..._item('회의'), 'location': '회의실'},
         _item('바쁜 날')..remove('title'),
@@ -207,12 +206,10 @@ void main() {
             DateTime(2027, 1, 5),
             DateTime(2027, 1, 6),
             busy: '바쁨',
+            untitled: '제목 없음',
           ),
       ];
-      expect(
-        [for (final event in shown) event.title],
-        ['민지 · 회의', '민지 · 바쁨', '민지'],
-      );
+      expect([for (final event in shown) event.title], ['회의', '바쁨', '제목 없음']);
       final event = shown.first;
       expect(event.startAt, DateTime(2027, 1, 5));
       expect(event.endAt, DateTime(2027, 1, 6));
@@ -220,11 +217,6 @@ void main() {
       expect(event.location, '회의실');
       expect(calendarEventCanMove(event), isFalse);
       expect(isShareable(event), isFalse);
-      expect(todayCardSummary(shown, DateTime(2027, 1, 5, 9)), (
-        next: null,
-        done: 0,
-        total: 0,
-      ));
     });
 
     test('what the sharing side sends is read back', () {

@@ -174,8 +174,8 @@
 
 - 서버 `GET /v1/shared`는 나에게 공유하는 친구와 `tag`를, `GET /v1/shared/{uid}`는 그 일정을 준다. 앱은 `tag`가 바뀐 친구만 다시 받는다.
 - `lib/features/friends/application/received_service.dart`: 앱 시작, 재개, 친구 화면에서만 받는다. 주기 조회는 없다. 일정 DB와 Drive에 넣지 않고 앱 지원 폴더의 `friend_calendars.json`에 둔다. 친구 세션이 없어지면(로그아웃, 프로필 삭제, 서버의 거절) 지운다.
-- `domain/friend_calendar.dart`: 받은 내용을 읽기 전용 `CalendarEvent`로 바꾼다. ID는 `friend/`로 시작하고, 반복은 공유한 사람의 시간대에서 계산한다. `eventsInRangeProvider`가 달력 화면에만 합치므로 위젯, Siri, 배경화면, 일정 검색, 알림에는 들어가지 않는다.
-- 친구마다 `friend_{uid}` 분류로 보이고, 보이기 여부는 기존 `hiddenCategoryIds`에 저장한다.
+- `domain/friend_calendar.dart`: 받은 내용을 읽기 전용 `CalendarEvent`로 바꾼다. 반복은 공유한 사람의 시간대에서 계산한다.
+- 받은 일정은 내 캘린더에 섞지 않고, 친구 탭에서 친구를 누르면 여는 `presentation/friend_schedule_page.dart`에만 나온다(2027-01-01 사용자 결정). 공유 설정은 그 화면의 단추와 친구 줄의 더 보기에 있다.
 - 남은 것: 서버 배포.
 
 ## #1906 친구 공유 3단계: 공유 설정과 일정 올리기 — 2026-12-28

@@ -8,10 +8,6 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../app/coalescing_runner.dart';
-import '../../../core/di/app_providers.dart';
-import '../../../core/localization/app_localizations.dart';
-import '../../events/domain/calendar_event.dart';
-import '../../events/domain/event_category.dart';
 import '../data/friends_api.dart';
 import '../domain/friend_calendar.dart';
 import 'friends_service.dart';
@@ -41,29 +37,7 @@ final friendCalendarsProvider = Provider<List<FriendCalendar>>((ref) {
   return calendars.value;
 });
 
-/// One for each friend who shares an event, to show or hide them.
-final friendCategoriesProvider = Provider<List<EventCategory>>(
-  (ref) => [
-    for (final calendar in ref.watch(friendCalendarsProvider))
-      if (calendar.events.isNotEmpty) calendar.category,
-  ],
-);
-
-/// The events of friends in a range, for the calendar only.
-final receivedEventsProvider =
-    Provider<List<CalendarEvent> Function(DateTime start, DateTime end)>((ref) {
-      final calendars = ref.watch(friendCalendarsProvider);
-      if (calendars.isEmpty) return (_, _) => const [];
-      ref.watch(appSettingsProvider.select((settings) => settings.language));
-      final busy = AppLocalizations(appLocale(ref)).text('바쁨');
-      return (start, end) => [
-        for (final calendar in calendars)
-          for (final event in calendar.events)
-            ...event.inRange(start, end, busy: busy),
-      ];
-    });
-
-/// Fetches what friends share with the user and keeps it beside the calendar.
+/// Fetches what friends share with the user and keeps it on the device.
 ///
 /// It is not the user's: it stays out of the event database and of Drive, and
 /// is removed with the session it was read with.

@@ -9,7 +9,6 @@ import '../../../core/di/app_providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../events/application/event_command_service.dart';
 import '../../events/domain/calendar_event.dart';
-import '../../friends/application/received_service.dart';
 import 'calendar_day_events.dart';
 
 enum RecurringDragScope { onlyThis, future, all }
@@ -94,8 +93,7 @@ Future<List<CalendarEvent>> calendarDropRangeEvents(
         rangeEnd,
         category: settings.holidayCategory,
       );
-  final received = container.read(receivedEventsProvider)(rangeStart, rangeEnd);
-  return [...storedEvents, ...holidayEvents, ...received];
+  return [...storedEvents, ...holidayEvents];
 }
 
 /// The order save of a drop on a time: the event takes its sorted place.
