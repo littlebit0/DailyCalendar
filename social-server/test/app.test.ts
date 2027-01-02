@@ -103,6 +103,17 @@ it('초대를 HTTP로 만들고 쓰며, 초대 화면은 로그인 없이 열린
   expect(opened.reload).toHaveBeenCalled();
 });
 
+it('초대 링크를 열 앱을 휴대폰에 JSON으로 알려 준다', async () => {
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/.well-known`;
+  const [apple, android] = await Promise.all(['apple-app-site-association', 'assetlinks.json'].map((name) => fetch(`${base}/${name}`)));
+  expect(apple!.headers.get('content-type')).toContain('application/json');
+  expect(await apple!.json()).toMatchObject({ applinks: { details: [{ components: [{ '/': '/invite' }] }] } });
+  expect(android!.headers.get('content-type')).toContain('application/json');
+  const [app] = (await android!.json()) as [{ target: { package_name: string; sha256_cert_fingerprints: string[] } }];
+  expect(app.target.package_name).toBe('com.littlebit0.dailycalendar');
+  for (const print of app.target.sha256_cert_fingerprints) expect(print).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+});
+
 it('existingOnly를 서비스까지 넘긴다', async () => {
   const body = { provider: 'google', accessToken: 'new', existingOnly: true };
   expect(await call('POST', '/v1/session', undefined, body)).toEqual({ status: 404, body: { error: 'account_not_found' } });

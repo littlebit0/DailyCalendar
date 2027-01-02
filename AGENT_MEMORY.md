@@ -1,5 +1,13 @@
 # Daily Agent Memory — current handoff
 
+## #1944 친구 서버 배포와 초대 링크 — 2026-12-28
+
+- 친구 서버를 `https://daily-social-234127810480.asia-northeast3.run.app`에 배포했다. 설정과 다시 배포하는 방법은 `social-server/README.md`에 있다. 병합만으로는 서버가 바뀌지 않는다.
+- 초대 링크는 브라우저를 거치지 않고 앱을 연다(iOS Associated Domains, Android App Links). Mac은 초대 화면을 거쳐 `dailycalendar://`로 연다.
+- 앱 배포 빌드에 `--dart-define=DAILY_FRIENDS_ENDPOINT=<서버 주소>`를 넣어야 친구 기능이 나온다.
+- iOS 시뮬레이터에서 실제 Google 로그인, 초대 만들기, 링크로 앱 열기를 확인했다.
+- 남은 것: App Store 서명에 Associated Domains 권한이 들어가는지 확인, 계정 두 개로 실제 서버에서 친구 맺기, Android 화면, 카카오 앱 키, 스토어 개인정보 항목.
+
 ## #1933 친구 공유 6단계: 친구 탭 — 2026-12-28
 
 - `CalendarLineBarItem.friends`는 휴대폰 막대에서 캘린더와 AI 사이, 옆 메뉴에서 잊모기와 AI 사이에 있다. 휴대폰 막대, 옆 메뉴, 좁은 데스크톱 창의 메뉴에 나오고 설정의 친구 항목은 없앴다. `DAILY_FRIENDS_ENDPOINT`가 없는 빌드에는 나오지 않는다.

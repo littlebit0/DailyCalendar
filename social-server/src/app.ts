@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler, type Express, type Request, type RequestHandler } from 'express';
 import { z } from 'zod';
+import { androidAppLinks, appleAppLinks } from './app-links.js';
 import { credentialSchema, type Verify } from './credentials.js';
 import { ApiError } from './errors.js';
 import { invitePage, invitePageCsp } from './invite-page.js';
@@ -54,6 +55,9 @@ export function createApp(service: SocialService, sharing: SharingService, verif
   const target = (req: Request) => parse(uidSchema, req.params.uid);
 
   app.get('/v1/health', (_req, res) => void res.json({ ok: true }));
+
+  app.get('/.well-known/apple-app-site-association', (_req, res) => void res.json(appleAppLinks));
+  app.get('/.well-known/assetlinks.json', (_req, res) => void res.json(androidAppLinks));
 
   app.get('/invite', (_req, res) => void res.set('Content-Security-Policy', invitePageCsp).type('html').send(invitePage));
 
